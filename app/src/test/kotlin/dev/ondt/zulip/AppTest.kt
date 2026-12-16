@@ -24,6 +24,7 @@ import coil3.SingletonImageLoader
 import coil3.annotation.DelicateCoilApi
 import com.github.takahirom.roborazzi.captureRoboImage
 import dagger.hilt.android.EntryPointAccessors
+import dev.ondt.zulip.core.api.ServerSettings
 import dev.ondt.zulip.data.Account
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -200,6 +201,16 @@ class AppTest {
         waitFor("Log in to your Zulip server"); shoot("login")
         compose.onNode(hasSetTextAction()).performTextInput("http://insecure.example.com")
         tap("Continue"); waitFor("must use https")
+    }
+
+    /** Stops short of storing the account, which would also register with Google for push. */
+    @Test fun anApiKeyIsCheckedWithTheServer() = runBlocking {
+        val logins = EntryPointAccessors.fromApplication(app, TestGraph::class.java).logins()
+        val settings = ServerSettings("13.5", 517, server.url, "Example Org")
+        val account = logins.verifyApiKey(settings, DemoServer.EMAIL, DemoServer.API_KEY)
+        assertEquals(5 to DemoServer.EMAIL, account.userId to account.email)
+        val refused = runCatching { logins.verifyApiKey(settings, DemoServer.EMAIL, "wrong") }.exceptionOrNull()
+        assertEquals("Invalid API key", refused?.message)
     }
 
     @Test fun aRevokedLoginReturnsToTheLoginScreen() {

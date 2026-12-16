@@ -2,9 +2,11 @@ package dev.ondt.zulip.ui.login
 
 import android.content.ActivityNotFoundException
 import android.net.Uri
+import androidx.annotation.StringRes
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.browser.auth.AuthTabIntent
+import androidx.browser.customtabs.CustomTabsClient
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -28,24 +31,28 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -79,8 +86,10 @@ class LoginViewModel @Inject constructor(private val logins: LoginRepository) : 
     private val _uiState = MutableStateFlow(LoginUiState())
     val uiState: StateFlow<LoginUiState> = _uiState.asStateFlow()
 
-    private val _pages = Channel<Uri>(Channel.BUFFERED)
-    /** Login pages to open in the browser. */
+    /** A login page to open in the browser, without its existing logins if [isPrivate]. */
+    data class LoginPage(val url: Uri, val isPrivate: Boolean)
+
+    private val _pages = Channel<LoginPage>(Channel.BUFFERED)
     val pages = _pages.receiveAsFlow()
 
     fun findServer(typed: String) = attempt {
@@ -93,9 +102,14 @@ class LoginViewModel @Inject constructor(private val logins: LoginRepository) : 
         attempt { logins.logInWithPassword(server, username.trim(), password) }
     }
 
-    fun logInWithBrowser(method: ExternalAuthMethod) {
+    fun logInWithApiKey(email: String, apiKey: String) {
         val server = _uiState.value.server ?: return
-        attempt { _pages.send(logins.startBrowserLogin(server, method)) }
+        attempt { logins.logInWithApiKey(server, email, apiKey) }
+    }
+
+    fun logInWithBrowser(method: ExternalAuthMethod, isPrivate: Boolean) {
+        val server = _uiState.value.server ?: return
+        attempt { _pages.send(LoginPage(logins.startBrowserLogin(server, method), isPrivate)) }
     }
 
     fun onBrowserResult(redirect: Uri?) {
@@ -137,26 +151,32 @@ fun LoginScreen(wasRevoked: Boolean, redirect: Uri?, onRedirectHandled: () -> Un
     LaunchedEffect(viewModel) {
         viewModel.pages.collect { page ->
             try {
-                AuthTabIntent.Builder().build().launch(browser, page, "zulip")
+                AuthTabIntent.Builder().setEphemeralBrowsingEnabled(page.isPrivate).build().launch(browser, page.url, "zulip")
             } catch (_: ActivityNotFoundException) {
                 viewModel.onNoBrowser(noBrowser)
             }
         }
     }
     LaunchedEffect(redirect) { if (redirect != null) { viewModel.onBrowserResult(redirect); onRedirectHandled() } }
-    LoginContent(state, wasRevoked, viewModel::findServer, viewModel::logInWithBrowser, viewModel::logInWithPassword, viewModel::changeServer)
+    val context = LocalContext.current
+    val canBrowsePrivately = remember(context) {
+        CustomTabsClient.getPackageName(context, null)?.let { CustomTabsClient.isEphemeralBrowsingSupported(context, it) } == true
+    }
+    LoginContent(state, wasRevoked, canBrowsePrivately, viewModel::findServer, viewModel::logInWithBrowser,
+        viewModel::logInWithPassword, viewModel::logInWithApiKey, viewModel::changeServer)
 }
 
 @Composable
 fun LoginContent(
-    state: LoginUiState, wasRevoked: Boolean, onFindServer: (String) -> Unit, onBrowser: (ExternalAuthMethod) -> Unit,
-    onPassword: (String, String) -> Unit, onChangeServer: () -> Unit,
+    state: LoginUiState, wasRevoked: Boolean, canBrowsePrivately: Boolean, onFindServer: (String) -> Unit,
+    onBrowser: (ExternalAuthMethod, isPrivate: Boolean) -> Unit, onPassword: (String, String) -> Unit,
+    onApiKey: (String, String) -> Unit, onChangeServer: () -> Unit,
 ) = Surface(color = ZulipTheme.colors.background) {
     Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Column(Modifier.widthIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (state.server == null) ServerStep(state, wasRevoked, onFindServer)
-            else MethodStep(state, state.server, onBrowser, onPassword, onChangeServer)
+            else MethodStep(state, state.server, canBrowsePrivately, onBrowser, onPassword, onApiKey, onChangeServer)
         }
     }
 }
@@ -186,10 +206,12 @@ private fun ServerStep(state: LoginUiState, wasRevoked: Boolean, onFindServer: (
 
 @Composable
 private fun MethodStep(
-    state: LoginUiState, server: ServerSettings, onBrowser: (ExternalAuthMethod) -> Unit,
-    onPassword: (String, String) -> Unit, onChangeServer: () -> Unit,
+    state: LoginUiState, server: ServerSettings, canBrowsePrivately: Boolean,
+    onBrowser: (ExternalAuthMethod, Boolean) -> Unit, onPassword: (String, String) -> Unit,
+    onApiKey: (String, String) -> Unit, onChangeServer: () -> Unit,
 ) {
-    BackHandler(onBack = onChangeServer)
+    var usesApiKey by rememberSaveable { mutableStateOf(false) }
+    BackHandler { if (usesApiKey) usesApiKey = false else onChangeServer() }
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
         Avatar(server.realmIcon?.let { URI(server.realmUrl).resolve(it).toString() }, 52.dp)
         Column {
@@ -198,11 +220,15 @@ private fun MethodStep(
         }
     }
     Problem(state)
-    server.externalMethods.forEach { method ->
-        Button({ onBrowser(method) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !state.isBusy) {
-            Text(stringResource(R.string.login_with, method.displayName))
+    if (usesApiKey) {
+        Text(stringResource(R.string.login_api_key_help), color = ZulipTheme.colors.textMuted)
+        key("api key") {
+            CredentialsForm(state, R.string.login_email, R.string.login_api_key, onApiKey)
         }
+        TextButton({ usesApiKey = false }) { Text(stringResource(R.string.login_other_method)) }
+        return
     }
+    if (server.externalMethods.isNotEmpty()) BrowserMethods(state, server.externalMethods, canBrowsePrivately, onBrowser)
     if (server.emailAuthEnabled) {
         if (server.externalMethods.isNotEmpty()) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -211,24 +237,60 @@ private fun MethodStep(
                 HorizontalDivider(Modifier.weight(1f))
             }
         }
-        var username by rememberSaveable { mutableStateOf("") }
-        val password = rememberTextFieldState()
-        fun submit() { if (username.isNotBlank() && password.text.isNotEmpty()) onPassword(username, password.text.toString()) }
-        OutlinedTextField(username, { username = it },
-            Modifier.fillMaxWidth().semantics { contentType = ContentType.Username + ContentType.EmailAddress },
-            label = { Text(stringResource(if (server.requireEmailFormatUsernames) R.string.login_email else R.string.login_username)) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, KeyboardType.Email, ImeAction.Next))
-        OutlinedSecureTextField(password, Modifier.fillMaxWidth().semantics { contentType = ContentType.Password },
-            label = { Text(stringResource(R.string.login_password)) },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
-            onKeyboardAction = { submit() })
-        OutlinedButton(::submit, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !state.isBusy) {
-            if (state.isBusy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-            else Text(stringResource(R.string.login_submit))
-        }
-    } else if (server.externalMethods.isEmpty()) {
-        Text(stringResource(R.string.login_no_methods), textAlign = TextAlign.Start)
+        CredentialsForm(state, if (server.requireEmailFormatUsernames) R.string.login_email else R.string.login_username,
+            R.string.login_password, onPassword)
     }
-    TextButton(onChangeServer) { Text(stringResource(R.string.login_other_server)) }
+    Column {
+        TextButton({ usesApiKey = true }) { Text(stringResource(R.string.login_with_api_key)) }
+        TextButton(onChangeServer) { Text(stringResource(R.string.login_other_server)) }
+    }
+}
+
+/**
+ * When the browser is logged in to one Google account, Google uses it without
+ * asking, even if it's the wrong one. A private session makes it ask.
+ */
+@Composable
+private fun BrowserMethods(
+    state: LoginUiState, methods: List<ExternalAuthMethod>, canBrowsePrivately: Boolean,
+    onBrowser: (ExternalAuthMethod, Boolean) -> Unit,
+) {
+    var isPrivate by rememberSaveable { mutableStateOf(false) }
+    methods.forEach { method ->
+        Button({ onBrowser(method, isPrivate) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !state.isBusy) {
+            Text(stringResource(R.string.login_with, method.displayName))
+        }
+    }
+    if (canBrowsePrivately) Row(
+        Modifier.fillMaxWidth().toggleable(isPrivate, role = Role.Switch) { isPrivate = it },
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.login_private))
+            Text(stringResource(R.string.login_private_help), style = MaterialTheme.typography.bodySmall, color = ZulipTheme.colors.textMuted)
+        }
+        Switch(isPrivate, onCheckedChange = null)
+    }
+}
+
+@Composable
+private fun CredentialsForm(
+    state: LoginUiState, @StringRes nameLabel: Int, @StringRes secretLabel: Int,
+    onSubmit: (String, String) -> Unit,
+) {
+    var name by rememberSaveable { mutableStateOf("") }
+    val secret = rememberTextFieldState()
+    fun submit() { if (name.isNotBlank() && secret.text.isNotBlank()) onSubmit(name, secret.text.toString()) }
+    OutlinedTextField(name, { name = it },
+        Modifier.fillMaxWidth().semantics { contentType = ContentType.Username + ContentType.EmailAddress },
+        label = { Text(stringResource(nameLabel)) }, singleLine = true,
+        keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, KeyboardType.Email, ImeAction.Next))
+    OutlinedSecureTextField(secret, Modifier.fillMaxWidth().semantics { contentType = ContentType.Password },
+        label = { Text(stringResource(secretLabel)) },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
+        onKeyboardAction = { submit() })
+    OutlinedButton(::submit, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !state.isBusy) {
+        if (state.isBusy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+        else Text(stringResource(R.string.login_submit))
+    }
 }

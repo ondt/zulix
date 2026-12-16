@@ -4,10 +4,12 @@ import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import dev.ondt.zulip.data.AccountStore
+import dev.ondt.zulip.data.LoginRepository
 
-/** Lets whole-app tests prepare an account. Not in release builds. */
+/** Lets whole-app tests prepare and check accounts. Not in release builds. */
 @EntryPoint
 @InstallIn(SingletonComponent::class)
 interface TestGraph {
     fun accounts(): AccountStore
+    fun logins(): LoginRepository
 }

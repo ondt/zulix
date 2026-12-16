@@ -2,10 +2,13 @@ package dev.ondt.zulip.data
 
 import android.net.Uri
 import androidx.core.net.toUri
+import dev.ondt.zulip.core.api.Credentials
 import dev.ondt.zulip.core.api.ExternalAuthMethod
 import dev.ondt.zulip.core.api.ServerSettings
+import dev.ondt.zulip.core.api.ZulipApi
 import dev.ondt.zulip.core.api.ZulipPublicApi
 import dev.ondt.zulip.core.content.isSameOrigin
+import io.ktor.client.HttpClient
 import java.security.SecureRandom
 import javax.inject.Inject
 
@@ -13,6 +16,7 @@ class LoginException(message: String) : Exception(message)
 
 class LoginRepository @Inject constructor(
     private val api: ZulipPublicApi,
+    private val httpClient: HttpClient,
     private val accounts: AccountStore,
     private val sessions: SessionManager,
 ) {
@@ -27,6 +31,15 @@ class LoginRepository @Inject constructor(
     suspend fun logInWithPassword(server: ServerSettings, username: String, password: String) {
         val result = api.fetchApiKey(server.realmUrl, username, password)
         sessions.logIn(Account(server.realmUrl, server.realmName, result.email, result.apiKey, result.userId))
+    }
+
+    /** For when the server's other login methods don't work on this phone. */
+    suspend fun logInWithApiKey(server: ServerSettings, email: String, apiKey: String) =
+        sessions.logIn(verifyApiKey(server, email.trim(), apiKey.trim()))
+
+    internal suspend fun verifyApiKey(server: ServerSettings, email: String, apiKey: String): Account {
+        val user = ZulipApi(httpClient, Credentials(server.realmUrl, email, apiKey)).ownUser()
+        return Account(server.realmUrl, server.realmName, user.deliveryEmail ?: email, apiKey, user.userId)
     }
 
     /**

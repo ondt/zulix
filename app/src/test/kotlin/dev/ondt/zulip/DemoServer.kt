@@ -126,6 +126,7 @@ class DemoServer : AutoCloseable {
                 "realm_icon":"/avatar/org","email_auth_enabled":true,"external_authentication_methods":[
                 {"name":"google","display_name":"Google","display_icon":null,"login_url":"/accounts/login/social/google","signup_url":"/x"}]}"""
             !isLoggedIn -> return exchange.reply("""{"result":"error","msg":"Invalid API key","code":"UNAUTHORIZED"}""".toByteArray(), status = 401)
+            route == "GET users/me" -> """{"user_id":5,"email":"user5@example.com","delivery_email":"$EMAIL"}"""
             route == "POST register" -> snapshot()
             route == "GET events" -> {
                 val batch = mutableListOf<String>()

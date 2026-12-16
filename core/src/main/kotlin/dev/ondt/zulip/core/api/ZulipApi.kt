@@ -87,6 +87,8 @@ class ZulipPublicApi(private val client: HttpClient) {
 /** The REST API as one logged-in user. Every call throws [ZulipException] or [IOException]. */
 class ZulipApi(private val client: HttpClient, val credentials: Credentials) {
 
+    suspend fun ownUser(): OwnUser = call(HttpMethod.Get, "users/me")
+
     suspend fun register(): InitialSnapshot = call(HttpMethod.Post, "register") {
         form(
             "event_types" to jsonList(EVENT_TYPES),

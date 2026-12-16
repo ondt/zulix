@@ -44,6 +44,14 @@ data class FetchApiKeyResult(
 )
 
 @Serializable
+data class OwnUser(
+    @SerialName("user_id") val userId: Int,
+    val email: String,
+    /** The real address. [email] can be a made-up one when addresses are hidden. */
+    @SerialName("delivery_email") val deliveryEmail: String? = null,
+)
+
+@Serializable
 data class InitialSnapshot(
     @SerialName("queue_id") val queueId: String,
     @SerialName("last_event_id") val lastEventId: Long,
