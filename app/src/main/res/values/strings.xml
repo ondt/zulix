@@ -5,7 +5,6 @@
     <string name="more_options">More options</string>
     <string name="cancel">Cancel</string>
     <string name="retry">Try again</string>
-    <string name="copied">Copied</string>
 
     <!-- Login -->
     <string name="login_title">Log in to your Zulip server</string>
@@ -76,7 +75,6 @@
     <string name="spoiler_hide">Hide spoiler</string>
     <string name="image">Image</string>
     <string name="open_in_browser">Open in browser</string>
-    <string name="sending">Sending…</string>
     <string name="send_failed">Not sent: <xliff:g id="reason">%s</xliff:g></string>
     <string name="discard">Discard</string>
     <string name="jump_to_newest">Jump to the newest message</string>
@@ -98,7 +96,10 @@
     <!-- Compose -->
     <string name="compose_placeholder">Message <xliff:g id="recipient">%s</xliff:g></string>
     <string name="send">Send</string>
-    <string name="message_too_long"><xliff:g id="count">%d</xliff:g> characters over the limit</string>
+    <plurals name="message_too_long">
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> character over the limit</item>
+        <item quantity="other"><xliff:g id="count">%d</xliff:g> characters over the limit</item>
+    </plurals>
 
     <!-- New conversation -->
     <string name="new_conversation_search">Search people and channels</string>

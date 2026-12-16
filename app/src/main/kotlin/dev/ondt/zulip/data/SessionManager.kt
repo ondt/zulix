@@ -48,6 +48,8 @@ class SessionManager @Inject constructor(
 ) {
     private var wasRevoked = false
 
+    @Volatile private var latestLogin: SessionState.LoggedIn? = null
+
     private val _state = MutableStateFlow<SessionState>(SessionState.Loading)
     val state: StateFlow<SessionState> = _state
 
@@ -63,7 +65,7 @@ class SessionManager @Inject constructor(
                 val session = ZulipSession(ZulipApi(httpClient, account.credentials), scope) {
                     Log.w(TAG, "Couldn't read a '${it.type}' event", it.error)
                 }
-                _state.value = SessionState.LoggedIn(account, session)
+                _state.value = SessionState.LoggedIn(account, session).also { latestLogin = it }
                 try {
                     isOnScreen().collectLatest { isOnScreen -> if (isOnScreen) run(account, session) }
                 } finally {
@@ -95,6 +97,12 @@ class SessionManager @Inject constructor(
             }
             .distinctUntilChanged()
 
+    /**
+     * The login a screen belongs to. A logout can land between showing a screen
+     * and creating its view model, so this still answers for a moment after one.
+     */
+    fun requireLogin(): SessionState.LoggedIn = checkNotNull(latestLogin) { "Not logged in" }
+
     suspend fun logIn(account: Account) {
         wasRevoked = false
         accounts.setAccount(account)
@@ -117,7 +125,3 @@ class SessionManager @Inject constructor(
         val LINGER = 20.seconds
     }
 }
-
-/** For screens that only exist while logged in. */
-fun SessionManager.requireLoggedIn(): SessionState.LoggedIn =
-    checkNotNull(state.value as? SessionState.LoggedIn) { "Not logged in" }

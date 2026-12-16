@@ -46,7 +46,6 @@ import dev.ondt.zulip.data.Account
 import dev.ondt.zulip.data.AccountStore
 import dev.ondt.zulip.data.AppScope
 import dev.ondt.zulip.data.SessionManager
-import dev.ondt.zulip.data.requireLoggedIn
 import dev.ondt.zulip.push.PushRegistrar
 import dev.ondt.zulip.ui.absoluteUrl
 import dev.ondt.zulip.ui.components.AppIconButton
@@ -75,7 +74,7 @@ class SettingsViewModel @Inject constructor(
     @param:AppScope private val appScope: CoroutineScope,
 ) : ViewModel() {
     val account: StateFlow<Account?> = accounts.account.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-    val realm: StateFlow<RealmState?> = sessions.requireLoggedIn().session.state
+    val realm: StateFlow<RealmState?> = sessions.requireLogin().session.state
     val test = MutableStateFlow<TestResult?>(null)
 
     fun sendTest() {

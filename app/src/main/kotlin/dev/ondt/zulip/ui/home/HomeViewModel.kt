@@ -6,7 +6,6 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulip.core.session.ConnectionStatus
 import dev.ondt.zulip.core.session.RealmState
 import dev.ondt.zulip.data.SessionManager
-import dev.ondt.zulip.data.requireLoggedIn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -28,7 +27,7 @@ data class HomeUiState(
 
 @HiltViewModel
 class HomeViewModel @Inject constructor(sessions: SessionManager) : ViewModel() {
-    private val session = sessions.requireLoggedIn().session
+    private val session = sessions.requireLogin().session
 
     val status: StateFlow<ConnectionStatus> = session.status
     val connectionError: StateFlow<Throwable?> = session.connectionError

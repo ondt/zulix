@@ -27,6 +27,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -146,8 +147,11 @@ fun HomeContent(
 
 @Composable
 private fun HomeActions(mentions: Int, onNavigate: (Screen) -> Unit) {
-    BadgedBox(badge = { if (mentions > 0) Badge(Modifier.padding(end = 10.dp, top = 8.dp)) { Text("$mentions") } }) {
-        AppIconButton(R.drawable.ic_at_sign, stringResource(R.string.mentions), { onNavigate(Screen.Feed(Narrow.Mentions)) })
+    IconButton({ onNavigate(Screen.Feed(Narrow.Mentions)) }) {
+        BadgedBox(badge = {
+            if (mentions > 0) Badge(containerColor = ZulipTheme.colors.unreadBadge,
+                contentColor = ZulipTheme.colors.unreadBadgeText) { Text("$mentions") }
+        }) { AppIcon(R.drawable.ic_at_sign, contentDescription = stringResource(R.string.mentions)) }
     }
     Box {
         var isOpen by remember { mutableStateOf(false) }

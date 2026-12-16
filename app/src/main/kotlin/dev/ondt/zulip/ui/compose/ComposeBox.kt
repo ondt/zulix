@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -62,7 +63,8 @@ fun ComposeBox(
 
     Column(modifier.fillMaxWidth().background(colors.composeArea)) {
         AnimatedVisibility(suggestions.isNotEmpty()) {
-            Column(Modifier.heightIn(max = 220.dp).background(colors.row).verticalScroll(rememberScrollState())) {
+            Column(Modifier.fillMaxWidth().heightIn(max = 220.dp).verticalScroll(rememberScrollState())) {
+                HorizontalDivider(color = colors.divider)
                 suggestions.forEach { suggestion ->
                     SuggestionRow(suggestion) { query?.let { state.complete(it, suggestion) } }
                 }
@@ -70,7 +72,7 @@ fun ComposeBox(
         }
         HorizontalDivider(color = colors.divider)
         if (excess > 0) {
-            Text(stringResource(R.string.message_too_long, excess), Modifier.padding(start = 16.dp, top = 8.dp),
+            Text(pluralStringResource(R.plurals.message_too_long, excess, excess), Modifier.padding(start = 16.dp, top = 8.dp),
                 color = colors.error, style = MaterialTheme.typography.bodySmall)
         }
         Row(Modifier.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {

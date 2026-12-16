@@ -6,9 +6,11 @@ import androidx.hilt.work.HiltWorker
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.google.firebase.messaging.FirebaseMessaging
@@ -68,13 +70,21 @@ class PushRegistrar @Inject constructor(
     private val httpClient: HttpClient,
     private val tokens: PushTokenSource,
 ) {
-    /** Registers in the background as soon as there's a network, and keeps trying. */
+    /** Registers in the background as soon as there's a network, then checks weekly that it still holds. */
     fun requestRegistration() {
-        val request = OneTimeWorkRequestBuilder<PushRegistrationWorker>()
-            .setConstraints(Constraints(requiredNetworkType = NetworkType.CONNECTED))
+        val network = Constraints(requiredNetworkType = NetworkType.CONNECTED)
+        val now = OneTimeWorkRequestBuilder<PushRegistrationWorker>()
+            .setConstraints(network)
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
-        WorkManager.getInstance(context).enqueueUniqueWork("push", ExistingWorkPolicy.REPLACE, request)
+        val weekly = PeriodicWorkRequestBuilder<PushRegistrationWorker>(7, TimeUnit.DAYS)
+            .setConstraints(network)
+            .setInitialDelay(7, TimeUnit.DAYS)
+            .build()
+        WorkManager.getInstance(context).apply {
+            enqueueUniqueWork(WORK_NOW, ExistingWorkPolicy.REPLACE, now)
+            enqueueUniquePeriodicWork(WORK_WEEKLY, ExistingPeriodicWorkPolicy.UPDATE, weekly)
+        }
     }
 
     /** Does nothing if the server's record is already right. Throws if it couldn't be made right. */
@@ -146,7 +156,7 @@ class PushRegistrar @Inject constructor(
     }
 
     suspend fun unregister(account: Account) {
-        WorkManager.getInstance(context).cancelUniqueWork("push")
+        WorkManager.getInstance(context).apply { cancelUniqueWork(WORK_NOW); cancelUniqueWork(WORK_WEEKLY) }
         for (step in listOf<suspend () -> Unit>(
             { account.push?.let { ZulipApi(httpClient, account.credentials).removeClientDevice(it.deviceId) } },
             { tokens.delete() },
@@ -165,6 +175,8 @@ class PushRegistrar @Inject constructor(
     internal var bouncerPublicKey = PushConfig.BOUNCER_PUBLIC_KEY
 
     private companion object {
+        const val WORK_NOW = "push"
+        const val WORK_WEEKLY = "push-weekly"
         const val CONFIRMATION_CHECKS = 15
         /** Google asks apps to confirm their token at least monthly. */
         val REFRESH_AFTER = 30.days

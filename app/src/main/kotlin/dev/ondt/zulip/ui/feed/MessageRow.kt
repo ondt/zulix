@@ -193,8 +193,8 @@ fun RecipientHeader(
 }
 
 @Composable
-fun DateDivider(date: LocalDate, modifier: Modifier = Modifier) = Row(
-    modifier.fillMaxWidth().background(ZulipTheme.colors.messageBackground).padding(horizontal = Gutter, vertical = 10.dp),
+fun DateDivider(date: LocalDate, background: Color, modifier: Modifier = Modifier) = Row(
+    modifier.fillMaxWidth().background(background).padding(horizontal = Gutter, vertical = 10.dp),
     horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
     HorizontalDivider(Modifier.weight(1f), color = ZulipTheme.colors.divider)

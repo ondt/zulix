@@ -118,16 +118,16 @@ private fun headingStyle(level: Int): TextStyle {
 @Composable
 private fun CodeBlock(block: Block.Code) {
     val text = codeText(block.tokens)
-    Box(codeModifier()) {
+    Box(Modifier.codeBlock()) {
         Text(text, style = codeStyle(), softWrap = false)
     }
 }
 
 @Composable
-private fun CodeText(text: String) = Box(codeModifier()) { Text(text, style = codeStyle(), softWrap = false) }
+private fun CodeText(text: String) = Box(Modifier.codeBlock()) { Text(text, style = codeStyle(), softWrap = false) }
 
 @Composable
-private fun codeModifier() = Modifier
+private fun Modifier.codeBlock() = this
     .fillMaxWidth()
     .clip(RoundedCornerShape(4.dp))
     .background(ZulipTheme.colors.codeBlock)

@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -271,14 +272,20 @@ private fun MessageList(
     LoadAtEdges(list, actions)
     FollowNewest(list, items, feed.hasNewest)
 
-    LazyColumn(Modifier.fillMaxSize(), list, reverseLayout = true) {
+    // Short conversations sit at the bottom, so the space above should look like part of them.
+    val background = when ((narrow as? Narrow.InConversation)?.conversation) {
+        is Conversation.Topic -> ZulipTheme.colors.messageBackground
+        is Conversation.Direct -> ZulipTheme.colors.directMessageBackground
+        null -> ZulipTheme.colors.background
+    }
+    LazyColumn(Modifier.fillMaxSize().background(background), list, PaddingValues(vertical = 8.dp), reverseLayout = true) {
         if (feed.isLoadingNewer) item(key = "newer") { EdgeProgress() }
         items(items, key = { it.key }, contentType = { it::class }) { item ->
             when (item) {
                 is FeedItem.Posted -> MessageRow(item, realm.users[item.message.senderId], { onLongPress(item.message) })
                 is FeedItem.Outgoing -> OutgoingRow(item, realm.users[realm.selfUserId],
                     onRetry = { actions.retrySend(item.message.localId) }, onDiscard = { actions.discard(item.message.localId) })
-                is FeedItem.Date -> DateDivider(item.date)
+                is FeedItem.Date -> DateDivider(item.date, background)
                 is FeedItem.Recipient -> RecipientHeader(item.conversation, item.date, realm,
                     showChannel = narrow !is Narrow.InChannel, onClick = { onNavigate(item.conversation.toScreen()) })
             }

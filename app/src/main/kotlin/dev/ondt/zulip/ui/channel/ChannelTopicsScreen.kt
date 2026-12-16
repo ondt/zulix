@@ -39,7 +39,6 @@ import dev.ondt.zulip.core.model.Narrow
 import dev.ondt.zulip.core.model.TopicVisibility
 import dev.ondt.zulip.core.session.RealmState
 import dev.ondt.zulip.data.SessionManager
-import dev.ondt.zulip.data.requireLoggedIn
 import dev.ondt.zulip.ui.Screen
 import dev.ondt.zulip.ui.components.AppIcon
 import dev.ondt.zulip.ui.components.AppIconButton
@@ -77,7 +76,7 @@ class ChannelTopicsViewModel @AssistedInject constructor(
         fun create(channelId: Int): ChannelTopicsViewModel
     }
 
-    private val session = sessions.requireLoggedIn().session
+    private val session = sessions.requireLogin().session
     private val fetched = MutableStateFlow<Result<List<ApiTopic>>?>(null)
 
     val uiState: StateFlow<ChannelTopicsUiState?> =

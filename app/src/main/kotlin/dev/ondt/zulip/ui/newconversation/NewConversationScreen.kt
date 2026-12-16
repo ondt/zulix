@@ -50,7 +50,6 @@ import dev.ondt.zulip.core.model.Conversation
 import dev.ondt.zulip.core.model.User
 import dev.ondt.zulip.core.session.RealmState
 import dev.ondt.zulip.data.SessionManager
-import dev.ondt.zulip.data.requireLoggedIn
 import dev.ondt.zulip.ui.absoluteUrl
 import dev.ondt.zulip.ui.components.AppIcon
 import dev.ondt.zulip.ui.components.AppIconButton
@@ -63,7 +62,7 @@ import javax.inject.Inject
 
 @HiltViewModel
 class NewConversationViewModel @Inject constructor(sessions: SessionManager) : ViewModel() {
-    val realm = sessions.requireLoggedIn().session.state
+    val realm = sessions.requireLogin().session.state
 }
 
 @Composable

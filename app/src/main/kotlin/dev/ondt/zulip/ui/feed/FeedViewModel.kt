@@ -19,7 +19,6 @@ import dev.ondt.zulip.core.session.MessageFeed
 import dev.ondt.zulip.core.session.RealmState
 import dev.ondt.zulip.data.DraftStore
 import dev.ondt.zulip.data.SessionManager
-import dev.ondt.zulip.data.requireLoggedIn
 import dev.ondt.zulip.push.MessageNotifications
 import dev.ondt.zulip.push.OpenConversation
 import dev.ondt.zulip.ui.Screen
@@ -71,8 +70,8 @@ class FeedViewModel @AssistedInject constructor(
         fun create(screen: Screen.Feed): FeedViewModel
     }
 
-    private val account = sessions.requireLoggedIn().account
-    private val session = sessions.requireLoggedIn().session
+    private val account = sessions.requireLogin().account
+    private val session = sessions.requireLogin().session
     val narrow: Narrow = screen.narrow
     val conversation: Conversation? = (narrow as? Narrow.InConversation)?.conversation
     val status: StateFlow<ConnectionStatus> = session.status
