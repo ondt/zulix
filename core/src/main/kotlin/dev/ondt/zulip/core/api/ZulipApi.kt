@@ -1,0 +1,294 @@
+package dev.ondt.zulip.core.api
+
+import dev.ondt.zulip.core.model.Conversation
+import dev.ondt.zulip.core.model.Narrow
+import io.ktor.client.HttpClient
+import io.ktor.client.call.body
+import io.ktor.client.engine.HttpClientEngine
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.plugins.timeout
+import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.basicAuth
+import io.ktor.client.request.forms.FormDataContent
+import io.ktor.client.request.parameter
+import io.ktor.client.request.request
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.Parameters
+import io.ktor.http.URLBuilder
+import io.ktor.http.appendPathSegments
+import io.ktor.http.isSuccess
+import io.ktor.http.takeFrom
+import io.ktor.http.userAgent
+import io.ktor.serialization.kotlinx.json.json
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import java.io.IOException
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+
+/** An error the server reported. Network failures surface as [IOException] instead. */
+class ZulipException(
+    val code: String,
+    override val message: String,
+    val httpStatus: Int,
+    val retryAfter: Duration? = null,
+) : Exception(message)
+
+val ZulipJson = Json {
+    ignoreUnknownKeys = true
+    coerceInputValues = true
+    explicitNulls = false
+}
+
+fun zulipHttpClient(engine: HttpClientEngine, userAgent: String) = HttpClient(engine) {
+    followRedirects = false // never carry credentials to another host
+    expectSuccess = false
+    install(ContentNegotiation) { json(ZulipJson) }
+    install(HttpTimeout) {
+        connectTimeoutMillis = 15_000
+        requestTimeoutMillis = 60_000
+    }
+    install(io.ktor.client.plugins.DefaultRequest) { userAgent(userAgent) }
+}
+
+data class Credentials(val realmUrl: String, val email: String, val apiKey: String)
+
+/** Where to open a feed. */
+sealed interface Anchor {
+    data object Newest : Anchor
+    data object FirstUnread : Anchor
+    data class At(val messageId: Long) : Anchor
+}
+
+/** Endpoints that need no account. */
+class ZulipPublicApi(private val client: HttpClient) {
+    suspend fun serverSettings(baseUrl: String): ServerSettings =
+        client.call(HttpMethod.Get, baseUrl, "server_settings")
+
+    suspend fun fetchApiKey(realmUrl: String, username: String, password: String): FetchApiKeyResult =
+        client.call(HttpMethod.Post, realmUrl, "fetch_api_key") {
+            form("username" to username, "password" to password)
+        }
+}
+
+/** The REST API as one logged-in user. Every call throws [ZulipException] or [IOException]. */
+class ZulipApi(private val client: HttpClient, val credentials: Credentials) {
+
+    suspend fun register(): InitialSnapshot = call(HttpMethod.Post, "register") {
+        form(
+            "event_types" to jsonList(EVENT_TYPES),
+            "fetch_event_types" to jsonList(FETCH_TYPES),
+            "client_capabilities" to buildJsonObject {
+                put("notification_settings_null", true)
+                put("bulk_message_deletion", true)
+                put("user_avatar_url_field_optional", false)
+                put("stream_typing_notifications", true)
+                put("user_settings_object", true)
+                put("empty_topic_name", true)
+            }.toString(),
+            "include_subscribers" to "false",
+            "client_gravatar" to "false",
+            "apply_markdown" to "true",
+        )
+    }
+
+    suspend fun events(queueId: String, lastEventId: Long, dontBlock: Boolean, longPoll: Duration): List<JsonObject> {
+        @Serializable
+        class Result(val events: List<JsonObject>)
+        return call<Result>(HttpMethod.Get, "events") {
+            parameter("queue_id", queueId)
+            parameter("last_event_id", lastEventId)
+            parameter("dont_block", dontBlock)
+            timeout { requestTimeoutMillis = (longPoll + 15.seconds).inWholeMilliseconds }
+        }.events
+    }
+
+    suspend fun deleteQueue(queueId: String) {
+        call<JsonObject>(HttpMethod.Delete, "events") { form("queue_id" to queueId) }
+    }
+
+    /** A null [narrow] means every message, muted ones included. */
+    suspend fun messages(
+        narrow: Narrow?, selfUserId: Int, anchor: Anchor, before: Int, after: Int, includeAnchor: Boolean = true,
+    ): MessagesResult = call(HttpMethod.Get, "messages") {
+        narrow?.let { parameter("narrow", it.toApi(selfUserId)) }
+        parameter("anchor", when (anchor) {
+            Anchor.Newest -> "newest"
+            Anchor.FirstUnread -> "first_unread"
+            is Anchor.At -> anchor.messageId
+        })
+        parameter("include_anchor", includeAnchor)
+        parameter("num_before", before)
+        parameter("num_after", after)
+        parameter("client_gravatar", false)
+        parameter("allow_empty_topic_name", true)
+    }
+
+    /** The Markdown a message was written in, for quoting. */
+    suspend fun messageSource(messageId: Long): String {
+        return call<SourceResult>(HttpMethod.Get, "messages/$messageId") {
+            parameter("apply_markdown", false)
+            parameter("allow_empty_topic_name", true)
+        }.message.content
+    }
+
+    @Serializable
+    private class SourceResult(val message: Source)
+
+    @Serializable
+    private class Source(val content: String)
+
+    suspend fun sendMessage(
+        to: Conversation, content: String, selfUserId: Int, queueId: String? = null, localId: String? = null,
+    ): Long {
+        @Serializable
+        class Result(val id: Long)
+        return call<Result>(HttpMethod.Post, "messages") {
+            val recipient = when (to) {
+                is Conversation.Topic -> arrayOf(
+                    "type" to "channel", "to" to "${to.channelId}", "topic" to to.topic)
+                is Conversation.Direct -> arrayOf(
+                    "type" to "direct", "to" to to.recipientIds(selfUserId).joinToString(",", "[", "]"))
+            }
+            form(*recipient, "content" to content, "queue_id" to queueId, "local_id" to localId,
+                "read_by_sender" to "true")
+        }.id
+    }
+
+    suspend fun updateFlag(messageIds: Collection<Long>, flag: String, add: Boolean) {
+        call<JsonObject>(HttpMethod.Post, "messages/flags") {
+            form("messages" to messageIds.joinToString(",", "[", "]"),
+                "op" to if (add) "add" else "remove", "flag" to flag)
+        }
+    }
+
+    /** Marks up to 1000 messages after [anchor] as read. Returns where to continue, or null when done. */
+    suspend fun markNarrowRead(narrow: Narrow, selfUserId: Int, anchor: Long?): Long? {
+        val result = call<NarrowFlagsResult>(HttpMethod.Post, "messages/flags/narrow") {
+            form("narrow" to narrow.toApi(selfUserId).toString(), "anchor" to (anchor?.toString() ?: "oldest"),
+                "include_anchor" to "false", "num_before" to "0", "num_after" to "1000",
+                "op" to "add", "flag" to "read")
+        }
+        return result.lastProcessedId.takeIf { !result.foundNewest }
+    }
+
+    @Serializable
+    private class NarrowFlagsResult(
+        @SerialName("last_processed_id") val lastProcessedId: Long? = null,
+        @SerialName("found_newest") val foundNewest: Boolean,
+    )
+
+    suspend fun topics(channelId: Int): List<ApiTopic> {
+        @Serializable
+        class Result(val topics: List<ApiTopic>)
+        return call<Result>(HttpMethod.Get, "users/me/$channelId/topics") {
+            parameter("allow_empty_topic_name", true)
+        }.topics
+    }
+
+    /** A short-lived URL for an uploaded file that works without logging in. */
+    suspend fun temporaryFileUrl(uploadPath: String): String {
+        @Serializable
+        class Result(val url: String)
+        val url = call<Result>(HttpMethod.Get, uploadPath.trimStart('/')).url
+        return credentials.realmUrl.trimEnd('/') + url
+    }
+
+    suspend fun registerClientDevice(): Int {
+        @Serializable
+        class Result(@SerialName("device_id") val id: Int)
+        return call<Result>(HttpMethod.Post, "register_client_device").id
+    }
+
+    suspend fun removeClientDevice(deviceId: Int) {
+        call<JsonObject>(HttpMethod.Post, "remove_client_device") { form("device_id" to "$deviceId") }
+    }
+
+    suspend fun registerPushDevice(
+        deviceId: Int, pushKeyId: Long, pushKey: String, tokenId: String,
+        bouncerPublicKey: String, encryptedRegistration: String,
+    ) {
+        call<JsonObject>(HttpMethod.Post, "mobile_push/register") {
+            form("device_id" to "$deviceId", "push_key_id" to "$pushKeyId", "push_key" to pushKey,
+                "token_kind" to "fcm", "token_id" to tokenId, "bouncer_public_key" to bouncerPublicKey,
+                "encrypted_push_registration" to encryptedRegistration)
+        }
+    }
+
+    /** This device's push registration, or null if the server doesn't know the device. */
+    suspend fun pushDeviceStatus(deviceId: Int): PushDeviceStatus? {
+        @Serializable
+        class Result(
+            @SerialName("queue_id") val queueId: String? = null,
+            val devices: Map<Int, PushDeviceStatus> = emptyMap(),
+        )
+        val result = call<Result>(HttpMethod.Post, "register") {
+            form("event_types" to jsonList(listOf("device")), "fetch_event_types" to jsonList(listOf("device")))
+        }
+        // Only the snapshot was wanted, so don't leave an event queue behind.
+        result.queueId?.let { runCatching { deleteQueue(it) } }
+        return result.devices[deviceId]
+    }
+
+    suspend fun sendTestNotification(deviceId: Int) {
+        call<JsonObject>(HttpMethod.Post, "mobile_push/e2ee/test_notification") { form("device_id" to "$deviceId") }
+    }
+
+    private suspend inline fun <reified T> call(
+        method: HttpMethod, path: String, crossinline block: HttpRequestBuilder.() -> Unit = {},
+    ): T = client.call(method, credentials.realmUrl, path) {
+        basicAuth(credentials.email, credentials.apiKey)
+        block()
+    }
+
+    companion object {
+        private fun jsonList(values: List<String>) = JsonArray(values.map(::JsonPrimitive)).toString()
+
+        private val EVENT_TYPES = listOf("message", "update_message", "update_message_flags", "delete_message",
+            "subscription", "stream", "channel_folder", "realm_user", "user_topic", "muted_users",
+            "user_settings", "typing")
+        private val FETCH_TYPES = listOf("message", "update_message_flags", "subscription", "channel_folders",
+            "realm", "realm_user", "user_topic", "muted_users", "user_settings", "recent_private_conversations")
+    }
+}
+
+private fun HttpRequestBuilder.form(vararg fields: Pair<String, String?>) {
+    setBody(FormDataContent(Parameters.build {
+        for ((name, value) in fields) if (value != null) append(name, value)
+    }))
+}
+
+private suspend inline fun <reified T> HttpClient.call(
+    httpMethod: HttpMethod, baseUrl: String, path: String, crossinline block: HttpRequestBuilder.() -> Unit = {},
+): T {
+    val response = request {
+        method = httpMethod
+        url.takeFrom(URLBuilder(baseUrl).appendPathSegments("api", "v1").appendPathSegments(path.split('/')))
+        block()
+    }
+    if (response.status.isSuccess()) return response.body()
+
+    val text = response.bodyAsText()
+    val error = runCatching { ZulipJson.parseToJsonElement(text) as JsonObject }.getOrNull()
+    throw ZulipException(
+        code = error?.get("code")?.jsonPrimitive?.contentOrNull ?: "HTTP_${response.status.value}",
+        message = error?.get("msg")?.jsonPrimitive?.contentOrNull
+            ?: "The server answered with HTTP ${response.status.value}.",
+        httpStatus = response.status.value,
+        retryAfter = error?.get("retry-after")?.jsonPrimitive?.doubleOrNull?.seconds
+            ?: response.headers[HttpHeaders.RetryAfter]?.toDoubleOrNull()?.seconds,
+    )
+}

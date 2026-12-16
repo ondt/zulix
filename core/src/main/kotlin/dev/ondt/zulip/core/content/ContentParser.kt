@@ -1,0 +1,291 @@
+package dev.ondt.zulip.core.content
+
+import org.jsoup.Jsoup
+import org.jsoup.nodes.Element
+import org.jsoup.nodes.Node
+import org.jsoup.nodes.TextNode
+import java.time.OffsetDateTime
+import java.time.format.DateTimeParseException
+
+/**
+ * Parses the HTML the server renders messages to.
+ * Format: https://zulip.com/api/message-formatting. Unknown markup degrades to its text.
+ */
+fun parseMessageContent(html: String): MessageContent =
+    MessageContent(parseBlocks(Jsoup.parseBodyFragment(html).body().childNodes()))
+
+private val INLINE_TAGS = setOf("a", "span", "strong", "b", "em", "i", "del", "s", "code", "br", "time", "img", "sub", "sup", "u")
+
+private fun parseBlocks(nodes: List<Node>): List<Block> {
+    val blocks = mutableListOf<Block>()
+    val loose = mutableListOf<Node>() // inline content directly inside a list item, quote or body
+
+    fun add(block: Block) {
+        val last = blocks.lastOrNull()
+        if (block is Block.Images && last is Block.Images) {
+            blocks[blocks.lastIndex] = Block.Images(last.images + block.images)
+        } else {
+            blocks += block
+        }
+    }
+
+    fun flush() {
+        if (loose.isNotEmpty()) parseParagraph(loose, Block::Paragraph).forEach(::add)
+        loose.clear()
+    }
+
+    for (node in nodes) {
+        when (node) {
+            is TextNode -> if (!node.isBlank || loose.isNotEmpty()) loose.add(node)
+            is Element -> {
+                if (node.normalName() in INLINE_TAGS) {
+                    loose.add(node)
+                } else {
+                    flush()
+                    parseBlock(node).forEach(::add)
+                }
+            }
+            else -> Unit
+        }
+    }
+    flush()
+    return blocks
+}
+
+private fun parseBlock(element: Element): List<Block> = when (element.normalName()) {
+    "p" -> parseParagraph(element.childNodes(), Block::Paragraph)
+    "h1", "h2", "h3", "h4", "h5", "h6" -> {
+        val level = element.normalName().drop(1).toInt()
+        parseParagraph(element.childNodes()) { Block.Heading(level, it) }
+    }
+    "ul" -> listOf(Block.ItemList(start = null, parseItems(element)))
+    "ol" -> listOf(Block.ItemList(start = element.attr("start").toIntOrNull() ?: 1, parseItems(element)))
+    "blockquote" -> listOf(Block.Quote(parseBlocks(element.childNodes())))
+    "hr" -> listOf(Block.Rule)
+    "table" -> listOf(parseTable(element))
+    "pre" -> listOf(Block.Code(language = null, parseCode(element)))
+    "audio" -> listOf(Block.Media(element.attr("src"), element.attr("title"), isVideo = false, posterUrl = null))
+    "div" -> when {
+        element.hasClass("codehilite") -> listOf(Block.Code(
+            language = element.attr("data-code-language").ifEmpty { null },
+            tokens = parseCode(element)))
+        element.hasClass("spoiler-block") -> listOf(Block.Spoiler(
+            header = element.child("spoiler-header")?.let { parseBlocks(it.childNodes()) }.orEmpty(),
+            content = element.child("spoiler-content")?.let { parseBlocks(it.childNodes()) }.orEmpty()))
+        element.hasClass("message_inline_video") -> listOfNotNull(parseVideo(element))
+        element.hasClass("message_inline_image") || element.hasClass("message_inline_ref") ->
+            listOfNotNull(parseImagePreview(element)?.let { Block.Images(listOf(it)) })
+        element.hasClass("message_embed") -> listOfNotNull(parseEmbed(element))
+        else -> parseBlocks(element.childNodes())
+    }
+    else -> parseBlocks(element.childNodes())
+}
+
+private fun Element.child(className: String) = children().firstOrNull { it.hasClass(className) }
+
+private fun parseItems(list: Element): List<List<Block>> =
+    list.children().filter { it.normalName() == "li" }.map { parseBlocks(it.childNodes()) }
+
+private fun parseCode(element: Element): List<CodeToken> {
+    val root = element.selectFirst("code") ?: element
+    val tokens = root.childNodes().mapNotNull { node ->
+        when (node) {
+            is TextNode -> CodeToken(node.wholeText, null)
+            is Element -> CodeToken(node.wholeText(), node.className().ifEmpty { null })
+            else -> null
+        }
+    }.filter { it.text.isNotEmpty() }
+    // The server always ends code with one newline that isn't part of it.
+    val last = tokens.lastOrNull() ?: return tokens
+    val trimmed = last.copy(text = last.text.removeSuffix("\n"))
+    return tokens.dropLast(1) + listOfNotNull(trimmed.takeIf { it.text.isNotEmpty() })
+}
+
+private fun parseTable(table: Element): Block.Table {
+    fun cells(row: Element) = row.children().map { cell ->
+        val style = cell.attr("style") + cell.attr("align")
+        val alignment = when {
+            "center" in style -> Block.Alignment.CENTER
+            "right" in style -> Block.Alignment.END
+            else -> Block.Alignment.START
+        }
+        Block.Cell(parseInlines(cell.childNodes()), alignment)
+    }
+    return Block.Table(
+        header = table.selectFirst("thead tr")?.let(::cells).orEmpty(),
+        rows = table.select("tbody tr").map(::cells))
+}
+
+private fun parseImage(img: Element, link: String?, title: String): Image {
+    val size = img.attr("data-original-dimensions").split('x').mapNotNull { it.toIntOrNull() }
+    return Image(
+        thumbnailUrl = img.attr("src"),
+        originalUrl = link ?: img.attr("data-original-src").ifEmpty { img.attr("src") },
+        title = title,
+        width = size.getOrNull(0)?.takeIf { size.size == 2 },
+        height = size.getOrNull(1),
+        isLoading = img.hasClass("image-loading-placeholder"))
+}
+
+private fun parseImagePreview(element: Element): Image? {
+    val img = element.selectFirst("img") ?: return null
+    val link = element.selectFirst("a")
+    return parseImage(img, link?.attr("href")?.ifEmpty { null }, link?.attr("title").orEmpty())
+}
+
+private fun parseVideo(element: Element): Block? {
+    val link = element.selectFirst("a")
+    val video = element.selectFirst("video")
+    val url = video?.attr("src")?.ifEmpty { null } ?: link?.attr("href")?.ifEmpty { null } ?: return null
+    return Block.Media(url, link?.attr("title").orEmpty().ifEmpty { fileName(url) ?: "Video" },
+        isVideo = true, posterUrl = video?.attr("poster")?.ifEmpty { null })
+}
+
+private fun fileName(url: String) = url.substringBefore('?').substringAfterLast('/').takeIf { '.' in it }
+
+private val CSS_URL = Regex("""url\(["']?(.*?)["']?\)""")
+
+private fun parseEmbed(element: Element): Block? {
+    val link = element.selectFirst(".message_embed_title a, a") ?: return null
+    return Block.LinkPreview(
+        url = link.attr("href"),
+        title = element.selectFirst(".message_embed_title")?.text().orEmpty(),
+        description = element.selectFirst(".message_embed_description")?.text().orEmpty(),
+        imageUrl = element.selectFirst(".message_embed_image")?.attr("style")
+            ?.let { CSS_URL.find(it)?.groupValues?.get(1) })
+}
+
+/** Splits out images and display math, which are blocks here but sit inside paragraphs in the HTML. */
+private fun parseParagraph(nodes: List<Node>, makeBlock: (List<Inline>) -> Block): List<Block> {
+    val blocks = mutableListOf<Block>()
+    val run = mutableListOf<Node>()
+    fun flush() {
+        val inlines = parseInlines(run)
+        if (inlines.isNotEmpty()) blocks += makeBlock(inlines)
+        run.clear()
+    }
+    for (node in nodes) {
+        val standalone = (node as? Element)?.let { element ->
+            when {
+                element.hasClass("katex-display") -> Block.MathBlock(element.tex())
+                element.hasClass("inline-image") ->
+                    Block.Images(listOf(parseImage(element, link = null, title = element.attr("alt"))))
+                element.normalName() == "audio" -> parseBlock(element).single()
+                else -> null
+            }
+        }
+        if (standalone == null) {
+            run += node
+        } else {
+            flush()
+            val last = blocks.lastOrNull()
+            if (standalone is Block.Images && last is Block.Images) {
+                blocks[blocks.lastIndex] = Block.Images(last.images + standalone.images)
+            } else {
+                blocks += standalone
+            }
+        }
+    }
+    flush()
+    return blocks
+}
+
+private fun Element.tex() = selectFirst("annotation[encoding=application/x-tex]")?.wholeText()?.trim() ?: text()
+
+private fun parseInlines(nodes: List<Node>): List<Inline> {
+    val inlines = nodes.flatMap(::parseInline)
+    // Like a browser: whitespace collapses, and disappears at the edges and around line breaks.
+    val result = mutableListOf<Inline>()
+    for (inline in inlines) {
+        if (inline is Inline.Text) {
+            val atStart = result.isEmpty() || result.last() == Inline.LineBreak
+            val text = inline.text.replace(BREAKING_WHITESPACE, " ").let { if (atStart) it.trimStart(' ') else it }
+            if (text.isEmpty()) continue
+            val last = result.lastOrNull()
+            if (last is Inline.Text) result[result.lastIndex] = Inline.Text(last.text + text) else result += Inline.Text(text)
+        } else {
+            if (inline == Inline.LineBreak) result.trimEndOfLine()
+            result += inline
+        }
+    }
+    result.trimEndOfLine()
+    while (result.lastOrNull() == Inline.LineBreak) result.removeLast()
+    return result
+}
+
+private val BREAKING_WHITESPACE = Regex("[ \\t\\r\\n]+")
+
+private fun MutableList<Inline>.trimEndOfLine() {
+    val last = lastOrNull() as? Inline.Text ?: return
+    val text = last.text.trimEnd(' ')
+    if (text.isEmpty()) removeLast() else this[lastIndex] = Inline.Text(text)
+}
+
+private fun parseInline(node: Node): List<Inline> {
+    if (node is TextNode) return listOf(Inline.Text(node.wholeText))
+    val element = node as? Element ?: return emptyList()
+    fun children() = parseNested(element.childNodes())
+    return when (element.normalName()) {
+        "strong", "b" -> listOf(Inline.Styled(Inline.Style.BOLD, children()))
+        "em", "i" -> listOf(Inline.Styled(Inline.Style.ITALIC, children()))
+        "del", "s" -> listOf(Inline.Styled(Inline.Style.STRIKETHROUGH, children()))
+        "code" -> listOf(Inline.Code(element.wholeText()))
+        "br" -> listOf(Inline.LineBreak)
+        "a" -> listOf(Inline.Link(element.attr("href"), children()))
+        "time" -> listOf(parseTime(element))
+        "img" -> if (element.hasClass("emoji")) {
+            listOf(Inline.CustomEmoji(element.attr("src"), element.attr("alt").trim(':')))
+        } else {
+            val url = element.attr("data-original-src").ifEmpty { element.attr("src") }
+            listOf(Inline.Link(url, listOf(Inline.Text(element.attr("alt").ifEmpty { "image" }))))
+        }
+        "span" -> parseSpan(element) ?: children()
+        else -> children()
+    }
+}
+
+/** Keeps spaces at the edges, which matter next to the surrounding text. */
+private fun parseNested(nodes: List<Node>): List<Inline> = nodes.flatMap(::parseInline).map {
+    if (it is Inline.Text) Inline.Text(it.text.replace(BREAKING_WHITESPACE, " ")) else it
+}
+
+private fun parseTime(element: Element): Inline = try {
+    Inline.Time(OffsetDateTime.parse(element.attr("datetime")).toInstant())
+} catch (e: DateTimeParseException) {
+    Inline.Text(element.text())
+}
+
+private fun parseSpan(element: Element): List<Inline>? {
+    val classes = element.classNames()
+    return when {
+        "katex" in classes || "katex-display" in classes -> listOf(Inline.Math(element.tex()))
+        "tex-error" in classes -> listOf(Inline.Code(element.wholeText()))
+        "emoji" in classes -> listOf(parseEmoji(element, classes))
+        "user-mention" in classes || "user-group-mention" in classes || "topic-mention" in classes ->
+            listOf(parseMention(element, classes))
+        else -> null
+    }
+}
+
+private fun parseEmoji(element: Element, classes: Set<String>): Inline {
+    val codepoints = classes.firstOrNull { it.startsWith("emoji-") }?.removePrefix("emoji-")
+        ?.split('-')?.map { it.toIntOrNull(16) }
+    val name = element.attr("title").ifEmpty { element.text().trim(':') }
+    if (codepoints == null || null in codepoints) return Inline.Text(element.text())
+    val text = buildString { codepoints.filterNotNull().forEach(::appendCodePoint) }
+    return Inline.Emoji(text.withEmojiPresentation(), name)
+}
+
+/** A lone symbol such as ❤ needs a variation selector, or the system may draw it as plain text. */
+private fun String.withEmojiPresentation() =
+    if (codePointCount(0, length) == 1 && codePointAt(0) < 0x1F000) this + "️" else this
+
+private fun parseMention(element: Element, classes: Set<String>): Inline.Mention {
+    val userId = element.attr("data-user-id")
+    val kind = when {
+        "user-group-mention" in classes -> Inline.MentionKind.GROUP
+        "topic-mention" in classes || "channel-wildcard-mention" in classes || userId == "*" -> Inline.MentionKind.WILDCARD
+        else -> Inline.MentionKind.USER
+    }
+    return Inline.Mention(element.text(), userId.toIntOrNull(), kind, isSilent = "silent" in classes)
+}

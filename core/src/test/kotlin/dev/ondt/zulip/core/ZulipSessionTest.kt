@@ -1,0 +1,209 @@
+package dev.ondt.zulip.core
+
+import dev.ondt.zulip.core.api.Anchor
+import dev.ondt.zulip.core.api.ZulipException
+import dev.ondt.zulip.core.model.ColorScheme
+import dev.ondt.zulip.core.model.Conversation
+import dev.ondt.zulip.core.model.Narrow
+import dev.ondt.zulip.core.session.ConnectionStatus
+import dev.ondt.zulip.core.session.MessageFeed
+import dev.ondt.zulip.core.session.ZulipSession
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.time.Duration.Companion.seconds
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ZulipSessionTest {
+    private val lunch = Conversation.Topic(7, "lunch")
+
+    private class Fixture(val server: FakeServer, val session: ZulipSession, val scope: TestScope) {
+        val state get() = session.state.value!!
+        fun feed(narrow: Narrow) =
+            MessageFeed(session, narrow, Anchor.FirstUnread, scope.backgroundScope).also { scope.runCurrent() }
+        fun settle() = scope.runCurrent()
+    }
+
+    private fun test(prepare: FakeServer.() -> Unit = {}, body: suspend Fixture.() -> Unit) = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val server = FakeServer(dispatcher).apply(prepare)
+        val session = ZulipSession(server.api, backgroundScope, dispatcher)
+        backgroundScope.launch { session.run() }
+        runCurrent()
+        Fixture(server, session, this).body()
+    }
+
+    @Test fun loadsStateAndGoesLive() = test {
+        assertEquals(ConnectionStatus.LIVE, session.status.value)
+        assertEquals("design", state.channels[7]?.name)
+        assertEquals(ColorScheme.DARK, state.settings.colorScheme)
+    }
+
+    @Test fun liveMessagesReachOnlyMatchingFeedsAndCountAsUnread() = test {
+        val feed = feed(Narrow.InConversation(lunch))
+        val other = feed(Narrow.InConversation(Conversation.Topic(7, "dinner")))
+        server.newMessage(10, topic = "LUNCH", flags = "\"mentioned\"")
+        settle()
+        assertEquals(listOf(10L), feed.state.value.messages.map { it.id })
+        assertEquals(emptyList<Long>(), other.state.value.messages.map { it.id })
+        assertEquals(1, state.unreads.count(lunch))
+        assertTrue(state.unreads.hasMention(lunch))
+    }
+
+    @Test fun mutedTopicsStayOutOfTheCombinedFeed() = test {
+        val feed = feed(Narrow.CombinedFeed)
+        server.push("""{"type":"user_topic","stream_id":7,"topic_name":"lunch","last_updated":1,"visibility_policy":1}""")
+        server.newMessage(10)
+        server.newMessage(11, topic = "dinner")
+        settle()
+        assertEquals(listOf(11L), feed.state.value.messages.map { it.id })
+    }
+
+    @Test fun markingReadUpdatesAtOnceAndBatchesRequests() = test({
+        unread = """{"streams":[{"stream_id":7,"topic":"lunch","unread_message_ids":[1,2,3]}]}"""
+    }) {
+        session.markRead(listOf(1))
+        session.markRead(listOf(2, 99))
+        settle()
+        assertEquals(setOf(3L), state.unreads.ids(lunch))
+        scope.advanceTimeBy(1.seconds)
+        val sent = server.requests.filter { it.first == "POST messages/flags" }
+        assertEquals(listOf("[1,2]"), sent.map { it.second["messages"] })
+    }
+
+    @Test fun markReadRetriesAfterAServerError() = test({
+        unread = """{"streams":[{"stream_id":7,"topic":"lunch","unread_message_ids":[1]}]}"""
+        failures += "POST messages/flags" to FakeServer.HttpResponseSpec(502, "<html>")
+    }) {
+        session.markRead(listOf(1))
+        scope.advanceTimeBy(5.seconds)
+        assertEquals(2, server.requests.count { it.first == "POST messages/flags" })
+    }
+
+    @Test fun sentMessageIsReplacedByItsEcho() = test {
+        val feed = feed(Narrow.InConversation(lunch))
+        session.send("hello", lunch)
+        settle()
+        val outgoing = session.outgoing.value.single()
+        assertEquals(500L, outgoing.sentId)
+        val request = server.requests.last { it.first == "POST messages" }.second
+        assertEquals(listOf("channel", "7", "lunch", "q1", outgoing.localId),
+            listOf("type", "to", "topic", "queue_id", "local_id").map { request[it] })
+
+        server.newMessage(500, localId = outgoing.localId, flags = "\"read\"")
+        settle()
+        assertEquals(emptyList<Any>(), session.outgoing.value)
+        assertEquals(listOf(500L), feed.state.value.messages.map { it.id })
+        assertEquals(0, state.unreads.count(lunch))
+    }
+
+    @Test fun failedSendKeepsTheTextAndCanBeRetried() = test({
+        failures += "POST messages" to FakeServer.HttpResponseSpec(400, """{"result":"error","msg":"Channel is archived","code":"BAD_REQUEST"}""")
+    }) {
+        session.send("hello", lunch)
+        settle()
+        val failed = session.outgoing.value.single()
+        assertEquals("Channel is archived", failed.error?.message)
+        session.retrySend(failed.localId)
+        settle()
+        assertEquals(500L, session.outgoing.value.single().sentId)
+    }
+
+    @Test fun editsDeletionsAndFlagsApply() = test({
+        history += topicMessage(1, flags = "\"read\""); history += topicMessage(2, flags = "\"read\"")
+    }) {
+        val feed = feed(Narrow.InConversation(lunch))
+        server.push("""{"type":"update_message","message_id":1,"message_ids":[1],"flags":["read"],"rendering_only":false,
+            "edit_timestamp":5,"stream_id":7,"rendered_content":"<p>edited</p>"}""")
+        server.push("""{"type":"delete_message","message_ids":[2],"message_type":"stream"}""")
+        server.push("""{"type":"update_message_flags","op":"add","operation":"add","flag":"starred","messages":[1],"all":false}""")
+        settle()
+        val message = feed.state.value.messages.single()
+        assertEquals("edited", message.content.plainText)
+        assertTrue(message.isEdited && message.isStarred && message.isRead)
+    }
+
+    @Test fun markingUnreadElsewhereCountsMessagesNeverFetched() = test {
+        server.push("""{"type":"update_message_flags","op":"remove","operation":"remove","flag":"read","messages":[3],"all":false,
+            "message_details":{"3":{"type":"private","user_ids":[8]}}}""")
+        settle()
+        assertEquals(1, state.unreads.count(Conversation.Direct.of(listOf(8), 5)))
+    }
+
+    @Test fun resolvingATopicTellsTheOpenFeedWhereItWent() = test({
+        unread = """{"streams":[{"stream_id":7,"topic":"lunch","unread_message_ids":[2]}]}"""
+        history += topicMessage(1, flags = "\"read\""); history += topicMessage(2)
+    }) {
+        val feed = feed(Narrow.InConversation(lunch))
+        server.push("""{"type":"update_message","message_id":1,"message_ids":[1,2],"flags":["read"],"rendering_only":false,
+            "stream_id":7,"orig_subject":"lunch","subject":"✔ lunch","propagate_mode":"change_all"}""")
+        settle()
+        val resolved = Conversation.Topic(7, "✔ lunch")
+        assertEquals(resolved, feed.state.value.movedTo)
+        assertEquals(setOf(2L), state.unreads.ids(resolved))
+        assertEquals(0, state.unreads.count(lunch))
+    }
+
+    @Test fun messagesArrivingDuringTheFirstFetchAreKept() = test {
+        val feed = MessageFeed(session, Narrow.InConversation(lunch), Anchor.Newest, scope.backgroundScope)
+        server.newMessage(10)
+        settle()
+        assertEquals(listOf(10L), feed.state.value.messages.map { it.id })
+    }
+
+    @Test fun startsOverWhenTheServerDropsTheQueue() = test {
+        val feed = feed(Narrow.InConversation(lunch))
+        server.failures += "GET events" to FakeServer.HttpResponseSpec(400, """{"result":"error","msg":"x","code":"BAD_EVENT_QUEUE_ID"}""")
+        server.newMessage(10)
+        settle()
+        server.history += server.topicMessage(11)
+        scope.advanceTimeBy(2.seconds)
+        assertEquals(2, server.queueNumber)
+        assertEquals(ConnectionStatus.LIVE, session.status.value)
+        assertTrue(feed.state.value.isLoaded)
+    }
+
+    @Test fun reportsOutagesAndRecovers() = test {
+        server.failures += "GET events" to FakeServer.HttpResponseSpec(502, "<html>bad gateway</html>")
+        server.newMessage(10)
+        settle()
+        assertEquals(ConnectionStatus.RECONNECTING, session.status.value)
+        assertNotNull(session.connectionError.value)
+        scope.advanceTimeBy(2.seconds)
+        assertEquals(ConnectionStatus.LIVE, session.status.value)
+        assertNull(session.connectionError.value)
+    }
+
+    @Test fun anOddEventDoesNotStopLaterOnes() = test {
+        server.push("""{"type":"update_message_flags","op":"add","flag":"read"}""")
+        server.push("""{"type":"brand_new_event","x":[]}""")
+        server.newMessage(10)
+        settle()
+        assertEquals(1, state.unreads.count(lunch))
+    }
+
+    @Test fun typingExpiresOnItsOwn() = test {
+        server.push("""{"type":"typing","op":"start","message_type":"stream","sender":{"user_id":8,"email":"a"},"stream_id":7,"topic":"lunch"}""")
+        settle()
+        assertEquals(setOf(8), session.typing.value[lunch])
+        scope.advanceTimeBy(16.seconds)
+        assertFalse(lunch in session.typing.value)
+    }
+
+    @Test fun errorsCarryTheServersExplanation() = runTest {
+        val server = FakeServer(StandardTestDispatcher(testScheduler))
+        server.failures += "POST messages" to FakeServer.HttpResponseSpec(429, """{"result":"error","msg":"Slow down","code":"RATE_LIMIT_HIT","retry-after":2.5}""")
+        val error = runCatching { server.api.sendMessage(lunch, "x", 5) }.exceptionOrNull() as ZulipException
+        assertEquals(listOf("RATE_LIMIT_HIT", "Slow down", 2.5.seconds), listOf(error.code, error.message, error.retryAfter))
+    }
+}
