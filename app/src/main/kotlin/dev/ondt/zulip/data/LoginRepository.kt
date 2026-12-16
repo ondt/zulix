@@ -1,0 +1,81 @@
+package dev.ondt.zulip.data
+
+import android.net.Uri
+import androidx.core.net.toUri
+import dev.ondt.zulip.core.api.ExternalAuthMethod
+import dev.ondt.zulip.core.api.ServerSettings
+import dev.ondt.zulip.core.api.ZulipPublicApi
+import dev.ondt.zulip.core.content.isSameOrigin
+import java.security.SecureRandom
+import javax.inject.Inject
+
+class LoginException(message: String) : Exception(message)
+
+class LoginRepository @Inject constructor(
+    private val api: ZulipPublicApi,
+    private val accounts: AccountStore,
+    private val sessions: SessionManager,
+) {
+    suspend fun findServer(typed: String): ServerSettings {
+        val settings = api.serverSettings(normalizeUrl(typed))
+        if (settings.featureLevel < MIN_FEATURE_LEVEL) {
+            throw LoginException("This server runs Zulip ${settings.zulipVersion}. The app needs Zulip 12 or newer.")
+        }
+        return settings
+    }
+
+    suspend fun logInWithPassword(server: ServerSettings, username: String, password: String) {
+        val result = api.fetchApiKey(server.realmUrl, username, password)
+        sessions.logIn(Account(server.realmUrl, server.realmName, result.email, result.apiKey, result.userId))
+    }
+
+    /**
+     * Starts a login in the browser and returns the page to open. The server
+     * encrypts the key it sends back with our one-time pad, so another app
+     * that catches the redirect can't use it.
+     */
+    suspend fun startBrowserLogin(server: ServerSettings, method: ExternalAuthMethod): Uri {
+        val pad = ByteArray(API_KEY_LENGTH).also { SecureRandom().nextBytes(it) }.toHexString()
+        accounts.setPendingLogin(PendingLogin(server.realmUrl, server.realmName, pad))
+        val page = if ("://" in method.loginUrl) method.loginUrl else server.realmUrl.trimEnd('/') + method.loginUrl
+        return page.toUri().buildUpon().appendQueryParameter("mobile_flow_otp", pad).build()
+    }
+
+    /** Handles `zulip://login?…`, where the server sends the browser at the end. */
+    suspend fun finishBrowserLogin(redirect: Uri) {
+        val pending = accounts.pendingLogin() ?: throw LoginException("That login was already used. Please try again.")
+        val realm = redirect.getQueryParameter("realm").orEmpty()
+        val encryptedKey = redirect.getQueryParameter("otp_encrypted_api_key").orEmpty()
+        val email = redirect.getQueryParameter("email")
+        val userId = redirect.getQueryParameter("user_id")?.toIntOrNull()
+        if (!isSameOrigin(realm, pending.realmUrl) || email == null || userId == null) {
+            throw LoginException("The server's answer doesn't match this login. Please try again.")
+        }
+        val apiKey = decryptApiKey(encryptedKey, pending.oneTimePad)
+            ?: throw LoginException("The server sent back an unreadable key. Please try again.")
+        sessions.logIn(Account(pending.realmUrl, pending.realmName, email, apiKey, userId))
+    }
+
+    companion object {
+        /** First level with the push registration API this app uses (Zulip 12). */
+        const val MIN_FEATURE_LEVEL = 468
+        private const val API_KEY_LENGTH = 32
+
+        fun isLoginRedirect(uri: Uri?) = uri?.scheme == "zulip" && uri.host == "login"
+
+        fun normalizeUrl(typed: String): String {
+            val url = typed.trim().trimEnd('/').let { if ("://" in it) it else "https://$it" }
+            if (!url.startsWith("https://")) throw LoginException("The server address must use https.")
+            if (url.toUri().host.isNullOrEmpty()) throw LoginException("That doesn't look like a server address.")
+            return url
+        }
+
+        fun decryptApiKey(encryptedHex: String, padHex: String): String? {
+            val encrypted = runCatching { encryptedHex.hexToByteArray() }.getOrNull() ?: return null
+            val pad = padHex.hexToByteArray()
+            if (encrypted.size != pad.size) return null
+            return ByteArray(pad.size) { (encrypted[it].toInt() xor pad[it].toInt()).toByte() }.decodeToString()
+                .takeIf { key -> key.all { it.isLetterOrDigit() && it.code < 128 } }
+        }
+    }
+}

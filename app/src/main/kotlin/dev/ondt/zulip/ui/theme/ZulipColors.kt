@@ -1,0 +1,159 @@
+package dev.ondt.zulip.ui.theme
+
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.colorspace.ColorSpaces
+import androidx.compose.ui.graphics.compositeOver
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.sin
+
+/** Colors with a meaning Material has no name for. Values are the web app's, from app_variables.css. */
+@Immutable
+data class ZulipColors(
+    val isDark: Boolean,
+    val background: Color,
+    val navigation: Color,
+    val messageBackground: Color,
+    val directMessageBackground: Color,
+    val directMessageHeader: Color,
+    val row: Color,
+    val text: Color,
+    val textStrong: Color,
+    val textMuted: Color,
+    val sectionHeading: Color,
+    val icon: Color,
+    val divider: Color,
+    val unreadMarker: Color,
+    val unreadBadge: Color,
+    val unreadBadgeText: Color,
+    val quietBadge: Color,
+    val quietBadgeText: Color,
+    val composeArea: Color,
+    val composeField: Color,
+    val composeBorder: Color,
+    val sendButton: Color,
+    val link: Color,
+    val code: Color,
+    val codeBlock: Color,
+    val quoteBar: Color,
+    val tableHeader: Color,
+    val tableBorder: Color,
+    val timeChip: Color,
+    val directMentionBackground: Color,
+    val groupMentionBackground: Color,
+    val directMentionChip: Color,
+    val groupMentionChip: Color,
+    val directMentionText: Color,
+    val groupMentionText: Color,
+    val star: Color,
+    val error: Color,
+) {
+    /** The tint behind a channel's messages headers. */
+    fun recipientBar(channelColor: String): Color =
+        if (isDark) lerpSrgb(Color.Black, readable(channelColor), 0.38f)
+        else lerpSrgb(Color(0xFFF9F9F9), readable(channelColor), 0.22f)
+
+    /** A channel's own color, adjusted to stay visible on either theme. */
+    fun channelIcon(channelColor: String): Color =
+        readable(channelColor).let { if (isDark) it else lerpSrgb(it, Color.Black, 0.2f) }
+}
+
+/** Keeps very pale and very dark channel colors within a visible lightness, as the web app does. */
+private fun readable(hex: String): Color {
+    val lab = parseHex(hex).convert(ColorSpaces.CieLab)
+    val lightness = lab.red.coerceIn(20f, 75f)
+    if (lightness == lab.red) return parseHex(hex)
+    val chroma = hypot(lab.green, lab.blue)
+    val hue = atan2(lab.blue, lab.green)
+    return Color(lightness, chroma * cos(hue), chroma * sin(hue), 1f, ColorSpaces.CieLab).convert(ColorSpaces.Srgb)
+}
+
+private fun parseHex(hex: String): Color =
+    hex.removePrefix("#").toLongOrNull(16)?.let { Color(0xFF000000 or it) } ?: Color(0xFFC2C2C2)
+
+private fun lerpSrgb(from: Color, to: Color, amount: Float) = to.copy(alpha = amount).compositeOver(from)
+
+private fun hsl(hue: Int, saturation: Int, lightness: Number, alpha: Int = 100) =
+    Color.hsl(hue.toFloat(), saturation / 100f, lightness.toFloat() / 100f, alpha / 100f)
+
+val LightColors = ZulipColors(
+    isDark = false,
+    background = hsl(0, 0, 94),
+    navigation = hsl(0, 0, 97),
+    messageBackground = Color.White,
+    directMessageBackground = hsl(45, 20, 96),
+    directMessageHeader = hsl(46, 35, 93),
+    row = Color.White,
+    text = hsl(0, 0, 15),
+    textStrong = Color.Black,
+    textMuted = hsl(0, 0, 42),
+    sectionHeading = hsl(216, 65, 20),
+    icon = hsl(240, 30, 40),
+    divider = hsl(0, 0, 0, 10),
+    unreadMarker = hsl(217, 64, 59),
+    unreadBadge = hsl(240, 10, 50),
+    unreadBadgeText = Color.White,
+    quietBadge = hsl(240, 10, 50, 20),
+    quietBadgeText = hsl(0, 0, 0, 90),
+    composeArea = hsl(232, 30, 92),
+    composeField = Color.White,
+    composeBorder = hsl(0, 0, 0, 10),
+    sendButton = hsl(240, 80, 66),
+    link = hsl(200, 100, 36),
+    code = hsl(0, 0, 0, 6),
+    codeBlock = hsl(0, 0, 0, 4),
+    quoteBar = hsl(0, 0, 15, 25),
+    tableHeader = hsl(0, 0, 93),
+    tableBorder = hsl(0, 0, 80),
+    timeChip = hsl(0, 0, 93),
+    directMentionBackground = hsl(240, 52, 95),
+    groupMentionBackground = hsl(180, 40, 94),
+    directMentionChip = hsl(240, 70, 70, 20),
+    groupMentionChip = hsl(183, 60, 45, 18),
+    directMentionText = hsl(240, 52, 45),
+    groupMentionText = hsl(183, 52, 26),
+    star = hsl(41, 100, 47),
+    error = hsl(3, 60, 45),
+)
+
+val DarkColors = ZulipColors(
+    isDark = true,
+    background = hsl(0, 0, 11),
+    navigation = hsl(0, 0, 13),
+    messageBackground = hsl(0, 0, 13.5),
+    directMessageBackground = hsl(46, 7, 16),
+    directMessageHeader = hsl(46, 15, 20),
+    row = hsl(0, 0, 14),
+    text = hsl(0, 0, 87),
+    textStrong = Color.White,
+    textMuted = hsl(0, 0, 62),
+    sectionHeading = hsl(216, 50, 75),
+    icon = hsl(240, 35, 68),
+    divider = hsl(0, 0, 100, 10),
+    unreadMarker = hsl(217, 64, 59),
+    unreadBadge = hsl(240, 18, 45),
+    unreadBadgeText = Color.White,
+    quietBadge = hsl(240, 10, 50, 35),
+    quietBadgeText = hsl(0, 0, 100, 85),
+    composeArea = hsl(228, 11, 17),
+    composeField = hsl(228, 11, 13.6),
+    composeBorder = hsl(0, 0, 100, 14),
+    sendButton = hsl(245, 55, 50),
+    link = hsl(200, 100, 50),
+    code = hsl(0, 0, 100, 8),
+    codeBlock = hsl(0, 0, 100, 4),
+    quoteBar = hsl(0, 0, 87, 40),
+    tableHeader = hsl(0, 0, 0, 50),
+    tableBorder = hsl(0, 0, 33),
+    timeChip = hsl(0, 0, 0, 20),
+    directMentionBackground = hsl(240, 13, 16),
+    groupMentionBackground = hsl(180, 13, 14),
+    directMentionChip = hsl(240, 52, 60, 25),
+    groupMentionChip = hsl(183, 52, 40, 20),
+    directMentionText = hsl(240, 100, 88),
+    groupMentionText = hsl(184, 52, 63),
+    star = hsl(41, 100, 47),
+    error = hsl(3, 75, 70),
+)

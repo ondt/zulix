@@ -1,0 +1,234 @@
+package dev.ondt.zulip.ui.login
+
+import android.content.ActivityNotFoundException
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.browser.auth.AuthTabIntent
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedSecureTextField
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.ondt.zulip.R
+import dev.ondt.zulip.core.api.ExternalAuthMethod
+import dev.ondt.zulip.core.api.ServerSettings
+import dev.ondt.zulip.core.api.ZulipException
+import dev.ondt.zulip.data.LoginException
+import dev.ondt.zulip.data.LoginRepository
+import dev.ondt.zulip.ui.components.Avatar
+import dev.ondt.zulip.ui.components.errorMessage
+import dev.ondt.zulip.ui.theme.ZulipTheme
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.io.IOException
+import java.net.URI
+import javax.inject.Inject
+
+data class LoginUiState(val server: ServerSettings? = null, val isBusy: Boolean = false, val error: Throwable? = null)
+
+@HiltViewModel
+class LoginViewModel @Inject constructor(private val logins: LoginRepository) : ViewModel() {
+    private val _uiState = MutableStateFlow(LoginUiState())
+    val uiState: StateFlow<LoginUiState> = _uiState.asStateFlow()
+
+    private val _pages = Channel<Uri>(Channel.BUFFERED)
+    /** Login pages to open in the browser. */
+    val pages = _pages.receiveAsFlow()
+
+    fun findServer(typed: String) = attempt {
+        val server = logins.findServer(typed)
+        _uiState.update { it.copy(server = server) }
+    }
+
+    fun logInWithPassword(username: String, password: String) {
+        val server = _uiState.value.server ?: return
+        attempt { logins.logInWithPassword(server, username.trim(), password) }
+    }
+
+    fun logInWithBrowser(method: ExternalAuthMethod) {
+        val server = _uiState.value.server ?: return
+        attempt { _pages.send(logins.startBrowserLogin(server, method)) }
+    }
+
+    fun onBrowserResult(redirect: Uri?) {
+        if (LoginRepository.isLoginRedirect(redirect)) attempt { logins.finishBrowserLogin(redirect!!) }
+    }
+
+    fun onNoBrowser(message: String) = _uiState.update { it.copy(error = LoginException(message)) }
+
+    fun changeServer() { _uiState.value = LoginUiState() }
+
+    private fun attempt(action: suspend () -> Unit) {
+        if (_uiState.value.isBusy) return
+        _uiState.update { it.copy(isBusy = true, error = null) }
+        viewModelScope.launch {
+            val error = try {
+                action()
+                null
+            } catch (e: IOException) {
+                e
+            } catch (e: ZulipException) {
+                e
+            } catch (e: LoginException) {
+                e
+            }
+            _uiState.update { it.copy(isBusy = false, error = error) }
+        }
+    }
+}
+
+@Composable
+fun LoginScreen(wasRevoked: Boolean, redirect: Uri?, onRedirectHandled: () -> Unit, viewModel: LoginViewModel = hiltViewModel()) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    // An auth tab hands the result straight back to this app. Browsers without one redirect to
+    // zulip://, which arrives as [redirect], and Android may ask which Zulip app should take it.
+    val browser = rememberLauncherForActivityResult(AuthTabIntent.AuthenticateUserResultContract()) {
+        viewModel.onBrowserResult(it.resultUri)
+    }
+    val noBrowser = stringResource(R.string.login_no_browser)
+    LaunchedEffect(viewModel) {
+        viewModel.pages.collect { page ->
+            try {
+                AuthTabIntent.Builder().build().launch(browser, page, "zulip")
+            } catch (_: ActivityNotFoundException) {
+                viewModel.onNoBrowser(noBrowser)
+            }
+        }
+    }
+    LaunchedEffect(redirect) { if (redirect != null) { viewModel.onBrowserResult(redirect); onRedirectHandled() } }
+    LoginContent(state, wasRevoked, viewModel::findServer, viewModel::logInWithBrowser, viewModel::logInWithPassword, viewModel::changeServer)
+}
+
+@Composable
+fun LoginContent(
+    state: LoginUiState, wasRevoked: Boolean, onFindServer: (String) -> Unit, onBrowser: (ExternalAuthMethod) -> Unit,
+    onPassword: (String, String) -> Unit, onChangeServer: () -> Unit,
+) = Surface(color = ZulipTheme.colors.background) {
+    Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Column(Modifier.widthIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (state.server == null) ServerStep(state, wasRevoked, onFindServer)
+            else MethodStep(state, state.server, onBrowser, onPassword, onChangeServer)
+        }
+    }
+}
+
+@Composable
+private fun Problem(state: LoginUiState) {
+    state.error?.let { Text(if (it is LoginException) it.message!! else errorMessage(it), color = ZulipTheme.colors.error) }
+}
+
+@Composable
+private fun ServerStep(state: LoginUiState, wasRevoked: Boolean, onFindServer: (String) -> Unit) {
+    var address by rememberSaveable { mutableStateOf("") }
+    fun submit() { if (address.isNotBlank()) onFindServer(address) }
+    Text(stringResource(R.string.login_title), style = MaterialTheme.typography.headlineMedium)
+    if (wasRevoked && state.error == null) Text(stringResource(R.string.login_revoked))
+    OutlinedTextField(address, { address = it }, Modifier.fillMaxWidth(),
+        label = { Text(stringResource(R.string.login_server)) }, placeholder = { Text(stringResource(R.string.login_server_hint)) },
+        singleLine = true, isError = state.error != null,
+        keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, KeyboardType.Uri, ImeAction.Go),
+        keyboardActions = KeyboardActions(onGo = { submit() }))
+    Problem(state)
+    Button(::submit, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = address.isNotBlank() && !state.isBusy) {
+        if (state.isBusy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+        else Text(stringResource(R.string.login_continue))
+    }
+}
+
+@Composable
+private fun MethodStep(
+    state: LoginUiState, server: ServerSettings, onBrowser: (ExternalAuthMethod) -> Unit,
+    onPassword: (String, String) -> Unit, onChangeServer: () -> Unit,
+) {
+    BackHandler(onBack = onChangeServer)
+    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Avatar(server.realmIcon?.let { URI(server.realmUrl).resolve(it).toString() }, 52.dp)
+        Column {
+            Text(server.realmName, style = MaterialTheme.typography.headlineSmall)
+            Text(server.realmUrl.removePrefix("https://"), color = ZulipTheme.colors.textMuted)
+        }
+    }
+    Problem(state)
+    server.externalMethods.forEach { method ->
+        Button({ onBrowser(method) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !state.isBusy) {
+            Text(stringResource(R.string.login_with, method.displayName))
+        }
+    }
+    if (server.emailAuthEnabled) {
+        if (server.externalMethods.isNotEmpty()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                HorizontalDivider(Modifier.weight(1f))
+                Text(stringResource(R.string.login_or), color = ZulipTheme.colors.textMuted)
+                HorizontalDivider(Modifier.weight(1f))
+            }
+        }
+        var username by rememberSaveable { mutableStateOf("") }
+        val password = rememberTextFieldState()
+        fun submit() { if (username.isNotBlank() && password.text.isNotEmpty()) onPassword(username, password.text.toString()) }
+        OutlinedTextField(username, { username = it },
+            Modifier.fillMaxWidth().semantics { contentType = ContentType.Username + ContentType.EmailAddress },
+            label = { Text(stringResource(if (server.requireEmailFormatUsernames) R.string.login_email else R.string.login_username)) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, KeyboardType.Email, ImeAction.Next))
+        OutlinedSecureTextField(password, Modifier.fillMaxWidth().semantics { contentType = ContentType.Password },
+            label = { Text(stringResource(R.string.login_password)) },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
+            onKeyboardAction = { submit() })
+        OutlinedButton(::submit, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !state.isBusy) {
+            if (state.isBusy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            else Text(stringResource(R.string.login_submit))
+        }
+    } else if (server.externalMethods.isEmpty()) {
+        Text(stringResource(R.string.login_no_methods), textAlign = TextAlign.Start)
+    }
+    TextButton(onChangeServer) { Text(stringResource(R.string.login_other_server)) }
+}

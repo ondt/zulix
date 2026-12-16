@@ -1,0 +1,137 @@
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="app_name" translatable="false">Zulip Compose</string>
+    <string name="you">You</string>
+    <string name="back">Back</string>
+    <string name="more_options">More options</string>
+    <string name="cancel">Cancel</string>
+    <string name="retry">Try again</string>
+    <string name="copied">Copied</string>
+
+    <!-- Login -->
+    <string name="login_title">Log in to your Zulip server</string>
+    <string name="login_server">Server address</string>
+    <string name="login_server_hint" translatable="false">chat.example.com</string>
+    <string name="login_continue">Continue</string>
+    <string name="login_with">Log in with <xliff:g id="method">%s</xliff:g></string>
+    <string name="login_email">Email</string>
+    <string name="login_username">Username or email</string>
+    <string name="login_password">Password</string>
+    <string name="login_submit">Log in</string>
+    <string name="login_other_server">Use a different server</string>
+    <string name="login_revoked">Your server ended this login. Please log in again.</string>
+    <string name="login_no_browser">There\'s no web browser to log in with.</string>
+    <string name="login_or">or</string>
+    <string name="login_no_methods">This server offers no login method that works here.</string>
+
+    <!-- Home -->
+    <string name="tab_inbox">Inbox</string>
+    <string name="tab_recent">Recent</string>
+    <string name="tab_channels">Channels</string>
+    <string name="tab_direct">Direct</string>
+    <string name="combined_feed">Combined feed</string>
+    <string name="mentions">Mentions</string>
+    <string name="starred">Starred messages</string>
+    <string name="settings">Settings</string>
+    <string name="new_message">New message</string>
+    <string name="connecting">Connecting to <xliff:g id="server">%s</xliff:g></string>
+    <string name="reconnecting">Can\'t reach the server. Reconnecting…</string>
+    <string name="inbox_empty_title">You\'re all caught up</string>
+    <string name="inbox_empty_text">Unread messages from channels and people will show up here.</string>
+    <string name="recent_empty">No recent conversations</string>
+    <string name="direct_empty">No direct messages yet</string>
+    <string name="channels_empty">You aren\'t subscribed to any channels</string>
+    <string name="section_direct">Direct messages</string>
+    <string name="section_pinned">Pinned channels</string>
+    <string name="section_channels">Channels</string>
+    <string name="section_other">Other</string>
+    <plurals name="inactive_channels">
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> inactive channel</item>
+        <item quantity="other"><xliff:g id="count">%d</xliff:g> inactive channels</item>
+    </plurals>
+    <string name="message_preview"><xliff:g id="sender">%1$s</xliff:g>: <xliff:g id="text">%2$s</xliff:g></string>
+    <string name="notes_to_self">Messages with yourself</string>
+    <string name="unknown_channel">Unknown channel</string>
+    <string name="expand">Expand <xliff:g id="name">%s</xliff:g></string>
+    <string name="collapse">Collapse <xliff:g id="name">%s</xliff:g></string>
+    <string name="mentioned">You were mentioned</string>
+    <string name="muted">Muted</string>
+    <string name="followed">Followed</string>
+    <plurals name="unread_count">
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> unread message</item>
+        <item quantity="other"><xliff:g id="count">%d</xliff:g> unread messages</item>
+    </plurals>
+
+    <!-- Channel -->
+    <string name="channel_feed">Channel feed</string>
+    <string name="new_topic">New topic</string>
+    <string name="topics_empty">No topics yet</string>
+
+    <!-- Messages -->
+    <string name="feed_empty">Nothing here yet</string>
+    <string name="today">Today</string>
+    <string name="yesterday">Yesterday</string>
+    <string name="edited">EDITED</string>
+    <string name="spoiler">Spoiler</string>
+    <string name="spoiler_show">Show spoiler</string>
+    <string name="spoiler_hide">Hide spoiler</string>
+    <string name="image">Image</string>
+    <string name="open_in_browser">Open in browser</string>
+    <string name="sending">Sending…</string>
+    <string name="send_failed">Not sent: <xliff:g id="reason">%s</xliff:g></string>
+    <string name="discard">Discard</string>
+    <string name="jump_to_newest">Jump to the newest message</string>
+    <string name="mark_all_read">Mark all messages as read</string>
+    <string name="action_copy">Copy text</string>
+    <string name="action_copy_link">Copy link to message</string>
+    <string name="action_quote">Quote and reply</string>
+    <string name="action_star">Star</string>
+    <string name="action_unstar">Unstar</string>
+    <string name="action_mark_unread">Mark as unread from here</string>
+    <string name="action_open_conversation">Go to conversation</string>
+    <plurals name="typing">
+        <item quantity="one"><xliff:g id="names">%s</xliff:g> is typing…</item>
+        <item quantity="other"><xliff:g id="names">%s</xliff:g> are typing…</item>
+    </plurals>
+    <string name="typing_many">Several people are typing…</string>
+    <string name="open_failed">No app can open this link.</string>
+
+    <!-- Compose -->
+    <string name="compose_placeholder">Message <xliff:g id="recipient">%s</xliff:g></string>
+    <string name="send">Send</string>
+    <string name="message_too_long"><xliff:g id="count">%d</xliff:g> characters over the limit</string>
+
+    <!-- New conversation -->
+    <string name="new_conversation_search">Search people and channels</string>
+    <string name="new_conversation_people">People</string>
+    <string name="new_conversation_topic">Topic</string>
+    <string name="new_conversation_topic_in">New topic in <xliff:g id="channel">%s</xliff:g></string>
+    <string name="new_conversation_start">Start</string>
+    <string name="no_matches">No matches</string>
+    <string name="remove_person">Remove <xliff:g id="name">%s</xliff:g></string>
+
+    <!-- Settings -->
+    <string name="settings_notifications">Notifications</string>
+    <string name="settings_push_ok">This phone is registered for push notifications.</string>
+    <string name="settings_push_pending">Registering this phone for push notifications…</string>
+    <string name="settings_push_error">Push registration failed: <xliff:g id="reason">%s</xliff:g></string>
+    <string name="settings_push_blocked">Android is blocking this app\'s notifications.</string>
+    <string name="settings_open_android">Open Android settings</string>
+    <string name="settings_send_test">Send a test notification</string>
+    <string name="settings_test_sent">Test sent. It should arrive in a moment.</string>
+    <string name="settings_server">Zulip server, feature level <xliff:g id="level">%d</xliff:g></string>
+    <string name="settings_log_out">Log out</string>
+    <string name="settings_log_out_confirm">Log out of <xliff:g id="realm">%s</xliff:g>? This phone will stop getting notifications.</string>
+    <string name="settings_theme_note">Theme and time format follow your Zulip settings.</string>
+    <string name="settings_version">Version <xliff:g id="version">%s</xliff:g></string>
+    <string name="settings_licenses">Fonts by Adobe under the SIL Open Font License. Icons from Zulip under the Apache License 2.0. This is an independent app, not made by the Zulip project.</string>
+
+    <!-- Notifications -->
+    <string name="notification_channel_messages">Messages</string>
+    <string name="notification_group_dm">Group direct message</string>
+    <string name="notification_test_title">Test notification</string>
+    <string name="notification_test_text">Notifications are working.</string>
+
+    <!-- Errors -->
+    <string name="error_offline">Can\'t reach the server. Check your connection.</string>
+    <string name="error_unexpected">Something went wrong: <xliff:g id="detail">%s</xliff:g></string>
+</resources>

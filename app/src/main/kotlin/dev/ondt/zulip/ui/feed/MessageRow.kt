@@ -1,0 +1,213 @@
+package dev.ondt.zulip.ui.feed
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.ondt.zulip.R
+import dev.ondt.zulip.core.content.Block
+import dev.ondt.zulip.core.content.Inline
+import dev.ondt.zulip.core.content.MessageContent
+import dev.ondt.zulip.core.model.Channel
+import dev.ondt.zulip.core.model.Conversation
+import dev.ondt.zulip.core.model.Message
+import dev.ondt.zulip.core.model.User
+import dev.ondt.zulip.core.session.OutgoingMessage
+import dev.ondt.zulip.core.session.RealmState
+import dev.ondt.zulip.ui.Times
+import dev.ondt.zulip.ui.absoluteUrl
+import dev.ondt.zulip.ui.components.AppIcon
+import dev.ondt.zulip.ui.components.Avatar
+import dev.ondt.zulip.ui.components.ChannelIcon
+import dev.ondt.zulip.ui.components.errorMessage
+import dev.ondt.zulip.ui.content.LocalContentEnvironment
+import dev.ondt.zulip.ui.content.MessageContentView
+import dev.ondt.zulip.ui.home.conversationName
+import dev.ondt.zulip.ui.theme.ZulipTheme
+import java.time.LocalDate
+
+private val AvatarSize = 36.dp
+private val Gutter = 12.dp
+
+@Composable
+fun MessageRow(item: FeedItem.Posted, sender: User?, onLongPress: () -> Unit, modifier: Modifier = Modifier) {
+    val message = item.message
+    val colors = ZulipTheme.colors
+    val haptics = LocalHapticFeedback.current
+    val mentionsGroup = "mentioned" !in message.flags
+    val background = when {
+        message.isMentioned && mentionsGroup -> colors.groupMentionBackground
+        message.isMentioned -> colors.directMentionBackground
+        message.conversation is Conversation.Direct -> colors.directMessageBackground
+        else -> colors.messageBackground
+    }
+    // The web app's blue strip, fading once a message counts as read.
+    val marker by animateColorAsState(
+        if (message.isRead) Color.Transparent else colors.unreadMarker, tween(durationMillis = 800), label = "unread")
+    Row(modifier
+        .fillMaxWidth()
+        .background(background)
+        .drawWithContent { drawContent(); drawRect(marker, size = Size(3.dp.toPx(), size.height)) }
+        .combinedClickable(
+            onClick = {}, onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() },
+            indication = null, interactionSource = null)
+        .padding(start = Gutter, end = Gutter, top = if (item.showSender) 10.dp else 3.dp, bottom = 3.dp)) {
+        MessageLayout(
+            showSender = item.showSender,
+            name = message.senderName,
+            avatarUrl = message.senderAvatarUrl ?: sender?.avatarUrl,
+            isBot = sender?.isBot == true,
+            time = Times.time(message.sentAt, LocalContentEnvironment.current.use24HourTime),
+            isStarred = message.isStarred,
+            meMessage = message.content.takeIf { message.isMeMessage },
+        ) {
+            if (!message.isMeMessage) MessageContentView(message.content)
+            if (message.isEdited) {
+                Text(stringResource(R.string.edited), Modifier.padding(top = 2.dp),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, letterSpacing = 0.4.sp), color = colors.textMuted)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MessageLayout(
+    showSender: Boolean, name: String, avatarUrl: String?, isBot: Boolean, time: String, isStarred: Boolean,
+    meMessage: MessageContent?, content: @Composable () -> Unit,
+) {
+    val colors = ZulipTheme.colors
+    Row {
+        if (showSender || meMessage != null) Avatar(avatarUrl?.let { absoluteUrl(it) }, AvatarSize, Modifier.padding(top = 2.dp))
+        else Spacer(Modifier.width(AvatarSize))
+        Spacer(Modifier.width(10.dp))
+        CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.bodyLarge.copy(color = colors.text)) {
+            Column(Modifier.weight(1f)) {
+                when {
+                    meMessage != null -> MessageContentView(meMessage.withoutMeCommand(name))
+                    showSender -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(name, Modifier.weight(1f, fill = false), fontWeight = FontWeight.SemiBold,
+                            color = colors.textStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (isBot) AppIcon(R.drawable.ic_bot, Modifier.padding(start = 4.dp), 15.dp, colors.textMuted)
+                        Text(time, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
+                        if (isStarred) AppIcon(R.drawable.ic_star_filled, Modifier.padding(start = 6.dp), 13.dp, colors.star,
+                            stringResource(R.string.starred))
+                    }
+                }
+                content()
+            }
+        }
+        if (!showSender && isStarred) AppIcon(R.drawable.ic_star_filled, Modifier.padding(start = 6.dp, top = 4.dp), 13.dp, colors.star)
+    }
+}
+
+/** "/me waves" reads as "**Name** waves". */
+private fun MessageContent.withoutMeCommand(name: String): MessageContent {
+    val first = blocks.firstOrNull() as? Block.Paragraph ?: return this
+    val text = first.inlines.firstOrNull() as? Inline.Text ?: return this
+    val rest = text.text.removePrefix("/me").trimStart()
+    val inlines = listOf(Inline.Styled(Inline.Style.BOLD, listOf(Inline.Text(name))), Inline.Text(" $rest")) + first.inlines.drop(1)
+    return MessageContent(listOf(Block.Paragraph(inlines)) + blocks.drop(1))
+}
+
+@Composable
+fun OutgoingRow(item: FeedItem.Outgoing, self: User?, onRetry: () -> Unit, onDiscard: () -> Unit, modifier: Modifier = Modifier) {
+    val message: OutgoingMessage = item.message
+    val colors = ZulipTheme.colors
+    val error = message.error
+    val isDirect = message.conversation is Conversation.Direct
+    Row(modifier.fillMaxWidth().background(if (isDirect) colors.directMessageBackground else colors.messageBackground)
+        .padding(start = Gutter, end = Gutter, top = if (item.showSender) 10.dp else 3.dp, bottom = 3.dp)) {
+        MessageLayout(item.showSender, self?.name.orEmpty(), self?.avatarUrl, isBot = false, time = "", isStarred = false, meMessage = null) {
+            Text(message.content, Modifier.alpha(if (error == null) 0.55f else 1f))
+            if (error != null) {
+                Text(stringResource(R.string.send_failed, errorMessage(error)),
+                    style = MaterialTheme.typography.bodySmall, color = colors.error)
+                Row {
+                    TextButton(onRetry) { Text(stringResource(R.string.retry)) }
+                    TextButton(onDiscard) { Text(stringResource(R.string.discard)) }
+                }
+            }
+        }
+    }
+}
+
+/** Names the conversation below it, in the channel's color. Tap to open it. */
+@Composable
+fun RecipientHeader(
+    conversation: Conversation, date: LocalDate, realm: RealmState, showChannel: Boolean,
+    onClick: () -> Unit, modifier: Modifier = Modifier,
+) {
+    val colors = ZulipTheme.colors
+    val channel: Channel? = (conversation as? Conversation.Topic)?.let { realm.channels[it.channelId] }
+    val background = when {
+        conversation is Conversation.Direct -> colors.directMessageHeader
+        else -> colors.recipientBar(channel?.color.orEmpty())
+    }
+    Row(
+        modifier.padding(top = 10.dp).fillMaxWidth().background(background).clickable(onClick = onClick)
+            .heightIn(min = 38.dp).padding(horizontal = Gutter),
+        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (conversation is Conversation.Direct) {
+            AppIcon(R.drawable.ic_user, size = 17.dp, tint = colors.textMuted)
+        } else if (showChannel) {
+            ChannelIcon(channel)
+            Text(channel?.name ?: stringResource(R.string.unknown_channel), Modifier.weight(1f, fill = false),
+                fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            AppIcon(R.drawable.ic_chevron_right, size = 14.dp, tint = colors.textMuted)
+        }
+        Text(conversationName(conversation, realm), Modifier.weight(2f), fontWeight = FontWeight.SemiBold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(dayName(date), style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
+    }
+}
+
+@Composable
+fun DateDivider(date: LocalDate, modifier: Modifier = Modifier) = Row(
+    modifier.fillMaxWidth().background(ZulipTheme.colors.messageBackground).padding(horizontal = Gutter, vertical = 10.dp),
+    horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+) {
+    HorizontalDivider(Modifier.weight(1f), color = ZulipTheme.colors.divider)
+    Text(dayName(date), style = MaterialTheme.typography.labelMedium, color = ZulipTheme.colors.textMuted)
+    HorizontalDivider(Modifier.weight(1f), color = ZulipTheme.colors.divider)
+}
+
+@Composable
+private fun dayName(date: LocalDate): String {
+    val today = LocalDate.now()
+    return when (date) {
+        today -> stringResource(R.string.today)
+        today.minusDays(1) -> stringResource(R.string.yesterday)
+        else -> Times.shortDate(date, today)
+    }
+}

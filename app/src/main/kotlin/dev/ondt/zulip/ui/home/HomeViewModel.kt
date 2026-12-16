@@ -1,0 +1,50 @@
+package dev.ondt.zulip.ui.home
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.ondt.zulip.core.session.ConnectionStatus
+import dev.ondt.zulip.core.session.RealmState
+import dev.ondt.zulip.data.SessionManager
+import dev.ondt.zulip.data.requireLoggedIn
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.stateIn
+import javax.inject.Inject
+
+data class HomeUiState(
+    val realm: RealmState,
+    val inbox: InboxList,
+    val recent: List<ConversationRow>,
+    val channels: List<ChannelGroup>,
+    val direct: List<ConversationRow>,
+    val mentions: Int,
+)
+
+@HiltViewModel
+class HomeViewModel @Inject constructor(sessions: SessionManager) : ViewModel() {
+    private val session = sessions.requireLoggedIn().session
+
+    val status: StateFlow<ConnectionStatus> = session.status
+    val connectionError: StateFlow<Throwable?> = session.connectionError
+
+    /** Null until the first connection. */
+    val uiState: StateFlow<HomeUiState?> =
+        combine(session.state.filterNotNull(), session.messages) { realm, messages ->
+            HomeUiState(
+                realm = realm,
+                inbox = realm.inbox(),
+                recent = realm.recentConversations(messages.values),
+                channels = realm.channelGroups(),
+                direct = realm.directConversations(messages),
+                mentions = realm.unreads.mentions.size)
+        }
+            .conflate() // during a burst of events, only the last result matters
+            .flowOn(Dispatchers.Default)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+}

@@ -9,7 +9,7 @@ plugins {
 
 android {
     namespace = "dev.ondt.zulip"
-    compileSdk = 37
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
 
     defaultConfig {
         applicationId = "dev.ondt.zulip"
@@ -41,6 +41,11 @@ android {
 }
 
 kotlin { jvmToolchain(21) }
+
+// Hilt 2.61 ships a reader that stops at Kotlin 2.4. Remove once Hilt supports 2.5.
+configurations.matching { it.name.startsWith("hiltAnnotationProcessor") }.configureEach {
+    resolutionStrategy.force(libs.kotlin.metadata.jvm.get().toString())
+}
 
 dependencies {
     implementation(project(":core"))
@@ -79,7 +84,8 @@ dependencies {
     implementation(libs.coil.network.okhttp)
 
     implementation(libs.firebase.messaging)
-    implementation(libs.lazysodium.android) { artifact { type = "aar" } }
+    // Both need JNA's Android build. Left alone they'd also pull in its desktop one.
+    implementation(libs.lazysodium.android) { artifact { type = "aar" }; isTransitive = false }
     implementation(libs.jna) { artifact { type = "aar" } }
 
     testImplementation(libs.junit)
