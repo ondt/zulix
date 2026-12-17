@@ -44,6 +44,7 @@ import dev.ondt.zulip.ui.components.AppIcon
 import dev.ondt.zulip.ui.components.AppIconButton
 import dev.ondt.zulip.ui.components.EmptyState
 import dev.ondt.zulip.ui.components.errorMessage
+import dev.ondt.zulip.ui.components.withoutBottom
 import dev.ondt.zulip.ui.home.ConversationListItem
 import dev.ondt.zulip.ui.home.ConversationRow
 import dev.ondt.zulip.ui.home.key
@@ -165,7 +166,7 @@ fun ChannelTopicsContent(
         },
         containerColor = ZulipTheme.colors.background,
     ) { padding ->
-        Box(Modifier.padding(top = padding.calculateTopPadding()).fillMaxSize(), contentAlignment = Alignment.Center) {
+        Box(Modifier.padding(padding.withoutBottom()).fillMaxSize(), contentAlignment = Alignment.Center) {
             val topics = state?.topics
             val error = state?.error
             when {

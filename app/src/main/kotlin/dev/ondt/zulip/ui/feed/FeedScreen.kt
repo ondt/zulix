@@ -53,6 +53,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -72,6 +73,7 @@ import dev.ondt.zulip.ui.components.AppIcon
 import dev.ondt.zulip.ui.components.AppIconButton
 import dev.ondt.zulip.ui.components.EmptyState
 import dev.ondt.zulip.ui.components.errorMessage
+import dev.ondt.zulip.ui.components.withoutBottom
 import dev.ondt.zulip.ui.compose.ComposeBox
 import dev.ondt.zulip.ui.compose.composeTarget
 import dev.ondt.zulip.ui.compose.insertBlock
@@ -174,7 +176,8 @@ fun FeedContent(
         snackbarHost = { SnackbarHost(snackbar) },
         containerColor = ZulipTheme.colors.background,
     ) { padding ->
-        Column(Modifier.padding(top = padding.calculateTopPadding()).consumeWindowInsets(padding).fillMaxSize().imePadding()) {
+        val bars = padding.withoutBottom()
+        Column(Modifier.padding(bars).consumeWindowInsets(bars).fillMaxSize().imePadding()) {
             ConnectionBanner(status)
             Box(Modifier.weight(1f)) {
                 val feed = state?.feed
@@ -184,7 +187,8 @@ fun FeedContent(
                     !feed.isLoaded && error != null -> EmptyState(R.drawable.ic_exclamation_circle, errorMessage(error),
                         action = stringResource(R.string.retry), onAction = actions.retry)
                     state.items.isEmpty() -> EmptyState(R.drawable.ic_all_messages, stringResource(R.string.feed_empty))
-                    else -> MessageList(narrow, state, actions, onNavigate, onLongPress)
+                    else -> MessageList(narrow, state, actions, onNavigate, onLongPress,
+                        bottomPadding = if (composeBox == null) padding.calculateBottomPadding() else 0.dp)
                 }
             }
             if (state != null && composeBox != null) {
@@ -256,6 +260,7 @@ private fun FeedMenu(narrow: Narrow, actions: FeedActions, onNavigate: (Screen) 
 @Composable
 private fun MessageList(
     narrow: Narrow, state: FeedUiState, actions: FeedActions, onNavigate: (Screen) -> Unit, onLongPress: (Message) -> Unit,
+    bottomPadding: Dp,
 ) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val items = state.items
     val feed = state.feed
@@ -278,7 +283,7 @@ private fun MessageList(
         is Conversation.Direct -> ZulipTheme.colors.directMessageBackground
         null -> ZulipTheme.colors.background
     }
-    LazyColumn(Modifier.fillMaxSize().background(background), list, PaddingValues(vertical = 8.dp), reverseLayout = true) {
+    LazyColumn(Modifier.fillMaxSize().background(background), list, PaddingValues(top = 8.dp, bottom = 8.dp + bottomPadding), reverseLayout = true) {
         if (feed.isLoadingNewer) item(key = "newer") { EdgeProgress() }
         items(items, key = { it.key }, contentType = { it::class }) { item ->
             when (item) {
@@ -297,7 +302,7 @@ private fun MessageList(
     }
 
     val isAwayFromNewest by remember(feed.hasNewest) { derivedStateOf { !feed.hasNewest || list.firstVisibleItemIndex > 3 } }
-    AnimatedVisibility(isAwayFromNewest, Modifier.align(Alignment.BottomEnd).padding(12.dp), enter = fadeIn(), exit = fadeOut()) {
+    AnimatedVisibility(isAwayFromNewest, Modifier.align(Alignment.BottomEnd).padding(bottom = bottomPadding).padding(12.dp), enter = fadeIn(), exit = fadeOut()) {
         SmallFloatingActionButton(
             onClick = { if (feed.hasNewest) scope.launch { list.animateScrollToItem(0) } else actions.jumpToNewest() },
             containerColor = ZulipTheme.colors.composeArea, contentColor = ZulipTheme.colors.icon,

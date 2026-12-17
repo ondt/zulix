@@ -3,7 +3,11 @@ package dev.ondt.zulip
 import android.Manifest
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
@@ -18,6 +22,12 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsCompat.Type
 import androidx.startup.InitializationProvider
 import androidx.test.core.app.ActivityScenario
 import coil3.SingletonImageLoader
@@ -87,6 +97,71 @@ class AppTest {
     private fun shoot(name: String) {
         Thread.sleep(400); compose.waitForIdle() // lets images finish loading
         compose.onRoot().captureRoboImage("build/screens/$name.png")
+    }
+
+    /** Three-button navigation is 48dp at the bottom, or at the side when the phone is turned. */
+    private fun showSystemBars(bottom: Dp = 0.dp, right: Dp = 0.dp, keyboard: Dp = 0.dp) = activity!!.onActivity {
+        fun px(size: Dp) = with(compose.density) { size.roundToPx() }
+        val insets = WindowInsetsCompat.Builder()
+            .setInsets(Type.statusBars(), Insets.of(0, px(24.dp), 0, 0))
+            .setInsets(Type.navigationBars(), Insets.of(0, 0, px(right), px(bottom)))
+            .setInsets(Type.ime(), Insets.of(0, 0, 0, px(keyboard)))
+            .setVisible(Type.ime(), keyboard > 0.dp)
+            .build()
+        ViewCompat.dispatchApplyWindowInsets(it.window.decorView, insets)
+    }
+    private fun bounds(matcher: SemanticsMatcher) = compose.onAllNodes(matcher).onFirst().getUnclippedBoundsInRoot()
+    private val screen get() = compose.onRoot().getUnclippedBoundsInRoot()
+
+    @Test fun theTextBoxStaysAboveTheNavigationButtonsAndKeyboard() {
+        start()
+        tap("flaky CI"); waitFor("Found it.")
+        showSystemBars(bottom = 48.dp); shoot("buttons_conversation")
+        assertEquals(56f, (screen.bottom - bounds(hasSetTextAction()).bottom).value, 1f) // 8dp of its own padding
+        // The keyboard's height includes the buttons under it.
+        showSystemBars(bottom = 48.dp, keyboard = 300.dp); shoot("keyboard_conversation")
+        assertEquals(308f, (screen.bottom - bounds(hasSetTextAction()).bottom).value, 1f)
+    }
+
+    @Test fun feedsWithoutATextBoxEndAboveTheNavigationButtons() {
+        start()
+        waitFor("flaky CI")
+        showSystemBars(bottom = 48.dp)
+        tap("Channels"); tap("engineering"); waitFor("Builds, bugs and code review")
+        compose.onNodeWithContentDescription("Channel feed").performClick(); waitFor("Found it."); shoot("buttons_feed")
+        val lowest = compose.onAllNodes(hasAnyAncestor(hasScrollAction())).let { nodes ->
+            nodes.fetchSemanticsNodes().indices.maxOf { nodes[it].getUnclippedBoundsInRoot().bottom }
+        }
+        assertTrue("ends at $lowest of ${screen.bottom}", lowest <= screen.bottom - 48.dp)
+    }
+
+    @Test fun nothingSitsUnderNavigationButtonsAtTheSide() {
+        start()
+        waitFor("flaky CI")
+        showSystemBars(right = 48.dp)
+        tap("Channels"); tap("engineering"); waitFor("Builds, bugs and code review")
+        assertTrue(bounds(hasScrollAction()).right <= screen.right - 48.dp)
+        compose.onAllNodesWithText("flaky CI", substring = true).onFirst().performClick(); waitFor("Found it."); shoot("side_conversation")
+        assertTrue(bounds(hasScrollAction()).right <= screen.right - 48.dp)
+        assertTrue(bounds(hasContentDescription("Send")).right <= screen.right - 48.dp)
+    }
+
+    @Test fun theImageViewerHasOneTitleBar() {
+        start()
+        tap("app mockups"); waitFor("First pass")
+        showSystemBars(bottom = 48.dp)
+        waitFor(hasContentDescription("inbox.png")); compose.onNodeWithContentDescription("inbox.png").performClick()
+        waitFor(hasContentDescription("Open in browser")); shoot("buttons_image")
+        // The status bar and one row of buttons, with nothing added for the bottom of the screen.
+        assertTrue(bounds(hasText("inbox.png")).bottom < 72.dp)
+    }
+
+    @Test fun theRecipientListReachesTheKeyboard() {
+        start()
+        waitFor("flaky CI")
+        compose.onNodeWithContentDescription("New message").performClick(); waitFor("Search people and channels")
+        showSystemBars(bottom = 48.dp, keyboard = 300.dp); shoot("keyboard_new_conversation")
+        assertEquals(300f, (screen.bottom - bounds(hasScrollToIndexAction()).bottom).value, 1f)
     }
 
     @Test fun inboxShowsUnreadConversations() {

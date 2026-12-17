@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -96,7 +97,7 @@ fun NewConversationContent(initialChannelId: Int?, realm: RealmState, onBack: ()
         },
         containerColor = ZulipTheme.colors.background,
     ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize().imePadding()) {
+        Column(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize().imePadding()) {
             if (channel != null) TopicForm(channel, realm, onStart)
             else RecipientPicker(realm, onPickChannel = { channelId = it.id }, onStart)
         }
