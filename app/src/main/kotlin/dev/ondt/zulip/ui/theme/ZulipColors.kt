@@ -65,30 +65,48 @@ data class ZulipColors(
     val presenceOffline: Color,
     val presenceDeactivated: Color,
 ) {
+    /**
+     * Every shade of a channel's color comes from one scale, the web app's recipient
+     * bar (stream_color.ts): the color, kept readable, mixed into the theme's base,
+     * black or #F9F9F9. 0 is the base and 1 the full color.
+     */
+    private fun channelShade(channelColor: String, amount: ChannelShade): Color =
+        if (isDark) lerpSrgb(Color.Black, readable(channelColor), amount.dark)
+        else lerpSrgb(Color(0xFFF9F9F9), readable(channelColor), amount.light)
+
     /** The tint behind a channel's messages headers. */
-    fun recipientBar(channelColor: String): Color =
-        if (isDark) lerpSrgb(Color.Black, readable(channelColor), 0.38f)
-        else lerpSrgb(Color(0xFFF9F9F9), readable(channelColor), 0.22f)
+    fun recipientBar(channelColor: String): Color = channelShade(channelColor, ChannelShade.BAR)
 
     /** A channel's own color, adjusted to stay visible on either theme. */
     fun channelIcon(channelColor: String): Color =
         readable(channelColor).let { if (isDark) it else lerpSrgb(it, Color.Black, 0.2f) }
 
     /**
-     * An Inbox count: the channel's color at 30% over what's behind the count, the
-     * channel's bar or a topic row. On the dark theme the digits are white at 90%;
-     * on the light theme they're the channel's color, darkened until readable.
+     * An Inbox count, on the channel's bar or a topic row. On the dark theme the digits
+     * are white at 90%; on the light theme they're the channel's color, darkened until
+     * readable.
      */
     fun inboxBadge(channelColor: String, isOnBar: Boolean): BadgeColors =
         channelBadges.getOrPut(Triple(channelColor, isDark, isOnBar)) {
             val icon = channelIcon(channelColor)
-            val fill = lerpSrgb(if (isOnBar) recipientBar(channelColor) else row, icon, 0.30f)
+            val fill = channelShade(channelColor, if (isOnBar) ChannelShade.BAR_COUNT else ChannelShade.ROW_COUNT)
             val preferred = if (isDark) Color.White.copy(alpha = 0.9f).compositeOver(fill) else darkenedUntilReadable(icon, fill)
             BadgeColors(fill, if (contrast(preferred, fill) >= 4.5f) preferred else digitsOn(fill))
         }
 
     /** A direct message count in the Inbox: the same shape, in the grey of other counts. */
     val inboxDirectBadge get() = BadgeColors(countBadge.compositeOver(row), countBadgeText)
+}
+
+/**
+ * How much of a channel's color each shade gets, on the dark and light theme. The
+ * bar's are the web app's. The light counts keep the same steps above and below the bar as
+ * the dark ones.
+ */
+private enum class ChannelShade(val dark: Float, val light: Float) {
+    BAR(0.38f, 0.22f),
+    BAR_COUNT(0.56f, 0.40f),
+    ROW_COUNT(0.30f, 0.18f),
 }
 
 @Immutable

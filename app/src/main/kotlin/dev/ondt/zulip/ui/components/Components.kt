@@ -31,6 +31,11 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
+import dev.ondt.zulip.ui.theme.SourceSans
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -92,26 +97,34 @@ fun UnreadBadge(count: Int, modifier: Modifier = Modifier, isQuiet: Boolean = fa
 }
 
 /**
- * The Inbox's count: a little taller than wide, filled in the channel's color (see
- * [dev.ondt.zulip.ui.theme.ZulipColors.inboxBadge]). One digit makes it 17dp wide, 19dp high.
+ * The Inbox's count: a little taller than wide, in a shade of the channel's color (see
+ * [dev.ondt.zulip.ui.theme.ZulipColors.inboxBadge]). Every size is in sp, so the box
+ * grows with the phone's font size instead of clipping the digits.
  */
 @Composable
 fun InboxCount(count: Int, badge: BadgeColors, modifier: Modifier = Modifier) {
     if (count == 0) return
     val description = pluralStringResource(R.plurals.unread_count, count, count)
+    val (minWidth, minHeight, padding, corner) = with(LocalDensity.current) {
+        listOf(19.sp.toDp(), 21.sp.toDp(), 6.sp.toDp(), 4.sp.toDp())
+    }
     Box(
         modifier
-            .clip(RoundedCornerShape(4.dp))
+            .clip(RoundedCornerShape(corner))
             .background(badge.fill)
-            .defaultMinSize(minWidth = 17.dp, minHeight = 19.dp)
-            .padding(horizontal = 5.dp)
+            .defaultMinSize(minWidth = minWidth, minHeight = minHeight)
+            .padding(horizontal = padding)
             .clearAndSetSemantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
-        Text(if (count > 999) "999+" else "$count", color = badge.text,
-            style = MaterialTheme.typography.labelMedium.copy(fontSize = 14.sp, lineHeight = 16.sp))
+        Text(if (count > 999) "999+" else "$count", color = badge.text, style = InboxCountStyle)
     }
 }
+
+private val InboxCountStyle = TextStyle(
+    fontFamily = SourceSans, fontWeight = FontWeight.Medium, fontSize = 16.sp, lineHeight = 21.sp,
+    lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
+)
 
 /** Hash, lock or globe in the channel's color. */
 @Composable
