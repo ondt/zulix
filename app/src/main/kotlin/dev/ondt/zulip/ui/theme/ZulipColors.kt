@@ -34,12 +34,19 @@ data class ZulipColors(
     val countBadgeText: Color,
     /** Muted conversations: just the number, in a quieter color. */
     val quietBadgeText: Color,
-    /** Digits and icons on the accent color ([sendButton]), which also marks counts on tabs. */
+    /** Digits and icons on [accent] and [sendButton]. */
     val onAccent: Color,
     val composeArea: Color,
     val composeField: Color,
     val composeBorder: Color,
     val sendButton: Color,
+    /**
+     * The floating new message button, the counts on the tabs and the mentions button.
+     * Not the send button.
+     */
+    val accent: Color,
+    /** [accent] as an icon straight on the bar, lightened where needed for 3:1. */
+    val accentIcon: Color,
     val link: Color,
     val code: Color,
     val codeBlock: Color,
@@ -200,6 +207,8 @@ val LightColors = ZulipColors(
     composeField = Color.White,
     composeBorder = hsl(0, 0, 0, 10),
     sendButton = hsl(240, 80, 66),
+    accent = Color(0xFF4F42C9), // 7.1:1 with white digits, 6.2:1 on the light background
+    accentIcon = Color(0xFF4F42C9),
     link = hsl(200, 100, 36),
     code = hsl(0, 0, 0, 6),
     codeBlock = hsl(0, 0, 0, 4),
@@ -250,6 +259,8 @@ val DarkColors = ZulipColors(
     composeField = hsl(228, 11, 13.6),
     composeBorder = hsl(0, 0, 100, 14),
     sendButton = hsl(245, 55, 50),
+    accent = Color(0xFF4F42C9),
+    accentIcon = Color(0xFF695ED1), // 15% toward white: 3.2:1 on the dark bar, where the accent itself is 2.3:1
     link = hsl(200, 100, 50),
     code = hsl(0, 0, 100, 8),
     codeBlock = hsl(0, 0, 100, 4),

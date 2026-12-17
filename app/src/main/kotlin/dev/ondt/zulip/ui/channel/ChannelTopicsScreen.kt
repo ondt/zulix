@@ -163,7 +163,7 @@ fun ChannelTopicsContent(
                 text = { Text(stringResource(R.string.new_topic)) },
                 icon = { AppIcon(R.drawable.ic_edit) },
                 onClick = { onNavigate(Screen.NewConversation(channelId)) },
-                containerColor = ZulipTheme.colors.sendButton, contentColor = ZulipTheme.colors.onAccent)
+                containerColor = ZulipTheme.colors.accent, contentColor = ZulipTheme.colors.onAccent)
         },
         containerColor = ZulipTheme.colors.background,
     ) { padding ->

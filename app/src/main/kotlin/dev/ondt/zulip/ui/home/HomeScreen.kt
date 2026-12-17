@@ -116,7 +116,7 @@ fun HomeContent(
             if (state != null && view.narrow == null && view != HomeView.MORE) {
                 FloatingActionButton(
                     onClick = { onNavigate(Screen.NewConversation()) },
-                    containerColor = ZulipTheme.colors.sendButton,
+                    containerColor = ZulipTheme.colors.accent,
                     contentColor = ZulipTheme.colors.onAccent,
                 ) { AppIcon(R.drawable.ic_edit, size = 22.dp, contentDescription = stringResource(R.string.new_message)) }
             }
@@ -155,7 +155,7 @@ private fun HomeTopBar(
     actions = {
         if (HomeView.MENTIONS !in tabs) IconButton({ onNavigate(Screen.Feed(Narrow.Mentions)) }) {
             BadgedBox(badge = { CountBadge(state?.mentions ?: 0) }) {
-                AppIcon(R.drawable.ic_at_sign, contentDescription = stringResource(R.string.mentions))
+                AppIcon(R.drawable.ic_at_sign, contentDescription = stringResource(R.string.mentions), tint = ZulipTheme.colors.accentIcon)
             }
         }
     },
@@ -171,7 +171,7 @@ private fun HomeUiState?.unreadIn(view: HomeView): Int = when (view) {
 @Composable
 private fun CountBadge(count: Int) {
     // The accent color, so counts on the tabs and the @ button stand out.
-    if (count > 0) Badge(containerColor = ZulipTheme.colors.sendButton, contentColor = ZulipTheme.colors.onAccent) {
+    if (count > 0) Badge(containerColor = ZulipTheme.colors.accent, contentColor = ZulipTheme.colors.onAccent) {
         Text(if (count > 999) "999+" else "$count")
     }
 }
