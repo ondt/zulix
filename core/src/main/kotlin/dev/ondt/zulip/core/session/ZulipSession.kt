@@ -19,6 +19,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -303,8 +304,11 @@ class ZulipSession(
 
     private val pendingReactions = HashSet<Pair<Long, Emoji>>()
 
-    /** Adds your reaction, or takes it back. Shows at once, and undoes that if the server refuses. */
-    suspend fun toggleReaction(messageId: Long, emoji: Emoji) = withContext(confined) {
+    /**
+     * Adds your reaction, or takes it back. Shows at once, and undoes that if the server refuses.
+     * Finishes even if the caller goes away, for example when you leave the screen right after tapping.
+     */
+    suspend fun toggleReaction(messageId: Long, emoji: Emoji) = withContext(confined + NonCancellable) {
         val self = _state.value?.selfUserId ?: return@withContext
         val message = _messages.value[messageId] ?: return@withContext
         if (!pendingReactions.add(messageId to emoji)) return@withContext // a double tap
