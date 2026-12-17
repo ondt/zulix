@@ -64,16 +64,20 @@ fun Avatar(url: String?, size: Dp, modifier: Modifier = Modifier) = AsyncImage(
         .clip(RoundedCornerShape(size / 8))
         .background(ZulipTheme.colors.code))
 
-/** The number on a conversation. Quiet badges are for muted ones. */
+/**
+ * The number on a conversation, in the web app's grey. Quiet badges are for muted
+ * ones. In the Inbox, a [channel]'s counts are filled with its color, like its icon.
+ */
 @Composable
-fun UnreadBadge(count: Int, modifier: Modifier = Modifier, isQuiet: Boolean = false) {
+fun UnreadBadge(count: Int, modifier: Modifier = Modifier, isQuiet: Boolean = false, channel: Channel? = null) {
     if (count == 0) return
     val colors = ZulipTheme.colors
+    val channelColors = channel?.takeIf { !isQuiet }?.let { colors.channelBadge(it.color) }
     val description = pluralStringResource(R.plurals.unread_count, count, count)
     Box(
         modifier
             .clip(RoundedCornerShape(5.dp))
-            .background(if (isQuiet) colors.quietBadge else colors.unreadBadge)
+            .background(channelColors?.fill ?: if (isQuiet) Color.Transparent else colors.countBadge)
             .defaultMinSize(minWidth = 22.dp)
             .padding(horizontal = 6.dp, vertical = 1.dp)
             .clearAndSetSemantics { contentDescription = description },
@@ -82,7 +86,7 @@ fun UnreadBadge(count: Int, modifier: Modifier = Modifier, isQuiet: Boolean = fa
         Text(
             if (count > 999) "999+" else "$count",
             style = MaterialTheme.typography.labelMedium,
-            color = if (isQuiet) colors.quietBadgeText else colors.unreadBadgeText)
+            color = channelColors?.text ?: if (isQuiet) colors.quietBadgeText else colors.countBadgeText)
     }
 }
 

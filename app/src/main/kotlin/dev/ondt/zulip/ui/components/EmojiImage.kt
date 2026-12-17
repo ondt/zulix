@@ -30,7 +30,7 @@ fun EmojiImage(url: String, modifier: Modifier = Modifier, contentDescription: S
     val request = remember(url, context) { ImageRequest.Builder(context).data(url).size(Size.ORIGINAL).crossfade(false).build() }
     var isLoading by remember(url) { mutableStateOf(true) }
     Box(modifier) {
-        if (isLoading) Box(Modifier.fillMaxSize().padding(2.dp).background(ZulipTheme.colors.quietBadge, RoundedCornerShape(30)))
+        if (isLoading) Box(Modifier.fillMaxSize().padding(2.dp).background(ZulipTheme.colors.countBadge, RoundedCornerShape(30)))
         AsyncImage(request, contentDescription, Modifier.fillMaxSize(), onSuccess = { isLoading = false }, onError = { isLoading = false })
     }
 }

@@ -104,7 +104,7 @@ fun ComposeBox(
                 enabled = canSend,
                 shape = RoundedCornerShape(6.dp),
                 colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = colors.sendButton, contentColor = colors.unreadBadgeText),
+                    containerColor = colors.sendButton, contentColor = colors.onAccent),
             ) { AppIcon(R.drawable.ic_send, contentDescription = stringResource(R.string.send)) }
         }
     }

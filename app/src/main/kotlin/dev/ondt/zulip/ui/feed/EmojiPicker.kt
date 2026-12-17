@@ -241,7 +241,7 @@ fun EmojiButton(
     val haptics = LocalHapticFeedback.current
     Box(
         modifier.size(48.dp).clip(CircleShape)
-            .background(if (isYours) ZulipTheme.colors.quietBadge else Color.Transparent)
+            .background(if (isYours) ZulipTheme.colors.countBadge else Color.Transparent)
             .combinedClickable(
                 role = Role.Button,
                 onLongClickLabel = stringResource(R.string.emoji_show_name).takeIf { onLongClick != null },

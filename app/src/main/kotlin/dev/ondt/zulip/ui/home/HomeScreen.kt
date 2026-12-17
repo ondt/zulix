@@ -116,7 +116,7 @@ fun HomeContent(
                 FloatingActionButton(
                     onClick = { onNavigate(Screen.NewConversation()) },
                     containerColor = ZulipTheme.colors.sendButton,
-                    contentColor = ZulipTheme.colors.unreadBadgeText,
+                    contentColor = ZulipTheme.colors.onAccent,
                 ) { AppIcon(R.drawable.ic_edit, size = 22.dp, contentDescription = stringResource(R.string.new_message)) }
             }
         },
@@ -169,7 +169,8 @@ private fun HomeUiState?.unreadIn(view: HomeView): Int = when (view) {
 
 @Composable
 private fun CountBadge(count: Int) {
-    if (count > 0) Badge(containerColor = ZulipTheme.colors.unreadBadge, contentColor = ZulipTheme.colors.unreadBadgeText) {
+    // The accent color, so counts on the tabs and the @ button stand out.
+    if (count > 0) Badge(containerColor = ZulipTheme.colors.sendButton, contentColor = ZulipTheme.colors.onAccent) {
         Text(if (count > 999) "999+" else "$count")
     }
 }
@@ -288,7 +289,7 @@ private fun InboxChannelHeader(item: InboxChannel, modifier: Modifier, onClick: 
     Box(Modifier.width(InboxTextStart - 16.dp)) { ChannelIcon(item.channel) }
     Text(item.channel.name, Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.titleMedium,
         maxLines = 1, overflow = TextOverflow.Ellipsis)
-    UnreadBadge(item.unread)
+    UnreadBadge(item.unread, channel = item.channel)
 }
 
 @Composable
@@ -303,8 +304,12 @@ private fun InboxRow(row: ConversationRow, realm: RealmState, modifier: Modifier
     Text(conversationName(row.conversation, realm), Modifier.weight(1f).padding(end = 8.dp), maxLines = 2, overflow = TextOverflow.Ellipsis,
         style = MaterialTheme.typography.bodyLarge, fontStyle = row.conversation.nameStyle)
     RowMarks(row)
-    UnreadBadge(row.unread)
+    UnreadBadge(row.unread, channel = row.channelIn(realm))
 }
+
+/** The channel a topic is in, or null for a direct conversation. */
+private fun ConversationRow.channelIn(realm: RealmState) =
+    (conversation as? Conversation.Topic)?.let { realm.channels[it.channelId] }
 
 /**
  * Where the names of channels, topics and people all start: after the 16dp margin,

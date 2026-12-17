@@ -4,6 +4,8 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -26,10 +28,13 @@ data class ZulipColors(
     val icon: Color,
     val divider: Color,
     val unreadMarker: Color,
-    val unreadBadge: Color,
-    val unreadBadgeText: Color,
-    val quietBadge: Color,
+    /** The web app's grey unread counter. */
+    val countBadge: Color,
+    val countBadgeText: Color,
+    /** Muted conversations: just the number, in a quieter color. */
     val quietBadgeText: Color,
+    /** Digits and icons on the accent color ([sendButton]), which also marks counts on tabs. */
+    val onAccent: Color,
     val composeArea: Color,
     val composeField: Color,
     val composeBorder: Color,
@@ -68,6 +73,37 @@ data class ZulipColors(
     /** A channel's own color, adjusted to stay visible on either theme. */
     fun channelIcon(channelColor: String): Color =
         readable(channelColor).let { if (isDark) it else lerpSrgb(it, Color.Black, 0.2f) }
+
+    /** An Inbox count in the channel's icon color, with digits that stay readable on it. */
+    fun channelBadge(channelColor: String): BadgeColors =
+        channelBadges.getOrPut(channelColor to isDark) {
+            val fill = channelIcon(channelColor)
+            BadgeColors(fill, digitsOn(fill))
+        }
+}
+
+@Immutable
+data class BadgeColors(val fill: Color, val text: Color)
+
+/** People pick any color for a channel, so each is worked out once and kept. */
+private val channelBadges = ConcurrentHashMap<Pair<String, Boolean>, BadgeColors>()
+
+/**
+ * White where it reaches a contrast of 4.5:1, then a soft black, then pure black.
+ * One of white and black always gets there, whatever the fill.
+ */
+private fun digitsOn(fill: Color): Color {
+    val softBlack = Color(0xFF1A1A1A)
+    return when {
+        contrast(Color.White, fill) >= 4.5f -> Color.White
+        contrast(softBlack, fill) >= 4.5f -> softBlack
+        else -> Color.Black
+    }
+}
+
+private fun contrast(a: Color, b: Color): Float {
+    val (light, dark) = a.luminance().let { la -> b.luminance().let { lb -> if (la > lb) la to lb else lb to la } }
+    return (light + 0.05f) / (dark + 0.05f)
 }
 
 /** Keeps very pale and very dark channel colors within a visible lightness, as the web app does. */
@@ -103,10 +139,10 @@ val LightColors = ZulipColors(
     icon = hsl(240, 30, 40),
     divider = hsl(0, 0, 0, 10),
     unreadMarker = hsl(217, 64, 59),
-    unreadBadge = hsl(240, 10, 50),
-    unreadBadgeText = Color.White,
-    quietBadge = hsl(240, 10, 50, 20),
-    quietBadgeText = hsl(0, 0, 0, 90),
+    countBadge = hsl(240, 10, 50, 20),
+    countBadgeText = hsl(0, 0, 0, 90),
+    quietBadgeText = hsl(240, 15, 50),
+    onAccent = Color.White,
     composeArea = hsl(232, 30, 92),
     composeField = Color.White,
     composeBorder = hsl(0, 0, 0, 10),
@@ -153,10 +189,10 @@ val DarkColors = ZulipColors(
     icon = hsl(240, 35, 68),
     divider = hsl(0, 0, 100, 10),
     unreadMarker = hsl(217, 64, 59),
-    unreadBadge = hsl(240, 18, 45),
-    unreadBadgeText = Color.White,
-    quietBadge = hsl(240, 10, 50, 35),
-    quietBadgeText = hsl(0, 0, 100, 85),
+    countBadge = hsl(240, 10, 50, 35),
+    countBadgeText = hsl(0, 0, 100, 85),
+    quietBadgeText = hsl(240, 15, 65),
+    onAccent = Color.White,
     composeArea = hsl(228, 11, 17),
     composeField = hsl(228, 11, 13.6),
     composeBorder = hsl(0, 0, 100, 14),
