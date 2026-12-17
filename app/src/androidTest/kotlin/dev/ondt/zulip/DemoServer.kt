@@ -8,6 +8,7 @@ import java.io.ByteArrayOutputStream
 import java.net.URLDecoder
 import java.time.Instant
 import java.util.Base64
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -37,6 +38,10 @@ class DemoServer : AutoCloseable {
     val imageAuthorizations = CopyOnWriteArrayList<String?>()
     private val messages = CopyOnWriteArrayList<Demo>()
     @Volatile var sendFails = false
+    @Volatile var reactionsFail = false
+    @Volatile var emojiListFails = false
+    /** Reactions by message ID, each as the server's JSON. */
+    private val reactions = ConcurrentHashMap<Long, List<String>>()
     var colorScheme = 3
 
     class Demo(
@@ -58,6 +63,15 @@ class DemoServer : AutoCloseable {
     /** Delivers a message the way the server would: as an event on the open connection. */
     fun deliver(demo: Demo, localId: String? = null) = event(
         """{"type":"message","message":${demo.json()},"flags":${demo.flags()}${localId?.let { ""","local_message_id":"$it"""" }.orEmpty()}}""")
+
+    fun react(messageId: Long, userId: Int, name: String, code: String, type: String = "unicode_emoji") {
+        reactions.merge(messageId, listOf(reaction(userId, name, code, type)), List<String>::plus)
+    }
+
+    private fun reaction(userId: Int, name: String, code: String, type: String) =
+        """{"emoji_name":"$name","emoji_code":"$code","reaction_type":"$type","user_id":$userId}"""
+
+    fun idOf(text: String) = messages.first { text in it.html }.id
 
     fun event(json: String) = events.add(json.replaceFirst("{", """{"id":${eventIds.getAndIncrement()},"""))
 
@@ -118,6 +132,11 @@ class DemoServer : AutoCloseable {
             if (path.startsWith("/user_uploads/")) imageAuthorizations += authorization
             return reply(picture(path), "image/png")
         }
+        if (path == "/static/emoji.json") {
+            return if (emojiListFails) reply("{}".toByteArray(), status = 500) else reply("""{"code_to_names":{"1f44d":["+1","thumbs_up"],"1f389":["tada"],
+                "1f642":["slight_smile"],"2764":["heart","love"],"1f6e0":["working_on_it"],"1f419":["octopus"],"1f355":["pizza"],
+                "1f40c":["snail","slow"],"1f468-200d-1f4bb":["man_technologist"]}}""".toByteArray())
+        }
         val params = parse(request.url.encodedQuery.orEmpty()) + parse(request.body?.utf8().orEmpty())
         val route = "${request.method} ${path.removePrefix("/api/v1/")}"
         requests += route to params
@@ -147,6 +166,16 @@ class DemoServer : AutoCloseable {
                 deliver(sent, params["local_id"])
                 """{"id":${sent.id}}"""
             }
+            route.endsWith("/reactions") && reactionsFail ->
+                return reply("""{"result":"error","msg":"Message is too old to react to.","code":"BAD_REQUEST"}""".toByteArray(), status = 400)
+            route.endsWith("/reactions") -> {
+                val id = route.split('/')[1].toLong()
+                val reaction = reaction(5, params.getValue("emoji_name"), params.getValue("emoji_code"), params.getValue("reaction_type"))
+                val isAdding = request.method == "POST"
+                reactions.compute(id) { _, old -> if (isAdding) old.orEmpty() + reaction else old.orEmpty() - reaction }
+                event("""{"type":"reaction","op":"${if (isAdding) "add" else "remove"}","message_id":$id,${reaction.drop(1)}""")
+                "{}"
+            }
             route.matches(Regex("GET users/me/\\d+/topics")) -> {
                 val channel = route.split('/')[2].toInt()
                 val topics = messages.filter { it.channel == channel }.groupBy { it.topic }.mapValues { (_, all) -> all.maxOf { it.id } }
@@ -162,6 +191,7 @@ class DemoServer : AutoCloseable {
         "home" in narrow -> channel != 4 // the muted one
         "mentioned" in narrow -> isMention
         "starred" in narrow -> false
+        "reaction" in narrow -> sender == 5 && !reactions[id].isNullOrEmpty()
         "\"dm\"" in narrow -> channel == null && people.filter { it != 5 } == Regex("\\d+").findAll(narrow).map { it.value.toInt() }.filter { it != 5 }.toList()
         else -> {
             val inChannel = Regex("\"channel\",\"operand\":(\\d+)").find(narrow)?.groupValues?.get(1)?.toInt() == channel
@@ -177,7 +207,7 @@ class DemoServer : AutoCloseable {
             else people.joinToString(",", "[", "]") { """{"id":$it,"email":"u$it@example.com","full_name":"x"}""" }
         return """{"id":$id,"type":"${if (channel != null) "stream" else "private"}","stream_id":$channel,"subject":${JsonPrimitive(topic)},
             "display_recipient":$recipient,"sender_id":$sender,"sender_full_name":"${users.first { it.first == sender }.second}",
-            "avatar_url":"/avatar/$sender","content":${JsonPrimitive(html)},"timestamp":$time${if (withFlags) ""","flags":${flags()}""" else ""}}"""
+            "avatar_url":"/avatar/$sender","content":${JsonPrimitive(html)},"reactions":${reactions[id].orEmpty()},"timestamp":$time${if (withFlags) ""","flags":${flags()}""" else ""}}"""
     }
 
     private fun snapshot(): String {
@@ -188,7 +218,8 @@ class DemoServer : AutoCloseable {
             """{"other_user_id":${people.first { it != 5 }},"unread_message_ids":${all.map { it.id }}}""" }
         val recent = messages.filter { it.channel == null }.groupBy { it.people }.entries.joinToString { (people, all) ->
             """{"user_ids":${people - 5},"max_message_id":${all.maxOf { it.id }}}""" }
-        return """{"queue_id":"q","last_event_id":-1,"zulip_feature_level":517,"user_id":5,"realm_name":"Example Org",
+        return """{"server_emoji_data_url":"/static/emoji.json","realm_emoji":{"3":{"id":"3","name":"party_fox","source_url":"/avatar/fox","deactivated":false}},
+            "queue_id":"q","last_event_id":-1,"zulip_feature_level":517,"user_id":5,"realm_name":"Example Org",
             "realm_empty_topic_display_name":"general chat","max_message_length":10000,"max_topic_length":60,
             "realm_users":[${users.joinToString { """{"user_id":${it.first},"full_name":"${it.second}","avatar_url":"/avatar/${it.first}","is_bot":${it.first == 11}}""" }}],
             "subscriptions":[${channels.joinToString { (id, name, color) -> """{"stream_id":$id,"name":"$name","color":"$color",
