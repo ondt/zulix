@@ -83,14 +83,15 @@ data class ZulipColors(
         readable(channelColor).let { if (isDark) it else lerpSrgb(it, Color.Black, 0.2f) }
 
     /**
-     * An Inbox count, on the channel's bar or a topic row. On the dark theme the digits
-     * are white at 90%; on the light theme they're the channel's color, darkened until
-     * readable.
+     * An Inbox count, on the channel's bar or a topic row: whatever is under it, mixed
+     * with the channel's color by [ChannelShade.COUNT]. On the dark theme the digits are
+     * white at 90%; on the light theme they're the channel's color, darkened until readable.
      */
     fun inboxBadge(channelColor: String, isOnBar: Boolean): BadgeColors =
         channelBadges.getOrPut(Triple(channelColor, isDark, isOnBar)) {
             val icon = channelIcon(channelColor)
-            val fill = channelShade(channelColor, if (isOnBar) ChannelShade.BAR_COUNT else ChannelShade.ROW_COUNT)
+            val under = if (isOnBar) recipientBar(channelColor) else row
+            val fill = lerpSrgb(under, readable(channelColor), if (isDark) ChannelShade.COUNT.dark else ChannelShade.COUNT.light)
             val preferred = if (isDark) Color.White.copy(alpha = 0.9f).compositeOver(fill) else darkenedUntilReadable(icon, fill)
             BadgeColors(fill, if (contrast(preferred, fill) >= 4.5f) preferred else digitsOn(fill))
         }
@@ -112,14 +113,15 @@ data class ZulipColors(
 }
 
 /**
- * How much of a channel's color each shade gets, on the dark and light theme. The
- * bar's are the web app's. The light counts keep the same steps above and below the bar as
- * the dark ones.
+ * How much of a channel's color each shade gets, on the dark and light theme. [BAR] is
+ * the web app's, mixed into the theme's base. [COUNT] is mixed into whatever is under
+ * the count, so it reads the same on a bar and on a row of any color. On dark,
+ * 0.30 on a bar gives 0.38 + 0.62 × 0.30 = 0.57 of the color.
+ * On light, 0.23 keeps bar counts where they were (0.40 of the color) and gives rows a soft tint.
  */
 private enum class ChannelShade(val dark: Float, val light: Float) {
     BAR(0.38f, 0.22f),
-    BAR_COUNT(0.56f, 0.40f),
-    ROW_COUNT(0.30f, 0.18f),
+    COUNT(0.30f, 0.23f),
 }
 
 @Immutable
