@@ -7,6 +7,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -61,6 +62,10 @@ import java.time.LocalDate
 private val AvatarSize = 36.dp
 private val Gutter = 12.dp
 
+/** Above the first and below the last message of a run, and between the ones inside it. */
+private fun messagePadding(isTopEdge: Boolean, isBottomEdge: Boolean) = PaddingValues(
+    start = Gutter, end = Gutter, top = if (isTopEdge) 8.dp else 3.dp, bottom = if (isBottomEdge) 8.dp else 3.dp)
+
 @Composable
 fun MessageRow(
     item: FeedItem.Posted, sender: User?, onLongPress: () -> Unit,
@@ -69,12 +74,10 @@ fun MessageRow(
     val message = item.message
     val colors = ZulipTheme.colors
     val haptics = LocalHapticFeedback.current
-    val mentionsGroup = "mentioned" !in message.flags
-    val background = when {
-        message.isMentioned && mentionsGroup -> colors.groupMentionBackground
-        message.isMentioned -> colors.directMentionBackground
-        message.conversation is Conversation.Direct -> colors.directMessageBackground
-        else -> colors.messageBackground
+    val background = when (message.mentionTint) {
+        MentionTint.GROUP -> colors.groupMentionBackground
+        MentionTint.YOU -> colors.directMentionBackground
+        null -> if (message.conversation is Conversation.Direct) colors.directMessageBackground else colors.messageBackground
     }
     // The web app's blue strip, fading once a message counts as read.
     val marker by animateColorAsState(
@@ -86,7 +89,7 @@ fun MessageRow(
         .combinedClickable(
             onClick = {}, onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() },
             indication = null, interactionSource = null)
-        .padding(start = Gutter, end = Gutter, top = if (item.showSender) 10.dp else 3.dp, bottom = 3.dp)) {
+        .padding(messagePadding(item.isTopEdge, item.isBottomEdge))) {
         MessageLayout(
             showSender = item.showSender,
             name = message.senderName,
@@ -152,7 +155,7 @@ fun OutgoingRow(item: FeedItem.Outgoing, self: User?, onRetry: () -> Unit, onDis
     val error = message.error
     val isDirect = message.conversation is Conversation.Direct
     Row(modifier.fillMaxWidth().background(if (isDirect) colors.directMessageBackground else colors.messageBackground)
-        .padding(start = Gutter, end = Gutter, top = if (item.showSender) 10.dp else 3.dp, bottom = 3.dp)) {
+        .padding(messagePadding(item.showSender, item.isBottomEdge))) {
         MessageLayout(item.showSender, self?.name.orEmpty(), self?.avatarUrl, isBot = false, time = "", isStarred = false, meMessage = null) {
             Text(message.content, Modifier.alpha(if (error == null) 0.55f else 1f))
             if (error != null) {

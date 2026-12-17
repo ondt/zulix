@@ -16,11 +16,17 @@ sealed interface FeedItem {
     data class Date(val date: LocalDate, val firstMessageId: Long) : FeedItem {
         override val key get() = "date$firstMessageId"
     }
-    /** [showSender] is false when it would repeat the message above. */
-    data class Posted(val message: Message, val showSender: Boolean, val reactions: List<ReactionChip> = emptyList()) : FeedItem {
+    /**
+     * [showSender] is false when it would repeat the message above. Messages in such a
+     * run stay close together, with more room at its [isTopEdge] and [isBottomEdge].
+     */
+    data class Posted(
+        val message: Message, val showSender: Boolean, val reactions: List<ReactionChip> = emptyList(),
+        val isTopEdge: Boolean = showSender, val isBottomEdge: Boolean = true,
+    ) : FeedItem {
         override val key get() = message.id
     }
-    data class Outgoing(val message: OutgoingMessage, val showSender: Boolean) : FeedItem {
+    data class Outgoing(val message: OutgoingMessage, val showSender: Boolean, val isBottomEdge: Boolean = true) : FeedItem {
         override val key get() = message.localId
     }
 }
@@ -47,7 +53,29 @@ fun feedItems(
         previous = message
     }
     outgoing.forEachIndexed { index, message ->
-        items += FeedItem.Outgoing(message, showSender = index == 0 && previous?.senderId != realm.selfUserId)
+        // The same rule as above, so nothing moves once the server confirms the message.
+        val showSender = index == 0 && (previous?.senderId != realm.selfUserId || previous.isMeMessage)
+        items += FeedItem.Outgoing(message, showSender, isBottomEdge = index == outgoing.lastIndex)
+    }
+    for (index in items.indices) {
+        val item = items[index] as? FeedItem.Posted ?: continue
+        val above = items.getOrNull(index - 1) as? FeedItem.Posted
+        val below = items.getOrNull(index + 1)
+        val continuesBelow = below is FeedItem.Posted && !below.showSender || below is FeedItem.Outgoing && !below.showSender
+        // A mention's tint has edges of its own, even in the middle of a run.
+        val tint = item.message.mentionTint
+        items[index] = item.copy(
+            isTopEdge = item.showSender || tint != null && above?.message?.mentionTint != tint,
+            isBottomEdge = !continuesBelow || tint != null && (below as? FeedItem.Posted)?.message?.mentionTint != tint)
     }
     return items.asReversed()
+}
+
+enum class MentionTint { YOU, GROUP }
+
+/** The background a mention gives a message, or null for an ordinary one. */
+val Message.mentionTint: MentionTint? get() = when {
+    !isMentioned -> null
+    "mentioned" in flags -> MentionTint.YOU
+    else -> MentionTint.GROUP
 }
