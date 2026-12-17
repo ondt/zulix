@@ -47,6 +47,13 @@ class FakeServer(dispatcher: CoroutineDispatcher) {
     fun newMessage(id: Long, topic: String = "lunch", localId: String? = null, flags: String = "") =
         push("""{"type":"message","message":${topicMessage(id, topic)},"flags":[$flags]${localId?.let { ""","local_message_id":"$it"""" }.orEmpty()}}""")
 
+    fun directMessage(id: Long, from: Int = 8, text: String = "m$id") =
+        """{"id":$id,"type":"private","display_recipient":[{"id":5},{"id":$from}],"sender_id":$from,"sender_full_name":"Aaron",
+           "content":"<p>$text</p>","timestamp":${1_700_000_000 + id},"flags":["read"]}"""
+
+    /** What can be fetched by ID or from a direct conversation, beyond [history]. */
+    val direct = mutableMapOf<Long, String>()
+
     private suspend fun MockRequestHandleScope.handle(request: HttpRequestData): HttpResponseData {
         val path = "${request.method.value} ${request.url.encodedPath.removePrefix("/api/v1/")}"
         val params = request.url.parameters.entries().associate { it.key to it.value.first() } +
@@ -69,6 +76,16 @@ class FakeServer(dispatcher: CoroutineDispatcher) {
                 if (params["dont_block"] != "true") batch += events.receive()
                 while (true) batch += events.tryReceive().getOrNull() ?: break
                 json("""{"events":[${batch.joinToString()}]}""")
+            }
+            "GET messages" if "message_ids" in params -> {
+                check(params.keys.none { it == "anchor" || it.startsWith("num_") }) { "The server refuses this" }
+                val ids = params.getValue("message_ids").trim('[', ']').split(',').map { it.toLong() }
+                json("""{"messages":[${ids.sorted().mapNotNull(direct::get).joinToString()}]}""")
+            }
+            "GET messages" if "\"dm\"" in params["narrow"].orEmpty() && "message_ids" !in params && direct.isNotEmpty() -> {
+                val other = Regex("\\d+").findAll(params.getValue("narrow")).map { it.value }.first { it != "5" }
+                val newest = direct.entries.filter { "\"sender_id\":$other," in it.value }.maxByOrNull { it.key }?.value
+                json("""{"messages":[${newest.orEmpty()}],"found_oldest":true,"found_newest":true}""")
             }
             "GET messages" -> json("""{"messages":[${history.joinToString()}],"found_oldest":true,"found_newest":true}""")
             "GET /static/emoji.json" -> json("""{"code_to_names":{"1f44d":["+1","thumbs_up_sign"],"1f493":["heartbeat"],

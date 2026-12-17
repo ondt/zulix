@@ -115,6 +115,7 @@ class ZulipSession(
                 _connectionError.value = null
                 resuming = false
                 failures = 0
+                fillInHistory()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -146,22 +147,88 @@ class ZulipSession(
         _typing.value = emptyMap()
         _outgoing.update { outgoing -> outgoing.filter { it.sentId == null } }
         feeds.toList().forEach { it.restart() }
-        loadRecentMessages()
+        filling?.cancel()
+        _recentSince.value = null
+        uncertainDirect.clear()
+        fillInHistory()
         return Queue(snapshot.queueId, snapshot.lastEventId, snapshot.longPollTimeoutSeconds.seconds)
     }
 
-    /** Enough history to list recent conversations, like the web app's first fetch. */
-    private fun loadRecentMessages() = scope.launch(confined) {
-        val self = _state.value?.selfUserId ?: return@launch
-        try {
-            val result = api.messages(narrow = null, self, Anchor.Newest, RECENT_MESSAGES, 0)
-            addFetched(result.messages.map { it.toMessage(self) })
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            // Not essential: the list also fills in from feeds and events.
+    // region History for the lists of conversations
+
+    private val _recentSince = MutableStateFlow<Long?>(null)
+
+    /** Every message from this ID on is known. Null until the first fetch. */
+    val recentSince: StateFlow<Long?> = _recentSince.asStateFlow()
+
+    private var filling: Job? = null
+
+    /** Direct conversations whose newest message turned out to be gone. */
+    private val uncertainDirect = LinkedHashSet<Conversation.Direct>()
+
+    /**
+     * Fetches whatever the lists of conversations still lack: recent history first,
+     * like the web app, then the newest message of each older direct conversation.
+     * Runs again after every answer on the event queue, so a failure is retried
+     * while connected, without a timer of its own.
+     */
+    private fun fillInHistory() {
+        if (filling?.isActive == true) return
+        if (_recentSince.value != null && uncertainDirect.isEmpty() && unknownNewestDirect().isEmpty()) return
+        filling = scope.launch(confined) {
+            val self = _state.value?.selfUserId ?: return@launch
+            try {
+                if (_recentSince.value == null) {
+                    val recent = api.messages(narrow = null, self, Anchor.Newest, RECENT_MESSAGES, 0).messages
+                    addFetched(recent.map { it.toMessage(self) })
+                    _recentSince.value = recent.minOfOrNull { it.id } ?: 0
+                }
+                for (batch in unknownNewestDirect().entries.sortedByDescending { it.value }.chunked(ID_BATCH_SIZE)) {
+                    val found = api.messages(batch.map { it.value })
+                    addFetched(found.map { it.toMessage(self) })
+                    val foundIds = found.mapTo(HashSet()) { it.id }
+                    batch.filterNot { it.value in foundIds }.forEach { uncertainDirect += it.key }
+                }
+                for (conversation in uncertainDirect.toList()) findNewest(conversation, self)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // The lists work without, only with less in them, until the next try.
+            }
         }
     }
+
+    private fun unknownNewestDirect(): Map<Conversation.Direct, Long> {
+        val known = _messages.value
+        return _state.value?.recentDirect.orEmpty().filter { (conversation, id) -> id !in known && conversation !in uncertainDirect }
+    }
+
+    private suspend fun findNewest(conversation: Conversation.Direct, self: Int) {
+        val newest = api.messages(Narrow.InConversation(conversation), self, Anchor.Newest, 1, 0).messages.maxByOrNull { it.id }
+        if (newest != null) addFetched(listOf(newest.toMessage(self)))
+        uncertainDirect -= conversation
+        _state.update { state ->
+            // A known ID is either an older message or one that arrived just now.
+            val known = state?.recentDirect?.get(conversation)?.takeIf { it in _messages.value }
+            val id = listOfNotNull(known, newest?.id).maxOrNull()
+            state?.copy(recentDirect = if (id == null) state.recentDirect.remove(conversation) else state.recentDirect.put(conversation, id))
+        }
+    }
+
+    /** Falls back to the newest message still known, and has the server say whether there's a newer one. */
+    private fun replaceDeletedNewest(deleted: Set<Long>) {
+        val affected = _state.value?.recentDirect.orEmpty().filterValues { it in deleted }.keys
+        if (affected.isEmpty()) return
+        val known = _messages.value.values.filter { it.conversation in affected }.groupBy { it.conversation }
+        _state.update { state ->
+            state?.copy(recentDirect = affected.fold(state.recentDirect) { recent, conversation ->
+                known[conversation]?.let { messages -> recent.put(conversation, messages.maxOf { it.id }) } ?: recent
+            })
+        }
+        uncertainDirect += affected
+    }
+
+    // endregion
 
     private fun apply(event: Event) {
         val before = _state.value ?: return
@@ -177,6 +244,7 @@ class ZulipSession(
                     _outgoing.update { outgoing -> outgoing.filterNot { it.localId == event.localId } }
                 }
             }
+            is Event.DeleteMessages -> replaceDeletedNewest((event.messageIds + listOfNotNull(event.messageId)).toSet())
             is Event.Ignored -> if (event.error != null) onUnparseableEvent(event)
             else -> Unit
         }
@@ -354,6 +422,9 @@ class ZulipSession(
 
     private companion object {
         const val RECENT_MESSAGES = 400
+
+        /** The server takes more, but the IDs have to fit in a URL. */
+        const val ID_BATCH_SIZE = 200
         const val READ_BATCH_SIZE = 500
         val READ_BATCH_DELAY = 500.milliseconds
         val TYPING_EXPIRY = 15.seconds

@@ -149,6 +149,14 @@ class ZulipApi(private val client: HttpClient, val credentials: Credentials) {
         parameter("allow_empty_topic_name", true)
     }
 
+    /** Up to 5000 messages by ID. Leaves out those that are gone or that you can't see. */
+    suspend fun messages(ids: Collection<Long>): List<ApiMessage> = call<MessagesResult>(HttpMethod.Get, "messages") {
+        // The server refuses this together with anchor, num_before and the like.
+        parameter("message_ids", ids.joinToString(",", "[", "]"))
+        parameter("client_gravatar", false)
+        parameter("allow_empty_topic_name", true)
+    }.messages
+
     /** The Markdown a message was written in, for quoting. */
     suspend fun messageSource(messageId: Long): String {
         return call<SourceResult>(HttpMethod.Get, "messages/$messageId") {

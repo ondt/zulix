@@ -109,12 +109,16 @@ private fun <T> RealmState.inSections(items: List<T>, channelOf: (T) -> Channel)
     }
 }
 
-/** Conversations with recent messages, newest first. Topics you muted or left are skipped. */
-fun RealmState.recentConversations(messages: Collection<Message>): List<ConversationRow> =
+/**
+ * Conversations with recent messages, newest first. Topics you muted or left are skipped,
+ * and so are direct messages from before [directSince]: they're only known for the list of
+ * direct conversations, and would hide that the topics from that time are missing here.
+ */
+fun RealmState.recentConversations(messages: Collection<Message>, directSince: Long): List<ConversationRow> =
     messages.groupingBy { it.conversation }
         .reduce { _, newest, message -> if (message.id > newest.id) message else newest }
         .values
-        .filterNot { isMuted(it.conversation) }
+        .filterNot { isMuted(it.conversation) || it.conversation is Conversation.Direct && it.id < directSince }
         .sortedByDescending { it.id }
         .map { row(it.conversation, it) }
 
