@@ -2,7 +2,6 @@ package dev.ondt.zulip.ui.home
 
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -47,10 +46,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -230,7 +227,6 @@ private fun InboxTab(state: HomeUiState, onNavigate: (Screen) -> Unit) {
             text = stringResource(R.string.inbox_empty_text))
         return
     }
-    var collapsed by rememberSaveable { mutableStateOf(emptySet<Int>()) }
     LazyColumn(Modifier.fillMaxSize(), rememberLazyListState(), ListPadding) {
         if (inbox.direct.isNotEmpty()) {
             item(key = "direct", contentType = "section") { SectionTitle(stringResource(R.string.section_direct)) }
@@ -244,16 +240,11 @@ private fun InboxTab(state: HomeUiState, onNavigate: (Screen) -> Unit) {
             }
             for (channel in channels) {
                 val id = channel.channel.id
-                val isCollapsed = id in collapsed
                 item(key = "channel$id", contentType = "channel") {
-                    InboxChannelHeader(channel, isCollapsed, Modifier.animateItem(),
-                        onToggle = { collapsed = if (isCollapsed) collapsed - id else collapsed + id },
-                        onOpen = { onNavigate(Screen.ChannelTopics(id)) })
+                    InboxChannelHeader(channel, Modifier.animateItem()) { onNavigate(Screen.ChannelTopics(id)) }
                 }
-                if (!isCollapsed) {
-                    itemsIndexed(channel.topics, key = { _, row -> "c" + row.conversation.key() }, contentType = { _, _ -> "row" }) { index, row ->
-                        InboxRow(row, state.realm, Modifier.animateItem(), hasDivider = index < channel.topics.lastIndex) { onNavigate(row.conversation.toScreen()) }
-                    }
+                itemsIndexed(channel.topics, key = { _, row -> "c" + row.conversation.key() }, contentType = { _, _ -> "row" }) { index, row ->
+                    InboxRow(row, state.realm, Modifier.animateItem(), hasDivider = index < channel.topics.lastIndex) { onNavigate(row.conversation.toScreen()) }
                 }
             }
         }
@@ -279,24 +270,15 @@ private fun sectionName(section: ChannelSection) = when (section) {
 
 /** The web app's recipient bar: the channel's color is how you recognize it. */
 @Composable
-private fun InboxChannelHeader(
-    item: InboxChannel, isCollapsed: Boolean, modifier: Modifier, onToggle: () -> Unit, onOpen: () -> Unit,
-) = Row(
+private fun InboxChannelHeader(item: InboxChannel, modifier: Modifier, onClick: () -> Unit) = Row(
     modifier.fillMaxWidth().background(ZulipTheme.colors.recipientBar(item.channel.color))
-        .clickable(onClick = onOpen).heightIn(min = 44.dp),
+        .clickable(onClick = onClick).heightIn(min = 44.dp).padding(horizontal = 16.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    Box(Modifier.width(InboxTextStart).padding(start = 16.dp)) { ChannelIcon(item.channel) }
-    Text(item.channel.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
+    Box(Modifier.width(InboxTextStart - 16.dp)) { ChannelIcon(item.channel) }
+    Text(item.channel.name, Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.titleMedium,
         maxLines = 1, overflow = TextOverflow.Ellipsis)
-    val turn by animateFloatAsState(if (isCollapsed) 0f else 180f, label = "chevron")
-    // The count is part of the button, which makes it wide enough to hit and keeps the counts in one column.
-    Row(Modifier.clickable(role = Role.Button, onClick = onToggle).heightIn(min = 44.dp).padding(start = 12.dp, end = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        AppIcon(R.drawable.ic_chevron_down, Modifier.rotate(turn), 16.dp, ZulipTheme.colors.textMuted,
-            stringResource(if (isCollapsed) R.string.expand else R.string.collapse, item.channel.name))
-        UnreadBadge(item.unread)
-    }
+    UnreadBadge(item.unread)
 }
 
 /** Dividers go between the rows of a group. After the last one, the next header or the end is enough. */

@@ -60,8 +60,6 @@
     <string name="message_preview"><xliff:g id="sender">%1$s</xliff:g>: <xliff:g id="text">%2$s</xliff:g></string>
     <string name="notes_to_self">Messages with yourself</string>
     <string name="unknown_channel">Unknown channel</string>
-    <string name="expand">Expand <xliff:g id="name">%s</xliff:g></string>
-    <string name="collapse">Collapse <xliff:g id="name">%s</xliff:g></string>
     <string name="mentioned">You were mentioned</string>
     <string name="muted">Muted</string>
     <string name="followed">Followed</string>
