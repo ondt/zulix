@@ -31,6 +31,7 @@ import dev.ondt.zulip.ui.channel.ChannelTopicsScreen
 import dev.ondt.zulip.ui.content.ContentEnvironment
 import dev.ondt.zulip.ui.content.LocalContentEnvironment
 import dev.ondt.zulip.ui.feed.FeedScreen
+import dev.ondt.zulip.ui.home.CustomizeTabsScreen
 import dev.ondt.zulip.ui.home.HomeScreen
 import dev.ondt.zulip.ui.image.ImageViewerScreen
 import dev.ondt.zulip.ui.login.LoginScreen
@@ -107,6 +108,7 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
                             ImageViewerScreen(environment.absolute(it.url), it.title, ::back) { links.open(it.url) }
                         }
                         entry<Screen.Settings> { SettingsScreen(::back) }
+                        entry<Screen.CustomizeTabs> { CustomizeTabsScreen(::back) }
                     })
             }
         }

@@ -32,6 +32,10 @@
     <string name="tab_recent">Recent</string>
     <string name="tab_channels">Channels</string>
     <string name="tab_direct">Direct</string>
+    <string name="tab_combined">Combined</string>
+    <string name="tab_starred">Starred</string>
+    <string name="tab_more">More</string>
+    <string name="recent_conversations">Recent conversations</string>
     <string name="combined_feed">Combined feed</string>
     <string name="mentions">Mentions</string>
     <string name="starred">Starred messages</string>
@@ -116,6 +120,17 @@
     <string name="remove_person">Remove <xliff:g id="name">%s</xliff:g></string>
 
     <!-- Settings -->
+    <string name="customize_tabs">Customize tabs</string>
+    <string name="customize_tabs_bar">Tabs</string>
+    <string name="customize_tabs_more">Under More</string>
+    <string name="customize_tabs_help">Choose up to <xliff:g id="count">%d</xliff:g>. More is always the last tab and holds the rest.</string>
+    <string name="add_tab">Add <xliff:g id="view">%s</xliff:g></string>
+    <string name="remove_tab">Remove <xliff:g id="view">%s</xliff:g></string>
+    <string name="move_tab">Drag to move <xliff:g id="view">%s</xliff:g></string>
+    <string name="move_up">Move up</string>
+    <string name="move_down">Move down</string>
+    <string name="reset">Reset</string>
+
     <string name="settings_notifications">Notifications</string>
     <string name="settings_push_ok">This phone is registered for push notifications.</string>
     <string name="settings_push_pending">Registering this phone for push notifications…</string>

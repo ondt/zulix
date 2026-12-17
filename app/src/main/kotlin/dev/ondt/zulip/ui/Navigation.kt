@@ -13,6 +13,7 @@ sealed interface Screen : NavKey {
     @Serializable data class NewConversation(val channelId: Int? = null) : Screen
     @Serializable data class ImageViewer(val url: String, val title: String) : Screen
     @Serializable data object Settings : Screen
+    @Serializable data object CustomizeTabs : Screen
 }
 
 fun Conversation.toScreen() = Screen.Feed(Narrow.InConversation(this))

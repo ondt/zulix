@@ -26,9 +26,10 @@ data class HomeUiState(
 )
 
 @HiltViewModel
-class HomeViewModel @Inject constructor(sessions: SessionManager) : ViewModel() {
+class HomeViewModel @Inject constructor(sessions: SessionManager, homeTabs: HomeTabs) : ViewModel() {
     private val session = sessions.requireLogin().session
 
+    val tabs: StateFlow<List<HomeView>?> = homeTabs.chosen
     val status: StateFlow<ConnectionStatus> = session.status
     val connectionError: StateFlow<Throwable?> = session.connectionError
 

@@ -1,8 +1,12 @@
 package dev.ondt.zulip
 
 import android.Manifest
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
@@ -36,7 +40,10 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import dagger.hilt.android.EntryPointAccessors
 import dev.ondt.zulip.core.api.ServerSettings
 import dev.ondt.zulip.data.Account
+import dev.ondt.zulip.ui.home.HomeTabs
+import dev.ondt.zulip.ui.home.HomeView
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -284,8 +291,58 @@ class AppTest {
     @Test fun settingsShowTheAccount() {
         start()
         waitFor("flaky CI")
-        compose.onNodeWithContentDescription("More options").performClick()
-        tap("Settings"); waitFor(DemoServer.EMAIL); shoot("settings")
+        tap("More"); tap("Settings"); waitFor(DemoServer.EMAIL); shoot("settings")
+    }
+
+    private fun press(description: String) = compose.onNodeWithContentDescription(description).performClick()
+    /** From left to right. */
+    private fun tabs() = compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).fetchSemanticsNodes()
+        .sortedBy { it.positionInRoot.x }.map { it.config[SemanticsProperties.Text].last().text }
+
+    @Test fun viewsUnderMoreOpenAndGoBack() {
+        start()
+        waitFor("flaky CI")
+        assertEquals(listOf("Inbox", "Recent", "Channels", "Direct", "More"), tabs())
+        tap("More"); waitFor("Starred messages"); shoot("more")
+        tap("Combined feed"); waitFor("Pizza today?"); showSystemBars(bottom = 48.dp); shoot("more_combined")
+        activity!!.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        waitFor("Customize tabs")
+        tap("Mentions"); press("Back"); waitFor("Customize tabs")
+    }
+
+    @Test fun tabsCanBeChosenAndReordered() {
+        start()
+        waitFor("flaky CI")
+        tap("More"); tap("Customize tabs"); waitFor("Under More"); shoot("customize")
+        compose.onNodeWithContentDescription("Add Mentions").assertIsNotEnabled() // four is the limit
+        press("Remove Recent conversations"); press("Remove Direct messages")
+        press("Add Mentions"); press("Add Combined feed")
+        val handle = bounds(hasContentDescription("Drag to move Combined feed"))
+        val first = bounds(hasContentDescription("Drag to move Inbox"))
+        compose.onNodeWithContentDescription("Drag to move Combined feed").performTouchInput {
+            down(center)
+            repeat(20) { moveBy(Offset(0f, (first.top - handle.top).toPx() * 1.1f / 20)); advanceEventTime(20) }
+            up()
+        }
+        compose.waitForIdle(); shoot("customized")
+        press("Back"); waitFor("Starred messages")
+        assertEquals(listOf("Combined", "Inbox", "Channels", "Mentions", "More"), tabs())
+        compose.onNodeWithText("Direct messages").assertExists()
+        tap("Combined"); waitFor("Pizza today?"); shoot("combined_tab")
+        compose.onNodeWithContentDescription("Back").assertDoesNotExist() // it's a tab now
+
+        activity!!.recreate()
+        waitFor("Pizza today?")
+        val saved = runBlocking { withTimeout(5_000) { EntryPointAccessors.fromApplication(app, TestGraph::class.java).homeTabs().saved() } }
+        assertEquals("COMBINED_FEED,INBOX,CHANNELS,MENTIONS", saved)
+    }
+
+    @Test fun unknownOrBrokenTabSettingsFallBack() {
+        assertEquals(HomeView.defaultTabs, HomeTabs.parse(null))
+        assertEquals(HomeView.defaultTabs, HomeTabs.parse("NOPE"))
+        assertEquals(listOf(HomeView.STARRED, HomeView.INBOX), HomeTabs.parse("STARRED,MORE,NOPE,INBOX,STARRED"))
+        assertEquals(HomeView.CHANNELS, HomeView.start(listOf(HomeView.CHANNELS, HomeView.RECENT), "inbox"))
+        assertEquals(HomeView.RECENT, HomeView.start(HomeView.defaultTabs, "recent"))
     }
 
     @Test fun startsAtLoginWhenLoggedOut() {

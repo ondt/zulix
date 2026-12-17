@@ -89,7 +89,8 @@ import kotlinx.coroutines.launch
 @Composable
 fun FeedScreen(
     screen: Screen.Feed,
-    onBack: () -> Unit,
+    /** Null when this is a tab, which has nowhere to go back to. */
+    onBack: (() -> Unit)?,
     onNavigate: (Screen) -> Unit,
     /** The conversation was renamed or moved, so this screen should become that one. */
     onReplace: (Screen) -> Unit,
@@ -161,7 +162,7 @@ class FeedActions(
 @Composable
 fun FeedContent(
     narrow: Narrow, state: FeedUiState?, status: ConnectionStatus, actions: FeedActions,
-    onBack: () -> Unit, onNavigate: (Screen) -> Unit, onLongPress: (Message) -> Unit,
+    onBack: (() -> Unit)?, onNavigate: (Screen) -> Unit, onLongPress: (Message) -> Unit,
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
     composeBox: (@Composable (RealmState) -> Unit)? = null,
 ) {
@@ -169,7 +170,9 @@ fun FeedContent(
         topBar = {
             TopAppBar(
                 title = { FeedTitle(narrow, state?.realm, onNavigate) },
-                navigationIcon = { AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack) },
+                navigationIcon = {
+                    if (onBack != null) AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack)
+                },
                 actions = { FeedMenu(narrow, actions, onNavigate) },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = barColor(narrow, state?.realm)))
         },

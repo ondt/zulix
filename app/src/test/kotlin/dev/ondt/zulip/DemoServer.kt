@@ -157,7 +157,8 @@ class DemoServer : AutoCloseable {
     }
 
     private fun Demo.matches(narrow: String?): Boolean = when {
-        narrow == null || narrow == "[]" || "in" in narrow && "home" in narrow -> true
+        narrow == null || narrow == "[]" -> true
+        "home" in narrow -> channel != 4 // the muted one
         "mentioned" in narrow -> isMention
         "starred" in narrow -> false
         "\"dm\"" in narrow -> channel == null && people.filter { it != 5 } == Regex("\\d+").findAll(narrow).map { it.value.toInt() }.filter { it != 5 }.toList()

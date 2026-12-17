@@ -85,6 +85,9 @@ class RealServerTest {
     @Test fun everyScreenOpens() {
         waitFor(hasContentDescription("New message")); shoot("inbox")
         tap("Recent"); shoot("recent")
+        tap("More"); tap("Combined feed"); waitFor("LAST printer"); shoot("combined")
+        tap("More"); tap("Mentions"); shoot("mentions")
+        tap("More"); tap("Starred messages"); shoot("starred")
         tap("Channels"); waitFor("social"); shoot("channels")
         tap("social"); waitFor(hasContentDescription("Channel feed")); shoot("topics")
         tap("LAST printer"); waitFor(hasSetTextAction()); shoot("topic")

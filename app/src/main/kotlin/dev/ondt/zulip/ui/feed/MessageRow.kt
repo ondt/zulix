@@ -178,16 +178,18 @@ fun RecipientHeader(
             .heightIn(min = 38.dp).padding(horizontal = Gutter),
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (conversation is Conversation.Direct) {
-            AppIcon(R.drawable.ic_user, size = 17.dp, tint = colors.textMuted)
-        } else if (showChannel) {
-            ChannelIcon(channel)
-            Text(channel?.name ?: stringResource(R.string.unknown_channel), Modifier.weight(1f, fill = false),
-                fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            AppIcon(R.drawable.ic_chevron_right, size = 14.dp, tint = colors.textMuted)
+        Row(Modifier.weight(1f), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+            if (conversation is Conversation.Direct) {
+                AppIcon(R.drawable.ic_user, size = 17.dp, tint = colors.textMuted)
+            } else if (showChannel) {
+                ChannelIcon(channel)
+                Text(channel?.name ?: stringResource(R.string.unknown_channel), Modifier.weight(1f, fill = false),
+                    fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                AppIcon(R.drawable.ic_chevron_right, size = 14.dp, tint = colors.textMuted)
+            }
+            Text(conversationName(conversation, realm), Modifier.weight(2f, fill = false), fontWeight = FontWeight.SemiBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Text(conversationName(conversation, realm), Modifier.weight(2f), fontWeight = FontWeight.SemiBold,
-            maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(dayName(date), style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
     }
 }

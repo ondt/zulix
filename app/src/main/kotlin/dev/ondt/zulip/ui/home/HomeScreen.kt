@@ -1,6 +1,6 @@
 package dev.ondt.zulip.ui.home
 
-import androidx.annotation.DrawableRes
+import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -10,8 +10,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -19,11 +21,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
@@ -38,7 +40,6 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -71,53 +72,39 @@ import dev.ondt.zulip.ui.components.ChannelIcon
 import dev.ondt.zulip.ui.components.EmptyState
 import dev.ondt.zulip.ui.components.UnreadBadge
 import dev.ondt.zulip.ui.components.errorMessage
+import dev.ondt.zulip.ui.feed.FeedScreen
 import dev.ondt.zulip.ui.toScreen
 import dev.ondt.zulip.ui.theme.ZulipTheme
 import dev.ondt.zulip.ui.use24HourTime
 
-enum class HomeTab(@param:StringRes val title: Int, @param:DrawableRes val icon: Int) {
-    INBOX(R.string.tab_inbox, R.drawable.ic_inbox),
-    RECENT(R.string.tab_recent, R.drawable.ic_recent),
-    CHANNELS(R.string.tab_channels, R.drawable.ic_hashtag),
-    DIRECT(R.string.tab_direct, R.drawable.ic_users),
-}
-
 @Composable
 fun HomeScreen(realmName: String, onNavigate: (Screen) -> Unit, viewModel: HomeViewModel = hiltViewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val tabs by viewModel.tabs.collectAsStateWithLifecycle()
     val status by viewModel.status.collectAsStateWithLifecycle()
     val error by viewModel.connectionError.collectAsStateWithLifecycle()
-    HomeContent(realmName, state, status, error, onNavigate)
+    HomeContent(realmName, state, tabs ?: return, status, error, onNavigate) { narrow, onBack ->
+        FeedScreen(Screen.Feed(narrow), onBack, onNavigate, onReplace = onNavigate)
+    }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeContent(
-    realmName: String, state: HomeUiState?, status: ConnectionStatus, error: Throwable?,
-    onNavigate: (Screen) -> Unit, initialTab: HomeTab? = null,
+    realmName: String, state: HomeUiState?, tabs: List<HomeView>, status: ConnectionStatus, error: Throwable?,
+    onNavigate: (Screen) -> Unit, feed: @Composable (Narrow, onBack: (() -> Unit)?) -> Unit,
 ) {
-    var chosenTab by rememberSaveable { mutableStateOf(initialTab) }
-    // Until you pick a tab, open the home view from your Zulip settings.
-    val tab = chosenTab ?: if (state?.realm?.settings?.homeView?.startsWith("recent") == true) HomeTab.RECENT else HomeTab.INBOX
-    val tabStates = rememberSaveableStateHolder()
+    var chosen by rememberSaveable { mutableStateOf<HomeView?>(null) }
+    val view = chosen ?: HomeView.start(tabs, state?.realm?.settings?.homeView)
+    // A view that isn't a tab was opened from More, so that's where back goes.
+    val onBack = { chosen = HomeView.MORE }.takeIf { view !in tabs && view != HomeView.MORE }
+    BackHandler(onBack != null) { onBack?.invoke() }
+    val viewStates = rememberSaveableStateHolder()
 
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(stringResource(tab.title))
-                        Text(state?.realm?.realmName?.ifEmpty { null } ?: realmName,
-                            style = MaterialTheme.typography.bodySmall, color = ZulipTheme.colors.textMuted,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                },
-                actions = { HomeActions(state?.mentions ?: 0, onNavigate) },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulipTheme.colors.navigation))
-        },
-        bottomBar = { HomeNavigation(tab, state) { chosenTab = it } },
+        topBar = { if (view.narrow == null) HomeTopBar(view, realmName, state, tabs, onBack, onNavigate) },
+        bottomBar = { HomeNavigation(tabs, if (view in tabs) view else HomeView.MORE, state) { chosen = it } },
         floatingActionButton = {
-            if (state != null) {
+            if (state != null && view.narrow == null && view != HomeView.MORE) {
                 FloatingActionButton(
                     onClick = { onNavigate(Screen.NewConversation()) },
                     containerColor = ZulipTheme.colors.sendButton,
@@ -127,69 +114,90 @@ fun HomeContent(
         },
         containerColor = ZulipTheme.colors.background,
     ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize()) {
-            ConnectionBanner(status)
-            if (state == null) {
-                FirstConnection(realmName, error)
-            } else {
-                tabStates.SaveableStateProvider(tab) {
-                    when (tab) {
-                        HomeTab.INBOX -> InboxTab(state, onNavigate)
-                        HomeTab.RECENT -> ConversationList(state.recent, state.realm, R.string.recent_empty, onNavigate)
-                        HomeTab.CHANNELS -> ChannelsTab(state.channels, onNavigate)
-                        HomeTab.DIRECT -> ConversationList(state.direct, state.realm, R.string.direct_empty, onNavigate)
-                    }
+        viewStates.SaveableStateProvider(view) {
+            if (view.narrow != null) {
+                // A feed brings its own top bar, so only the tabs below it are taken care of here.
+                val below = PaddingValues(bottom = padding.calculateBottomPadding())
+                Box(Modifier.padding(below).consumeWindowInsets(below)) { feed(view.narrow, onBack) }
+            } else Column(Modifier.padding(padding).fillMaxSize()) {
+                ConnectionBanner(status)
+                when {
+                    view == HomeView.MORE -> MoreTab(state, tabs, onOpen = { chosen = it }, onNavigate)
+                    state == null -> FirstConnection(realmName, error)
+                    view == HomeView.INBOX -> InboxTab(state, onNavigate)
+                    view == HomeView.RECENT -> ConversationList(state.recent, state.realm, R.string.recent_empty, onNavigate)
+                    view == HomeView.CHANNELS -> ChannelsTab(state.channels, onNavigate)
+                    view == HomeView.DIRECT -> ConversationList(state.direct, state.realm, R.string.direct_empty, onNavigate)
                 }
             }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun HomeActions(mentions: Int, onNavigate: (Screen) -> Unit) {
-    IconButton({ onNavigate(Screen.Feed(Narrow.Mentions)) }) {
-        BadgedBox(badge = {
-            if (mentions > 0) Badge(containerColor = ZulipTheme.colors.unreadBadge,
-                contentColor = ZulipTheme.colors.unreadBadgeText) { Text("$mentions") }
-        }) { AppIcon(R.drawable.ic_at_sign, contentDescription = stringResource(R.string.mentions)) }
-    }
-    Box {
-        var isOpen by remember { mutableStateOf(false) }
-        AppIconButton(R.drawable.ic_more_vertical, stringResource(R.string.more_options), { isOpen = true })
-        DropdownMenu(isOpen, { isOpen = false }) {
-            @Composable
-            fun item(@StringRes text: Int, @DrawableRes icon: Int, screen: Screen) = DropdownMenuItem(
-                text = { Text(stringResource(text)) },
-                leadingIcon = { AppIcon(icon) },
-                onClick = { isOpen = false; onNavigate(screen) })
-            item(R.string.combined_feed, R.drawable.ic_all_messages, Screen.Feed(Narrow.CombinedFeed))
-            item(R.string.starred, R.drawable.ic_star, Screen.Feed(Narrow.Starred))
-            item(R.string.settings, R.drawable.ic_gear, Screen.Settings)
+private fun HomeTopBar(
+    view: HomeView, realmName: String, state: HomeUiState?, tabs: List<HomeView>,
+    onBack: (() -> Unit)?, onNavigate: (Screen) -> Unit,
+) = TopAppBar(
+    title = {
+        Column {
+            Text(stringResource(view.title), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(state?.realm?.realmName?.ifEmpty { null } ?: realmName,
+                style = MaterialTheme.typography.bodySmall, color = ZulipTheme.colors.textMuted,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+    },
+    navigationIcon = { if (onBack != null) AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack) },
+    actions = {
+        if (HomeView.MENTIONS !in tabs) IconButton({ onNavigate(Screen.Feed(Narrow.Mentions)) }) {
+            BadgedBox(badge = { CountBadge(state?.mentions ?: 0) }) {
+                AppIcon(R.drawable.ic_at_sign, contentDescription = stringResource(R.string.mentions))
+            }
+        }
+    },
+    colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulipTheme.colors.navigation))
+
+private fun HomeUiState?.unreadIn(view: HomeView): Int = when (view) {
+    HomeView.INBOX -> this?.inbox?.unread
+    HomeView.DIRECT -> this?.inbox?.direct?.sumOf { it.unread }
+    HomeView.MENTIONS -> this?.mentions
+    else -> null
+} ?: 0
+
+@Composable
+private fun CountBadge(count: Int) {
+    if (count > 0) Badge(containerColor = ZulipTheme.colors.unreadBadge, contentColor = ZulipTheme.colors.unreadBadgeText) {
+        Text(if (count > 999) "999+" else "$count")
     }
 }
 
 @Composable
-private fun HomeNavigation(selected: HomeTab, state: HomeUiState?, onSelect: (HomeTab) -> Unit) {
+private fun HomeNavigation(tabs: List<HomeView>, selected: HomeView, state: HomeUiState?, onSelect: (HomeView) -> Unit) {
     NavigationBar(containerColor = ZulipTheme.colors.navigation) {
-        HomeTab.entries.forEach { tab ->
-            val unread = when (tab) {
-                HomeTab.INBOX -> state?.inbox?.unread ?: 0
-                HomeTab.DIRECT -> state?.inbox?.direct?.sumOf { it.unread } ?: 0
-                else -> 0
-            }
+        (tabs + HomeView.MORE).forEach { tab ->
             NavigationBarItem(
                 selected = tab == selected,
                 onClick = { onSelect(tab) },
-                icon = {
-                    BadgedBox(badge = {
-                        if (unread > 0) Badge(containerColor = ZulipTheme.colors.unreadBadge,
-                            contentColor = ZulipTheme.colors.unreadBadgeText) { Text(if (unread > 999) "999+" else "$unread") }
-                    }) { AppIcon(tab.icon, size = 22.dp) }
-                },
-                label = { Text(stringResource(tab.title)) })
+                icon = { BadgedBox(badge = { CountBadge(state.unreadIn(tab)) }) { AppIcon(tab.icon, size = 22.dp) } },
+                label = { Text(stringResource(tab.label), maxLines = 1, overflow = TextOverflow.Ellipsis) })
         }
     }
+}
+
+/** The views that aren't tabs, in the desktop app's order. */
+@Composable
+private fun MoreTab(
+    state: HomeUiState?, tabs: List<HomeView>, onOpen: (HomeView) -> Unit, onNavigate: (Screen) -> Unit,
+) = Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    (HomeView.choosable - tabs.toSet()).forEach { view ->
+        ViewRow(view, Modifier.clickable { onOpen(view) }) {
+            UnreadBadge(state.unreadIn(view), Modifier.padding(end = 12.dp))
+        }
+    }
+    Spacer(Modifier.height(18.dp))
+    MenuRow(R.drawable.ic_edit, stringResource(R.string.customize_tabs), Modifier.clickable { onNavigate(Screen.CustomizeTabs) })
+    MenuRow(R.drawable.ic_gear, stringResource(R.string.settings), Modifier.clickable { onNavigate(Screen.Settings) })
 }
 
 @Composable

@@ -49,7 +49,9 @@ fun AppIcon(
 fun AppIconButton(
     @DrawableRes id: Int, contentDescription: String, onClick: () -> Unit,
     modifier: Modifier = Modifier, enabled: Boolean = true, tint: Color = LocalContentColor.current,
-) = IconButton(onClick, modifier, enabled) { AppIcon(id, contentDescription = contentDescription, tint = tint) }
+) = IconButton(onClick, modifier, enabled) {
+    AppIcon(id, contentDescription = contentDescription, tint = if (enabled) tint else tint.copy(alpha = 0.38f))
+}
 
 /** Rounded square, as in the web app. */
 @Composable
