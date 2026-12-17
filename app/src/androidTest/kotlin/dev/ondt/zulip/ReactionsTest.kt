@@ -130,6 +130,17 @@ class ReactionsTest {
         assertEquals(listOf("POST" to "snail"), reactionRequests())
     }
 
+    @Test fun thePickerHasTheWebAppsSections() {
+        openTopic()
+        hold(hasText("Found it.", substring = true)); tap(hasContentDescription("More emoji"))
+        listOf("Frequently used", "Smileys & Emotion", "People & Body", "Animals & Nature", "Food & Drink", "Objects", "Custom")
+            .forEach { waitFor(hasContentDescription(it) and hasAnyAncestor(isDialog())) }
+        waitFor("Frequently used"); shoot("picker_sections")
+        tap(hasContentDescription("Custom")); waitFor(hasText("Custom")); waitFor(hasContentDescription("party_fox"))
+        hold(hasContentDescription("party_fox")); waitFor(":party_fox:"); shoot("picker_name")
+        assertEquals(emptyList<Any>(), reactionRequests()) // holding only says its name
+    }
+
     @Test fun holdingAReactionShowsWhoReacted() {
         fillReactions(); openTopic()
         hold(hasContentDescription("heart, 3 reactions"))

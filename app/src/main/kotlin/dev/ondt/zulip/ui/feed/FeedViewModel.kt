@@ -11,7 +11,7 @@ import dev.ondt.zulip.core.api.ZulipException
 import dev.ondt.zulip.core.content.messageLink
 import dev.ondt.zulip.core.model.Conversation
 import dev.ondt.zulip.core.model.Emoji
-import dev.ondt.zulip.core.model.EmojiChoice
+import dev.ondt.zulip.core.model.EmojiSection
 import dev.ondt.zulip.core.model.MarkReadOnScroll
 import dev.ondt.zulip.core.model.Message
 import dev.ondt.zulip.core.model.Narrow
@@ -153,7 +153,7 @@ class FeedViewModel @AssistedInject constructor(
 
     fun toggleReaction(message: Message, emoji: Emoji) = attempt { session.toggleReaction(message.id, emoji) }
 
-    suspend fun emojiChoices(): List<EmojiChoice> = session.emojiChoices()
+    suspend fun emojiSections(): List<EmojiSection> = session.emojiSections()
 
     fun markUnreadFrom(message: Message) = attempt {
         isReadingPaused = true

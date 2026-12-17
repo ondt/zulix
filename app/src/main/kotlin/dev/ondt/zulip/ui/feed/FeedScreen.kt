@@ -156,7 +156,7 @@ fun FeedScreen(
             onDismiss = { selected = null })
     }
     reactingTo?.let { message ->
-        EmojiPickerSheet(realm, viewModel::emojiChoices, { viewModel.toggleReaction(message, it) }, { reactingTo = null })
+        EmojiPickerSheet(message, realm, viewModel::emojiSections, { viewModel.toggleReaction(message, it) }, { reactingTo = null })
     }
     reactorsOf?.let { id ->
         // Looked up each time, so the list stays current. It closes when the last reaction goes.
