@@ -301,7 +301,7 @@ private fun InboxRow(row: ConversationRow, realm: RealmState, modifier: Modifier
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.width(34.dp)) { if (row.conversation is Conversation.Direct) DirectAvatar(row.conversation, realm, 26) }
-        Text(conversationName(row.conversation, realm), Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis,
+        Text(conversationName(row.conversation, realm), Modifier.weight(1f).padding(end = 8.dp), maxLines = 2, overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.bodyLarge)
         RowMarks(row)
         UnreadBadge(row.unread)
