@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -232,8 +232,8 @@ private fun InboxTab(state: HomeUiState, onNavigate: (Screen) -> Unit) {
     LazyColumn(Modifier.fillMaxSize(), rememberLazyListState(), ListPadding) {
         if (inbox.direct.isNotEmpty()) {
             item(key = "direct", contentType = "section") { SectionTitle(stringResource(R.string.section_direct)) }
-            items(inbox.direct, key = { "c" + it.conversation.key() }, contentType = { "row" }) { row ->
-                InboxRow(row, state.realm, Modifier.animateItem()) { onNavigate(row.conversation.toScreen()) }
+            itemsIndexed(inbox.direct, key = { _, row -> "c" + row.conversation.key() }, contentType = { _, _ -> "row" }) { index, row ->
+                InboxRow(row, state.realm, Modifier.animateItem(), hasDivider = index < inbox.direct.lastIndex) { onNavigate(row.conversation.toScreen()) }
             }
         }
         for ((section, channels) in inbox.sections) {
@@ -249,8 +249,8 @@ private fun InboxTab(state: HomeUiState, onNavigate: (Screen) -> Unit) {
                         onOpen = { onNavigate(Screen.ChannelTopics(id)) })
                 }
                 if (!isCollapsed) {
-                    items(channel.topics, key = { "c" + it.conversation.key() }, contentType = { "row" }) { row ->
-                        InboxRow(row, state.realm, Modifier.animateItem()) { onNavigate(row.conversation.toScreen()) }
+                    itemsIndexed(channel.topics, key = { _, row -> "c" + row.conversation.key() }, contentType = { _, _ -> "row" }) { index, row ->
+                        InboxRow(row, state.realm, Modifier.animateItem(), hasDivider = index < channel.topics.lastIndex) { onNavigate(row.conversation.toScreen()) }
                     }
                 }
             }
@@ -294,8 +294,11 @@ private fun InboxChannelHeader(
     UnreadBadge(item.unread, Modifier.padding(horizontal = 16.dp))
 }
 
+/** Dividers go between the rows of a group. After the last one, the next header or the end is enough. */
 @Composable
-private fun InboxRow(row: ConversationRow, realm: RealmState, modifier: Modifier, onClick: () -> Unit) = Column(
+private fun InboxRow(
+    row: ConversationRow, realm: RealmState, modifier: Modifier, hasDivider: Boolean, onClick: () -> Unit,
+) = Column(
     modifier.background(ZulipTheme.colors.row).clickable(onClick = onClick)) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 8.dp),
@@ -309,7 +312,7 @@ private fun InboxRow(row: ConversationRow, realm: RealmState, modifier: Modifier
         RowMarks(row)
         UnreadBadge(row.unread)
     }
-    HorizontalDivider(Modifier.padding(start = InboxTextStart), color = ZulipTheme.colors.divider)
+    if (hasDivider) HorizontalDivider(Modifier.padding(start = InboxTextStart), color = ZulipTheme.colors.divider)
 }
 
 /** Where a channel's name starts: after a 44dp button, an 18dp icon and a 6dp gap. Its topics line up with it. */
@@ -333,15 +336,15 @@ private fun ConversationList(
 ) {
     if (rows.isEmpty()) return EmptyState(R.drawable.ic_recent, stringResource(emptyText))
     LazyColumn(Modifier.fillMaxSize(), rememberLazyListState(), ListPadding) {
-        items(rows, key = { it.conversation.key() }) { row ->
-            ConversationListItem(row, realm, Modifier.animateItem()) { onNavigate(row.conversation.toScreen()) }
+        itemsIndexed(rows, key = { _, row -> row.conversation.key() }) { index, row ->
+            ConversationListItem(row, realm, hasDivider = index < rows.lastIndex, Modifier.animateItem()) { onNavigate(row.conversation.toScreen()) }
         }
     }
 }
 
 @Composable
 internal fun ConversationListItem(
-    row: ConversationRow, realm: RealmState, modifier: Modifier = Modifier,
+    row: ConversationRow, realm: RealmState, hasDivider: Boolean, modifier: Modifier = Modifier,
     showChannel: Boolean = true, onClick: () -> Unit,
 ) {
     val colors = ZulipTheme.colors
@@ -376,7 +379,7 @@ internal fun ConversationListItem(
                 }
             }
         }
-        HorizontalDivider(Modifier.padding(start = 68.dp), color = colors.divider)
+        if (hasDivider) HorizontalDivider(Modifier.padding(start = 68.dp), color = colors.divider)
     }
 }
 
@@ -427,8 +430,8 @@ private fun ChannelsTab(groups: List<ChannelGroup>, onNavigate: (Screen) -> Unit
                 item(key = "section$index", contentType = "section") { SectionTitle(sectionName(group.section)) }
             }
             val shown = if (index in expanded) group.active + group.inactive else group.active
-            items(shown, key = { it.channel.id }, contentType = { "channel" }) { row ->
-                ChannelListItem(row, Modifier.animateItem()) { onNavigate(Screen.ChannelTopics(row.channel.id)) }
+            itemsIndexed(shown, key = { _, row -> row.channel.id }, contentType = { _, _ -> "channel" }) { rowIndex, row ->
+                ChannelListItem(row, Modifier.animateItem(), hasDivider = rowIndex < shown.lastIndex) { onNavigate(Screen.ChannelTopics(row.channel.id)) }
             }
             if (group.inactive.isNotEmpty() && index !in expanded) {
                 item(key = "inactive$index", contentType = "more") {
@@ -442,7 +445,7 @@ private fun ChannelsTab(groups: List<ChannelGroup>, onNavigate: (Screen) -> Unit
 }
 
 @Composable
-private fun ChannelListItem(row: ChannelRow, modifier: Modifier, onClick: () -> Unit) = Column(
+private fun ChannelListItem(row: ChannelRow, modifier: Modifier, hasDivider: Boolean, onClick: () -> Unit) = Column(
     modifier.background(ZulipTheme.colors.row).clickable(onClick = onClick)) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(horizontal = 16.dp).alpha(if (row.channel.isMuted) 0.6f else 1f),
@@ -457,7 +460,7 @@ private fun ChannelListItem(row: ChannelRow, modifier: Modifier, onClick: () -> 
             contentDescription = stringResource(R.string.muted))
         UnreadBadge(row.unread, isQuiet = row.channel.isMuted)
     }
-    HorizontalDivider(Modifier.padding(start = 50.dp), color = ZulipTheme.colors.divider)
+    if (hasDivider) HorizontalDivider(Modifier.padding(start = 50.dp), color = ZulipTheme.colors.divider)
 }
 
 // endregion
