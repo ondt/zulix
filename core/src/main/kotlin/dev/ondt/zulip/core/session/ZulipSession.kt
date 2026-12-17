@@ -7,11 +7,13 @@ import dev.ondt.zulip.core.api.ZulipException
 import dev.ondt.zulip.core.api.ZulipJson
 import dev.ondt.zulip.core.model.Conversation
 import dev.ondt.zulip.core.model.Emoji
-import dev.ondt.zulip.core.model.EmojiChoice
+import dev.ondt.zulip.core.model.EmojiSection
 import dev.ondt.zulip.core.model.Message
 import dev.ondt.zulip.core.model.MessageFlag
 import dev.ondt.zulip.core.model.Narrow
 import dev.ondt.zulip.core.model.Reaction
+import dev.ondt.zulip.core.model.emojiSections
+import dev.ondt.zulip.core.model.frequentEmoji
 import kotlinx.collections.immutable.PersistentMap
 import kotlinx.collections.immutable.persistentHashMapOf
 import kotlinx.coroutines.CancellationException
@@ -332,14 +334,14 @@ class ZulipSession(
 
     private var emojiNames: Map<String, List<String>>? = null
 
-    /** Everything you can react with: your organization's own emoji first, then the standard ones. */
-    suspend fun emojiChoices(): List<EmojiChoice> = withContext(confined) {
+    /** Everything you can react with. */
+    suspend fun emojiSections(): List<EmojiSection> = withContext(confined) {
         val realm = _state.filterNotNull().first()
         val names = emojiNames ?: api.emojiNames(realm.emojiDataUrl).also { emojiNames = it }
-        val custom = realm.customEmoji.values.filter { it.isActive }.sortedBy { it.name }
+        val custom = realm.customEmoji.values.filter { it.isActive }.sortedBy { it.id.toIntOrNull() ?: Int.MAX_VALUE }
             .map { Emoji(Emoji.CUSTOM, it.id, it.name) } + Emoji.zulip
-        custom.map { EmojiChoice(it, listOf(it.name)) } +
-            names.mapNotNull { (code, names) -> names.firstOrNull()?.let { EmojiChoice(Emoji(Emoji.UNICODE, code, it), names) } }
+        val messages = _messages.value.values.filterNot { realm.isMuted(it.conversation) }
+        emojiSections(names, custom, frequentEmoji(messages, realm.selfUserId))
     }
 
     // endregion

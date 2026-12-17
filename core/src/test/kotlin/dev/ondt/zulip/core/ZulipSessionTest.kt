@@ -5,8 +5,8 @@ import dev.ondt.zulip.core.api.ZulipException
 import dev.ondt.zulip.core.model.ColorScheme
 import dev.ondt.zulip.core.model.Conversation
 import dev.ondt.zulip.core.model.Emoji
+import dev.ondt.zulip.core.model.EmojiCategory
 import dev.ondt.zulip.core.model.Narrow
-import dev.ondt.zulip.core.model.search
 import dev.ondt.zulip.core.session.ConnectionStatus
 import dev.ondt.zulip.core.session.MessageFeed
 import dev.ondt.zulip.core.session.ZulipSession
@@ -267,14 +267,15 @@ class ZulipSessionTest {
         assertEquals(listOf(10L), feed.state.value.messages.map { it.id })
     }
 
-    @Test fun findsEmojiByAnyName() = test {
-        val choices = session.emojiChoices()
-        assertEquals(listOf("party", "zulip"), choices.take(2).map { it.emoji.name })
-        assertEquals(listOf("+1", "thumbs_up_sign"), choices.search("thumbs").first().names)
-        assertEquals(listOf("heart", "green_heart", "heartbeat"), choices.search(":heart").map { it.emoji.name }.sortedBy { listOf("heart", "green_heart", "heartbeat").indexOf(it) })
-        assertEquals("heart", choices.search("heart").first().emoji.name)
-        assertEquals("\uD83D\uDC4D", choices.search("+1").first().emoji.text)
-        assertEquals("/user_avatars/2/emoji/images/3.gif", state.emojiUrl(choices.first().emoji))
+    @Test fun offersEmojiInTheWebAppsSections() = test({ (10L..14).forEach { history += topicMessage(it) } }) {
+        feed(Narrow.InConversation(lunch))
+        (10L..14).forEach { server.push(reaction("add", it, 5, Emoji(Emoji.CUSTOM, "3", "party"))) }
+        settle()
+        val sections = session.emojiSections()
+        assertEquals(listOf(EmojiCategory.FREQUENT, EmojiCategory.SMILEYS, EmojiCategory.PEOPLE, EmojiCategory.CUSTOM), sections.map { it.category })
+        assertEquals(listOf("party", "+1", "heart"), sections.first().choices.map { it.emoji.name }) // only what the server has
+        assertEquals(listOf("party", "zulip"), sections.last().choices.map { it.emoji.name }) // without the deactivated one
+        assertEquals("/user_avatars/2/emoji/images/3.gif", state.emojiUrl(sections.last().choices.first().emoji))
     }
 
     @Test fun errorsCarryTheServersExplanation() = runTest {

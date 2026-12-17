@@ -47,17 +47,20 @@ data class CustomEmoji(val id: String, val name: String, val url: String, val is
 /** An emoji you can pick, with every name it can be found by. */
 data class EmojiChoice(val emoji: Emoji, val names: List<String>)
 
-/** Best matches first: the whole name, then the start of it, then the start of a later word. */
-fun List<EmojiChoice>.search(query: String): List<EmojiChoice> {
+/** Best matches first: the whole name, then emoji in [preferred], then the start of a name, then the start of a later word. */
+fun List<EmojiChoice>.search(query: String, preferred: Set<Emoji> = emptySet()): List<EmojiChoice> {
     val wanted = query.trim().trim(':').lowercase().replace(' ', '_')
     if (wanted.isEmpty()) return this
     fun rank(name: String) = when {
         name == wanted -> 0
-        name.startsWith(wanted) -> 1
-        "_$wanted" in name -> 2
-        wanted.length > 2 && wanted in name -> 3
+        name.startsWith(wanted) -> 2
+        "_$wanted" in name -> 3
+        wanted.length > 2 && wanted in name -> 4
         else -> null
     }
-    return mapNotNull { choice -> choice.names.mapNotNull(::rank).minOrNull()?.let { it to choice } }
+    return mapNotNull { choice ->
+        val rank = choice.names.mapNotNull(::rank).minOrNull() ?: return@mapNotNull null
+        (if (rank in 2..3 && choice.emoji in preferred) 1 else rank) to choice
+    }
         .sortedBy { it.first }.map { it.second }
 }
