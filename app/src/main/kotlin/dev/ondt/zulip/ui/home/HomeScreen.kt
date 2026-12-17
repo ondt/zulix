@@ -283,11 +283,13 @@ private fun sectionName(section: ChannelSection) = when (section) {
 @Composable
 private fun InboxChannelHeader(item: InboxChannel, modifier: Modifier, onClick: () -> Unit) = Row(
     modifier.fillMaxWidth().background(ZulipTheme.colors.recipientBar(item.channel.color))
-        .clickable(onClick = onClick).heightIn(min = 44.dp).padding(horizontal = 16.dp),
+        .clickable(onClick = onClick).heightIn(min = InboxRowHeight).padding(horizontal = 16.dp, vertical = 8.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     Box(Modifier.width(InboxTextStart - 16.dp)) { ChannelIcon(item.channel) }
-    Text(item.channel.name, Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.titleMedium,
+    // The topics' line height, so a bar is exactly as tall as a one-line row at any text size.
+    Text(item.channel.name, Modifier.weight(1f).padding(end = 8.dp),
+        style = MaterialTheme.typography.titleMedium.copy(lineHeight = MaterialTheme.typography.bodyLarge.lineHeight),
         maxLines = 1, overflow = TextOverflow.Ellipsis)
     UnreadBadge(item.unread, channel = item.channel)
 }
@@ -295,7 +297,7 @@ private fun InboxChannelHeader(item: InboxChannel, modifier: Modifier, onClick: 
 @Composable
 private fun InboxRow(row: ConversationRow, realm: RealmState, modifier: Modifier, onClick: () -> Unit) = Row(
     modifier.fillMaxWidth().background(ZulipTheme.colors.row).clickable(onClick = onClick)
-        .heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+        .heightIn(min = InboxRowHeight).padding(horizontal = 16.dp, vertical = 8.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     Box(Modifier.width(InboxTextStart - 16.dp)) {
@@ -316,6 +318,9 @@ private fun ConversationRow.channelIn(realm: RealmState) =
  * a 28dp column for channel icons and pictures, and an 8dp gap.
  */
 private val InboxTextStart = 52.dp
+
+/** Channel bars, topics and people in the Inbox are all this tall, unless a name wraps. */
+private val InboxRowHeight = 48.dp
 
 @Composable
 private fun RowMarks(row: ConversationRow) {
