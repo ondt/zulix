@@ -21,7 +21,9 @@ import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
+import coil3.request.transformations
 import coil3.toBitmap
+import coil3.transform.CircleCropTransformation
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.ondt.zulip.MainActivity
 import dev.ondt.zulip.R
@@ -60,7 +62,7 @@ class MessageNotifications @Inject constructor(@param:ApplicationContext private
         val sender = Person.Builder()
             .setName(payload.senderName)
             .setKey(payload.senderId.toString())
-            .setIcon(avatar(payload)?.let(IconCompat::createWithAdaptiveBitmap))
+            .setIcon(avatar(payload)?.let(IconCompat::createWithBitmap))
             .build()
         style.conversationTitle = title
         style.isGroupConversation = title != null
@@ -107,6 +109,7 @@ class MessageNotifications @Inject constructor(@param:ApplicationContext private
         NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setStyle(style)
+            .setLargeIcon(style.onlySenderIcon()?.toIcon(context))
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setWhen(style.messages.last().timestamp)
@@ -115,6 +118,15 @@ class MessageNotifications @Inject constructor(@param:ApplicationContext private
             .setContentIntent(openApp(conversation))
             .addExtras(android.os.Bundle().apply { putString(EXTRA_CONVERSATION, encodeConversation(conversation)) })
             .build()
+
+    /**
+     * The sender's picture while only one person has written. Without it, Android
+     * draws two people for a group and makes the second one a blank figure.
+     */
+    private fun NotificationCompat.MessagingStyle.onlySenderIcon(): IconCompat? {
+        val senders = messages.map { it.person }
+        return senders.last()?.icon?.takeIf { senders.distinctBy { it?.key }.size == 1 }
+    }
 
     private fun openApp(conversation: Conversation?): PendingIntent {
         val intent = Intent(context, MainActivity::class.java)
@@ -138,17 +150,18 @@ class MessageNotifications @Inject constructor(@param:ApplicationContext private
     private fun active(tag: String): Notification? =
         context.getSystemService<NotificationManager>()!!.activeNotifications.find { it.tag == tag }?.notification
 
-    /** A late avatar isn't worth a late notification. */
+    /** Round, as Android would otherwise show it square. A late avatar isn't worth a late notification. */
     private suspend fun avatar(payload: PushPayload): Bitmap? = withTimeoutOrNull(2.seconds) {
         val url = payload.senderAvatarUrl?.let { URI(payload.realmUrl).resolve(it).toString() }
-        val request = ImageRequest.Builder(context).data(url).size(AVATAR_PX).allowHardware(false).build()
+        val request = ImageRequest.Builder(context).data(url).size(AVATAR_PX).allowHardware(false)
+            .transformations(CircleCropTransformation()).build()
         (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image?.toBitmap()
     }
 
     companion object {
         const val CHANNEL_ID = "messages"
         private const val ID = 1
-        private const val AVATAR_PX = 144
+        private const val AVATAR_PX = 192
         private const val EXTRA_MESSAGE_ID = "message_id"
         private const val EXTRA_CONVERSATION = "dev.ondt.zulip.CONVERSATION"
 
