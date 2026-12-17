@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -239,8 +240,8 @@ private fun InboxTab(state: HomeUiState, onNavigate: (Screen) -> Unit) {
     LazyColumn(Modifier.fillMaxSize(), rememberLazyListState(), ListPadding) {
         if (inbox.direct.isNotEmpty()) {
             item(key = "direct", contentType = "section") { SectionTitle(stringResource(R.string.section_direct)) }
-            itemsIndexed(inbox.direct, key = { _, row -> "c" + row.conversation.key() }, contentType = { _, _ -> "row" }) { index, row ->
-                InboxRow(row, state.realm, Modifier.animateItem(), hasDivider = index < inbox.direct.lastIndex) { onNavigate(row.conversation.toScreen()) }
+            items(inbox.direct, key = { "c" + it.conversation.key() }, contentType = { "row" }) { row ->
+                InboxRow(row, state.realm, Modifier.animateItem()) { onNavigate(row.conversation.toScreen()) }
             }
         }
         for ((section, channels) in inbox.sections) {
@@ -252,8 +253,8 @@ private fun InboxTab(state: HomeUiState, onNavigate: (Screen) -> Unit) {
                 item(key = "channel$id", contentType = "channel") {
                     InboxChannelHeader(channel, Modifier.animateItem()) { onNavigate(Screen.ChannelTopics(id)) }
                 }
-                itemsIndexed(channel.topics, key = { _, row -> "c" + row.conversation.key() }, contentType = { _, _ -> "row" }) { index, row ->
-                    InboxRow(row, state.realm, Modifier.animateItem(), hasDivider = index < channel.topics.lastIndex) { onNavigate(row.conversation.toScreen()) }
+                items(channel.topics, key = { "c" + it.conversation.key() }, contentType = { "row" }) { row ->
+                    InboxRow(row, state.realm, Modifier.animateItem()) { onNavigate(row.conversation.toScreen()) }
                 }
             }
         }
@@ -290,25 +291,19 @@ private fun InboxChannelHeader(item: InboxChannel, modifier: Modifier, onClick: 
     UnreadBadge(item.unread)
 }
 
-/** Dividers go between the rows of a group. After the last one, the next header or the end is enough. */
 @Composable
-private fun InboxRow(
-    row: ConversationRow, realm: RealmState, modifier: Modifier, hasDivider: Boolean, onClick: () -> Unit,
-) = Column(
-    modifier.background(ZulipTheme.colors.row).clickable(onClick = onClick)) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.width(InboxTextStart - 16.dp)) {
-            if (row.conversation is Conversation.Direct) DirectAvatar(row.conversation, realm, 28, groupIcon = ZulipTheme.colors.text.copy(alpha = 0.7f))
-        }
-        Text(conversationName(row.conversation, realm), Modifier.weight(1f).padding(end = 8.dp), maxLines = 2, overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.bodyLarge, fontStyle = row.conversation.nameStyle)
-        RowMarks(row)
-        UnreadBadge(row.unread)
+private fun InboxRow(row: ConversationRow, realm: RealmState, modifier: Modifier, onClick: () -> Unit) = Row(
+    modifier.fillMaxWidth().background(ZulipTheme.colors.row).clickable(onClick = onClick)
+        .heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Box(Modifier.width(InboxTextStart - 16.dp)) {
+        if (row.conversation is Conversation.Direct) DirectAvatar(row.conversation, realm, 28, groupIcon = ZulipTheme.colors.text.copy(alpha = 0.7f))
     }
-    if (hasDivider) HorizontalDivider(Modifier.padding(start = InboxTextStart), color = ZulipTheme.colors.divider)
+    Text(conversationName(row.conversation, realm), Modifier.weight(1f).padding(end = 8.dp), maxLines = 2, overflow = TextOverflow.Ellipsis,
+        style = MaterialTheme.typography.bodyLarge, fontStyle = row.conversation.nameStyle)
+    RowMarks(row)
+    UnreadBadge(row.unread)
 }
 
 /**
