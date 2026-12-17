@@ -49,6 +49,11 @@ data class ZulipColors(
     val groupMentionText: Color,
     val star: Color,
     val error: Color,
+    val reactionBackground: Color,
+    val reactionBackgroundYours: Color,
+    val reactionBorder: Color,
+    val reactionBorderYours: Color,
+    val reactionText: Color,
 ) {
     /** The tint behind a channel's messages headers. */
     fun recipientBar(channelColor: String): Color =
@@ -116,6 +121,11 @@ val LightColors = ZulipColors(
     groupMentionText = hsl(183, 52, 26),
     star = hsl(41, 100, 47),
     error = hsl(3, 60, 45),
+    reactionBackground = Color.White,
+    reactionBackgroundYours = Color.White,
+    reactionBorder = hsl(0, 0, 0, 10),
+    reactionBorderYours = hsl(0, 0, 0, 45),
+    reactionText = hsl(210, 20, 25),
 )
 
 val DarkColors = ZulipColors(
@@ -156,4 +166,9 @@ val DarkColors = ZulipColors(
     groupMentionText = hsl(184, 52, 63),
     star = hsl(41, 100, 47),
     error = hsl(3, 75, 70),
+    reactionBackground = hsl(0, 0, 0, 30),
+    reactionBackgroundYours = hsl(0, 0, 0, 80),
+    reactionBorder = hsl(0, 0, 100, 15),
+    reactionBorderYours = hsl(0, 0, 100, 70),
+    reactionText = hsl(0, 0, 100, 80),
 )

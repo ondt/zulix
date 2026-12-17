@@ -10,6 +10,8 @@ import dev.ondt.zulip.core.api.Anchor
 import dev.ondt.zulip.core.api.ZulipException
 import dev.ondt.zulip.core.content.messageLink
 import dev.ondt.zulip.core.model.Conversation
+import dev.ondt.zulip.core.model.Emoji
+import dev.ondt.zulip.core.model.EmojiChoice
 import dev.ondt.zulip.core.model.MarkReadOnScroll
 import dev.ondt.zulip.core.model.Message
 import dev.ondt.zulip.core.model.Narrow
@@ -97,7 +99,7 @@ class FeedViewModel @AssistedInject constructor(
             messages = feed.messages,
             outgoing = if (feed.isLoaded && feed.hasNewest) outgoing else emptyList(),
             showRecipients = conversation == null,
-            selfUserId = realm.selfUserId), typing)
+            realm = realm), typing)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val _effects = Channel<FeedEffect>(Channel.BUFFERED)
@@ -148,6 +150,10 @@ class FeedViewModel @AssistedInject constructor(
     fun markAllRead() = attempt { session.markAllRead(narrow) }
 
     fun setStarred(message: Message, starred: Boolean) = attempt { session.setStarred(message.id, starred) }
+
+    fun toggleReaction(message: Message, emoji: Emoji) = attempt { session.toggleReaction(message.id, emoji) }
+
+    suspend fun emojiChoices(): List<EmojiChoice> = session.emojiChoices()
 
     fun markUnreadFrom(message: Message) = attempt {
         isReadingPaused = true

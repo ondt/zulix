@@ -37,6 +37,7 @@ enum class HomeView(
     RECENT(R.string.recent_conversations, R.string.tab_recent, R.drawable.ic_recent),
     COMBINED_FEED(R.string.combined_feed, R.string.tab_combined, R.drawable.ic_all_messages, Narrow.CombinedFeed),
     MENTIONS(R.string.mentions, R.string.mentions, R.drawable.ic_at_sign, Narrow.Mentions),
+    REACTIONS(R.string.reactions, R.string.reactions, R.drawable.ic_smile, Narrow.Reactions),
     STARRED(R.string.starred, R.string.tab_starred, R.drawable.ic_star, Narrow.Starred),
     DIRECT(R.string.section_direct, R.string.tab_direct, R.drawable.ic_users),
     CHANNELS(R.string.tab_channels, R.string.tab_channels, R.drawable.ic_hashtag),

@@ -41,6 +41,7 @@ import dev.ondt.zulip.core.content.Inline
 import dev.ondt.zulip.core.content.MessageContent
 import dev.ondt.zulip.core.model.Channel
 import dev.ondt.zulip.core.model.Conversation
+import dev.ondt.zulip.core.model.Emoji
 import dev.ondt.zulip.core.model.Message
 import dev.ondt.zulip.core.model.User
 import dev.ondt.zulip.core.session.OutgoingMessage
@@ -61,7 +62,10 @@ private val AvatarSize = 36.dp
 private val Gutter = 12.dp
 
 @Composable
-fun MessageRow(item: FeedItem.Posted, sender: User?, onLongPress: () -> Unit, modifier: Modifier = Modifier) {
+fun MessageRow(
+    item: FeedItem.Posted, sender: User?, onLongPress: () -> Unit,
+    onReact: (Emoji) -> Unit, onShowReactors: () -> Unit, modifier: Modifier = Modifier,
+) {
     val message = item.message
     val colors = ZulipTheme.colors
     val haptics = LocalHapticFeedback.current
@@ -97,6 +101,7 @@ fun MessageRow(item: FeedItem.Posted, sender: User?, onLongPress: () -> Unit, mo
                 Text(stringResource(R.string.edited), Modifier.padding(top = 2.dp),
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, letterSpacing = 0.4.sp), color = colors.textMuted)
             }
+            if (item.reactions.isNotEmpty()) ReactionRow(item.reactions, onReact, onShowReactors)
         }
     }
 }

@@ -64,6 +64,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import dev.ondt.zulip.R
 import dev.ondt.zulip.core.api.ZulipException
 import dev.ondt.zulip.core.model.Conversation
+import dev.ondt.zulip.core.model.Emoji
 import dev.ondt.zulip.core.model.Message
 import dev.ondt.zulip.core.model.Narrow
 import dev.ondt.zulip.core.session.ConnectionStatus
@@ -122,11 +123,14 @@ fun FeedScreen(
     }
 
     var selected by remember { mutableStateOf<Message?>(null) }
+    var reactingTo by remember { mutableStateOf<Message?>(null) }
+    var reactorsOf by remember { mutableStateOf<Long?>(null) }
     FeedContent(
         narrow = viewModel.narrow, state = state, status = status, snackbar = snackbar,
         actions = remember(viewModel) {
             FeedActions(viewModel::loadOlder, viewModel::loadNewer, viewModel::retry, viewModel::jumpToNewest,
-                viewModel::markAllRead, viewModel::onSeen, viewModel::retrySend, viewModel::discard)
+                viewModel::markAllRead, viewModel::onSeen, viewModel::retrySend, viewModel::discard,
+                viewModel::toggleReaction, onShowReactors = { reactorsOf = it.id })
         },
         onBack = onBack, onNavigate = onNavigate, onLongPress = { selected = it },
         composeBox = viewModel.conversation?.let { conversation ->
@@ -136,9 +140,13 @@ fun FeedScreen(
             }
         })
 
+    val realm = state?.realm ?: return
     selected?.let { message ->
         MessageActionsSheet(
             message = message,
+            realm = realm,
+            onReact = { viewModel.toggleReaction(message, it) },
+            onMoreEmoji = { reactingTo = message },
             canQuote = viewModel.conversation != null,
             link = viewModel.link(message),
             onQuote = { viewModel.quote(message) },
@@ -146,6 +154,14 @@ fun FeedScreen(
             onMarkUnread = { viewModel.markUnreadFrom(message) },
             onOpenConversation = { onNavigate(Screen.Feed(Narrow.InConversation(message.conversation), message.id)) },
             onDismiss = { selected = null })
+    }
+    reactingTo?.let { message ->
+        EmojiPickerSheet(realm, viewModel::emojiChoices, { viewModel.toggleReaction(message, it) }, { reactingTo = null })
+    }
+    reactorsOf?.let { id ->
+        // Looked up each time, so the list stays current. It closes when the last reaction goes.
+        val message = state?.feed?.messages?.find { it.id == id && it.reactions.isNotEmpty() }
+        if (message == null) LaunchedEffect(Unit) { reactorsOf = null } else ReactorsSheet(message, realm, { reactorsOf = null })
     }
 }
 
@@ -158,6 +174,8 @@ class FeedActions(
     val onSeen: (List<Long>) -> Unit = {},
     val retrySend: (String) -> Unit = {},
     val discard: (String) -> Unit = {},
+    val toggleReaction: (Message, Emoji) -> Unit = { _, _ -> },
+    val onShowReactors: (Message) -> Unit = {},
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -226,6 +244,7 @@ private fun FeedTitle(narrow: Narrow, realm: RealmState?, onNavigate: (Screen) -
     when (narrow) {
         Narrow.CombinedFeed -> title(stringResource(R.string.combined_feed))
         Narrow.Mentions -> title(stringResource(R.string.mentions))
+        Narrow.Reactions -> title(stringResource(R.string.reactions))
         Narrow.Starred -> title(stringResource(R.string.starred))
         is Narrow.InChannel -> Column {
             title(realm?.channels?.get(narrow.channelId)?.name.orEmpty())
@@ -245,7 +264,7 @@ private fun FeedTitle(narrow: Narrow, realm: RealmState?, onNavigate: (Screen) -
 
 @Composable
 private fun FeedMenu(narrow: Narrow, actions: FeedActions, onNavigate: (Screen) -> Unit) {
-    if (narrow == Narrow.Starred || narrow == Narrow.Mentions) return
+    if (narrow == Narrow.Starred || narrow == Narrow.Mentions || narrow == Narrow.Reactions) return
     var isOpen by remember { mutableStateOf(false) }
     Box {
         AppIconButton(R.drawable.ic_more_vertical, stringResource(R.string.more_options), { isOpen = true })
@@ -293,7 +312,8 @@ private fun MessageList(
         if (feed.isLoadingNewer) item(key = "newer") { EdgeProgress() }
         items(items, key = { it.key }, contentType = { it::class }) { item ->
             when (item) {
-                is FeedItem.Posted -> MessageRow(item, realm.users[item.message.senderId], { onLongPress(item.message) })
+                is FeedItem.Posted -> MessageRow(item, realm.users[item.message.senderId], { onLongPress(item.message) },
+                    onReact = { actions.toggleReaction(item.message, it) }, onShowReactors = { actions.onShowReactors(item.message) })
                 is FeedItem.Outgoing -> OutgoingRow(item, realm.users[realm.selfUserId],
                     onRetry = { actions.retrySend(item.message.localId) }, onDiscard = { actions.discard(item.message.localId) })
                 is FeedItem.Date -> DateDivider(item.date, background)
