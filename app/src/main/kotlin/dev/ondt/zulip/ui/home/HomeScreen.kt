@@ -101,7 +101,7 @@ fun HomeContent(
     val viewStates = rememberSaveableStateHolder()
 
     Scaffold(
-        topBar = { if (view.narrow == null) HomeTopBar(view, realmName, state, tabs, onBack, onNavigate) },
+        topBar = { if (view.narrow == null) HomeTopBar(view, state, tabs, onBack, onNavigate) },
         bottomBar = { HomeNavigation(tabs, if (view in tabs) view else HomeView.MORE, state) { chosen = it } },
         floatingActionButton = {
             if (state != null && view.narrow == null && view != HomeView.MORE) {
@@ -137,17 +137,10 @@ fun HomeContent(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HomeTopBar(
-    view: HomeView, realmName: String, state: HomeUiState?, tabs: List<HomeView>,
+    view: HomeView, state: HomeUiState?, tabs: List<HomeView>,
     onBack: (() -> Unit)?, onNavigate: (Screen) -> Unit,
 ) = TopAppBar(
-    title = {
-        Column {
-            Text(stringResource(view.title), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(state?.realm?.realmName?.ifEmpty { null } ?: realmName,
-                style = MaterialTheme.typography.bodySmall, color = ZulipTheme.colors.textMuted,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    },
+    title = { Text(stringResource(view.title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
     navigationIcon = { if (onBack != null) AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack) },
     actions = {
         if (HomeView.MENTIONS !in tabs) IconButton({ onNavigate(Screen.Feed(Narrow.Mentions)) }) {
@@ -308,14 +301,19 @@ private fun InboxRow(row: ConversationRow, realm: RealmState, modifier: Modifier
         Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(34.dp)) { if (row.conversation is Conversation.Direct) DirectAvatar(row.conversation, realm, 26) }
+        Box(Modifier.width(InboxTextStart - 16.dp)) {
+            if (row.conversation is Conversation.Direct) DirectAvatar(row.conversation, realm, 32)
+        }
         Text(conversationName(row.conversation, realm), Modifier.weight(1f).padding(end = 8.dp), maxLines = 2, overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.bodyLarge)
         RowMarks(row)
         UnreadBadge(row.unread)
     }
-    HorizontalDivider(Modifier.padding(start = 50.dp), color = ZulipTheme.colors.divider)
+    HorizontalDivider(Modifier.padding(start = InboxTextStart), color = ZulipTheme.colors.divider)
 }
+
+/** Where a channel's name starts: after a 44dp button, an 18dp icon and a 6dp gap. Its topics line up with it. */
+private val InboxTextStart = 68.dp
 
 @Composable
 private fun RowMarks(row: ConversationRow) {
@@ -357,21 +355,21 @@ internal fun ConversationListItem(
                     row.lastMessage?.senderAvatarUrl?.let { absoluteUrl(it) }, 40.dp)
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                if (conversation is Conversation.Topic && showChannel) ChannelLabel(realm.channels[conversation.channelId])
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(conversationName(conversation, realm), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                val time = row.lastMessageAt?.let { Times.listStamp(it, use24HourTime(realm.settings)) }
+                val name = @Composable { modifier: Modifier ->
+                    Text(conversationName(conversation, realm), modifier, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = if (row.unread > 0) FontWeight.SemiBold else FontWeight.Normal)
-                    row.lastMessageAt?.let {
-                        Text(Times.listStamp(it, use24HourTime(realm.settings)), Modifier.padding(start = 8.dp),
-                            style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
-                    }
                 }
+                if (conversation is Conversation.Topic && showChannel) {
+                    LineWithTime(time) { ChannelLabel(realm.channels[conversation.channelId], it) }
+                    name(Modifier)
+                } else LineWithTime(time) { name(it) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(row.lastMessage?.let { message ->
                         val sender = if (message.senderId == realm.selfUserId) stringResource(R.string.you) else message.senderName
                         stringResource(R.string.message_preview, sender, message.content.plainText.replace('\n', ' '))
-                    }.orEmpty(), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    }.orEmpty(), Modifier.weight(1f).padding(end = if (row.unread > 0) 8.dp else 0.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
                     RowMarks(row)
                     UnreadBadge(row.unread, isQuiet = row.isMuted)
@@ -383,7 +381,14 @@ internal fun ConversationListItem(
 }
 
 @Composable
-internal fun ChannelLabel(channel: Channel?) = Row(verticalAlignment = Alignment.CenterVertically) {
+private fun LineWithTime(time: String?, content: @Composable (Modifier) -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
+    content(Modifier.weight(1f))
+    if (time != null) Text(time, Modifier.padding(start = 8.dp),
+        style = MaterialTheme.typography.bodySmall, color = ZulipTheme.colors.textMuted)
+}
+
+@Composable
+internal fun ChannelLabel(channel: Channel?, modifier: Modifier = Modifier) = Row(modifier, verticalAlignment = Alignment.CenterVertically) {
     ChannelIcon(channel, size = 14.dp)
     Text(channel?.name ?: stringResource(R.string.unknown_channel), Modifier.padding(start = 4.dp), maxLines = 1,
         overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = ZulipTheme.colors.textMuted)

@@ -43,8 +43,9 @@ import dev.ondt.zulip.ui.Screen
 import dev.ondt.zulip.ui.components.AppIcon
 import dev.ondt.zulip.ui.components.AppIconButton
 import dev.ondt.zulip.ui.components.EmptyState
+import dev.ondt.zulip.ui.components.behindGestureBar
+import dev.ondt.zulip.ui.components.bottomBehind
 import dev.ondt.zulip.ui.components.errorMessage
-import dev.ondt.zulip.ui.components.withoutBottom
 import dev.ondt.zulip.ui.home.ConversationListItem
 import dev.ondt.zulip.ui.home.ConversationRow
 import dev.ondt.zulip.ui.home.key
@@ -166,7 +167,8 @@ fun ChannelTopicsContent(
         },
         containerColor = ZulipTheme.colors.background,
     ) { padding ->
-        Box(Modifier.padding(padding.withoutBottom()).fillMaxSize(), contentAlignment = Alignment.Center) {
+        val bars = padding.behindGestureBar()
+        Box(Modifier.padding(bars).fillMaxSize(), contentAlignment = Alignment.Center) {
             val topics = state?.topics
             val error = state?.error
             when {
@@ -175,7 +177,7 @@ fun ChannelTopicsContent(
                 topics == null -> CircularProgressIndicator()
                 topics.isEmpty() -> EmptyState(R.drawable.ic_topic_list, stringResource(R.string.topics_empty))
                 else -> LazyColumn(Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = padding.calculateBottomPadding() + 88.dp)) {
+                    contentPadding = PaddingValues(bottom = padding.bottomBehind(bars) + 88.dp)) {
                     items(topics, key = { it.conversation.key() }) { row ->
                         ConversationListItem(row, state.realm, Modifier.animateItem(), showChannel = false) {
                             onNavigate(row.conversation.toScreen())

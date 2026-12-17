@@ -72,6 +72,8 @@ import dev.ondt.zulip.ui.Screen
 import dev.ondt.zulip.ui.components.AppIcon
 import dev.ondt.zulip.ui.components.AppIconButton
 import dev.ondt.zulip.ui.components.EmptyState
+import dev.ondt.zulip.ui.components.behindGestureBar
+import dev.ondt.zulip.ui.components.bottomBehind
 import dev.ondt.zulip.ui.components.errorMessage
 import dev.ondt.zulip.ui.components.withoutBottom
 import dev.ondt.zulip.ui.compose.ComposeBox
@@ -179,7 +181,8 @@ fun FeedContent(
         snackbarHost = { SnackbarHost(snackbar) },
         containerColor = ZulipTheme.colors.background,
     ) { padding ->
-        val bars = padding.withoutBottom()
+        // With a text box, the bottom is the box's to fill, in its own color.
+        val bars = if (composeBox != null) padding.withoutBottom() else padding.behindGestureBar()
         Column(Modifier.padding(bars).consumeWindowInsets(bars).fillMaxSize().imePadding()) {
             ConnectionBanner(status)
             Box(Modifier.weight(1f)) {
@@ -191,7 +194,7 @@ fun FeedContent(
                         action = stringResource(R.string.retry), onAction = actions.retry)
                     state.items.isEmpty() -> EmptyState(R.drawable.ic_all_messages, stringResource(R.string.feed_empty))
                     else -> MessageList(narrow, state, actions, onNavigate, onLongPress,
-                        bottomPadding = if (composeBox == null) padding.calculateBottomPadding() else 0.dp)
+                        bottomPadding = if (composeBox == null) padding.bottomBehind(bars) else 0.dp)
                 }
             }
             if (state != null && composeBox != null) {
