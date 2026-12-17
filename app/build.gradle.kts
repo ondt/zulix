@@ -82,6 +82,7 @@ dependencies {
     implementation(libs.ktor.client.okhttp)
     implementation(libs.reorderable)
     implementation(libs.coil.compose)
+    implementation(libs.coil.gif)
     implementation(libs.coil.network.okhttp)
 
     implementation(libs.firebase.messaging)

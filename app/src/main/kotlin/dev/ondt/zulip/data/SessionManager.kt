@@ -44,6 +44,7 @@ class SessionManager @Inject constructor(
     private val httpClient: HttpClient,
     private val pushRegistrar: Lazy<PushRegistrar>,
     private val drafts: DraftStore,
+    private val emojiPreloader: EmojiPreloader,
     @AppScope private val appScope: CoroutineScope,
 ) {
     private var wasRevoked = false
@@ -66,6 +67,7 @@ class SessionManager @Inject constructor(
                     Log.w(TAG, "Couldn't read a '${it.type}' event", it.error)
                 }
                 _state.value = SessionState.LoggedIn(account, session).also { latestLogin = it }
+                scope.launch { emojiPreloader.run(session, account.realmUrl) }
                 try {
                     isOnScreen().collectLatest { isOnScreen -> if (isOnScreen) run(account, session) }
                 } finally {

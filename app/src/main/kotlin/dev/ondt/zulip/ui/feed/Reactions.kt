@@ -38,13 +38,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import dev.ondt.zulip.R
 import dev.ondt.zulip.core.model.Emoji
 import dev.ondt.zulip.core.model.Message
 import dev.ondt.zulip.core.session.RealmState
 import dev.ondt.zulip.ui.absoluteUrl
 import dev.ondt.zulip.ui.components.Avatar
+import dev.ondt.zulip.ui.components.EmojiImage
 import dev.ondt.zulip.ui.theme.ZulipTheme
 
 /** One emoji under a message. */
@@ -116,7 +116,7 @@ private fun ReactionChip(chip: ReactionChip, onToggle: () -> Unit, onShowReactor
 fun EmojiView(emoji: Emoji, imageUrl: String?, size: Dp, modifier: Modifier = Modifier) {
     val text = emoji.text
     when {
-        imageUrl != null -> AsyncImage(absoluteUrl(imageUrl), contentDescription = null, modifier.size(size))
+        imageUrl != null -> EmojiImage(absoluteUrl(imageUrl), modifier.size(size))
         text != null -> Text(text, modifier.clearAndSetSemantics {}, maxLines = 1, textAlign = TextAlign.Center,
             // Sized like the images next to it, so it doesn't follow the font size setting.
             fontSize = with(LocalDensity.current) { (size * 0.86f).toSp() }, lineHeight = with(LocalDensity.current) { (size * 1.15f).toSp() })

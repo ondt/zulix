@@ -22,11 +22,11 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.em
-import coil3.compose.AsyncImage
 import dev.ondt.zulip.core.content.Block
 import dev.ondt.zulip.core.content.CodeToken
 import dev.ondt.zulip.core.content.Inline
 import dev.ondt.zulip.ui.Times
+import dev.ondt.zulip.ui.components.EmojiImage
 import dev.ondt.zulip.ui.theme.CodeColors
 import dev.ondt.zulip.ui.theme.SourceCode
 import dev.ondt.zulip.ui.theme.ZulipColors
@@ -43,7 +43,7 @@ fun InlineText(inlines: List<Inline>, modifier: Modifier = Modifier, style: Text
         inlines.customEmoji().associate { emoji ->
             emoji.imageUrl to InlineTextContent(
                 Placeholder(EMOJI_SIZE, EMOJI_SIZE, PlaceholderVerticalAlign.TextCenter)) {
-                AsyncImage(environment.absolute(emoji.imageUrl), emoji.name, Modifier.fillMaxSize())
+                EmojiImage(environment.absolute(emoji.imageUrl), Modifier.fillMaxSize(), emoji.name)
             }
         }
     }

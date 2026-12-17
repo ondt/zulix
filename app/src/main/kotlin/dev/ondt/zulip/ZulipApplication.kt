@@ -1,21 +1,28 @@
 package dev.ondt.zulip
 
+import android.animation.ValueAnimator
 import android.app.Application
+import android.os.Build
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
+import coil3.decode.Decoder
+import coil3.gif.AnimatedImageDecoder
+import coil3.gif.GifDecoder
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
+import coil3.serviceLoaderEnabled
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import dagger.hilt.android.HiltAndroidApp
 import dev.ondt.zulip.data.UploadAuthInterceptor
 import dev.ondt.zulip.push.MessageNotifications
 import dev.ondt.zulip.push.PushConfig
-import okhttp3.OkHttpClient
 import javax.inject.Inject
+import okhttp3.Dispatcher
+import okhttp3.OkHttpClient
 
 @HiltAndroidApp
 class ZulipApplication : Application(), Configuration.Provider, SingletonImageLoader.Factory {
@@ -42,9 +49,20 @@ class ZulipApplication : Application(), Configuration.Provider, SingletonImageLo
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader {
-        val client = okHttpClient.newBuilder().addInterceptor(uploadAuth).build()
+        // Its own queue, because OkHttp's usual five requests per server would also hold the open
+        // event request, and would fetch a page of avatars and emoji nearly one by one.
+        val queue = Dispatcher().apply { maxRequestsPerHost = 24 }
+        val client = okHttpClient.newBuilder().dispatcher(queue).addInterceptor(uploadAuth).build()
+        val animated = if (Build.VERSION.SDK_INT >= 28) AnimatedImageDecoder.Factory() else GifDecoder.Factory()
         return ImageLoader.Builder(context)
-            .components { add(OkHttpNetworkFetcherFactory(callFactory = { client })) }
+            .serviceLoaderEnabled(false) // or Coil would add its own animated decoder, without the check below
+            .components {
+                add(OkHttpNetworkFetcherFactory(callFactory = { client }))
+                // With animations turned off on the phone, the ordinary decoder shows the first frame.
+                add(Decoder.Factory { result, options, loader ->
+                    if (ValueAnimator.areAnimatorsEnabled()) animated.create(result, options, loader) else null
+                })
+            }
             .crossfade(true)
             .build()
     }
