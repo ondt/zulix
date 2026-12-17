@@ -11,55 +11,47 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.printToString
-import androidx.startup.InitializationProvider
 import androidx.test.core.app.ActivityScenario
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.rule.GrantPermissionRule
 import coil3.SingletonImageLoader
 import coil3.annotation.DelicateCoilApi
-import com.github.takahirom.roborazzi.captureRoboImage
 import dagger.hilt.android.EntryPointAccessors
 import dev.ondt.zulip.core.api.ServerSettings
+import dev.ondt.zulip.ui.home.HomeView
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assume.assumeNotNull
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.Robolectric
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
-import org.robolectric.Shadows.shadowOf
-import org.robolectric.shadows.ShadowLog
 
 /**
  * Runs the app against a real Zulip development server, see the README.
- * Skipped unless ZULIP_SITE, ZULIP_EMAIL and ZULIP_API_KEY are set.
+ * Skipped unless the runner gets zulipSite, zulipEmail and zulipApiKey.
  */
 @OptIn(DelicateCoilApi::class)
-@RunWith(RobolectricTestRunner::class)
 class RealServerTest {
-    @get:Rule val compose = createEmptyComposeRule()
+    @get:Rule(order = 0) val notifications: GrantPermissionRule = GrantPermissionRule.grant(Manifest.permission.POST_NOTIFICATIONS)
+    @get:Rule(order = 1) val compose = createEmptyComposeRule()
 
-    private val site = System.getenv("ZULIP_SITE")
-    private val email = System.getenv("ZULIP_EMAIL")
-    private val apiKey = System.getenv("ZULIP_API_KEY")
-    private val graph get() = EntryPointAccessors.fromApplication(RuntimeEnvironment.getApplication(), TestGraph::class.java)
+    private val site = InstrumentationRegistry.getArguments().getString("zulipSite")
+    private val email = InstrumentationRegistry.getArguments().getString("zulipEmail")
+    private val apiKey = InstrumentationRegistry.getArguments().getString("zulipApiKey")
+    private val graph get() = EntryPointAccessors.fromApplication(
+        InstrumentationRegistry.getInstrumentation().targetContext.applicationContext, TestGraph::class.java)
     private var activity: ActivityScenario<MainActivity>? = null
 
     @Before fun setUp() {
         assumeNotNull(site, email, apiKey)
-        FakeKeystore.install()
-        Robolectric.setupContentProvider(InitializationProvider::class.java)
-        ShadowLog.stream = System.out
         SingletonImageLoader.reset()
-        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        graph.homeTabs().choose(HomeView.defaultTabs)
         runBlocking {
             // Stored directly: a full login would also register with Google for push.
-            graph.accounts().setAccount(graph.logins().verifyApiKey(ServerSettings("", 0, site, "Zulip Dev"), email, apiKey))
+            graph.accounts().setAccount(graph.logins().verifyApiKey(ServerSettings("", 0, site!!, "Zulip Dev"), email!!, apiKey!!))
         }
         activity = ActivityScenario.launch(MainActivity::class.java)
     }
@@ -70,16 +62,16 @@ class RealServerTest {
     }
 
     private fun waitFor(matcher: SemanticsMatcher) = try {
-        compose.waitUntil(30_000) { compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(120_000) { compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
     } catch (e: Throwable) {
         val shown = compose.onAllNodes(isRoot()).printToString(maxDepth = 30).lines().filter { "Text = " in it }
         throw AssertionError("Never saw ${matcher.description}.\nOn screen: $shown", e)
     }
     private fun waitFor(text: String) = waitFor(hasText(text, substring = true))
     private fun tap(text: String) { waitFor(text); compose.onAllNodesWithText(text, substring = true).onFirst().performClick() }
-    private fun shoot(name: String) = repeat(3) {
-        Thread.sleep(700); compose.waitForIdle()
-        compose.onRoot().captureRoboImage("build/screens/real_$name.png")
+    private fun shoot(name: String) {
+        compose.waitForIdle(); Thread.sleep(1500)
+        Device.screenshot("real_$name")
     }
 
     @Test fun everyScreenOpens() {
@@ -108,7 +100,7 @@ class RealServerTest {
     /** The server's own heartbeat comes after 45 to 55 seconds. */
     @Test fun staysConnectedThroughTheServersSilence() {
         waitFor(hasContentDescription("New message"))
-        val end = System.nanoTime() + 130_000_000_000
+        val end = System.nanoTime() + 1120_000_000_000
         while (System.nanoTime() < end) {
             compose.onNodeWithText("Reconnecting", substring = true).assertDoesNotExist()
             Thread.sleep(250)

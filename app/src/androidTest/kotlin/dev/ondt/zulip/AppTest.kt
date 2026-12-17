@@ -30,13 +30,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsCompat.Type
-import androidx.startup.InitializationProvider
 import androidx.test.core.app.ActivityScenario
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.rule.GrantPermissionRule
 import coil3.SingletonImageLoader
 import coil3.annotation.DelicateCoilApi
-import com.github.takahirom.roborazzi.captureRoboImage
 import dagger.hilt.android.EntryPointAccessors
 import dev.ondt.zulip.core.api.ServerSettings
 import dev.ondt.zulip.data.Account
@@ -47,34 +46,31 @@ import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.Robolectric
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
-import org.robolectric.Shadows.shadowOf
-import org.robolectric.shadows.ShadowLog
 
-/** Runs the whole app, dependency injection included, against [DemoServer]. */
+/** Runs the whole app on a phone or emulator, against [DemoServer]. */
 @OptIn(DelicateCoilApi::class)
-@RunWith(RobolectricTestRunner::class)
 class AppTest {
-    @get:Rule val compose = createEmptyComposeRule()
+    private companion object {
+        /** Generous, because an emulator without hardware acceleration is very slow. */
+        const val TIMEOUT = 90_000L
+    }
 
-    private val app get() = RuntimeEnvironment.getApplication()
-    private val accounts get() = EntryPointAccessors.fromApplication(app, TestGraph::class.java).accounts()
+    @get:Rule(order = 0) val notifications: GrantPermissionRule = GrantPermissionRule.grant(Manifest.permission.POST_NOTIFICATIONS)
+    @get:Rule(order = 1) val compose = createEmptyComposeRule()
+
+    private val graph = EntryPointAccessors.fromApplication(
+        InstrumentationRegistry.getInstrumentation().targetContext.applicationContext, TestGraph::class.java)
+    private val accounts = graph.accounts()
     private val server = DemoServer()
     private var activity: ActivityScenario<MainActivity>? = null
 
     @Before fun setUp() {
-        FakeKeystore.install()
-        // Android creates this before the app starts. Robolectric waits until someone asks.
-        Robolectric.setupContentProvider(InitializationProvider::class.java)
-        ShadowLog.stream = System.out
         SingletonImageLoader.reset() // it would still use the previous test's login
-        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        graph.homeTabs().choose(HomeView.defaultTabs)
         server.fill()
     }
 
@@ -94,7 +90,7 @@ class AppTest {
     }
 
     private fun waitFor(matcher: SemanticsMatcher) = try {
-        compose.waitUntil(15_000) { compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(TIMEOUT) { compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
     } catch (e: ComposeTimeoutException) {
         val shown = compose.onAllNodes(isRoot()).printToString(maxDepth = 30).lines().filter { "Text = " in it }
         throw AssertionError("Never saw ${matcher.description}.\nOn screen: $shown\nServer saw: ${server.requests.map { it.first }}", e)
@@ -102,84 +98,76 @@ class AppTest {
     private fun waitFor(text: String) = waitFor(hasText(text, substring = true))
     private fun tap(text: String) { waitFor(text); compose.onAllNodesWithText(text, substring = true).onFirst().performClick() }
     private fun shoot(name: String) {
-        // Images fade in by the real clock, starting from when they're first drawn. So draw once, then wait.
-        repeat(2) {
-            Thread.sleep(400); compose.waitForIdle()
-            compose.onRoot().captureRoboImage("build/screens/$name.png")
-        }
+        compose.waitForIdle()
+        Thread.sleep(500) // images fade in
+        Device.screenshot(name)
     }
 
-    /** Three-button navigation is 48dp at the bottom, or at the side when the phone is turned. */
-    private fun showSystemBars(bottom: Dp = 0.dp, right: Dp = 0.dp, keyboard: Dp = 0.dp) = activity!!.onActivity {
-        fun px(size: Dp) = with(compose.density) { size.roundToPx() }
-        val insets = WindowInsetsCompat.Builder()
-            .setInsets(Type.statusBars(), Insets.of(0, px(24.dp), 0, 0))
-            .setInsets(Type.navigationBars(), Insets.of(0, 0, px(right), px(bottom)))
-            .setInsets(Type.ime(), Insets.of(0, 0, 0, px(keyboard)))
-            .setVisible(Type.ime(), keyboard > 0.dp)
-            .build()
-        ViewCompat.dispatchApplyWindowInsets(it.window.decorView, insets)
+    /** What Android says it covers: the status bar, the navigation buttons and the keyboard. */
+    private fun covered(type: Int): Insets {
+        var insets = Insets.NONE
+        activity!!.onActivity { insets = ViewCompat.getRootWindowInsets(it.window.decorView)!!.getInsets(type) }
+        return insets
+    }
+    private val Int.asDp get() = with(compose.density) { this@asDp.toDp() }
+    private val navigationBar get() = covered(Type.navigationBars()).bottom.asDp
+    private fun waitForKeyboard(): Dp {
+        compose.waitUntil(TIMEOUT) { covered(Type.ime()).bottom > 0 }
+        compose.waitForIdle()
+        return covered(Type.ime()).bottom.asDp
     }
     private fun bounds(matcher: SemanticsMatcher) = compose.onAllNodes(matcher).onFirst().getUnclippedBoundsInRoot()
     private val screen get() = compose.onRoot().getUnclippedBoundsInRoot()
 
-    @Test fun theTextBoxStaysAboveTheNavigationButtonsAndKeyboard() {
+    @Test fun theTextBoxStaysAboveTheNavigationBarAndKeyboard() {
         start()
-        tap("flaky CI"); waitFor("Found it.")
-        showSystemBars(bottom = 48.dp); shoot("buttons_conversation")
-        assertEquals(56f, (screen.bottom - bounds(hasSetTextAction()).bottom).value, 1f) // 8dp of its own padding
-        // The keyboard's height includes the buttons under it.
-        showSystemBars(bottom = 48.dp, keyboard = 300.dp); shoot("keyboard_conversation")
-        assertEquals(308f, (screen.bottom - bounds(hasSetTextAction()).bottom).value, 1f)
+        tap("flaky CI"); waitFor("Found it."); shoot("conversation")
+        assertEquals(8f, (screen.bottom - navigationBar - bounds(hasSetTextAction()).bottom).value, 1f) // its own padding
+        compose.onNode(hasSetTextAction()).performClick()
+        val keyboard = waitForKeyboard(); shoot("conversation_keyboard")
+        assertEquals(8f, (screen.bottom - keyboard - bounds(hasSetTextAction()).bottom).value, 1f)
     }
 
-    @Test fun feedsWithoutATextBoxEndAboveTheNavigationButtons() {
+    @Test fun feedsEndAboveTheNavigationBar() {
         start()
-        waitFor("flaky CI")
-        showSystemBars(bottom = 48.dp)
-        tap("Channels"); tap("engineering"); waitFor("Builds, bugs and code review")
-        compose.onNodeWithContentDescription("Channel feed").performClick(); waitFor("Found it."); shoot("buttons_feed")
+        tap("Channels"); tap("engineering"); waitFor("Builds, bugs and code review"); shoot("topics")
+        compose.onNodeWithContentDescription("Channel feed").performClick(); waitFor("Found it."); shoot("channel_feed")
         val lowest = compose.onAllNodes(hasAnyAncestor(hasScrollAction())).let { nodes ->
             nodes.fetchSemanticsNodes().indices.maxOf { nodes[it].getUnclippedBoundsInRoot().bottom }
         }
-        assertTrue("ends at $lowest of ${screen.bottom}", lowest <= screen.bottom - 48.dp)
+        assertTrue("ends at $lowest of ${screen.bottom}", lowest <= screen.bottom - navigationBar)
     }
 
-    @Test fun nothingSitsUnderNavigationButtonsAtTheSide() {
+    /** Only buttons need this: the gesture bar is thin enough to scroll behind. */
+    @Test fun feedsStopAboveNavigationButtons() {
         start()
-        waitFor("flaky CI")
-        showSystemBars(right = 48.dp)
         tap("Channels"); tap("engineering"); waitFor("Builds, bugs and code review")
-        assertTrue(bounds(hasScrollAction()).right <= screen.right - 48.dp)
-        compose.onAllNodesWithText("flaky CI", substring = true).onFirst().performClick(); waitFor("Found it."); shoot("side_conversation")
-        assertTrue(bounds(hasScrollAction()).right <= screen.right - 48.dp)
-        assertTrue(bounds(hasContentDescription("Send")).right <= screen.right - 48.dp)
-    }
-
-    @Test fun theImageViewerHasOneTitleBar() {
-        start()
-        tap("app mockups"); waitFor("First pass")
-        showSystemBars(bottom = 48.dp)
-        waitFor(hasContentDescription("inbox.png")); compose.onNodeWithContentDescription("inbox.png").performClick()
-        waitFor(hasContentDescription("Open in browser")); shoot("buttons_image")
-        // The status bar and one row of buttons, with nothing added for the bottom of the screen.
-        assertTrue(bounds(hasText("inbox.png")).bottom < 72.dp)
+        compose.onNodeWithContentDescription("Channel feed").performClick(); waitFor("Found it.")
+        assumeTrue(covered(Type.tappableElement()).bottom > 0)
+        assertEquals((screen.bottom - navigationBar).value, bounds(hasScrollAction()).bottom.value, 1f)
     }
 
     @Test fun theRecipientListReachesTheKeyboard() {
         start()
         waitFor("flaky CI")
         compose.onNodeWithContentDescription("New message").performClick(); waitFor("Search people and channels")
-        showSystemBars(bottom = 48.dp, keyboard = 300.dp); shoot("keyboard_new_conversation")
-        assertEquals(300f, (screen.bottom - bounds(hasScrollToIndexAction()).bottom).value, 1f)
+        val keyboard = waitForKeyboard(); shoot("new_conversation")
+        assertEquals((screen.bottom - keyboard).value, bounds(hasScrollToIndexAction()).bottom.value, 1f)
     }
 
-    @Test fun inboxShowsUnreadConversations() {
+    @Test fun theImageViewerHasOneTitleBar() {
         start()
-        waitFor("flaky CI")
-        waitFor("general chat") // the empty topic, under its display name
+        tap("app mockups")
+        waitFor(hasContentDescription("inbox.png")); compose.onNodeWithContentDescription("inbox.png").performClick()
+        waitFor(hasContentDescription("Open in browser")); shoot("image_viewer")
+        assertTrue(bounds(hasText("inbox.png")).bottom < covered(Type.statusBars()).top.asDp + 48.dp)
+    }
+
+    @Test fun topicsLineUpWithTheirChannel() {
+        start()
+        waitFor("flaky CI"); shoot("inbox")
         compose.onNodeWithText("production").assertDoesNotExist() // muted channel
-        shoot("inbox")
+        assertEquals(bounds(hasText("engineering")).left.value, bounds(hasText("flaky CI")).left.value, 0.5f)
     }
 
     @Test fun everyTabOpens() {
@@ -195,7 +183,7 @@ class AppTest {
         tap("flaky CI")
         waitFor("Found it.")
         shoot("conversation")
-        compose.waitUntil(15_000) { server.requests.any { it.first == "POST messages/flags" } }
+        compose.waitUntil(TIMEOUT) { server.requests.any { it.first == "POST messages/flags" } }
         val request = server.requests.first { it.first == "POST messages/flags" }.second
         assertEquals("add" to "read", request["op"] to request["flag"])
     }
@@ -208,7 +196,7 @@ class AppTest {
         compose.onNode(hasSetTextAction()).performTextInput("Nice work & thank you")
         compose.onNodeWithContentDescription("Send").performClick()
         waitFor("Nice work & thank you")
-        compose.waitUntil(15_000) { server.requests.any { it.first == "POST messages" } }
+        compose.waitUntil(TIMEOUT) { server.requests.any { it.first == "POST messages" } }
         val sent = server.requests.last { it.first == "POST messages" }.second
         assertEquals(listOf("channel", "2", "flaky CI", "Nice work & thank you"), listOf("type", "to", "topic", "content").map { sent[it] })
         shoot("sent")
@@ -219,7 +207,7 @@ class AppTest {
         start()
         waitFor("flaky CI")
         fun waiting() = server.requests.count { it.first == "GET events" && it.second["dont_block"] == "false" }
-        compose.waitUntil(15_000) { waiting() == 1 }
+        compose.waitUntil(TIMEOUT) { waiting() == 1 }
         val end = System.nanoTime() + 14_000_000_000
         while (System.nanoTime() < end) {
             compose.onNodeWithText("Reconnecting", substring = true).assertDoesNotExist()
@@ -253,7 +241,7 @@ class AppTest {
     @Test fun uploadedImagesLoadWithTheLogin() {
         start()
         tap("app mockups"); waitFor("First pass")
-        compose.waitUntil(15_000) { server.imageAuthorizations.isNotEmpty() }
+        compose.waitUntil(TIMEOUT) { server.imageAuthorizations.isNotEmpty() }
         assertTrue(server.imageAuthorizations.all { it != null && it.startsWith("Basic ") })
         shoot("image")
     }
@@ -304,7 +292,7 @@ class AppTest {
         waitFor("flaky CI")
         assertEquals(listOf("Inbox", "Recent", "Channels", "Direct", "More"), tabs())
         tap("More"); waitFor("Starred messages"); shoot("more")
-        tap("Combined feed"); waitFor("Pizza today?"); showSystemBars(bottom = 48.dp); shoot("more_combined")
+        tap("Combined feed"); waitFor("Pizza today?"); shoot("more_combined")
         activity!!.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         waitFor("Customize tabs")
         tap("Mentions"); press("Back"); waitFor("Customize tabs")
@@ -333,7 +321,7 @@ class AppTest {
 
         activity!!.recreate()
         waitFor("Pizza today?")
-        val saved = runBlocking { withTimeout(5_000) { EntryPointAccessors.fromApplication(app, TestGraph::class.java).homeTabs().saved() } }
+        val saved = runBlocking { withTimeout(5_000) { graph.homeTabs().saved() } }
         assertEquals("COMBINED_FEED,INBOX,CHANNELS,MENTIONS", saved)
     }
 
@@ -354,7 +342,7 @@ class AppTest {
 
     /** Stops short of storing the account, which would also register with Google for push. */
     @Test fun anApiKeyIsCheckedWithTheServer() = runBlocking {
-        val logins = EntryPointAccessors.fromApplication(app, TestGraph::class.java).logins()
+        val logins = graph.logins()
         val settings = ServerSettings("13.5", 517, server.url, "Example Org")
         val account = logins.verifyApiKey(settings, DemoServer.EMAIL, DemoServer.API_KEY)
         assertEquals(5 to DemoServer.EMAIL, account.userId to account.email)

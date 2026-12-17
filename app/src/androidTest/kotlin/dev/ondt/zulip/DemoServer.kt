@@ -1,32 +1,38 @@
 package dev.ondt.zulip
 
-import com.sun.net.httpserver.HttpExchange
-import com.sun.net.httpserver.HttpServer
-import java.awt.Color
-import java.awt.image.BufferedImage
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import java.io.ByteArrayOutputStream
-import java.net.InetSocketAddress
 import java.net.URLDecoder
 import java.time.Instant
 import java.util.Base64
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.Executors
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
-import javax.imageio.ImageIO
 import kotlinx.serialization.json.JsonPrimitive
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
+import okio.Buffer
 
 /** A small real HTTP server that behaves like Zulip, with a made-up organization in it. */
 class DemoServer : AutoCloseable {
-    private val http = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-    private val threads = Executors.newCachedThreadPool()
+    private val http = MockWebServer().apply {
+        dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest) = handle(request)
+        }
+        start()
+    }
     private val events = LinkedBlockingQueue<String>()
     private val eventIds = AtomicLong()
     private val messageIds = AtomicLong(1000)
     private val now = Instant.now().epochSecond
 
-    val url = "http://127.0.0.1:${http.address.port}"
+    val url = "http://localhost:${http.port}"
     val requests = CopyOnWriteArrayList<Pair<String, Map<String, String>>>()
     val imageAuthorizations = CopyOnWriteArrayList<String?>()
     private val messages = CopyOnWriteArrayList<Demo>()
@@ -105,28 +111,22 @@ class DemoServer : AutoCloseable {
         }
     }
 
-    init {
-        http.executor = threads
-        http.createContext("/") { exchange -> exchange.use { handle(it) } }
-        http.start()
-    }
-
-    private fun handle(exchange: HttpExchange) {
-        val uri = exchange.requestURI
-        val authorization = exchange.requestHeaders.getFirst("Authorization")
-        if (uri.path.startsWith("/avatar/") || uri.path.startsWith("/user_uploads/")) {
-            if (uri.path.startsWith("/user_uploads/")) imageAuthorizations += authorization
-            return exchange.reply(picture(uri.path), "image/png")
+    private fun handle(request: RecordedRequest): MockResponse {
+        val path = request.url.encodedPath
+        val authorization = request.headers["Authorization"]
+        if (path.startsWith("/avatar/") || path.startsWith("/user_uploads/")) {
+            if (path.startsWith("/user_uploads/")) imageAuthorizations += authorization
+            return reply(picture(path), "image/png")
         }
-        val params = parse(uri.rawQuery.orEmpty()) + parse(exchange.requestBody.readBytes().decodeToString())
-        val route = "${exchange.requestMethod} ${uri.path.removePrefix("/api/v1/")}"
+        val params = parse(request.url.encodedQuery.orEmpty()) + parse(request.body?.utf8().orEmpty())
+        val route = "${request.method} ${path.removePrefix("/api/v1/")}"
         requests += route to params
         val isLoggedIn = authorization == "Basic " + Base64.getEncoder().encodeToString("$EMAIL:$API_KEY".toByteArray())
         val body = when {
             route == "GET server_settings" -> """{"zulip_version":"13.5","zulip_feature_level":517,"realm_url":"$url","realm_name":"Example Org",
                 "realm_icon":"/avatar/org","email_auth_enabled":true,"external_authentication_methods":[
                 {"name":"google","display_name":"Google","display_icon":null,"login_url":"/accounts/login/social/google","signup_url":"/x"}]}"""
-            !isLoggedIn -> return exchange.reply("""{"result":"error","msg":"Invalid API key","code":"UNAUTHORIZED"}""".toByteArray(), status = 401)
+            !isLoggedIn -> return reply("""{"result":"error","msg":"Invalid API key","code":"UNAUTHORIZED"}""".toByteArray(), status = 401)
             route == "GET users/me" -> """{"user_id":5,"email":"user5@example.com","delivery_email":"$EMAIL"}"""
             route == "POST register" -> snapshot()
             route == "GET events" -> {
@@ -140,7 +140,7 @@ class DemoServer : AutoCloseable {
                 """{"messages":[${found.joinToString { it.json(withFlags = true) }}],"found_oldest":true,"found_newest":true}"""
             }
             route == "POST messages" && sendFails ->
-                return exchange.reply("""{"result":"error","msg":"You do not have permission to post in this channel.","code":"BAD_REQUEST"}""".toByteArray(), status = 400)
+                return reply("""{"result":"error","msg":"You do not have permission to post in this channel.","code":"BAD_REQUEST"}""".toByteArray(), status = 400)
             route == "POST messages" -> {
                 val html = "<p>${params["content"]}</p>"
                 val sent = post(5, params["to"]?.toIntOrNull(), params["topic"].orEmpty(), html, 0)
@@ -154,7 +154,7 @@ class DemoServer : AutoCloseable {
             }
             else -> "{}"
         }
-        exchange.reply(body.toByteArray())
+        return reply(body.toByteArray())
     }
 
     private fun Demo.matches(narrow: String?): Boolean = when {
@@ -203,28 +203,24 @@ class DemoServer : AutoCloseable {
 
     private fun picture(path: String): ByteArray {
         val isPhoto = "uploads" in path
-        val image = BufferedImage(if (isPhoto) 840 else 96, if (isPhoto) 560 else 96, BufferedImage.TYPE_INT_RGB)
-        val base = Color.getHSBColor((path.hashCode() and 0xFF) / 255f, 0.45f, 0.8f)
-        image.createGraphics().apply {
-            color = base; fillRect(0, 0, image.width, image.height)
-            color = Color(255, 255, 255, 190)
-            if (isPhoto) { for (row in 0..4) fillRoundRect(60, 50 + row * 98, 720 - row * 70, 60, 18, 18) }
-            else { fillOval(30, 18, 36, 36); fillOval(14, 58, 68, 60) }
+        val image = Bitmap.createBitmap(if (isPhoto) 840 else 96, if (isPhoto) 560 else 96, Bitmap.Config.ARGB_8888)
+        image.eraseColor(Color.HSVToColor(floatArrayOf((path.hashCode() and 0xFF) * 360f / 255, 0.45f, 0.8f)))
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(190, 255, 255, 255) }
+        Canvas(image).apply {
+            if (isPhoto) for (row in 0..4) drawRoundRect(60f, 50f + row * 98, 780f - row * 70, 110f + row * 98, 9f, 9f, paint)
+            else { drawCircle(48f, 36f, 18f, paint); drawOval(14f, 58f, 82f, 118f, paint) }
         }
-        return ByteArrayOutputStream().also { ImageIO.write(image, "png", it) }.toByteArray()
+        return ByteArrayOutputStream().also { image.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
     }
 
     private fun parse(encoded: String) = encoded.split('&').filter { '=' in it }.associate {
         it.substringBefore('=') to URLDecoder.decode(it.substringAfter('='), "UTF-8")
     }
 
-    private fun HttpExchange.reply(body: ByteArray, type: String = "application/json", status: Int = 200) {
-        responseHeaders.add("Content-Type", type)
-        sendResponseHeaders(status, body.size.toLong())
-        responseBody.write(body)
-    }
+    private fun reply(body: ByteArray, type: String = "application/json", status: Int = 200) =
+        MockResponse.Builder().code(status).setHeader("Content-Type", type).body(Buffer().write(body)).build()
 
-    override fun close() { http.stop(0); threads.shutdownNow() }
+    override fun close() = http.close()
 
     companion object {
         const val EMAIL = "matyas@example.com"

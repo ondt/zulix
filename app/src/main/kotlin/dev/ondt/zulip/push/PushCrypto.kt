@@ -1,6 +1,5 @@
 package dev.ondt.zulip.push
 
-import com.goterl.lazysodium.LazySodium
 import com.goterl.lazysodium.LazySodiumAndroid
 import com.goterl.lazysodium.SodiumAndroid
 import java.security.MessageDigest
@@ -14,12 +13,7 @@ object PushCrypto {
     private const val NONCE_BYTES = 24
     private const val MAC_BYTES = 16
 
-    /** Replaced in unit tests, which run on the desktop build of libsodium. */
-    var sodium: () -> LazySodium = {
-        val instance = LazySodiumAndroid(SodiumAndroid())
-        sodium = { instance }
-        instance
-    }
+    private val sodium by lazy { LazySodiumAndroid(SodiumAndroid()) }
 
     /** One prefix byte followed by a random 32-byte key. */
     fun newPushKey(): ByteArray =
@@ -36,7 +30,7 @@ object PushCrypto {
     fun sealToBouncer(bouncerPublicKey: ByteArray, plaintext: ByteArray): ByteArray {
         require(bouncerPublicKey.size == 32) { "Bouncer public key must be 32 bytes" }
         val out = ByteArray(plaintext.size + SEAL_OVERHEAD)
-        check(sodium().cryptoBoxSeal(out, plaintext, plaintext.size.toLong(), bouncerPublicKey)) {
+        check(sodium.cryptoBoxSeal(out, plaintext, plaintext.size.toLong(), bouncerPublicKey)) {
             "crypto_box_seal failed"
         }
         return out
@@ -49,7 +43,7 @@ object PushCrypto {
         val nonce = encrypted.copyOfRange(0, NONCE_BYTES)
         val box = encrypted.copyOfRange(NONCE_BYTES, encrypted.size)
         val out = ByteArray(box.size - MAC_BYTES)
-        check(sodium().cryptoSecretBoxOpenEasy(
+        check(sodium.cryptoSecretBoxOpenEasy(
             out, box, box.size.toLong(), nonce, pushKey.copyOfRange(1, 33))) {
             "Decryption failed: wrong key or corrupted data"
         }

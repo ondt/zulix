@@ -2,12 +2,18 @@ package dev.ondt.zulip.push
 
 import android.Manifest
 import android.app.NotificationManager
-import android.content.Intent
+import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
 import androidx.datastore.core.DataStore
-import com.goterl.lazysodium.LazySodiumJava
-import com.goterl.lazysodium.SodiumJava
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.rule.GrantPermissionRule
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
+import com.goterl.lazysodium.LazySodiumAndroid
+import com.goterl.lazysodium.SodiumAndroid
 import com.goterl.lazysodium.interfaces.Box
+import dev.ondt.zulip.MainActivity
 import dev.ondt.zulip.core.api.zulipHttpClient
 import dev.ondt.zulip.core.model.Conversation
 import dev.ondt.zulip.data.Account
@@ -30,20 +36,16 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
-import org.robolectric.Shadows.shadowOf
-import org.robolectric.annotation.Config
 import kotlin.io.encoding.Base64
 
 /** Plays the server and bouncer with their real cryptography. Nothing here contacts Google. */
-@RunWith(RobolectricTestRunner::class)
-@Config(application = android.app.Application::class)
 class PushTest {
-    private val app = RuntimeEnvironment.getApplication()
-    private val sodium = LazySodiumJava(SodiumJava())
+    @get:Rule val permission: GrantPermissionRule = GrantPermissionRule.grant(Manifest.permission.POST_NOTIFICATIONS)
+
+    private val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext
+    private val sodium = LazySodiumAndroid(SodiumAndroid())
     private val bouncerPublic = ByteArray(Box.PUBLICKEYBYTES)
     private val bouncerSecret = ByteArray(Box.SECRETKEYBYTES)
     private val realm = "https://chat.example.com"
@@ -52,6 +54,16 @@ class PushTest {
     private val openConversation = OpenConversation()
     private val receiver = PushReceiver(accounts, notifications, openConversation)
     private val shown get() = app.getSystemService(NotificationManager::class.java).activeNotifications.toList()
+
+    /** Android shows and removes notifications in its own time. */
+    private fun waitForShown(condition: List<StatusBarNotification>.() -> Boolean): List<StatusBarNotification> {
+        val end = System.nanoTime() + 30_000_000_000
+        while (!shown.condition() && System.nanoTime() < end) Thread.sleep(50)
+        return shown.also { check(it.condition()) { "Showing $it" } }
+    }
+    private fun StatusBarNotification.texts() = NotificationCompat.MessagingStyle
+        .extractMessagingStyleFromNotification(notification)?.messages?.map { it.text.toString() }
+    private fun assertStaysEmpty() { Thread.sleep(1500); assertEquals(emptyList<Any>(), shown) }
 
     private class MemoryStore : DataStore<StoredState> {
         override val data = MutableStateFlow(StoredState())
@@ -89,10 +101,10 @@ class PushTest {
     }, "test")
 
     @Before fun setUp() {
-        PushCrypto.sodium = { sodium }
         sodium.cryptoBoxKeypair(bouncerPublic, bouncerSecret)
-        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         notifications.createChannel()
+        notifications.clearAll()
+        waitForShown { isEmpty() }
     }
 
     private fun registrar(tokens: PushTokenSource) = PushRegistrar(app, accounts, client, tokens)
@@ -162,48 +174,55 @@ class PushTest {
         receiver.receive(message(2, "Or sushi?"))
         receiver.receive(message(2, "Or sushi?")) // Google may deliver twice
         receiver.receive(message(3, "Other topic", topic = "dinner"))
-        assertEquals(2, shown.size)
-        val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(
-            shown.single { it.tag == "topic:7:lunch" }.notification)!!
-        assertEquals(listOf("Pizza?", "Or sushi?"), style.messages.map { it.text.toString() })
+        val lunch = waitForShown { size == 2 && any { it.texts() == listOf("Pizza?", "Or sushi?") } }.single { it.tag == "topic:7:lunch" }
+        val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(lunch.notification)!!
         assertEquals("#design > lunch", style.conversationTitle.toString())
     }
 
     @Test fun clearsWhatYouReadElsewhere() = runTest {
         registeredReceiver()
         receiver.receive(message(1, "one")); receiver.receive(message(2, "two"))
+        waitForShown { singleOrNull()?.texts() == listOf("one", "two") }
         receiver.receive(push("""{"type":"remove","message_ids":[1]}"""))
-        val left = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(shown.single().notification)!!
-        assertEquals(listOf("two"), left.messages.map { it.text.toString() })
+        waitForShown { singleOrNull()?.texts() == listOf("two") }
         receiver.receive(push("""{"type":"remove","message_ids":[2]}"""))
-        assertEquals(emptyList<Any>(), shown)
+        waitForShown { isEmpty() }
     }
 
+    /** Really taps it, and reads the intent the app's activity got. */
     @Test fun tappingOpensTheConversation() = runTest {
         registeredReceiver()
         receiver.receive(push("""{"type":"message","message_id":4,"time":1,"content":"hi","sender_id":8,"sender_full_name":"Aaron",
             "recipient_type":"direct","recipient_user_ids":[5,8]}"""))
-        val intent: Intent = shadowOf(shown.single().notification.contentIntent).savedIntent
-        assertEquals(Conversation.Direct.of(listOf(8), 5), MessageNotifications.conversation(intent))
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val monitor = instrumentation.addMonitor(MainActivity::class.java.name, null, false)
+        val notification = waitForShown { size == 1 }.single().notification
+        instrumentation.uiAutomation.executeShellCommand("cmd statusbar expand-notifications").close()
+        val shade = UiDevice.getInstance(instrumentation)
+        val text = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification)!!.messages.single().text!!
+        shade.wait(Until.findObject(By.text(text.toString())), 60_000).click()
+        val opened = instrumentation.waitForMonitorWithTimeout(monitor, 60_000)
+        assertEquals(Conversation.Direct.of(listOf(8), 5), MessageNotifications.conversation(opened.intent))
+        opened.finish()
     }
 
     @Test fun staysQuietForTheConversationOnScreen() = runTest {
         registeredReceiver()
         openConversation.current.value = Conversation.Topic(7, "Lunch")
         receiver.receive(message(1, "seen already"))
-        assertEquals(emptyList<Any>(), shown)
+        assertStaysEmpty()
     }
 
     @Test fun refusesPushesThatArentForThisLogin() = runTest {
         registeredReceiver()
         receiver.receive(push("""{"type":"test"}""", userId = 6))
         receiver.receive(message(1, "x") + ("push_key_id" to "1"))
-        assertEquals(emptyList<Any>(), shown)
+        assertStaysEmpty()
         val tampered = message(1, "x").toMutableMap()
         val bytes = Base64.decode(tampered.getValue("encrypted_data")).also { it[50] = (it[50] + 1).toByte() }
         tampered["encrypted_data"] = Base64.encode(bytes)
         assertTrue(runCatching { receiver.receive(tampered) }.isFailure)
-        assertEquals(emptyList<Any>(), shown)
+        assertStaysEmpty()
     }
 
     @Test fun secretsStayOutOfLogs() = runTest {

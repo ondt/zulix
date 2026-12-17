@@ -4,12 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
-@RunWith(RobolectricTestRunner::class)
-@Config(application = android.app.Application::class)
 class LoginRepositoryTest {
     /** Encrypts the way the server's mobile_auth_otp.py does: XOR, digit by hex digit. */
     private fun serverEncrypt(key: String, pad: String): String {
