@@ -56,6 +56,7 @@ class DemoServer : AutoCloseable {
     fun event(json: String) = events.add(json.replaceFirst("{", """{"id":${eventIds.getAndIncrement()},"""))
 
     fun fill() {
+        post(9, 1, "a topic with a name long enough to be cut off", "<p>Hello!</p>", 1510)
         post(9, 1, "icon refresh", "<p>The new set is ready for review. I redrew everything on a 16&nbsp;px grid.</p>", 1500)
         post(8, 1, "icon refresh", "<p>Much better at small sizes. The bell still looks heavy to me.</p>", 1490)
         post(9, 2, "flaky CI", "<p>Is anyone looking at the timeout in the upload tests?</p>", 300)

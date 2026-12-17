@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -183,11 +184,11 @@ fun RecipientHeader(
                 AppIcon(R.drawable.ic_user, size = 17.dp, tint = colors.textMuted)
             } else if (showChannel) {
                 ChannelIcon(channel)
-                Text(channel?.name ?: stringResource(R.string.unknown_channel), Modifier.weight(1f, fill = false),
+                Text(channel?.name ?: stringResource(R.string.unknown_channel), Modifier.widthIn(max = 130.dp),
                     fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 AppIcon(R.drawable.ic_chevron_right, size = 14.dp, tint = colors.textMuted)
             }
-            Text(conversationName(conversation, realm), Modifier.weight(2f, fill = false), fontWeight = FontWeight.SemiBold,
+            Text(conversationName(conversation, realm), Modifier.weight(1f, fill = false), fontWeight = FontWeight.SemiBold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text(dayName(date), style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
