@@ -110,7 +110,7 @@ class PushTest {
     private fun registrar(tokens: PushTokenSource) = PushRegistrar(app, accounts, client, tokens)
         .apply { bouncerPublicKey = Base64.encode(bouncerPublic) }
 
-    private suspend fun logIn() = accounts.setAccount(Account(realm, "Example", "me@example.com", "k", 5))
+    private suspend fun logIn() = accounts.setAccount(Account(realm, "me@example.com", "k", 5))
 
     private fun openRegistration(): Map<String, String> {
         val sealed = Base64.decode(registered!!.getValue("encrypted_push_registration"))

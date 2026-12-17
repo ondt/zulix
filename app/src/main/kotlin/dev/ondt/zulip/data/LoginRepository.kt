@@ -30,7 +30,7 @@ class LoginRepository @Inject constructor(
 
     suspend fun logInWithPassword(server: ServerSettings, username: String, password: String) {
         val result = api.fetchApiKey(server.realmUrl, username, password)
-        sessions.logIn(Account(server.realmUrl, server.realmName, result.email, result.apiKey, result.userId))
+        sessions.logIn(Account(server.realmUrl, result.email, result.apiKey, result.userId))
     }
 
     /** For when the server's other login methods don't work on this phone. */
@@ -39,7 +39,7 @@ class LoginRepository @Inject constructor(
 
     internal suspend fun verifyApiKey(server: ServerSettings, email: String, apiKey: String): Account {
         val user = ZulipApi(httpClient, Credentials(server.realmUrl, email, apiKey)).ownUser()
-        return Account(server.realmUrl, server.realmName, user.deliveryEmail ?: email, apiKey, user.userId)
+        return Account(server.realmUrl, user.deliveryEmail ?: email, apiKey, user.userId)
     }
 
     /**
@@ -49,7 +49,7 @@ class LoginRepository @Inject constructor(
      */
     suspend fun startBrowserLogin(server: ServerSettings, method: ExternalAuthMethod): Uri {
         val pad = ByteArray(API_KEY_LENGTH).also { SecureRandom().nextBytes(it) }.toHexString()
-        accounts.setPendingLogin(PendingLogin(server.realmUrl, server.realmName, pad))
+        accounts.setPendingLogin(PendingLogin(server.realmUrl, pad))
         val page = if ("://" in method.loginUrl) method.loginUrl else server.realmUrl.trimEnd('/') + method.loginUrl
         return page.toUri().buildUpon().appendQueryParameter("mobile_flow_otp", pad).build()
     }
@@ -66,7 +66,7 @@ class LoginRepository @Inject constructor(
         }
         val apiKey = decryptApiKey(encryptedKey, pending.oneTimePad)
             ?: throw LoginException("The server sent back an unreadable key. Please try again.")
-        sessions.logIn(Account(pending.realmUrl, pending.realmName, email, apiKey, userId))
+        sessions.logIn(Account(pending.realmUrl, email, apiKey, userId))
     }
 
     companion object {

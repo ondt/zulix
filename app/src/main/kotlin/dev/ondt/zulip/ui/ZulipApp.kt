@@ -93,7 +93,7 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
                     onBack = ::back,
                     entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator()),
                     entryProvider = entryProvider {
-                        entry<Screen.Home> { HomeScreen(state.account.realmName, ::navigate) }
+                        entry<Screen.Home> { HomeScreen(state.account.serverAddress, ::navigate) }
                         entry<Screen.Feed> { screen ->
                             FeedScreen(screen, ::back, ::navigate, onReplace = { new ->
                                 val index = backStack.lastIndexOf(screen)

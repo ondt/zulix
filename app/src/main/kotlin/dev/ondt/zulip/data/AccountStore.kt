@@ -25,13 +25,15 @@ data class StoredState(
 @Serializable
 data class Account(
     val realmUrl: String,
-    val realmName: String,
     val email: String,
     val apiKey: String,
     val userId: Int,
     val push: PushRegistration? = null,
 ) {
     val credentials get() = Credentials(realmUrl, email, apiKey)
+
+    /** What to call the server on screen. Not the organization's name, because that can be blank. */
+    val serverAddress get() = realmUrl.removePrefix("https://").trimEnd('/')
 
     /** Keeps the key out of logs. */
     override fun toString() = "Account($realmUrl, user $userId)"
@@ -53,7 +55,7 @@ data class PushRegistration(
 
 /** A browser login under way. Kept on disk because Android may stop the app meanwhile. */
 @Serializable
-data class PendingLogin(val realmUrl: String, val realmName: String, val oneTimePad: String)
+data class PendingLogin(val realmUrl: String, val oneTimePad: String)
 
 /** Stores the account encrypted. Excluded from backups in the manifest. */
 @Singleton

@@ -142,7 +142,7 @@ fun SettingsContent(
                 Column {
                     Text(self?.name ?: account.email, style = MaterialTheme.typography.titleLarge)
                     Text(account.email, color = muted)
-                    Text("${account.realmName}, ${account.realmUrl.removePrefix("https://")}", style = small, color = muted)
+                    Text(account.serverAddress, style = small, color = muted)
                 }
             }
             HorizontalDivider(color = ZulipTheme.colors.divider)
@@ -184,7 +184,7 @@ fun SettingsContent(
     }
     if (isConfirming) AlertDialog(
         onDismissRequest = { isConfirming = false },
-        text = { Text(stringResource(R.string.settings_log_out_confirm, account.realmName)) },
+        text = { Text(stringResource(R.string.settings_log_out_confirm, account.serverAddress)) },
         confirmButton = { TextButton({ isConfirming = false; onLogOut() }) { Text(stringResource(R.string.settings_log_out)) } },
         dismissButton = { TextButton({ isConfirming = false }) { Text(stringResource(R.string.cancel)) } })
 }

@@ -31,7 +31,6 @@ import kotlinx.serialization.json.intOrNull
  */
 data class RealmState(
     val selfUserId: Int,
-    val realmName: String,
     val realmIconUrl: String?,
     val featureLevel: Int,
     val emptyTopicName: String,
@@ -94,7 +93,6 @@ data class RealmState(
                 nonActiveUsers.map { it.toUser(isActive = false) } + users.map { it.toUser() }
             RealmState(
                 selfUserId = userId,
-                realmName = realmName,
                 realmIconUrl = realmIconUrl,
                 featureLevel = featureLevel,
                 emptyTopicName = emptyTopicName,

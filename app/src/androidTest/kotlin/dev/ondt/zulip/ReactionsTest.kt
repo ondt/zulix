@@ -61,7 +61,7 @@ class ReactionsTest {
 
     /** Stores the account directly: a full login would also register with Google for push. */
     private fun start() {
-        runBlocking { graph.accounts().setAccount(Account(server.url, "Example Org", DemoServer.EMAIL, DemoServer.API_KEY, userId = 5)) }
+        runBlocking { graph.accounts().setAccount(Account(server.url, DemoServer.EMAIL, DemoServer.API_KEY, userId = 5)) }
         activity = ActivityScenario.launch(MainActivity::class.java)
     }
 

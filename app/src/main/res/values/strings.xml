@@ -152,7 +152,7 @@
     <string name="settings_test_sent">Test sent. It should arrive in a moment.</string>
     <string name="settings_server">Zulip server, feature level <xliff:g id="level">%d</xliff:g></string>
     <string name="settings_log_out">Log out</string>
-    <string name="settings_log_out_confirm">Log out of <xliff:g id="realm">%s</xliff:g>? This phone will stop getting notifications.</string>
+    <string name="settings_log_out_confirm">Log out of <xliff:g id="server">%s</xliff:g>? This phone will stop getting notifications.</string>
     <string name="settings_theme_note">Theme and time format follow your Zulip settings.</string>
     <string name="settings_version">Version <xliff:g id="version">%s</xliff:g></string>
     <string name="settings_licenses">Fonts by Adobe under the SIL Open Font License. Icons from Zulip under the Apache License 2.0. This is an independent app, not made by the Zulip project.</string>

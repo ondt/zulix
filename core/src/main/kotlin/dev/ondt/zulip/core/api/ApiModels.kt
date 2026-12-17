@@ -61,7 +61,6 @@ data class InitialSnapshot(
     @SerialName("zulip_feature_level") val featureLevel: Int = 0,
     @SerialName("event_queue_longpoll_timeout_seconds") val longPollTimeoutSeconds: Int = 90,
     @SerialName("user_id") val userId: Int,
-    @SerialName("realm_name") val realmName: String = "",
     @SerialName("realm_icon_url") val realmIconUrl: String? = null,
     @SerialName("realm_empty_topic_display_name") val emptyTopicName: String = "general chat",
     @SerialName("realm_mandatory_topics") val mandatoryTopics: Boolean = false,

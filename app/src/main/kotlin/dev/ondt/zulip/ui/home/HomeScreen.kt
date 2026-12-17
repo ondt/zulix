@@ -78,19 +78,19 @@ import dev.ondt.zulip.ui.theme.ZulipTheme
 import dev.ondt.zulip.ui.use24HourTime
 
 @Composable
-fun HomeScreen(realmName: String, onNavigate: (Screen) -> Unit, viewModel: HomeViewModel = hiltViewModel()) {
+fun HomeScreen(serverAddress: String, onNavigate: (Screen) -> Unit, viewModel: HomeViewModel = hiltViewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val tabs by viewModel.tabs.collectAsStateWithLifecycle()
     val status by viewModel.status.collectAsStateWithLifecycle()
     val error by viewModel.connectionError.collectAsStateWithLifecycle()
-    HomeContent(realmName, state, tabs ?: return, status, error, onNavigate) { narrow, onBack ->
+    HomeContent(serverAddress, state, tabs ?: return, status, error, onNavigate) { narrow, onBack ->
         FeedScreen(Screen.Feed(narrow), onBack, onNavigate, onReplace = onNavigate)
     }
 }
 
 @Composable
 fun HomeContent(
-    realmName: String, state: HomeUiState?, tabs: List<HomeView>, status: ConnectionStatus, error: Throwable?,
+    serverAddress: String, state: HomeUiState?, tabs: List<HomeView>, status: ConnectionStatus, error: Throwable?,
     onNavigate: (Screen) -> Unit, feed: @Composable (Narrow, onBack: (() -> Unit)?) -> Unit,
 ) {
     var chosen by rememberSaveable { mutableStateOf<HomeView?>(null) }
@@ -123,7 +123,7 @@ fun HomeContent(
                 ConnectionBanner(status)
                 when {
                     view == HomeView.MORE -> MoreTab(state, tabs, onOpen = { chosen = it }, onNavigate)
-                    state == null -> FirstConnection(realmName, error)
+                    state == null -> FirstConnection(serverAddress, error)
                     view == HomeView.INBOX -> InboxTab(state, onNavigate)
                     view == HomeView.RECENT -> ConversationList(state.recent, state.realm, R.string.recent_empty, onNavigate)
                     view == HomeView.CHANNELS -> ChannelsTab(state.channels, onNavigate)
@@ -206,13 +206,13 @@ fun ConnectionBanner(status: ConnectionStatus) {
 }
 
 @Composable
-private fun FirstConnection(realmName: String, error: Throwable?) = Column(
+private fun FirstConnection(serverAddress: String, error: Throwable?) = Column(
     Modifier.fillMaxSize().padding(32.dp),
     verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
     horizontalAlignment = Alignment.CenterHorizontally,
 ) {
     CircularProgressIndicator()
-    Text(if (error == null) stringResource(R.string.connecting, realmName) else errorMessage(error),
+    Text(if (error == null) stringResource(R.string.connecting, serverAddress) else errorMessage(error),
         color = ZulipTheme.colors.textMuted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
 }
 

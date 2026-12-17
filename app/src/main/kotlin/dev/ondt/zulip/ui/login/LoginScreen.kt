@@ -215,7 +215,7 @@ private fun MethodStep(
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
         Avatar(server.realmIcon?.let { URI(server.realmUrl).resolve(it).toString() }, 52.dp)
         Column {
-            Text(server.realmName, style = MaterialTheme.typography.headlineSmall)
+            if (server.realmName.isVisible()) Text(server.realmName, style = MaterialTheme.typography.headlineSmall)
             Text(server.realmUrl.removePrefix("https://"), color = ZulipTheme.colors.textMuted)
         }
     }
@@ -294,3 +294,9 @@ private fun CredentialsForm(
         else Text(stringResource(R.string.login_submit))
     }
 }
+
+/** Some organizations have a name made only of spaces or characters that draw nothing. */
+private fun String.isVisible() = any { !it.isWhitespace() && !it.isISOControl() && it.category != CharCategory.FORMAT && it !in BLANK_LETTERS }
+
+/** Hangul fillers and the empty braille pattern count as letters and symbols, but look like nothing. */
+private const val BLANK_LETTERS = "\u115F\u1160\u2800\u3164\uFFA0"

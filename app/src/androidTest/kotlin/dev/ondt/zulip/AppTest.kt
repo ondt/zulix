@@ -84,7 +84,7 @@ class AppTest {
     private fun start(loggedIn: Boolean = true) {
         runBlocking {
             accounts.setAccount(if (!loggedIn) null else
-                Account(server.url, "Example Org", DemoServer.EMAIL, DemoServer.API_KEY, userId = 5))
+                Account(server.url, DemoServer.EMAIL, DemoServer.API_KEY, userId = 5))
         }
         activity = ActivityScenario.launch(MainActivity::class.java)
     }
@@ -351,7 +351,7 @@ class AppTest {
     }
 
     @Test fun aRevokedLoginReturnsToTheLoginScreen() {
-        runBlocking { accounts.setAccount(Account(server.url, "Example Org", DemoServer.EMAIL, "x".repeat(32), 5)) }
+        runBlocking { accounts.setAccount(Account(server.url, DemoServer.EMAIL, "x".repeat(32), 5)) }
         activity = ActivityScenario.launch(MainActivity::class.java)
         waitFor("Your server ended this login")
     }
