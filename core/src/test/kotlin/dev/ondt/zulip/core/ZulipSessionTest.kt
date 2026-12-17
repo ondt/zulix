@@ -4,7 +4,9 @@ import dev.ondt.zulip.core.api.Anchor
 import dev.ondt.zulip.core.api.ZulipException
 import dev.ondt.zulip.core.model.ColorScheme
 import dev.ondt.zulip.core.model.Conversation
+import dev.ondt.zulip.core.model.Emoji
 import dev.ondt.zulip.core.model.Narrow
+import dev.ondt.zulip.core.model.search
 import dev.ondt.zulip.core.session.ConnectionStatus
 import dev.ondt.zulip.core.session.MessageFeed
 import dev.ondt.zulip.core.session.ZulipSession
@@ -212,6 +214,67 @@ class ZulipSessionTest {
         assertEquals(setOf(8), session.typing.value[lunch])
         scope.advanceTimeBy(16.seconds)
         assertFalse(lunch in session.typing.value)
+    }
+
+    private val thumbsUp = Emoji.popular.first()
+    private fun reaction(op: String, messageId: Long, userId: Int, emoji: Emoji = thumbsUp) = """{"type":"reaction","op":"$op",
+        "message_id":$messageId,"emoji_name":"${emoji.name}","emoji_code":"${emoji.code}","reaction_type":"${emoji.type}","user_id":$userId}"""
+
+    @Test fun reactionsFollowTheServer() = test({ history += topicMessage(10) }) {
+        val feed = feed(Narrow.InConversation(lunch))
+        server.push(reaction("add", 10, 8)); server.push(reaction("add", 10, 9))
+        server.push(reaction("add", 10, 9, Emoji(Emoji.CUSTOM, "3", "party")))
+        server.push(reaction("remove", 10, 8))
+        settle()
+        val groups = feed.state.value.messages.single().reactionGroups
+        assertEquals(listOf(thumbsUp to listOf(9), Emoji(Emoji.CUSTOM, "3", "x") to listOf(9)), groups.map { it.emoji to it.userIds })
+    }
+
+    @Test fun yourReactionShowsAtOnceAndCountsOnce() = test({ history += topicMessage(10) }) {
+        val feed = feed(Narrow.InConversation(lunch))
+        session.toggleReaction(10, thumbsUp)
+        server.push(reaction("add", 10, 5)) // the server's echo
+        settle()
+        assertEquals(listOf(5), feed.state.value.messages.single().reactions.map { it.userId })
+        val sent = server.requests.last { it.first == "POST messages/10/reactions" }.second
+        assertEquals(mapOf("emoji_name" to "+1", "emoji_code" to "1f44d", "reaction_type" to "unicode_emoji"), sent)
+        session.toggleReaction(10, thumbsUp)
+        settle()
+        assertEquals(emptyList<Any>(), feed.state.value.messages.single().reactions)
+        assertEquals("DELETE messages/10/reactions", server.requests.last { "reactions" in it.first }.first)
+    }
+
+    @Test fun aRefusedReactionIsTakenBack() = test({ history += topicMessage(10) }) {
+        val feed = feed(Narrow.InConversation(lunch))
+        server.failures += "POST messages/10/reactions" to FakeServer.HttpResponseSpec(400, """{"result":"error","msg":"No","code":"BAD_REQUEST"}""")
+        assertTrue(runCatching { session.toggleReaction(10, thumbsUp) }.isFailure)
+        settle()
+        assertEquals(emptyList<Any>(), feed.state.value.messages.single().reactions)
+        server.failures += "POST messages/10/reactions" to FakeServer.HttpResponseSpec(400, """{"result":"error","msg":"x","code":"REACTION_ALREADY_EXISTS"}""")
+        session.toggleReaction(10, thumbsUp)
+        settle()
+        assertEquals(1, feed.state.value.messages.single().reactions.size)
+    }
+
+    @Test fun aReactionBringsYourMessageIntoTheReactionsView() = test({ history += topicMessage(10, sender = 5) }) {
+        val everything = feed(Narrow.InConversation(lunch))
+        server.history.clear()
+        val feed = feed(Narrow.Reactions)
+        server.newMessage(11) // someone else's
+        server.push(reaction("add", 11, 5)); server.push(reaction("add", 10, 8))
+        settle()
+        assertEquals(listOf(10L, 11L), everything.state.value.messages.map { it.id })
+        assertEquals(listOf(10L), feed.state.value.messages.map { it.id })
+    }
+
+    @Test fun findsEmojiByAnyName() = test {
+        val choices = session.emojiChoices()
+        assertEquals(listOf("party", "zulip"), choices.take(2).map { it.emoji.name })
+        assertEquals(listOf("+1", "thumbs_up_sign"), choices.search("thumbs").first().names)
+        assertEquals(listOf("heart", "green_heart", "heartbeat"), choices.search(":heart").map { it.emoji.name }.sortedBy { listOf("heart", "green_heart", "heartbeat").indexOf(it) })
+        assertEquals("heart", choices.search("heart").first().emoji.name)
+        assertEquals("\uD83D\uDC4D", choices.search("+1").first().emoji.text)
+        assertEquals("/user_avatars/2/emoji/images/3.gif", state.emojiUrl(choices.first().emoji))
     }
 
     @Test fun errorsCarryTheServersExplanation() = runTest {

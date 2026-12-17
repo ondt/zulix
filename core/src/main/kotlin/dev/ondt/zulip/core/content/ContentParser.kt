@@ -1,5 +1,6 @@
 package dev.ondt.zulip.core.content
 
+import dev.ondt.zulip.core.model.emojiText
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import org.jsoup.nodes.Node
@@ -268,17 +269,10 @@ private fun parseSpan(element: Element): List<Inline>? {
 }
 
 private fun parseEmoji(element: Element, classes: Set<String>): Inline {
-    val codepoints = classes.firstOrNull { it.startsWith("emoji-") }?.removePrefix("emoji-")
-        ?.split('-')?.map { it.toIntOrNull(16) }
-    val name = element.attr("title").ifEmpty { element.text().trim(':') }
-    if (codepoints == null || null in codepoints) return Inline.Text(element.text())
-    val text = buildString { codepoints.filterNotNull().forEach(::appendCodePoint) }
-    return Inline.Emoji(text.withEmojiPresentation(), name)
+    val text = classes.firstOrNull { it.startsWith("emoji-") }?.let { emojiText(it.removePrefix("emoji-")) }
+        ?: return Inline.Text(element.text())
+    return Inline.Emoji(text, element.attr("title").ifEmpty { element.text().trim(':') })
 }
-
-/** A lone symbol such as ❤ needs a variation selector, or the system may draw it as plain text. */
-private fun String.withEmojiPresentation() =
-    if (codePointCount(0, length) == 1 && codePointAt(0) < 0x1F000) this + "️" else this
 
 private fun parseMention(element: Element, classes: Set<String>): Inline.Mention {
     val userId = element.attr("data-user-id")

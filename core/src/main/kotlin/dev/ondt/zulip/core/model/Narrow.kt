@@ -23,6 +23,10 @@ sealed interface Narrow {
     @Serializable
     data object Mentions : Narrow
 
+    /** Your messages that people reacted to. */
+    @Serializable
+    data object Reactions : Narrow
+
     @Serializable
     data object Starred : Narrow
 
@@ -30,14 +34,15 @@ sealed interface Narrow {
     val isConversation get() = this is InConversation
 
     /**
-     * Whether a message belongs here. Muting isn't considered: see
-     * [dev.ondt.zulip.core.session.RealmState.isMuted].
+     * Whether a message belongs here, as far as the message alone can tell. Muting and
+     * who you are come in with [dev.ondt.zulip.core.session.RealmState.shows].
      */
     fun contains(message: Message): Boolean = when (this) {
         is InConversation -> message.conversation == conversation
         is InChannel -> (message.conversation as? Conversation.Topic)?.channelId == channelId
         CombinedFeed -> true
         Mentions -> message.isMentioned
+        Reactions -> message.reactions.isNotEmpty()
         Starred -> MessageFlag.STARRED in message.flags
     }
 
@@ -58,6 +63,10 @@ sealed interface Narrow {
             is InChannel -> term("channel", JsonPrimitive(narrow.channelId))
             CombinedFeed -> term("in", JsonPrimitive("home")) // leaves out muted conversations
             Mentions -> term("is", JsonPrimitive("mentioned"))
+            Reactions -> {
+                term("has", JsonPrimitive("reaction"))
+                term("sender", JsonPrimitive(selfUserId))
+            }
             Starred -> term("is", JsonPrimitive("starred"))
         }
     }

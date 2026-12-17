@@ -6,9 +6,12 @@ import dev.ondt.zulip.core.api.ZulipApi
 import dev.ondt.zulip.core.api.ZulipException
 import dev.ondt.zulip.core.api.ZulipJson
 import dev.ondt.zulip.core.model.Conversation
+import dev.ondt.zulip.core.model.Emoji
+import dev.ondt.zulip.core.model.EmojiChoice
 import dev.ondt.zulip.core.model.Message
 import dev.ondt.zulip.core.model.MessageFlag
 import dev.ondt.zulip.core.model.Narrow
+import dev.ondt.zulip.core.model.Reaction
 import kotlinx.collections.immutable.PersistentMap
 import kotlinx.collections.immutable.persistentHashMapOf
 import kotlinx.coroutines.CancellationException
@@ -20,6 +23,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -291,6 +296,47 @@ class ZulipSession(
 
     suspend fun setStarred(messageId: Long, starred: Boolean) =
         api.updateFlag(listOf(messageId), MessageFlag.STARRED, starred)
+
+    // endregion
+
+    // region Reactions
+
+    private val pendingReactions = HashSet<Pair<Long, Emoji>>()
+
+    /** Adds your reaction, or takes it back. Shows at once, and undoes that if the server refuses. */
+    suspend fun toggleReaction(messageId: Long, emoji: Emoji) = withContext(confined) {
+        val self = _state.value?.selfUserId ?: return@withContext
+        val message = _messages.value[messageId] ?: return@withContext
+        if (!pendingReactions.add(messageId to emoji)) return@withContext // a double tap
+        val isAdding = Reaction(emoji, self) !in message.reactions
+        fun show(isAdded: Boolean) = apply(
+            Event.Reaction(if (isAdded) "add" else "remove", messageId, emoji.name, emoji.code, emoji.type, self))
+        show(isAdding)
+        try {
+            api.setReaction(messageId, emoji, isAdding)
+        } catch (e: Exception) {
+            // Then another of your devices got there first, and this is already how it should be.
+            val isAlreadyDone = e is ZulipException && e.code in setOf("REACTION_ALREADY_EXISTS", "REACTION_DOES_NOT_EXIST")
+            if (!isAlreadyDone) {
+                show(!isAdding)
+                throw e
+            }
+        } finally {
+            pendingReactions -= messageId to emoji
+        }
+    }
+
+    private var emojiNames: Map<String, List<String>>? = null
+
+    /** Everything you can react with: your organization's own emoji first, then the standard ones. */
+    suspend fun emojiChoices(): List<EmojiChoice> = withContext(confined) {
+        val realm = _state.filterNotNull().first()
+        val names = emojiNames ?: api.emojiNames(realm.emojiDataUrl).also { emojiNames = it }
+        val custom = realm.customEmoji.values.filter { it.isActive }.sortedBy { it.name }
+            .map { Emoji(Emoji.CUSTOM, it.id, it.name) } + Emoji.zulip
+        custom.map { EmojiChoice(it, listOf(it.name)) } +
+            names.mapNotNull { (code, names) -> names.firstOrNull()?.let { EmojiChoice(Emoji(Emoji.UNICODE, code, it), names) } }
+    }
 
     // endregion
 

@@ -21,10 +21,13 @@ data class Message(
     val flags: Set<String>,
     val isMeMessage: Boolean,
     val isEdited: Boolean,
+    /** In the order people reacted. */
+    val reactions: List<Reaction> = emptyList(),
 ) {
     val isRead get() = MessageFlag.READ in flags
     val isStarred get() = MessageFlag.STARRED in flags
     val isMentioned get() = flags.any { it in MessageFlag.MENTIONS }
+    val reactionGroups get() = reactions.groupBy({ it.emoji }, { it.userId }).map { ReactionGroup(it.key, it.value) }
 }
 
 data class User(
@@ -67,6 +70,8 @@ data class UserSettings(
     val markReadOnScroll: MarkReadOnScroll = MarkReadOnScroll.ALWAYS,
     val demoteInactiveChannels: Int = 1,
     val showChannelFolders: Boolean = true,
+    /** Names instead of a count next to a reaction, while there are only a few. */
+    val showReactionNames: Boolean = true,
 )
 
 enum class ColorScheme(val apiValue: Int) { AUTOMATIC(1), DARK(2), LIGHT(3) }

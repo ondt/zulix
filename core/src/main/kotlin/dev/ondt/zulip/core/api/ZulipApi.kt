@@ -1,6 +1,7 @@
 package dev.ondt.zulip.core.api
 
 import dev.ondt.zulip.core.model.Conversation
+import dev.ondt.zulip.core.model.Emoji
 import dev.ondt.zulip.core.model.Narrow
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -11,6 +12,7 @@ import io.ktor.client.plugins.timeout
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.basicAuth
 import io.ktor.client.request.forms.FormDataContent
+import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import io.ktor.client.request.request
 import io.ktor.client.request.setBody
@@ -36,6 +38,7 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.io.IOException
+import java.net.URI
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -184,6 +187,21 @@ class ZulipApi(private val client: HttpClient, val credentials: Credentials) {
         }
     }
 
+    suspend fun setReaction(messageId: Long, emoji: Emoji, add: Boolean) {
+        call<JsonObject>(if (add) HttpMethod.Post else HttpMethod.Delete, "messages/$messageId/reactions") {
+            form("emoji_name" to emoji.name, "emoji_code" to emoji.code, "reaction_type" to emoji.type)
+        }
+    }
+
+    /** Every standard emoji: its code, and the names it can be found by. */
+    suspend fun emojiNames(dataUrl: String): Map<String, List<String>> {
+        @Serializable
+        class Result(@SerialName("code_to_names") val names: Map<String, List<String>>)
+        val response = client.get(URI(credentials.realmUrl).resolve(dataUrl).toString())
+        if (!response.status.isSuccess()) throw ZulipException("", "HTTP ${response.status.value}", response.status.value)
+        return ZulipJson.decodeFromString<Result>(response.bodyAsText()).names
+    }
+
     /** Marks up to 1000 messages after [anchor] as read. Returns where to continue, or null when done. */
     suspend fun markNarrowRead(narrow: Narrow, selfUserId: Int, anchor: Long?): Long? {
         val result = call<NarrowFlagsResult>(HttpMethod.Post, "messages/flags/narrow") {
@@ -268,9 +286,10 @@ class ZulipApi(private val client: HttpClient, val credentials: Credentials) {
 
         private val EVENT_TYPES = listOf("message", "update_message", "update_message_flags", "delete_message",
             "subscription", "stream", "channel_folder", "realm_user", "user_topic", "muted_users",
-            "user_settings", "typing")
+            "user_settings", "typing", "reaction", "realm_emoji")
         private val FETCH_TYPES = listOf("message", "update_message_flags", "subscription", "channel_folders",
-            "realm", "realm_user", "user_topic", "muted_users", "user_settings", "recent_private_conversations")
+            "realm", "realm_user", "user_topic", "muted_users", "user_settings", "recent_private_conversations",
+            "realm_emoji")
     }
 }
 

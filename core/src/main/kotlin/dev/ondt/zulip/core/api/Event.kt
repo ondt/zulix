@@ -62,6 +62,20 @@ sealed interface Event {
     ) : Event
 
     @Serializable
+    data class Reaction(
+        val op: String,
+        @SerialName("message_id") val messageId: Long,
+        @SerialName("emoji_name") val name: String,
+        @SerialName("emoji_code") val code: String,
+        @SerialName("reaction_type") val type: String,
+        @SerialName("user_id") val userId: Int,
+    ) : Event
+
+    /** Always the whole list. */
+    @Serializable
+    data class CustomEmojiChanged(@SerialName("realm_emoji") val emoji: Map<String, ApiCustomEmoji>) : Event
+
+    @Serializable
     data class UserTopic(
         @SerialName("stream_id") val channelId: Int,
         @SerialName("topic_name") val topic: String,
@@ -147,6 +161,8 @@ sealed interface Event {
                 "update_message" to null -> UpdateMessage.serializer()
                 "update_message_flags" to "add", "update_message_flags" to "remove" -> UpdateFlags.serializer()
                 "delete_message" to null -> DeleteMessages.serializer()
+                "reaction" to "add", "reaction" to "remove" -> Reaction.serializer()
+                "realm_emoji" to "update" -> CustomEmojiChanged.serializer()
                 "user_topic" to null -> UserTopic.serializer()
                 "subscription" to "add" -> SubscriptionsAdded.serializer()
                 "subscription" to "remove" -> SubscriptionsRemoved.serializer()

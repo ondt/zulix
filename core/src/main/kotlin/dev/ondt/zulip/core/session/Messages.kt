@@ -2,8 +2,10 @@ package dev.ondt.zulip.core.session
 
 import dev.ondt.zulip.core.api.Event
 import dev.ondt.zulip.core.content.parseMessageContent
+import dev.ondt.zulip.core.model.Emoji
 import dev.ondt.zulip.core.model.Message
 import dev.ondt.zulip.core.model.MessageFlag
+import dev.ondt.zulip.core.model.Reaction
 import kotlinx.collections.immutable.PersistentMap
 
 /** Keeps fetched messages current as the server reports edits, moves, flags and deletions. */
@@ -38,6 +40,15 @@ internal fun PersistentMap<Long, Message>.reduce(event: Event, selfUserId: Int):
                 if (event.all && event.flag == MessageFlag.READ && event.op == "add") keys else event.messages
             mutateKnown(ids) {
                 it.copy(flags = if (event.op == "add") it.flags + event.flag else it.flags - event.flag)
+            }
+        }
+
+        is Event.Reaction -> mutateKnown(listOf(event.messageId)) { message ->
+            val reaction = Reaction(Emoji(event.type, event.code, event.name), event.userId)
+            when {
+                event.op == "remove" -> message.copy(reactions = message.reactions - reaction)
+                reaction in message.reactions -> message // yours, shown before the server confirmed it
+                else -> message.copy(reactions = message.reactions + reaction)
             }
         }
 

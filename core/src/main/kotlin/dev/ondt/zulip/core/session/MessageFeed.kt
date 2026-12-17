@@ -152,8 +152,21 @@ class MessageFeed(
             }
             is Event.UpdateMessage -> if (event.movedTo() != null) onMoved(event) else publish()
             is Event.DeleteMessages, is Event.UpdateFlags -> publish()
+            is Event.Reaction -> if (event.messageId in ids) publish() else onReaction(event.messageId)
             else -> Unit
         }
+    }
+
+    /** A first reaction puts one of your messages into that view, at its place in time. */
+    private fun onReaction(messageId: Long) {
+        val state = _state.value
+        val message = session.messages.value[messageId] ?: return
+        if (narrow != Narrow.Reactions || !state.isLoaded || session.state.value?.shows(message, narrow) != true) return
+        val isInWindow = (state.hasOldest || messageId > (ids.firstOrNull() ?: 0)) &&
+            (state.hasNewest || messageId < (ids.lastOrNull() ?: Long.MAX_VALUE))
+        if (!isInWindow) return
+        ids = (ids + messageId).sorted()
+        publish()
     }
 
     private fun onMoved(event: Event.UpdateMessage) {
@@ -185,7 +198,7 @@ class MessageFeed(
         val known = session.messages.value
         val messages = ids.mapNotNull { known[it] }.filter {
             // Like the web app, keep showing a message you just unstarred until the feed is reopened.
-            narrow == Narrow.Starred || narrow == Narrow.Mentions || narrow.contains(it)
+            narrow == Narrow.Starred || narrow == Narrow.Mentions || narrow == Narrow.Reactions || narrow.contains(it)
         }
         ids = messages.map { it.id }
         _state.update { change(it).copy(messages = messages) }

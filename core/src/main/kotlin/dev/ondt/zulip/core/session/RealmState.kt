@@ -7,6 +7,8 @@ import dev.ondt.zulip.core.model.Channel
 import dev.ondt.zulip.core.model.ChannelFolder
 import dev.ondt.zulip.core.model.ColorScheme
 import dev.ondt.zulip.core.model.Conversation
+import dev.ondt.zulip.core.model.CustomEmoji
+import dev.ondt.zulip.core.model.Emoji
 import dev.ondt.zulip.core.model.MarkReadOnScroll
 import dev.ondt.zulip.core.model.Message
 import dev.ondt.zulip.core.model.MessageFlag
@@ -46,6 +48,9 @@ data class RealmState(
     /** Direct message conversations with the ID of their newest message. */
     val recentDirect: PersistentMap<Conversation.Direct, Long>,
     val settings: UserSettings,
+    /** By ID, removed ones included, because old messages still use them. */
+    val customEmoji: Map<String, CustomEmoji>,
+    val emojiDataUrl: String,
 ) {
     fun visibility(topic: Conversation.Topic) = topicVisibility[topic] ?: TopicVisibility.INHERIT
 
@@ -62,7 +67,18 @@ data class RealmState(
 
     /** Whether a live message should appear in a feed. */
     fun shows(message: Message, narrow: Narrow): Boolean =
-        narrow.contains(message) && (narrow != Narrow.CombinedFeed || !isMuted(message.conversation))
+        narrow.contains(message) && when (narrow) {
+            Narrow.CombinedFeed -> !isMuted(message.conversation)
+            Narrow.Reactions -> message.senderId == selfUserId
+            else -> true
+        }
+
+    /** The image for an emoji that isn't text, or null if there is none. */
+    fun emojiUrl(emoji: Emoji): String? = when (emoji.type) {
+        Emoji.CUSTOM -> customEmoji[emoji.code]?.url
+        Emoji.EXTRA -> "/static/generated/emoji/images/emoji/unicode/${emoji.code}.png"
+        else -> null
+    }
 
     fun topicName(topic: String) = topic.ifEmpty { emptyTopicName }
 
@@ -97,6 +113,8 @@ data class RealmState(
                 settings = userSettings.entries.fold(UserSettings()) { settings, (name, value) ->
                     settings.with(name, value)
                 },
+                customEmoji = customEmoji.mapValues { it.value.toCustomEmoji() },
+                emojiDataUrl = emojiDataUrl,
             )
         }
     }
@@ -170,7 +188,9 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
     is Event.MutedUsers -> copy(mutedUserIds = event.users.mapTo(HashSet()) { it.id })
     is Event.UserSettingUpdated -> copy(settings = settings.with(event.property, event.value))
 
-    is Event.Typing, is Event.Ignored -> this
+    is Event.CustomEmojiChanged -> copy(customEmoji = event.emoji.mapValues { it.value.toCustomEmoji() })
+
+    is Event.Reaction, is Event.Typing, is Event.Ignored -> this
 }
 
 private fun RealmState.reduceUnreads(event: Event.UpdateMessage): Unreads {
@@ -209,6 +229,7 @@ private fun UserSettings.with(name: String, value: JsonElement): UserSettings = 
     "web_mark_read_on_scroll_policy" ->
         copy(markReadOnScroll = MarkReadOnScroll.entries.find { it.apiValue == value.int } ?: markReadOnScroll)
     "demote_inactive_streams" -> copy(demoteInactiveChannels = value.int ?: demoteInactiveChannels)
+    "display_emoji_reaction_users" -> copy(showReactionNames = value.boolean ?: showReactionNames)
     "web_left_sidebar_show_channel_folders" -> copy(showChannelFolders = value.boolean ?: showChannelFolders)
     else -> this
 }

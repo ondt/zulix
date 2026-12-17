@@ -4,7 +4,10 @@ import dev.ondt.zulip.core.content.parseMessageContent
 import dev.ondt.zulip.core.model.Channel
 import dev.ondt.zulip.core.model.ChannelFolder
 import dev.ondt.zulip.core.model.Conversation
+import dev.ondt.zulip.core.model.CustomEmoji
+import dev.ondt.zulip.core.model.Emoji
 import dev.ondt.zulip.core.model.Message
+import dev.ondt.zulip.core.model.Reaction
 import dev.ondt.zulip.core.model.User
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -74,7 +77,30 @@ data class InitialSnapshot(
     @SerialName("unread_msgs") val unread: ApiUnread = ApiUnread(),
     @SerialName("recent_private_conversations") val recentDirect: List<ApiRecentDirect> = emptyList(),
     @SerialName("user_settings") val userSettings: JsonObject = JsonObject(emptyMap()),
+    @SerialName("realm_emoji") val customEmoji: Map<String, ApiCustomEmoji> = emptyMap(),
+    /** Where to get the names of all standard emoji. */
+    @SerialName("server_emoji_data_url") val emojiDataUrl: String = "",
 )
+
+@Serializable
+data class ApiCustomEmoji(
+    val id: String,
+    val name: String,
+    @SerialName("source_url") val sourceUrl: String,
+    val deactivated: Boolean = false,
+) {
+    fun toCustomEmoji() = CustomEmoji(id, name, sourceUrl, !deactivated)
+}
+
+@Serializable
+data class ApiReaction(
+    @SerialName("emoji_name") val name: String,
+    @SerialName("emoji_code") val code: String,
+    @SerialName("reaction_type") val type: String,
+    @SerialName("user_id") val userId: Int,
+) {
+    fun toReaction() = Reaction(Emoji(type, code, name), userId)
+}
 
 @Serializable
 data class ApiUser(
@@ -173,6 +199,7 @@ data class ApiMessage(
     val flags: List<String> = emptyList(),
     @SerialName("is_me_message") val isMeMessage: Boolean = false,
     @SerialName("last_edit_timestamp") val lastEditTimestamp: Long? = null,
+    val reactions: List<ApiReaction> = emptyList(),
 ) {
     fun toMessage(selfUserId: Int, flags: Collection<String> = this.flags) = Message(
         id = id,
@@ -191,6 +218,7 @@ data class ApiMessage(
         flags = flags.toSet(),
         isMeMessage = isMeMessage,
         isEdited = lastEditTimestamp != null,
+        reactions = reactions.map { it.toReaction() },
     )
 }
 
