@@ -52,6 +52,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -303,7 +304,7 @@ private fun InboxRow(
             if (row.conversation is Conversation.Direct) DirectAvatar(row.conversation, realm, 28, groupIcon = ZulipTheme.colors.text.copy(alpha = 0.7f))
         }
         Text(conversationName(row.conversation, realm), Modifier.weight(1f).padding(end = 8.dp), maxLines = 2, overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.bodyLarge)
+            style = MaterialTheme.typography.bodyLarge, fontStyle = row.conversation.nameStyle)
         RowMarks(row)
         UnreadBadge(row.unread)
     }
@@ -372,7 +373,7 @@ internal fun ConversationListItem(
                 val time = row.lastMessageAt?.let { Times.listStamp(it, use24HourTime(realm.settings)) }
                 val name = @Composable { modifier: Modifier ->
                     Text(conversationName(conversation, realm), modifier, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodyLarge,
+                        style = MaterialTheme.typography.bodyLarge, fontStyle = conversation.nameStyle,
                         fontWeight = if (row.unread > 0) FontWeight.SemiBold else FontWeight.Normal)
                 }
                 if (conversation is Conversation.Topic && showChannel) {
@@ -407,6 +408,10 @@ internal fun ChannelLabel(channel: Channel?, modifier: Modifier = Modifier) = Ro
     Text(channel?.name ?: stringResource(R.string.unknown_channel), Modifier.padding(start = 4.dp), maxLines = 1,
         overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = ZulipTheme.colors.textMuted)
 }
+
+/** Italic for the empty topic, whose name is only a stand-in. A topic really named that stays upright. */
+internal val Conversation.nameStyle: FontStyle?
+    get() = if (this is Conversation.Topic && topic.isEmpty()) FontStyle.Italic else null
 
 @Composable
 internal fun conversationName(conversation: Conversation, realm: RealmState): String = when (conversation) {

@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
@@ -116,7 +117,7 @@ private fun TopicForm(channel: Channel, realm: RealmState, onStart: (Conversatio
             topic, { if (it.codePointCount(0, it.length) <= realm.maxTopicLength) topic = it },
             Modifier.fillMaxWidth().focusRequester(focus),
             label = { Text(stringResource(R.string.new_conversation_topic)) },
-            placeholder = { if (!realm.mandatoryTopics) Text(realm.emptyTopicName) },
+            placeholder = { if (!realm.mandatoryTopics) Text(realm.emptyTopicName, fontStyle = FontStyle.Italic) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Go),
             keyboardActions = KeyboardActions(onGo = { start() }))

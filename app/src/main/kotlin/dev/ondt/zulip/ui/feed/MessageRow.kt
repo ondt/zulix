@@ -56,6 +56,7 @@ import dev.ondt.zulip.ui.components.errorMessage
 import dev.ondt.zulip.ui.content.LocalContentEnvironment
 import dev.ondt.zulip.ui.content.MessageContentView
 import dev.ondt.zulip.ui.home.conversationName
+import dev.ondt.zulip.ui.home.nameStyle
 import dev.ondt.zulip.ui.theme.ZulipTheme
 import java.time.LocalDate
 
@@ -197,7 +198,7 @@ fun RecipientHeader(
                 AppIcon(R.drawable.ic_chevron_right, size = 14.dp, tint = colors.textMuted)
             }
             Text(conversationName(conversation, realm), Modifier.weight(1f, fill = false), fontWeight = FontWeight.SemiBold,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                fontStyle = conversation.nameStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text(dayName(date), style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
     }

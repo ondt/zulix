@@ -38,6 +38,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
@@ -52,7 +53,7 @@ import dev.ondt.zulip.ui.theme.ZulipTheme
 
 @Composable
 fun ComposeBox(
-    state: TextFieldState, placeholder: String, realm: RealmState, onSend: (String) -> Unit, modifier: Modifier = Modifier,
+    state: TextFieldState, placeholder: AnnotatedString, realm: RealmState, onSend: (String) -> Unit, modifier: Modifier = Modifier,
 ) {
     val colors = ZulipTheme.colors
     val latestRealm by rememberUpdatedState(realm)
@@ -78,7 +79,7 @@ fun ComposeBox(
         Row(Modifier.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
             BasicTextField(
                 state = state,
-                modifier = Modifier.weight(1f).semantics { contentDescription = placeholder },
+                modifier = Modifier.weight(1f).semantics { contentDescription = placeholder.text },
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.text),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 8),

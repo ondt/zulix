@@ -52,6 +52,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -83,6 +86,7 @@ import dev.ondt.zulip.ui.compose.insertBlock
 import dev.ondt.zulip.ui.home.ChannelLabel
 import dev.ondt.zulip.ui.home.ConnectionBanner
 import dev.ondt.zulip.ui.home.conversationName
+import dev.ondt.zulip.ui.home.nameStyle
 import dev.ondt.zulip.ui.theme.ZulipTheme
 import dev.ondt.zulip.ui.toScreen
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -135,8 +139,7 @@ fun FeedScreen(
         onBack = onBack, onNavigate = onNavigate, onLongPress = { selected = it },
         composeBox = viewModel.conversation?.let { conversation ->
             { realm ->
-                ComposeBox(composeState, stringResource(R.string.compose_placeholder, composeTarget(conversation, realm)),
-                    realm, onSend = viewModel::send)
+                ComposeBox(composeState, composePlaceholder(conversation, realm), realm, onSend = viewModel::send)
             }
         })
 
@@ -163,6 +166,15 @@ fun FeedScreen(
         val message = state?.feed?.messages?.find { it.id == id && it.reactions.isNotEmpty() }
         if (message == null) LaunchedEffect(Unit) { reactorsOf = null } else ReactorsSheet(message, realm, { reactorsOf = null })
     }
+}
+
+/** "Message #design > general chat", with the empty topic's name in italics like everywhere else. */
+@Composable
+private fun composePlaceholder(conversation: Conversation, realm: RealmState): AnnotatedString {
+    val text = stringResource(R.string.compose_placeholder, composeTarget(conversation, realm))
+    val style = conversation.nameStyle ?: return AnnotatedString(text)
+    val start = text.lastIndexOf(realm.emptyTopicName).takeIf { it >= 0 } ?: return AnnotatedString(text)
+    return AnnotatedString(text, listOf(AnnotatedString.Range(SpanStyle(fontStyle = style), start, start + realm.emptyTopicName.length)))
 }
 
 class FeedActions(
@@ -240,7 +252,7 @@ private fun barColor(narrow: Narrow, realm: RealmState?) = with(ZulipTheme.color
 @Composable
 private fun FeedTitle(narrow: Narrow, realm: RealmState?, onNavigate: (Screen) -> Unit) {
     @Composable
-    fun title(text: String) = Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    fun title(text: String, style: FontStyle? = null) = Text(text, fontStyle = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
     when (narrow) {
         Narrow.CombinedFeed -> title(stringResource(R.string.combined_feed))
         Narrow.Mentions -> title(stringResource(R.string.mentions))
@@ -256,7 +268,7 @@ private fun FeedTitle(narrow: Narrow, realm: RealmState?, onNavigate: (Screen) -
                 Box(Modifier.clickable { onNavigate(Screen.ChannelTopics(conversation.channelId)) }) {
                     ChannelLabel(realm?.channels?.get(conversation.channelId))
                 }
-                title(realm?.topicName(conversation.topic) ?: conversation.topic)
+                title(realm?.topicName(conversation.topic) ?: conversation.topic, conversation.nameStyle)
             }
         }
     }
