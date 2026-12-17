@@ -8,13 +8,19 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.drawable.Icon
 import android.os.Build
+import androidx.annotation.DrawableRes
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
 import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
+import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.IconCompat
 import androidx.core.net.toUri
 import coil3.SingletonImageLoader
@@ -109,7 +115,7 @@ class MessageNotifications @Inject constructor(@param:ApplicationContext private
         NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setStyle(style)
-            .setLargeIcon(style.onlySenderIcon()?.toIcon(context))
+            .setLargeIcon(conversationIcon(conversation, style))
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setWhen(style.messages.last().timestamp)
@@ -120,12 +126,30 @@ class MessageNotifications @Inject constructor(@param:ApplicationContext private
             .build()
 
     /**
-     * The sender's picture while only one person has written. Without it, Android
-     * draws two people for a group and makes the second one a blank figure.
+     * Says what kind of conversation this is, so a group can't be mistaken for one
+     * person. Setting it also keeps Android from drawing its own pair of faces,
+     * where a missing second one becomes a blank figure.
      */
-    private fun NotificationCompat.MessagingStyle.onlySenderIcon(): IconCompat? {
-        val senders = messages.map { it.person }
-        return senders.last()?.icon?.takeIf { senders.distinctBy { it?.key }.size == 1 }
+    private fun conversationIcon(conversation: Conversation, style: NotificationCompat.MessagingStyle): Icon? = when {
+        conversation is Conversation.Topic -> Icon.createWithBitmap(roundIcon(R.drawable.ic_hashtag, sizePx = 104))
+        conversation is Conversation.Direct && conversation.otherUserIds.size > 1 ->
+            Icon.createWithBitmap(roundIcon(R.drawable.ic_triple_users, sizePx = 128))
+        else -> style.messages.last().person?.icon?.toIcon(context)
+    }
+
+    private fun roundIcon(@DrawableRes id: Int, sizePx: Int): Bitmap {
+        val bitmap = createBitmap(ICON_PX, ICON_PX)
+        val canvas = Canvas(bitmap)
+        val half = ICON_PX / 2f
+        canvas.drawCircle(half, half, half,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.notification_conversation) })
+        // Up and to the left a little, because Android puts the app's badge on the bottom right.
+        val start = (ICON_PX - sizePx) / 2 - SYMBOL_SHIFT_PX
+        context.getDrawable(id)!!.mutate().apply {
+            setTint(Color.WHITE)
+            setBounds(start, start, start + sizePx, start + sizePx)
+        }.draw(canvas)
+        return bitmap
     }
 
     private fun openApp(conversation: Conversation?): PendingIntent {
@@ -153,7 +177,7 @@ class MessageNotifications @Inject constructor(@param:ApplicationContext private
     /** Round, as Android would otherwise show it square. A late avatar isn't worth a late notification. */
     private suspend fun avatar(payload: PushPayload): Bitmap? = withTimeoutOrNull(2.seconds) {
         val url = payload.senderAvatarUrl?.let { URI(payload.realmUrl).resolve(it).toString() }
-        val request = ImageRequest.Builder(context).data(url).size(AVATAR_PX).allowHardware(false)
+        val request = ImageRequest.Builder(context).data(url).size(ICON_PX).allowHardware(false)
             .transformations(CircleCropTransformation()).build()
         (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image?.toBitmap()
     }
@@ -161,7 +185,8 @@ class MessageNotifications @Inject constructor(@param:ApplicationContext private
     companion object {
         const val CHANNEL_ID = "messages"
         private const val ID = 1
-        private const val AVATAR_PX = 192
+        private const val ICON_PX = 192
+        private const val SYMBOL_SHIFT_PX = 7
         private const val EXTRA_MESSAGE_ID = "message_id"
         private const val EXTRA_CONVERSATION = "dev.ondt.zulip.CONVERSATION"
 

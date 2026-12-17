@@ -1,4 +1,6 @@
 <resources>
     <color name="launcher_background">#3F3B8F</color>
+    <!-- Behind the white symbol of a group or channel notification. The web app's send button. -->
+    <color name="notification_conversation">#6363EE</color>
     <color name="splash_background">#F0F0F0</color>
 </resources>
