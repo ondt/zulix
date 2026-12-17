@@ -2,6 +2,7 @@ package dev.ondt.zulip.ui.home
 
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -49,6 +50,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -284,14 +286,17 @@ private fun InboxChannelHeader(
         .clickable(onClick = onOpen).heightIn(min = 44.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    AppIconButton(R.drawable.ic_heading_triangle_right,
-        stringResource(if (isCollapsed) R.string.expand else R.string.collapse, item.channel.name), onToggle,
-        Modifier.size(44.dp).rotate(if (isCollapsed) 0f else 90f), tint = ZulipTheme.colors.textMuted)
-    ChannelIcon(item.channel)
-    Spacer(Modifier.width(6.dp))
+    Box(Modifier.width(InboxTextStart).padding(start = 16.dp)) { ChannelIcon(item.channel) }
     Text(item.channel.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
         maxLines = 1, overflow = TextOverflow.Ellipsis)
-    UnreadBadge(item.unread, Modifier.padding(horizontal = 16.dp))
+    val turn by animateFloatAsState(if (isCollapsed) 0f else 180f, label = "chevron")
+    // The count is part of the button, which makes it wide enough to hit and keeps the counts in one column.
+    Row(Modifier.clickable(role = Role.Button, onClick = onToggle).heightIn(min = 44.dp).padding(start = 12.dp, end = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        AppIcon(R.drawable.ic_chevron_down, Modifier.rotate(turn), 16.dp, ZulipTheme.colors.textMuted,
+            stringResource(if (isCollapsed) R.string.expand else R.string.collapse, item.channel.name))
+        UnreadBadge(item.unread)
+    }
 }
 
 /** Dividers go between the rows of a group. After the last one, the next header or the end is enough. */
@@ -305,7 +310,7 @@ private fun InboxRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.width(InboxTextStart - 16.dp)) {
-            if (row.conversation is Conversation.Direct) DirectAvatar(row.conversation, realm, 32)
+            if (row.conversation is Conversation.Direct) DirectAvatar(row.conversation, realm, 28)
         }
         Text(conversationName(row.conversation, realm), Modifier.weight(1f).padding(end = 8.dp), maxLines = 2, overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.bodyLarge)
@@ -315,8 +320,11 @@ private fun InboxRow(
     if (hasDivider) HorizontalDivider(Modifier.padding(start = InboxTextStart), color = ZulipTheme.colors.divider)
 }
 
-/** Where a channel's name starts: after a 44dp button, an 18dp icon and a 6dp gap. Its topics line up with it. */
-private val InboxTextStart = 68.dp
+/**
+ * Where the names of channels, topics and people all start: after the 16dp margin,
+ * a 28dp column for channel icons and pictures, and an 8dp gap.
+ */
+private val InboxTextStart = 52.dp
 
 @Composable
 private fun RowMarks(row: ConversationRow) {

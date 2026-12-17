@@ -167,7 +167,10 @@ class AppTest {
         start()
         waitFor("flaky CI"); shoot("inbox")
         compose.onNodeWithText("production").assertDoesNotExist() // muted channel
-        assertEquals(bounds(hasText("engineering")).left.value, bounds(hasText("flaky CI")).left.value, 0.5f)
+        // The text itself: in the merged tree these would be whole rows, which all start at the edge.
+        fun start(name: String) = compose.onAllNodesWithText(name, useUnmergedTree = true).onFirst().getUnclippedBoundsInRoot().left.value
+        assertEquals(start("engineering"), start("flaky CI"), 0.5f)
+        assertEquals(start("engineering"), start("Aaron Novák"), 0.5f)
     }
 
     @Test fun everyTabOpens() {
