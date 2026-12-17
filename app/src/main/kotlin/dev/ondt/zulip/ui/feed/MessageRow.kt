@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -98,22 +99,30 @@ fun MessageRow(
             isBot = sender?.isBot == true,
             time = Times.time(message.sentAt, LocalContentEnvironment.current.use24HourTime),
             isStarred = message.isStarred,
+            isEdited = message.isEdited,
             meMessage = message.content.takeIf { message.isMeMessage },
         ) {
             if (!message.isMeMessage) MessageContentView(message.content)
-            if (message.isEdited) {
-                Text(stringResource(R.string.edited), Modifier.padding(top = 2.dp),
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, letterSpacing = 0.4.sp), color = colors.textMuted)
-            }
+            // Otherwise it's next to the sender's name.
+            if (message.isEdited && (!item.showSender || message.isMeMessage)) EditedMarker(Modifier.padding(top = 2.dp))
             if (item.reactions.isNotEmpty()) ReactionRow(item.reactions, onReact, onShowReactors)
         }
     }
 }
 
 @Composable
+private fun EditedMarker(modifier: Modifier) = Text(stringResource(R.string.edited), modifier, maxLines = 1,
+    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, letterSpacing = 0.4.sp), color = ZulipTheme.colors.textMuted)
+
+/**
+ * The time is at the right edge of the sender's line, with a star to its left, as in
+ * the web app. Unlike there, messages that don't repeat the sender have no time: it
+ * would need a column of its own, and on a phone the text needs that width more.
+ */
+@Composable
 private fun MessageLayout(
     showSender: Boolean, name: String, avatarUrl: String?, isBot: Boolean, time: String, isStarred: Boolean,
-    meMessage: MessageContent?, content: @Composable () -> Unit,
+    isEdited: Boolean, meMessage: MessageContent?, meAlpha: Float = 1f, content: @Composable () -> Unit,
 ) {
     val colors = ZulipTheme.colors
     Row {
@@ -122,21 +131,24 @@ private fun MessageLayout(
         Spacer(Modifier.width(10.dp))
         CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.bodyLarge.copy(color = colors.text)) {
             Column(Modifier.weight(1f)) {
-                when {
-                    meMessage != null -> MessageContentView(meMessage.withoutMeCommand(name))
-                    showSender -> Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(name, Modifier.weight(1f, fill = false), fontWeight = FontWeight.SemiBold,
+                if (showSender || meMessage != null) Row {
+                    if (meMessage != null) {
+                        Box(Modifier.weight(1f).alignByBaseline().alpha(meAlpha)) { MessageContentView(meMessage.withoutMeCommand(name)) }
+                    } else Row(Modifier.weight(1f).alignByBaseline()) {
+                        Text(name, Modifier.weight(1f, fill = false).alignByBaseline(), fontWeight = FontWeight.SemiBold,
                             color = colors.textStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (isBot) AppIcon(R.drawable.ic_bot, Modifier.padding(start = 4.dp), 15.dp, colors.textMuted)
-                        Text(time, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
-                        if (isStarred) AppIcon(R.drawable.ic_star_filled, Modifier.padding(start = 6.dp), 13.dp, colors.star,
-                            stringResource(R.string.starred))
+                        if (isBot) AppIcon(R.drawable.ic_bot, Modifier.align(Alignment.CenterVertically).padding(start = 4.dp), 15.dp, colors.textMuted)
+                        if (isEdited) EditedMarker(Modifier.padding(start = 6.dp).alignByBaseline())
                     }
+                    if (isStarred) AppIcon(R.drawable.ic_star_filled, Modifier.padding(start = 8.dp, top = 5.dp), 13.dp, colors.star,
+                        stringResource(R.string.starred))
+                    Text(time, Modifier.padding(start = 8.dp).alignByBaseline(), maxLines = 1,
+                        style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
                 }
                 content()
             }
         }
-        if (!showSender && isStarred) AppIcon(R.drawable.ic_star_filled, Modifier.padding(start = 6.dp, top = 4.dp), 13.dp, colors.star)
+        if (!showSender && meMessage == null && isStarred) AppIcon(R.drawable.ic_star_filled, Modifier.padding(start = 6.dp, top = 4.dp), 13.dp, colors.star)
     }
 }
 
@@ -157,8 +169,11 @@ fun OutgoingRow(item: FeedItem.Outgoing, self: User?, onRetry: () -> Unit, onDis
     val isDirect = message.conversation is Conversation.Direct
     Row(modifier.fillMaxWidth().background(if (isDirect) colors.directMessageBackground else colors.messageBackground)
         .padding(messagePadding(item.showSender, item.isBottomEdge))) {
-        MessageLayout(item.showSender, self?.name.orEmpty(), self?.avatarUrl, isBot = false, time = "", isStarred = false, meMessage = null) {
-            Text(message.content, Modifier.alpha(if (error == null) 0.55f else 1f))
+        val alpha = if (error == null) 0.55f else 1f
+        val meMessage = if (message.isMeMessage) MessageContent(listOf(Block.Paragraph(listOf(Inline.Text(message.content))))) else null
+        MessageLayout(item.showSender, self?.name.orEmpty(), self?.avatarUrl, isBot = false, time = "", isStarred = false,
+            isEdited = false, meMessage, alpha) {
+            if (meMessage == null) Text(message.content, Modifier.alpha(alpha))
             if (error != null) {
                 Text(stringResource(R.string.send_failed, errorMessage(error)),
                     style = MaterialTheme.typography.bodySmall, color = colors.error)

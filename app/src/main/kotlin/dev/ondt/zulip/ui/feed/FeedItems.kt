@@ -54,7 +54,8 @@ fun feedItems(
     }
     outgoing.forEachIndexed { index, message ->
         // The same rule as above, so nothing moves once the server confirms the message.
-        val showSender = index == 0 && (previous?.senderId != realm.selfUserId || previous.isMeMessage)
+        val showSender = if (index > 0) outgoing[index - 1].isMeMessage
+            else previous?.senderId != realm.selfUserId || previous.isMeMessage
         items += FeedItem.Outgoing(message, showSender, isBottomEdge = index == outgoing.lastIndex)
     }
     for (index in items.indices) {
@@ -70,6 +71,9 @@ fun feedItems(
     }
     return items.asReversed()
 }
+
+/** What the server will decide once it has the message. */
+val OutgoingMessage.isMeMessage get() = content.startsWith("/me ")
 
 enum class MentionTint { YOU, GROUP }
 
