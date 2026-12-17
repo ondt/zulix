@@ -26,7 +26,10 @@ data class ConversationRow(
     val lastMessageAt: Instant? = lastMessage?.sentAt,
 )
 
-data class InboxChannel(val channel: Channel, val unread: Int, val topics: List<ConversationRow>)
+data class InboxChannel(val channel: Channel, val unread: Int, val topics: List<ConversationRow>) {
+    /** Like the web app's inbox, the bar shows @ when any of its topics does. */
+    val hasMention get() = topics.any { it.hasMention }
+}
 
 data class InboxList(
     val direct: List<ConversationRow>,

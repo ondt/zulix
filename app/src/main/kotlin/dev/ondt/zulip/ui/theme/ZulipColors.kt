@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -94,6 +95,18 @@ data class ZulipColors(
             BadgeColors(fill, if (contrast(preferred, fill) >= 4.5f) preferred else digitsOn(fill))
         }
 
+    /**
+     * The @ next to a count when it holds a mention: white at 32% on the dark theme
+     * and black on the light one. The alpha
+     * goes up from there where needed for 3:1 against [background], since it's an icon.
+     */
+    fun mentionMarker(background: Color): Color = mentionMarkers.getOrPut(background.toArgb() to isDark) {
+        val ink = if (isDark) Color.White else Color.Black
+        val opaque = background.copy(alpha = 1f)
+        (32..100 step 2).map { ink.copy(alpha = it / 100f).compositeOver(opaque) }
+            .firstOrNull { contrast(it, opaque) >= 3f } ?: ink
+    }
+
     /** A direct message count in the Inbox: the same shape, in the grey of other counts. */
     val inboxDirectBadge get() = BadgeColors(countBadge.compositeOver(row), countBadgeText)
 }
@@ -114,6 +127,8 @@ data class BadgeColors(val fill: Color, val text: Color)
 
 /** People pick any color for a channel, so each is worked out once and kept. */
 private val channelBadges = ConcurrentHashMap<Triple<String, Boolean, Boolean>, BadgeColors>()
+
+private val mentionMarkers = ConcurrentHashMap<Pair<Int, Boolean>, Color>()
 
 /** The color mixed with black in small steps until it reaches 4.5:1 on [fill]. */
 private fun darkenedUntilReadable(color: Color, fill: Color): Color {

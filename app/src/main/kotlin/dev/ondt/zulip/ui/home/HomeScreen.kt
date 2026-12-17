@@ -292,6 +292,8 @@ private fun InboxChannelHeader(item: InboxChannel, modifier: Modifier, onClick: 
     Text(item.channel.name, Modifier.weight(1f).padding(end = 8.dp),
         style = MaterialTheme.typography.titleMedium.copy(lineHeight = MaterialTheme.typography.bodyLarge.lineHeight),
         maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val bar = ZulipTheme.colors.recipientBar(item.channel.color)
+    if (item.hasMention) MentionMarker(bar)
     InboxCount(item.unread, ZulipTheme.colors.inboxBadge(item.channel.color, isOnBar = true))
 }
 
@@ -311,6 +313,11 @@ private fun InboxRow(row: ConversationRow, realm: RealmState, modifier: Modifier
     InboxCount(row.unread, row.channelIn(realm)?.let { colors.inboxBadge(it.color, isOnBar = false) } ?: colors.inboxDirectBadge)
 }
 
+/** Next to a count that includes a mention of you, in a color worked out for [background]. */
+@Composable
+private fun MentionMarker(background: Color) = AppIcon(R.drawable.ic_at_sign, Modifier.padding(horizontal = 4.dp), 16.dp,
+    ZulipTheme.colors.mentionMarker(background), stringResource(R.string.mentioned))
+
 /** The channel a topic is in, or null for a direct conversation. */
 private fun ConversationRow.channelIn(realm: RealmState) =
     (conversation as? Conversation.Topic)?.let { realm.channels[it.channelId] }
@@ -326,8 +333,7 @@ private val InboxRowHeight = 48.dp
 
 @Composable
 private fun RowMarks(row: ConversationRow) {
-    if (row.hasMention) AppIcon(R.drawable.ic_at_sign, Modifier.padding(horizontal = 4.dp), 16.dp,
-        ZulipTheme.colors.icon, stringResource(R.string.mentioned))
+    if (row.hasMention) MentionMarker(ZulipTheme.colors.row)
     if (row.isFollowed) AppIcon(R.drawable.ic_follow, Modifier.padding(horizontal = 4.dp), 16.dp,
         ZulipTheme.colors.icon, stringResource(R.string.followed))
 }
@@ -484,7 +490,7 @@ private fun ChannelListItem(row: ChannelRow, modifier: Modifier, hasDivider: Boo
         Text(row.channel.name, Modifier.weight(1f).padding(start = 14.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.bodyLarge,
             fontWeight = if (row.unread > 0 && !row.channel.isMuted) FontWeight.SemiBold else FontWeight.Normal)
-        if (row.hasMention) AppIcon(R.drawable.ic_at_sign, Modifier.padding(horizontal = 4.dp), 16.dp, ZulipTheme.colors.icon)
+        if (row.hasMention) MentionMarker(ZulipTheme.colors.row)
         if (row.channel.isMuted) AppIcon(R.drawable.ic_mute, Modifier.padding(horizontal = 4.dp), 16.dp,
             contentDescription = stringResource(R.string.muted))
         UnreadBadge(row.unread, isQuiet = row.channel.isMuted)
