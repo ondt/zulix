@@ -54,6 +54,11 @@ data class ZulipColors(
     val reactionBorder: Color,
     val reactionBorderYours: Color,
     val reactionText: Color,
+    val directGroupIcon: Color,
+    val presenceActive: Color,
+    val presenceIdle: Color,
+    val presenceOffline: Color,
+    val presenceDeactivated: Color,
 ) {
     /** The tint behind a channel's messages headers. */
     fun recipientBar(channelColor: String): Color =
@@ -126,6 +131,11 @@ val LightColors = ZulipColors(
     reactionBorder = hsl(0, 0, 0, 10),
     reactionBorderYours = hsl(0, 0, 0, 45),
     reactionText = hsl(210, 20, 25),
+    directGroupIcon = hsl(240, 30, 60),
+    presenceActive = Color(0xFF43A35E),
+    presenceIdle = Color(0xFFF5B266),
+    presenceOffline = Color(0xFFBCC0CF),
+    presenceDeactivated = hsl(0, 0, 50),
 )
 
 val DarkColors = ZulipColors(
@@ -171,4 +181,9 @@ val DarkColors = ZulipColors(
     reactionBorder = hsl(0, 0, 100, 15),
     reactionBorderYours = hsl(0, 0, 100, 70),
     reactionText = hsl(0, 0, 100, 80),
+    directGroupIcon = hsl(240, 35, 58),
+    presenceActive = Color(0xFF4CDC75),
+    presenceIdle = Color(0xFFAE640A),
+    presenceOffline = Color(0xFF545764),
+    presenceDeactivated = hsl(0, 0, 50),
 )

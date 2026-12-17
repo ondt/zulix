@@ -25,6 +25,11 @@ class FakeServer(dispatcher: CoroutineDispatcher) {
     private val events = Channel<String>(Channel.UNLIMITED)
     private var nextEventId = 0L
     var queueNumber = 0
+    /** Entries of the answer to GET realm/presence. */
+    var presences = ""
+    /** More fields for the answer to POST register. Later ones win. */
+    var moreState = ""
+    var serverSeconds: () -> Long = { 0 }
     var unread = """{"pms":[],"streams":[],"huddles":[],"mentions":[]}"""
 
     class HttpResponseSpec(val status: Int, val body: String)
@@ -58,7 +63,7 @@ class FakeServer(dispatcher: CoroutineDispatcher) {
                 "user_settings":{"color_scheme":2,"twenty_four_hour_time":null},"something_new":{},
                 "server_emoji_data_url":"/static/emoji.json","realm_emoji":{
                 "3":{"id":"3","name":"party","source_url":"/user_avatars/2/emoji/images/3.gif","still_url":"/x.png","deactivated":false,"author_id":5},
-                "4":{"id":"4","name":"old","source_url":"/user_avatars/2/emoji/images/4.png","still_url":null,"deactivated":true,"author_id":5}}}""")
+                "4":{"id":"4","name":"old","source_url":"/user_avatars/2/emoji/images/4.png","still_url":null,"deactivated":true,"author_id":5}}$moreState}""")
             "GET events" -> {
                 val batch = mutableListOf<String>()
                 if (params["dont_block"] != "true") batch += events.receive()
@@ -68,6 +73,7 @@ class FakeServer(dispatcher: CoroutineDispatcher) {
             "GET messages" -> json("""{"messages":[${history.joinToString()}],"found_oldest":true,"found_newest":true}""")
             "GET /static/emoji.json" -> json("""{"code_to_names":{"1f44d":["+1","thumbs_up_sign"],"1f493":["heartbeat"],
                 "1f49a":["green_heart"],"2764":["heart","love"]}}""")
+            "GET realm/presence" -> json("""{"presences":{$presences},"server_timestamp":${serverSeconds()}.5}""")
             "POST messages" -> json("""{"id":500}""")
             "POST messages/flags", "POST messages/10/reactions", "DELETE messages/10/reactions" -> json("{}")
             else -> respondError(HttpStatusCode.NotFound)

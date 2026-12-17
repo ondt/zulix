@@ -63,6 +63,10 @@
     <string name="mentioned">You were mentioned</string>
     <string name="muted">Muted</string>
     <string name="followed">Followed</string>
+    <string name="presence_active">Active</string>
+    <string name="presence_idle">Idle</string>
+    <string name="presence_offline">Offline</string>
+    <string name="presence_deactivated">Deactivated</string>
     <plurals name="unread_count">
         <item quantity="one"><xliff:g id="count">%d</xliff:g> unread message</item>
         <item quantity="other"><xliff:g id="count">%d</xliff:g> unread messages</item>

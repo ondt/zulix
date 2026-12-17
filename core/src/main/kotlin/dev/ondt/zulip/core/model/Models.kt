@@ -36,6 +36,8 @@ data class User(
     val avatarUrl: String?,
     val isBot: Boolean,
     val isActive: Boolean = true,
+    /** As the server shows it to you, which may be a made-up address. */
+    val email: String = "",
 )
 
 data class Channel(
@@ -72,6 +74,8 @@ data class UserSettings(
     val showChannelFolders: Boolean = true,
     /** Names instead of a count next to a reaction, while there are only a few. */
     val showReactionNames: Boolean = true,
+    /** Whether others can see when you're active. */
+    val isPresenceShared: Boolean = true,
 )
 
 enum class ColorScheme(val apiValue: Int) { AUTOMATIC(1), DARK(2), LIGHT(3) }

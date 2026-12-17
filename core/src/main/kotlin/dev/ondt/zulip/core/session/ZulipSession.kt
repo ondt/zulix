@@ -23,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -62,6 +63,8 @@ class ZulipSession(
     val api: ZulipApi,
     internal val scope: CoroutineScope,
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    /** The phone's clock, in milliseconds. */
+    now: () -> Long = System::currentTimeMillis,
     private val onUnparseableEvent: (Event.Ignored) -> Unit = {},
 ) {
     internal val confined = dispatcher.limitedParallelism(1)
@@ -84,6 +87,9 @@ class ZulipSession(
 
     private val _typing = MutableStateFlow<Map<Conversation, Set<Int>>>(emptyMap())
     val typing: StateFlow<Map<Conversation, Set<Int>>> = _typing.asStateFlow()
+
+    /** Who is around. Collecting this is what asks the server, so stop when nobody can see it. */
+    val presence: Flow<Presence?> = PresenceWatcher(this, now).presence
 
     internal val feeds = LinkedHashSet<MessageFeed>()
 

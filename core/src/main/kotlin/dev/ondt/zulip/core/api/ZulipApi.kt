@@ -202,6 +202,12 @@ class ZulipApi(private val client: HttpClient, val credentials: Credentials) {
         return ZulipJson.decodeFromString<Result>(response.bodyAsText()).names
     }
 
+    /**
+     * When everyone was last around. This only reads: unlike POST users/me/presence,
+     * it doesn't tell the server you're online, which would hold back your notifications.
+     */
+    suspend fun presence(): PresenceResult = call(HttpMethod.Get, "realm/presence")
+
     /** Marks up to 1000 messages after [anchor] as read. Returns where to continue, or null when done. */
     suspend fun markNarrowRead(narrow: Narrow, selfUserId: Int, anchor: Long?): Long? {
         val result = call<NarrowFlagsResult>(HttpMethod.Post, "messages/flags/narrow") {

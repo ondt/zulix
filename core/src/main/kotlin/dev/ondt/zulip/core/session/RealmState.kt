@@ -24,6 +24,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Everything the server told us about the account except message history.
@@ -50,6 +52,10 @@ data class RealmState(
     /** By ID, removed ones included, because old messages still use them. */
     val customEmoji: Map<String, CustomEmoji>,
     val emojiDataUrl: String,
+    /** Your organization can turn presence off for everyone. */
+    val isPresenceOff: Boolean,
+    val presenceInterval: Duration,
+    val presenceOfflineAfter: Duration,
 ) {
     fun visibility(topic: Conversation.Topic) = topicVisibility[topic] ?: TopicVisibility.INHERIT
 
@@ -113,6 +119,9 @@ data class RealmState(
                 },
                 customEmoji = customEmoji.mapValues { it.value.toCustomEmoji() },
                 emojiDataUrl = emojiDataUrl,
+                isPresenceOff = isPresenceOff,
+                presenceInterval = presenceIntervalSeconds.seconds,
+                presenceOfflineAfter = presenceOfflineAfterSeconds.seconds,
             )
         }
     }
@@ -181,7 +190,8 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
         copy(users = users.put(it.id, it.copy(
             name = event.person.fullName ?: it.name,
             avatarUrl = event.person.avatarUrl ?: it.avatarUrl,
-            isActive = event.person.isActive ?: it.isActive)))
+            isActive = event.person.isActive ?: it.isActive,
+            email = event.person.newEmail ?: it.email)))
     } ?: this
     is Event.MutedUsers -> copy(mutedUserIds = event.users.mapTo(HashSet()) { it.id })
     is Event.UserSettingUpdated -> copy(settings = settings.with(event.property, event.value))
@@ -227,6 +237,7 @@ private fun UserSettings.with(name: String, value: JsonElement): UserSettings = 
     "web_mark_read_on_scroll_policy" ->
         copy(markReadOnScroll = MarkReadOnScroll.entries.find { it.apiValue == value.int } ?: markReadOnScroll)
     "demote_inactive_streams" -> copy(demoteInactiveChannels = value.int ?: demoteInactiveChannels)
+    "presence_enabled" -> copy(isPresenceShared = value.boolean ?: isPresenceShared)
     "display_emoji_reaction_users" -> copy(showReactionNames = value.boolean ?: showReactionNames)
     "web_left_sidebar_show_channel_folders" -> copy(showChannelFolders = value.boolean ?: showChannelFolders)
     else -> this

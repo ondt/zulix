@@ -40,6 +40,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -59,7 +60,10 @@ import dev.ondt.zulip.R
 import dev.ondt.zulip.core.model.Channel
 import dev.ondt.zulip.core.model.Conversation
 import dev.ondt.zulip.core.model.Narrow
+import dev.ondt.zulip.core.model.User
 import dev.ondt.zulip.core.session.ConnectionStatus
+import dev.ondt.zulip.core.session.Presence
+import dev.ondt.zulip.core.session.PresenceStatus
 import dev.ondt.zulip.core.session.RealmState
 import dev.ondt.zulip.ui.Screen
 import dev.ondt.zulip.ui.Times
@@ -70,11 +74,13 @@ import dev.ondt.zulip.ui.components.Avatar
 import dev.ondt.zulip.ui.components.ChannelIcon
 import dev.ondt.zulip.ui.components.EmptyState
 import dev.ondt.zulip.ui.components.UnreadBadge
+import dev.ondt.zulip.ui.components.WithPresence
 import dev.ondt.zulip.ui.components.errorMessage
 import dev.ondt.zulip.ui.feed.FeedScreen
 import dev.ondt.zulip.ui.toScreen
 import dev.ondt.zulip.ui.theme.ZulipTheme
 import dev.ondt.zulip.ui.use24HourTime
+import kotlinx.coroutines.flow.Flow
 
 @Composable
 fun HomeScreen(serverAddress: String, onNavigate: (Screen) -> Unit, viewModel: HomeViewModel = hiltViewModel()) {
@@ -82,7 +88,7 @@ fun HomeScreen(serverAddress: String, onNavigate: (Screen) -> Unit, viewModel: H
     val tabs by viewModel.tabs.collectAsStateWithLifecycle()
     val status by viewModel.status.collectAsStateWithLifecycle()
     val error by viewModel.connectionError.collectAsStateWithLifecycle()
-    HomeContent(serverAddress, state, tabs ?: return, status, error, onNavigate) { narrow, onBack ->
+    HomeContent(serverAddress, state, tabs ?: return, status, error, viewModel.presence, onNavigate) { narrow, onBack ->
         FeedScreen(Screen.Feed(narrow), onBack, onNavigate, onReplace = onNavigate)
     }
 }
@@ -90,7 +96,7 @@ fun HomeScreen(serverAddress: String, onNavigate: (Screen) -> Unit, viewModel: H
 @Composable
 fun HomeContent(
     serverAddress: String, state: HomeUiState?, tabs: List<HomeView>, status: ConnectionStatus, error: Throwable?,
-    onNavigate: (Screen) -> Unit, feed: @Composable (Narrow, onBack: (() -> Unit)?) -> Unit,
+    presence: Flow<Presence?>, onNavigate: (Screen) -> Unit, feed: @Composable (Narrow, onBack: (() -> Unit)?) -> Unit,
 ) {
     var chosen by rememberSaveable { mutableStateOf<HomeView?>(null) }
     val view = chosen ?: HomeView.start(tabs, state?.realm?.settings?.homeView)
@@ -126,7 +132,7 @@ fun HomeContent(
                     view == HomeView.INBOX -> InboxTab(state, onNavigate)
                     view == HomeView.RECENT -> ConversationList(state.recent, state.realm, R.string.recent_empty, onNavigate)
                     view == HomeView.CHANNELS -> ChannelsTab(state.channels, onNavigate)
-                    view == HomeView.DIRECT -> ConversationList(state.direct, state.realm, R.string.direct_empty, onNavigate)
+                    view == HomeView.DIRECT -> DirectTab(state, presence, onNavigate)
                 }
             }
         }
@@ -320,14 +326,25 @@ private fun RowMarks(row: ConversationRow) {
 
 // region Recent and direct
 
+/** Presence is only kept up to date while this tab is showing. */
+@Composable
+private fun DirectTab(state: HomeUiState, presence: Flow<Presence?>, onNavigate: (Screen) -> Unit) {
+    val current = presence.collectAsStateWithLifecycle(null)
+    ConversationList(state.direct, state.realm, R.string.direct_empty, onNavigate,
+        presenceOf = remember(current) { { current.value?.of(it) } })
+}
+
 @Composable
 private fun ConversationList(
     rows: List<ConversationRow>, realm: RealmState, @StringRes emptyText: Int, onNavigate: (Screen) -> Unit,
+    presenceOf: ((User) -> PresenceStatus?)? = null,
 ) {
     if (rows.isEmpty()) return EmptyState(R.drawable.ic_recent, stringResource(emptyText))
     LazyColumn(Modifier.fillMaxSize(), rememberLazyListState(), ListPadding) {
         itemsIndexed(rows, key = { _, row -> row.conversation.key() }) { index, row ->
-            ConversationListItem(row, realm, hasDivider = index < rows.lastIndex, Modifier.animateItem()) { onNavigate(row.conversation.toScreen()) }
+            ConversationListItem(row, realm, hasDivider = index < rows.lastIndex, Modifier.animateItem(), presenceOf = presenceOf) {
+                onNavigate(row.conversation.toScreen())
+            }
         }
     }
 }
@@ -335,7 +352,7 @@ private fun ConversationList(
 @Composable
 internal fun ConversationListItem(
     row: ConversationRow, realm: RealmState, hasDivider: Boolean, modifier: Modifier = Modifier,
-    showChannel: Boolean = true, onClick: () -> Unit,
+    showChannel: Boolean = true, presenceOf: ((User) -> PresenceStatus?)? = null, onClick: () -> Unit,
 ) {
     val colors = ZulipTheme.colors
     val conversation = row.conversation
@@ -343,7 +360,7 @@ internal fun ConversationListItem(
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).alpha(if (row.isMuted) 0.6f else 1f),
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             when (conversation) {
-                is Conversation.Direct -> DirectAvatar(conversation, realm, 40)
+                is Conversation.Direct -> DirectAvatar(conversation, realm, 40, presenceOf)
                 is Conversation.Topic -> Avatar(
                     row.lastMessage?.senderAvatarUrl?.let { absoluteUrl(it) }, 40.dp)
             }
@@ -395,14 +412,18 @@ internal fun conversationName(conversation: Conversation, realm: RealmState): St
 }
 
 @Composable
-internal fun DirectAvatar(conversation: Conversation.Direct, realm: RealmState, size: Int) {
+internal fun DirectAvatar(
+    conversation: Conversation.Direct, realm: RealmState, size: Int, presenceOf: ((User) -> PresenceStatus?)? = null,
+) {
     if (conversation.otherUserIds.size > 1) {
         Box(Modifier.size(size.dp), contentAlignment = Alignment.Center) {
-            AppIcon(R.drawable.ic_triple_users, size = (size * 0.7f).dp, tint = ZulipTheme.colors.icon)
+            AppIcon(R.drawable.ic_dm_groups_3, size = (size * 0.6f).dp, tint = ZulipTheme.colors.directGroupIcon)
         }
     } else {
-        val userId = conversation.otherUserIds.firstOrNull() ?: realm.selfUserId
-        Avatar(realm.users[userId]?.avatarUrl?.let { absoluteUrl(it) }, size.dp)
+        val user = realm.users[conversation.otherUserIds.firstOrNull() ?: realm.selfUserId]
+        val picture = @Composable { Avatar(user?.avatarUrl?.let { absoluteUrl(it) }, size.dp) }
+        if (user == null || presenceOf == null) picture()
+        else WithPresence(remember(presenceOf, user) { { presenceOf(user) } }, ZulipTheme.colors.row, picture)
     }
 }
 

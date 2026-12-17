@@ -79,6 +79,9 @@ data class InitialSnapshot(
     @SerialName("realm_emoji") val customEmoji: Map<String, ApiCustomEmoji> = emptyMap(),
     /** Where to get the names of all standard emoji. */
     @SerialName("server_emoji_data_url") val emojiDataUrl: String = "",
+    @SerialName("realm_presence_disabled") val isPresenceOff: Boolean = false,
+    @SerialName("server_presence_ping_interval_seconds") val presenceIntervalSeconds: Int = 60,
+    @SerialName("server_presence_offline_threshold_seconds") val presenceOfflineAfterSeconds: Int = 200,
 )
 
 @Serializable
@@ -108,8 +111,9 @@ data class ApiUser(
     @SerialName("avatar_url") val avatarUrl: String? = null,
     @SerialName("is_bot") val isBot: Boolean = false,
     @SerialName("is_active") val isActive: Boolean = true,
+    val email: String = "",
 ) {
-    fun toUser(isActive: Boolean = this.isActive) = User(id, fullName, avatarUrl, isBot, isActive)
+    fun toUser(isActive: Boolean = this.isActive) = User(id, fullName, avatarUrl, isBot, isActive, email)
 }
 
 @Serializable
@@ -231,6 +235,22 @@ data class MessagesResult(
 
 @Serializable
 data class ApiTopic(val name: String, @SerialName("max_id") val maxId: Long)
+
+@Serializable
+data class PresenceResult(
+    /** By [ApiUser.email]. */
+    val presences: Map<String, ApiPresence> = emptyMap(),
+    @SerialName("server_timestamp") val serverTimestamp: Double,
+)
+
+@Serializable
+data class ApiPresence(@SerialName("aggregated") val latest: Latest) {
+    /** When the person was last active, or last connected if they're idle. */
+    @Serializable
+    data class Latest(val status: String, val timestamp: Long)
+
+    companion object { const val ACTIVE = "active" }
+}
 
 /** The server's view of this device's push registration. */
 @Serializable

@@ -4,9 +4,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulip.core.session.ConnectionStatus
+import dev.ondt.zulip.core.session.Presence
 import dev.ondt.zulip.core.session.RealmState
 import dev.ondt.zulip.data.SessionManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -32,6 +34,9 @@ class HomeViewModel @Inject constructor(sessions: SessionManager, homeTabs: Home
     val tabs: StateFlow<List<HomeView>?> = homeTabs.chosen
     val status: StateFlow<ConnectionStatus> = session.status
     val connectionError: StateFlow<Throwable?> = session.connectionError
+
+    /** Asks the server for as long as it's collected, so only do that while the dots can be seen. */
+    val presence: Flow<Presence?> = session.presence
 
     /** Null until the first connection. */
     val uiState: StateFlow<HomeUiState?> =
