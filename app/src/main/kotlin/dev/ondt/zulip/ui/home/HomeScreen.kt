@@ -47,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -130,7 +131,8 @@ fun HomeContent(
                     view == HomeView.MORE -> MoreTab(state, tabs, onOpen = { chosen = it }, onNavigate)
                     state == null -> FirstConnection(serverAddress, error)
                     view == HomeView.INBOX -> InboxTab(state, onNavigate)
-                    view == HomeView.RECENT -> ConversationList(state.recent, state.realm, R.string.recent_empty, onNavigate)
+                    view == HomeView.RECENT -> ConversationList(state.recent, state.realm, R.string.recent_empty, onNavigate,
+                        groupIcon = ZulipTheme.colors.text.copy(alpha = 0.6f))
                     view == HomeView.CHANNELS -> ChannelsTab(state.channels, onNavigate)
                     view == HomeView.DIRECT -> DirectTab(state, presence, onNavigate)
                 }
@@ -298,7 +300,7 @@ private fun InboxRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.width(InboxTextStart - 16.dp)) {
-            if (row.conversation is Conversation.Direct) DirectAvatar(row.conversation, realm, 28)
+            if (row.conversation is Conversation.Direct) DirectAvatar(row.conversation, realm, 28, groupIcon = ZulipTheme.colors.text.copy(alpha = 0.7f))
         }
         Text(conversationName(row.conversation, realm), Modifier.weight(1f).padding(end = 8.dp), maxLines = 2, overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.bodyLarge)
@@ -337,12 +339,13 @@ private fun DirectTab(state: HomeUiState, presence: Flow<Presence?>, onNavigate:
 @Composable
 private fun ConversationList(
     rows: List<ConversationRow>, realm: RealmState, @StringRes emptyText: Int, onNavigate: (Screen) -> Unit,
-    presenceOf: ((User) -> PresenceStatus?)? = null,
+    presenceOf: ((User) -> PresenceStatus?)? = null, groupIcon: Color = ZulipTheme.colors.directGroupIcon,
 ) {
     if (rows.isEmpty()) return EmptyState(R.drawable.ic_recent, stringResource(emptyText))
     LazyColumn(Modifier.fillMaxSize(), rememberLazyListState(), ListPadding) {
         itemsIndexed(rows, key = { _, row -> row.conversation.key() }) { index, row ->
-            ConversationListItem(row, realm, hasDivider = index < rows.lastIndex, Modifier.animateItem(), presenceOf = presenceOf) {
+            ConversationListItem(row, realm, hasDivider = index < rows.lastIndex, Modifier.animateItem(),
+                presenceOf = presenceOf, groupIcon = groupIcon) {
                 onNavigate(row.conversation.toScreen())
             }
         }
@@ -352,7 +355,8 @@ private fun ConversationList(
 @Composable
 internal fun ConversationListItem(
     row: ConversationRow, realm: RealmState, hasDivider: Boolean, modifier: Modifier = Modifier,
-    showChannel: Boolean = true, presenceOf: ((User) -> PresenceStatus?)? = null, onClick: () -> Unit,
+    showChannel: Boolean = true, presenceOf: ((User) -> PresenceStatus?)? = null,
+    groupIcon: Color = ZulipTheme.colors.directGroupIcon, onClick: () -> Unit,
 ) {
     val colors = ZulipTheme.colors
     val conversation = row.conversation
@@ -360,7 +364,7 @@ internal fun ConversationListItem(
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).alpha(if (row.isMuted) 0.6f else 1f),
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             when (conversation) {
-                is Conversation.Direct -> DirectAvatar(conversation, realm, 40, presenceOf)
+                is Conversation.Direct -> DirectAvatar(conversation, realm, 40, presenceOf, groupIcon)
                 is Conversation.Topic -> Avatar(
                     row.lastMessage?.senderAvatarUrl?.let { absoluteUrl(it) }, 40.dp)
             }
@@ -414,10 +418,12 @@ internal fun conversationName(conversation: Conversation, realm: RealmState): St
 @Composable
 internal fun DirectAvatar(
     conversation: Conversation.Direct, realm: RealmState, size: Int, presenceOf: ((User) -> PresenceStatus?)? = null,
+    /** The web app draws it purple in the sidebar, and as faded text in the inbox and recent conversations. */
+    groupIcon: Color = ZulipTheme.colors.directGroupIcon,
 ) {
     if (conversation.otherUserIds.size > 1) {
         Box(Modifier.size(size.dp), contentAlignment = Alignment.Center) {
-            AppIcon(R.drawable.ic_dm_groups_3, size = (size * 0.6f).dp, tint = ZulipTheme.colors.directGroupIcon)
+            AppIcon(R.drawable.ic_dm_groups_3, size = (size * 0.6f).dp, tint = groupIcon)
         }
     } else {
         val user = realm.users[conversation.otherUserIds.firstOrNull() ?: realm.selfUserId]
