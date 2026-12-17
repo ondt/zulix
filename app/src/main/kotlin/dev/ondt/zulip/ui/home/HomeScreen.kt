@@ -155,7 +155,7 @@ private fun HomeTopBar(
     actions = {
         if (HomeView.MENTIONS !in tabs) IconButton({ onNavigate(Screen.Feed(Narrow.Mentions)) }) {
             BadgedBox(badge = { CountBadge(state?.mentions ?: 0) }) {
-                AppIcon(R.drawable.ic_at_sign, contentDescription = stringResource(R.string.mentions), tint = ZulipTheme.colors.accentIcon)
+                AppIcon(R.drawable.ic_at_sign, contentDescription = stringResource(R.string.mentions))
             }
         }
     },
