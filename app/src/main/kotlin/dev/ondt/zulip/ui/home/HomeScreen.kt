@@ -76,6 +76,7 @@ import dev.ondt.zulip.ui.components.AppIconButton
 import dev.ondt.zulip.ui.components.Avatar
 import dev.ondt.zulip.ui.components.ChannelIcon
 import dev.ondt.zulip.ui.components.EmptyState
+import dev.ondt.zulip.ui.components.InboxCount
 import dev.ondt.zulip.ui.components.UnreadBadge
 import dev.ondt.zulip.ui.components.WithPresence
 import dev.ondt.zulip.ui.components.errorMessage
@@ -291,7 +292,7 @@ private fun InboxChannelHeader(item: InboxChannel, modifier: Modifier, onClick: 
     Text(item.channel.name, Modifier.weight(1f).padding(end = 8.dp),
         style = MaterialTheme.typography.titleMedium.copy(lineHeight = MaterialTheme.typography.bodyLarge.lineHeight),
         maxLines = 1, overflow = TextOverflow.Ellipsis)
-    UnreadBadge(item.unread, channel = item.channel)
+    InboxCount(item.unread, ZulipTheme.colors.inboxBadge(item.channel.color, isOnBar = true))
 }
 
 @Composable
@@ -306,7 +307,8 @@ private fun InboxRow(row: ConversationRow, realm: RealmState, modifier: Modifier
     Text(conversationName(row.conversation, realm), Modifier.weight(1f).padding(end = 8.dp), maxLines = 2, overflow = TextOverflow.Ellipsis,
         style = MaterialTheme.typography.bodyLarge, fontStyle = row.conversation.nameStyle)
     RowMarks(row)
-    UnreadBadge(row.unread, channel = row.channelIn(realm))
+    val colors = ZulipTheme.colors
+    InboxCount(row.unread, row.channelIn(realm)?.let { colors.inboxBadge(it.color, isOnBar = false) } ?: colors.inboxDirectBadge)
 }
 
 /** The channel a topic is in, or null for a direct conversation. */

@@ -32,10 +32,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import dev.ondt.zulip.R
 import dev.ondt.zulip.core.api.ZulipException
 import dev.ondt.zulip.core.model.Channel
+import dev.ondt.zulip.ui.theme.BadgeColors
 import dev.ondt.zulip.ui.theme.ZulipTheme
 import java.io.IOException
 
@@ -69,15 +71,14 @@ fun Avatar(url: String?, size: Dp, modifier: Modifier = Modifier) = AsyncImage(
  * ones. In the Inbox, a [channel]'s counts are filled with its color, like its icon.
  */
 @Composable
-fun UnreadBadge(count: Int, modifier: Modifier = Modifier, isQuiet: Boolean = false, channel: Channel? = null) {
+fun UnreadBadge(count: Int, modifier: Modifier = Modifier, isQuiet: Boolean = false) {
     if (count == 0) return
     val colors = ZulipTheme.colors
-    val channelColors = channel?.takeIf { !isQuiet }?.let { colors.channelBadge(it.color) }
     val description = pluralStringResource(R.plurals.unread_count, count, count)
     Box(
         modifier
             .clip(RoundedCornerShape(5.dp))
-            .background(channelColors?.fill ?: if (isQuiet) Color.Transparent else colors.countBadge)
+            .background(if (isQuiet) Color.Transparent else colors.countBadge)
             .defaultMinSize(minWidth = 22.dp)
             .padding(horizontal = 6.dp, vertical = 1.dp)
             .clearAndSetSemantics { contentDescription = description },
@@ -86,7 +87,29 @@ fun UnreadBadge(count: Int, modifier: Modifier = Modifier, isQuiet: Boolean = fa
         Text(
             if (count > 999) "999+" else "$count",
             style = MaterialTheme.typography.labelMedium,
-            color = channelColors?.text ?: if (isQuiet) colors.quietBadgeText else colors.countBadgeText)
+            color = if (isQuiet) colors.quietBadgeText else colors.countBadgeText)
+    }
+}
+
+/**
+ * The Inbox's count: a little taller than wide, filled in the channel's color (see
+ * [dev.ondt.zulip.ui.theme.ZulipColors.inboxBadge]). One digit makes it 17dp wide, 19dp high.
+ */
+@Composable
+fun InboxCount(count: Int, badge: BadgeColors, modifier: Modifier = Modifier) {
+    if (count == 0) return
+    val description = pluralStringResource(R.plurals.unread_count, count, count)
+    Box(
+        modifier
+            .clip(RoundedCornerShape(4.dp))
+            .background(badge.fill)
+            .defaultMinSize(minWidth = 17.dp, minHeight = 19.dp)
+            .padding(horizontal = 5.dp)
+            .clearAndSetSemantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(if (count > 999) "999+" else "$count", color = badge.text,
+            style = MaterialTheme.typography.labelMedium.copy(fontSize = 14.sp, lineHeight = 16.sp))
     }
 }
 

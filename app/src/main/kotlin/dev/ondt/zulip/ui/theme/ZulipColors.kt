@@ -74,19 +74,37 @@ data class ZulipColors(
     fun channelIcon(channelColor: String): Color =
         readable(channelColor).let { if (isDark) it else lerpSrgb(it, Color.Black, 0.2f) }
 
-    /** An Inbox count in the channel's icon color, with digits that stay readable on it. */
-    fun channelBadge(channelColor: String): BadgeColors =
-        channelBadges.getOrPut(channelColor to isDark) {
-            val fill = channelIcon(channelColor)
-            BadgeColors(fill, digitsOn(fill))
+    /**
+     * An Inbox count: the channel's color at 30% over what's behind the count, the
+     * channel's bar or a topic row. On the dark theme the digits are white at 90%;
+     * on the light theme they're the channel's color, darkened until readable.
+     */
+    fun inboxBadge(channelColor: String, isOnBar: Boolean): BadgeColors =
+        channelBadges.getOrPut(Triple(channelColor, isDark, isOnBar)) {
+            val icon = channelIcon(channelColor)
+            val fill = lerpSrgb(if (isOnBar) recipientBar(channelColor) else row, icon, 0.30f)
+            val preferred = if (isDark) Color.White.copy(alpha = 0.9f).compositeOver(fill) else darkenedUntilReadable(icon, fill)
+            BadgeColors(fill, if (contrast(preferred, fill) >= 4.5f) preferred else digitsOn(fill))
         }
+
+    /** A direct message count in the Inbox: the same shape, in the grey of other counts. */
+    val inboxDirectBadge get() = BadgeColors(countBadge.compositeOver(row), countBadgeText)
 }
 
 @Immutable
 data class BadgeColors(val fill: Color, val text: Color)
 
 /** People pick any color for a channel, so each is worked out once and kept. */
-private val channelBadges = ConcurrentHashMap<Pair<String, Boolean>, BadgeColors>()
+private val channelBadges = ConcurrentHashMap<Triple<String, Boolean, Boolean>, BadgeColors>()
+
+/** The color mixed with black in small steps until it reaches 4.5:1 on [fill]. */
+private fun darkenedUntilReadable(color: Color, fill: Color): Color {
+    for (step in 0..20) {
+        val candidate = lerpSrgb(color, Color.Black, step / 20f)
+        if (contrast(candidate, fill) >= 4.5f) return candidate
+    }
+    return Color.Black
+}
 
 /**
  * White where it reaches a contrast of 4.5:1, then a soft black, then pure black.
