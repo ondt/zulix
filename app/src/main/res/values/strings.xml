@@ -140,4 +140,5 @@
     <!-- Errors -->
     <string name="error_offline">Can\'t reach the server. Check your connection.</string>
     <string name="error_unexpected">Something went wrong: <xliff:g id="detail">%s</xliff:g></string>
+    <string name="image_failed">Couldn\'t load the image.</string>
 </resources>

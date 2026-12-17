@@ -110,10 +110,15 @@ class ZulipSession(
                     queue = null // the server dropped us, for example after a long time away: start over
                     continue
                 }
+                val retryAfter = (e as? ZulipException)?.retryAfter
+                failures++
+                // One dropped request is normal, for example when the phone changes networks
+                // or the app was away for a while. Only a failed retry means there's a problem.
+                if (failures == 1 && _status.value == ConnectionStatus.LIVE && retryAfter == null) continue
                 _status.value =
                     if (_state.value == null) ConnectionStatus.CONNECTING else ConnectionStatus.RECONNECTING
                 _connectionError.value = e
-                delay((e as? ZulipException)?.retryAfter ?: backoff(failures++))
+                delay(retryAfter ?: backoff(failures - 1))
             }
         }
         @Suppress("UNREACHABLE_CODE")

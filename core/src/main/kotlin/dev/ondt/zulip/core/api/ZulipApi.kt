@@ -60,6 +60,8 @@ fun zulipHttpClient(engine: HttpClientEngine, userAgent: String) = HttpClient(en
     install(HttpTimeout) {
         connectTimeoutMillis = 15_000
         requestTimeoutMillis = 60_000
+        // The longest silence. Without this, OkHttp gives up after 10 seconds whatever the line above says.
+        socketTimeoutMillis = 60_000
     }
     install(io.ktor.client.plugins.DefaultRequest) { userAgent(userAgent) }
 }
@@ -114,7 +116,12 @@ class ZulipApi(private val client: HttpClient, val credentials: Credentials) {
             parameter("queue_id", queueId)
             parameter("last_event_id", lastEventId)
             parameter("dont_block", dontBlock)
-            timeout { requestTimeoutMillis = (longPoll + 15.seconds).inWholeMilliseconds }
+            timeout {
+                // The server stays silent until something happens, or for just under a minute.
+                val limit = if (dontBlock) 15.seconds else longPoll + 15.seconds
+                requestTimeoutMillis = limit.inWholeMilliseconds
+                socketTimeoutMillis = limit.inWholeMilliseconds
+            }
         }.events
     }
 

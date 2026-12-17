@@ -12,6 +12,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -173,13 +174,26 @@ class ZulipSessionTest {
         assertTrue(feed.state.value.isLoaded)
     }
 
-    @Test fun reportsOutagesAndRecovers() = test {
+    @Test fun oneDroppedRequestIsRetriedQuietly() = test {
         server.failures += "GET events" to FakeServer.HttpResponseSpec(502, "<html>bad gateway</html>")
+        server.newMessage(10) // answers the open request, so the next one fails
+        val seen = mutableListOf<ConnectionStatus>()
+        val watcher = scope.backgroundScope.launch(UnconfinedTestDispatcher(scope.testScheduler)) { session.status.collect(seen::add) }
+        settle()
+        server.newMessage(11)
+        settle()
+        watcher.cancel()
+        assertEquals(listOf(ConnectionStatus.LIVE), seen)
+        assertTrue(11L in session.messages.value)
+    }
+
+    @Test fun reportsOutagesAndRecovers() = test {
+        repeat(2) { server.failures += "GET events" to FakeServer.HttpResponseSpec(502, "<html>bad gateway</html>") }
         server.newMessage(10)
         settle()
         assertEquals(ConnectionStatus.RECONNECTING, session.status.value)
         assertNotNull(session.connectionError.value)
-        scope.advanceTimeBy(2.seconds)
+        scope.advanceTimeBy(3.seconds)
         assertEquals(ConnectionStatus.LIVE, session.status.value)
         assertNull(session.connectionError.value)
     }

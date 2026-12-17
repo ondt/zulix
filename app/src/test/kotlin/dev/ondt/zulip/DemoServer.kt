@@ -113,7 +113,7 @@ class DemoServer : AutoCloseable {
     private fun handle(exchange: HttpExchange) {
         val uri = exchange.requestURI
         val authorization = exchange.requestHeaders.getFirst("Authorization")
-        if (uri.path.startsWith("/avatar/") || uri.path.startsWith("/user_uploads/thumbnail/")) {
+        if (uri.path.startsWith("/avatar/") || uri.path.startsWith("/user_uploads/")) {
             if (uri.path.startsWith("/user_uploads/")) imageAuthorizations += authorization
             return exchange.reply(picture(uri.path), "image/png")
         }

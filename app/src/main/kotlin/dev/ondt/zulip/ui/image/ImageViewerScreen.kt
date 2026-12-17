@@ -55,6 +55,7 @@ fun ImageViewerScreen(url: String, title: String, onBack: () -> Unit, onOpenExte
             contentDescription = title.ifEmpty { stringResource(R.string.image) },
             contentScale = ContentScale.Fit,
             loading = { Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = Color.White) } },
+            error = { Box(Modifier.fillMaxSize(), Alignment.Center) { Text(stringResource(R.string.image_failed), color = Color.White) } },
             modifier = Modifier
                 .fillMaxSize()
                 .onSizeChanged { size = it }

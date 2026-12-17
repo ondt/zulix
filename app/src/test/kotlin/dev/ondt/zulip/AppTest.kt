@@ -95,8 +95,11 @@ class AppTest {
     private fun waitFor(text: String) = waitFor(hasText(text, substring = true))
     private fun tap(text: String) { waitFor(text); compose.onAllNodesWithText(text, substring = true).onFirst().performClick() }
     private fun shoot(name: String) {
-        Thread.sleep(400); compose.waitForIdle() // lets images finish loading
-        compose.onRoot().captureRoboImage("build/screens/$name.png")
+        // Images fade in by the real clock, starting from when they're first drawn. So draw once, then wait.
+        repeat(2) {
+            Thread.sleep(400); compose.waitForIdle()
+            compose.onRoot().captureRoboImage("build/screens/$name.png")
+        }
     }
 
     /** Three-button navigation is 48dp at the bottom, or at the side when the phone is turned. */
@@ -202,6 +205,20 @@ class AppTest {
         val sent = server.requests.last { it.first == "POST messages" }.second
         assertEquals(listOf("channel", "2", "flaky CI", "Nice work & thank you"), listOf("type", "to", "topic", "content").map { sent[it] })
         shoot("sent")
+    }
+
+    /** Real servers stay silent for up to 55 seconds, and the HTTP client's default patience is 10. */
+    @Test fun aQuietServerIsNotAnOutage() {
+        start()
+        waitFor("flaky CI")
+        fun waiting() = server.requests.count { it.first == "GET events" && it.second["dont_block"] == "false" }
+        compose.waitUntil(15_000) { waiting() == 1 }
+        val end = System.nanoTime() + 14_000_000_000
+        while (System.nanoTime() < end) {
+            compose.onNodeWithText("Reconnecting", substring = true).assertDoesNotExist()
+            Thread.sleep(100)
+        }
+        assertEquals(1, waiting())
     }
 
     @Test fun aRefusedMessageStaysWithTheReason() {
