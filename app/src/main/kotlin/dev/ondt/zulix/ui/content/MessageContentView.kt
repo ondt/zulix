@@ -207,17 +207,31 @@ private fun Modifier.codeBlock() = this
 private fun codeStyle() = LocalTextStyle.current.copy(
     fontFamily = SourceCode, fontSize = 13.sp, lineHeight = 18.5.sp, color = ZulixTheme.colors.textStrong.copy(alpha = 0.88f))
 
+/**
+ * The web app's quote (rendered_markdown.css blockquote): a 4px bar of the quote color 0.2188em in,
+ * about the middle of a bullet, and the text 0.775em past it, which lines it up with the text of
+ * list items (at 16sp: the bar 3.5 to 7.5dp, the text 19.9dp in). On the start side, so on the
+ * right in a right-to-left message.
+ */
 @Composable
 private fun QuoteBlock(block: Block.Quote) {
     val bar = ZulixTheme.colors.quoteBar
+    val em = em()
     Blocks(block.blocks, Modifier
         .drawBehind {
-            val width = 3.dp.toPx()
-            val x = if (layoutDirection == LayoutDirection.Ltr) 0f else size.width - width
+            val width = QuoteBarWidth.toPx()
+            val inset = (em * 0.2188f).toPx()
+            val x = if (layoutDirection == LayoutDirection.Ltr) inset else size.width - inset - width
             drawRect(bar, Offset(x, 0f), Size(width, size.height))
         }
-        .padding(start = 12.dp))
+        .padding(start = em * 0.2188f + QuoteBarWidth + em * 0.775f))
 }
+
+private val QuoteBarWidth = 4.dp
+
+/** The text's size, as a length. */
+@Composable
+internal fun em(): Dp = webPx() * 14
 
 /** How many bullet lists the content is in. The web app picks a list's bullet by it: •, ◦, then ▪. */
 private val LocalBulletDepth = compositionLocalOf { 0 }
