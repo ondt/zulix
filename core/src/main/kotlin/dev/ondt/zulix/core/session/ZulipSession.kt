@@ -302,7 +302,11 @@ class ZulipSession(
         val state = _state.value ?: return
         for (old in drained) {
             if (old.events == null) store.markGap()
-            else for (json in old.events) store.onDrainedEvent(Event.parse(ZulipJson, json), state.selfUserId, _state.value ?: state)
+            else for (json in old.events) {
+                val event = Event.parse(ZulipJson, json)
+                store.onDrainedEvent(event, state.selfUserId, _state.value ?: state)
+                store.onChannels(event) { state.channels[it]?.isPrivate == true }
+            }
         }
         draining = emptyList()
         saveQueues()
@@ -546,6 +550,7 @@ class ZulipSession(
         _state.value = after
         _messages.value = _messages.value.reduce(event, after.selfUserId)
         store.onEvent(event, after.selfUserId)
+        store.onChannels(event) { before.channels[it]?.isPrivate == true }
         if (lookingUp.isNotEmpty()) changedWhileLookingUp += event.messageIds().filter { it in lookingUp }
         when (event) {
             is Event.Typing -> applyTyping(event, after)

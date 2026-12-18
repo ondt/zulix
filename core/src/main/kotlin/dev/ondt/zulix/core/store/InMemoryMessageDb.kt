@@ -1,5 +1,6 @@
 package dev.ondt.zulix.core.store
 
+import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Reaction
 import java.util.TreeMap
 import java.util.TreeSet
@@ -15,6 +16,8 @@ class InMemoryMessageDb : MessageDb {
     /** The newest message of each conversation, as the database's conversation table. */
     private val newest = HashMap<String, Long>()
     private val spans = HashMap<String, Spans>()
+    private val receivedFrom = HashMap<Int, Long>()
+    private val opened = HashMap<String, Long>()
     private var meta: HistoryMeta? = null
     private var queues: SavedQueues? = null
 
@@ -168,7 +171,43 @@ class InMemoryMessageDb : MessageDb {
     @Synchronized override fun idsWithFlags(mask: Int, set: Boolean): List<Long> =
         messages.values.filter { (it.flags and mask != 0) == set }.map { it.id }
 
+    @Synchronized override fun ids(
+        filter: RowFilter, from: Long, to: Long, descending: Boolean, limit: Int, unreadOnly: Boolean,
+    ): List<Long> {
+        if (from > to) return emptyList()
+        val range = messages.subMap(from, true, to, true).values
+        return (if (descending) range.reversed() else range).asSequence()
+            .filter { filter.matches(it) && (!unreadOnly || it.flags and MessageFlags.READ == 0) }
+            .take(limit).map { it.id }.toList()
+    }
+
+    @Synchronized override fun count(filter: RowFilter, from: Long, to: Long): Int =
+        if (from > to) 0 else messages.subMap(from, true, to, true).values.count { filter.matches(it) }
+
+    private fun RowFilter.matches(message: StoredMessage): Boolean = when (this) {
+        is RowFilter.InConversation -> MessageCodec.key(message.conversation) == key
+        is RowFilter.InChannel -> (message.conversation as? Conversation.Topic)?.channelId == channelId
+        RowFilter.Mentions -> message.flags and MessageFlags.MENTIONS != 0
+        RowFilter.Starred -> message.flags and MessageFlags.STARRED != 0
+        is RowFilter.Reactions -> message.senderId == senderId && message.reactions.isNotEmpty()
+        RowFilter.All -> true
+    }
+
     // endregion
+
+    @Synchronized override fun receivedFrom(): Map<Int, Long> = receivedFrom.toMap()
+
+    @Synchronized override fun setReceivedFrom(channelId: Int, from: Long?) {
+        if (from == null) receivedFrom -= channelId else receivedFrom[channelId] = from
+    }
+
+    @Synchronized override fun opened(limit: Int): List<String> =
+        opened.entries.sortedByDescending { it.value }.take(limit).map { it.key }
+
+    @Synchronized override fun touch(key: String, at: Long, keep: Int) {
+        opened[key] = at
+        opened.entries.sortedByDescending { it.value }.drop(keep).forEach { opened -= it.key }
+    }
 
     @Synchronized override fun spans(): Map<String, Spans> = spans.toMap()
 
@@ -182,6 +221,8 @@ class InMemoryMessageDb : MessageDb {
     @Synchronized override fun clear() = transaction {
         messages.keys.toList().forEach(::remove)
         spans.clear()
+        receivedFrom.clear()
+        opened.clear()
         meta = null
         queues = null
     }

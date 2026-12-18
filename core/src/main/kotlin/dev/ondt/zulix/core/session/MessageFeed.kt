@@ -7,6 +7,7 @@ import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.MessageFlag
 import dev.ondt.zulix.core.model.Narrow
+import dev.ondt.zulix.core.store.isEventFed
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -76,7 +77,7 @@ class MessageFeed(
             val oldest = ids.firstOrNull() ?: return@launch
             if (!state.isLoaded || state.hasOldest || fetch?.isActive == true) return@launch
             _state.update { it.copy(isLoadingOlder = true, error = null) }
-            fetch { self -> session.api.messages(narrow, self, Anchor.At(oldest), PAGE, 0, includeAnchor = false) }
+            fetch { self -> fetchNarrow(self, Anchor.At(oldest), PAGE, 0, includeAnchor = false) }
         }
     }
 
@@ -86,7 +87,7 @@ class MessageFeed(
             val newest = ids.lastOrNull() ?: return@launch
             if (!state.isLoaded || state.hasNewest || fetch?.isActive == true) return@launch
             _state.update { it.copy(isLoadingNewer = true, error = null) }
-            fetch { self -> session.api.messages(narrow, self, Anchor.At(newest), 0, PAGE, includeAnchor = false) }
+            fetch { self -> fetchNarrow(self, Anchor.At(newest), 0, PAGE, includeAnchor = false) }
         }
     }
 
@@ -94,9 +95,14 @@ class MessageFeed(
         fetch?.cancel()
         ids = emptyList()
         _state.update { it.copy(error = null, hasOldest = false, hasNewest = false) }
-        fetch(isInitial = true) { self ->
-            session.api.messages(narrow, self, anchor, INITIAL_BEFORE, INITIAL_AFTER)
-        }
+        fetch(isInitial = true) { self -> fetchNarrow(self, anchor, INITIAL_BEFORE, INITIAL_AFTER, includeAnchor = true) }
+    }
+
+    /** Through the store, which saves what comes. */
+    private suspend fun fetchNarrow(self: Int, anchor: Anchor, before: Int, after: Int, includeAnchor: Boolean): MessagesResult {
+        val channels = session.state.value?.channels
+        val live = isEventFed(narrow) { channels?.containsKey(it) == true }
+        return session.store.fetchNarrow(session.api, narrow, anchor, before, after, includeAnchor, self, live).result
     }
 
     private fun fetch(isInitial: Boolean = false, request: suspend (selfUserId: Int) -> MessagesResult) {

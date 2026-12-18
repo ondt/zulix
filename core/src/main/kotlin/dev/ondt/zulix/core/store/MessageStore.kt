@@ -8,6 +8,7 @@ import dev.ondt.zulix.core.api.ZulipApi
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.Message
+import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.RESOLVED_TOPIC_PREFIX
 import dev.ondt.zulix.core.model.Reaction
 import dev.ondt.zulix.core.session.RealmState
@@ -160,20 +161,6 @@ class MessageStore(
     /** Every narrow's spans as of the last commit, by [NarrowKey]. */
     val spans: StateFlow<Map<String, Spans>> = _spans.asStateFlow()
 
-    init {
-        post {
-            meta = meta()
-            spanState = spans()
-        }
-        scope.launch(storeDispatcher.limitedParallelism(1)) {
-            for (first in ops) {
-                val batch = arrayListOf(first)
-                while (true) batch += ops.tryReceive().getOrNull() ?: break
-                run(batch)
-            }
-        }
-    }
-
     /** Runs [batch] in one transaction, then tells what changed. On the store's thread. */
     private fun run(batch: List<Op>) {
         try {
@@ -191,6 +178,7 @@ class MessageStore(
             // Rolled back: the spans are as the database has them.
             changedSpans += spanState.keys
             spanState = runCatching { db.spans() }.getOrDefault(spanState)
+            receivedState = runCatching { db.receivedFrom() }.getOrDefault(receivedState)
             changedSpans += spanState.keys
         }
         if (batch.any { it.writes }) commit()
@@ -201,6 +189,7 @@ class MessageStore(
         val changes = runCatching { db.takeChanges() }.onFailure(onError).getOrNull()
         publish(changes)
         _spans.value = spanState
+        _receivedFrom.value = receivedState
         if (changes == null || changes.isEmpty() && changedSpans.isEmpty()) return
         _changes.tryEmit(Change(++version, changes.inserted, changes.updated, changes.deleted, changes.moved, changedSpans.toSet()))
         changedSpans.clear()
@@ -596,16 +585,34 @@ class MessageStore(
     }
 
     /** Call [write] or [Fetched.release] with the answer right after, without suspending in between. */
-    private suspend fun fetch(api: ZulipApi, anchor: Anchor, before: Int, after: Int, includeAnchor: Boolean): Fetched {
+    private suspend fun fetch(api: ZulipApi, anchor: Anchor, before: Int, after: Int, includeAnchor: Boolean): Fetched =
+        tracked { api.history(anchor, before, after, includeAnchor) }
+
+    /** Makes a request, gathering what the events that come meanwhile do. On [confined]. */
+    private suspend fun tracked(request: suspend () -> MessagesResult): Fetched {
         val missed = ArrayList<MessageDb.() -> Unit>()
         missedByFetch += missed
         val readBefore = pendingRead().toSet()
         try {
-            return Fetched(api.history(anchor, before, after, includeAnchor), missed, readBefore)
+            return Fetched(request(), missed, readBefore)
         } catch (e: Throwable) {
             missedByFetch.remove(missed)
             throw e
         }
+    }
+
+    /** Parses the answer off [confined], then hands it to [write] with the events to apply again after it, on [confined]. */
+    private suspend fun Fetched.parsed(selfUserId: Int, write: MessageDb.(List<StoredMessage>, List<MessageDb.() -> Unit>) -> Unit) {
+        val parsed = try {
+            withContext(parsing) { messages.messages.map { StoredMessage.from(it, selfUserId) } }
+        } catch (e: Throwable) {
+            release()
+            throw e
+        }
+        val missed = missed.toList()
+        val rows = parsed.markedRead(readBefore + pendingRead())
+        release()
+        read(writes = true) { transaction { write(rows, missed) } }
     }
 
     private fun Fetched.release() {
@@ -661,6 +668,130 @@ class MessageStore(
 
     // endregion
 
+    // region Feeds
+
+    /** By channel: every message sent to it from this ID on reached you. As of the last commit. */
+    val receivedFrom: StateFlow<Map<Int, Long>> get() = _receivedFrom.asStateFlow()
+
+    private val _receivedFrom = MutableStateFlow<Map<Int, Long>>(emptyMap())
+
+    /** On the store's thread. */
+    private var receivedState: Map<Int, Long> = emptyMap()
+
+    private fun MessageDb.setReceived(channelId: Int, from: Long?) {
+        if (receivedState[channelId] == from) return
+        setReceivedFrom(channelId, from)
+        receivedState = if (from == null) receivedState - channelId else receivedState + (channelId to from)
+    }
+
+    /** What a fetch of a narrow brought, and the IDs where it showed every message of the narrow. */
+    class NarrowFetch(val result: MessagesResult, val proven: Span?)
+
+    /**
+     * Fetches messages of [narrow] for a feed and saves them, like a fetch of all messages:
+     * events that came meanwhile are applied again on top, and messages marked read here stay
+     * read. The range it proves becomes a span of the narrow, open at the top if [live], which
+     * says events keep the narrow current. A fetch of a whole channel that reached the newest
+     * without messages from before you joined shows that every message from its lowest on
+     * reached you. Saved messages of the narrow in that range that didn't come are fetched by
+     * ID: gone ones go, moved ones move. Returns once that's all saved. On [confined].
+     */
+    suspend fun fetchNarrow(
+        api: ZulipApi, narrow: Narrow, anchor: Anchor, before: Int, after: Int, includeAnchor: Boolean,
+        selfUserId: Int, live: Boolean,
+    ): NarrowFetch {
+        val fetched = tracked { api.messages(narrow, selfUserId, anchor, before, after, includeAnchor) }
+        val result = fetched.messages
+        val span = proven((anchor as? Anchor.At)?.messageId, includeAnchor, before, after, result, live)
+        val key = NarrowKey.of(narrow)
+        fetched.parsed(selfUserId) { rows, missed ->
+            upsert(rows)
+            // The combined feed leaves out what's muted, so it proves nothing of the store.
+            if (span != null && narrow != Narrow.CombinedFeed) updateSpans(key) { it.add(span) }
+            if (narrow is Narrow.InChannel && span != null && result.foundNewest && live &&
+                rows.none { it.flags and MessageFlags.HISTORICAL != 0 }) {
+                setReceived(narrow.channelId, minOf(span.first, receivedState[narrow.channelId] ?: Long.MAX_VALUE))
+            }
+            missed.forEach { it() }
+        }
+        if (span != null && narrow != Narrow.CombinedFeed) {
+            val returned = result.messages.mapTo(HashSet()) { it.id }
+            val highest = listOfNotNull(returned.maxOrNull(), (anchor as? Anchor.At)?.messageId).maxOrNull() ?: span.first
+            val stale = read { ids(RowFilter.of(narrow, selfUserId), span.first, minOf(span.last, highest), false, CHECK_LIMIT) }
+                .filter { it !in returned }
+            if (stale.isNotEmpty()) checkById(api, stale, selfUserId)
+        }
+        return NarrowFetch(result, span)
+    }
+
+    /**
+     * Keeps what's known of channels right as you leave them, as their history changes and
+     * as they go. Call it on [confined] with the events, in order. Leaving a channel ends the
+     * spans that events kept current, as no events come any more; leaving a private one takes
+     * away what you could only read while in it, the messages from before you joined. A
+     * channel whose history becomes readable or unreadable to subscribers no longer says
+     * which messages reached you. A deleted channel takes its messages along.
+     */
+    fun onChannels(event: Event, isPrivate: (Int) -> Boolean) {
+        val effect: MessageDb.() -> Unit = when (event) {
+            is Event.SubscriptionsRemoved -> {
+                val left = event.subscriptions.map { it.id to isPrivate(it.id) }
+                ({
+                    val newest = newestId() ?: 0
+                    for ((channelId, private) in left) {
+                        setReceived(channelId, null)
+                        for (key in channelKeys(channelId)) {
+                            if (private) updateSpans(key) { Spans.EMPTY } else updateSpans(key) { it.close(newest) }
+                        }
+                        if (private) delete(ids(RowFilter.InChannel(channelId), 0, LIVE, false, Int.MAX_VALUE)
+                            .chunked(500).flatMap { get(it) }.filter { it.flags and MessageFlags.HISTORICAL != 0 }.map { it.id })
+                    }
+                })
+            }
+            is Event.ChannelChanged -> if (event.property != "history_public_to_subscribers") return
+                else ({ setReceived(event.channelId, null) })
+            is Event.ChannelsDeleted -> {
+                {
+                    for (channelId in event.channelIds) {
+                        setReceived(channelId, null)
+                        for (key in channelKeys(channelId)) updateSpans(key) { Spans.EMPTY }
+                        delete(ids(RowFilter.InChannel(channelId), 0, LIVE, false, Int.MAX_VALUE))
+                    }
+                }
+            }
+            else -> return
+        }
+        record(effect)
+    }
+
+    /** The keys of the channel's narrow and of its topics'. */
+    private fun channelKeys(channelId: Int): List<String> =
+        spanState.keys.filter { it == NarrowKey.channel(channelId) || it.startsWith("t$channelId:") }
+
+    /**
+     * Fetches saved messages by ID that may have changed unseen: what comes is saved, what
+     * doesn't is gone. Channel messages are asked within their channel, which also finds the
+     * ones from before you joined.
+     */
+    private suspend fun checkById(api: ZulipApi, ids: List<Long>, selfUserId: Int) {
+        val rows = read { get(ids) }
+        for ((channelId, inChannel) in rows.groupBy { (it.conversation as? Conversation.Topic)?.channelId }) {
+            for (batch in inChannel.map { it.id }.chunked(ID_BATCH)) {
+                val fetched = tracked {
+                    MessagesResult(api.messages(batch, channelId?.let(Narrow::InChannel), selfUserId))
+                }
+                val found = fetched.messages.messages.mapTo(HashSet()) { it.id }
+                fetched.parsed(selfUserId) { found2, missed ->
+                    upsert(found2)
+                    delete(batch.filter { it !in found })
+                    missed.forEach { it() }
+                }
+            }
+        }
+    }
+
+    // endregion
+
     // region Reading
 
     /**
@@ -708,6 +839,30 @@ class MessageStore(
     suspend fun count(): Int = read { count(0) }
 
     // endregion
+
+    // Last, so that everything the store's thread touches is set up before it starts.
+    init {
+        post {
+            meta = meta()
+            spanState = spans()
+            receivedState = receivedFrom()
+        }
+        scope.launch(storeDispatcher.limitedParallelism(1)) {
+            for (first in ops) {
+                val batch = arrayListOf(first)
+                while (true) batch += ops.tryReceive().getOrNull() ?: break
+                run(batch)
+            }
+        }
+    }
+
+    private companion object {
+        /** The server takes more, but the IDs have to fit in a URL. */
+        const val ID_BATCH = 200
+
+        /** At most this many saved messages of a fetched range are checked by ID. */
+        const val CHECK_LIMIT = 1000
+    }
 }
 
 /**

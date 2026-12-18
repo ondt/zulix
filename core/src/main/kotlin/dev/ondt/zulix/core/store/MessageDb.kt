@@ -2,6 +2,7 @@ package dev.ondt.zulix.core.store
 
 import dev.ondt.zulix.core.content.Inline
 import dev.ondt.zulix.core.model.Conversation
+import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.Reaction
 import kotlinx.serialization.Serializable
 
@@ -65,6 +66,29 @@ data class SavedQueue(
     /** When the app last heard from it, in milliseconds since 1970 by the phone's clock. */
     val polledAt: Long,
 )
+
+/** Which rows a query of a narrow's messages finds. */
+sealed interface RowFilter {
+    /** By [MessageCodec.key]. */
+    data class InConversation(val key: String) : RowFilter
+    data class InChannel(val channelId: Int) : RowFilter
+    data object Mentions : RowFilter
+    data object Starred : RowFilter
+    /** Messages of [senderId] with reactions. */
+    data class Reactions(val senderId: Int) : RowFilter
+    data object All : RowFilter
+
+    companion object {
+        fun of(narrow: Narrow, selfUserId: Int): RowFilter = when (narrow) {
+            is Narrow.InConversation -> InConversation(MessageCodec.key(narrow.conversation))
+            is Narrow.InChannel -> InChannel(narrow.channelId)
+            Narrow.Mentions -> Mentions
+            Narrow.Starred -> Starred
+            Narrow.Reactions -> Reactions(selfUserId)
+            Narrow.CombinedFeed -> All
+        }
+    }
+}
 
 /** An edit of a message's content. */
 data class ContentEdit(
@@ -190,6 +214,31 @@ interface MessageDb {
 
     /** IDs of rows whose flags have any bit of [mask] if [set], or none of them if not. By ID. */
     fun idsWithFlags(mask: Int, set: Boolean): List<Long>
+
+    /**
+     * IDs of the rows [filter] finds from [from] to [to], both included: the first [limit]
+     * going up, or going down if [descending], in that order. Only unread ones if [unreadOnly].
+     */
+    fun ids(filter: RowFilter, from: Long, to: Long, descending: Boolean, limit: Int, unreadOnly: Boolean = false): List<Long>
+
+    /** How many rows [filter] finds from [from] to [to]. */
+    fun count(filter: RowFilter, from: Long, to: Long): Int
+
+    // endregion
+
+    // region What's known of channels and conversations
+
+    /** By channel: every message sent to it from this ID on reached you. */
+    fun receivedFrom(): Map<Int, Long>
+
+    /** Null forgets it. */
+    fun setReceivedFrom(channelId: Int, from: Long?)
+
+    /** Conversations opened lately, by [MessageCodec.key], most recent first. */
+    fun opened(limit: Int): List<String>
+
+    /** Records that a conversation was opened at [at], keeping the [keep] most recent. */
+    fun touch(key: String, at: Long, keep: Int)
 
     // endregion
 

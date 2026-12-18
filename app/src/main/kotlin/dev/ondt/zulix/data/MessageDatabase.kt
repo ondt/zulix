@@ -21,6 +21,7 @@ import dev.ondt.zulix.core.store.MessageDb
 import dev.ondt.zulix.core.store.MessageFlags
 import dev.ondt.zulix.core.store.Move
 import dev.ondt.zulix.core.store.ReactedMessage
+import dev.ondt.zulix.core.store.RowFilter
 import dev.ondt.zulix.core.store.SavedQueues
 import dev.ondt.zulix.core.store.Span
 import dev.ondt.zulix.core.store.Spans
@@ -433,6 +434,57 @@ class SqliteMessageDb(context: Context, name: String?, private val selfUserId: I
 
     override fun idsWithFlags(mask: Int, set: Boolean): List<Long> =
         ids("SELECT id FROM message WHERE flags & $mask ${if (set) "!=" else "="} 0 ORDER BY id", emptyArray())
+
+    override fun ids(
+        filter: RowFilter, from: Long, to: Long, descending: Boolean, limit: Int, unreadOnly: Boolean,
+    ): List<Long> {
+        if (from > to) return emptyList()
+        val (where, args) = filter.where()
+        val unread = if (unreadOnly) " AND flags & 1 = 0" else ""
+        return ids("SELECT id FROM message WHERE $where AND id BETWEEN ? AND ?$unread " +
+            "ORDER BY id ${if (descending) "DESC" else "ASC"} LIMIT $limit", args + arrayOf("$from", "$to"))
+    }
+
+    override fun count(filter: RowFilter, from: Long, to: Long): Int {
+        if (from > to) return 0
+        val (where, args) = filter.where()
+        return DatabaseUtils.longForQuery(db, "SELECT COUNT(*) FROM message WHERE $where AND id BETWEEN ? AND ?",
+            args + arrayOf("$from", "$to")).toInt()
+    }
+
+    /** As the indexes have it, so that the queries use them. */
+    private fun RowFilter.where(): Pair<String, Array<String>> = when (this) {
+        is RowFilter.InConversation -> "conversation = ?" to arrayOf(key)
+        is RowFilter.InChannel -> "channel_id = ?" to arrayOf("$channelId")
+        RowFilter.Mentions -> "flags & ${MessageFlags.MENTIONS} != 0" to emptyArray()
+        RowFilter.Starred -> "flags & 2 != 0" to emptyArray()
+        is RowFilter.Reactions -> "reactions IS NOT NULL AND sender_id = ?" to arrayOf("$senderId")
+        RowFilter.All -> "1" to emptyArray()
+    }
+
+    // endregion
+
+    // region What's known of channels and conversations
+
+    override fun receivedFrom(): Map<Int, Long> =
+        db.rawQuery("SELECT channel_id, received_from FROM channel_received", null).use { cursor ->
+            HashMap<Int, Long>().apply { while (cursor.moveToNext()) put(cursor.getInt(0), cursor.getLong(1)) }
+        }
+
+    override fun setReceivedFrom(channelId: Int, from: Long?) {
+        if (from == null) db.delete("channel_received", "channel_id = ?", arrayOf("$channelId"))
+        else db.execSQL("INSERT OR REPLACE INTO channel_received (channel_id, received_from) VALUES (?, ?)", arrayOf<Any>(channelId, from))
+    }
+
+    override fun opened(limit: Int): List<String> =
+        db.rawQuery("SELECT conversation FROM opened ORDER BY opened_at DESC LIMIT $limit", null).use { cursor ->
+            buildList { while (cursor.moveToNext()) add(cursor.getString(0)) }
+        }
+
+    override fun touch(key: String, at: Long, keep: Int) = transaction {
+        db.execSQL("INSERT OR REPLACE INTO opened (conversation, opened_at) VALUES (?, ?)", arrayOf<Any>(key, at))
+        db.execSQL("DELETE FROM opened WHERE conversation NOT IN (SELECT conversation FROM opened ORDER BY opened_at DESC LIMIT $keep)")
+    }
 
     // endregion
 
