@@ -464,8 +464,11 @@ internal fun ConversationListItem(
                 } else LineWithTime(time) { name(it) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     InlineText(row.lastMessage?.let { message ->
+                        // In a one-to-one conversation the row's name already says who wrote it, unless it was you.
+                        val fromOtherPerson = conversation is Conversation.Direct && conversation.otherUserIds == listOf(message.senderId)
                         val sender = if (message.senderId == realm.selfUserId) stringResource(R.string.you) else message.senderName
-                        listOf(Inline.Text(stringResource(R.string.message_preview, sender, ""))) + message.content.preview
+                        if (fromOtherPerson) message.content.preview
+                        else listOf(Inline.Text(stringResource(R.string.message_preview, sender, ""))) + message.content.preview
                     }.orEmpty(), Modifier.weight(1f).padding(end = if (row.unread > 0) 8.dp else 0.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodyMedium.copy(color = colors.textMuted))
                     RowMarks(row)
