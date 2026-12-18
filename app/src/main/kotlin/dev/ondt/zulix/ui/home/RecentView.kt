@@ -239,12 +239,13 @@ private fun Toggle(label: Int, selected: Boolean, onChange: (Boolean) -> Unit) =
     } else null,
     colors = chipColors())
 
+/** Selected, a filter is in the web app's selected filter colors, brand text on a subtle brand fill. */
 @Composable
 private fun chipColors() = FilterChipDefaults.filterChipColors(
-    selectedContainerColor = ZulixTheme.colors.inputPill,
-    labelColor = ZulixTheme.colors.textMuted, selectedLabelColor = ZulixTheme.colors.text,
-    iconColor = ZulixTheme.colors.textMuted, selectedLeadingIconColor = ZulixTheme.colors.text,
-    selectedTrailingIconColor = ZulixTheme.colors.text)
+    selectedContainerColor = ZulixTheme.colors.brandSubtle,
+    labelColor = ZulixTheme.colors.textMuted, selectedLabelColor = ZulixTheme.colors.brandSubtleText,
+    iconColor = ZulixTheme.colors.textMuted, selectedLeadingIconColor = ZulixTheme.colors.brandSubtleText,
+    selectedTrailingIconColor = ZulixTheme.colors.brandSubtleText)
 
 @Composable
 private fun ViewChip(view: RecentView, onChoose: (RecentView) -> Unit) {

@@ -72,8 +72,15 @@ data class ZulixColors(
     val scrollButtonIcon: Color,
     /** The border and label of a focused text field: neutral, as in the web app. */
     val inputFocus: Color,
-    /** Selected chips, and the pill behind the selected tab. */
+    /** Material's secondaryContainer: the pill behind the selected tab, and selected chips but Recent's filters. */
     val inputPill: Color,
+    /**
+     * A selected filter in Recent: the web app's subtle brand button
+     * (--color-text-brand-subtle-action-button and its background, recent_view.css
+     * .button-recent-selected), the brand violet at 12% behind brand text.
+     */
+    val brandSubtle: Color,
+    val brandSubtleText: Color,
     /** Dialogs. */
     val modal: Color,
     /** Dropdown menus. */
@@ -310,6 +317,8 @@ val LightColors = ZulixColors(
     scrollButtonIcon = hsl(240, 30, 50, 95),
     inputFocus = hsl(229, 22, 10, 80),
     inputPill = hsl(237, 68, 94),
+    brandSubtle = hsl(254, 99, 68, 12),
+    brandSubtleText = hsl(264, 95, 34),
     modal = hsl(0, 0, 93),
     popover = Color.White,
     errorBackground = hsl(0, 35, 92),
@@ -378,6 +387,8 @@ val DarkColors = ZulixColors(
     scrollButtonIcon = hsl(244, 96, 82),
     inputFocus = hsl(0, 0, 100, 50),
     inputPill = hsl(240, 65, 60, 38),
+    brandSubtle = hsl(246, 96, 79, 12),
+    brandSubtleText = hsl(244, 96, 82),
     modal = hsl(0, 0, 14),
     popover = hsl(0, 0, 17),
     errorBackground = hsl(0, 52, 18),
