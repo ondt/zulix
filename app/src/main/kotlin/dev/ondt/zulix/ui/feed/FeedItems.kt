@@ -1,7 +1,9 @@
 package dev.ondt.zulix.ui.feed
 
 import dev.ondt.zulix.core.model.Conversation
+import dev.ondt.zulix.core.model.MentionTint
 import dev.ondt.zulix.core.model.Message
+import dev.ondt.zulix.core.model.mentionTint
 import dev.ondt.zulix.core.session.OutgoingMessage
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.Times
@@ -18,11 +20,12 @@ sealed interface FeedItem {
     }
     /**
      * [showSender] is false when it would repeat the message above. Messages in such a
-     * run stay close together, with more room at its [isTopEdge] and [isBottomEdge].
+     * run stay close together, with more room at its [isTopEdge] and [isBottomEdge]. [tint] is
+     * the background a mention gives it.
      */
     data class Posted(
         val message: Message, val showSender: Boolean, val reactions: List<ReactionChip> = emptyList(),
-        val isTopEdge: Boolean = showSender, val isBottomEdge: Boolean = true,
+        val isTopEdge: Boolean = showSender, val isBottomEdge: Boolean = true, val tint: MentionTint? = null,
     ) : FeedItem {
         override val key get() = message.id
     }
@@ -49,7 +52,8 @@ fun feedItems(
             isNewDay -> items += FeedItem.Date(day, message.id)
         }
         val showSender = isNewDay || isNewRecipient || previous?.senderId != message.senderId || previous.isMeMessage
-        items += FeedItem.Posted(message, showSender, message.reactionChips(realm))
+        items += FeedItem.Posted(message, showSender, message.reactionChips(realm),
+            tint = message.mentionTint(realm.selfUserId) { it in realm.channels })
         previous = message
     }
     outgoing.forEachIndexed { index, message ->
@@ -64,22 +68,13 @@ fun feedItems(
         val below = items.getOrNull(index + 1)
         val continuesBelow = below is FeedItem.Posted && !below.showSender || below is FeedItem.Outgoing && !below.showSender
         // A mention's tint has edges of its own, even in the middle of a run.
-        val tint = item.message.mentionTint
+        val tint = item.tint
         items[index] = item.copy(
-            isTopEdge = item.showSender || tint != null && above?.message?.mentionTint != tint,
-            isBottomEdge = !continuesBelow || tint != null && (below as? FeedItem.Posted)?.message?.mentionTint != tint)
+            isTopEdge = item.showSender || tint != null && above?.tint != tint,
+            isBottomEdge = !continuesBelow || tint != null && (below as? FeedItem.Posted)?.tint != tint)
     }
     return items.asReversed()
 }
 
 /** What the server will decide once it has the message. */
 val OutgoingMessage.isMeMessage get() = content.startsWith("/me ")
-
-enum class MentionTint { YOU, GROUP }
-
-/** The background a mention gives a message, or null for an ordinary one. */
-val Message.mentionTint: MentionTint? get() = when {
-    !isMentioned -> null
-    "mentioned" in flags -> MentionTint.YOU
-    else -> MentionTint.GROUP
-}

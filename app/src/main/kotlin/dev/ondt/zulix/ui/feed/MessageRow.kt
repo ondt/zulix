@@ -44,6 +44,7 @@ import dev.ondt.zulix.core.content.MessageContent
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
+import dev.ondt.zulix.core.model.MentionTint
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.session.OutgoingMessage
@@ -76,7 +77,7 @@ fun MessageRow(
     val message = item.message
     val colors = ZulixTheme.colors
     val haptics = LocalHapticFeedback.current
-    val background = when (message.mentionTint) {
+    val background = when (item.tint) {
         MentionTint.GROUP -> colors.groupMentionBackground
         MentionTint.YOU -> colors.directMentionBackground
         null -> if (message.conversation is Conversation.Direct) colors.directMessageBackground else colors.messageBackground
