@@ -48,6 +48,7 @@ class SessionManager @Inject constructor(
     private val emojiPreloader: EmojiPreloader,
     private val emojiPicks: EmojiPickStore,
     private val histories: HistoryDatabases,
+    private val userInput: UserInput,
     @AppScope private val appScope: CoroutineScope,
 ) {
     private var wasRevoked = false
@@ -77,6 +78,7 @@ class SessionManager @Inject constructor(
                 _state.value = SessionState.LoggedIn(account, session).also { latestLogin = it }
                 scope.launch { emojiPreloader.run(session, account.realmUrl) }
                 scope.launch { emojiPicks.keep(session, account) }
+                scope.launch { session.reportPresence(isVisible(), userInput.happened) }
                 try {
                     isOnScreen().collectLatest { isOnScreen -> if (isOnScreen) run(account, session) }
                 } finally {
@@ -99,12 +101,16 @@ class SessionManager @Inject constructor(
         }
     }
 
-    /** True while visible, and for a little after, so switching apps briefly doesn't reconnect. */
-    @OptIn(ExperimentalCoroutinesApi::class)
-    private fun isOnScreen(): Flow<Boolean> =
+    /** True while the app is visible, without [isOnScreen]'s linger. */
+    private fun isVisible(): Flow<Boolean> =
         ProcessLifecycleOwner.get().lifecycle.currentStateFlow
             .map { it.isAtLeast(Lifecycle.State.STARTED) }
             .distinctUntilChanged()
+
+    /** True while visible, and for a little after, so switching apps briefly doesn't reconnect. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun isOnScreen(): Flow<Boolean> =
+        isVisible()
             .transformLatest { isVisible ->
                 if (!isVisible) delay(LINGER)
                 emit(isVisible)

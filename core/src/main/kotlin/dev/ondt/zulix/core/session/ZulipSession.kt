@@ -39,6 +39,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonPrimitive
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -105,6 +106,16 @@ class ZulipSession(
 
     /** Who is around. Collecting this is what asks the server, so stop when nobody can see it. */
     val presence: Flow<Presence?> = PresenceWatcher(this, now).presence
+
+    private val presenceReporter = PresenceReporter(this, now)
+
+    /**
+     * Tells the server you're active while [isOnScreen] says so, like the other Zulip apps.
+     * [hadUserInput] is set by the app at each touch or key, and cleared here once reported.
+     * Runs until cancelled.
+     */
+    suspend fun reportPresence(isOnScreen: Flow<Boolean>, hadUserInput: AtomicBoolean): Nothing =
+        presenceReporter.run(isOnScreen, hadUserInput)
 
     internal val feeds = LinkedHashSet<MessageFeed>()
 

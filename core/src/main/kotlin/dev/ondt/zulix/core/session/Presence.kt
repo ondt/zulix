@@ -4,6 +4,8 @@ import dev.ondt.zulix.core.api.ApiPresence
 import dev.ondt.zulix.core.api.PresenceResult
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.model.User
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,6 +20,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -41,10 +44,7 @@ data class Presence(
 
 /**
  * Reads who is around while someone is looking, and nothing the rest of the time.
- *
- * Only ever reads. Zulip apps normally report their own user as online and get
- * everyone's presence in return, but the server holds back mobile notifications
- * from people who are online, so this app must not do that.
+ * Saying you're here is [PresenceReporter]'s job.
  */
 internal class PresenceWatcher(private val session: ZulipSession, private val now: () -> Long) {
     /** When someone was last active, and last connected, in the server's seconds. */
@@ -121,5 +121,51 @@ internal class PresenceWatcher(private val session: ZulipSession, private val no
     private companion object {
         /** How closely a dot follows the clock between two answers. */
         val CLOCK_STEP = 10.seconds
+    }
+}
+
+/**
+ * Tells the server you're active while the app is on screen, like the other Zulip apps: once
+ * when it shows, then at the server's interval, and nothing once it's gone. Never says "idle":
+ * that wouldn't make the server see you as gone any sooner.
+ *
+ * The server holds back pushes from people active in the last few minutes only if they turned
+ * off "Send mobile notifications even if I'm online"; by default these reports change nothing
+ * about notifications.
+ *
+ * Nothing is sent where the organization turned presence off, nor in invisible mode, where
+ * the server would throw the report away. A report that fails waits for the next one.
+ */
+internal class PresenceReporter(private val session: ZulipSession, private val now: () -> Long) {
+    /** When the last report went out, so showing again soon after doesn't report again at once. */
+    private var lastSentAt: Long? = null
+
+    suspend fun run(isOnScreen: Flow<Boolean>, hadUserInput: AtomicBoolean): Nothing {
+        val interval = session.state.filterNotNull()
+            .map { state -> state.presenceInterval.takeIf { !state.isPresenceOff && state.settings.isPresenceShared } }
+        combine(isOnScreen.distinctUntilChanged(), interval) { onScreen, interval -> interval.takeIf { onScreen } }
+            .distinctUntilChanged()
+            .collectLatest { interval ->
+                while (interval != null) {
+                    val waited = lastSentAt?.let { (now() - it).milliseconds }
+                    // Negative when the phone's clock was set back.
+                    if (waited != null && waited >= Duration.ZERO && waited < interval) delay(interval - waited)
+                    lastSentAt = now()
+                    report(hadUserInput)
+                }
+            }
+        awaitCancellation()
+    }
+
+    private suspend fun report(hadUserInput: AtomicBoolean) {
+        val newUserInput = hadUserInput.get()
+        try {
+            session.api.reportPresence(newUserInput)
+            if (newUserInput) hadUserInput.set(false)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Tried again at the next report.
+        }
     }
 }

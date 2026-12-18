@@ -234,11 +234,18 @@ class ZulipApi(private val client: HttpClient, val credentials: Credentials) {
         return ZulipJson.decodeFromString<Result>(response.bodyAsText()).names
     }
 
-    /**
-     * When everyone was last around. This only reads: unlike POST users/me/presence,
-     * it doesn't tell the server you're online, which would hold back your notifications.
-     */
+    /** When everyone was last around. This only reads; [reportPresence] says you're here. */
     suspend fun presence(): PresenceResult = call(HttpMethod.Get, "realm/presence")
+
+    /**
+     * Tells the server you're active now. [newUserInput] says you touched or typed
+     * something since the last report, which only feeds the server's activity statistics.
+     */
+    suspend fun reportPresence(newUserInput: Boolean) {
+        call<JsonObject>(HttpMethod.Post, "users/me/presence") {
+            form("status" to "active", "ping_only" to "true", "new_user_input" to newUserInput.toString())
+        }
+    }
 
     /** Marks up to 1000 messages after [anchor] as read. Returns where to continue, or null when done. */
     suspend fun markNarrowRead(narrow: Narrow, selfUserId: Int, anchor: Long?): Long? {

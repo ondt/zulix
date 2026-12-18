@@ -2,6 +2,8 @@ package dev.ondt.zulix
 
 import android.content.Intent
 import android.os.Bundle
+import android.view.KeyEvent
+import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -14,6 +16,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import dev.ondt.zulix.data.LoginRepository
 import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.data.SessionState
+import dev.ondt.zulix.data.UserInput
 import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.ui.LaunchRequest
 import dev.ondt.zulix.ui.ZulixApp
@@ -22,6 +25,7 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     @Inject lateinit var sessions: SessionManager
+    @Inject lateinit var userInput: UserInput
 
     private var request by mutableStateOf<LaunchRequest?>(null)
 
@@ -36,6 +40,16 @@ class MainActivity : ComponentActivity() {
             val state by sessions.state.collectAsStateWithLifecycle()
             ZulixApp(state, request, onRequestHandled = { request = null })
         }
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) userInput.happened.set(true)
+        return super.dispatchTouchEvent(event)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        userInput.happened.set(true)
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onNewIntent(intent: Intent) {

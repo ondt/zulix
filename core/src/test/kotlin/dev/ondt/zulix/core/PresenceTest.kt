@@ -12,6 +12,7 @@ import dev.ondt.zulix.core.session.PresenceStatus.OFFLINE
 import dev.ondt.zulix.core.session.ZulipSession
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -20,9 +21,11 @@ import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -39,7 +42,13 @@ class PresenceTest {
         fun lookAway() { looking?.cancel(); scope.runCurrent() }
         fun wait(time: Duration) { scope.advanceTimeBy(time); scope.runCurrent() }
         fun status(userId: Int): PresenceStatus? = shown?.of(session.state.value!!.users.getValue(userId))
-        val asked get() = server.requests.count { "presence" in it.first }
+        val asked get() = server.requests.count { it.first == "GET realm/presence" }
+
+        val onScreen = MutableStateFlow(false)
+        val hadUserInput = AtomicBoolean(false)
+        fun startReporting() { scope.backgroundScope.launch { session.reportPresence(onScreen, hadUserInput) }; scope.runCurrent() }
+        fun show(isOnScreen: Boolean) { onScreen.value = isOnScreen; scope.runCurrent() }
+        val reports get() = server.requests.filter { it.first == "POST users/me/presence" }.map { it.second }
     }
 
     private val users = """"realm_users":[{"user_id":5,"full_name":"Me","email":"me@x"},{"user_id":8,"full_name":"Aaron","email":"a@x"},
@@ -133,8 +142,8 @@ class PresenceTest {
         assertNull(shown) // rather than calling everyone offline
     }
 
-    /** The server holds back push notifications from people it believes are online. */
-    @Test fun neverTellsTheServerYouAreOnline() = test {
+    /** Only [ZulipSession.reportPresence] says you're here; reading and everything else doesn't. */
+    @Test fun nothingElseTellsTheServerYouAreOnline() = test {
         server.history += server.topicMessage(10)
         look()
         session.send("hi", Conversation.Topic(7, "lunch"))
@@ -145,5 +154,82 @@ class PresenceTest {
         assertEquals(setOf("GET realm/presence"), server.requests.map { it.first }.filter { "presence" in it }.toSet())
         // Nor by the other ways in: a status, or any field about presence.
         assertTrue(server.requests.none { (path, fields) -> "status" in path || fields.keys.any { "presence" in it || it == "status" } })
+    }
+
+    @Test fun reportsOnlyWhileOnScreen() = test {
+        startReporting()
+        wait(10.minutes)
+        assertEquals(0, reports.size)
+        show(true)
+        assertEquals(listOf(mapOf("status" to "active", "ping_only" to "true", "new_user_input" to "false")), reports)
+        wait(59.seconds)
+        assertEquals(1, reports.size)
+        wait(2.seconds)
+        assertEquals(2, reports.size)
+        show(false) // and nothing about being idle
+        wait(10.minutes)
+        assertEquals(2, reports.size)
+        assertTrue(reports.all { it["status"] == "active" })
+        show(true)
+        assertEquals(3, reports.size)
+    }
+
+    @Test fun reportsAtTheServersInterval() = test(""","server_presence_ping_interval_seconds":30""") {
+        startReporting(); show(true)
+        wait(95.seconds)
+        assertEquals(4, reports.size) // at 0, 30, 60 and 90 seconds
+    }
+
+    @Test fun comingBackSoonDoesNotReportAgainAtOnce() = test {
+        startReporting(); show(true)
+        wait(10.seconds); show(false)
+        wait(10.seconds); show(true)
+        assertEquals(1, reports.size)
+        wait(41.seconds)
+        assertEquals(2, reports.size)
+    }
+
+    @Test fun saysWhetherYouTouchedTheAppSinceTheLastReport() = test {
+        hadUserInput.set(true)
+        startReporting(); show(true)
+        assertEquals("true", reports.last()["new_user_input"])
+        assertFalse(hadUserInput.get())
+        wait(60.seconds)
+        assertEquals("false", reports.last()["new_user_input"])
+        hadUserInput.set(true)
+        server.failures += "POST users/me/presence" to FakeServer.HttpResponseSpec(502, "down")
+        wait(60.seconds)
+        assertTrue(hadUserInput.get()) // not reported yet
+        wait(60.seconds)
+        assertEquals(listOf("true", "false", "true", "true"), reports.map { it["new_user_input"] })
+        assertFalse(hadUserInput.get())
+    }
+
+    @Test fun aFailedReportWaitsForTheNextOne() = test {
+        server.failures += "POST users/me/presence" to FakeServer.HttpResponseSpec(502, "down")
+        startReporting(); show(true)
+        assertEquals(1, reports.size)
+        wait(30.seconds)
+        assertEquals(1, reports.size)
+        wait(31.seconds)
+        assertEquals(2, reports.size)
+    }
+
+    @Test fun reportsNothingWhereTheOrganizationTurnedPresenceOff() = test(""","realm_presence_disabled":true""") {
+        startReporting(); show(true)
+        wait(10.minutes)
+        assertEquals(0, reports.size)
+    }
+
+    @Test fun reportsNothingInInvisibleMode() = test(""","user_settings":{"presence_enabled":false}""") {
+        startReporting(); show(true)
+        wait(10.minutes)
+        assertEquals(0, reports.size)
+        server.push("""{"type":"user_settings","op":"update","property":"presence_enabled","value":true}""")
+        scope.runCurrent()
+        assertEquals(1, reports.size)
+        server.push("""{"type":"user_settings","op":"update","property":"presence_enabled","value":false}""")
+        wait(10.minutes)
+        assertEquals(1, reports.size)
     }
 }
