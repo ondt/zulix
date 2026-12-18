@@ -159,9 +159,9 @@ fun EmojiView(emoji: Emoji, imageUrls: List<String>, size: Dp, modifier: Modifie
     if (imageUrls.isEmpty() && text == null) {
         Text(":${emoji.name}:", modifier.clearAndSetSemantics {}, maxLines = 1, style = MaterialTheme.typography.bodySmall)
     } else {
-        // Always the server's 64 px copy of a custom emoji, never its upload, even on screens dense
-        // enough to draw these sizes above 96 px: the copy is what the app loads ahead of time.
-        EmojiImage(imageUrls.map { absoluteUrl(it) }, modifier.size(size).clearAndSetSemantics {}, fallback = text)
+        // A custom emoji drawn above 64 px uses the copy made from its upload, once it's been fetched.
+        EmojiImage(imageUrls.map { absoluteUrl(it) }, modifier.size(size).clearAndSetSemantics {}, fallback = text,
+            isCustom = emoji.type == Emoji.CUSTOM)
     }
 }
 

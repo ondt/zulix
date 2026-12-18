@@ -27,6 +27,7 @@ import dev.ondt.zulix.core.content.Block
 import dev.ondt.zulix.core.content.CodeToken
 import dev.ondt.zulix.core.content.Inline
 import dev.ondt.zulix.ui.Times
+import dev.ondt.zulix.data.EmojiImages
 import dev.ondt.zulix.ui.components.EmojiImage
 import dev.ondt.zulix.ui.theme.CodeColors
 import dev.ondt.zulix.ui.theme.SourceCode
@@ -49,9 +50,8 @@ fun InlineText(
             emoji.key to InlineTextContent(Placeholder(EMOJI_SIZE, EMOJI_SIZE, PlaceholderVerticalAlign.TextCenter)) {
                 when (emoji) {
                     is Inline.Emoji -> EmojiImage(environment.emojiUrls(emoji.code), Modifier.fillMaxSize(), fallback = emoji.text)
-                    is Inline.CustomEmoji -> environment.absolute(emoji.imageUrl).let { url ->
-                        EmojiImage(listOf(url), Modifier.fillMaxSize(), originalUrl = "$url.original")
-                    }
+                    is Inline.CustomEmoji ->
+                        EmojiImage(listOf(environment.absolute(emoji.imageUrl)), Modifier.fillMaxSize(), isCustom = true, isInMessage = true)
                     else -> Unit
                 }
             }
@@ -64,7 +64,7 @@ fun InlineText(
  * As the web app sizes them: a little taller than the line, which they overlap
  * instead of pushing the lines apart, because the text style fixes the line height.
  */
-private val EMOJI_SIZE = 1.4286.em
+private val EMOJI_SIZE = EmojiImages.EMOJI_EM.em
 
 private val Inline.key get() = when (this) {
     is Inline.Emoji -> "emoji:$code"

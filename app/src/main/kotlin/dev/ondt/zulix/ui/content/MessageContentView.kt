@@ -55,6 +55,7 @@ import dev.ondt.zulix.core.content.Block
 import dev.ondt.zulix.core.content.Image
 import dev.ondt.zulix.core.content.MessageContent
 import dev.ondt.zulix.core.model.Emojiset
+import dev.ondt.zulix.data.EmojiImages
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.theme.SourceCode
 import dev.ondt.zulix.ui.theme.ZulixTheme
@@ -89,7 +90,7 @@ fun MessageContentView(content: MessageContent, modifier: Modifier = Modifier) =
 private fun Blocks(blocks: List<Block>, modifier: Modifier = Modifier) {
     // A message of just a few emoji gets them twice as large, as in the web app (rendered_markdown.css
     // .emoji-only): text of twice the base, 32sp, makes the emoji 45.7sp.
-    val style = if (blocks.isOnlyEmoji()) LocalTextStyle.current.copy(fontSize = 32.sp, lineHeight = 47.sp)
+    val style = if (blocks.isOnlyEmoji()) LocalTextStyle.current.copy(fontSize = EmojiImages.EMOJI_ONLY_SP.sp, lineHeight = 47.sp)
         else LocalTextStyle.current
     CompositionLocalProvider(LocalTextStyle provides style) {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {

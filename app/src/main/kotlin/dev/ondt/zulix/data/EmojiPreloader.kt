@@ -11,6 +11,7 @@ import coil3.request.CachePolicy
 import coil3.request.ErrorResult
 import coil3.request.ImageRequest
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.ondt.zulix.core.image.EmojiOriginals
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.EmojiCategory
 import dev.ondt.zulix.core.model.Emojiset
@@ -18,6 +19,7 @@ import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.ZulipSession
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -25,6 +27,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
@@ -40,16 +43,20 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * Downloads every emoji picture you can pick, once, so the emoji picker opens complete: all of your
- * organization's custom emoji first, then the whole standard set you chose, in the picker's order.
- * Then the ones the picker shows first are decoded into the memory cache. Google's and Twitter's
+ * organization's custom emoji first, then the whole standard set you chose, in the picker's order,
+ * and where data is free, the uploads of the custom emoji, for drawing them above 64 px (see
+ * [EmojiOriginalStore]). Then the ones the picker shows first are decoded into the memory cache. Google's and Twitter's
  * sets come with the app, so there's next to nothing standard to fetch: flags in Google's set, and
  * whatever a newer server has that the app doesn't.
  *
  * Once a set is complete for a server's emoji data (whose address changes when the server's
  * emoji do), that's noted, and later starts only check a few pictures are still on disk.
  */
-@OptIn(ExperimentalCoilApi::class)
-class EmojiPreloader @Inject constructor(@param:ApplicationContext private val context: Context) {
+@OptIn(ExperimentalCoilApi::class, FlowPreview::class)
+class EmojiPreloader @Inject constructor(
+    @param:ApplicationContext private val context: Context,
+    private val originals: EmojiOriginalStore,
+) {
     private val prefs by lazy { context.getSharedPreferences("emoji_preload", Context.MODE_PRIVATE) }
 
     /**
@@ -59,6 +66,7 @@ class EmojiPreloader @Inject constructor(@param:ApplicationContext private val c
      */
     suspend fun run(session: ZulipSession, realmUrl: String, isVisible: Flow<Boolean>) = coroutineScope {
         withContext(Dispatchers.IO) { EmojiImages.bundled(context) } // read once, off the main thread
+        originals.open(realmUrl)
         session.status.first { it == ConnectionStatus.LIVE }
         delay(START_DELAY) // whatever is on screen goes first
         fun absolute(url: String) = URI(realmUrl).resolve(url).toString()
@@ -73,9 +81,22 @@ class EmojiPreloader @Inject constructor(@param:ApplicationContext private val c
                 customDone.complete(Unit)
             }
         }
+        // Then their uploads, on a network that doesn't count data, again each time the app comes
+        // back (the font size may have changed). Going to the background doesn't stop it.
         launch {
             customDone.await()
-            combine(isVisible, customUrls) { visible, _ -> visible }.filter { it }
+            val realmEmoji = session.state.filterNotNull().map { it.customEmoji.values.map { emoji -> absolute(emoji.url) }.toSet() }
+                .distinctUntilChanged()
+            combine(realmEmoji, originals.isUnmetered, isVisible.filter { it }) { all, _, _ -> all }
+                .collectLatest { all ->
+                    originals.retain(all)
+                    originals.preload(customInPickerOrder(session, ::absolute))
+                }
+        }
+        launch {
+            customDone.await()
+            // Again once uploads have come in, as cells then ask for their copies instead.
+            combine(isVisible, customUrls, originals.stored.debounce(WARM_AGAIN_AFTER)) { visible, _, _ -> visible }.filter { it }
                 .collectLatest { warmPicker(session, ::absolute) }
         }
         customDone.await()
@@ -114,6 +135,15 @@ class EmojiPreloader @Inject constructor(@param:ApplicationContext private val c
             .distinct()
     }
 
+    /** Your organization's emoji (their server copies), your frequently used ones first, then as the picker lists them. */
+    private suspend fun customInPickerOrder(session: ZulipSession, absolute: (String) -> String): List<String> {
+        val realm = session.state.filterNotNull().first()
+        val active = realm.customEmoji.values.filter { it.isActive }.sortedBy { it.id.toIntOrNull() ?: Int.MAX_VALUE }
+            .map { Emoji(Emoji.CUSTOM, it.id, it.name) }
+        return (session.frequentlyUsedEmoji().filter { it.type == Emoji.CUSTOM } + active)
+            .mapNotNull { realm.emojiUrls(it).singleOrNull()?.let(absolute) }.distinct()
+    }
+
     /**
      * Decodes what the emoji picker shows first, your frequently used emoji and your organization's
      * own, into the memory cache at the size the picker draws them, so it opens with them in place
@@ -128,15 +158,19 @@ class EmojiPreloader @Inject constructor(@param:ApplicationContext private val c
             return@coroutineScope
         }
         val realm = session.state.filterNotNull().first()
-        val bundled = EmojiImages.bundled(context)
         val pixels = EmojiImages.pickerPixels(context)
         val loader = EmojiImages.loader(context)
         val permits = Semaphore(DECODING)
         (sections.filter { it.category == EmojiCategory.FREQUENT } + sections.filter { it.category == EmojiCategory.CUSTOM })
             .flatMap { it.choices }.map { it.emoji }.distinct().take(WARM_LIMIT)
-            .mapNotNull { Emojiset.bundledFirst(realm.emojiUrls(it).map(absolute), bundled, EmojiImages::bundledUrl).firstOrNull() }
-            .filterNot { it.endsWith(".gif", ignoreCase = true) }
-            .map { url -> async { permits.withPermit { loader.execute(EmojiImages.request(context, url, pixels)) } } }
+            .mapNotNull { emoji ->
+                // What a cell asks for (EmojiImage), so that the memory cache keys match.
+                val urls = realm.emojiUrls(emoji).map(absolute)
+                val customUrl = urls.singleOrNull()?.takeIf { emoji.type == Emoji.CUSTOM && pixels > EmojiOriginals.SERVER_SIZE }
+                EmojiImages.candidates(context, urls, customUrl, customUrl?.let(originals::record), pixels).firstOrNull()
+            }
+            .filterNot { it is OriginalEmoji && it.isAnimated || it is String && it.endsWith(".gif", ignoreCase = true) }
+            .map { data -> async { permits.withPermit { loader.execute(EmojiImages.request(context, data, pixels)) } } }
             .awaitAll()
     }
 
@@ -172,8 +206,12 @@ class EmojiPreloader @Inject constructor(@param:ApplicationContext private val c
         const val PARALLEL = 16
         const val SAMPLE = 8
 
-        /** About three screens of the picker: at most a few MB of memory, on the densest screens. */
+        /**
+         * About three screens of the picker: at most a few MB of memory, on the densest screens
+         * (28 dp at 3.75x is 105 px, 44 kB a picture, 6.6 MB for 150).
+         */
         const val WARM_LIMIT = 150
         const val DECODING = 2
+        val WARM_AGAIN_AFTER = 2.seconds
     }
 }

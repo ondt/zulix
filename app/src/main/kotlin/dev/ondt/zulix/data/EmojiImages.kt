@@ -2,10 +2,16 @@ package dev.ondt.zulix.data
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.util.TypedValue
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
+import coil3.decode.DataSource
+import coil3.decode.ImageSource
 import coil3.disk.DiskCache
+import coil3.fetch.SourceFetchResult
 import coil3.request.ImageRequest
+import coil3.request.Options
 import coil3.request.allowConversionToBitmap
 import coil3.request.crossfade
 import coil3.request.transformations
@@ -13,10 +19,15 @@ import coil3.size.Precision
 import coil3.size.Scale
 import coil3.size.Size
 import coil3.transform.Transformation
+import dev.ondt.zulix.core.image.EmojiOriginals
+import dev.ondt.zulix.core.image.OriginalRecord
 import dev.ondt.zulix.core.image.resizePremultiplied
 import dev.ondt.zulix.core.model.Emojiset
 import okio.Path.Companion.toOkioPath
+import java.io.IOException
 import java.nio.ByteBuffer
+import kotlin.math.ceil
+import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
@@ -28,14 +39,20 @@ object EmojiImages {
     @Volatile private var loader: ImageLoader? = null
     @Volatile private var bundled: Map<String, Set<String>>? = null
 
-    /** Loads emoji from the server. Shares the memory cache with the app's usual loader. */
+    /**
+     * Loads emoji from the server, and the copies made from custom emoji uploads ([OriginalEmoji]),
+     * which are kept in its disk cache. Shares the memory cache with the app's usual loader.
+     */
     fun loader(context: Context): ImageLoader = loader ?: synchronized(this) {
-        loader ?: SingletonImageLoader.get(context).newBuilder()
-            .diskCache {
-                DiskCache.Builder().directory(context.applicationContext.cacheDir.resolve("emoji").toOkioPath())
-                    .maxSizeBytes(DISK_CACHE_BYTES).build()
-            }
-            .build().also { loader = it }
+        loader ?: SingletonImageLoader.get(context).let { usual ->
+            usual.newBuilder()
+                .diskCache {
+                    DiskCache.Builder().directory(context.applicationContext.cacheDir.resolve("emoji").toOkioPath())
+                        .maxSizeBytes(DISK_CACHE_BYTES).build()
+                }
+                .components(usual.components.newBuilder().add(OriginalEmoji.Keyer).add(OriginalEmoji.Fetcher).build())
+                .build()
+        }.also { loader = it }
     }
 
     /** For each set that comes with the app, by key, the codes of the standard emoji it has a picture for. */
@@ -51,19 +68,52 @@ object EmojiImages {
     private val SETS = listOf(Emojiset.GOOGLE, "twitter")
 
     /**
-     * The request for [url] drawn [pixels] square, made in this one place so that a picture loaded
-     * ahead of time is found in the memory cache when it's shown: the key holds the size and the
-     * transformation. [isOriginal] is for a custom emoji's upload, which can be huge.
+     * What to draw an emoji from, best first: for a custom emoji ([customUrl], its server copy) drawn
+     * above 64 px, the copy made from its upload if there is one ([original]), then the pictures that
+     * come with the app, then the server's. Made in this one place, as is [request], so that a picture
+     * loaded ahead of time is the one a cell asks for, and is found in the memory cache.
      */
-    fun request(context: Context, url: String, pixels: Int, isOriginal: Boolean = false): ImageRequest =
-        ImageRequest.Builder(context).data(url)
-            // An upload is decoded near the size it's drawn at. The rest are small.
-            .size(if (isOriginal && pixels > 0) Size(pixels, pixels) else Size.ORIGINAL)
-            .scale(Scale.FILL).precision(Precision.INEXACT)
-            .apply { if (pixels > 0) transformations(EmojiResize(pixels, crop = isOriginal)) }
-            // Animated ones stay animated, and aren't resized.
+    fun candidates(context: Context, urls: List<String>, customUrl: String?, original: OriginalRecord?, pixels: Int): List<Any> {
+        val stored = (original as? OriginalRecord.Ready)?.takeIf { customUrl != null && EmojiOriginals.uses(it, pixels) }
+        return listOfNotNull(stored?.let { OriginalEmoji(customUrl!!, it.stored, it.isAnimated) }) +
+            Emojiset.bundledFirst(urls, bundled(context), ::bundledUrl)
+    }
+
+    /**
+     * The request for [data] (one of [candidates]) drawn [pixels] square: the key holds the size and
+     * the transformation. Animated pictures stay animated and aren't transformed: an animated upload
+     * is decoded at about the drawn size instead, fitted into the square like the server's copy.
+     */
+    fun request(context: Context, data: Any, pixels: Int): ImageRequest {
+        val isAnimated = data is OriginalEmoji && data.isAnimated
+        return ImageRequest.Builder(context).data(data)
+            // Not a size to decode at for the rest: the decoder would scale with a coarse filter.
+            .size(if (isAnimated && pixels > 0) Size(pixels, pixels) else Size.ORIGINAL)
+            .scale(if (isAnimated) Scale.FIT else Scale.FILL).precision(Precision.INEXACT)
+            // Animated ones only get it when the phone has animations off and the first frame is drawn.
+            .apply { if (pixels > 0) transformations(EmojiResize(pixels, fit = isAnimated)) }
             .allowConversionToBitmap(false)
             .crossfade(false).build()
+    }
+
+    /** A message of only emoji has text this large, and its emoji are [EMOJI_EM] of it (web app: .emoji-only). */
+    const val EMOJI_ONLY_SP = 32f
+
+    /** An emoji in text, relative to the text's size (web app: 1.4286em, 20px on 14px text). */
+    const val EMOJI_EM = 1.4286f
+
+    /** The emoji in the picker's name popup. */
+    const val NAME_POPUP_DP = 32f
+
+    /**
+     * The most pixels any emoji is drawn across on this phone: in a message of only emoji, at the
+     * phone's font size (Android 14's nonlinear font scaling included) and screen density.
+     */
+    fun largestDrawnPixels(context: Context): Int {
+        val metrics = context.resources.displayMetrics
+        val emojiOnly = EMOJI_EM * TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, EMOJI_ONLY_SP, metrics)
+        return ceil(max(emojiOnly, NAME_POPUP_DP * metrics.density)).toInt()
+    }
 
     /** The side of an emoji in the emoji picker, in dp. */
     const val PICKER_DP = 28f
@@ -71,32 +121,71 @@ object EmojiImages {
     /** The same in pixels, as the picker's layout rounds it. */
     fun pickerPixels(context: Context): Int = (PICKER_DP * context.resources.displayMetrics.density).roundToInt()
 
-    /** Every set's pictures and a few thousand custom emoji fit many times over. */
-    private const val DISK_CACHE_BYTES = 96L * 1024 * 1024
+    /**
+     * The server's pictures, and a copy of each custom emoji's upload: about 20 to 60 kB still (192 px
+     * lossless), up to 1 MB animated. Some thousand custom emoji fit.
+     */
+    private const val DISK_CACHE_BYTES = 192L * 1024 * 1024
+}
+
+/**
+ * A custom emoji's upload, as stored by [EmojiOriginalStore]: still ones made [stored] px square,
+ * animated ones as they were uploaded. Read from the emoji disk cache only, never the network.
+ */
+data class OriginalEmoji(val url: String, val stored: Int, val isAnimated: Boolean) {
+    /** Its copy has gone from the disk cache, so it's fetched again. */
+    class Gone(url: String) : IOException("No stored copy of $url")
+
+    object Keyer : coil3.key.Keyer<OriginalEmoji> {
+        override fun key(data: OriginalEmoji, options: Options) = EmojiOriginals.diskKey(data.url, data.stored)
+    }
+
+    object Fetcher : coil3.fetch.Fetcher.Factory<OriginalEmoji> {
+        override fun create(data: OriginalEmoji, options: Options, imageLoader: ImageLoader) = object : coil3.fetch.Fetcher {
+            override suspend fun fetch(): SourceFetchResult {
+                val cache = imageLoader.diskCache ?: throw Gone(data.url)
+                val key = EmojiOriginals.diskKey(data.url, data.stored)
+                val snapshot = cache.openSnapshot(key) ?: throw Gone(data.url)
+                return SourceFetchResult(ImageSource(snapshot.data, cache.fileSystem, key, snapshot), null, DataSource.DISK)
+            }
+        }
+    }
 }
 
 /**
  * Scales an emoji to exactly [pixels] square with a bicubic filter, so that the screen draws it
  * pixel for pixel. Drawn scaled, it would get the screen's bilinear filter, which blurs a picture
- * it makes larger and leaves jagged edges on one it makes much smaller. With [crop], a picture
- * that isn't square loses its sides or top and bottom, as the server crops custom emoji.
+ * it makes larger and leaves jagged edges on one it makes much smaller. With [fit], a picture that
+ * isn't square is fitted into the square and padded with transparency, as the server pads animated emoji.
  */
-class EmojiResize(private val pixels: Int, private val crop: Boolean = false) : Transformation() {
-    override val cacheKey = "emoji-$pixels" + if (crop) "-cropped" else ""
+class EmojiResize(private val pixels: Int, private val fit: Boolean = false) : Transformation() {
+    override val cacheKey = "emoji-$pixels" + if (fit) "-fit" else ""
 
-    override suspend fun transform(input: Bitmap, size: Size): Bitmap {
-        var source = if (input.config == Bitmap.Config.ARGB_8888) input else input.copy(Bitmap.Config.ARGB_8888, false)
-        if (crop && source.width != source.height) {
-            val side = minOf(source.width, source.height)
-            source = Bitmap.createBitmap(source, (source.width - side) / 2, (source.height - side) / 2, side, side)
-        }
-        if (source.width == pixels && source.height == pixels) return source
-        if (source.rowBytes != source.width * 4) source = source.copy(Bitmap.Config.ARGB_8888, false)
-        // The raw pixels, which unlike getPixels() keep their premultiplied alpha.
-        val from = ByteBuffer.allocate(source.byteCount).also { source.copyPixelsToBuffer(it) }.array()
-        val resized = resizePremultiplied(from, source.width, source.height, pixels, pixels)
-        return Bitmap.createBitmap(pixels, pixels, Bitmap.Config.ARGB_8888).apply {
-            copyPixelsFromBuffer(ByteBuffer.wrap(resized))
-        }
+    override suspend fun transform(input: Bitmap, size: Size): Bitmap = resizeBicubic(input, pixels, fit = fit)
+}
+
+/**
+ * [input] scaled to [pixels] square: stretched, or its middle square with [crop] (as the server crops
+ * still emoji), or fitted inside with [fit].
+ */
+fun resizeBicubic(input: Bitmap, pixels: Int, crop: Boolean = false, fit: Boolean = false): Bitmap {
+    var source = if (input.config == Bitmap.Config.ARGB_8888) input else input.copy(Bitmap.Config.ARGB_8888, false)
+    if (crop && source.width != source.height) {
+        val side = minOf(source.width, source.height)
+        source = Bitmap.createBitmap(source, (source.width - side) / 2, (source.height - side) / 2, side, side)
+    }
+    val longer = maxOf(source.width, source.height)
+    val width = if (fit) maxOf(1, (source.width.toLong() * pixels / longer).toInt()) else pixels
+    val height = if (fit) maxOf(1, (source.height.toLong() * pixels / longer).toInt()) else pixels
+    if (source.width == pixels && source.height == pixels) return source
+    if (source.rowBytes != source.width * 4) source = source.copy(Bitmap.Config.ARGB_8888, false)
+    // The raw pixels, which unlike getPixels() keep their premultiplied alpha.
+    val from = ByteBuffer.allocate(source.byteCount).also { source.copyPixelsToBuffer(it) }.array()
+    val resized = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
+        copyPixelsFromBuffer(ByteBuffer.wrap(resizePremultiplied(from, source.width, source.height, width, height)))
+    }
+    if (width == pixels && height == pixels) return resized
+    return Bitmap.createBitmap(pixels, pixels, Bitmap.Config.ARGB_8888).apply {
+        Canvas(this).drawBitmap(resized, ((pixels - width) / 2).toFloat(), ((pixels - height) / 2).toFloat(), null)
     }
 }

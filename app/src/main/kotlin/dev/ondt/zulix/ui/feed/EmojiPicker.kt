@@ -256,7 +256,7 @@ private fun EmojiName(emoji: Emoji?, realm: RealmState, modifier: Modifier, onDo
         Surface(color = ZulixTheme.colors.composeArea, shadowElevation = 4.dp) {
             Row(Modifier.heightIn(min = 56.dp).padding(horizontal = 20.dp, vertical = 10.dp),
                 Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-                EmojiView(shown, realm, 32.dp)
+                EmojiView(shown, realm, EmojiImages.NAME_POPUP_DP.dp)
                 Text(":${shown.name}:", style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
