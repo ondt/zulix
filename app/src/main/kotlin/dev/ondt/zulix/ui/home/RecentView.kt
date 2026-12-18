@@ -541,7 +541,7 @@ private fun WhereAndName(row: RecentConversation, realm: RealmState, unread: Boo
             val where = if (conversation is Conversation.Topic) realm.channels[conversation.channelId]?.name
                 ?: stringResource(R.string.unknown_channel) else stringResource(R.string.recent_dm)
             Text(where, maxLines = 1, overflow = TextOverflow.Ellipsis, style = style, color = colors.textMuted)
-            AppIcon(R.drawable.ic_chevron_right, Modifier.padding(horizontal = 2.dp), size = 14.dp, tint = colors.textMuted)
+            AppIcon(R.drawable.ic_chevron_right, Modifier.padding(horizontal = 2.dp), size = 14.dp, tint = colors.recentChevron)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(recentName(row, realm), Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis,
                     style = style, fontStyle = conversation.nameStyle,

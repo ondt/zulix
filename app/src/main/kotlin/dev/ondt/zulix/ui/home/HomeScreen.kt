@@ -522,7 +522,7 @@ private fun ChannelAndTopic(channel: Channel?, modifier: Modifier, topic: @Compo
                 color = ZulixTheme.colors.textMuted)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            AppIcon(R.drawable.ic_chevron_right, Modifier.padding(horizontal = 4.dp), size = 14.dp, tint = ZulixTheme.colors.textMuted)
+            AppIcon(R.drawable.ic_chevron_right, Modifier.padding(horizontal = 4.dp), size = 14.dp, tint = ZulixTheme.colors.recipientBarChevron)
             topic()
         }
     },

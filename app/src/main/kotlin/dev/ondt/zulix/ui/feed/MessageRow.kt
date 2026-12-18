@@ -206,12 +206,13 @@ fun RecipientHeader(
     ) {
         Row(Modifier.weight(1f), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             if (conversation is Conversation.Direct) {
-                AppIcon(R.drawable.ic_user, size = 17.dp, tint = colors.textMuted)
+                // The header's text color, which the web app's user icon takes (message_header.css).
+                AppIcon(R.drawable.ic_user, size = 17.dp, tint = colors.text)
             } else if (showChannel) {
                 ChannelIcon(channel)
                 Text(channel?.name ?: stringResource(R.string.unknown_channel), Modifier.widthIn(max = 130.dp),
                     style = RecipientBarText, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                AppIcon(R.drawable.ic_chevron_right, size = 14.dp, tint = colors.textMuted)
+                AppIcon(R.drawable.ic_chevron_right, size = 14.dp, tint = colors.recipientBarChevron)
             }
             Text(conversationName(conversation, realm), Modifier.weight(1f, fill = false), style = RecipientBarText,
                 fontStyle = conversation.nameStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)

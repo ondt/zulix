@@ -181,6 +181,16 @@ data class ZulixColors(
     fun visibilityMarker(rowAlpha: Float = 1f): Color =
         (if (isDark) Color.White else Color.Black).copy(alpha = 0.45f / rowAlpha)
 
+    /**
+     * The chevron between a channel and a topic in a recipient bar, and in lists drawn like one:
+     * the web app's --color-message-header-icon-non-interactive, black or white at 30%
+     * (message_header.css .stream_topic_separator).
+     */
+    val recipientBarChevron get() = (if (isDark) Color.White else Color.Black).copy(alpha = 0.3f)
+
+    /** The chevron in a Recent row: hsl(0 0% 60%) on both themes (recent_view.css .recent_topic_name). */
+    val recentChevron get() = Color(0xFF999999)
+
     /** The follow icon in a channel's topic list: the row's text at 50%, as in the web app's left sidebar. */
     val followMarker get() = text.copy(alpha = 0.5f)
 
