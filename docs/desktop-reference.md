@@ -50,7 +50,8 @@ Code, in `web/src/`:
 
 - `filter.ts`: narrows and what each view shows
 - `unread.ts`: unread counts
-- `user_groups.ts`: user groups
+- `user_groups.ts`, `user_group_edit.ts`: user groups and who is in them
+- `rendered_markdown.ts`: which mentions in a message are of you
 - `recent_view_ui.ts`, `recent_view_data.ts`, `recent_senders.ts`: Recent conversations
 - `message_fetch.ts`, `message_store.ts`: how much history is fetched and kept
 - `stream_color.ts`: channel colors in recipient bars

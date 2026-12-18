@@ -1,0 +1,48 @@
+package dev.ondt.zulix.core.model
+
+/**
+ * A group of people that a message can mention, as the server lists it in realm_user_groups.
+ * [members] are its direct members; people in its subgroups are members too (see [isUserInGroup]).
+ * System groups (role:everyone and the rest) are groups like any other here.
+ */
+data class UserGroup(
+    val id: Int,
+    val name: String,
+    val members: Set<Int>,
+    val directSubgroupIds: Set<Int>,
+    /** A deactivated group can't be used any more, but old messages still mention it. */
+    val isDeactivated: Boolean = false,
+    val isSystemGroup: Boolean = false,
+)
+
+/**
+ * Whether [userId] is in the group [groupId]: a direct member of it, or of any of its subgroups
+ * at any depth. As the web app decides it (user_groups.ts is_user_in_group and
+ * get_recursive_subgroups): a deactivated or system group counts like any other, a group we don't
+ * know has nobody in it, and if a subgroup anywhere below is unknown, only direct members count.
+ * A cycle of subgroups ends where it comes back to a group already seen.
+ */
+fun isUserInGroup(groups: Map<Int, UserGroup>, groupId: Int, userId: Int): Boolean {
+    val group = groups[groupId] ?: return false
+    if (userId in group.members) return true
+    val subgroups = recursiveSubgroups(groups, group) ?: return false
+    return subgroups.any { userId in it.members }
+}
+
+/** The IDs of every group [userId] is in, by [isUserInGroup]. */
+fun groupIdsOf(groups: Map<Int, UserGroup>, userId: Int): Set<Int> =
+    groups.keys.filterTo(HashSet()) { isUserInGroup(groups, it, userId) }
+
+/** Every group below [group], each once, or null if one of them is unknown. */
+private fun recursiveSubgroups(groups: Map<Int, UserGroup>, group: UserGroup): Collection<UserGroup>? {
+    val found = LinkedHashMap<Int, UserGroup>()
+    val pending = ArrayDeque(group.directSubgroupIds)
+    while (pending.isNotEmpty()) {
+        val id = pending.removeFirst()
+        if (id in found) continue
+        val subgroup = groups[id] ?: return null
+        found[id] = subgroup
+        pending.addAll(subgroup.directSubgroupIds)
+    }
+    return found.values
+}

@@ -66,6 +66,8 @@ data class ContentEnvironment(
     val realmUrl: String,
     val selfUserId: Int,
     val use24HourTime: Boolean,
+    /** The user groups you're in, through subgroups too, so a mention of one is a mention of you. */
+    val selfGroupIds: Set<Int> = emptySet(),
     /** The key of your [Emojiset]. */
     val emojiset: String = Emojiset.GOOGLE,
     val onOpenLink: (String) -> Unit = {},

@@ -89,10 +89,11 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
     val links = remember(state) { LinkOpener(context, scope, state.session.api, state.account.userId, ::navigate) }
     val use24Hour = use24HourTime(realm?.settings)
     val emojiset = realm?.settings?.emojiset ?: Emojiset.GOOGLE
-    val environment = remember(state, use24Hour, links, emojiset) {
+    val selfGroupIds = realm?.selfGroupIds ?: emptySet()
+    val environment = remember(state, use24Hour, links, emojiset, selfGroupIds) {
         ContentEnvironment(
             realmUrl = state.account.realmUrl, selfUserId = state.account.userId, use24HourTime = use24Hour,
-            emojiset = emojiset,
+            emojiset = emojiset, selfGroupIds = selfGroupIds,
             onOpenLink = links::open,
             onOpenImage = { navigate(Screen.ImageViewer(it.originalUrl, it.title)) })
     }

@@ -84,8 +84,13 @@ sealed interface Inline {
     data class Styled(val style: Style, val children: List<Inline>) : Inline
     data class Code(val text: String) : Inline
     data class Link(val url: String, val children: List<Inline>) : Inline
-    /** [userId] is null for groups and wildcards such as @all. */
-    data class Mention(val text: String, val userId: Int?, val kind: MentionKind, val isSilent: Boolean) : Inline
+    /**
+     * [userId] is the person's, null for groups and wildcards such as @all; [groupId] is the
+     * group's, for a mention of a group.
+     */
+    data class Mention(
+        val text: String, val userId: Int?, val kind: MentionKind, val isSilent: Boolean, val groupId: Int? = null,
+    ) : Inline
     /** A standard emoji: [text] is its characters, [code] says which picture to draw for it. */
     data class Emoji(val text: String, val name: String, val code: String) : Inline
     data class CustomEmoji(val imageUrl: String, val name: String) : Inline

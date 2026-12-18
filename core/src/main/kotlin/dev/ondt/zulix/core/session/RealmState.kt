@@ -16,9 +16,12 @@ import dev.ondt.zulix.core.model.MessageFlag
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.model.User
+import dev.ondt.zulix.core.model.UserGroup
 import dev.ondt.zulix.core.model.UserSettings
+import dev.ondt.zulix.core.model.groupIdsOf
 import kotlinx.collections.immutable.PersistentMap
 import kotlinx.collections.immutable.PersistentSet
+import kotlinx.collections.immutable.persistentHashMapOf
 import kotlinx.collections.immutable.persistentHashSetOf
 import kotlinx.collections.immutable.toPersistentHashSet
 import kotlinx.collections.immutable.toPersistentHashMap
@@ -68,7 +71,17 @@ data class RealmState(
     val isPresenceOff: Boolean,
     val presenceInterval: Duration,
     val presenceOfflineAfter: Duration,
+    /** Every user group, deactivated ones too, by ID. Change it only through [withUserGroups]. */
+    val userGroups: PersistentMap<Int, UserGroup> = persistentHashMapOf(),
+    /**
+     * The groups you're in, directly or through their subgroups, as the web app counts them
+     * ([dev.ondt.zulix.core.model.isUserInGroup]). Kept in step with [userGroups].
+     */
+    val selfGroupIds: Set<Int> = emptySet(),
 ) {
+    fun withUserGroups(groups: PersistentMap<Int, UserGroup>): RealmState =
+        if (groups === userGroups) this else copy(userGroups = groups, selfGroupIds = groupIdsOf(groups, selfUserId))
+
     fun visibility(topic: Conversation.Topic) = topicVisibility[topic] ?: TopicVisibility.INHERIT
 
     /** Same rule as the web app: a topic's own setting wins over its channel's. */
@@ -153,7 +166,7 @@ data class RealmState(
                 isPresenceOff = isPresenceOff,
                 presenceInterval = presenceIntervalSeconds.seconds,
                 presenceOfflineAfter = presenceOfflineAfterSeconds.seconds,
-            )
+            ).withUserGroups(userGroups.map { it.toUserGroup() }.associateBy { it.id }.toPersistentHashMap())
         }
     }
 }
@@ -221,20 +234,45 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
     })
 
     is Event.UserAdded -> copy(users = users.put(event.person.id, event.person.toUser()))
-    is Event.UserUpdated -> users[event.person.id]?.let {
+    is Event.UserUpdated -> (users[event.person.id]?.let {
         copy(users = users.put(it.id, it.copy(
             name = event.person.fullName ?: it.name,
             avatarUrl = event.person.avatarUrl ?: it.avatarUrl,
             isActive = event.person.isActive ?: it.isActive,
             email = event.person.newEmail ?: it.email)))
-    } ?: this
+    } ?: this).let { state ->
+        // As the web app does (user_group_edit.ts remove_deactivated_user_from_all_groups).
+        if (event.person.isActive != false) state
+        else state.withUserGroups(userGroups.mapGroups { it.withMembers(it.members - event.person.id) })
+    }
     is Event.MutedUsers -> copy(mutedUserIds = event.users.mapTo(HashSet()) { it.id })
     is Event.UserSettingUpdated -> copy(settings = settings.with(event.property, event.value))
+
+    is Event.UserGroupAdded -> withUserGroups(userGroups.put(event.group.id, event.group.toUserGroup()))
+    is Event.UserGroupUpdated -> userGroups[event.groupId]?.let {
+        withUserGroups(userGroups.put(it.id, it.copy(
+            name = event.data["name"].string ?: it.name,
+            isDeactivated = event.data["deactivated"].boolean ?: it.isDeactivated)))
+    } ?: this
+    is Event.UserGroupMembers -> userGroups[event.groupId]?.let {
+        withUserGroups(userGroups.put(it.id,
+            it.withMembers(if (event.isAdded) it.members + event.userIds else it.members - event.userIds.toSet())))
+    } ?: this
+    is Event.UserGroupSubgroups -> userGroups[event.groupId]?.let {
+        withUserGroups(userGroups.put(it.id, it.copy(directSubgroupIds =
+            if (event.isAdded) it.directSubgroupIds + event.subgroupIds else it.directSubgroupIds - event.subgroupIds.toSet())))
+    } ?: this
+    is Event.UserGroupRemoved -> withUserGroups(userGroups.remove(event.groupId))
 
     is Event.CustomEmojiChanged -> copy(customEmoji = event.emoji.mapValues { it.value.toCustomEmoji() })
 
     is Event.Reaction, is Event.Typing, is Event.Ignored -> this
 }
+
+private fun UserGroup.withMembers(members: Set<Int>) = if (members == this.members) this else copy(members = members)
+
+private inline fun PersistentMap<Int, UserGroup>.mapGroups(change: (UserGroup) -> UserGroup) =
+    entries.fold(this) { groups, (id, group) -> change(group).let { if (it === group) groups else groups.put(id, it) } }
 
 private fun RealmState.reduceUnreads(event: Event.UpdateMessage): Unreads {
     val moved = event.movedTo()?.let { unreads.move(event.messageIds, it) } ?: unreads

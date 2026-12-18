@@ -281,5 +281,6 @@ private fun parseMention(element: Element, classes: Set<String>): Inline.Mention
         "topic-mention" in classes || "channel-wildcard-mention" in classes || userId == "*" -> Inline.MentionKind.WILDCARD
         else -> Inline.MentionKind.USER
     }
-    return Inline.Mention(element.text(), userId.toIntOrNull(), kind, isSilent = "silent" in classes)
+    return Inline.Mention(element.text(), userId.toIntOrNull(), kind, isSilent = "silent" in classes,
+        groupId = if (kind == Inline.MentionKind.GROUP) element.attr("data-user-group-id").toIntOrNull() else null)
 }

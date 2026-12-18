@@ -9,6 +9,7 @@ import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.Reaction
 import dev.ondt.zulix.core.model.User
+import dev.ondt.zulix.core.model.UserGroup
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
@@ -73,6 +74,8 @@ data class InitialSnapshot(
     @SerialName("cross_realm_bots") val crossRealmBots: List<ApiUser> = emptyList(),
     val subscriptions: List<ApiSubscription> = emptyList(),
     @SerialName("channel_folders") val channelFolders: List<ApiChannelFolder> = emptyList(),
+    /** Deactivated ones too, as Zulix asks for them. */
+    @SerialName("realm_user_groups") val userGroups: List<ApiUserGroup> = emptyList(),
     @SerialName("user_topics") val userTopics: List<ApiUserTopic> = emptyList(),
     @SerialName("muted_users") val mutedUsers: List<ApiMutedUser> = emptyList(),
     @SerialName("unread_msgs") val unread: ApiUnread = ApiUnread(),
@@ -152,6 +155,19 @@ data class ApiChannelFolder(
     @SerialName("is_archived") val isArchived: Boolean = false,
 ) {
     fun toFolder() = ChannelFolder(id, name, order, isArchived)
+}
+
+/** A user group (https://zulip.com/api/get-user-groups), with only what Zulix uses. */
+@Serializable
+data class ApiUserGroup(
+    val id: Int,
+    val name: String = "",
+    val members: List<Int> = emptyList(),
+    @SerialName("direct_subgroup_ids") val directSubgroupIds: List<Int> = emptyList(),
+    val deactivated: Boolean = false,
+    @SerialName("is_system_group") val isSystemGroup: Boolean = false,
+) {
+    fun toUserGroup() = UserGroup(id, name, members.toSet(), directSubgroupIds.toSet(), deactivated, isSystemGroup)
 }
 
 @Serializable

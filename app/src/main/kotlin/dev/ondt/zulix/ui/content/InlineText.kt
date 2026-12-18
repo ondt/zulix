@@ -220,13 +220,14 @@ private class InlineWriter(
 
     // As the web app colors them (rendered_markdown.css .user-mention and the rest): mentions of
     // people on the direct mention color, of groups and everyone on the group one, and in a color
-    // of their own, semibold, when they're of you. A silent mention of everyone isn't.
+    // of their own, semibold, when they're of you. A silent mention of everyone isn't; one of a
+    // group you're in is, silent or not, as rendered_markdown.ts marks it.
     private fun mention(mention: Inline.Mention) {
         val isGroup = mention.kind != Inline.MentionKind.USER
         val isYou = when (mention.kind) {
             Inline.MentionKind.USER -> mention.userId == environment.selfUserId
             Inline.MentionKind.WILDCARD -> !mention.isSilent
-            Inline.MentionKind.GROUP -> false
+            Inline.MentionKind.GROUP -> mention.groupId in environment.selfGroupIds
         }
         val style = SpanStyle(
             color = when {

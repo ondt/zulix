@@ -133,6 +133,40 @@ sealed interface Event {
     }
 
     @Serializable
+    data class UserGroupAdded(val group: ApiUserGroup) : Event
+
+    /** Only the fields that changed; of those, Zulix keeps the name and whether it's deactivated. */
+    @Serializable
+    data class UserGroupUpdated(@SerialName("group_id") val groupId: Int, val data: JsonObject) : Event
+
+    /** People joined ([isAdded]) or left the group directly. */
+    @Serializable
+    data class UserGroupMembers(
+        val op: String,
+        @SerialName("group_id") val groupId: Int,
+        @SerialName("user_ids") val userIds: List<Int>,
+    ) : Event {
+        val isAdded get() = op == "add_members"
+    }
+
+    /** Groups became ([isAdded]) or stopped being direct subgroups of the group. */
+    @Serializable
+    data class UserGroupSubgroups(
+        val op: String,
+        @SerialName("group_id") val groupId: Int,
+        @SerialName("direct_subgroup_ids") val subgroupIds: List<Int>,
+    ) : Event {
+        val isAdded get() = op == "add_subgroups"
+    }
+
+    /**
+     * Sent instead of an update when a group is deactivated, but only to clients that don't
+     * handle deactivated groups. Zulix does, so it only comes from an older server.
+     */
+    @Serializable
+    data class UserGroupRemoved(@SerialName("group_id") val groupId: Int) : Event
+
+    @Serializable
     data class UserSettingUpdated(val property: String, val value: JsonElement = JsonNull) : Event
 
     @Serializable
@@ -177,6 +211,11 @@ sealed interface Event {
                 "channel_folder" to "reorder" -> ChannelFoldersReordered.serializer()
                 "realm_user" to "add" -> UserAdded.serializer()
                 "realm_user" to "update" -> UserUpdated.serializer()
+                "user_group" to "add" -> UserGroupAdded.serializer()
+                "user_group" to "update" -> UserGroupUpdated.serializer()
+                "user_group" to "add_members", "user_group" to "remove_members" -> UserGroupMembers.serializer()
+                "user_group" to "add_subgroups", "user_group" to "remove_subgroups" -> UserGroupSubgroups.serializer()
+                "user_group" to "remove" -> UserGroupRemoved.serializer()
                 "user_settings" to "update" -> UserSettingUpdated.serializer()
                 "muted_users" to null -> MutedUsers.serializer()
                 "typing" to "start", "typing" to "stop" -> Typing.serializer()

@@ -84,6 +84,13 @@ class ContentParserTest {
         assertEquals(Inline.Mention("all", null, Inline.MentionKind.WILDCARD, isSilent = true), inlines[2])
     }
 
+    @Test fun readsGroupMentionsWithTheirGroup() {
+        val inlines = (parse("""<p><span class="user-group-mention" data-user-group-id="12">@backend</span>
+            <span class="user-group-mention silent" data-user-group-id="13">frontend</span></p>""").single() as Block.Paragraph).inlines
+        assertEquals(Inline.Mention("@backend", null, Inline.MentionKind.GROUP, isSilent = false, groupId = 12), inlines[0])
+        assertEquals(Inline.Mention("frontend", null, Inline.MentionKind.GROUP, isSilent = true, groupId = 13), inlines[2])
+    }
+
     @Test fun readsEmojiSequences() {
         val inlines = (parse("""<p><span aria-label="x" class="emoji emoji-1f1e8-1f1ff" role="img" title="czechia">:czechia:</span><span class="emoji emoji-2764" title="heart">:heart:</span></p>""")
             .single() as Block.Paragraph).inlines
