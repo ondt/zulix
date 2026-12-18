@@ -59,4 +59,35 @@ class EmojiTest {
         assertEquals(emptyList<String>(), found("nothing"))
         assertEquals(choices.size, found(" ").size)
     }
+
+    /** What the web app showed for "thi", with made-up names for the organization's own emoji. */
+    @Test fun searchRanksLikeTheWebApp() {
+        fun own(id: String, name: String) = EmojiChoice(Emoji(Emoji.CUSTOM, id, name), listOf(name))
+        fun standard(code: String, vararg names: String) = EmojiChoice(Emoji(Emoji.UNICODE, code, names.first()), names.toList())
+        val choices = listOf( // as allChoices() gives them: your organization's own, then the catalog
+            own("1", "sad_dog_thinks"), own("2", "this_is_fine"), own("3", "nothing_here"), own("4", "this_is_the_way"),
+            own("5", "thinking"),
+            standard("1f914", "thinking"),
+            standard("2764-fe0f-200d-1fa79", "mending_heart", "healthier", "improving"),
+            standard("1f446", "point_up", "this"),
+            standard("1f45a", "clothing"),
+            standard("1f949", "third_place", "bronze"),
+            standard("1fad9", "jar", "container", "nothing"),
+            standard("1f9f8", "teddy_bear", "plaything", "plush"),
+            standard("1f1ea-1f1f9", "flag_ethiopia"),
+            standard("1f600", "grinning"),
+        )
+        assertEquals(listOf(
+            "this_is_fine", "this_is_the_way", "thinking", "sad_dog_thinks", // yours that match well, best first
+            "point_up", "third_place", // the standard "thinking" gives way to your own
+            "nothing_here", "mending_heart", "clothing", "jar", "teddy_bear", "flag_ethiopia", // the name only holds "thi"
+        ), choices.search("thi").map { it.emoji.name })
+        // A frequently used standard emoji with a word that starts so goes first, after an exact match.
+        assertEquals(listOf("third_place", "this_is_fine"),
+            choices.search("thi", preferred = setOf(choices[9].emoji)).map { it.emoji.name }.take(2))
+        assertEquals(listOf("point_up", "this_is_fine"), // its name "this" is exact
+            choices.search("this", preferred = setOf(choices[9].emoji)).map { it.emoji.name }.take(2))
+        assertEquals("grinning", choices.search("\uD83D\uDE00").single().emoji.name)
+        assertEquals(listOf("this_is_fine"), choices.search("is fine").map { it.emoji.name })
+    }
 }

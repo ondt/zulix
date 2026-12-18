@@ -47,20 +47,52 @@ data class CustomEmoji(val id: String, val name: String, val url: String, val is
 /** An emoji you can pick, with every name it can be found by. */
 data class EmojiChoice(val emoji: Emoji, val names: List<String>)
 
-/** Best matches first: the whole name, then emoji in [preferred], then the start of a name, then the start of a later word. */
+/**
+ * The emoji the web app's picker finds for [query], in its order
+ * (web/src/emoji_picker.ts filter_emojis and web/src/typeahead.ts sort_emojis).
+ *
+ * An emoji is found by its first name that holds every word of the query, or
+ * when the query holds the emoji itself. Then come, in turn: the emoji with
+ * exactly that name, those in [preferred] with a word of the name that starts
+ * with the query, those whose name starts with it or has a word that does, and
+ * the rest. In each of the last two groups your organization's own emoji go
+ * first. Otherwise the order of this list stays, so it should be the
+ * picker's catalog order.
+ */
 fun List<EmojiChoice>.search(query: String, preferred: Set<Emoji> = emptySet()): List<EmojiChoice> {
-    val wanted = query.trim().trim(':').lowercase().replace(' ', '_')
-    if (wanted.isEmpty()) return this
-    fun rank(name: String) = when {
+    val cleaned = query.trim().trim(':').lowercase()
+    if (cleaned.isEmpty()) return this
+    val terms = cleaned.split(' ')
+    val wanted = cleaned.replace(' ', '_')
+
+    class Found(val choice: EmojiChoice, val name: String) {
+        val isOwn get() = choice.emoji.type != Emoji.UNICODE
+    }
+    val found = flatMap { choice ->
+        val byName = choice.names.firstOrNull { name -> terms.all { it in name } }?.let { Found(choice, it) }
+        val literal = choice.emoji.text?.removeSuffix("\uFE0F")
+        val byEmoji = Found(choice, choice.names.first()).takeIf { literal != null && literal in cleaned }
+        listOfNotNull(byName, byEmoji)
+    }
+
+    val (perfect, others) = found.partition { it.name == wanted }
+    val (popular, rest) = others.partition { found ->
+        !found.isOwn && found.choice.emoji in preferred && found.name.split('_').any { it.startsWith(wanted) }
+    }
+    val wordStart = Regex("[ _/-]" + Regex.escape(wanted))
+    fun group(name: String) = when {
         name == wanted -> 0
-        name.startsWith(wanted) -> 2
-        "_$wanted" in name -> 3
-        wanted.length > 2 && wanted in name -> 4
-        else -> null
+        name.startsWith(wanted) -> 1
+        wordStart.containsMatchIn(name) -> 2
+        else -> 3
     }
-    return mapNotNull { choice ->
-        val rank = choice.names.mapNotNull(::rank).minOrNull() ?: return@mapNotNull null
-        (if (rank in 2..3 && choice.emoji in preferred) 1 else rank) to choice
-    }
-        .sortedBy { it.first }.map { it.second }
+    val (matches, unmatched) = rest.sortedBy { group(it.name) }.partition { group(it.name) < 3 }
+    fun List<Found>.ownFirst() = filter { it.isOwn } + filterNot { it.isOwn }
+
+    // The same emoji can be found twice, and your organization's emoji replace standard ones of the same name.
+    val ownNames = found.filter { it.isOwn }.mapTo(HashSet()) { it.name }
+    val seen = HashSet<Emoji>()
+    return (perfect + popular + matches.ownFirst() + unmatched.ownFirst())
+        .filter { it.isOwn || (it.name !in ownNames && seen.add(it.choice.emoji)) }
+        .map { it.choice }
 }
