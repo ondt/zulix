@@ -391,7 +391,8 @@ private fun TopicSheet(row: RecentConversation, realm: RealmState, viewModel: Re
                 choices.forEachIndexed { index, choice ->
                     SegmentedButton(row.visibility == choice, { viewModel.setVisibility(topic, choice) },
                         SegmentedButtonDefaults.itemShape(index, choices.size),
-                        icon = { AppIcon(choice.icon, size = 18.dp) },
+                        // The web app's visibility picker draws these in --color-icon-purple (app_components.css).
+                        icon = { AppIcon(choice.icon, size = 18.dp, tint = ZulixTheme.colors.menuIcon) },
                         label = { Text(stringResource(choice.label), maxLines = 1) })
                 }
             }
@@ -577,7 +578,7 @@ private fun Where(conversation: Conversation, realm: RealmState, presenceOf: (Us
             conversation.otherUserIds.size > 1 -> AppIcon(R.drawable.ic_dm_groups_3, size = 15.dp, tint = colors.text.copy(alpha = 0.6f))
             else -> {
                 val user = realm.users[conversation.otherUserIds.firstOrNull() ?: realm.selfUserId]
-                if (user?.isBot == true) AppIcon(R.drawable.ic_bot, size = 15.dp, tint = colors.text.copy(alpha = 0.6f))
+                if (user?.isBot == true) AppIcon(R.drawable.ic_bot, size = 15.dp, tint = colors.botIcon.copy(alpha = 0.6f))
                 else if (user != null) PresenceDot(remember(presenceOf, user) { { presenceOf(user) } }, colors.row, size = 9.dp)
             }
         }
@@ -598,7 +599,7 @@ private fun VisibilityIcon(row: RecentConversation, onMenu: () -> Unit) {
         Modifier.padding(start = 6.dp)
             .clickable(onClickLabel = stringResource(R.string.recent_topic_menu), role = Role.Button, onClick = onMenu)
             .semantics { contentDescription = description },
-        16.dp, ZulixTheme.colors.text.copy(alpha = 0.45f))
+        16.dp, ZulixTheme.colors.visibilityMarker())
 }
 
 /**

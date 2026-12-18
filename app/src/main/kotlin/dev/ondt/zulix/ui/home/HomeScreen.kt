@@ -359,7 +359,7 @@ private fun InboxRow(row: ConversationRow, realm: RealmState, modifier: Modifier
     }
     Text(conversationName(row.conversation, realm), Modifier.weight(1f).padding(end = 8.dp), maxLines = 2, overflow = TextOverflow.Ellipsis,
         style = MaterialTheme.typography.bodyLarge, fontStyle = row.conversation.nameStyle)
-    RowMarks(row)
+    RowMarks(row, ZulixTheme.colors.visibilityMarker())
     val colors = ZulixTheme.colors
     UnreadCount(row.unread, row.channelIn(realm)?.let { colors.inboxBadge(it.color) } ?: colors.listBadge)
 }
@@ -389,12 +389,16 @@ private val InboxRowHeight = 38.dp
 /** Leaves the 28dp pictures of direct conversations 5dp above and below in a 38dp row. */
 private val InboxRowPadding = 5.dp
 
+/**
+ * [followTint] is the web app's for the same list: black or white at 45% in the Inbox
+ * (inbox.css), the row's text at 50% in a channel's topics (left_sidebar.css).
+ */
 @Composable
-private fun RowMarks(row: ConversationRow) {
+private fun RowMarks(row: ConversationRow, followTint: Color) {
     // A muted conversation's row is drawn at 60%, so its marker's 50% comes out at the web app's 30%.
     if (row.hasMention) MentionMarker()
     if (row.isFollowed) AppIcon(R.drawable.ic_follow, Modifier.padding(horizontal = 4.dp), 16.dp,
-        ZulixTheme.colors.icon, stringResource(R.string.followed))
+        followTint, stringResource(R.string.followed))
 }
 
 // endregion
@@ -466,7 +470,7 @@ internal fun ConversationListItem(
                         else listOf(Inline.Text(stringResource(R.string.message_preview, sender, ""))) + message.content.preview
                     }.orEmpty(), Modifier.weight(1f).padding(end = if (row.unread > 0) 8.dp else 0.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodyMedium.copy(color = colors.textMuted))
-                    RowMarks(row)
+                    RowMarks(row, colors.followMarker)
                     // 18.5sp, inside the preview's 20sp line, so it doesn't make the row taller.
                     UnreadCount(row.unread, if (row.isMuted) colors.mutedBadge else colors.listBadge)
                 }
@@ -602,8 +606,9 @@ private fun ChannelListItem(row: ChannelRow, modifier: Modifier, onNavigate: (Sc
             fontWeight = if (row.unread > 0 && !row.channel.isMuted) FontWeight.SemiBold else FontWeight.Normal)
         // A muted channel's row is drawn at 60%, so its marker's 50% comes out at the web app's 30%.
         if (row.hasMention) MentionMarker(onlyMuted = row.mentionsOnlyMuted)
+        // The web app's mark for a muted channel in the Inbox: 45% in the end, inside this row's 60%.
         if (row.channel.isMuted) AppIcon(R.drawable.ic_mute, Modifier.padding(horizontal = 4.dp), 16.dp,
-            contentDescription = stringResource(R.string.muted))
+            ZulixTheme.colors.visibilityMarker(rowAlpha = 0.6f), stringResource(R.string.muted))
         UnreadCount(row.unread, if (row.channel.isMuted) ZulixTheme.colors.mutedBadge else ZulixTheme.colors.listBadge)
     }
 }

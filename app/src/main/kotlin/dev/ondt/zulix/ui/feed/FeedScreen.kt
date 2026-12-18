@@ -284,12 +284,12 @@ private fun FeedMenu(narrow: Narrow, actions: FeedActions, onNavigate: (Screen) 
         DropdownMenu(isOpen, { isOpen = false }) {
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.mark_all_read)) },
-                leadingIcon = { AppIcon(R.drawable.ic_mark_as_read) },
+                leadingIcon = { AppIcon(R.drawable.ic_mark_as_read, tint = ZulixTheme.colors.menuIcon) },
                 onClick = { isOpen = false; actions.markAllRead() })
             val topic = (narrow as? Narrow.InConversation)?.conversation as? Conversation.Topic
             if (topic != null) DropdownMenuItem(
                 text = { Text(stringResource(R.string.channel_feed)) },
-                leadingIcon = { AppIcon(R.drawable.ic_all_messages) },
+                leadingIcon = { AppIcon(R.drawable.ic_all_messages, tint = ZulixTheme.colors.menuIcon) },
                 onClick = { isOpen = false; onNavigate(Screen.Feed(Narrow.InChannel(topic.channelId))) })
         }
     }

@@ -180,6 +180,7 @@ private fun EmojiCatalog(sections: List<EmojiSection>, grid: LazyGridState, pick
 /**
  * A tab for each section, sharing the width so all of them show at once, like in the web app.
  * Only where they would get too narrow, on a small screen or with large text, do they scroll.
+ * Neutral icons, as the web app's category tabs (reactions.css), which only shade the current one.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -191,14 +192,14 @@ private fun EmojiTabs(categories: List<EmojiCategory>, selected: Int, onSelect: 
             val title = stringResource(category.title)
             Tab(index == selected, { onSelect(index) },
                 (if (fits) Modifier.height(48.dp) else Modifier.size(48.dp)).semantics { contentDescription = title },
-                selectedContentColor = ZulixTheme.colors.icon, unselectedContentColor = ZulixTheme.colors.textMuted) {
+                selectedContentColor = ZulixTheme.colors.text, unselectedContentColor = ZulixTheme.colors.textMuted) {
                 AppIcon(category.icon, size = 22.dp)
             }
         }
     }
-    if (fits) SecondaryTabRow(selected, containerColor = Color.Transparent, contentColor = ZulixTheme.colors.icon,
+    if (fits) SecondaryTabRow(selected, containerColor = Color.Transparent, contentColor = ZulixTheme.colors.text,
         divider = divider, tabs = tabs)
-    else SecondaryScrollableTabRow(selected, containerColor = Color.Transparent, contentColor = ZulixTheme.colors.icon,
+    else SecondaryScrollableTabRow(selected, containerColor = Color.Transparent, contentColor = ZulixTheme.colors.text,
         edgePadding = 8.dp, minTabWidth = 48.dp, divider = divider, tabs = tabs)
 }
 

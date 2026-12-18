@@ -115,6 +115,10 @@ data class ZulixColors(
      * in the left sidebar's direct message list. Recent and the Inbox use faded text.
      */
     val dmPartnersIcon: Color,
+    /** The bot icon by a bot's name: the web app's --color-icon-bot (components.css). */
+    val botIcon: Color,
+    /** The icons of the settings pages' list: the web app's settings menu, hsl(0 0% 53%) (settings.css). */
+    val settingsIcon: Color,
     val presenceActive: Color,
     val presenceIdle: Color,
     val presenceOffline: Color,
@@ -160,6 +164,18 @@ data class ZulixColors(
      */
     fun mentionMarker(onlyMuted: Boolean = false): Color =
         text.copy(alpha = if (onlyMuted) 0.3f else 0.5f)
+
+    /**
+     * A topic's or channel's follow, unmute or mute icon in the Inbox, Recent and the Channels
+     * list: the web app's --color-message-header-icon-interactive, black or white, at 45%, the
+     * lowest that keeps 3:1 on both themes (inbox.css, recent_view.css). In a row drawn at
+     * [rowAlpha], it's stronger by as much, so it still comes out at 45%.
+     */
+    fun visibilityMarker(rowAlpha: Float = 1f): Color =
+        (if (isDark) Color.White else Color.Black).copy(alpha = 0.45f / rowAlpha)
+
+    /** The follow icon in a channel's topic list: the row's text at 50%, as in the web app's left sidebar. */
+    val followMarker get() = text.copy(alpha = 0.5f)
 
     /** Counts in every list but the Inbox's channels: the web app's grey, over the row. */
     val listBadge get() = BadgeColors(countBadge.compositeOver(row), countBadgeText)
@@ -322,6 +338,8 @@ val LightColors = ZulixColors(
     reactionBorderYours = hsl(0, 0, 0, 45),
     reactionText = hsl(210, 20, 25),
     dmPartnersIcon = hsl(240, 30, 60),
+    botIcon = hsl(180, 8, 65),
+    settingsIcon = hsl(0, 0, 53),
     presenceActive = Color(0xFF43A35E),
     presenceIdle = Color(0xFFF5B266),
     presenceOffline = Color(0xFFBCC0CF),
@@ -388,6 +406,8 @@ val DarkColors = ZulixColors(
     reactionBorderYours = hsl(0, 0, 100, 70),
     reactionText = hsl(0, 0, 100, 80),
     dmPartnersIcon = hsl(240, 35, 58),
+    botIcon = hsl(180, 5, 50),
+    settingsIcon = hsl(0, 0, 53),
     presenceActive = Color(0xFF4CDC75),
     presenceIdle = Color(0xFFAE640A),
     presenceOffline = Color(0xFF545764),

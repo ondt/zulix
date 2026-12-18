@@ -65,7 +65,8 @@ fun MessageActionsSheet(
                 val isYours = Reaction(emoji, realm.selfUserId) in message.reactions
                 EmojiButton(emoji, realm, isYours, onClick = { onReact(emoji); close {} })
             }
-            AppIconButton(R.drawable.ic_smile, stringResource(R.string.emoji_more), onClick = { close(onMoreEmoji) })
+            AppIconButton(R.drawable.ic_smile, stringResource(R.string.emoji_more), onClick = { close(onMoreEmoji) },
+                tint = ZulixTheme.colors.menuIcon)
         }
         InlineText(listOf(Inline.Text("${message.senderName}: ")) + message.content.preview,
             Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 12.dp),

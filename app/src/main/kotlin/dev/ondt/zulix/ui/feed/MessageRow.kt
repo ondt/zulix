@@ -138,7 +138,7 @@ private fun MessageLayout(
                     } else Row(Modifier.weight(1f).alignByBaseline()) {
                         Text(name, Modifier.weight(1f, fill = false).alignByBaseline(), fontWeight = FontWeight.SemiBold,
                             color = colors.textStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (isBot) AppIcon(R.drawable.ic_bot, Modifier.align(Alignment.CenterVertically).padding(start = 4.dp), 15.dp, colors.textMuted)
+                        if (isBot) AppIcon(R.drawable.ic_bot, Modifier.align(Alignment.CenterVertically).padding(start = 4.dp), 15.dp, colors.botIcon)
                         if (isEdited) EditedMarker(Modifier.padding(start = 6.dp).alignByBaseline())
                     }
                     if (isStarred) AppIcon(R.drawable.ic_star_filled, Modifier.padding(start = 8.dp, top = 5.dp), 13.dp, colors.star,

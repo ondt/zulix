@@ -134,7 +134,7 @@ private fun SuggestionRow(suggestion: Suggestion, onClick: () -> Unit) = Row(
         is Suggestion.Person -> {
             Avatar(suggestion.user.avatarUrl?.let { absoluteUrl(it) }, 26.dp)
             Text(suggestion.user.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (suggestion.user.isBot) AppIcon(R.drawable.ic_bot, size = 16.dp, tint = ZulixTheme.colors.textMuted)
+            if (suggestion.user.isBot) AppIcon(R.drawable.ic_bot, size = 16.dp, tint = ZulixTheme.colors.botIcon)
         }
         is Suggestion.InChannel -> {
             ChannelIcon(suggestion.channel)

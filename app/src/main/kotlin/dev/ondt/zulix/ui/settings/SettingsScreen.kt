@@ -292,7 +292,7 @@ internal fun PageRow(@DrawableRes icon: Int, title: String, summary: String, onC
         .padding(horizontal = ContentPadding, vertical = 12.dp),
     horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
-    AppIcon(icon, size = 22.dp, tint = ZulixTheme.colors.icon)
+    AppIcon(icon, size = 22.dp, tint = ZulixTheme.colors.settingsIcon)
     Column(Modifier.weight(1f)) {
         Text(title, style = MaterialTheme.typography.bodyLarge)
         Text(summary, style = MaterialTheme.typography.bodyMedium, color = ZulixTheme.colors.textMuted)
