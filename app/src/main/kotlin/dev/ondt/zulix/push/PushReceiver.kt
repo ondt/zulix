@@ -1,5 +1,7 @@
 package dev.ondt.zulix.push
 
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ProcessLifecycleOwner
 import dev.ondt.zulix.core.api.ZulipJson
 import dev.ondt.zulix.core.content.isSameOrigin
 import dev.ondt.zulix.data.AccountStore
@@ -9,10 +11,20 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.io.encoding.Base64
 
-/** The conversation on screen right now. It needs no notifications. */
+/**
+ * The conversation on screen right now. It needs no notifications. Set by its feed while
+ * resumed, so it's null whenever the app is in the background or the screen is off.
+ */
 @Singleton
-class OpenConversation @Inject constructor() {
+class OpenConversation(private val isAppInFront: () -> Boolean) {
+    @Inject constructor() : this({
+        ProcessLifecycleOwner.get().lifecycle.currentStateFlow.value.isAtLeast(Lifecycle.State.RESUMED)
+    })
+
     val current = MutableStateFlow<Conversation?>(null)
+
+    /** Checks that the app is in front too, so a stale value can never hold back a notification. */
+    fun isShowing(conversation: Conversation): Boolean = current.value == conversation && isAppInFront()
 }
 
 class PushReceiver @Inject constructor(
@@ -31,7 +43,7 @@ class PushReceiver @Inject constructor(
         if (payload.userId != account.userId || !isSameOrigin(payload.realmUrl, account.realmUrl)) return
 
         when (payload.type) {
-            "message" -> if (openConversation.current.value != payload.conversation) notifications.show(payload)
+            "message" -> if (!openConversation.isShowing(payload.conversation)) notifications.show(payload)
             "remove" -> notifications.clear(payload.messageIds)
             "test" -> notifications.showTest()
         }

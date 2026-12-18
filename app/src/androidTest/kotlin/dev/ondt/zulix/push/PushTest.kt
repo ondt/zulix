@@ -54,7 +54,8 @@ class PushTest {
     private val realm = "https://chat.example.com"
     private val accounts = AccountStore(MemoryStore())
     private val notifications = MessageNotifications(app)
-    private val openConversation = OpenConversation()
+    private var isAppInFront = true
+    private val openConversation = OpenConversation { isAppInFront }
     private val receiver = PushReceiver(accounts, notifications, openConversation)
     private val shown get() = app.getSystemService(NotificationManager::class.java).activeNotifications.toList()
 
@@ -239,6 +240,14 @@ class PushTest {
         openConversation.current.value = Conversation.Topic(7, "Lunch")
         receiver.receive(message(1, "seen already"))
         assertStaysEmpty()
+    }
+
+    @Test fun notifiesInTheBackgroundEvenForTheLastConversationOnScreen() = runTest {
+        registeredReceiver()
+        openConversation.current.value = Conversation.Topic(7, "Lunch")
+        isAppInFront = false
+        receiver.receive(message(1, "while away"))
+        waitForShown { size == 1 }
     }
 
     @Test fun refusesPushesThatArentForThisLogin() = runTest {
