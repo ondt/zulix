@@ -23,11 +23,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.OkHttpClient
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.time.Duration.Companion.seconds
@@ -51,6 +53,7 @@ class SessionManager @Inject constructor(
     private val databases: MessageDatabases,
     private val userInput: UserInput,
     private val connectivity: AndroidConnectivity,
+    private val okHttpClient: OkHttpClient,
     @AppScope private val appScope: CoroutineScope,
 ) {
     private var wasRevoked = false
@@ -85,8 +88,23 @@ class SessionManager @Inject constructor(
                 scope.launch { emojiPreloader.run(session, account.realmUrl, isVisible()) }
                 scope.launch { emojiPicks.keep(session, account) }
                 scope.launch { session.reportPresence(isVisible(), userInput.happened) }
+                scope.launch {
+                    // Back on screen while still connected, within LINGER: a connection that's
+                    // down is tried again at once, rather than after its wait.
+                    isVisible().drop(1).collect { isVisible ->
+                        if (isVisible) {
+                            dropIdleConnections()
+                            session.reconnectNow()
+                        }
+                    }
+                }
                 try {
-                    isOnScreen().collectLatest { isOnScreen -> if (isOnScreen) run(account, session) }
+                    isOnScreen().collectLatest { isOnScreen ->
+                        if (isOnScreen) {
+                            dropIdleConnections()
+                            run(account, session)
+                        }
+                    }
                 } finally {
                     withContext(NonCancellable) {
                         scope.coroutineContext[Job]?.cancelAndJoin() // a write under way finishes first
@@ -105,6 +123,21 @@ class SessionManager @Inject constructor(
             wasRevoked = true
             accounts.account().let { if (it?.credentials == account.credentials) accounts.setAccount(null) }
         }
+    }
+
+    /**
+     * Closes the connections kept open for later requests. While the app was away, the server
+     * closes them after a minute (nginx's keepalive_timeout is 65 s), and a carrier's NAT
+     * may forget them, but the phone may not have heard: Android blocks the network for apps
+     * in the background, and OkHttp's five minutes of keep-alive don't count time asleep.
+     * A request sent on one of them then fails, or waits for its timeout. A new connection
+     * costs a handshake. Connections in use stay.
+     */
+    private suspend fun dropIdleConnections() = withContext(Dispatchers.IO) {
+        val pool = okHttpClient.connectionPool
+        val idle = pool.idleConnectionCount()
+        pool.evictAll()
+        if (idle > 0) Log.d(TAG, "Back on screen: closed $idle idle connections, ${pool.connectionCount()} in use stay")
     }
 
     /** True while the app is visible, without [isOnScreen]'s linger. */

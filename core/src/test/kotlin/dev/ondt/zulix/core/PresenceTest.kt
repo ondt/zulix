@@ -135,7 +135,7 @@ class PresenceTest {
         assertEquals(ACTIVE, status(8))
         repeat(200) { server.failures += "GET events" to FakeServer.HttpResponseSpec(502, "down") }
         server.newMessage(10)
-        scope.runCurrent()
+        wait(4.seconds) // brief trouble isn't told
         assertEquals(ConnectionStatus.RECONNECTING, session.status.value)
         wait(10.minutes)
         assertEquals(1, asked)

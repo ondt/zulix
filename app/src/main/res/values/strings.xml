@@ -45,6 +45,7 @@
     <string name="new_message">New message</string>
     <string name="connecting">Connecting to <xliff:g id="server">%s</xliff:g></string>
     <string name="reconnecting">Can\'t reach the server. Reconnecting…</string>
+    <string name="waiting_for_network">No internet connection. Waiting for network…</string>
     <!-- The Inbox's filter and empty states, in the web app's words (inbox_view.hbs, inbox_no_unreads.hbs).
          Its menu shares Recent's recent_view_* labels, as the web app's two menus do. -->
     <string name="inbox_filter">Filter: <xliff:g id="filter">%s</xliff:g></string>

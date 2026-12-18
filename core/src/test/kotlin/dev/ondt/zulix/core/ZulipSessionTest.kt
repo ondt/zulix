@@ -228,12 +228,15 @@ class ZulipSessionTest {
     }
 
     @Test fun reportsOutagesAndRecovers() = test {
-        repeat(2) { server.failures += "GET events" to FakeServer.HttpResponseSpec(502, "<html>bad gateway</html>") }
+        // Fail at 0, 0, 0.25, 1.25 and 3.25 s, and work at 7.25 s.
+        repeat(5) { server.failures += "GET events" to FakeServer.HttpResponseSpec(502, "<html>bad gateway</html>") }
         server.newMessage(10)
         settle()
-        assertEquals(ConnectionStatus.RECONNECTING, session.status.value)
+        assertEquals(ConnectionStatus.LIVE, session.status.value) // not worth telling yet
         assertNotNull(session.connectionError.value)
-        scope.advanceTimeBy(3.seconds)
+        scope.advanceTimeBy(3.5.seconds)
+        assertEquals(ConnectionStatus.RECONNECTING, session.status.value)
+        scope.advanceTimeBy(4.seconds)
         assertEquals(ConnectionStatus.LIVE, session.status.value)
         assertNull(session.connectionError.value)
     }

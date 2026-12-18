@@ -57,6 +57,15 @@ class FakeServer(dispatcher: CoroutineDispatcher) {
 
     class HttpResponseSpec(val status: Int, val body: String)
 
+    /** While set, every request fails as when the server can't be reached. */
+    var unreachable = false
+
+    /** Requests to these paths fail, once each, as on a connection that was dropped. */
+    val drops = ArrayDeque<String>()
+
+    /** Runs before each answer to GET events, for example to keep it waiting. */
+    var onEvents: suspend () -> Unit = {}
+
     val api = ZulipApi(
         zulipHttpClient(MockEngine.create { this.dispatcher = dispatcher; addHandler { handle(it) } }, "test"),
         Credentials("https://chat.example.com", "me@example.com", "key"))
@@ -131,6 +140,7 @@ class FakeServer(dispatcher: CoroutineDispatcher) {
         val params = request.url.parameters.entries().associate { it.key to it.value.first() } +
             String(request.body.toByteArray()).parseUrlEncodedParameters().entries().associate { it.key to it.value.first() }
         requests += path to params
+        if (unreachable || drops.remove(path)) throw java.io.IOException("Connection reset")
         failures.firstOrNull { it.first == path }?.let { failure ->
             failures.remove(failure)
             return json(failure.second.body, HttpStatusCode.fromValue(failure.second.status))
@@ -155,6 +165,7 @@ class FakeServer(dispatcher: CoroutineDispatcher) {
             }
             "GET server_settings" -> json("""{"zulip_version":"13.5","zulip_feature_level":$featureLevel,"realm_url":"https://chat.example.com"}""")
             "GET events" -> {
+                onEvents()
                 val queue = queues[params["queue_id"]] ?: return badQueue()
                 val last = params.getValue("last_event_id").toLong()
                 queue.events.removeAll { it.first <= last }

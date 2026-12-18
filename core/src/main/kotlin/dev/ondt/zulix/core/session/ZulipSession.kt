@@ -34,14 +34,22 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
@@ -49,6 +57,7 @@ import kotlinx.coroutines.plus
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.util.UUID
@@ -59,7 +68,20 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
-enum class ConnectionStatus { CONNECTING, LIVE, RECONNECTING }
+/** What the app says about the connection. Brief trouble isn't worth telling, so it shows as [LIVE]. */
+enum class ConnectionStatus {
+    /** Fetching the account's state for the first time. */
+    CONNECTING,
+
+    /** Connected, or trying again for too short a time to be worth telling, or not running. */
+    LIVE,
+
+    /** The server has been out of reach for a few seconds. */
+    RECONNECTING,
+
+    /** Like [RECONNECTING], while the phone has no network the app may use. */
+    WAITING_FOR_NETWORK,
+}
 
 /** A message you sent that the server hasn't echoed back yet. */
 data class OutgoingMessage(
@@ -96,7 +118,7 @@ class ZulipSession(
     historyLimits: HistoryLimits = HistoryLimits(),
     onHistoryError: (Throwable) -> Unit = {},
     /** Which network the phone is on, so that fetching the history again waits for Wi-Fi. */
-    connectivity: Connectivity = Connectivity.Unmetered,
+    private val connectivity: Connectivity = Connectivity.Unmetered,
     /** For messages that help find out why something didn't work, for debugging only. */
     private val debugLog: (String) -> Unit = {},
 ) {
@@ -190,60 +212,162 @@ class ZulipSession(
     /** Set by [closeQueues], for logging out: no queue is made any more. */
     private var isClosed = false
 
+    /** Sent by [reconnectNow], for [run]. */
+    private val cameBack = Channel<Unit>(Channel.CONFLATED)
+
+    /**
+     * For when the app comes back on screen: a connection that's down is tried again at once,
+     * and what went wrong before is forgotten, so nothing shows unless the new tries fail too.
+     */
+    fun reconnectNow() {
+        cameBack.trySend(Unit)
+    }
+
     /**
      * Runs until cancelled. Calling it again resumes from the last event seen.
      * Throws [ZulipException] with status 401 if the login was revoked.
+     *
+     * When a request fails, it's tried again at once, then after [retryDelay]. Most troubles
+     * pass within a second, for example right after the app comes back on screen, so [status]
+     * says so only after [TROUBLE_GRACE] without an answer.
      */
     suspend fun run(): Nothing = withContext(confined) {
-        var failures = 0
-        var resuming = true
-        while (true) {
-            if (isClosed) awaitCancellation()
+        coroutineScope {
+            val online = MutableStateFlow(true)
+            launch {
+                connectivity.isOnline.distinctUntilChanged().collect {
+                    debugLog("Connection: the phone is ${if (it) "online" else "offline"}")
+                    online.value = it
+                }
+            }
+            var failures = 0
+            var resuming = true
+            /** When the first of the failures in a row happened, by [now]. */
+            var troubleSince: Long? = null
+            /** Tells about the trouble once [TROUBLE_GRACE] is over. */
+            var telling: Job? = null
+            /** Counts the tries that failed. */
+            val failed = MutableStateFlow(0)
+            /** Counts the times the app came back on screen. */
+            val returns = MutableStateFlow(0)
+
+            fun forgetTrouble() {
+                telling?.cancel()
+                telling = null
+                troubleSince = null
+                _status.value = if (_state.value == null) ConnectionStatus.CONNECTING else ConnectionStatus.LIVE
+            }
+
+            // Nothing an earlier run said is shown until this one has trouble of its own.
+            forgetTrouble()
+            launch {
+                for (unit in cameBack) {
+                    debugLog("Connection: back on screen${if (troubleSince != null) " after $failures failures, trying again at once" else ""}")
+                    failures = 0
+                    forgetTrouble()
+                    returns.value++
+                }
+            }
             try {
-                val current = queue ?: register()
-                // Right after (re)connecting, ask for an immediate answer to learn that we're live.
-                val events = coroutineScope {
-                    // Fetched side by side, so catching up costs no extra time.
-                    val drained = if (draining.isEmpty()) null else async { fetchDrained(draining) }
-                    val events = api.events(current.id, current.lastEventId, dontBlock = resuming || drained != null, current.longPoll)
-                    drained?.await()?.let { applyDrained(it) }
-                    events
+                while (true) {
+                    if (isClosed) awaitCancellation()
+                    val startedAt = now()
+                    var step = "register"
+                    try {
+                        val current = queue ?: register()
+                        step = if (resuming) "events (answer at once)" else "events (long poll)"
+                        // Right after (re)connecting, ask for an immediate answer to learn that we're live.
+                        val events = coroutineScope {
+                            // Fetched side by side, so catching up costs no extra time.
+                            val drained = if (draining.isEmpty()) null else async { fetchDrained(draining) }
+                            val events = api.events(current.id, current.lastEventId, dontBlock = resuming || drained != null, current.longPoll)
+                            drained?.await()?.let { applyDrained(it) }
+                            events
+                        }
+                        if (isClosed) awaitCancellation()
+                        for (json in events) apply(Event.parse(ZulipJson, json))
+                        queue = Queue(current.id, events.maxOfOrNull(Event::id) ?: current.lastEventId, current.longPoll, current.timeoutSeconds)
+                        // Before the next request tells the server these events can go.
+                        saveQueues()
+                        troubleSince?.let { debugLog("Connection: live again, ${now() - it} ms after the first of $failures failures") }
+                        forgetTrouble()
+                        _connectionError.value = null
+                        resuming = false
+                        failures = 0
+                        fillInHistory()
+                        prepare()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        failed.value++
+                        if (e is ZulipException && e.httpStatus == 401) throw e
+                        resuming = true
+                        if (e is ZulipException && e.code == "BAD_EVENT_QUEUE_ID") {
+                            debugLog("Connection: the server dropped queue ${queue?.id}, starting over")
+                            // The server dropped us, for example after a long time away: start over.
+                            queue = null
+                            lostQueue = true
+                            continue
+                        }
+                        failures++
+                        val since = troubleSince ?: now().also { troubleSince = it }
+                        if (telling == null) telling = launch {
+                            delay(TROUBLE_GRACE)
+                            // The try under way, or one about to start, may yet work: rather than
+                            // flash the bar, it gets a moment. Success cancels this.
+                            val before = failed.value
+                            withTimeoutOrNull(ATTEMPT_PATIENCE) { failed.first { it > before } }
+                            debugLog("Connection: still down after ${now() - since} ms, telling")
+                            combine(online, _state) { isOnline, state ->
+                                when {
+                                    state == null -> ConnectionStatus.CONNECTING
+                                    !isOnline -> ConnectionStatus.WAITING_FOR_NETWORK
+                                    else -> ConnectionStatus.RECONNECTING
+                                }
+                            }.collectLatest {
+                                // A network is back: the try it starts likely works, so the bar
+                                // doesn't switch to "Reconnecting" for that moment.
+                                if (it == ConnectionStatus.RECONNECTING && _status.value == ConnectionStatus.WAITING_FOR_NETWORK) {
+                                    delay(ATTEMPT_PATIENCE)
+                                }
+                                _status.value = it
+                            }
+                        }
+                        _connectionError.value = e
+                        val retryAfter = (e as? ZulipException)?.retryAfter
+                        val wait = retryAfter ?: retryDelay(failures)
+                        debugLog("Connection: $step failed after ${now() - startedAt} ms, failure $failures, " +
+                            "${now() - since} ms into the trouble, ${if (online.value) "online" else "offline"}, " +
+                            "trying again in $wait: ${e.javaClass.name}: ${e.message}")
+                        // The server asked for that long, so neither a network nor coming back cuts it short.
+                        if (retryAfter != null) delay(retryAfter)
+                        else if (pause(wait, online, returns)) failures = 0 // a new network: quick tries again
+                    }
                 }
-                if (isClosed) awaitCancellation()
-                for (json in events) apply(Event.parse(ZulipJson, json))
-                queue = Queue(current.id, events.maxOfOrNull(Event::id) ?: current.lastEventId, current.longPoll, current.timeoutSeconds)
-                // Before the next request tells the server these events can go.
-                saveQueues()
-                _status.value = ConnectionStatus.LIVE
-                _connectionError.value = null
-                resuming = false
-                failures = 0
-                fillInHistory()
-                prepare()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (e is ZulipException && e.httpStatus == 401) throw e
-                resuming = true
-                if (e is ZulipException && e.code == "BAD_EVENT_QUEUE_ID") {
-                    // The server dropped us, for example after a long time away: start over.
-                    queue = null
-                    lostQueue = true
-                    continue
-                }
-                val retryAfter = (e as? ZulipException)?.retryAfter
-                failures++
-                // One dropped request is normal, for example when the phone changes networks
-                // or the app was away for a while. Only a failed retry means there's a problem.
-                if (failures == 1 && _status.value == ConnectionStatus.LIVE && retryAfter == null) continue
-                _status.value =
-                    if (_state.value == null) ConnectionStatus.CONNECTING else ConnectionStatus.RECONNECTING
-                _connectionError.value = e
-                delay(retryAfter ?: backoff(failures - 1))
+            } finally {
+                forgetTrouble()
             }
         }
         @Suppress("UNREACHABLE_CODE")
         error("unreachable")
+    }
+
+    /**
+     * Waits [duration], or less: until a network comes back after there was none, or the app
+     * comes back on screen, by [returns]. Says whether it was the network.
+     */
+    private suspend fun pause(duration: Duration, online: StateFlow<Boolean>, returns: StateFlow<Int>): Boolean {
+        if (duration <= Duration.ZERO) return false
+        return withTimeoutOrNull(duration) {
+            merge(
+                flow {
+                    if (online.value) online.first { !it }
+                    online.first { it }
+                    emit(true)
+                },
+                returns.drop(1).map { false },
+            ).first()
+        } ?: false
     }
 
     /**
@@ -1198,6 +1322,27 @@ class ZulipSession(
 
         /** For the last request's own length and the server's once-a-minute cleanup. */
         val DRAIN_MARGIN = 10.minutes
+
+        /** How long the connection may be down before the app says so. */
+        val TROUBLE_GRACE = 3.seconds
+
+        /**
+         * After [TROUBLE_GRACE], how long a try under way or about to start may still take before
+         * the app says so, and how long a new network gets before "Reconnecting".
+         */
+        val ATTEMPT_PATIENCE = 1.seconds
+
+        /**
+         * How long [run] waits after [failures] failures in a row: at once, 250 ms, 1 s, then
+         * [backoff] from 2 s. Most troubles pass within a second, like a connection the server
+         * or the network dropped while the app was away.
+         */
+        fun retryDelay(failures: Int): Duration = when {
+            failures <= 1 -> Duration.ZERO
+            failures == 2 -> 250.milliseconds
+            failures == 3 -> 1.seconds
+            else -> backoff(failures - 3)
+        }
 
         /** 1s, 2s, 4s and so on, up to 30s. */
         fun backoff(failures: Int): Duration = (1 shl failures.coerceAtMost(5)).seconds.coerceAtMost(30.seconds)

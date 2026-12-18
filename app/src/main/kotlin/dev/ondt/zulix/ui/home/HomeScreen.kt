@@ -312,13 +312,17 @@ private fun MoreTab(
 
 @Composable
 fun ConnectionBanner(status: ConnectionStatus) {
-    if (status != ConnectionStatus.RECONNECTING) return
+    val text = when (status) {
+        ConnectionStatus.RECONNECTING -> R.string.reconnecting
+        ConnectionStatus.WAITING_FOR_NETWORK -> R.string.waiting_for_network
+        ConnectionStatus.CONNECTING, ConnectionStatus.LIVE -> return
+    }
     Row(
         Modifier.fillMaxWidth().background(ZulixTheme.colors.composeArea).padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
-        Text(stringResource(R.string.reconnecting), style = MaterialTheme.typography.bodySmall)
+        Text(stringResource(text), style = MaterialTheme.typography.bodySmall)
     }
 }
 
