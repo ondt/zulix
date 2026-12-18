@@ -7,6 +7,7 @@ import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.api.ZulipJson
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
+import dev.ondt.zulix.core.model.EmojiPick
 import dev.ondt.zulix.core.model.EmojiSection
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.MessageFlag
@@ -34,6 +35,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -64,7 +66,7 @@ class ZulipSession(
     internal val scope: CoroutineScope,
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
     /** The phone's clock, in milliseconds. */
-    now: () -> Long = System::currentTimeMillis,
+    private val now: () -> Long = System::currentTimeMillis,
     private val onUnparseableEvent: (Event.Ignored) -> Unit = {},
 ) {
     internal val confined = dispatcher.limitedParallelism(1)
@@ -116,6 +118,7 @@ class ZulipSession(
                 resuming = false
                 failures = 0
                 fillInHistory()
+                fetchReacted()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -150,7 +153,11 @@ class ZulipSession(
         filling?.cancel()
         _recentSince.value = null
         uncertainDirect.clear()
+        reactedFetch?.cancel()
+        reacted.clear()
+        reactedFrom = Anchor.Newest
         fillInHistory()
+        fetchReacted()
         return Queue(snapshot.queueId, snapshot.lastEventId, snapshot.longPollTimeoutSeconds.seconds)
     }
 
@@ -235,6 +242,7 @@ class ZulipSession(
         val after = before.reduce(event)
         _state.value = after
         _messages.value = _messages.value.reduce(event, after.selfUserId)
+        reduceReacted(event)
         when (event) {
             is Event.Typing -> applyTyping(event, after)
             is Event.NewMessage -> {
@@ -404,6 +412,8 @@ class ZulipSession(
         } finally {
             pendingReactions -= messageId to emoji
         }
+        val pick = EmojiPick(messageId, emoji.type, emoji.code)
+        _emojiPicks.update { picks -> if (isAdding) (picks - pick + pick).takeLast(MAX_PICKS) else picks - pick }
     }
 
     private var emojiNames: Map<String, List<String>>? = null
@@ -414,14 +424,117 @@ class ZulipSession(
         val names = emojiNames ?: api.emojiNames(realm.emojiDataUrl).also { emojiNames = it }
         val custom = realm.customEmoji.values.filter { it.isActive }.sortedBy { it.id.toIntOrNull() ?: Int.MAX_VALUE }
             .map { Emoji(Emoji.CUSTOM, it.id, it.name) } + Emoji.zulip
-        val messages = _messages.value.values.filterNot { realm.isMuted(it.conversation) }
-        emojiSections(names, custom, frequentEmoji(messages, realm.selfUserId))
+        emojiSections(names, custom, frequentEmoji(reactionsToCount(realm), realm.selfUserId, _emojiPicks.value))
+    }
+
+    // endregion
+
+    // region Emoji you use
+
+    /** What is known about a message fetched only for its reactions. */
+    private class Reacted(val conversation: Conversation, val reactions: List<Reaction>)
+
+    /**
+     * Messages with reactions from about as far back as the web app counts them,
+     * which is much further than the app otherwise loads. Kept current by events.
+     */
+    private val reacted = HashMap<Long, Reacted>()
+    private var reactedFetch: Job? = null
+
+    /** Where the next fetch for [reacted] starts, or null once it reached far enough back. */
+    private var reactedFrom: Anchor? = Anchor.Newest
+
+    private val _emojiPicks = MutableStateFlow<List<EmojiPick>>(emptyList())
+
+    /** Your reactions from this app, oldest first, for the app to keep between runs. */
+    val emojiPicks: StateFlow<List<EmojiPick>> = _emojiPicks.asStateFlow()
+
+    /** Brings back [emojiPicks] kept from an earlier run. Ones made since stay the newest. */
+    fun restoreEmojiPicks(saved: List<EmojiPick>) =
+        _emojiPicks.update { picks -> (saved - picks.toSet() + picks).takeLast(MAX_PICKS) }
+
+    /**
+     * The web app counts reactions over all the history it loads at startup: at least 9000
+     * messages, then up to 25000 or 180 days back. Here only the messages with reactions
+     * are fetched, in the background once the recent history is in, and only by servers
+     * that can find them (Zulip 9.0 and later). Failures are retried after the next event.
+     */
+    private fun fetchReacted() {
+        if (reactedFetch?.isActive == true || reactedFrom == null) return
+        val state = _state.value ?: return
+        if (state.featureLevel < HAS_REACTION_FEATURE_LEVEL) {
+            reactedFrom = null
+            return
+        }
+        reactedFetch = scope.launch(confined) {
+            _recentSince.filterNotNull().first() // the lists of conversations come first
+            val oldest = now() / 1000 - REACTED_HISTORY.inWholeSeconds
+            try {
+                while (reacted.size < MAX_REACTED) {
+                    val anchor = reactedFrom ?: break
+                    val result = api.reactedMessages(anchor, REACTED_BATCH_SIZE)
+                    for (message in result.messages) if (message.timestamp >= oldest) {
+                        // Events may have changed it since the server answered.
+                        reacted.putIfAbsent(message.id,
+                            Reacted(message.conversation(state.selfUserId), message.reactions.map { it.toReaction() }))
+                    }
+                    val first = result.messages.minByOrNull { it.id }
+                    reactedFrom = if (result.foundOldest || first == null || first.timestamp < oldest) null else Anchor.At(first.id)
+                }
+                reactedFrom = null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Counting works with fewer, until the next try.
+            }
+        }
+    }
+
+    private fun reduceReacted(event: Event) {
+        when (event) {
+            is Event.Reaction -> {
+                val known = reacted[event.messageId] ?: return
+                val reaction = Reaction(Emoji(event.type, event.code, event.name), event.userId)
+                val reactions = if (event.op == "remove") known.reactions - reaction
+                    else if (reaction in known.reactions) known.reactions else known.reactions + reaction
+                reacted[event.messageId] = Reacted(known.conversation, reactions)
+            }
+            is Event.UpdateMessage -> {
+                val destination = event.movedTo() ?: return
+                for (id in event.messageIds) reacted[id]?.let { reacted[id] = Reacted(destination, it.reactions) }
+            }
+            is Event.DeleteMessages -> (event.messageIds + listOfNotNull(event.messageId)).forEach(reacted::remove)
+            else -> Unit
+        }
+    }
+
+    /**
+     * The reactions to count, by message, like the web app: none in muted channels,
+     * topics or conversations, and none by people you muted. Loaded messages win,
+     * because they're the most complete.
+     */
+    private fun reactionsToCount(realm: RealmState): Map<Long, List<Reaction>> {
+        val counted = HashMap<Long, List<Reaction>>()
+        for ((id, message) in reacted) if (!realm.isMuted(message.conversation)) counted[id] = message.reactions
+        for (message in _messages.value.values) {
+            if (realm.isMuted(message.conversation)) counted.remove(message.id) else counted[message.id] = message.reactions
+        }
+        return if (realm.mutedUserIds.isEmpty()) counted
+        else counted.mapValues { (_, reactions) -> reactions.filterNot { it.userId in realm.mutedUserIds } }
     }
 
     // endregion
 
     private companion object {
         const val RECENT_MESSAGES = 400
+
+        const val HAS_REACTION_FEATURE_LEVEL = 249
+        const val REACTED_BATCH_SIZE = 1000
+        const val MAX_REACTED = 5000
+        val REACTED_HISTORY = 180.days
+
+        /** About a year of reacting for most people. */
+        const val MAX_PICKS = 1000
 
         /** The server takes more, but the IDs have to fit in a URL. */
         const val ID_BATCH_SIZE = 200

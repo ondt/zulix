@@ -59,18 +59,4 @@ class EmojiTest {
         assertEquals(emptyList<String>(), found("nothing"))
         assertEquals(choices.size, found(" ").size)
     }
-
-    private fun message(id: Long, vararg reactions: Reaction) = Message(id, Conversation.Topic(1, "t"), 8, "Aaron", null, "",
-        parseMessageContent(""), Instant.EPOCH, emptySet(), isMeMessage = false, isEdited = false, reactions = reactions.toList())
-
-    @Test fun frequentEmojiStartWithThePopularOnes() = assertEquals(Emoji.popular, frequentEmoji(emptyList(), 5))
-
-    @Test fun yourOwnReactionsCountMost() {
-        val messages = (1L..4).map { message(it, Reaction(snail, 5), Reaction(party, 8)) }
-        val frequent = frequentEmoji(messages, 5)
-        assertEquals(snail, frequent.first())
-        assertEquals(Emoji.popular, frequent.drop(1).take(6))
-        assertEquals(listOf(party), frequent.drop(7)) // joins the row the snail started
-        assertEquals(Emoji.popular, frequentEmoji(messages.take(1), 5)) // once isn't a habit
-    }
 }

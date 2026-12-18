@@ -1,5 +1,7 @@
 package dev.ondt.zulix.core.model
 
+import kotlinx.serialization.Serializable
+
 /** The emoji picker's sections, in the web app's order. */
 enum class EmojiCategory(internal val catalogName: String? = null) {
     FREQUENT,
@@ -55,29 +57,53 @@ fun List<EmojiSection>.allChoices(): List<EmojiChoice> =
     (filter { it.category == EmojiCategory.CUSTOM } +
         filter { it.category != EmojiCategory.CUSTOM && it.category != EmojiCategory.FREQUENT }).flatMap { it.choices }
 
+/** One emoji you reacted with from this app, kept beyond the messages the app has loaded. */
+@Serializable
+data class EmojiPick(val messageId: Long, val type: String, val code: String) {
+    val emoji get() = Emoji(type, code, code)
+}
+
 private const val ROW = 6
+
+/** As many as the web app's "Frequently used" holds: five rows of six. */
 private const val MAX_FREQUENT = 5 * ROW
 private const val OTHERS_WEIGHT = 0.2
 private const val OTHERS_CAP = 40.0
 private const val POPULAR_BONUS = 2.4
 
 /**
- * The emoji you and the people around you react with, scored the web app's way:
- * your own reactions count most, and a few popular emoji start with a bonus.
- * Unlike there, the popular ones are always included.
+ * The emoji you and the people around you react with, scored the web app's way
+ * (web/src/emoji_frequency_data.ts): each message counts once per emoji. One you
+ * reacted to with it counts 1, one only others did counts at most 0.2, and all
+ * of others' together never add more than 40. Each count loses half a message, so
+ * a single use is no habit. The popular emoji get 2.4 more. A row of six only
+ * starts with an emoji scoring 1.5 or more, and is filled with ones scoring 0.5.
+ *
+ * [reactions] has the reactions on each message the app knows, by message ID.
+ * [picks] are your own reactions from this app. They count for messages that
+ * aren't in [reactions], which already says whether you still react there.
+ * Unlike the web app, the popular emoji are always included.
  */
-fun frequentEmoji(messages: Collection<Message>, selfUserId: Int): List<Emoji> {
-    class Usage(var yours: Int = 0, var others: Int = 0)
+fun frequentEmoji(reactions: Map<Long, List<Reaction>>, selfUserId: Int, picks: Collection<EmojiPick> = emptyList()): List<Emoji> {
+    class Usage(val messages: MutableSet<Long> = HashSet(), val yours: MutableSet<Long> = HashSet())
     val usage = LinkedHashMap<Emoji, Usage>()
     Emoji.popular.forEach { usage[it] = Usage() }
-    for (message in messages) for ((emoji, userIds) in message.reactionGroups) {
-        val used = usage.getOrPut(emoji, ::Usage)
-        if (selfUserId in userIds) used.yours++ else used.others++
+    for ((messageId, onMessage) in reactions) for (reaction in onMessage) {
+        val used = usage.getOrPut(reaction.emoji, ::Usage)
+        used.messages += messageId
+        if (reaction.userId == selfUserId) used.yours += messageId
     }
-    val weight = minOf(OTHERS_WEIGHT, OTHERS_CAP / usage.values.sumOf { it.others }.coerceAtLeast(1))
+    for (pick in picks) {
+        if (pick.messageId in reactions) continue
+        val used = usage.getOrPut(pick.emoji, ::Usage)
+        used.messages += pick.messageId
+        used.yours += pick.messageId
+    }
+    fun Usage.others() = messages.size - yours.size
+    val weight = minOf(OTHERS_WEIGHT, OTHERS_CAP / usage.values.sumOf { it.others() }.coerceAtLeast(1))
     return usage.entries
         .map { (emoji, used) ->
-            emoji to (used.yours - 0.5).coerceAtLeast(0.0) + weight * (used.others - 0.5).coerceAtLeast(0.0) +
+            emoji to (used.yours.size - 0.5).coerceAtLeast(0.0) + weight * (used.others() - 0.5).coerceAtLeast(0.0) +
                 if (emoji in Emoji.popular) POPULAR_BONUS else 0.0
         }
         .sortedByDescending { it.second }

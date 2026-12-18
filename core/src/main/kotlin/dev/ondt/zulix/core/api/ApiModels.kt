@@ -204,14 +204,16 @@ data class ApiMessage(
     @SerialName("last_edit_timestamp") val lastEditTimestamp: Long? = null,
     val reactions: List<ApiReaction> = emptyList(),
 ) {
+    fun conversation(selfUserId: Int): Conversation = if (type == "stream") {
+        Conversation.Topic(requireNotNull(channelId), subject)
+    } else {
+        val ids = (displayRecipient as JsonArray).map { it.jsonObject.getValue("id").jsonPrimitive.int }
+        Conversation.Direct.of(ids, selfUserId)
+    }
+
     fun toMessage(selfUserId: Int, flags: Collection<String> = this.flags) = Message(
         id = id,
-        conversation = if (type == "stream") {
-            Conversation.Topic(requireNotNull(channelId), subject)
-        } else {
-            val ids = (displayRecipient as JsonArray).map { it.jsonObject.getValue("id").jsonPrimitive.int }
-            Conversation.Direct.of(ids, selfUserId)
-        },
+        conversation = conversation(selfUserId),
         senderId = senderId,
         senderName = senderFullName,
         senderAvatarUrl = avatarUrl,

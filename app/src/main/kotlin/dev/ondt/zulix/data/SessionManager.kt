@@ -45,6 +45,7 @@ class SessionManager @Inject constructor(
     private val pushRegistrar: Lazy<PushRegistrar>,
     private val drafts: DraftStore,
     private val emojiPreloader: EmojiPreloader,
+    private val emojiPicks: EmojiPickStore,
     @AppScope private val appScope: CoroutineScope,
 ) {
     private var wasRevoked = false
@@ -68,6 +69,7 @@ class SessionManager @Inject constructor(
                 }
                 _state.value = SessionState.LoggedIn(account, session).also { latestLogin = it }
                 scope.launch { emojiPreloader.run(session, account.realmUrl) }
+                scope.launch { emojiPicks.keep(session, account) }
                 try {
                     isOnScreen().collectLatest { isOnScreen -> if (isOnScreen) run(account, session) }
                 } finally {

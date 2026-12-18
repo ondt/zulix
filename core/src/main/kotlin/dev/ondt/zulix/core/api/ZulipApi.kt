@@ -149,6 +149,26 @@ class ZulipApi(private val client: HttpClient, val credentials: Credentials) {
         parameter("allow_empty_topic_name", true)
     }
 
+    /**
+     * Messages that anyone reacted to, older than [anchor], newest last. Their text comes
+     * as Markdown, which is shorter, because only the reactions are wanted.
+     * Needs feature level 249 (Zulip 9.0).
+     */
+    suspend fun reactedMessages(anchor: Anchor, before: Int): MessagesResult = call(HttpMethod.Get, "messages") {
+        parameter("narrow", """[{"operator":"has","operand":"reaction"}]""")
+        parameter("anchor", when (anchor) {
+            Anchor.Newest -> "newest"
+            Anchor.FirstUnread -> "first_unread"
+            is Anchor.At -> anchor.messageId
+        })
+        parameter("include_anchor", anchor !is Anchor.At)
+        parameter("num_before", before)
+        parameter("num_after", 0)
+        parameter("apply_markdown", false)
+        parameter("client_gravatar", true)
+        parameter("allow_empty_topic_name", true)
+    }
+
     /** Up to 5000 messages by ID. Leaves out those that are gone or that you can't see. */
     suspend fun messages(ids: Collection<Long>): List<ApiMessage> = call<MessagesResult>(HttpMethod.Get, "messages") {
         // The server refuses this together with anchor, num_before and the like.
