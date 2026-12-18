@@ -54,6 +54,8 @@ data class SavedQueues(
     val live: SavedQueue? = null,
     /** Queues of earlier runs whose events aren't in the history yet, oldest first. */
     val draining: List<SavedQueue> = emptyList(),
+    /** The channels you were in, so that after a gap the store knows which you were in all along. */
+    val subscribed: Set<Int>? = null,
 )
 
 @Serializable

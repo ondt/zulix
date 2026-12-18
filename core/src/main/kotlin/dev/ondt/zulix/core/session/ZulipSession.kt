@@ -269,6 +269,7 @@ class ZulipSession(
             awaitCancellation()
         }
         featureLevel = snapshot.featureLevel
+        val before = _state.value?.channels?.keys
         val state = RealmState.from(snapshot)
         _state.value = state
         _typing.value = emptyMap()
@@ -285,12 +286,13 @@ class ZulipSession(
         if (!isLoaded) {
             isLoaded = true
             draining = saved?.draining.orEmpty() + listOfNotNull(saved?.live)
+            subscribedBefore = saved?.subscribed
             // Without a queue from before, there's no knowing what changed meanwhile.
-            if (draining.isEmpty()) store.markGap()
+            if (draining.isEmpty()) store.markGap(inAllAlong(subscribedBefore))
         }
         if (lostQueue) {
             lostQueue = false
-            store.markGap()
+            store.markGap(inAllAlong(before))
         }
         val timeout = snapshot.idleQueueTimeoutSeconds ?: DEFAULT_QUEUE_TIMEOUT_SECONDS
         return Queue(snapshot.queueId, snapshot.lastEventId, snapshot.longPollTimeoutSeconds.seconds, timeout).also {
@@ -299,6 +301,12 @@ class ZulipSession(
             fillInHistory()
         }
     }
+
+    /** The channels you were in when the queues being drained were saved. */
+    private var subscribedBefore: Set<Int>? = null
+
+    /** Of the channels you were in [before], those you're in now, or null if that isn't known. */
+    private fun inAllAlong(before: Set<Int>?): Set<Int>? = before?.intersect(_state.value?.channels?.keys.orEmpty())
 
     /** What a queue of an earlier run held: its events, or null if it's gone. */
     private class Drained(val queue: SavedQueue, val events: List<JsonObject>?, val exists: Boolean)
@@ -332,7 +340,7 @@ class ZulipSession(
     private suspend fun applyDrained(drained: List<Drained>) {
         val state = _state.value ?: return
         for (old in drained) {
-            if (old.events == null) store.markGap()
+            if (old.events == null) store.markGap(inAllAlong(subscribedBefore))
             else for (json in old.events) {
                 val event = Event.parse(ZulipJson, json)
                 store.onDrainedEvent(event, state.selfUserId, _state.value ?: state)
@@ -347,7 +355,7 @@ class ZulipSession(
 
     private suspend fun saveQueues() {
         val live = queue?.let { SavedQueue(it.id, it.lastEventId, it.timeoutSeconds, now()) }
-        store.saveQueues(SavedQueues(featureLevel, live, draining))
+        store.saveQueues(SavedQueues(featureLevel, live, draining, _state.value?.channels?.keys?.toSet()))
     }
 
     /** Asks the server to drop queues now rather than at their timeout. Gives up quietly. */

@@ -480,7 +480,7 @@ class MessageStore(
                 // the newest, and fill the gap going back until it reaches what's saved.
                 val high = result.messages.messages.maxOfOrNull { it.id } ?: newest
                 // Nothing that came after the newest saved message was received.
-                post { updateSpans(NarrowKey.ALL) { it.close(newest) } }
+                post { for (narrow in spanState.keys) updateSpans(narrow) { it.close(newest) } }
                 write(low..high, result, selfUserId) { it.copy(from = minOf(it.from, low)).bridged() }
                 val saved = read { this@MessageStore.meta }!!
                 refreshedFrom = null // what's current starts at the newest batch instead
@@ -583,13 +583,16 @@ class MessageStore(
     }
 
     /**
-     * Call when events were missed, because no event queue was there to hold them: the
+     * Call when events were missed, because no event queue was there to hold them, with the
+     * channels you were in both before and now, or null if that isn't known. The
      * saved messages below what this start fetched again may have changed anywhere, so
      * they're all unchecked until [repair] got to them. On [confined].
      */
-    fun markGap() {
+    fun markGap(keepReceived: Set<Int>? = null) {
         val refreshed = refreshedFrom
         post {
+            // Which messages reached you is only still known of channels you were in all along.
+            for (channelId in receivedState.keys) if (keepReceived == null || channelId !in keepReceived) setReceived(channelId, null)
             val newest = newestId() ?: return@post
             // Until the catch-up fetched it again, nothing after the newest saved before this
             // queue is known; after it, what's below what it fetched may be stale.
@@ -597,6 +600,8 @@ class MessageStore(
             updateSpans(NarrowKey.ALL) { spans ->
                 if (refreshed == null) spans.close(resumed).markUnchecked(0, resumed) else spans.markUnchecked(0, refreshed - 1)
             }
+            // The catch-up doesn't fetch other narrows again: a window verifies its own page when it opens.
+            for (narrow in spanState.keys - NarrowKey.ALL) updateSpans(narrow) { it.close(resumed).markUnchecked(0, resumed) }
             val meta = meta ?: return@post
             val last = minOf(newest, refreshed?.let { it - 1 } ?: newest)
             val first = meta.older?.first ?: meta.from

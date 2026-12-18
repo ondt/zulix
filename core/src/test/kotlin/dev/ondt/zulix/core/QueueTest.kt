@@ -1,15 +1,21 @@
 package dev.ondt.zulix.core
 
+import dev.ondt.zulix.core.api.Anchor
 import dev.ondt.zulix.core.content.Inline
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
+import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.Reaction
 import dev.ondt.zulix.core.session.Connectivity
 import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.core.store.HistoryLimits
 import dev.ondt.zulix.core.store.InMemoryMessageDb
+import dev.ondt.zulix.core.store.LIVE
 import dev.ondt.zulix.core.store.MessageFlags
+import dev.ondt.zulix.core.store.Span
+import dev.ondt.zulix.core.store.Spans
 import dev.ondt.zulix.core.store.Unchecked
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -307,6 +313,54 @@ class QueueTest {
         settle()
         assertEquals(2, requests("POST register").size)
         assertEquals(MessageFlags.READ, flags(20))
+    }
+
+    // endregion
+
+    // region Long absence
+
+    private fun Fixture.open(narrow: Narrow) = session.openFeed(narrow, Anchor.Newest, scope.backgroundScope)
+
+    private fun Fixture.feedFetches() = requests("GET messages").count { "narrow" in it && "anchor" in it }
+
+    @Test fun afterAGapAFeedShowsWhatsSavedAndVerifiesIt() = test {
+        server.feeds["lunch"] = (1L..20).map { server.all.getValue(it) }
+        start()
+        open(Narrow.InConversation(Conversation.Topic(7, "lunch")))
+        settle()
+        assertEquals(Spans.of(Span(0, LIVE)), session.store.spans.value["t7:lunch"])
+        stop()
+        server.dropQueue("q1")
+        start()
+        // Whatever events were missed could have changed it.
+        assertEquals(listOf(Span(0, 20, checked = false)), session.store.spans.value["t7:lunch"]!!.list)
+        val before = feedFetches()
+        server.holdFeeds = CompletableDeferred()
+        val window = open(Narrow.InConversation(Conversation.Topic(7, "lunch")))
+        scope.runCurrent()
+        assertEquals("shown while it's verified", (1L..20).toList(), window.state.value.messages.map { it.id })
+        assertEquals(before + 1, feedFetches())
+        server.holdFeeds!!.complete(Unit)
+        settle()
+        assertEquals(Spans.of(Span(0, LIVE)), session.store.spans.value["t7:lunch"])
+        assertTrue(window.state.value.hasNewest)
+    }
+
+    @Test fun whatReachedYouIsKnownOnlyOfChannelsYouWereInAllAlong() = test {
+        server.feeds["channel"] = (1L..20).map { server.all.getValue(it) }
+        start()
+        open(Narrow.InChannel(7))
+        settle()
+        assertEquals(mapOf(7 to 0L), session.store.receivedFrom.value)
+        stop()
+        server.dropQueue("q1")
+        start()
+        assertEquals("still in it", mapOf(7 to 0L), session.store.receivedFrom.value)
+        stop()
+        server.dropQueue("q2")
+        server.moreState = ""","subscriptions":[]"""
+        start()
+        assertEquals(emptyMap<Int, Long>(), session.store.receivedFrom.value)
     }
 
     // endregion
