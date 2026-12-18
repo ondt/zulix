@@ -1,0 +1,278 @@
+package dev.ondt.zulix.core.store
+
+import dev.ondt.zulix.core.content.Inline
+import dev.ondt.zulix.core.model.Conversation
+import dev.ondt.zulix.core.model.Reaction
+import kotlinx.serialization.Serializable
+
+/** Someone who wrote in a conversation, with the ID of their newest saved message there. */
+data class ConversationSender(val conversation: Conversation, val senderId: Int, val newestId: Long)
+
+/** A message with its reactions, for counting the emoji you use. */
+data class ReactedMessage(val id: Long, val conversation: Conversation, val reactions: List<Reaction>)
+
+/**
+ * How far the continuous history goes, which is what fetching older messages and pruning work
+ * from. IDs are the server's message IDs, which grow with time.
+ */
+@Serializable
+data class HistoryMeta(
+    /**
+     * Every message from this ID up to the newest is saved, as of the last time the app was
+     * connected. 0 means from the very first message.
+     */
+    val from: Long,
+    /** Whether the history goes back as far as the limits ask, so there's nothing older to fetch. */
+    val isComplete: Boolean = false,
+    /** Messages saved before a gap the app hasn't filled in yet. Older than [from]. */
+    val older: Stretch? = null,
+    /**
+     * Saved messages that may have changed while no event queue was there to say so, and
+     * that haven't been fetched again since. Null when every saved message is known current.
+     */
+    val unchecked: Unchecked? = null,
+)
+
+/** Every message from [first] to [last] is saved. */
+@Serializable
+data class Stretch(val first: Long, val last: Long, val isComplete: Boolean)
+
+/** The saved messages from [first] to [last], by ID, need fetching again. */
+@Serializable
+data class Unchecked(val first: Long, val last: Long)
+
+/**
+ * The account's event queues on the server, so a later start can fetch the events it missed
+ * while the app wasn't running.
+ */
+@Serializable
+data class SavedQueues(
+    /** The server's feature level when it was last asked, which decides how long a queue may last. */
+    val featureLevel: Int? = null,
+    /** The queue in use. */
+    val live: SavedQueue? = null,
+    /** Queues of earlier runs whose events aren't in the history yet, oldest first. */
+    val draining: List<SavedQueue> = emptyList(),
+)
+
+@Serializable
+data class SavedQueue(
+    val id: String,
+    /** The last event applied to the history. */
+    val lastEventId: Long,
+    /** How long the server keeps the queue while nobody asks, as it said when it was made. */
+    val timeoutSeconds: Int,
+    /** When the app last heard from it, in milliseconds since 1970 by the phone's clock. */
+    val polledAt: Long,
+)
+
+/** An edit of a message's content. */
+data class ContentEdit(
+    val content: String,
+    val preview: List<Inline>,
+    /** Null if the edit didn't say. */
+    val isMeMessage: Boolean?,
+    /** When it was edited, or null for a change of rendering only, which isn't an edit. */
+    val editedAt: Long?,
+    /** The [MessageFlags.FROM_CONTENT] bits after the edit, or null to keep them. */
+    val contentFlags: Int?,
+)
+
+/** Messages moved to another topic or channel. */
+data class Move(
+    val to: Conversation.Topic,
+    /** When, or null for resolving or unresolving a topic, which doesn't count as a move. */
+    val movedAt: Long?,
+    /** The topic's links as raw JSON, null for none, when [replacesTopicLinks]. */
+    val topicLinks: String? = null,
+    val replacesTopicLinks: Boolean = false,
+)
+
+/** A message that a transaction added. */
+data class InsertedRow(val conversation: Conversation, val flags: Int?)
+
+/** What a transaction changed, so that what shows messages can follow. */
+data class DbChanges(
+    val inserted: Map<Long, InsertedRow> = emptyMap(),
+    /** Rows that were there before and still are, with anything about them changed. Moved ones included. */
+    val updated: Set<Long> = emptySet(),
+    val deleted: Set<Long> = emptySet(),
+    /** Of [updated], those now in another conversation. */
+    val moved: Map<Long, Conversation> = emptyMap(),
+    /** Conversations, by [MessageCodec.key], whose newest message changed, came or went. */
+    val conversations: Set<String> = emptySet(),
+) {
+    fun isEmpty() = inserted.isEmpty() && updated.isEmpty() && deleted.isEmpty() && conversations.isEmpty()
+}
+
+/**
+ * Where the messages are kept: a database on the phone, or memory in tests. Writes happen in
+ * a [transaction], which they open themselves when called outside one; each transaction also
+ * keeps the newest message of every conversation current. Calls block, so make them off the
+ * main thread. Only one thread writes.
+ *
+ * SQLite 3.18 (Android 8) has no UPSERT, so an implementation updates and then inserts where
+ * nothing was there. INSERT OR REPLACE would delete the row first.
+ */
+interface MessageDb {
+    /** Runs [block] in one transaction. One inside another joins it. */
+    fun <T> transaction(block: () -> T): T
+
+    /** What the transactions since the last call changed. Call it outside any transaction. */
+    fun takeChanges(): DbChanges
+
+    fun meta(): HistoryMeta?
+    fun setMeta(meta: HistoryMeta)
+
+    fun queues(): SavedQueues?
+    fun setQueues(queues: SavedQueues?)
+
+    // region Writing messages
+
+    /** Saves [messages], taking over everything about them, slim rows becoming full. */
+    fun upsert(messages: Collection<StoredMessage>)
+
+    /**
+     * What a fetch of all your messages from [range] found: rows in [range] that aren't among
+     * [messages] are gone, except [MessageFlags.HISTORICAL] ones, which that stream never holds.
+     */
+    fun replace(range: LongRange, messages: Collection<StoredMessage>)
+
+    /** Drops every row in [range], historical ones too, as pruning does. */
+    fun deleteRange(range: LongRange)
+
+    fun delete(ids: Collection<Long>)
+
+    fun move(ids: Collection<Long>, move: Move)
+
+    /** A slim row only takes the preview: it has no content to edit, and gets it whole later. */
+    fun edit(id: Long, edit: ContentEdit)
+
+    fun setReactions(id: Long, reactions: List<Reaction>)
+
+    /**
+     * Sets or clears the [MessageFlags] in [mask] on [ids], or on every row if null. Unknown
+     * flags count as none set.
+     */
+    fun setFlags(ids: Collection<Long>?, mask: Int, on: Boolean)
+
+    // endregion
+
+    // region Reading
+
+    /** The saved ones among [ids], by ID. */
+    fun get(ids: Collection<Long>): List<StoredMessage>
+
+    /** How many messages are saved with an ID of at least [from]. */
+    fun count(from: Long): Int
+
+    /** The newest saved message, or null if there's none. */
+    fun newestId(): Long?
+
+    /** The oldest message with an ID of at least [from]. */
+    fun oldest(from: Long): StoredMessage?
+
+    /** The ID of the [n]th newest message, counting from 0, or null if there are fewer. */
+    fun nthNewestId(n: Int): Long?
+
+    /** The smallest ID, of at least [from], of a message sent at or after [timestamp], in seconds. */
+    fun firstIdSince(from: Long, timestamp: Long): Long?
+
+    /**
+     * The newest message of every conversation, or of those with these [keys], newest first,
+     * from the table each transaction keeps current. Without their content, which lists don't need.
+     */
+    fun newestByConversation(keys: Collection<String>? = null): List<StoredMessage>
+
+    /** Every saved message with reactions, from this ID on. */
+    fun reacted(from: Long): List<ReactedMessage>
+
+    /** Everyone who wrote in each conversation, or in those with these [keys], as far as the saved messages go. */
+    fun senders(keys: Collection<String>? = null): List<ConversationSender>
+
+    /** IDs of rows whose known flags have all bits of [mask] [set], or none of them if not. */
+    fun idsWithFlags(mask: Int, set: Boolean): List<Long>
+
+    /** IDs of rows whose flags aren't known: slim rows from before schema 4. */
+    fun idsWithUnknownFlags(): List<Long>
+
+    // endregion
+
+    // region Spans
+
+    /** Every narrow's spans, by [NarrowKey]. */
+    fun spans(): Map<String, Spans>
+
+    fun setSpans(narrow: String, spans: Spans)
+
+    // endregion
+
+    /** Forgets everything, meta and queues included. */
+    fun clear()
+}
+
+/**
+ * Gathers what a transaction changed, row by row, for [MessageDb.takeChanges]. For
+ * implementations of [MessageDb].
+ */
+class ChangeCollector {
+    private val existedBefore = HashMap<Long, Boolean>()
+    private val exists = HashMap<Long, Boolean>()
+    private val inserted = HashMap<Long, InsertedRow>()
+    private val moved = HashMap<Long, Conversation>()
+    private val conversations = HashSet<String>()
+
+    private fun touch(id: Long, existed: Boolean) {
+        existedBefore.putIfAbsent(id, existed)
+    }
+
+    fun inserted(id: Long, conversation: Conversation, flags: Int?) {
+        touch(id, false)
+        exists[id] = true
+        inserted[id] = InsertedRow(conversation, flags)
+    }
+
+    fun updated(id: Long) {
+        touch(id, true)
+        exists[id] = true
+    }
+
+    fun moved(id: Long, to: Conversation) {
+        updated(id)
+        moved[id] = to
+        inserted[id]?.let { inserted[id] = it.copy(conversation = to) }
+    }
+
+    fun deleted(id: Long) {
+        touch(id, true)
+        exists[id] = false
+    }
+
+    fun conversationChanged(key: String) {
+        conversations += key
+    }
+
+    fun take(): DbChanges {
+        val insertedNow = HashMap<Long, InsertedRow>()
+        val updated = HashSet<Long>()
+        val deleted = HashSet<Long>()
+        for ((id, before) in existedBefore) {
+            val now = exists.getValue(id)
+            when {
+                !before && now -> insertedNow[id] = inserted.getValue(id)
+                before && now -> updated += id
+                before && !now -> deleted += id
+            }
+        }
+        return DbChanges(insertedNow, updated, deleted, moved.filterKeys { it in updated }, conversations.toSet())
+            .also { clear() }
+    }
+
+    fun clear() {
+        existedBefore.clear()
+        exists.clear()
+        inserted.clear()
+        moved.clear()
+        conversations.clear()
+    }
+}

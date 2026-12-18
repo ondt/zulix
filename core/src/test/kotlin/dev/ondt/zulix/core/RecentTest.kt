@@ -2,9 +2,6 @@ package dev.ondt.zulix.core
 
 import dev.ondt.zulix.core.content.MessageContent
 import dev.ondt.zulix.core.content.topicLink
-import dev.ondt.zulix.core.history.ConversationSender
-import dev.ondt.zulix.core.history.InMemoryHistoryStore
-import dev.ondt.zulix.core.history.SavedMessage
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.ChannelFolder
 import dev.ondt.zulix.core.model.Conversation
@@ -30,6 +27,9 @@ import dev.ondt.zulix.core.recent.recentRows
 import dev.ondt.zulix.core.recent.topicMatches
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.Unreads
+import dev.ondt.zulix.core.store.ConversationSender
+import dev.ondt.zulix.core.store.InMemoryMessageDb
+import dev.ondt.zulix.core.store.StoredMessage
 import kotlinx.collections.immutable.persistentHashMapOf
 import kotlinx.collections.immutable.toPersistentHashMap
 import org.junit.Assert.assertEquals
@@ -209,9 +209,9 @@ class RecentTest {
     }
 
     @Test fun sendersFromTheSavedHistoryMostRecentFirst() {
-        val store = InMemoryHistoryStore()
+        val store = InMemoryMessageDb()
         fun save(id: Long, conversation: Conversation, sender: Int) =
-            store.save(SavedMessage(id, conversation, sender, "", 1_700_000_000 + id, emptyList(), emptyList()))
+            store.upsert(listOf(StoredMessage(id, conversation, sender, "", 1_700_000_000 + id, emptyList(), emptyList())))
         save(1, lunch, 2); save(2, lunch, 3); save(3, Conversation.Topic(10, "LUNCH"), 2); save(4, alma, me); save(5, alma, 2)
         save(6, release, 3)
         val bySender = store.senders().groupBy { it.conversation }

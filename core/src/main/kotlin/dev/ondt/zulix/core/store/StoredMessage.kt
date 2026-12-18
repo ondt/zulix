@@ -1,0 +1,140 @@
+package dev.ondt.zulix.core.store
+
+import dev.ondt.zulix.core.api.ApiMessage
+import dev.ondt.zulix.core.content.Block
+import dev.ondt.zulix.core.content.Inline
+import dev.ondt.zulix.core.content.MessageContent
+import dev.ondt.zulix.core.content.parseMessageContent
+import dev.ondt.zulix.core.model.Conversation
+import dev.ondt.zulix.core.model.Message
+import dev.ondt.zulix.core.model.Reaction
+import java.time.Instant
+
+/**
+ * The flags of a message as bits, so a database can index them. Flags the server may add
+ * later are left out.
+ */
+object MessageFlags {
+    const val READ = 1
+    const val STARRED = 2
+    const val MENTIONED = 4
+    const val STREAM_WILDCARD_MENTIONED = 8
+    const val TOPIC_WILDCARD_MENTIONED = 16
+    /** Sent together with one of the two above, for older clients. */
+    const val WILDCARD_MENTIONED = 32
+    /**
+     * Kept, but not counted as a mention, like the web app (message_store.ts): the server marks
+     * a mention of one of your groups with [MENTIONED], and up to 13.5 never sets this one.
+     */
+    const val GROUP_MENTIONED = 64
+    const val HAS_ALERT_WORD = 128
+    /** A message you didn't receive when it was sent, such as one fetched from a channel's earlier history. */
+    const val HISTORICAL = 256
+
+    /** What makes a message count as mentioning you: the web app's message.mentioned. */
+    const val MENTIONS = MENTIONED or STREAM_WILDCARD_MENTIONED or TOPIC_WILDCARD_MENTIONED or WILDCARD_MENTIONED
+
+    /** The flags that come from a message's content, so an edit can change them. */
+    const val FROM_CONTENT = MENTIONS or GROUP_MENTIONED or HAS_ALERT_WORD
+
+    private val byName = mapOf(
+        "read" to READ, "starred" to STARRED, "mentioned" to MENTIONED,
+        "stream_wildcard_mentioned" to STREAM_WILDCARD_MENTIONED, "topic_wildcard_mentioned" to TOPIC_WILDCARD_MENTIONED,
+        "wildcard_mentioned" to WILDCARD_MENTIONED, "group_mentioned" to GROUP_MENTIONED,
+        "has_alert_word" to HAS_ALERT_WORD, "historical" to HISTORICAL,
+    )
+
+    fun bit(name: String): Int? = byName[name]
+
+    fun of(names: Collection<String>): Int = names.fold(0) { bits, name -> bits or (byName[name] ?: 0) }
+
+    fun names(bits: Int): Set<String> = byName.filterValues { bits and it != 0 }.keys
+}
+
+/**
+ * A message as the store keeps it. Rows saved before schema 4 are slim: no [content] and
+ * unknown [flags], only what the lists show. Every row has its [preview], so that lists
+ * don't parse HTML.
+ */
+data class StoredMessage(
+    val id: Long,
+    val conversation: Conversation,
+    val senderId: Int,
+    val senderName: String,
+    /** Seconds since 1970, as the server gives it. */
+    val timestamp: Long,
+    /** One line of text and emoji, see [MessageContent.preview]. */
+    val preview: List<Inline>,
+    val reactions: List<Reaction>,
+    /** The HTML, or null for a slim row. */
+    val content: String? = null,
+    /** [MessageFlags] bits, or null where unknown. */
+    val flags: Int? = null,
+    val isMeMessage: Boolean = false,
+    /** When its content was last edited, in seconds, or null if never. */
+    val editedAt: Long? = null,
+    /** When it was last moved to another topic or channel, in seconds, or null if never. */
+    val movedAt: Long? = null,
+    /** Only for when the sender is gone from the user list: screens take the sender's current one. */
+    val avatarUrl: String? = null,
+    /** The server's JSON, null when there are none. */
+    val submessages: String? = null,
+    /** The server's JSON, null when there are none. */
+    val topicLinks: String? = null,
+) {
+    val isSlim get() = content == null
+
+    /**
+     * As a [Message] for the lists. It has no avatar, which the lists take from the
+     * sender's current one, and no flags, because unread counts come from the server's.
+     */
+    fun toMessage() = Message(
+        id = id,
+        conversation = conversation,
+        senderId = senderId,
+        senderName = senderName,
+        senderAvatarUrl = null,
+        html = "",
+        content = MessageContent(listOf(Block.Paragraph(preview))),
+        sentAt = Instant.ofEpochSecond(timestamp),
+        flags = emptySet(),
+        isMeMessage = false,
+        isEdited = false,
+        reactions = reactions,
+    )
+
+    companion object {
+        /** A full row. Parses the HTML for the preview, so call it off the store's thread. */
+        fun from(message: ApiMessage, selfUserId: Int, flags: Collection<String> = message.flags) = StoredMessage(
+            id = message.id,
+            conversation = message.conversation(selfUserId),
+            senderId = message.senderId,
+            senderName = message.senderFullName,
+            timestamp = message.timestamp,
+            preview = previewOf(message.content),
+            reactions = message.reactions.map { it.toReaction() },
+            content = message.content,
+            flags = MessageFlags.of(flags),
+            isMeMessage = message.isMeMessage,
+            editedAt = message.lastEditTimestamp,
+            movedAt = message.lastMovedTimestamp,
+            avatarUrl = message.avatarUrl,
+            submessages = MessageCodec.encodeRaw(message.submessages),
+            topicLinks = MessageCodec.encodeRaw(message.topicLinks),
+        )
+
+        /** Longer than any phone shows on one line. */
+        private const val PREVIEW_LENGTH = 200
+
+        fun previewOf(html: String): List<Inline> {
+            var left = PREVIEW_LENGTH
+            val kept = ArrayList<Inline>()
+            for (piece in parseMessageContent(html).preview) {
+                if (left <= 0) break
+                kept += if (piece is Inline.Text && piece.text.length > left) Inline.Text(piece.text.take(left)) else piece
+                left -= (piece as? Inline.Text)?.text?.length ?: 1
+            }
+            return kept
+        }
+    }
+}

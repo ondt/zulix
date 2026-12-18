@@ -1,4 +1,4 @@
-package dev.ondt.zulix.core.history
+package dev.ondt.zulix.core.store
 
 import dev.ondt.zulix.core.content.Inline
 import dev.ondt.zulix.core.model.Conversation
@@ -11,8 +11,8 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 
-/** Turns the parts of a [SavedMessage] into text columns and back, for a database. */
-object HistoryCodec {
+/** Turns the parts of a [StoredMessage] into text columns and back, for a database. */
+object MessageCodec {
     /** The same for two topics that differ only in case, like [Conversation.Topic.equals]. */
     fun key(conversation: Conversation): String = when (conversation) {
         is Conversation.Topic -> "t${conversation.channelId}:${conversation.topic.lowercase()}"
@@ -60,6 +60,9 @@ object HistoryCodec {
                 parts[3].jsonPrimitive.int)
         }
     }.getOrDefault(emptyList())
+
+    /** Raw JSON as the server sent it, or null for an empty list, which is most messages. */
+    fun encodeRaw(array: JsonArray): String? = if (array.isEmpty()) null else array.toString()
 
     private fun strings(vararg values: String) = JsonArray(values.map(::JsonPrimitive))
 }

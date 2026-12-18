@@ -14,8 +14,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -48,7 +48,7 @@ class SessionManager @Inject constructor(
     private val emojiPreloader: EmojiPreloader,
     private val emojiPicks: EmojiPickStore,
     private val markReads: MarkReadStore,
-    private val histories: HistoryDatabases,
+    private val databases: MessageDatabases,
     private val userInput: UserInput,
     private val connectivity: AndroidConnectivity,
     @AppScope private val appScope: CoroutineScope,
@@ -64,17 +64,17 @@ class SessionManager @Inject constructor(
         appScope.launch {
             // Push details change often. Only a different login needs a new session.
             accounts.account.distinctUntilChangedBy { it?.credentials }.collectLatest { account ->
-                // Logged out, removed or replaced: that account's history goes.
-                withContext(Dispatchers.IO) { histories.deleteAllExcept(account) }
+                // Logged out, removed or replaced: that account's messages go.
+                withContext(Dispatchers.IO) { databases.deleteAllExcept(account) }
                 if (account == null) {
                     _state.value = SessionState.LoggedOut(wasRevoked)
                     return@collectLatest
                 }
                 val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-                val history = histories.open(account)
+                val messageDb = databases.open(account)
                 val session = ZulipSession(ZulipApi(httpClient, account.credentials), scope,
                     onUnparseableEvent = { Log.w(TAG, "Couldn't read a '${it.type}' event", it.error) },
-                    historyStore = history,
+                    messageDb = messageDb,
                     storeDispatcher = Dispatchers.IO,
                     onHistoryError = { Log.w(TAG, "The saved history failed", it) },
                     connectivity = connectivity,
@@ -90,7 +90,7 @@ class SessionManager @Inject constructor(
                 } finally {
                     withContext(NonCancellable) {
                         scope.coroutineContext[Job]?.cancelAndJoin() // a write under way finishes first
-                        withContext(Dispatchers.IO) { history.close() }
+                        withContext(Dispatchers.IO) { messageDb.close() }
                     }
                 }
             }

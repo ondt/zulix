@@ -2,13 +2,13 @@ package dev.ondt.zulix.core
 
 import dev.ondt.zulix.core.content.Inline
 import dev.ondt.zulix.core.history.HistoryLimits
-import dev.ondt.zulix.core.history.InMemoryHistoryStore
-import dev.ondt.zulix.core.history.Unchecked
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.Reaction
 import dev.ondt.zulix.core.session.Connectivity
 import dev.ondt.zulix.core.session.ZulipSession
+import dev.ondt.zulix.core.store.InMemoryMessageDb
+import dev.ondt.zulix.core.store.Unchecked
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -39,7 +39,7 @@ class QueueTest {
     private inner class Fixture(val scope: TestScope) {
         val dispatcher = StandardTestDispatcher(scope.testScheduler)
         val server = FakeServer(dispatcher).apply { for (id in 1L..20) all[id] = sentAt(id, 1_700_000_000 + id) }
-        val store = InMemoryHistoryStore()
+        val store = InMemoryMessageDb()
         val unmetered = MutableStateFlow(false)
         var now = NOW
         private var running: CoroutineScope? = null
@@ -49,7 +49,7 @@ class QueueTest {
         fun start() {
             val scope = CoroutineScope(this.scope.backgroundScope.coroutineContext + Job(this.scope.backgroundScope.coroutineContext[Job]))
             running = scope
-            session = ZulipSession(server.api, scope, dispatcher, now = { now }, historyStore = store, historyLimits = small,
+            session = ZulipSession(server.api, scope, dispatcher, now = { now }, messageDb = store, historyLimits = small,
                 connectivity = object : Connectivity { override val isUnmetered = unmetered })
             scope.launch { session.run() }
             settle()

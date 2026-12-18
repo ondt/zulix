@@ -1,7 +1,6 @@
 package dev.ondt.zulix.core.store
 
 import dev.ondt.zulix.core.api.MessagesResult
-import dev.ondt.zulix.core.history.HistoryCodec
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Narrow
 
@@ -169,7 +168,7 @@ object NarrowKey {
     const val REACTIONS = "reactions"
 
     fun of(narrow: Narrow): String = when (narrow) {
-        is Narrow.InConversation -> HistoryCodec.key(narrow.conversation)
+        is Narrow.InConversation -> MessageCodec.key(narrow.conversation)
         is Narrow.InChannel -> channel(narrow.channelId)
         Narrow.CombinedFeed -> ALL
         Narrow.Mentions -> MENTIONS

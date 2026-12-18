@@ -5,6 +5,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -34,6 +35,8 @@ sealed interface Event {
         @SerialName("new_stream_id") val newChannelId: Int? = null,
         @SerialName("orig_subject") val origTopic: String? = null,
         @SerialName("subject") val newTopic: String? = null,
+        /** The new topic's links, when it moved messages to another topic. */
+        @SerialName("topic_links") val topicLinks: JsonArray? = null,
     ) : Event
 
     @Serializable

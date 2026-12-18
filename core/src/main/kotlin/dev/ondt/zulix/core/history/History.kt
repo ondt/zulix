@@ -8,15 +8,27 @@ import dev.ondt.zulix.core.api.ZulipApi
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.Message
+import dev.ondt.zulix.core.model.RESOLVED_TOPIC_PREFIX
 import dev.ondt.zulix.core.model.Reaction
 import dev.ondt.zulix.core.session.movedTo
+import dev.ondt.zulix.core.store.ContentEdit
+import dev.ondt.zulix.core.store.HistoryMeta
+import dev.ondt.zulix.core.store.MessageCodec
+import dev.ondt.zulix.core.store.MessageDb
+import dev.ondt.zulix.core.store.MessageFlags
+import dev.ondt.zulix.core.store.Move
+import dev.ondt.zulix.core.store.ReactedMessage
+import dev.ondt.zulix.core.store.SavedQueues
+import dev.ondt.zulix.core.store.StoredMessage
+import dev.ondt.zulix.core.store.Stretch
+import dev.ondt.zulix.core.store.Unchecked
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.completeWith
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.completeWith
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,6 +37,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -57,22 +70,28 @@ data class HistoryLimits(
  * that don't count data. Every fetched range replaces what was saved in that range, so
  * messages that were deleted, moved, edited or reacted to meanwhile come right.
  *
+ * Messages are saved whole: HTML, flags, reactions and when they were edited or moved. Rows
+ * saved before schema 4 are slim, with a preview only, until a fetch brings them whole.
+ *
  * Fetching runs on the session's dispatcher; the store is only touched on [storeDispatcher],
- * one call at a time, so the order of writes is the order they were asked for.
+ * one call at a time, so the order of writes is the order they were asked for. HTML is parsed
+ * for previews on [parsing], before a write is queued.
  */
 class History(
-    private val store: HistoryStore,
+    private val store: MessageDb,
     private val scope: CoroutineScope,
     /** The session's own dispatcher, which runs one thing at a time. */
     private val confined: CoroutineDispatcher,
     storeDispatcher: CoroutineDispatcher,
+    /** Where to parse HTML, which takes a while for a batch: not the store's thread, nor [confined]. */
+    private val parsing: CoroutineDispatcher,
     private val now: () -> Long,
     private val limits: HistoryLimits = HistoryLimits(),
     private val onError: (Throwable) -> Unit = {},
     /** Whether the phone is on Wi-Fi or another network that doesn't count data. */
     private val unmetered: Flow<Boolean> = flowOf(true),
 ) {
-    private class Op(val writes: Boolean, val run: HistoryStore.() -> Unit)
+    private class Op(val writes: Boolean, val run: MessageDb.() -> Unit)
 
     private val ops = Channel<Op>(Channel.UNLIMITED)
 
@@ -100,7 +119,7 @@ class History(
      */
     val senders: StateFlow<Map<Conversation, List<Int>>> = _senders.asStateFlow()
 
-    private var published = emptyMap<Long, Pair<SavedMessage, Message>>()
+    private var published = emptyMap<Long, Pair<StoredMessage, Message>>()
 
     init {
         post { meta = meta() }
@@ -130,7 +149,7 @@ class History(
             return
         }
         // Keep the same objects for what didn't change, so screens can skip them.
-        val next = HashMap<Long, Pair<SavedMessage, Message>>(rows.size)
+        val next = HashMap<Long, Pair<StoredMessage, Message>>(rows.size)
         for (row in rows) next[row.id] = published[row.id]?.takeIf { it.first == row } ?: (row to row.toMessage())
         published = next
         _from.value = meta?.from
@@ -139,12 +158,12 @@ class History(
         _newest.value = rows.associate { it.conversation to next.getValue(it.id).second }
     }
 
-    private fun post(op: HistoryStore.() -> Unit) {
+    private fun post(op: MessageDb.() -> Unit) {
         ops.trySend(Op(writes = true, op))
     }
 
     /** Runs [block] on the store after everything asked before it. */
-    private suspend fun <T> read(writes: Boolean = false, block: HistoryStore.() -> T): T {
+    private suspend fun <T> read(writes: Boolean = false, block: MessageDb.() -> T): T {
         val result = CompletableDeferred<T>()
         ops.trySend(Op(writes) { result.completeWith(runCatching { block() }) })
         return result.await()
@@ -157,33 +176,62 @@ class History(
 
     /** Keeps the saved history current. Call it on [confined], for every event, in order. */
     fun onEvent(event: Event, selfUserId: Int) {
-        if (!event.changesHistory()) return
+        val effect = effectOf(event, selfUserId) ?: return
         missedByFetch.forEach { it += event }
-        post { apply(event, selfUserId) }
+        post(effect)
     }
 
-    private fun Event.changesHistory() =
-        this is Event.NewMessage || this is Event.UpdateMessage || this is Event.DeleteMessages || this is Event.Reaction
-
-    private fun HistoryStore.apply(event: Event, selfUserId: Int) {
-        when (event) {
-            is Event.NewMessage -> save(SavedMessage.from(event.message, selfUserId))
-            is Event.UpdateMessage -> {
-                event.movedTo()?.let { move(event.messageIds, it) }
-                event.renderedContent?.let { setPreview(event.messageId, SavedMessage.previewOf(it)) }
+    /**
+     * What [event] does to the store, or null if nothing. HTML is parsed here, so that the
+     * store's thread only writes.
+     */
+    private fun effectOf(event: Event, selfUserId: Int): (MessageDb.() -> Unit)? = when (event) {
+        is Event.NewMessage -> StoredMessage.from(event.message, selfUserId, event.flags).let { { upsert(listOf(it)) } }
+        is Event.UpdateMessage -> {
+            val move = event.movedTo()?.let { to ->
+                Move(to, movedAt = event.editTimestamp.takeUnless { event.isResolvingOnly(to) },
+                    topicLinks = event.topicLinks?.let(MessageCodec::encodeRaw), replacesTopicLinks = event.topicLinks != null)
             }
-            is Event.DeleteMessages -> delete(event.messageIds + listOfNotNull(event.messageId))
-            is Event.Reaction -> get(listOf(event.messageId)).firstOrNull()?.let { message ->
-                val reaction = Reaction(Emoji(event.type, event.code, event.name), event.userId)
-                val reactions = when {
-                    event.op == "remove" -> message.reactions - reaction
-                    reaction in message.reactions -> return@let
-                    else -> message.reactions + reaction
+            val edit = event.renderedContent?.let { html ->
+                ContentEdit(html, StoredMessage.previewOf(html), event.isMeMessage,
+                    editedAt = event.editTimestamp.takeUnless { event.renderingOnly },
+                    contentFlags = if (event.renderingOnly) null else MessageFlags.of(event.flags))
+            }
+            if (move == null && edit == null) null else {
+                {
+                    move?.let { move(event.messageIds, it) }
+                    edit?.let { edit(event.messageId, it) }
                 }
-                setReactions(message.id, reactions)
             }
-            else -> Unit
         }
+        is Event.DeleteMessages -> (event.messageIds + listOfNotNull(event.messageId)).let { ids -> { delete(ids) } }
+        is Event.Reaction -> {
+            {
+                get(listOf(event.messageId)).firstOrNull()?.let { message ->
+                    val reaction = Reaction(Emoji(event.type, event.code, event.name), event.userId)
+                    val reactions = when {
+                        event.op == "remove" -> message.reactions - reaction
+                        reaction in message.reactions -> return@let
+                        else -> message.reactions + reaction
+                    }
+                    setReactions(message.id, reactions)
+                }
+            }
+        }
+        is Event.UpdateFlags -> MessageFlags.bit(event.flag)?.let { bit ->
+            val on = event.op == "add"
+            // "All" only ever marks everything read.
+            val ids = if (event.all) null else event.messages
+            ({ setFlags(ids, bit, on) })
+        }
+        else -> null
+    }
+
+    /** Whether a topic was only resolved or unresolved, which doesn't count as moving its messages. */
+    private fun Event.UpdateMessage.isResolvingOnly(to: Conversation.Topic): Boolean {
+        if (newChannelId != null && newChannelId != channelId) return false
+        val from = origTopic ?: return false
+        return from.removePrefix(RESOLVED_TOPIC_PREFIX) == to.topic.removePrefix(RESOLVED_TOPIC_PREFIX)
     }
 
     // endregion
@@ -205,6 +253,7 @@ class History(
      */
     fun restart() {
         job?.cancel()
+        missedByFetch.clear() // of fetches that were cancelled
         caughtUp = false
         isPruned = false
         refreshedFrom = null
@@ -284,6 +333,7 @@ class History(
         val result = fetch(api, Anchor.At(meta.from), limits.batch, 0, includeAnchor = false)
         val low = result.low
         if (low == null) { // nothing older, though the server didn't say so
+            result.release()
             write(LongRange.EMPTY, null, selfUserId) { it.copy(isComplete = true) }
             return
         }
@@ -340,7 +390,7 @@ class History(
             val first = meta.older?.first ?: meta.from
             if (last < first) return@post
             val next = meta.copy(unchecked = Unchecked(first, maxOf(last, meta.unchecked?.last ?: last)))
-            replace(LongRange.EMPTY, emptyList(), next)
+            setMeta(next)
             this@History.meta = next
         }
     }
@@ -367,34 +417,58 @@ class History(
 
     private fun cutoff() = now() / 1000 - limits.days * 24 * 60 * 60L
 
-    /** A fetched batch, with the events that came while it was out. */
-    private data class Fetched(val messages: MessagesResult, val missed: List<Event>) {
+    /**
+     * A fetched batch, with the events that came while it was out. Those are gathered until
+     * [write] queues it, so that none comes between the answer and its write unseen.
+     */
+    private data class Fetched(val messages: MessagesResult, val missed: MutableList<Event>) {
         /** The lowest ID the batch vouches for: 0 if it reached the first message, null if it's empty otherwise. */
         val low: Long? get() = if (messages.foundOldest) 0 else messages.messages.minOfOrNull { it.id }
     }
 
+    /** Call [write] or [Fetched.release] with the answer right after, without suspending in between. */
     private suspend fun fetch(api: ZulipApi, anchor: Anchor, before: Int, after: Int, includeAnchor: Boolean): Fetched {
         val missed = ArrayList<Event>()
         missedByFetch += missed
         try {
             return Fetched(api.history(anchor, before, after, includeAnchor), missed)
-        } finally {
+        } catch (e: Throwable) {
             missedByFetch.remove(missed)
+            throw e
         }
+    }
+
+    private fun Fetched.release() {
+        missedByFetch.remove(missed)
     }
 
     /**
      * Replaces what's saved in [range] with [fetched], then applies again the events that came
-     * while it was out, which the server's answer may predate. [change] makes the new meta.
+     * while it was out, which the server's answer may predate. Without [fetched], drops what's
+     * saved in [range]. [change] makes the new meta.
      */
-    private suspend fun write(range: LongRange, fetched: Fetched?, selfUserId: Int, change: (HistoryMeta) -> HistoryMeta) =
-        read(writes = true) {
-            val next = change(meta ?: HistoryMeta(from = 0)).checked(range)
-            val messages = fetched?.messages?.messages.orEmpty().map { SavedMessage.from(it, selfUserId) }
-            replace(range, messages, next)
-            meta = next
-            fetched?.missed?.forEach { apply(it, selfUserId) }
+    private suspend fun write(range: LongRange, fetched: Fetched?, selfUserId: Int, change: (HistoryMeta) -> HistoryMeta) {
+        val messages = try {
+            fetched?.messages?.messages?.let { messages ->
+                withContext(parsing) { messages.map { StoredMessage.from(it, selfUserId) } }
+            }
+        } catch (e: Throwable) {
+            fetched?.release()
+            throw e
         }
+        // Back on confined: the events that came while parsing are in missed too.
+        val missed = fetched?.missed?.mapNotNull { effectOf(it, selfUserId) }.orEmpty()
+        fetched?.release()
+        read(writes = true) {
+            transaction {
+                val next = change(meta ?: HistoryMeta(from = 0)).checked(range)
+                if (messages == null) deleteRange(range) else replace(range, messages)
+                setMeta(next)
+                meta = next
+                missed.forEach { it() }
+            }
+        }
+    }
 
     // endregion
 
@@ -406,7 +480,9 @@ class History(
      * replace them, and events keep them current meanwhile.
      */
     fun saveFetched(messages: List<ApiMessage>, selfUserId: Int) {
-        if (messages.isNotEmpty()) post { messages.forEach { save(SavedMessage.from(it, selfUserId)) } }
+        if (messages.isEmpty()) return
+        val rows = messages.map { StoredMessage.from(it, selfUserId) }
+        post { upsert(rows) }
     }
 
     /**

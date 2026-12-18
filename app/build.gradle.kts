@@ -92,6 +92,7 @@ dependencies {
 
     testImplementation(libs.junit)
 
+    androidTestImplementation(testFixtures(project(":core")))
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.androidx.test.core)
     androidTestImplementation(libs.androidx.test.rules)

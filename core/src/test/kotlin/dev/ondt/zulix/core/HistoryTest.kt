@@ -3,20 +3,21 @@ package dev.ondt.zulix.core
 import dev.ondt.zulix.core.api.ApiMessage
 import dev.ondt.zulix.core.api.ZulipJson
 import dev.ondt.zulix.core.content.Inline
-import dev.ondt.zulix.core.history.HistoryCodec
 import dev.ondt.zulix.core.history.HistoryLimits
-import dev.ondt.zulix.core.history.HistoryMeta
-import dev.ondt.zulix.core.history.InMemoryHistoryStore
-import dev.ondt.zulix.core.history.SavedMessage
-import dev.ondt.zulix.core.history.SavedQueue
-import dev.ondt.zulix.core.history.SavedQueues
-import dev.ondt.zulix.core.history.Stretch
-import dev.ondt.zulix.core.history.Unchecked
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.Reaction
 import dev.ondt.zulix.core.session.Connectivity
 import dev.ondt.zulix.core.session.ZulipSession
+import dev.ondt.zulix.core.store.HistoryMeta
+import dev.ondt.zulix.core.store.InMemoryMessageDb
+import dev.ondt.zulix.core.store.MessageCodec
+import dev.ondt.zulix.core.store.MessageFlags
+import dev.ondt.zulix.core.store.SavedQueue
+import dev.ondt.zulix.core.store.SavedQueues
+import dev.ondt.zulix.core.store.StoredMessage
+import dev.ondt.zulix.core.store.Stretch
+import dev.ondt.zulix.core.store.Unchecked
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,7 +45,7 @@ class HistoryTest {
     private val lunch = Conversation.Topic(7, "lunch")
 
     private class Fixture(
-        val server: FakeServer, val session: ZulipSession, val store: InMemoryHistoryStore, val scope: TestScope,
+        val server: FakeServer, val session: ZulipSession, val store: InMemoryMessageDb, val scope: TestScope,
         val unmetered: MutableStateFlow<Boolean>, val logs: List<String>,
     ) {
         fun settle(time: Duration = 5.seconds) {
@@ -60,14 +61,14 @@ class HistoryTest {
     }
 
     private fun test(
-        limits: HistoryLimits = small, store: InMemoryHistoryStore = InMemoryHistoryStore(), now: Long = NOW,
+        limits: HistoryLimits = small, store: InMemoryMessageDb = InMemoryMessageDb(), now: Long = NOW,
         unmetered: Boolean = false, prepare: FakeServer.() -> Unit = {}, body: suspend Fixture.() -> Unit,
     ) = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val server = FakeServer(dispatcher).apply(prepare)
         val network = MutableStateFlow(unmetered)
         val logs = mutableListOf<String>()
-        val session = ZulipSession(server.api, backgroundScope, dispatcher, now = { now }, historyStore = store, historyLimits = limits,
+        val session = ZulipSession(server.api, backgroundScope, dispatcher, now = { now }, messageDb = store, historyLimits = limits,
             connectivity = object : Connectivity { override val isUnmetered = network }, debugLog = { logs += it })
         backgroundScope.launch { session.run() }
         runCurrent()
@@ -80,9 +81,10 @@ class HistoryTest {
     }
 
     /** A history saved by an earlier run. */
-    private fun saved(server: FakeServer.() -> Unit, ids: Iterable<Long>, meta: HistoryMeta) = InMemoryHistoryStore().apply {
+    private fun saved(server: FakeServer.() -> Unit, ids: Iterable<Long>, meta: HistoryMeta) = InMemoryMessageDb().apply {
         val all = FakeServer(StandardTestDispatcher()).apply(server).all
-        replace(0..Long.MAX_VALUE, ids.map { SavedMessage.from(ZulipJson.decodeFromString<ApiMessage>(all.getValue(it)), 5) }, meta)
+        upsert(ids.map { StoredMessage.from(ZulipJson.decodeFromString<ApiMessage>(all.getValue(it)), 5) })
+        setMeta(meta)
     }
 
     // region Downloading
@@ -245,6 +247,69 @@ class HistoryTest {
         // The answer predates both, so they're applied again on top of it.
         assertEquals(listOf(Reaction(party, 8)), row(15)!!.reactions)
         assertTrue(21L in saved)
+    }
+
+    // endregion
+
+    // region Whole messages
+
+    @Test fun savesWholeMessages() = test(prepare = {
+        messages(1L..20)
+        all[20] = sentAt(20, NOW / 1000).replace("\"flags\":[]", "\"flags\":[\"read\",\"mentioned\"],\"is_me_message\":true," +
+            "\"last_edit_timestamp\":5,\"last_moved_timestamp\":6,\"avatar_url\":\"/a.png\"," +
+            "\"submessages\":[{\"msg_type\":\"widget\",\"content\":\"{}\",\"sender_id\":8,\"id\":1,\"message_id\":20}]," +
+            "\"topic_links\":[{\"text\":\"#1\",\"url\":\"https://example.com/1\"}]")
+    }) {
+        settle()
+        val row = row(20)!!
+        assertEquals("<p>m20</p>", row.content)
+        assertEquals(MessageFlags.READ or MessageFlags.MENTIONED, row.flags)
+        assertEquals(listOf(true, 5L, 6L, "/a.png"), listOf(row.isMeMessage, row.editedAt, row.movedAt, row.avatarUrl))
+        assertTrue(row.submessages!!.contains("widget") && row.topicLinks!!.contains("example.com/1"))
+        assertEquals(listOf(null, null, 0), row(19)!!.let { listOf(it.submessages, it.topicLinks, it.flags) })
+    }
+
+    @Test fun eventsKeepFlagsEditsAndMovesCurrent() = test(prepare = { messages(1L..20) }) {
+        settle()
+        server.newMessage(30, flags = "\"mentioned\"")
+        server.push("""{"type":"update_message_flags","op":"add","flag":"starred","messages":[19,30],"all":false}""")
+        server.push("""{"type":"update_message_flags","op":"add","flag":"read","messages":[],"all":true}""")
+        server.push("""{"type":"update_message_flags","op":"remove","flag":"read","messages":[18],"all":false,
+            "message_details":{"18":{"type":"stream","stream_id":7,"topic":"lunch"}}}""")
+        server.push("""{"type":"update_message_flags","op":"add","flag":"collapsed","messages":[17],"all":false}""")
+        // An edit that drops the mention, and one that only renders again.
+        server.push("""{"type":"update_message","message_id":30,"message_ids":[30],"rendered_content":"<p>no one</p>","flags":["read"],"edit_timestamp":40}""")
+        server.push("""{"type":"update_message","message_id":20,"message_ids":[20],"rendered_content":"<p>m20!</p>","rendering_only":true,"flags":["mentioned"]}""")
+        server.push("""{"type":"update_message","message_id":16,"message_ids":[16],"stream_id":7,"orig_subject":"lunch","subject":"dinner","flags":[],"edit_timestamp":41}""")
+        server.push("""{"type":"update_message","message_id":15,"message_ids":[15],"stream_id":7,"orig_subject":"lunch","subject":"✔ lunch","flags":[],"edit_timestamp":42}""")
+        settle()
+        assertEquals(MessageFlags.READ or MessageFlags.STARRED, row(30)!!.flags)
+        assertEquals(listOf("<p>no one</p>", 40L), row(30)!!.let { listOf(it.content, it.editedAt) })
+        assertEquals(listOf(MessageFlags.READ or MessageFlags.STARRED, 0, MessageFlags.READ),
+            listOf(row(19)!!.flags, row(18)!!.flags, row(17)!!.flags))
+        assertEquals(listOf("<p>m20!</p>", null, MessageFlags.READ), row(20)!!.let { listOf(it.content, it.editedAt, it.flags) })
+        assertEquals(listOf(Conversation.Topic(7, "dinner"), 41L), row(16)!!.let { listOf(it.conversation, it.movedAt) })
+        // Resolving a topic isn't moving it.
+        assertEquals(listOf(Conversation.Topic(7, "✔ lunch"), null), row(15)!!.let { listOf(it.conversation, it.movedAt) })
+    }
+
+    @Test fun fetchesOfAllMessagesKeepThoseYouNeverReceived() = test(store = saved({ messages(1L..20) }, 1L..20, complete), prepare = {
+        messages(1L..20)
+        // Sent to the channel before you joined, fetched for a topic's preview.
+        unreceived[15] = topicMessage(15, topic = "old 15", flags = "\"read\",\"historical\"")
+        all.remove(15)
+        all.remove(16)
+    }) {
+        settle()
+        session.fetchTopicPreviews(mapOf(Conversation.Topic(7, "old 15") to 15L))
+        settle()
+        assertEquals(MessageFlags.READ or MessageFlags.HISTORICAL, row(15)!!.flags)
+        // Nothing was saved of a queue, so that range is fetched again on Wi-Fi: what's gone
+        // goes, but the stream of all your messages never has what you didn't receive.
+        unmetered.value = true
+        settle()
+        assertNull(row(16))
+        assertEquals(15L, row(15)?.id)
     }
 
     // endregion
@@ -454,17 +519,17 @@ class HistoryTest {
     @Test fun storesPreviewsAndReactionsCompactly() {
         val html = """<p>Hi <span aria-label="smile" class="emoji emoji-1f642" role="img" title="smile">:smile:</span> """ +
             """<img alt=":party:" class="emoji" src="/user_avatars/2/emoji/images/3.gif" title="party"> ${"long ".repeat(100)}</p>"""
-        val preview = SavedMessage.previewOf(html)
-        assertEquals(preview, HistoryCodec.decodePreview(HistoryCodec.encodePreview(preview)))
+        val preview = StoredMessage.previewOf(html)
+        assertEquals(preview, MessageCodec.decodePreview(MessageCodec.encodePreview(preview)))
         assertTrue(preview.any { it is Inline.Emoji } && preview.any { it is Inline.CustomEmoji })
         assertTrue(preview.sumOf { (it as? Inline.Text)?.text?.length ?: 1 } <= 200)
         val reactions = listOf(Reaction(party, 8), Reaction(Emoji(Emoji.UNICODE, "1f44d", "+1"), 5))
-        assertEquals(reactions, HistoryCodec.decodeReactions(HistoryCodec.encodeReactions(reactions)))
-        assertNull(HistoryCodec.encodeReactions(emptyList()))
-        assertEquals(HistoryCodec.key(lunch), HistoryCodec.key(Conversation.Topic(7, "LUNCH")))
+        assertEquals(reactions, MessageCodec.decodeReactions(MessageCodec.encodeReactions(reactions)))
+        assertNull(MessageCodec.encodeReactions(emptyList()))
+        assertEquals(MessageCodec.key(lunch), MessageCodec.key(Conversation.Topic(7, "LUNCH")))
         val direct = Conversation.Direct.of(listOf(9, 8), 5)
-        assertEquals(direct, HistoryCodec.conversation(null, null, HistoryCodec.directUsers(direct), 5))
-        assertEquals(Conversation.Direct.of(emptyList(), 5), HistoryCodec.conversation(null, null, "", 5))
+        assertEquals(direct, MessageCodec.conversation(null, null, MessageCodec.directUsers(direct), 5))
+        assertEquals(Conversation.Direct.of(emptyList(), 5), MessageCodec.conversation(null, null, "", 5))
     }
 
     private companion object {

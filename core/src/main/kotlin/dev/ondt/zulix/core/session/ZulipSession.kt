@@ -7,10 +7,6 @@ import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.api.ZulipJson
 import dev.ondt.zulix.core.history.History
 import dev.ondt.zulix.core.history.HistoryLimits
-import dev.ondt.zulix.core.history.HistoryStore
-import dev.ondt.zulix.core.history.InMemoryHistoryStore
-import dev.ondt.zulix.core.history.SavedQueue
-import dev.ondt.zulix.core.history.SavedQueues
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.EmojiPick
@@ -24,6 +20,10 @@ import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.model.UserSettings
 import dev.ondt.zulix.core.model.emojiSections
 import dev.ondt.zulix.core.model.frequentEmoji
+import dev.ondt.zulix.core.store.InMemoryMessageDb
+import dev.ondt.zulix.core.store.MessageDb
+import dev.ondt.zulix.core.store.SavedQueue
+import dev.ondt.zulix.core.store.SavedQueues
 import kotlinx.collections.immutable.PersistentMap
 import kotlinx.collections.immutable.persistentHashMapOf
 import kotlinx.coroutines.CancellationException
@@ -88,9 +88,9 @@ class ZulipSession(
     /** The phone's clock, in milliseconds. */
     private val now: () -> Long = System::currentTimeMillis,
     private val onUnparseableEvent: (Event.Ignored) -> Unit = {},
-    /** Where the account's message history is saved. */
-    historyStore: HistoryStore = InMemoryHistoryStore(),
-    /** Where to read and write [historyStore], which blocks. */
+    /** Where the account's messages are saved. */
+    messageDb: MessageDb = InMemoryMessageDb(),
+    /** Where to read and write [messageDb], which blocks. */
     storeDispatcher: CoroutineDispatcher = dispatcher,
     historyLimits: HistoryLimits = HistoryLimits(),
     onHistoryError: (Throwable) -> Unit = {},
@@ -102,7 +102,7 @@ class ZulipSession(
     internal val confined = dispatcher.limitedParallelism(1)
 
     /** The saved history, for the lists of conversations and the emoji you use. */
-    val history = History(historyStore, scope, confined, storeDispatcher, now, historyLimits, onHistoryError,
+    val history = History(messageDb, scope, confined, storeDispatcher, dispatcher, now, historyLimits, onHistoryError,
         connectivity.isUnmetered)
 
     private val _state = MutableStateFlow<RealmState?>(null)
