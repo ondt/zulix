@@ -65,28 +65,28 @@ private const val MAX_NAMED = 3
 
 /*
  * The pill is the web app's, scaled to our message text. The web app sizes it for 14px message text and
- * ours is 17sp (bodyLarge), so every size below is the web app's times 17/14, about 1.21, rounded to half
+ * ours is 16sp (bodyLarge), so every size below is the web app's times 16/14, about 1.14, rounded to half
  * a dp. The pill is drawn smaller than 48dp, but Compose still takes a touch within 48dp of it as a tap
  * on it, picking the nearest pill.
  */
 /** 17px in the web app. */
-private val ReactionEmojiSize = 20.5.dp
+private val ReactionEmojiSize = 19.5.dp
 /** 24px: the emoji, its 1px margins and the pill's 2.5px padding above and below. */
-private val ReactionPillHeight = 29.dp
+private val ReactionPillHeight = 27.5.dp
 /** 44px. */
-private val ReactionPillMinWidth = 53.5.dp
+private val ReactionPillMinWidth = 50.5.dp
 /** The pill's padding: 4px before the emoji, 5px after the count and 2.5px above and below. */
-private val ReactionPadding = PaddingValues(start = 5.dp, end = 6.dp, top = 3.dp, bottom = 3.dp)
+private val ReactionPadding = PaddingValues(start = 4.5.dp, end = 5.5.dp, top = 3.dp, bottom = 3.dp)
 /** 3px either side of the emoji, the :name: and the count, and 1px above and below the emoji. */
 private val ReactionItemMargin = 3.5.dp
 private val ReactionEmojiMarginVertical = 1.dp
 /** 12.6px count on a 13px line. */
-private val ReactionCountSize = 15.5.sp
-private val ReactionCountLine = 16.sp
+private val ReactionCountSize = 14.5.sp
+private val ReactionCountLine = 15.sp
 /** 0.8em of the 14px text: 11.2px. */
-private val ReactionNameSize = 13.5.sp
+private val ReactionNameSize = 13.sp
 /** 4px between pills, across and down. */
-private val ReactionGap = 5.dp
+private val ReactionGap = 4.5.dp
 
 /** Names people while a message has few reactions, the way the web app does. */
 fun Message.reactionChips(realm: RealmState): List<ReactionChip> {

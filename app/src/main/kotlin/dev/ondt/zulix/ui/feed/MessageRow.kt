@@ -112,7 +112,7 @@ fun MessageRow(
 
 @Composable
 private fun EditedMarker(modifier: Modifier) = Text(stringResource(R.string.edited), modifier, maxLines = 1,
-    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, letterSpacing = 0.4.sp), color = ZulixTheme.colors.textMuted)
+    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.4.sp), color = ZulixTheme.colors.textMuted)
 
 /**
  * The time is at the right edge of the sender's line, with a star to its left, as in
@@ -209,15 +209,22 @@ fun RecipientHeader(
             } else if (showChannel) {
                 ChannelIcon(channel)
                 Text(channel?.name ?: stringResource(R.string.unknown_channel), Modifier.widthIn(max = 130.dp),
-                    fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    style = RecipientBarText, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 AppIcon(R.drawable.ic_chevron_right, size = 14.dp, tint = colors.textMuted)
             }
-            Text(conversationName(conversation, realm), Modifier.weight(1f, fill = false), fontWeight = FontWeight.SemiBold,
+            Text(conversationName(conversation, realm), Modifier.weight(1f, fill = false), style = RecipientBarText,
                 fontStyle = conversation.nameStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text(dayName(date), style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
     }
 }
+
+/**
+ * As in the web app, a little larger than the messages: 1.0714em of the base on a 1.2 line
+ * (message_header.css .message-header-contents), so 17sp on 20.5sp.
+ */
+private val RecipientBarText
+    @Composable get() = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 20.5.sp, fontWeight = FontWeight.SemiBold)
 
 @Composable
 fun DateDivider(date: LocalDate, background: Color, modifier: Modifier = Modifier) = Row(

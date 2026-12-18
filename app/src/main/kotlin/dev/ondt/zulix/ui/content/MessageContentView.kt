@@ -88,8 +88,9 @@ fun MessageContentView(content: MessageContent, modifier: Modifier = Modifier) =
 
 @Composable
 private fun Blocks(blocks: List<Block>, modifier: Modifier = Modifier) {
-    // A message of just a few emoji gets them large.
-    val style = if (blocks.isOnlyEmoji()) LocalTextStyle.current.copy(fontSize = 30.sp, lineHeight = 44.sp)
+    // A message of just a few emoji gets them twice as large, as in the web app (rendered_markdown.css
+    // .emoji-only): text of twice the base, 32sp, makes the emoji 45.7sp.
+    val style = if (blocks.isOnlyEmoji()) LocalTextStyle.current.copy(fontSize = 32.sp, lineHeight = 47.sp)
         else LocalTextStyle.current
     CompositionLocalProvider(LocalTextStyle provides style) {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -118,7 +119,8 @@ private fun BlockView(block: Block) {
 
 @Composable
 private fun headingStyle(level: Int): TextStyle {
-    val size = when (level) { 1 -> 1.4f; 2 -> 1.3f; 3 -> 1.2f; 4 -> 1.1f; else -> 1f }
+    // The web app's (rendered_markdown.css h1 to h6).
+    val size = when (level) { 1 -> 1.4f; 2 -> 1.3f; 3 -> 1.2f; 4 -> 1.1f; 5 -> 1.05f; else -> 1f }
     val base = LocalTextStyle.current
     return base.copy(fontSize = base.fontSize * size, lineHeight = base.lineHeight * size, fontWeight = FontWeight.SemiBold)
 }
@@ -142,9 +144,10 @@ private fun Modifier.codeBlock() = this
     .horizontalScroll(rememberScrollState())
     .padding(horizontal = 8.dp, vertical = 6.dp)
 
+/** The web app's code blocks: 0.825em of the base on a 1.4 line (rendered_markdown.css pre), 13.2px at 16px. */
 @Composable
 private fun codeStyle() = LocalTextStyle.current.copy(
-    fontFamily = SourceCode, fontSize = 14.sp, lineHeight = 19.sp, color = ZulixTheme.colors.textStrong.copy(alpha = 0.88f))
+    fontFamily = SourceCode, fontSize = 13.sp, lineHeight = 18.5.sp, color = ZulixTheme.colors.textStrong.copy(alpha = 0.88f))
 
 @Composable
 private fun QuoteBlock(block: Block.Quote) {

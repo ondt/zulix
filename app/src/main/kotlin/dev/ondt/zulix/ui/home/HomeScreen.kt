@@ -291,8 +291,8 @@ private fun InboxChannelHeader(item: InboxChannel, modifier: Modifier, onClick: 
     verticalAlignment = Alignment.CenterVertically,
 ) {
     Box(Modifier.width(InboxTextStart - 16.dp)) { ChannelIcon(item.channel) }
-    // The feed's recipient bar text: the topics' size and line height, so a bar is exactly
-    // as tall as a one-line row at any text size.
+    // The topics' size and line height, as in the web app's Inbox (inbox.css .inbox-header-name-text),
+    // so a bar is exactly as tall as a one-line row at any text size.
     Text(item.channel.name, Modifier.weight(1f).padding(end = 8.dp),
         style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold,
         maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -333,7 +333,8 @@ private val InboxTextStart = 52.dp
 
 /**
  * Channel bars, topics and people in the Inbox are all this tall, unless a name wraps:
- * as tall as the recipient bars in a channel's feed.
+ * as tall as the recipient bars in a channel's feed. The 28dp pictures set it; a one-line
+ * name (22.5sp) and the unread count (21sp) fit with room to spare.
  */
 private val InboxRowHeight = 38.dp
 

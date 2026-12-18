@@ -42,26 +42,39 @@ val SourceCode = FontFamily(
     variable(R.font.source_code, FontWeight.Bold),
 )
 
+/*
+ * The base, bodyLarge, is the web app's default text: Source Sans 3 at 16px on a 140% line
+ * (WEB_FONT_SIZE_PX_DEFAULT and WEB_LINE_HEIGHT_PERCENT_DEFAULT), so 16sp on 22.5sp. Zulix
+ * doesn't follow your web font size setting; the phone's font size applies on top instead.
+ * Where the web app has the same kind of text, a style keeps its size relative to 16px:
+ * - titleLarge: a modal's title, 1.25em on a 1.2 line (modal.css .modal__title).
+ * - titleMedium: the sidebars' action headings, 1.0625em (--font-size-sidebar-action-heading).
+ * - bodySmall: the feed's dates and times, 0.857em to 0.929em (.recipient_row_date, .message-time).
+ * - labelLarge: buttons, the base size on a 1.25 line (buttons.css .action-button).
+ * - labelMedium: date dividers, 12/14em on a 17px line (message_row.css .date-divider-content).
+ * - labelSmall: the EDITED marker, 0.7143em (message_row.css .message_edit_notice).
+ * The rest have nothing quite like them there and keep the size they had next to the
+ * old 17sp base, times 16/17.
+ */
 private val AppTypography = Typography().run {
-    // Source Sans runs small for its size, so reading text gets a little more than Material's default.
-    fun TextStyle.source(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) =
+    fun TextStyle.source(size: Double, line: Double, weight: FontWeight = FontWeight.Normal) =
         copy(fontFamily = SourceSans, fontSize = size.sp, lineHeight = line.sp, fontWeight = weight, letterSpacing = 0.sp)
     Typography(
         displayLarge = displayLarge.copy(fontFamily = SourceSans),
         displayMedium = displayMedium.copy(fontFamily = SourceSans),
         displaySmall = displaySmall.copy(fontFamily = SourceSans),
         headlineLarge = headlineLarge.copy(fontFamily = SourceSans),
-        headlineMedium = headlineMedium.source(28, 34, FontWeight.SemiBold),
-        headlineSmall = headlineSmall.source(24, 30, FontWeight.SemiBold),
-        titleLarge = titleLarge.source(21, 26, FontWeight.SemiBold),
-        titleMedium = titleMedium.source(18, 22, FontWeight.SemiBold),
-        titleSmall = titleSmall.source(15, 20, FontWeight.SemiBold),
-        bodyLarge = bodyLarge.source(17, 23),
-        bodyMedium = bodyMedium.source(16, 21),
-        bodySmall = bodySmall.source(14, 18),
-        labelLarge = labelLarge.source(16, 20, FontWeight.SemiBold),
-        labelMedium = labelMedium.source(13, 16, FontWeight.Medium),
-        labelSmall = labelSmall.source(12, 15, FontWeight.Medium),
+        headlineMedium = headlineMedium.source(26.0, 32.0, FontWeight.SemiBold),
+        headlineSmall = headlineSmall.source(22.5, 28.0, FontWeight.SemiBold),
+        titleLarge = titleLarge.source(20.0, 24.0, FontWeight.SemiBold),
+        titleMedium = titleMedium.source(17.0, 20.5, FontWeight.SemiBold),
+        titleSmall = titleSmall.source(14.0, 19.0, FontWeight.SemiBold),
+        bodyLarge = bodyLarge.source(16.0, 22.5),
+        bodyMedium = bodyMedium.source(15.0, 20.0),
+        bodySmall = bodySmall.source(14.0, 18.0),
+        labelLarge = labelLarge.source(16.0, 20.0, FontWeight.SemiBold),
+        labelMedium = labelMedium.source(13.5, 17.0, FontWeight.Medium),
+        labelSmall = labelSmall.source(11.5, 14.0, FontWeight.Medium),
     )
 }
 
