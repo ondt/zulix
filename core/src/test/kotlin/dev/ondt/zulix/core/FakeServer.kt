@@ -94,6 +94,15 @@ class FakeServer(dispatcher: CoroutineDispatcher) {
     /** What can be fetched by ID or from a direct conversation, beyond [history]. */
     val direct = mutableMapOf<Long, String>()
 
+    /**
+     * Channel messages you never received, sent while you weren't in the channel: as the
+     * server does, it gives them only to a fetch whose narrow names their channel.
+     */
+    val unreceived = mutableMapOf<Long, String>()
+
+    private fun channelOf(narrow: String?) = narrow?.let { Regex("\"operator\":\"channel\",\"operand\":(\\d+)").find(it)?.groupValues?.get(1) }
+    private fun topicOf(narrow: String?) = narrow?.let { Regex("\"operator\":\"topic\",\"operand\":\"([^\"]*)\"").find(it)?.groupValues?.get(1) }
+
     private suspend fun MockRequestHandleScope.handle(request: HttpRequestData): HttpResponseData {
         val path = "${request.method.value} ${request.url.encodedPath.removePrefix("/api/v1/")}"
         val params = request.url.parameters.entries().associate { it.key to it.value.first() } +
@@ -133,7 +142,19 @@ class FakeServer(dispatcher: CoroutineDispatcher) {
             "GET messages" if "message_ids" in params -> {
                 check(params.keys.none { it == "anchor" || it.startsWith("num_") }) { "The server refuses this" }
                 val ids = params.getValue("message_ids").trim('[', ']').split(',').map { it.toLong() }
-                json("""{"messages":[${ids.sorted().mapNotNull(direct::get).joinToString()}]}""")
+                val channel = channelOf(params["narrow"])
+                val found = ids.sorted().mapNotNull { direct[it] ?: unreceived[it]?.takeIf { channel != null } }
+                    .filter { channel == null || "\"stream_id\":$channel," in it }
+                json("""{"messages":[${found.joinToString()}]}""")
+            }
+            // The newest message of a topic.
+            "GET messages" if topicOf(params["narrow"]) != null && params["anchor"] == "newest" && params["num_before"] == "1" -> {
+                val channel = channelOf(params["narrow"])
+                val topic = topicOf(params["narrow"])!!
+                val newest = (direct + unreceived + all).entries
+                    .filter { "\"stream_id\":$channel," in it.value && "\"subject\":\"${topic.lowercase()}\"" in it.value.lowercase() }
+                    .maxByOrNull { it.key }?.value
+                json("""{"messages":[${newest.orEmpty()}],"found_oldest":true,"found_newest":true}""")
             }
             "GET messages" if "\"dm\"" in params["narrow"].orEmpty() && "message_ids" !in params && direct.isNotEmpty() -> {
                 val other = Regex("\\d+").findAll(params.getValue("narrow")).map { it.value }.first { it != "5" }

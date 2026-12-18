@@ -40,6 +40,7 @@ import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.TopicVisibility
+import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.ui.Screen
@@ -93,9 +94,10 @@ class ChannelTopicsViewModel @AssistedInject constructor(
     private val fetched = MutableStateFlow<Result<List<ApiTopic>>?>(null)
 
     val uiState: StateFlow<ChannelTopicsUiState?> =
-        combine(session.state.filterNotNull(), session.messages, session.history.newest, fetched) { realm, messages, saved, fetched ->
+        combine(session.state.filterNotNull(), session.messages, session.history.newest, session.topicPreviews, fetched) {
+                realm, messages, saved, previews, fetched ->
             ChannelTopicsUiState(realm,
-                topics = fetched?.getOrNull()?.let { realm.topicRows(channelId, it, messages, saved.orEmpty()) },
+                topics = fetched?.getOrNull()?.let { realm.topicRows(channelId, it, messages, saved.orEmpty(), previews) },
                 error = fetched?.exceptionOrNull())
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -106,15 +108,20 @@ class ChannelTopicsViewModel @AssistedInject constructor(
         load()
         // Topics older than the saved history: fetch their newest messages near what's on screen.
         viewModelScope.launch {
-            combine(uiState, visible) { state, visible ->
-                val rows = state?.topics ?: return@combine emptyList()
+            // Asked again after reconnecting, for what failed before.
+            combine(uiState, visible, session.status) { state, visible, status ->
+                val rows = state?.topics?.takeIf { status == ConnectionStatus.LIVE } ?: return@combine emptyMap()
                 val near = (visible.first - PAGE / 2).coerceAtLeast(0)..(visible.last + PAGE).coerceAtMost(rows.lastIndex)
-                near.mapNotNull { index -> rows[index].takeIf { it.lastMessage == null }?.newestId }
+                near.mapNotNull { index ->
+                    val row = rows[index]
+                    val topic = row.conversation as? Conversation.Topic
+                    if (row.lastMessage == null && topic != null && row.newestId != null) topic to row.newestId else null
+                }.toMap()
             }.distinctUntilChanged().debounce(200).collectLatest { missing ->
                 if (missing.isNotEmpty()) try {
                     session.fetchTopicPreviews(missing)
                 } catch (_: IOException) {
-                    // The rows stay without, until they scroll into view again.
+                    // The session logs and asks again next time.
                 } catch (_: ZulipException) {
                 }
             }
@@ -141,10 +148,12 @@ class ChannelTopicsViewModel @AssistedInject constructor(
 
 /**
  * The server's topic list, brought up to date with live messages, with each topic's newest
- * message from memory or the saved history. Muted topics go last.
+ * message from memory or the saved history. Where that one can't be read, [previews] has
+ * the newest one that can. Muted topics go last.
  */
 internal fun RealmState.topicRows(
     channelId: Int, fetched: List<ApiTopic>, messages: Map<Long, Message>, saved: Map<Conversation, Message>,
+    previews: Map<Long, Long> = emptyMap(),
 ): List<ConversationRow> {
     val newest = LinkedHashMap<Conversation.Topic, Long>()
     for (topic in fetched) newest[Conversation.Topic(channelId, topic.name)] = topic.maxId
@@ -158,10 +167,12 @@ internal fun RealmState.topicRows(
         .sortedWith(compareBy<Map.Entry<Conversation.Topic, Long>> { visibility(it.key) == TopicVisibility.MUTED }
             .thenByDescending { it.value })
         .map { (topic, newestId) ->
+            // Only a message still in this topic: one moved away since the list was fetched is another's.
+            fun known(id: Long) = messages[id]?.takeIf { it.conversation == topic } ?: saved[topic]?.takeIf { it.id >= id }
             ConversationRow(topic, unreads.count(topic), unreads.hasMention(topic),
                 isMuted = visibility(topic) == TopicVisibility.MUTED,
                 isFollowed = visibility(topic) == TopicVisibility.FOLLOWED,
-                lastMessage = withAvatar(messages[newestId] ?: saved[topic]?.takeIf { it.id >= newestId }),
+                lastMessage = withAvatar(known(newestId) ?: previews[newestId]?.let(::known)),
                 newestId = newestId)
         }
 }

@@ -45,7 +45,7 @@ class HistoryTest {
 
     private class Fixture(
         val server: FakeServer, val session: ZulipSession, val store: InMemoryHistoryStore, val scope: TestScope,
-        val unmetered: MutableStateFlow<Boolean>,
+        val unmetered: MutableStateFlow<Boolean>, val logs: List<String>,
     ) {
         fun settle(time: Duration = 5.seconds) {
             scope.advanceTimeBy(time)
@@ -66,11 +66,12 @@ class HistoryTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val server = FakeServer(dispatcher).apply(prepare)
         val network = MutableStateFlow(unmetered)
+        val logs = mutableListOf<String>()
         val session = ZulipSession(server.api, backgroundScope, dispatcher, now = { now }, historyStore = store, historyLimits = limits,
-            connectivity = object : Connectivity { override val isUnmetered = network })
+            connectivity = object : Connectivity { override val isUnmetered = network }, debugLog = { logs += it })
         backgroundScope.launch { session.run() }
         runCurrent()
-        Fixture(server, session, store, this, network).body()
+        Fixture(server, session, store, this, network, logs).body()
     }
 
     /** Messages [ids] on the server, sent [hoursApart] apart, the last one just now. */
@@ -341,30 +342,107 @@ class HistoryTest {
 
     // region Topics older than the history
 
+    private fun old(id: Long) = Conversation.Topic(7, "old $id")
+    private fun Fixture.byId() = server.requests.filter { "message_ids" in it.second }
+    private fun Fixture.byTopic() = server.requests.filter { (path, params) -> path == "GET messages" && "\"topic\"" in params["narrow"].orEmpty() }
+
     @Test fun fetchesMissingTopicPreviewsByIdInBatches() = test(prepare = {
         history += topicMessage(1000)
         (1L..250).forEach { direct[it] = topicMessage(it, topic = "old $it") }
     }) {
         settle()
-        fun byId() = server.requests.filter { "message_ids" in it.second }.map { it.second.getValue("message_ids") }
-        session.fetchTopicPreviews((1L..250) + 300 + 1000) // 300 is gone, 1000 is saved already
+        // 1000 is saved already.
+        session.fetchTopicPreviews((1L..250).associateBy(::old) + (lunch to 1000L))
         settle()
-        assertEquals(listOf(200, 51), byId().map { it.split(',').size })
-        assertFalse("1000" in byId().last())
+        assertEquals(listOf(200, 50), byId().map { it.second.getValue("message_ids").split(',').size })
+        assertFalse(byId().any { "1000" in it.second.getValue("message_ids") })
         assertTrue((1L..250).all { it in session.messages.value })
         // Saved for the next start, as the newest of their topics.
-        assertEquals(250L, session.history.newest.value!![Conversation.Topic(7, "old 250")]?.id)
-        session.fetchTopicPreviews(listOf(1L, 300))
+        assertEquals(250L, session.history.newest.value!![old(250)]?.id)
+        session.fetchTopicPreviews(mapOf(old(1) to 1L))
         settle()
         assertEquals(2, byId().size) // each is asked for once
+        assertEquals(emptyList<Any>(), byTopic())
+    }
+
+    @Test fun topicPreviewsComeFromBeforeYouJoinedTheChannel() = test(prepare = {
+        // Sent before you joined: no message of yours, so the server gives them only to a channel narrow.
+        (1L..3).forEach { unreceived[it] = topicMessage(it, topic = "old $it") }
+    }) {
+        settle()
+        session.fetchTopicPreviews((1L..3).associateBy(::old))
+        settle()
+        assertTrue((1L..3).all { it in session.messages.value })
+        assertEquals(1, byId().size)
+        assertTrue("\"channel\",\"operand\":7" in byId().single().second.getValue("narrow"))
+        assertEquals(emptyList<Any>(), byTopic())
+    }
+
+    @Test fun topicPreviewFallsBackToTheNewestMessageThatIsThere() = test(prepare = {
+        // 50 was deleted since the topic list came, and 60 moved to another topic.
+        direct[40] = topicMessage(40, topic = "old 50")
+        direct[55] = topicMessage(55, topic = "old 60")
+        direct[60] = topicMessage(60, topic = "elsewhere")
+        direct[70] = topicMessage(70, topic = "old 70")
+    }) {
+        settle()
+        session.fetchTopicPreviews(listOf(50L, 60, 70).associateBy(::old))
+        settle()
+        assertEquals(1, byId().size)
+        assertEquals(listOf(old(50), old(60)).map { it.topic }, byTopic().map { Regex("old \\d+").find(it.second.getValue("narrow"))!!.value })
+        assertEquals(mapOf(50L to 40L, 60L to 55L), session.topicPreviews.value)
+        assertTrue(listOf(40L, 55, 70).all { it in session.messages.value })
+        assertEquals(55L, session.history.newest.value!![old(60)]?.id)
+        assertTrue(logs.any { "isn't there for you" in it })
+    }
+
+    @Test fun topicWithoutAMessageYouCanReadIsAskedOnce() = test(prepare = {
+        // Protected history from before you joined: nothing in it is yours to read.
+    }) {
+        settle()
+        session.fetchTopicPreviews(mapOf(old(80) to 80L))
+        settle()
+        session.fetchTopicPreviews(mapOf(old(80) to 80L))
+        settle()
+        assertEquals(1, byId().size)
+        assertEquals(1, byTopic().size)
+        assertEquals(emptyMap<Long, Long>(), session.topicPreviews.value)
+        assertTrue(logs.any { "no message you can read" in it })
+    }
+
+    @Test fun failedTopicPreviewsAreAskedAgain() = test(prepare = {
+        direct[90] = topicMessage(90, topic = "old 90")
+    }) {
+        settle()
+        server.failures += "GET messages" to FakeServer.HttpResponseSpec(502, "Bad gateway")
+        session.fetchTopicPreviews(mapOf(old(90) to 90L))
+        settle()
+        assertFalse(90L in session.messages.value)
+        assertTrue(logs.any { "failed" in it })
+        session.fetchTopicPreviews(mapOf(old(90) to 90L))
+        settle()
+        assertTrue(90L in session.messages.value)
+        assertEquals(2, byId().size)
+    }
+
+    @Test fun refusedBatchAsksEachTopicOnItsOwn() = test(prepare = {
+        direct[91] = topicMessage(91, topic = "old 91")
+        direct[92] = topicMessage(92, topic = "old 92")
+    }) {
+        settle()
+        server.failures += "GET messages" to FakeServer.HttpResponseSpec(400, """{"result":"error","msg":"Invalid narrow","code":"BAD_REQUEST"}""")
+        session.fetchTopicPreviews(listOf(91L, 92).associateBy(::old))
+        settle()
+        assertEquals(2, byTopic().size)
+        assertTrue(91L in session.messages.value && 92L in session.messages.value)
     }
 
     @Test fun topicPreviewsBeyondTheHistoryDontCountAsHistory() = test(prepare = {
         messages(1000L..1300)
-        direct[5] = topicMessage(5).dropLast(1) + ""","reactions":[{"emoji_name":"party","emoji_code":"3","reaction_type":"realm_emoji","user_id":5}]}"""
+        direct[5] = topicMessage(5, topic = "old 5").dropLast(1) + ""","reactions":[{"emoji_name":"party","emoji_code":"3","reaction_type":"realm_emoji","user_id":5}]}"""
     }) {
         settle()
-        session.fetchTopicPreviews(listOf(5L))
+        session.fetchTopicPreviews(mapOf(old(5) to 5L))
         settle()
         assertTrue(5L in saved)
         assertEquals(emptyList<Any>(), session.history.reactions(listOf(5L)).first)

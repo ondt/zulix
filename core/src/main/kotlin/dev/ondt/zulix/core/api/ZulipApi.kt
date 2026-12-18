@@ -183,10 +183,16 @@ class ZulipApi(private val client: HttpClient, val credentials: Credentials) {
             parameter("allow_empty_topic_name", true)
         }
 
-    /** Up to 5000 messages by ID. Leaves out those that are gone or that you can't see. */
-    suspend fun messages(ids: Collection<Long>): List<ApiMessage> = call<MessagesResult>(HttpMethod.Get, "messages") {
-        // The server refuses this together with anchor, num_before and the like.
+    /**
+     * Up to 5000 messages by ID. Leaves out those that are gone or that you can't see.
+     * Without a [narrow] naming a channel, the server looks only among the messages you
+     * received, so it also leaves out those sent to a channel while you weren't in it.
+     * With [Narrow.InChannel] it looks at the channel's whole history, where you may read it.
+     */
+    suspend fun messages(ids: Collection<Long>, narrow: Narrow.InChannel? = null): List<ApiMessage> = call<MessagesResult>(HttpMethod.Get, "messages") {
+        // The server refuses this together with anchor, num_before and the like, but not with a narrow.
         parameter("message_ids", ids.joinToString(",", "[", "]"))
+        narrow?.let { parameter("narrow", it.toApi(0)) }
         parameter("client_gravatar", false)
         parameter("allow_empty_topic_name", true)
     }.messages

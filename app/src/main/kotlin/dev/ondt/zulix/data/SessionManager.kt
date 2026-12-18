@@ -76,7 +76,8 @@ class SessionManager @Inject constructor(
                     historyStore = history,
                     storeDispatcher = Dispatchers.IO,
                     onHistoryError = { Log.w(TAG, "The saved history failed", it) },
-                    connectivity = connectivity)
+                    connectivity = connectivity,
+                    debugLog = { Log.d(TAG, it) })
                 _state.value = SessionState.LoggedIn(account, session).also { latestLogin = it }
                 scope.launch { emojiPreloader.run(session, account.realmUrl, isVisible()) }
                 scope.launch { emojiPicks.keep(session, account) }

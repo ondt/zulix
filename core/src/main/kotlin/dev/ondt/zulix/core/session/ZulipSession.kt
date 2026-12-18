@@ -42,6 +42,8 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -90,6 +92,8 @@ class ZulipSession(
     onHistoryError: (Throwable) -> Unit = {},
     /** Which network the phone is on, so that fetching the history again waits for Wi-Fi. */
     connectivity: Connectivity = Connectivity.Unmetered,
+    /** For messages that help find out why something didn't work, for debugging only. */
+    private val debugLog: (String) -> Unit = {},
 ) {
     internal val confined = dispatcher.limitedParallelism(1)
 
@@ -236,6 +240,7 @@ class ZulipSession(
         filling?.cancel()
         uncertainDirect.clear()
         askedPreviews.clear()
+        _topicPreviews.value = emptyMap()
         history.restart()
         if (!isLoaded) {
             isLoaded = true
@@ -391,25 +396,108 @@ class ZulipSession(
         return found
     }
 
-    /** Newest messages of topics asked for since connecting, found or not. */
+    /** Newest messages of topics asked for since connecting: found, being fetched, or not there for you. */
     private val askedPreviews = HashSet<Long>()
 
+    private val _topicPreviews = MutableStateFlow<Map<Long, Long>>(emptyMap())
+
     /**
-     * Fetches the newest messages of topics, given by ID, that neither memory nor the saved
-     * history has: those older than the history. Asks for each once per connection, so one
-     * the server doesn't give, because it was deleted or you can't see it, stays without.
+     * For topics whose newest message by the server's topic list can't be read, because it
+     * was deleted or moved since, or is older than what you may see: that ID, to the newest
+     * message of the topic that you can read, which is in [messages]. Starts empty at each
+     * connection, like [messages].
      */
-    suspend fun fetchTopicPreviews(ids: Collection<Long>): Unit = withContext(confined) {
-        val self = _state.value?.selfUserId ?: return@withContext
-        val saved = history.newest.value.orEmpty().values.mapTo(HashSet()) { it.id }
-        val missing = ids.filter { it !in _messages.value && it !in saved && askedPreviews.add(it) }
-        if (missing.isEmpty()) return@withContext
-        try {
-            fetchByIds(missing, self)
-        } catch (e: Throwable) {
-            askedPreviews -= missing.toSet() // to try again
-            throw e
+    val topicPreviews: StateFlow<Map<Long, Long>> = _topicPreviews.asStateFlow()
+
+    /**
+     * Fetches the newest messages of [topics], given by the ID the server's topic list has,
+     * that neither memory nor the saved history has: those older than the history. Asks for
+     * each once per connection, so a topic without a message you can read isn't asked again.
+     * A failure is logged, and asked again at the next call. Carries on when the caller is
+     * cancelled, so the rows that come in while it runs don't stop it.
+     */
+    suspend fun fetchTopicPreviews(topics: Map<Conversation.Topic, Long>) {
+        val work = withContext(confined) {
+            val self = _state.value?.selfUserId ?: return@withContext null
+            val saved = history.newest.value.orEmpty()
+            val missing = topics.filter { (topic, id) ->
+                _messages.value[id]?.conversation != topic && (saved[topic]?.id ?: -1) < id && askedPreviews.add(id)
+            }
+            if (missing.isEmpty()) null else scope.async(confined) {
+                try {
+                    fetchPreviews(missing, self)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    debugLog("Topic previews: failed: $e")
+                    askedPreviews -= missing.values.toSet()
+                }
+            }
         }
+        work?.await()
+    }
+
+    private suspend fun fetchPreviews(topics: Map<Conversation.Topic, Long>, self: Int) {
+        val unfound = LinkedHashMap<Conversation.Topic, Long>()
+        for ((channelId, inChannel) in topics.entries.groupBy { it.key.channelId }) {
+            for (batch in inChannel.chunked(ID_BATCH_SIZE)) {
+                val ids = batch.map { it.value }
+                val messages = try {
+                    // Narrowed to the channel, so that messages sent while you weren't in it come too.
+                    api.messages(ids, Narrow.InChannel(channelId))
+                } catch (e: CancellationException) {
+                    askedPreviews -= ids.toSet()
+                    throw e
+                } catch (e: ZulipException) {
+                    debugLog("Topic previews: fetching ${ids.size} messages of channel $channelId failed: $e")
+                    if (e.httpStatus in 400..499 && e.httpStatus != 401 && e.httpStatus != 429 && e.retryAfter == null) {
+                        // Refused, not down: each topic on its own then.
+                        batch.forEach { (topic, id) -> unfound[topic] = id }
+                    } else {
+                        askedPreviews -= ids.toSet()
+                    }
+                    continue
+                } catch (e: Exception) {
+                    debugLog("Topic previews: fetching ${ids.size} messages of channel $channelId failed: $e")
+                    askedPreviews -= ids.toSet()
+                    continue
+                }
+                val found = messages.map { it.toMessage(self) }
+                addFetched(found)
+                history.saveFetched(messages, self)
+                val byId = found.associateBy { it.id }
+                for ((topic, id) in batch) if (byId[id]?.conversation != topic) unfound[topic] = id
+            }
+        }
+        if (unfound.isEmpty()) return
+        debugLog("Topic previews: ${unfound.size} of ${topics.size} not found by ID, asking by topic")
+        val permits = Semaphore(PREVIEW_REQUESTS_AT_ONCE)
+        coroutineScope {
+            for ((topic, id) in unfound) launch { permits.withPermit { findTopicNewest(topic, id, self) } }
+        }
+    }
+
+    /** For a topic whose newest message by the topic list, [unreadable], didn't come: the newest one you can read. */
+    private suspend fun findTopicNewest(topic: Conversation.Topic, unreadable: Long, self: Int) {
+        val newest = try {
+            api.messages(Narrow.InConversation(topic), self, Anchor.Newest, 1, 0).messages.maxByOrNull { it.id }
+        } catch (e: CancellationException) {
+            askedPreviews -= unreadable
+            throw e
+        } catch (e: Exception) {
+            debugLog("Topic previews: fetching the newest message of $topic failed: $e")
+            askedPreviews -= unreadable
+            return
+        }
+        if (newest == null) {
+            // Stays asked for this connection: there's nothing in it you can read.
+            debugLog("Topic previews: $topic has no message you can read (message $unreadable by the topic list)")
+            return
+        }
+        debugLog("Topic previews: $topic: message $unreadable isn't there for you, the newest that is is ${newest.id}")
+        addFetched(listOf(newest.toMessage(self)))
+        history.saveFetched(listOf(newest), self)
+        _topicPreviews.update { it + (unreadable to newest.id) }
     }
 
     private suspend fun findNewest(conversation: Conversation.Direct, self: Int) {
@@ -707,6 +795,10 @@ class ZulipSession(
 
         /** The server takes more, but the IDs have to fit in a URL. */
         const val ID_BATCH_SIZE = 200
+
+        /** How many topics are asked for their newest message at once, when it doesn't come by ID. */
+        const val PREVIEW_REQUESTS_AT_ONCE = 4
+
         const val READ_BATCH_SIZE = 500
         val READ_BATCH_DELAY = 500.milliseconds
         val TYPING_EXPIRY = 15.seconds
