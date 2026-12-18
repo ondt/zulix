@@ -287,13 +287,14 @@ private fun sectionName(section: ChannelSection) = when (section) {
 @Composable
 private fun InboxChannelHeader(item: InboxChannel, modifier: Modifier, onClick: () -> Unit) = Row(
     modifier.fillMaxWidth().background(ZulixTheme.colors.recipientBar(item.channel.color))
-        .clickable(onClick = onClick).heightIn(min = InboxRowHeight).padding(horizontal = 16.dp, vertical = 8.dp),
+        .clickable(onClick = onClick).heightIn(min = InboxRowHeight).padding(horizontal = 16.dp, vertical = InboxRowPadding),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     Box(Modifier.width(InboxTextStart - 16.dp)) { ChannelIcon(item.channel) }
-    // The topics' line height, so a bar is exactly as tall as a one-line row at any text size.
+    // The feed's recipient bar text: the topics' size and line height, so a bar is exactly
+    // as tall as a one-line row at any text size.
     Text(item.channel.name, Modifier.weight(1f).padding(end = 8.dp),
-        style = MaterialTheme.typography.titleMedium.copy(lineHeight = MaterialTheme.typography.bodyLarge.lineHeight),
+        style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold,
         maxLines = 1, overflow = TextOverflow.Ellipsis)
     if (item.hasMention) MentionMarker()
     UnreadCount(item.unread, ZulixTheme.colors.inboxBadge(item.channel.color))
@@ -302,7 +303,7 @@ private fun InboxChannelHeader(item: InboxChannel, modifier: Modifier, onClick: 
 @Composable
 private fun InboxRow(row: ConversationRow, realm: RealmState, modifier: Modifier, onClick: () -> Unit) = Row(
     modifier.fillMaxWidth().background(ZulixTheme.colors.row).clickable(onClick = onClick)
-        .heightIn(min = InboxRowHeight).padding(horizontal = 16.dp, vertical = 8.dp),
+        .heightIn(min = InboxRowHeight).padding(horizontal = 16.dp, vertical = InboxRowPadding),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     Box(Modifier.width(InboxTextStart - 16.dp)) {
@@ -330,8 +331,14 @@ private fun ConversationRow.channelIn(realm: RealmState) =
  */
 private val InboxTextStart = 52.dp
 
-/** Channel bars, topics and people in the Inbox are all this tall, unless a name wraps. */
-private val InboxRowHeight = 48.dp
+/**
+ * Channel bars, topics and people in the Inbox are all this tall, unless a name wraps:
+ * as tall as the recipient bars in a channel's feed.
+ */
+private val InboxRowHeight = 38.dp
+
+/** Leaves the 28dp pictures of direct conversations 5dp above and below in a 38dp row. */
+private val InboxRowPadding = 5.dp
 
 @Composable
 private fun RowMarks(row: ConversationRow) {
