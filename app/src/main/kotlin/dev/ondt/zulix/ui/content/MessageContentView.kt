@@ -1,6 +1,18 @@
 package dev.ondt.zulix.ui.content
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,7 +42,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.AlignmentLine
@@ -288,38 +299,85 @@ private fun ListItem(marker: String, markerStyle: TextStyle, markerEnd: Dp, text
     }
 }
 
+/**
+ * The web app's spoiler (rendered_markdown.css .spoiler-block), its px sizes scaled as [webPx]:
+ * - A 1px border of hsl(0 0% 50%), in both themes, with 10px rounding, and padding of 2px, 8px at
+ *   the end and 10px at the start.
+ * - A header with 8px by 5px of padding, all of it bold, and the web app's arrow at its end.
+ * - Open, the content below a 1px line of the border's color, with 5px of padding, and the last
+ *   block's bottom margin, which stays inside it. It opens and closes over 0.4s, ease-in-out.
+ */
 @Composable
 private fun SpoilerBlock(block: Block.Spoiler) {
     var isOpen by rememberSaveable { mutableStateOf(false) }
-    val colors = ZulixTheme.colors
+    val px = webPx()
+    val shape = RoundedCornerShape(px * 10)
     Column(Modifier
         .fillMaxWidth()
-        .clip(RoundedCornerShape(4.dp))
-        .border(1.dp, colors.divider, RoundedCornerShape(4.dp))) {
+        .clip(shape)
+        .border(1.dp, SpoilerBorder, shape)
+        .padding(start = px * 10, end = px * 8, top = px * 2, bottom = px * 2)) {
         Row(
             Modifier
                 .fillMaxWidth()
                 .clickable(
                     onClickLabel = stringResource(if (isOpen) R.string.spoiler_hide else R.string.spoiler_show),
                     role = Role.Button) { isOpen = !isOpen }
-                .padding(10.dp),
+                .padding(vertical = px * 8, horizontal = px * 5),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (block.header.isEmpty()) {
-                Text(stringResource(R.string.spoiler), Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-            } else {
-                Blocks(block.header, Modifier.weight(1f))
+            CompositionLocalProvider(LocalTextStyle provides LocalTextStyle.current.copy(fontWeight = FontWeight.Bold)) {
+                if (block.header.isEmpty()) Text(stringResource(R.string.spoiler), Modifier.weight(1f))
+                else Blocks(block.header, Modifier.weight(1f))
             }
-            AppIcon(R.drawable.ic_chevron_down, Modifier.rotate(if (isOpen) 180f else 0f), tint = colors.textMuted)
+            SpoilerArrow(isOpen)
         }
-        AnimatedVisibility(isOpen) {
-            Column {
-                HorizontalDivider(color = colors.divider)
-                Blocks(block.content, Modifier.padding(10.dp))
+        AnimatedVisibility(isOpen,
+            enter = expandVertically(SpoilerMotion, expandFrom = Alignment.Top),
+            exit = shrinkVertically(SpoilerMotion, shrinkTowards = Alignment.Top)) {
+            Column(Modifier.fillMaxWidth()) {
+                HorizontalDivider(color = SpoilerBorder)
+                Column(Modifier.padding(px * 5)) {
+                    Blocks(block.content)
+                    Spacer(Modifier.height(InterelementSpace * trailingSpaces(block.content)))
+                }
             }
         }
     }
 }
+
+private val SpoilerBorder = Color.hsl(0f, 0f, 0.5f)
+private val SpoilerMotion = tween<IntSize>(durationMillis = 400, easing = CubicBezierEasing(0.42f, 0f, 0.58f, 1f))
+
+/**
+ * The web app's spoiler arrow (rendered_markdown.css .spoiler-arrow): two 12px by 3px bars of
+ * hsl(0 0% 83%), in both themes, meeting at a square corner, as a chevron pointing down when
+ * closed and up when open. It turns over 0.4s, ease. It takes the arrow's 15px and the button's
+ * 3px of padding, and as there its corner sits 8.9px from its start.
+ */
+@Composable
+private fun SpoilerArrow(isOpen: Boolean) {
+    val turn by animateFloatAsState(if (isOpen) 180f else 0f,
+        tween(durationMillis = 400, easing = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)), label = "spoiler arrow")
+    val px = webPx()
+    Canvas(Modifier.padding(start = px * 3).size(px * 18, px * 12)) {
+        val unit = px.toPx()
+        val center = Offset(8.9f * unit, size.height / 2)
+        // The bars' middle lines, from the corner's middle: 10.5px along each, at 45 degrees.
+        val arm = 10.5f * unit * 0.7071f
+        val depth = 3.5f * unit
+        rotate(turn, Offset(center.x, center.y)) {
+            val path = Path().apply {
+                moveTo(center.x - arm, center.y + depth - arm)
+                lineTo(center.x, center.y + depth)
+                lineTo(center.x + arm, center.y + depth - arm)
+            }
+            drawPath(path, SpoilerArrowColor, style = Stroke(width = 3 * unit, join = StrokeJoin.Miter))
+        }
+    }
+}
+
+private val SpoilerArrowColor = Color.hsl(0f, 0f, 0.83f)
 
 @Composable
 private fun TableView(table: Block.Table) {
