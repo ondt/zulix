@@ -14,18 +14,19 @@ import coil3.size.Scale
 import coil3.size.Size
 import coil3.transform.Transformation
 import dev.ondt.zulix.core.image.resizePremultiplied
+import dev.ondt.zulix.core.model.Emojiset
 import okio.Path.Companion.toOkioPath
 import java.nio.ByteBuffer
 import kotlin.math.roundToInt
 
 /**
- * Where emoji pictures come from: Google's set at 128 px comes with the app (made by
- * tools/generate-bundled-emoji.py), and the server's pictures are kept in a disk cache of
+ * Where emoji pictures come from: Google's set at 128 px and Twitter's at 160 px come with the app
+ * (made by tools/generate-bundled-emoji.py), and the server's pictures are kept in a disk cache of
  * their own, so that photos and avatars, which fill the app's usual cache, never push them out.
  */
 object EmojiImages {
     @Volatile private var loader: ImageLoader? = null
-    @Volatile private var bundled: Set<String>? = null
+    @Volatile private var bundled: Map<String, Set<String>>? = null
 
     /** Loads emoji from the server. Shares the memory cache with the app's usual loader. */
     fun loader(context: Context): ImageLoader = loader ?: synchronized(this) {
@@ -37,13 +38,17 @@ object EmojiImages {
             .build().also { loader = it }
     }
 
-    /** The codes of the standard emoji whose Google picture comes with the app. */
-    fun bundled(context: Context): Set<String> = bundled ?: synchronized(this) {
-        bundled ?: (context.assets.list(FOLDER).orEmpty().mapTo(HashSet()) { it.removeSuffix(".webp") } as Set<String>)
-            .also { bundled = it }
+    /** For each set that comes with the app, by key, the codes of the standard emoji it has a picture for. */
+    fun bundled(context: Context): Map<String, Set<String>> = bundled ?: synchronized(this) {
+        bundled ?: SETS.associateWith { set ->
+            context.assets.list("$FOLDER/$set").orEmpty().mapTo(HashSet()) { it.removeSuffix(".webp") } as Set<String>
+        }.also { bundled = it }
     }
 
-    fun bundledUrl(code: String) = "file:///android_asset/$FOLDER/$code.webp"
+    fun bundledUrl(set: String, code: String) = "file:///android_asset/$FOLDER/$set/$code.webp"
+
+    private const val FOLDER = "emoji"
+    private val SETS = listOf(Emojiset.GOOGLE, "twitter")
 
     /**
      * The request for [url] drawn [pixels] square, made in this one place so that a picture loaded
@@ -65,8 +70,6 @@ object EmojiImages {
 
     /** The same in pixels, as the picker's layout rounds it. */
     fun pickerPixels(context: Context): Int = (PICKER_DP * context.resources.displayMetrics.density).roundToInt()
-
-    private const val FOLDER = "emoji/google"
 
     /** Every set's pictures and a few thousand custom emoji fit many times over. */
     private const val DISK_CACHE_BYTES = 96L * 1024 * 1024

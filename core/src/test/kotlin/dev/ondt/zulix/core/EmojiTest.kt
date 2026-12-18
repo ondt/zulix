@@ -94,18 +94,24 @@ class EmojiTest {
         assertEquals(listOf("this_is_fine"), choices.search("is fine").map { it.emoji.name })
     }
 
-    @Test fun bundledPicturesComeBeforeTheServersGoogleOnes() {
-        val bundled = setOf("1f600", "1f419")
-        fun asset(code: String) = "asset:$code"
-        val google = "https://chat.example/static/generated/emoji/images-google-64/1f600.png"
-        val twitter = "https://chat.example/static/generated/emoji/images-twitter-64/1f600.png"
-        assertEquals(listOf("asset:1f600", google), Emojiset.bundledFirst(listOf(google), bundled, ::asset))
-        assertEquals(listOf(twitter, "asset:1f600", google), Emojiset.bundledFirst(listOf(twitter, google), bundled, ::asset))
+    @Test fun bundledPicturesComeBeforeTheServersOnes() {
+        val bundled = mapOf("google" to setOf("1f600", "1f419", "1fae9"), "twitter" to setOf("1f600", "1f419"))
+        fun asset(set: String, code: String) = "asset:$set/$code"
+        fun server(set: String, code: String) = "https://chat.example/static/generated/emoji/images-$set-64/$code.png"
+        val google = server("google", "1f600")
+        val twitter = server("twitter", "1f600")
+        assertEquals(listOf("asset:google/1f600", google), Emojiset.bundledFirst(listOf(google), bundled, ::asset))
+        assertEquals(listOf("asset:twitter/1f600", twitter, "asset:google/1f600", google),
+            Emojiset.bundledFirst(listOf(twitter, google), bundled, ::asset))
+        // Newer than the Twitter set: the server's Twitter picture (which it lacks), then Google's.
+        val newer = Emojiset.imageUrls("twitter", "1fae9").map { "https://chat.example$it" }
+        assertEquals(listOf(newer[0], "asset:google/1fae9", newer[1]), Emojiset.bundledFirst(newer, bundled, ::asset))
         // Not bundled, or Zulip's own octopus: the server's.
-        val other = "https://chat.example/static/generated/emoji/images-google-64/1f40c.png"
-        val octopus = "https://chat.example/static/generated/emoji/images-google-64/1f419.png"
+        val other = server("google", "1f40c")
+        val octopus = server("google", "1f419")
         assertEquals(listOf(other), Emojiset.bundledFirst(listOf(other), bundled, ::asset))
         assertEquals(listOf(octopus), Emojiset.bundledFirst(listOf(octopus), bundled, ::asset))
+        assertEquals(listOf(octopus), Emojiset.bundledFirst(Emojiset.imageUrls("twitter", "1f419").map { "https://chat.example$it" }, bundled, ::asset))
         val custom = "https://chat.example/user_avatars/2/emoji/images/1f600.png"
         assertEquals(listOf(custom), Emojiset.bundledFirst(listOf(custom), bundled, ::asset))
     }

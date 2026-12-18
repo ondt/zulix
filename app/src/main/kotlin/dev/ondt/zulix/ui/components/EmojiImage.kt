@@ -41,8 +41,8 @@ import kotlin.time.Duration.Companion.milliseconds
  * works, draws [fallback] with the phone's font in the same space, so nothing moves. Animated
  * pictures play while they're on screen, unless the phone has animations turned off.
  *
- * Google's pictures come with the app at twice the server's 64 px, and are used in place of the
- * server's. Each picture is scaled to the exact size it's drawn at (see [EmojiResize]). A custom
+ * Google's and Twitter's pictures come with the app at 128 and 160 px, and are used in place of
+ * the server's 64 px ones. Each picture is scaled to the exact size it's drawn at (see [EmojiResize]). A custom
  * emoji drawn much larger than 64 px uses the picture as it was uploaded, [originalUrl], if the
  * server has it: it keeps those next to the 64 px copies.
  *

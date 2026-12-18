@@ -41,9 +41,9 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * Downloads every emoji picture you can pick, once, so the emoji picker opens complete: all of your
  * organization's custom emoji first, then the whole standard set you chose, in the picker's order.
- * Then the ones the picker shows first are decoded into the memory cache. Google's
- * set comes with the app, so with it (or "text", which shows Google's in the picker) there's next
- * to nothing to fetch. Twitter's set is about 4.3 MB, in about 1900 small requests.
+ * Then the ones the picker shows first are decoded into the memory cache. Google's and Twitter's
+ * sets come with the app, so there's next to nothing standard to fetch: flags in Google's set, and
+ * whatever a newer server has that the app doesn't.
  *
  * Once a set is complete for a server's emoji data (whose address changes when the server's
  * emoji do), that's noted, and later starts only check a few pictures are still on disk.

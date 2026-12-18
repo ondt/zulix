@@ -179,7 +179,7 @@
     <string name="settings_log_out_confirm">Log out of <xliff:g id="server">%s</xliff:g>? This phone will stop getting notifications.</string>
     <string name="settings_theme_note">Theme and time format follow your Zulip settings.</string>
     <string name="settings_version">Version <xliff:g id="version">%s</xliff:g></string>
-    <string name="settings_licenses">Fonts by Adobe and Google\'s emoji from Noto Color Emoji by Google, under the SIL Open Font License. Icons from Zulip under the Apache License 2.0 and from Font Awesome by Dave Gandy under the SIL Open Font License. This is an independent app, not made by the Zulip project.</string>
+    <string name="settings_licenses">Fonts by Adobe and Google\'s emoji from Noto Color Emoji by Google, under the SIL Open Font License. Icons from Zulip under the Apache License 2.0 and from Font Awesome by Dave Gandy under the SIL Open Font License. Twitter\'s emoji are Twemoji by Twitter, Inc, Jason Sofonia, Justine De Caires and other contributors (github.com/jdecked/twemoji), under CC-BY 4.0 (creativecommons.org/licenses/by/4.0), drawn at 160 px with fewer colors. This is an independent app, not made by the Zulip project.</string>
 
     <!-- Notifications -->
     <string name="notification_channel_messages">Messages</string>

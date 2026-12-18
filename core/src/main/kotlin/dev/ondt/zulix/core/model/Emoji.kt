@@ -59,7 +59,7 @@ data class Emojiset(val key: String, val name: String) {
 
         /**
          * The pictures to try for a standard emoji, best first: [set]'s, then Google's, because the
-         * Twitter set stopped getting new emoji in 2022 and the web app fills its gaps with Google's.
+         * Twitter set of an older server lacks newer emoji and the web app fills its gaps with Google's.
          * The "text" set gets Google's, which is what the web app's emoji picker shows then.
          */
         fun imageUrls(set: String, code: String): List<String> {
@@ -68,17 +68,17 @@ data class Emojiset(val key: String, val name: String) {
         }
 
         /**
-         * [urls] with a copy that comes with the app tried before each of the server's Google
-         * pictures, for the codes in [bundled]. Those are the same pictures at twice the size.
-         * The server's stays next in line, in case the copy can't be read.
+         * [urls] with a copy that comes with the app tried before each of the server's pictures,
+         * for the codes [bundled] has under that picture's set. Those are the same pictures at
+         * higher resolution. The server's stays next in line, in case the copy can't be read.
          */
-        fun bundledFirst(urls: List<String>, bundled: Set<String>, bundledUrl: (String) -> String): List<String> =
+        fun bundledFirst(urls: List<String>, bundled: Map<String, Set<String>>, bundledUrl: (set: String, code: String) -> String): List<String> =
             urls.flatMap { url ->
-                val code = GOOGLE_PICTURE.find(url)?.groupValues?.get(1)
-                if (code != null && code != OCTOPUS && code in bundled) listOf(bundledUrl(code), url) else listOf(url)
+                val (set, code) = SET_PICTURE.find(url)?.destructured ?: return@flatMap listOf(url)
+                if (code != OCTOPUS && code in bundled[set].orEmpty()) listOf(bundledUrl(set, code), url) else listOf(url)
             }.distinct()
 
-        private val GOOGLE_PICTURE = Regex("/static/generated/emoji/images-google-64/([0-9a-f-]+)\\.png$")
+        private val SET_PICTURE = Regex("/static/generated/emoji/images-([a-z]+)-64/([0-9a-f-]+)\\.png$")
 
         private const val OCTOPUS = "1f419"
     }
