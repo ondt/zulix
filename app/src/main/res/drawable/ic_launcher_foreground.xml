@@ -1,13 +1,15 @@
 <!-- Zulip's Z, the white path of static/images/logo/zulip-icon-square.svg in zulip/zulip, unchanged.
-     That file's 773.12 unit square fills the 72 dp visible area of this 108 dp layer, as in
-     Zulip's own square icon: the viewport is 1.5 times the square, and the group puts the
-     square in its middle. -->
+     The Z is 401.49 units tall (y 185.81 to 587.30) in that file's 773.12 unit square. Android's
+     adaptive icon guidance asks for a logo of at least 48 x 48 dp inside the central 66 dp, so the
+     viewport is 2.25 times the Z's height (903.3525 units), which makes the Z 48 dp tall (and about
+     43.06 dp wide) in this 108 dp layer, and the group puts the square's center at the layer's
+     center. The farthest point of the Z is about 29.5 dp from the center, inside the 33 dp safe zone. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
-    android:viewportWidth="1159.68"
-    android:viewportHeight="1159.68">
-    <group android:translateX="193.28" android:translateY="193.28">
+    android:viewportWidth="903.3525"
+    android:viewportHeight="903.3525">
+    <group android:translateX="65.11625" android:translateY="65.11625">
         <path android:fillColor="#FFFFFFFF" android:pathData="M566.66 527.25c0 33.03-24.23 60.05-53.84 60.05H260.29c-29.61 0-53.84-27.02-53.84-60.05 0-20.22 9.09-38.2 22.93-49.09l134.37-120c2.5-2.14 5.74 1.31 3.94 4.19l-49.29 98.69c-1.38 2.76.41 6.16 3.25 6.16h191.18c29.61 0 53.83 27.03 53.83 60.05zm0-281.39c0 20.22-9.09 38.2-22.93 49.09l-134.37 120c-2.5 2.14-5.74-1.31-3.94-4.19l49.29-98.69c1.38-2.76-.41-6.16-3.25-6.16H260.29c-29.61 0-53.84-27.02-53.84-60.05s24.23-60.05 53.84-60.05h252.54c29.61 0 53.83 27.02 53.83 60.05z" />
     </group>
 </vector>
