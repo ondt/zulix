@@ -1,28 +1,45 @@
 package dev.ondt.zulix.ui.content
 
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.isSpecified
+import androidx.compose.ui.unit.sp
 import dev.ondt.zulix.core.content.Block
 import dev.ondt.zulix.core.content.CodeToken
 import dev.ondt.zulix.core.content.Inline
@@ -33,6 +50,7 @@ import dev.ondt.zulix.ui.theme.CodeColors
 import dev.ondt.zulix.ui.theme.SourceCode
 import dev.ondt.zulix.ui.theme.ZulixColors
 import dev.ondt.zulix.ui.theme.ZulixTheme
+import kotlin.math.roundToInt
 
 @Composable
 fun InlineText(
@@ -41,11 +59,9 @@ fun InlineText(
 ) {
     val colors = ZulixTheme.colors
     val environment = LocalContentEnvironment.current
-    val text = remember(inlines, colors, environment) {
-        buildAnnotatedString { InlineWriter(this, colors, environment).write(inlines) }
-    }
-    val emoji = remember(inlines, environment) {
-        if (environment.showsEmojiAsText) emptyMap()
+    val written = remember(inlines, colors, environment) { InlineWriter(colors, environment).write(inlines) }
+    val inlineContent = remember(inlines, environment) {
+        val emoji = if (environment.showsEmojiAsText) emptyMap()
         else inlines.emoji().associate { emoji ->
             emoji.key to InlineTextContent(Placeholder(EMOJI_SIZE, EMOJI_SIZE, PlaceholderVerticalAlign.TextCenter)) {
                 when (emoji) {
@@ -56,8 +72,11 @@ fun InlineText(
                 }
             }
         }
+        if (written.marks.isEmpty()) emoji else emoji + PADDING
     }
-    Text(text, modifier, inlineContent = emoji, style = style, maxLines = maxLines, overflow = overflow)
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    Text(written.text, modifier.drawMarks(written) { layout }, inlineContent = inlineContent, style = style,
+        maxLines = maxLines, overflow = overflow, onTextLayout = { layout = it })
 }
 
 /**
@@ -72,53 +91,248 @@ private val Inline.key get() = when (this) {
     else -> error("Not an emoji")
 }
 
+/*
+ * Sizes from the web app's rendered_markdown.css. Its pixel sizes are for its old 14px base, so here
+ * a pixel is 1/14 of the text size: they grow with the text as the web app's em sizes do.
+ */
+private const val WEB_PX = 1f / 14
+
+/**
+ * Room the web app's padding and margins take beside a mention, time or inline code, as empty
+ * placeholders. Their stand-in character is U+2063, invisible and a letter to the line breaker, so a
+ * line can break before a leading one or after a trailing one but never between one and its text.
+ */
+private enum class Padding(val em: Float) {
+    /** Inline code's 2px at each end. */
+    CODE(2 * WEB_PX),
+    /** A mention's 3px. */
+    MENTION(3 * WEB_PX),
+    /** A time's 2px margin outside it, and its 0.2em padding inside. */
+    TIME_MARGIN(2 * WEB_PX),
+    TIME(0.2f);
+
+    val key = "padding:$name"
+}
+
+private val PADDING = Padding.entries.associate {
+    it.key to InlineTextContent(Placeholder(it.em.em, 0.5.em, PlaceholderVerticalAlign.TextCenter)) {}
+}
+
+/** The text with what [drawMarks] draws on it. */
+private class Written(val text: AnnotatedString, val marks: List<Mark>)
+
+private sealed interface Mark {
+    val start: Int
+    val end: Int
+}
+
+/** A link's underline (rendered_markdown.css a): 1px thick, 0.2143em below the baseline. */
+private class Underline(override val start: Int, override val end: Int, val color: Color) : Mark
+
+/**
+ * The rounded background of a mention, time or inline code, with an optional 1px ring around it.
+ * Its height is the line box the web app gives the element's own font: [font] of the text size.
+ */
+private class Background(
+    override val start: Int, override val end: Int, val font: BoxFont, val color: Color, val ring: Color? = null,
+) : Mark
+
+/**
+ * A box font's size in em of the text, and its ascent and descent in em of itself, from the
+ * hhea table of the bundled Source Sans 3 (1000, -326) and Source Code Pro (984, -273). Mentions
+ * and times are 0.95em, code 0.825em with 0.0714em of its own above and below.
+ */
+private enum class BoxFont(val size: Float, val ascent: Float, val descent: Float, val padding: Float = 0f) {
+    TEXT(0.95f, 1f, 0.326f),
+    CODE(0.825f, 0.984f, 0.273f, 0.0714f),
+}
+
 private class InlineWriter(
-    private val out: AnnotatedString.Builder,
     private val colors: ZulixColors,
     private val environment: ContentEnvironment,
 ) {
-    fun write(inlines: List<Inline>): Unit = with(out) {
+    private val out = AnnotatedString.Builder()
+    private val marks = mutableListOf<Mark>()
+    private val emoji = mutableListOf<IntRange>()
+    private var inLink = false
+
+    fun write(inlines: List<Inline>): Written {
+        writeAll(inlines)
+        return Written(out.toAnnotatedString(), marks)
+    }
+
+    private fun writeAll(inlines: List<Inline>): Unit = with(out) {
         for (inline in inlines) when (inline) {
             is Inline.Text -> append(inline.text)
             is Inline.Styled -> withStyle(when (inline.style) {
                 Inline.Style.BOLD -> SpanStyle(fontWeight = FontWeight.SemiBold)
                 Inline.Style.ITALIC -> SpanStyle(fontStyle = FontStyle.Italic)
                 Inline.Style.STRIKETHROUGH -> SpanStyle(textDecoration = TextDecoration.LineThrough)
-            }) { write(inline.children) }
-            is Inline.Code -> withStyle(codeSpan) { append(inline.text) }
-            is Inline.Math -> withStyle(codeSpan) { append(inline.tex) }
-            is Inline.Link -> withLink(LinkAnnotation.Clickable(
-                tag = inline.url,
-                styles = TextLinkStyles(SpanStyle(color = colors.link)),
-                linkInteractionListener = { environment.onOpenLink(inline.url) },
-            )) { write(inline.children) }
-            is Inline.Mention -> withStyle(mentionSpan(inline)) { append(inline.text) }
+            }) { writeAll(inline.children) }
+            is Inline.Code -> code(inline.text)
+            is Inline.Math -> code(inline.tex)
+            is Inline.Link -> link(inline)
+            is Inline.Mention -> mention(inline)
             // The text behind a picture is what copying and screen readers get: the emoji itself where there is one.
             is Inline.Emoji ->
-                if (environment.showsEmojiAsText) append(":${inline.name}:") else appendInlineContent(inline.key, inline.text)
+                if (environment.showsEmojiAsText) append(":${inline.name}:") else picture(inline.key, inline.text)
             is Inline.CustomEmoji ->
-                if (environment.showsEmojiAsText) append(":${inline.name}:") else appendInlineContent(inline.key, ":${inline.name}:")
-            is Inline.Time -> withStyle(SpanStyle(background = colors.timeChip)) {
-                append(" ${Times.dateAndTime(inline.instant, environment.use24HourTime)} ")
-            }
+                if (environment.showsEmojiAsText) append(":${inline.name}:") else picture(inline.key, ":${inline.name}:")
+            is Inline.Time -> time(inline)
             Inline.LineBreak -> append('\n')
         }
     }
 
-    // The web app's inline code: 0.825em (rendered_markdown.css code), the code blocks' size.
-    private val codeSpan = SpanStyle(fontFamily = SourceCode, fontSize = 0.825.em, background = colors.code)
+    private fun picture(key: String, text: String) {
+        val start = out.length
+        out.appendInlineContent(key, text)
+        emoji += start until out.length
+    }
 
-    private fun mentionSpan(mention: Inline.Mention): SpanStyle {
+    private fun pad(padding: Padding) = out.appendInlineContent(padding.key, "\u2063")
+
+    // The web app's link text, and its underline in the same color at 30% (--color-markdown-link-decoration),
+    // with gaps under emoji as they are pictures there. Pressed, the text takes --color-markdown-link-active.
+    private fun link(link: Inline.Link) {
+        val start = out.length
+        val emojiBefore = emoji.size
+        inLink = true
+        out.withLink(LinkAnnotation.Clickable(
+            tag = link.url,
+            styles = TextLinkStyles(SpanStyle(color = colors.link), pressedStyle = SpanStyle(color = colors.linkActive)),
+            linkInteractionListener = { environment.onOpenLink(link.url) },
+        )) { writeAll(link.children) }
+        inLink = false
+        val decoration = colors.link.copy(alpha = 0.3f)
+        var from = start
+        for (gap in emoji.subList(emojiBefore, emoji.size)) {
+            if (gap.first > from) marks += Underline(from, gap.first, decoration)
+            from = gap.last + 1
+        }
+        if (out.length > from) marks += Underline(from, out.length, decoration)
+    }
+
+    // The web app's inline code (rendered_markdown.css code): 0.825em, in the link color inside a link.
+    private fun code(text: String) = background(BoxFont.CODE, colors.code, padding = Padding.CODE) {
+        out.withStyle(SpanStyle(fontFamily = SourceCode, fontSize = 0.825.em,
+            color = if (inLink) Color.Unspecified else colors.codeText)) { append(text) }
+    }
+
+    // As the web app colors them (rendered_markdown.css .user-mention and the rest): mentions of
+    // people on the direct mention color, of groups and everyone on the group one, and in a color
+    // of their own, semibold, when they're of you. A silent mention of everyone isn't.
+    private fun mention(mention: Inline.Mention) {
         val isGroup = mention.kind != Inline.MentionKind.USER
-        val isYou = mention.userId == environment.selfUserId || mention.kind == Inline.MentionKind.WILDCARD
-        return SpanStyle(
-            background = if (isGroup) colors.groupMentionChip else colors.directMentionChip,
+        val isYou = when (mention.kind) {
+            Inline.MentionKind.USER -> mention.userId == environment.selfUserId
+            Inline.MentionKind.WILDCARD -> !mention.isSilent
+            Inline.MentionKind.GROUP -> false
+        }
+        val style = SpanStyle(
             color = when {
-                !isYou || mention.isSilent -> colors.text
+                !isYou -> colors.otherMentionText
                 isGroup -> colors.groupMentionText
                 else -> colors.directMentionText
             },
-            fontWeight = if (isYou && !mention.isSilent) FontWeight.SemiBold else null)
+            fontWeight = if (isYou) FontWeight.SemiBold else null)
+        background(BoxFont.TEXT, if (isGroup) colors.groupMentionChip else colors.directMentionChip, padding = Padding.MENTION) {
+            out.withStyle(style) { append(unbroken(mention.text)) }
+        }
+    }
+
+    // The web app's time (rendered_markdown.css time), without its clock icon.
+    private fun time(time: Inline.Time) {
+        pad(Padding.TIME_MARGIN)
+        background(BoxFont.TEXT, colors.timeChip, colors.timeRing, Padding.TIME) {
+            out.append(unbroken(Times.dateAndTime(time.instant, environment.use24HourTime)))
+        }
+        pad(Padding.TIME_MARGIN)
+    }
+
+    private inline fun background(font: BoxFont, color: Color, ring: Color? = null, padding: Padding, content: () -> Unit) {
+        val start = out.length
+        pad(padding)
+        content()
+        pad(padding)
+        marks += Background(start, out.length, font, color, ring)
+    }
+}
+
+/**
+ * The web app's white-space: nowrap, for mentions and times: no-break spaces, and a word joiner
+ * after the marks a line could otherwise break after. A name longer than the line still breaks.
+ */
+private fun unbroken(text: String) = buildString {
+    for (char in text) {
+        append(if (char == ' ') '\u00A0' else char)
+        if (char in "-/?!|\u2010\u2013\u2014") append('\u2060')
+    }
+}
+
+/**
+ * Draws what spans can't: link underlines in their own color, thickness and offset (Compose 1.13.1's
+ * TextDecoration has none of those) and rounded backgrounds (a SpanStyle background is square). It
+ * works from the text's last layout, a piece per line, so wrapping, edits and text size changes move
+ * it along; until the layout of new text arrives it draws nothing. As the web app does with
+ * box-decoration-break: slice, a background that wraps is rounded only at its real start and end.
+ */
+private fun Modifier.drawMarks(written: Written, layout: () -> TextLayoutResult?): Modifier =
+    if (written.marks.isEmpty()) this
+    else drawBehind {
+        val result = layout()?.takeIf { it.layoutInput.text.text == written.text.text } ?: return@drawBehind
+        val size = result.layoutInput.style.fontSize.takeIf { it.isSpecified } ?: 16.sp
+        val em = size.toPx()
+        val px = em * WEB_PX
+        clipRect {
+            for (mark in written.marks) result.forEachPiece(mark.start, mark.end) { line, left, right, isStart, isEnd ->
+                val baseline = result.getLineBaseline(line)
+                when (mark) {
+                    is Underline -> {
+                        val top = (baseline + 0.2143f * em).roundToInt().toFloat()
+                        drawRect(mark.color, Offset(left, top), Size(right - left, px.roundToInt().coerceAtLeast(1).toFloat()))
+                    }
+                    is Background -> {
+                        val font = mark.font.size * em
+                        val rect = Rect(left, baseline - font * (mark.font.ascent + mark.font.padding),
+                            right, baseline + font * (mark.font.descent + mark.font.padding))
+                        val isLtr = result.getParagraphDirection(mark.start) == ResolvedTextDirection.Ltr
+                        val roundLeft = if (isLtr) isStart else isEnd
+                        val roundRight = if (isLtr) isEnd else isStart
+                        mark.ring?.let {
+                            drawPath(rounded(rect.inflate(px / 2), 3.5f * px, roundLeft, roundRight), it, style = Stroke(px))
+                        }
+                        drawPath(rounded(rect, 3 * px, roundLeft, roundRight), mark.color)
+                    }
+                }
+            }
+        }
+    }
+
+private fun rounded(rect: Rect, radius: Float, left: Boolean, right: Boolean) = Path().apply {
+    val round = CornerRadius(radius)
+    val leftCorner = if (left) round else CornerRadius.Zero
+    val rightCorner = if (right) round else CornerRadius.Zero
+    addRoundRect(RoundRect(rect, leftCorner, rightCorner, rightCorner, leftCorner))
+}
+
+/**
+ * Calls [piece] for each line [start] to [end] lies on, with its horizontal bounds on that line
+ * (without spaces where it breaks), and whether the piece holds the range's start and end.
+ */
+private inline fun TextLayoutResult.forEachPiece(
+    start: Int, end: Int, piece: (line: Int, left: Float, right: Float, isStart: Boolean, isEnd: Boolean) -> Unit,
+) {
+    val length = layoutInput.text.length
+    val from = start.coerceIn(0, length)
+    val to = end.coerceIn(0, length)
+    if (from >= to) return
+    for (line in getLineForOffset(from)..getLineForOffset(to - 1)) {
+        val lineStart = maxOf(from, getLineStart(line))
+        val lineEnd = minOf(to, getLineEnd(line, visibleEnd = true))
+        if (lineStart >= lineEnd) continue
+        val first = getBoundingBox(lineStart)
+        val last = getBoundingBox(lineEnd - 1)
+        piece(line, minOf(first.left, last.left), maxOf(first.right, last.right), lineStart == from, lineEnd == to)
     }
 }
 
