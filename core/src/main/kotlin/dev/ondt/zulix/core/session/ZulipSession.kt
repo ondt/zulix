@@ -348,6 +348,7 @@ class ZulipSession(
             }
         }
         draining = emptyList()
+        store.fetchMovedIn(api, state.selfUserId)
         saveQueues()
         val existing = drained.filter { it.exists }.map { it.queue.id }
         if (existing.isNotEmpty()) scope.launch(confined) { deleteQueues(existing) }
@@ -411,6 +412,8 @@ class ZulipSession(
         }
         if (filling?.isActive == true) return
         val self = _state.value?.selfUserId ?: return
+        // Moved messages a failed request left out, again.
+        store.fetchMovedIn(api, self)
         if (store.isCaughtUp && uncertainDirect.isEmpty() && unknownNewestDirect().isEmpty()) {
             store.continueInBackground(api, self)
             return
@@ -595,7 +598,7 @@ class ZulipSession(
         val before = _state.value ?: return
         val after = before.reduce(event)
         _state.value = after
-        val seq = store.onEvent(event, after.selfUserId) ?: 0
+        val seq = store.onEvent(event, after.selfUserId) { after.channels[it]?.historyPublicToSubscribers } ?: 0
         store.onChannels(event) { before.channels[it]?.isPrivate == true }
         cache.apply(event, after.selfUserId, seq)
         if (lookingUp.isNotEmpty()) changedWhileLookingUp += event.messageIds().filter { it in lookingUp }
@@ -608,6 +611,7 @@ class ZulipSession(
                 }
             }
             is Event.DeleteMessages -> replaceDeletedNewest((event.messageIds + listOfNotNull(event.messageId)).toSet())
+            is Event.UpdateMessage -> store.fetchMovedIn(api, after.selfUserId)
             is Event.Ignored -> if (event.error != null) onUnparseableEvent(event)
             else -> Unit
         }

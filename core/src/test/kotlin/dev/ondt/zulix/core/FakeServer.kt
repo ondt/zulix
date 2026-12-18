@@ -94,10 +94,16 @@ class FakeServer(dispatcher: CoroutineDispatcher) {
     /** Answers to fetching a feed, by a word of its narrow like "mentioned" or "reaction". Others get [history]. */
     val feeds = mutableMapOf<String, List<String>>()
 
+    /** Whether answers from [feeds] say they reached the oldest message. */
+    var feedsReachOldest = true
+
     /** While set, fetches of a feed wait for it. */
     var holdFeeds: kotlinx.coroutines.CompletableDeferred<Unit>? = null
     var feedsInFlight = 0
     var mostFeedsInFlight = 0
+
+    /** While set, fetches by ID wait for it. */
+    var holdIds: kotlinx.coroutines.CompletableDeferred<Unit>? = null
 
     /** What can be fetched by ID or from a direct conversation, beyond [history]. */
     val direct = mutableMapOf<Long, String>()
@@ -149,6 +155,7 @@ class FakeServer(dispatcher: CoroutineDispatcher) {
             "DELETE events" -> if (queues.remove(params["queue_id"]) == null) badQueue() else json("{}")
             "GET messages" if "message_ids" in params -> {
                 check(params.keys.none { it == "anchor" || it.startsWith("num_") }) { "The server refuses this" }
+                holdIds?.await()
                 val ids = params.getValue("message_ids").trim('[', ']').split(',').map { it.toLong() }
                 val channel = channelOf(params["narrow"])
                 val narrow = params["narrow"].orEmpty()
@@ -197,7 +204,7 @@ class FakeServer(dispatcher: CoroutineDispatcher) {
                     feedsInFlight--
                 }
                 val messages = feeds.entries.firstOrNull { "\"${it.key}\"" in narrow }?.value ?: history
-                json("""{"messages":[${messages.joinToString()}],"found_oldest":true,"found_newest":true}""")
+                json("""{"messages":[${messages.joinToString()}],"found_oldest":$feedsReachOldest,"found_newest":true}""")
             }
             "GET /static/emoji.json" -> json("""{"code_to_names":{"1f44d":["+1","thumbs_up_sign"],"1f493":["heartbeat"],
                 "1f49a":["green_heart"],"2764":["heart","love"]}}""")

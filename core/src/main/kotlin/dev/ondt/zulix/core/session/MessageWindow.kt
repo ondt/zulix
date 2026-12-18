@@ -345,6 +345,7 @@ class MessageWindow internal constructor(
                 publish()
             }
             is Event.UpdateMessage -> {
+                movedIn(event)
                 movedAway(event)
                 publish()
             }
@@ -361,6 +362,21 @@ class MessageWindow internal constructor(
             }
             else -> Unit
         }
+    }
+
+    /**
+     * Messages moved into the narrow may be ones the store lacks, so this window's fetches no
+     * longer show it has every message there: only the store's spans do, which it keeps right.
+     */
+    private fun movedIn(event: Event.UpdateMessage) {
+        val to = event.movedTo() ?: return
+        val into = when (val narrow = narrow) {
+            is Narrow.InConversation -> narrow.conversation == to
+            is Narrow.InChannel -> narrow.channelId == to.channelId
+            Narrow.CombinedFeed -> true
+            else -> false
+        }
+        if (into) proven = proven.removeIds(event.messageIds)
     }
 
     /** A conversation whose messages all moved, for example by resolving its topic, tells where to. */

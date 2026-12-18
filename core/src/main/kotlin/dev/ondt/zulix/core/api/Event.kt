@@ -37,6 +37,8 @@ sealed interface Event {
         @SerialName("subject") val newTopic: String? = null,
         /** The new topic's links, when it moved messages to another topic. */
         @SerialName("topic_links") val topicLinks: JsonArray? = null,
+        /** For a move: change_one, change_later, or change_all for the whole topic. */
+        @SerialName("propagate_mode") val propagateMode: String? = null,
     ) : Event
 
     @Serializable

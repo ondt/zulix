@@ -5,6 +5,7 @@ import dev.ondt.zulix.core.api.ApiMessage
 import dev.ondt.zulix.core.api.Event
 import dev.ondt.zulix.core.api.MessagesResult
 import dev.ondt.zulix.core.api.ZulipApi
+import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.Message
@@ -332,7 +333,8 @@ class MessageStore(
      * Keeps the store current. Call it on [confined], for every live event, in order. Returns
      * the number of the op that applies it, or null if it changes nothing here.
      */
-    fun onEvent(event: Event, selfUserId: Int): Long? = record(effectOf(event, selfUserId) ?: return null)
+    fun onEvent(event: Event, selfUserId: Int, historyPublic: (Int) -> Boolean? = { null }): Long? =
+        effectOf(event, selfUserId, historyPublic)?.let { (effect, holes) -> record(effect, holes) }
 
     /**
      * For an event from the queue of an earlier run, drained after this run's register. Its
@@ -341,6 +343,8 @@ class MessageStore(
      * and the live events since. Everything else applies as it would live.
      */
     fun onDrainedEvent(event: Event, selfUserId: Int, now: RealmState): Long? {
+        val historyPublic = { channelId: Int -> now.channels[channelId]?.historyPublicToSubscribers }
+        var holes: MoveHoles? = null
         val effect: MessageDb.() -> Unit = when (event) {
             is Event.UpdateFlags -> return null
             is Event.NewMessage -> {
@@ -350,14 +354,16 @@ class MessageStore(
                     (if (id in now.unreads) 0 else MessageFlags.READ) or (if (id in now.starred) MessageFlags.STARRED else 0)
                 ({ upsert(listOf(row.copy(flags = flags))) })
             }
-            else -> effectOf(event, selfUserId) ?: return null
+            else -> effectOf(event, selfUserId, historyPublic)?.also { holes = it.second }?.first ?: return null
         }
-        return record(effect)
+        return record(effect, holes)
     }
 
-    private fun record(effect: MessageDb.() -> Unit): Long {
+    /** [holes], of a move, is told once the op that applied it is done. */
+    private fun record(effect: MessageDb.() -> Unit, holes: MoveHoles? = null): Long {
         missedByFetch.forEach { it += effect }
-        return post(effect)
+        holes?.let { movedIn += it }
+        return send(Op(writes = true, effect, done = holes?.let { { it.applied.complete(Unit) } }))
     }
 
     /**
@@ -382,27 +388,44 @@ class MessageStore(
 
     /**
      * What [event] does to the store, or null if nothing. HTML is parsed here, so that the
-     * store's thread only writes.
+     * store's thread only writes. [historyPublic] tells of the channels you're in whether
+     * their history is public to subscribers, and is null for the others.
      */
+    private fun effectOf(event: Event, selfUserId: Int, historyPublic: (Int) -> Boolean?): Pair<MessageDb.() -> Unit, MoveHoles?>? =
+        when (event) {
+            is Event.UpdateMessage -> effectOfUpdate(event, historyPublic)
+            else -> effectOf(event, selfUserId)?.let { it to null }
+        }
+
+    /** What an edit or a move does, and for a move, what it cut out of the spans of where it went. */
+    private fun effectOfUpdate(event: Event.UpdateMessage, historyPublic: (Int) -> Boolean?): Pair<MessageDb.() -> Unit, MoveHoles?>? {
+        val move = event.movedTo()?.let { to ->
+            Move(to, movedAt = event.editTimestamp.takeUnless { event.isResolvingOnly(to) },
+                topicLinks = event.topicLinks?.let(MessageCodec::encodeRaw), replacesTopicLinks = event.topicLinks != null)
+        }
+        val from = event.channelId?.let { channelId -> event.origTopic?.let { Conversation.Topic(channelId, it) } }
+        val into = move?.let { move ->
+            MovingIn(event.messageIds, from, move.to, wholeTopic = event.propagateMode == "change_all",
+                fromPublic = from?.let { historyPublic(it.channelId) }, toPublic = historyPublic(move.to.channelId),
+                holes = MoveHoles(move.to.channelId))
+        }
+        val edit = event.renderedContent?.let { html ->
+            ContentEdit(html, StoredMessage.previewOf(html), event.isMeMessage,
+                editedAt = event.editTimestamp.takeUnless { event.renderingOnly },
+                contentFlags = if (event.renderingOnly) null else MessageFlags.of(event.flags))
+        }
+        if (move == null && edit == null) return null
+        val effect: MessageDb.() -> Unit = {
+            into?.let { moveIn(it) }
+            move?.let { move(event.messageIds, it) }
+            edit?.let { edit(event.messageId, it) }
+        }
+        return effect to into?.holes
+    }
+
+    /** What [event] does to the store, or null if nothing, for events other than [Event.UpdateMessage]. */
     private fun effectOf(event: Event, selfUserId: Int): (MessageDb.() -> Unit)? = when (event) {
         is Event.NewMessage -> StoredMessage.from(event.message, selfUserId, event.flags).let { { upsert(listOf(it)) } }
-        is Event.UpdateMessage -> {
-            val move = event.movedTo()?.let { to ->
-                Move(to, movedAt = event.editTimestamp.takeUnless { event.isResolvingOnly(to) },
-                    topicLinks = event.topicLinks?.let(MessageCodec::encodeRaw), replacesTopicLinks = event.topicLinks != null)
-            }
-            val edit = event.renderedContent?.let { html ->
-                ContentEdit(html, StoredMessage.previewOf(html), event.isMeMessage,
-                    editedAt = event.editTimestamp.takeUnless { event.renderingOnly },
-                    contentFlags = if (event.renderingOnly) null else MessageFlags.of(event.flags))
-            }
-            if (move == null && edit == null) null else {
-                {
-                    move?.let { move(event.messageIds, it) }
-                    edit?.let { edit(event.messageId, it) }
-                }
-            }
-        }
         is Event.DeleteMessages -> (event.messageIds + listOfNotNull(event.messageId)).let { ids -> { delete(ids) } }
         is Event.Reaction -> {
             {
@@ -935,6 +958,159 @@ class MessageStore(
                     missed.forEach { it() }
                 }
             }
+        }
+    }
+
+    // endregion
+
+    // region Moves into a narrow
+
+    /** A move as the store's thread applies it. */
+    private class MovingIn(
+        val ids: List<Long>,
+        val from: Conversation.Topic?,
+        val to: Conversation.Topic,
+        /** Whether the whole topic moved (change_all). */
+        val wholeTopic: Boolean,
+        /** Whether the history of [from]'s channel is public to subscribers, or null if you aren't in it. */
+        val fromPublic: Boolean?,
+        /** The same of [to]'s channel. */
+        val toPublic: Boolean?,
+        val holes: MoveHoles,
+    )
+
+    /**
+     * What a move cut out of the spans of where it went, for the messages the store lacked:
+     * those are fetched by ID within [channelId], and the spans get back what comes. Written on
+     * the store's thread, more than once if the move is applied again after a fetch; read after
+     * [applied], under its own lock.
+     */
+    private class MoveHoles(val channelId: Int) {
+        val applied = CompletableDeferred<Unit>()
+        /** The moved messages the store lacked. */
+        val missing = LinkedHashSet<Long>()
+        /** Of those, the ones cut out of each narrow's spans, by [NarrowKey]. */
+        val cut = HashMap<String, MutableSet<Long>>()
+        /** The channel's [receivedFrom] before the move raised it, and what to. */
+        var receivedBefore: Long? = null
+        var receivedRaisedTo: Long? = null
+    }
+
+    /** Moves whose missing messages are still to be fetched, oldest first. Only on [confined]. */
+    private val movedIn = ArrayDeque<MoveHoles>()
+    private var movingIn: Job? = null
+
+    /**
+     * Before the rows move: the store no longer vouches for where they went where it lacks
+     * some of the moved messages. Those are cut out of the spans of the topic and the channel
+     * they went to, as holes. Where the whole topic moved, the topic it went to is only complete
+     * where both it and the topic it came from were.
+     *
+     * The spans of all your messages count for that channel too (see [received]). Messages moved
+     * into a channel whose history is protected were given to every subscriber, you included,
+     * so they're cut out of those as well. Into a channel whose history is public, they were
+     * not, so the mark from which every message of the channel reached you goes up past them.
+     */
+    private fun MessageDb.moveIn(move: MovingIn) {
+        val to = move.to
+        val topicKey = MessageCodec.key(to)
+        val from = move.from
+        if (move.wholeTopic && from != null && MessageCodec.key(from) != topicKey) {
+            val fromHistory = { channelId: Int -> move.fromPublic?.let { ChannelHistory(it, receivedState[channelId]) } }
+            val source = (spanState[MessageCodec.key(from)] ?: Spans.EMPTY)
+                .union((spanState[NarrowKey.ALL] ?: Spans.EMPTY).intersect(received(Narrow.InConversation(from), fromHistory)))
+            updateSpans(topicKey) { it.intersect(source) }
+        }
+        val have = move.ids.chunked(500).flatMapTo(HashSet()) { chunk -> get(chunk).map { it.id } }
+        val missing = move.ids.filter { it !in have }
+        if (missing.isEmpty()) return
+        val holes = move.holes
+        synchronized(holes) {
+            holes.missing += missing
+            fun cut(key: String) {
+                val spans = spanState[key] ?: return
+                val inside = missing.filter { it in spans }
+                if (inside.isEmpty()) return
+                holes.cut.getOrPut(key, ::HashSet) += inside
+                updateSpans(key) { it.removeIds(inside) }
+            }
+            cut(topicKey)
+            cut(NarrowKey.channel(to.channelId))
+            when (move.toPublic) {
+                false -> cut(NarrowKey.ALL)
+                true -> {
+                    val mark = receivedState[to.channelId] ?: return
+                    val all = spanState[NarrowKey.ALL] ?: return
+                    val vouched = missing.filter { it >= mark && it in all }
+                    if (vouched.isEmpty()) return
+                    if (holes.receivedRaisedTo == null) holes.receivedBefore = mark
+                    holes.receivedRaisedTo = vouched.max() + 1
+                    setReceived(to.channelId, vouched.max() + 1)
+                }
+                null -> Unit
+            }
+        }
+    }
+
+    /**
+     * Fetches the messages that moves brought into channels while the store lacked them, by ID
+     * within the channel they went to, a batch at a time, and gives the spans back what came.
+     * Where a request fails, the holes stay, and the next call tries again. On [confined].
+     */
+    fun fetchMovedIn(api: ZulipApi, selfUserId: Int) {
+        if (movedIn.isEmpty() || movingIn?.isActive == true) return
+        movingIn = scope.launch(confined) {
+            while (true) {
+                val holes = movedIn.firstOrNull() ?: break
+                holes.applied.await()
+                try {
+                    fetchMovedIn(api, holes, selfUserId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    onError(e)
+                    // Refused, not down: the holes stay, and the server is asked when a window gets there.
+                    val refused = e is ZulipException && e.httpStatus in 400..499 && e.httpStatus != 401 &&
+                        e.httpStatus != 429 && e.retryAfter == null
+                    if (!refused) break
+                }
+                movedIn.removeFirst()
+            }
+        }
+    }
+
+    private suspend fun fetchMovedIn(api: ZulipApi, holes: MoveHoles, selfUserId: Int) {
+        val missing = synchronized(holes) { holes.missing.toList() }
+        for (batch in missing.chunked(ID_BATCH)) {
+            val fetched = tracked { MessagesResult(api.messages(batch, Narrow.InChannel(holes.channelId), selfUserId)) }
+            val found = fetched.messages.messages.mapTo(HashSet()) { it.id }
+            fetched.parsed(selfUserId) { rows, missed ->
+                upsert(rows)
+                synchronized(holes) {
+                    for ((key, cut) in holes.cut) {
+                        // What didn't come isn't there for you: no message of yours lacks then. A narrow keeps its hole.
+                        val back = batch.filter { it in cut && (it in found || key == NarrowKey.ALL) }.sorted()
+                        // Only where it joins what's there, so a run of holes fills from either side.
+                        updateSpans(key) { spans ->
+                            var result = spans
+                            var left = back
+                            while (left.isNotEmpty()) {
+                                val (joins, rest) = left.partition { result.find(it - 1) != null || result.find(it + 1) != null }
+                                if (joins.isEmpty()) break
+                                result = joins.fold(result) { all, id -> all.add(Span(id, id)) }
+                                left = rest
+                            }
+                            result
+                        }
+                    }
+                }
+                missed.forEach { it() }
+            }
+        }
+        // Every message the mark vouched for is saved now, or isn't one you can read.
+        val (before, raised) = synchronized(holes) { holes.receivedBefore to holes.receivedRaisedTo }
+        if (raised != null) read(writes = true) {
+            if (receivedState[holes.channelId] == raised) setReceived(holes.channelId, before)
         }
     }
 
