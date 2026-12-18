@@ -343,7 +343,7 @@ private fun MessageList(
     AnimatedVisibility(isAwayFromNewest, Modifier.align(Alignment.BottomEnd).padding(bottom = bottomPadding).padding(12.dp), enter = fadeIn(), exit = fadeOut()) {
         SmallFloatingActionButton(
             onClick = { if (feed.hasNewest) scope.launch { list.animateScrollToItem(0) } else actions.jumpToNewest() },
-            containerColor = ZulixTheme.colors.composeArea, contentColor = ZulixTheme.colors.icon,
+            containerColor = ZulixTheme.colors.composeArea, contentColor = ZulixTheme.colors.scrollButtonIcon,
         ) { AppIcon(R.drawable.ic_chevron_down, contentDescription = stringResource(R.string.jump_to_newest)) }
     }
 }

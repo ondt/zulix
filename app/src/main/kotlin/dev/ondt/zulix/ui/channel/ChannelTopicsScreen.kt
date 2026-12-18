@@ -162,8 +162,7 @@ fun ChannelTopicsContent(
             if (channel != null) ExtendedFloatingActionButton(
                 text = { Text(stringResource(R.string.new_topic)) },
                 icon = { AppIcon(R.drawable.ic_edit) },
-                onClick = { onNavigate(Screen.NewConversation(channelId)) },
-                containerColor = ZulixTheme.colors.accent, contentColor = ZulixTheme.colors.onAccent)
+                onClick = { onNavigate(Screen.NewConversation(channelId)) })
         },
         containerColor = ZulixTheme.colors.background,
     ) { padding ->

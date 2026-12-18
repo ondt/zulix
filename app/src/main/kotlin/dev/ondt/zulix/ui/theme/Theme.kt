@@ -1,7 +1,11 @@
 package dev.ondt.zulix.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ButtonColors
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -78,28 +82,65 @@ fun ZulixTheme(scheme: ColorScheme = ColorScheme.AUTOMATIC, content: @Composable
     }
     val colors = if (isDark) DarkColors else LightColors
     val base = if (isDark) darkColorScheme() else lightColorScheme()
+    val other = if (isDark) LightColors else DarkColors
+    // Each role follows what the web app uses for the same job (app_variables.css, modal.css).
+    // On a colored fill: white on the light theme, the dark background on the dark one.
+    val onColor = if (isDark) colors.background else colors.messageBackground
     val material = base.copy(
-        primary = colors.icon,
-        onPrimary = if (isDark) colors.background else colors.messageBackground,
+        // Text buttons, progress, toggles, tab indicators, the cursor: --color-text-brand-text-action-button.
+        primary = colors.brandText,
+        onPrimary = onColor,
+        // Floating action buttons: --color-background-modal-confirm-button, the send button's color.
         primaryContainer = colors.sendButton,
-        onPrimaryContainer = colors.onAccent,
-        secondaryContainer = colors.countBadge,
+        onPrimaryContainer = colors.onSendButton,
+        inversePrimary = other.brandText,
+        // Nothing uses these yet. The sidebar's icon color and the link color, should something start to.
+        secondary = colors.icon,
+        onSecondary = onColor,
+        tertiary = colors.link,
+        onTertiary = onColor,
+        // Selected chips and the selected tab's pill: --color-background-input-pill.
+        secondaryContainer = colors.inputPill,
         onSecondaryContainer = colors.text,
         background = colors.background,
         onBackground = colors.text,
         surface = colors.background,
         onSurface = colors.text,
+        surfaceVariant = colors.composeArea,
         onSurfaceVariant = colors.textMuted,
+        surfaceTint = colors.background,
+        inverseSurface = other.navigation,
+        inverseOnSurface = other.text,
         surfaceContainerLowest = colors.messageBackground,
         surfaceContainerLow = colors.navigation,
-        surfaceContainer = colors.navigation,
-        surfaceContainerHigh = if (isDark) colors.composeArea else colors.messageBackground,
+        // Dropdown menus: --color-background-popover-menu.
+        surfaceContainer = colors.popover,
+        // Dialogs: --color-background-modal.
+        surfaceContainerHigh = colors.modal,
         surfaceContainerHighest = colors.composeArea,
         outline = colors.textMuted,
         outlineVariant = colors.divider,
+        // --color-text-danger-text-action-button, on --color-background-danger-banner.
         error = colors.error,
+        onError = onColor,
+        errorContainer = colors.errorBackground,
+        onErrorContainer = colors.error,
     )
     CompositionLocalProvider(LocalZulixColors provides colors) {
         MaterialTheme(colorScheme = material, typography = AppTypography, content = content)
     }
+}
+
+/**
+ * Material fills a [Button] with primary, which is a text color here, light on the dark
+ * theme. The web app fills its main actions with the send button's color and white text.
+ */
+@Composable
+fun filledButtonColors(): ButtonColors = ButtonDefaults.buttonColors(
+    containerColor = ZulixTheme.colors.sendButton, contentColor = ZulixTheme.colors.onSendButton)
+
+/** A focused field gets a neutral border and label, as in the web app (--color-outline-input-focus). */
+@Composable
+fun textFieldColors(): TextFieldColors = ZulixTheme.colors.inputFocus.let {
+    OutlinedTextFieldDefaults.colors(focusedBorderColor = it, focusedLabelColor = it)
 }

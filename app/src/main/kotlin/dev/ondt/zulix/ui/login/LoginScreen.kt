@@ -26,6 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedSecureTextField
@@ -68,6 +69,8 @@ import dev.ondt.zulix.data.LoginRepository
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.theme.ZulixTheme
+import dev.ondt.zulix.ui.theme.filledButtonColors
+import dev.ondt.zulix.ui.theme.textFieldColors
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -194,12 +197,13 @@ private fun ServerStep(state: LoginUiState, wasRevoked: Boolean, onFindServer: (
     if (wasRevoked && state.error == null) Text(stringResource(R.string.login_revoked))
     OutlinedTextField(address, { address = it }, Modifier.fillMaxWidth(),
         label = { Text(stringResource(R.string.login_server)) }, placeholder = { Text(stringResource(R.string.login_server_hint)) },
-        singleLine = true, isError = state.error != null,
+        singleLine = true, isError = state.error != null, colors = textFieldColors(),
         keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, KeyboardType.Uri, ImeAction.Go),
         keyboardActions = KeyboardActions(onGo = { submit() }))
     Problem(state)
-    Button(::submit, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = address.isNotBlank() && !state.isBusy) {
-        if (state.isBusy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+    Button(::submit, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = address.isNotBlank() && !state.isBusy,
+        colors = filledButtonColors()) {
+        if (state.isBusy) CircularProgressIndicator(Modifier.size(20.dp), LocalContentColor.current, strokeWidth = 2.dp)
         else Text(stringResource(R.string.login_continue))
     }
 }
@@ -257,7 +261,8 @@ private fun BrowserMethods(
 ) {
     var isPrivate by rememberSaveable { mutableStateOf(false) }
     methods.forEach { method ->
-        Button({ onBrowser(method, isPrivate) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !state.isBusy) {
+        Button({ onBrowser(method, isPrivate) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !state.isBusy,
+            colors = filledButtonColors()) {
             Text(stringResource(R.string.login_with, method.displayName))
         }
     }
@@ -283,10 +288,10 @@ private fun CredentialsForm(
     fun submit() { if (name.isNotBlank() && secret.text.isNotBlank()) onSubmit(name, secret.text.toString()) }
     OutlinedTextField(name, { name = it },
         Modifier.fillMaxWidth().semantics { contentType = ContentType.Username + ContentType.EmailAddress },
-        label = { Text(stringResource(nameLabel)) }, singleLine = true,
+        label = { Text(stringResource(nameLabel)) }, singleLine = true, colors = textFieldColors(),
         keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, KeyboardType.Email, ImeAction.Next))
     OutlinedSecureTextField(secret, Modifier.fillMaxWidth().semantics { contentType = ContentType.Password },
-        label = { Text(stringResource(secretLabel)) },
+        label = { Text(stringResource(secretLabel)) }, colors = textFieldColors(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
         onKeyboardAction = { submit() })
     OutlinedButton(::submit, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !state.isBusy) {

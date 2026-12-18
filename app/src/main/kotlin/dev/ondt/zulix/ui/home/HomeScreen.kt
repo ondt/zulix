@@ -118,11 +118,10 @@ fun HomeContent(
         bottomBar = { HomeNavigation(tabs, if (view in tabs) view else HomeView.MORE, state) { chosen = it } },
         floatingActionButton = {
             if (state != null && view.narrow == null && view != HomeView.MORE) {
-                FloatingActionButton(
-                    onClick = { onNavigate(Screen.NewConversation()) },
-                    containerColor = ZulixTheme.colors.accent,
-                    contentColor = ZulixTheme.colors.onAccent,
-                ) { AppIcon(R.drawable.ic_edit, size = 22.dp, contentDescription = stringResource(R.string.new_message)) }
+                // The send button's color, from Material's primaryContainer.
+                FloatingActionButton(onClick = { onNavigate(Screen.NewConversation()) }) {
+                    AppIcon(R.drawable.ic_edit, size = 22.dp, contentDescription = stringResource(R.string.new_message))
+                }
             }
         },
         containerColor = ZulixTheme.colors.background,
@@ -174,8 +173,8 @@ private fun HomeUiState?.unreadIn(view: HomeView): Int = when (view) {
 
 @Composable
 private fun CountBadge(count: Int) {
-    // The accent color, so counts on the tabs and the @ button stand out.
-    if (count > 0) Badge(containerColor = ZulixTheme.colors.accent, contentColor = ZulixTheme.colors.onAccent) {
+    // The send button's color, so counts on the tabs and the @ button stand out.
+    if (count > 0) Badge(containerColor = ZulixTheme.colors.sendButton, contentColor = ZulixTheme.colors.onSendButton) {
         Text(if (count > 999) "999+" else "$count")
     }
 }

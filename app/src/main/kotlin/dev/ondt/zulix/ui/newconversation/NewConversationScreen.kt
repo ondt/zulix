@@ -60,6 +60,8 @@ import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.compose.folded
 import dev.ondt.zulix.ui.home.SectionTitle
 import dev.ondt.zulix.ui.theme.ZulixTheme
+import dev.ondt.zulix.ui.theme.filledButtonColors
+import dev.ondt.zulix.ui.theme.textFieldColors
 import javax.inject.Inject
 
 @HiltViewModel
@@ -118,10 +120,10 @@ private fun TopicForm(channel: Channel, realm: RealmState, onStart: (Conversatio
             Modifier.fillMaxWidth().focusRequester(focus),
             label = { Text(stringResource(R.string.new_conversation_topic)) },
             placeholder = { if (!realm.mandatoryTopics) Text(realm.emptyTopicName, fontStyle = FontStyle.Italic) },
-            singleLine = true,
+            singleLine = true, colors = textFieldColors(),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Go),
             keyboardActions = KeyboardActions(onGo = { start() }))
-        Button(::start, enabled = canStart) { Text(stringResource(R.string.new_conversation_start)) }
+        Button(::start, enabled = canStart, colors = filledButtonColors()) { Text(stringResource(R.string.new_conversation_start)) }
     }
 }
 
@@ -143,7 +145,7 @@ private fun RecipientPicker(realm: RealmState, onPickChannel: (Channel) -> Unit,
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().focusRequester(focus),
             placeholder = { Text(stringResource(R.string.new_conversation_search)) },
-            leadingIcon = { AppIcon(R.drawable.ic_search) }, singleLine = true)
+            leadingIcon = { AppIcon(R.drawable.ic_search) }, singleLine = true, colors = textFieldColors())
         if (pickedIds.isNotEmpty()) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 pickedIds.forEach { id ->

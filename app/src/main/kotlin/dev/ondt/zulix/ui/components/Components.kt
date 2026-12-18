@@ -44,6 +44,7 @@ import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.ui.theme.BadgeColors
 import dev.ondt.zulix.ui.theme.ZulixTheme
+import dev.ondt.zulix.ui.theme.filledButtonColors
 import java.io.IOException
 
 @Composable
@@ -134,7 +135,7 @@ fun EmptyState(
         if (text != null) {
             Text(text, color = ZulixTheme.colors.textMuted, textAlign = TextAlign.Center)
         }
-        if (action != null) Button(onAction, Modifier.padding(top = 8.dp)) { Text(action) }
+        if (action != null) Button(onAction, Modifier.padding(top = 8.dp), colors = filledButtonColors()) { Text(action) }
     }
 }
 

@@ -81,6 +81,7 @@ import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.FastScrollbar
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.theme.ZulixTheme
+import dev.ondt.zulix.ui.theme.textFieldColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.IOException
@@ -134,7 +135,7 @@ private fun EmojiPicker(realm: RealmState, yours: Set<Emoji>, load: suspend () -
         OutlinedTextField(query, { query = it; named = null },
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).semantics { contentDescription = filterLabel },
             placeholder = { Text(stringResource(R.string.emoji_search)) },
-            leadingIcon = { AppIcon(R.drawable.ic_search) }, singleLine = true)
+            leadingIcon = { AppIcon(R.drawable.ic_search) }, singleLine = true, colors = textFieldColors())
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             when (val current = sections) {
                 Sections.Loading -> CircularProgressIndicator()

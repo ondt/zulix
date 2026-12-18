@@ -53,7 +53,7 @@ fun MessageActionsSheet(
             .padding(horizontal = 20.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        AppIcon(icon, tint = ZulixTheme.colors.icon)
+        AppIcon(icon, tint = ZulixTheme.colors.menuIcon)
         Text(stringResource(text), style = MaterialTheme.typography.bodyLarge)
     }
 

@@ -34,17 +34,32 @@ data class ZulixColors(
     val countBadgeText: Color,
     /** Muted conversations: just the number, in a quieter color. */
     val quietBadgeText: Color,
-    /** Digits and icons on [accent] and [sendButton]. */
-    val onAccent: Color,
     val composeArea: Color,
     val composeField: Color,
     val composeBorder: Color,
-    val sendButton: Color,
     /**
-     * The floating new message button and the counts on the tabs and the mentions
-     * button. Not the send button.
+     * The web app's send and confirm buttons. Every filled action here: send, the
+     * floating new message buttons, filled buttons, and the counts on the tabs.
      */
-    val accent: Color,
+    val sendButton: Color,
+    /** Digits, text and icons on [sendButton]. */
+    val onSendButton: Color,
+    /** The web app's text-only brand buttons; Material's primary, so text buttons, progress and toggles. */
+    val brandText: Color,
+    /** Icons in menus, as in the web app's popover menus. */
+    val menuIcon: Color,
+    /** The chevron on the jump to newest button. */
+    val scrollButtonIcon: Color,
+    /** The border and label of a focused text field: neutral, as in the web app. */
+    val inputFocus: Color,
+    /** Selected chips, and the pill behind the selected tab. */
+    val inputPill: Color,
+    /** Dialogs. */
+    val modal: Color,
+    /** Dropdown menus. */
+    val popover: Color,
+    /** Behind error banners. */
+    val errorBackground: Color,
     val link: Color,
     val code: Color,
     val codeBlock: Color,
@@ -203,12 +218,19 @@ val LightColors = ZulixColors(
     countBadge = hsl(240, 10, 50, 20),
     countBadgeText = hsl(0, 0, 0, 90),
     quietBadgeText = hsl(240, 15, 50),
-    onAccent = Color.White,
     composeArea = hsl(232, 30, 92),
     composeField = Color.White,
     composeBorder = hsl(0, 0, 0, 10),
-    sendButton = hsl(240, 80, 66),
-    accent = Color(0xFF4F42C9), // 7.1:1 with white digits, 6.2:1 on the light background
+    sendButton = hsl(240, 80, 66), // 4.6:1 with white
+    onSendButton = Color.White,
+    brandText = hsl(255, 54, 50),
+    menuIcon = hsl(240, 35, 60),
+    scrollButtonIcon = hsl(240, 30, 50, 95),
+    inputFocus = hsl(229, 22, 10, 80),
+    inputPill = hsl(237, 68, 94),
+    modal = hsl(0, 0, 93),
+    popover = Color.White,
+    errorBackground = hsl(0, 35, 92),
     link = hsl(200, 100, 36),
     code = hsl(0, 0, 0, 6),
     codeBlock = hsl(0, 0, 0, 4),
@@ -223,7 +245,7 @@ val LightColors = ZulixColors(
     directMentionText = hsl(240, 52, 45),
     groupMentionText = hsl(183, 52, 26),
     star = hsl(41, 100, 47),
-    error = hsl(3, 60, 45),
+    error = hsl(359, 94, 35),
     reactionBackground = Color.White,
     reactionBackgroundYours = Color.White,
     reactionBorder = hsl(0, 0, 0, 10),
@@ -254,12 +276,19 @@ val DarkColors = ZulixColors(
     countBadge = hsl(240, 10, 50, 35),
     countBadgeText = hsl(0, 0, 100, 85),
     quietBadgeText = hsl(240, 15, 65),
-    onAccent = Color.White,
     composeArea = hsl(228, 11, 17),
     composeField = hsl(228, 11, 13.6),
-    composeBorder = hsl(0, 0, 100, 14),
-    sendButton = hsl(245, 55, 50),
-    accent = Color(0xFF4F42C9),
+    composeBorder = hsl(0, 0, 0, 80),
+    sendButton = hsl(245, 55, 50), // 7.9:1 with white
+    onSendButton = Color.White,
+    brandText = hsl(246, 96, 79),
+    menuIcon = hsl(240, 35, 60),
+    scrollButtonIcon = hsl(244, 96, 82),
+    inputFocus = hsl(0, 0, 100, 50),
+    inputPill = hsl(240, 65, 60, 38),
+    modal = hsl(0, 0, 14),
+    popover = hsl(0, 0, 17),
+    errorBackground = hsl(0, 52, 18),
     link = hsl(200, 100, 50),
     code = hsl(0, 0, 100, 8),
     codeBlock = hsl(0, 0, 100, 4),
@@ -274,7 +303,7 @@ val DarkColors = ZulixColors(
     directMentionText = hsl(240, 100, 88),
     groupMentionText = hsl(184, 52, 63),
     star = hsl(41, 100, 47),
-    error = hsl(3, 75, 70),
+    error = hsl(7, 100, 74),
     reactionBackground = hsl(0, 0, 0, 30),
     reactionBackgroundYours = hsl(0, 0, 0, 80),
     reactionBorder = hsl(0, 0, 100, 15),

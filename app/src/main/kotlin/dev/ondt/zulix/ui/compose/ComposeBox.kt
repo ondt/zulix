@@ -83,7 +83,7 @@ fun ComposeBox(
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.text),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 8),
-                cursorBrush = SolidColor(colors.icon),
+                cursorBrush = SolidColor(colors.brandText),
                 decorator = { field ->
                     Box(Modifier
                         .heightIn(min = 44.dp)
@@ -104,7 +104,7 @@ fun ComposeBox(
                 enabled = canSend,
                 shape = RoundedCornerShape(6.dp),
                 colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = colors.sendButton, contentColor = colors.onAccent),
+                    containerColor = colors.sendButton, contentColor = colors.onSendButton),
             ) { AppIcon(R.drawable.ic_send, contentDescription = stringResource(R.string.send)) }
         }
     }
