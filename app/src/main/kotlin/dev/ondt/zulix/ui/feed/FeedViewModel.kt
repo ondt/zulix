@@ -16,7 +16,7 @@ import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.FeedState
-import dev.ondt.zulix.core.session.MessageFeed
+import dev.ondt.zulix.core.session.MessageWindow
 import dev.ondt.zulix.core.session.OutgoingMessage
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.DraftStore
@@ -78,7 +78,7 @@ class FeedViewModel @AssistedInject constructor(
     val conversation: Conversation? = (narrow as? Narrow.InConversation)?.conversation
     val status: StateFlow<ConnectionStatus> = session.status
 
-    private class OpenFeed(val feed: MessageFeed, val scope: CoroutineScope)
+    private class OpenFeed(val feed: MessageWindow, val scope: CoroutineScope)
 
     private val openFeed = MutableStateFlow(
         open(screen.messageId?.let(Anchor::At) ?: Anchor.FirstUnread))

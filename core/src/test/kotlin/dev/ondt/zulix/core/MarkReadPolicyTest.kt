@@ -6,7 +6,9 @@ import dev.ondt.zulix.core.model.MarkReadOnScroll
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.session.ZulipSession
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -163,6 +165,7 @@ class MarkReadPolicyTest {
     }
 
     @Test fun aMixedFeedKeepsShowingWhatIsUnread() = test({
+        history += topicMessage(2, flags = "\"mentioned\"")
         feeds["mentioned"] = listOf(topicMessage(2, flags = "\"mentioned\""))
     }) {
         val feed = session.openFeed(Narrow.Mentions, Anchor.FirstUnread, scope.backgroundScope)
@@ -185,13 +188,19 @@ class MarkReadPolicyTest {
         feeds["reaction"] = listOf(topicMessage(1))
         feeds["starred"] = listOf(topicMessage(1, flags = "\"starred\""))
         feeds["home"] = listOf(topicMessage(1), unreadMention, directMessage(3))
+        history += listOf(topicMessage(1, flags = "\"starred\""), unreadMention, directMessage(3).replace("\"read\"", ""))
         if (desktopPolicy != null) moreState = desktop(desktopPolicy)
     }) {
         session.setMarkReadOnScroll(policy)
-        session.keepFeeds(listOf(Narrow.Mentions, Narrow.Reactions, Narrow.Starred, Narrow.CombinedFeed))
+        val narrows = listOf(Narrow.Mentions, Narrow.Reactions, Narrow.Starred, Narrow.CombinedFeed)
+        session.keepFeeds(narrows)
         settle(30.seconds)
-        val fetched = server.requests.count { it.first == "GET messages" && "anchor" in it.second && "narrow" in it.second }
-        assertEquals("all four loaded in the background", 4, fetched)
+        // Ready in the background, from the store: they open loaded.
+        for (narrow in narrows) {
+            val job = Job(scope.backgroundScope.coroutineContext[Job])
+            assertTrue("$narrow", session.openFeed(narrow, Anchor.FirstUnread, scope.backgroundScope + job).state.value.isLoaded)
+            job.cancel()
+        }
         server.newMessage(10, flags = "\"mentioned\"")
         settle(30.seconds)
         assertEquals(setOf(1L, 2L, 10L), unreads.ids(lunch))

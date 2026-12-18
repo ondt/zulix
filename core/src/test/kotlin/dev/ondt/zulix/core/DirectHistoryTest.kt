@@ -3,7 +3,7 @@ package dev.ondt.zulix.core
 import dev.ondt.zulix.core.api.Anchor
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Narrow
-import dev.ondt.zulix.core.session.MessageFeed
+import dev.ondt.zulix.core.session.MessageWindow
 import dev.ondt.zulix.core.session.ZulipSession
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The newest message of every direct conversation, however old. */
@@ -58,11 +59,18 @@ class DirectHistoryTest {
         assertEquals(1, byId.size) // and never again
     }
 
-    @Test fun oldMessagesDontLeakIntoOpenFeeds() = test({ twoOldConversations() }) {
-        val feed = MessageFeed(session, Narrow.CombinedFeed, Anchor.Newest, scope.backgroundScope)
+    @Test fun oldMessagesDontLeakIntoOpenFeeds() = test({
+        twoOldConversations()
+        // More than the first batch of the history, which then starts at 101.
+        history.clear()
+        for (id in 100L..1100) all[id] = topicMessage(id)
+    }) {
+        val feed = MessageWindow(session, Narrow.CombinedFeed, Anchor.Newest, scope.backgroundScope)
         scope.runCurrent()
         assertEquals("m20", preview(aaron))
-        assertEquals(listOf(100L), feed.state.value.messages.map { it.id })
+        val shown = feed.state.value.messages.map { it.id }
+        assertEquals(1100L, shown.last())
+        assertTrue(10L !in shown && 20L !in shown)
         assertEquals(emptySet<Conversation>(), state.unreads.byConversation.keys)
         assertEquals(mapOf(aaron to 20L, zoe to 10L), state.recentDirect.toMap())
     }

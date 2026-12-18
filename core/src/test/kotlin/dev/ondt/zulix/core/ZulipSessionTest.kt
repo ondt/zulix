@@ -8,7 +8,7 @@ import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.EmojiCategory
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.session.ConnectionStatus
-import dev.ondt.zulix.core.session.MessageFeed
+import dev.ondt.zulix.core.session.MessageWindow
 import dev.ondt.zulix.core.session.ZulipSession
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -33,7 +33,7 @@ class ZulipSessionTest {
     private class Fixture(val server: FakeServer, val session: ZulipSession, val scope: TestScope) {
         val state get() = session.state.value!!
         fun feed(narrow: Narrow) =
-            MessageFeed(session, narrow, Anchor.FirstUnread, scope.backgroundScope).also { scope.runCurrent() }
+            MessageWindow(session, narrow, Anchor.FirstUnread, scope.backgroundScope).also { scope.runCurrent() }
         fun settle() = scope.runCurrent()
     }
 
@@ -196,7 +196,7 @@ class ZulipSessionTest {
     }
 
     @Test fun messagesArrivingDuringTheFirstFetchAreKept() = test {
-        val feed = MessageFeed(session, Narrow.InConversation(lunch), Anchor.Newest, scope.backgroundScope)
+        val feed = MessageWindow(session, Narrow.InConversation(lunch), Anchor.Newest, scope.backgroundScope)
         server.newMessage(10)
         settle()
         assertEquals(listOf(10L), feed.state.value.messages.map { it.id })

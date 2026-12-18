@@ -1,5 +1,7 @@
 package dev.ondt.zulix.core
 
+import dev.ondt.zulix.core.content.parseMessageContent
+import dev.ondt.zulix.core.image.resizePremultiplied
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.EmojiCategory
@@ -13,8 +15,6 @@ import dev.ondt.zulix.core.model.emojiSections
 import dev.ondt.zulix.core.model.emojiText
 import dev.ondt.zulix.core.model.frequentEmoji
 import dev.ondt.zulix.core.model.search
-import dev.ondt.zulix.core.content.parseMessageContent
-import dev.ondt.zulix.core.image.resizePremultiplied
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

@@ -18,6 +18,7 @@ import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.model.UserSettings
 import dev.ondt.zulix.core.model.emojiSections
 import dev.ondt.zulix.core.model.frequentEmoji
+import dev.ondt.zulix.core.store.Change
 import dev.ondt.zulix.core.store.HistoryLimits
 import dev.ondt.zulix.core.store.InMemoryMessageDb
 import dev.ondt.zulix.core.store.MessageDb
@@ -84,7 +85,8 @@ data class OutgoingMessage(
 class ZulipSession(
     val api: ZulipApi,
     internal val scope: CoroutineScope,
-    dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    /** Also where HTML is parsed, off [confined]. */
+    private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
     /** The phone's clock, in milliseconds. */
     private val now: () -> Long = System::currentTimeMillis,
     private val onUnparseableEvent: (Event.Ignored) -> Unit = {},
@@ -137,7 +139,41 @@ class ZulipSession(
     suspend fun reportPresence(isOnScreen: Flow<Boolean>, hadUserInput: AtomicBoolean): Nothing =
         presenceReporter.run(isOnScreen, hadUserInput)
 
-    internal val feeds = LinkedHashSet<MessageFeed>()
+    /** The windows open on the messages. Only on [confined]. */
+    internal val windows = LinkedHashSet<MessageWindow>()
+
+    /** The messages windows show, parsed. Only on [confined]. */
+    internal val cache = MessageCache()
+
+    init {
+        scope.launch(confined) { store.changes.collect(::onChange) }
+    }
+
+    /** After the store committed [change]: what windows hold is read again where it changed. */
+    private suspend fun onChange(change: Change) {
+        cache.committed(change.upTo)
+        cache.remove(change.deleted)
+        val stale = change.updated.filter { it in cache && cache.isOlderThan(it, change.upTo) }
+        if (stale.isNotEmpty()) {
+            reload(stale)
+            windows.toList().forEach { it.republish() }
+        }
+        windows.toList().forEach { it.onChange(change) }
+    }
+
+    /** Reads these messages from the store into [cache], parsing them off [confined]. */
+    private suspend fun reload(ids: Collection<Long>) {
+        val (rows, seq) = store.readAt { ids.chunked(500).flatMap { get(it) } }
+        val held = rows.associate { it.id to cache[it.id] }
+        val parsed = withContext(dispatcher) { rows.map { MessageCache.Parsed.of(it, held[it.id]) } }
+        cache.put(parsed, seq)
+    }
+
+    /** Makes sure [cache] has these messages, as far as the store does. */
+    internal suspend fun loadIntoCache(ids: Collection<Long>) {
+        val missing = ids.filter { it !in cache }
+        if (missing.isNotEmpty()) reload(missing)
+    }
 
     private class Queue(val id: String, val lastEventId: Long, val longPoll: Duration, val timeoutSeconds: Int)
 
@@ -243,7 +279,7 @@ class ZulipSession(
         _typing.value = emptyMap()
         _outgoing.update { outgoing -> outgoing.filter { it.sentId == null } }
         forgetFeeds()
-        feeds.toList().forEach { it.restart() }
+        windows.toList().forEach { it.restart() }
         filling?.cancel()
         uncertainDirect.clear()
         askedPreviews.clear()
@@ -555,14 +591,14 @@ class ZulipSession(
         val after = before.reduce(event)
         _state.value = after
         _messages.value = _messages.value.reduce(event, after.selfUserId)
-        store.onEvent(event, after.selfUserId)
+        val seq = store.onEvent(event, after.selfUserId) ?: 0
         store.onChannels(event) { before.channels[it]?.isPrivate == true }
+        cache.apply(event, after.selfUserId, seq)
         if (lookingUp.isNotEmpty()) changedWhileLookingUp += event.messageIds().filter { it in lookingUp }
         when (event) {
             is Event.Typing -> applyTyping(event, after)
             is Event.NewMessage -> {
-                val message = _messages.value.getValue(event.message.id)
-                stopTyping(message.conversation, message.senderId)
+                stopTyping(event.message.conversation(after.selfUserId), event.message.senderId)
                 if (event.localId != null) {
                     _outgoing.update { outgoing -> outgoing.filterNot { it.localId == event.localId } }
                 }
@@ -571,7 +607,7 @@ class ZulipSession(
             is Event.Ignored -> if (event.error != null) onUnparseableEvent(event)
             else -> Unit
         }
-        feeds.toList().forEach { it.onEvent(event) }
+        windows.toList().forEach { it.onEvent(event, seq) }
     }
 
     /** Adds fetched messages. Ones already here win, because events may have updated them since. */
@@ -587,7 +623,7 @@ class ZulipSession(
 
     // region Feeds kept loaded
 
-    private class KeptFeed(val feed: MessageFeed, val job: Job) {
+    private class KeptFeed(val feed: MessageWindow, val job: Job) {
         /** How many screens show it. */
         var users = 0
     }
@@ -626,9 +662,9 @@ class ZulipSession(
      * A feed of [narrow] opening at [anchor], for as long as [scope] lives. One of [keepFeeds]
      * opening at the first unread message comes loaded if it could be, and stays loaded after.
      */
-    fun openFeed(narrow: Narrow, anchor: Anchor, scope: CoroutineScope): MessageFeed {
+    fun openFeed(narrow: Narrow, anchor: Anchor, scope: CoroutineScope): MessageWindow {
         val entry = synchronized(kept) {
-            if (anchor != Anchor.FirstUnread || narrow !in wanted) return MessageFeed(this, narrow, anchor, scope)
+            if (anchor != Anchor.FirstUnread || narrow !in wanted) return MessageWindow(this, narrow, anchor, scope)
             (kept[narrow] ?: keep(narrow)).also { it.users++ }
         }
         entry.feed.reopen()
@@ -638,21 +674,21 @@ class ZulipSession(
 
     private fun keep(narrow: Narrow): KeptFeed = synchronized(kept) {
         val job = Job(scope.coroutineContext.job)
-        KeptFeed(MessageFeed(this, narrow, Anchor.FirstUnread, scope + job), job).also { kept[narrow] = it }
+        KeptFeed(MessageWindow(this, narrow, Anchor.FirstUnread, scope + job), job).also { kept[narrow] = it }
     }
 
     /** Only on [confined]. */
     private fun drop(narrow: Narrow) {
         val entry = synchronized(kept) { kept.remove(narrow) } ?: return
         entry.job.cancel()
-        feeds -= entry.feed
+        windows -= entry.feed
     }
 
     private fun release(narrow: Narrow, entry: KeptFeed) {
         synchronized(kept) {
             entry.users--
             if (entry.users > 0 || kept[narrow] !== entry) return
-            if (narrow in wanted && entry.feed.shrink(KEPT_MESSAGES)) return
+            if (narrow in wanted) return
         }
         drop(narrow)
         preload()
@@ -734,21 +770,16 @@ class ZulipSession(
     }
 
     private suspend fun lookUpBatch(narrow: Narrow, batch: List<Long>, self: Int) {
-        // The saved history knows who sent most recent messages, which saves asking for others'.
-        val ask = if (narrow == Narrow.Reactions) {
-            val senders = store.senders(batch)
-            batch.filter { (senders[it] ?: self) == self }
-        } else batch
+        // The store tells the windows about what it has; the rest is fetched into it.
+        val saved = store.senders(batch)
+        val ask = batch.filter { it !in saved }
         if (ask.isEmpty()) return
         lookingUp += ask
         try {
-            val found = api.messages(ask, narrow, self).map { it.toMessage(self) }
+            val found = api.messages(ask, narrow, self)
             val changed = ask.filter { it in changedWhileLookingUp }
             if (changed.isNotEmpty()) toLookUp.getOrPut(narrow, ::LinkedHashSet) += changed
-            val fresh = found.filter { it.id !in changed }
-            addFetched(fresh)
-            val ids = fresh.map { it.id }
-            feeds.toList().filter { it.narrow == narrow }.forEach { it.onLookedUp(ids) }
+            store.saveFetched(found.filter { it.id !in changed }, self)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -822,7 +853,7 @@ class ZulipSession(
             val id = api.sendMessage(message.conversation, message.content, self, queue?.id, message.localId)
             // The event that replaces this entry usually arrives before this answer does.
             updateOutgoing(message.localId) { it.copy(sentId = id) }
-            if (id in _messages.value) discardOutgoing(message.localId)
+            if (id in _messages.value || id in cache) discardOutgoing(message.localId)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -935,7 +966,7 @@ class ZulipSession(
      */
     suspend fun toggleReaction(messageId: Long, emoji: Emoji) = withContext(confined + NonCancellable) {
         val self = _state.value?.selfUserId ?: return@withContext
-        val message = _messages.value[messageId] ?: return@withContext
+        val message = cache[messageId] ?: _messages.value[messageId] ?: return@withContext
         if (!pendingReactions.add(messageId to emoji)) return@withContext // a double tap
         val isAdding = Reaction(emoji, self) !in message.reactions
         fun show(isAdded: Boolean) = apply(

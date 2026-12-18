@@ -1,0 +1,436 @@
+package dev.ondt.zulix.core.session
+
+import dev.ondt.zulix.core.api.Anchor
+import dev.ondt.zulix.core.api.Event
+import dev.ondt.zulix.core.model.Conversation
+import dev.ondt.zulix.core.model.Message
+import dev.ondt.zulix.core.model.MessageFlag
+import dev.ondt.zulix.core.model.Narrow
+import dev.ondt.zulix.core.store.Change
+import dev.ondt.zulix.core.store.LIVE
+import dev.ondt.zulix.core.store.NarrowKey
+import dev.ondt.zulix.core.store.RowFilter
+import dev.ondt.zulix.core.store.Span
+import dev.ondt.zulix.core.store.Spans
+import dev.ondt.zulix.core.store.isEventFed
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class FeedState(
+    /** Oldest first. */
+    val messages: List<Message> = emptyList(),
+    val isLoaded: Boolean = false,
+    val hasOldest: Boolean = false,
+    val hasNewest: Boolean = false,
+    val isLoadingOlder: Boolean = false,
+    val isLoadingNewer: Boolean = false,
+    /** The message to open at, or null for the newest. */
+    val initialAnchor: Long? = null,
+    /** Set when the whole conversation was renamed or moved, for example by resolving its topic. */
+    val movedTo: Conversation? = null,
+    val error: Throwable? = null,
+)
+
+/**
+ * A scrollable window onto the messages matching [narrow], read from the store and kept
+ * current by it. It opens at [anchor] without asking the server where the store has every
+ * message of the narrow around there (see [dev.ondt.zulix.core.store.MessageStore.trusted]),
+ * and pages through the store the same way; only beyond that does it fetch, which the store
+ * saves, and only then is there a spinner. Where the store has some messages there but
+ * can't vouch for them, it shows those while it fetches.
+ *
+ * It covers a range of IDs, [lo] to [hi], and shows every message of the narrow there. After
+ * each commit of the store that touches that range it reads it again. Events show at once,
+ * through the session's [MessageCache]. Like the web app, it keeps showing a message you
+ * unstarred, or that no longer mentions you or has reactions, until it's opened again.
+ * Lives as long as [scope].
+ */
+class MessageWindow internal constructor(
+    private val session: ZulipSession,
+    val narrow: Narrow,
+    private val anchor: Anchor,
+    private val scope: CoroutineScope,
+) {
+    private val _state = MutableStateFlow(FeedState())
+    val state: StateFlow<FeedState> = _state.asStateFlow()
+
+    // Everything below is only touched on session.confined.
+    private var lo = 0L
+    private var hi = -1L
+    /** What's shown, by ID. */
+    private var ids: List<Long> = emptyList()
+    private val pinned = HashSet<Long>()
+    /** Ranges this window's own fetches showed complete since the event queue was made. */
+    private var proven = Spans.EMPTY
+    /** Whether one of them reached the newest message, so events keep this window current. */
+    private var liveProven = false
+    /** Messages events brought before the store had them, with the op that saves them. */
+    private val arrived = HashMap<Long, Long>()
+    private var fetch: Job? = null
+    private var query: Job? = null
+    private var queryAgain = false
+
+    init {
+        scope.launch(session.confined) {
+            session.windows += this@MessageWindow
+            try {
+                launch { session.store.caughtUpFlow.drop(1).collect { publish() } }
+                open()
+                awaitCancellation()
+            } finally {
+                session.windows -= this@MessageWindow
+                fetch?.cancel()
+                session.cache.unpin(pinned)
+                pinned.clear()
+            }
+        }
+    }
+
+    private val isSticky get() = narrow == Narrow.Starred || narrow == Narrow.Mentions || narrow == Narrow.Reactions
+
+    fun retry() {
+        scope.launch(session.confined) {
+            if (_state.value.isLoaded) _state.update { it.copy(error = null) } else open()
+        }
+    }
+
+    // region Opening
+
+    private suspend fun open() {
+        val realm = session.state.filterNotNull().first()
+        session.store.awaitLoaded()
+        _state.update { it.copy(error = null) }
+        val position = position(realm)
+        val span = position?.let { known(realm).find(it) }
+        if (position != null && span != null) {
+            showAround(position, span, realm)
+            return
+        }
+        // Not known complete there: what's saved shows meanwhile, and the server says.
+        if (position != null) showSaved(position, realm)
+        fetchServer(Fetch.INITIAL, position?.takeIf { it != LIVE }?.let(Anchor::At) ?: anchor, BEFORE, AFTER, includeAnchor = true)
+    }
+
+    /** Where to open: an ID, [LIVE] for the newest, or null if only the server can tell. */
+    private suspend fun position(realm: RealmState): Long? = when (anchor) {
+        is Anchor.At -> anchor.messageId
+        Anchor.Newest -> LIVE
+        Anchor.FirstUnread -> firstUnread(realm)
+    }
+
+    /**
+     * The first unread message of the narrow, from the unread list register gave and events
+     * keep current, as the server's first_unread would: in the narrows that list covers.
+     * Starred and reactions ask the store. Where the list left out older unread messages and
+     * nothing is found, only the server knows.
+     */
+    private suspend fun firstUnread(realm: RealmState): Long? {
+        val unreads = realm.unreads
+        val found = when (val narrow = narrow) {
+            is Narrow.InConversation -> unreads.ids(narrow.conversation).minOrNull()
+            is Narrow.InChannel -> unreads.byConversation
+                .filterKeys { (it as? Conversation.Topic)?.channelId == narrow.channelId }.values.flatten().minOrNull()
+            Narrow.Mentions -> unreads.mentions.minOrNull()
+            Narrow.CombinedFeed -> unreads.byConversation.filterKeys { !realm.isMuted(it) }.values.flatten().minOrNull()
+            Narrow.Starred, Narrow.Reactions -> {
+                val filter = RowFilter.of(narrow, realm.selfUserId)
+                val spans = known(realm).list
+                session.store.readAt {
+                    spans.firstNotNullOfOrNull { ids(filter, it.first, it.last, false, 1, unreadOnly = true).firstOrNull() }
+                }.first
+            }
+        }
+        return found ?: if (realm.oldUnreadsMissing) null else LIVE
+    }
+
+    /** Where the store has every message of the narrow, or this window's fetches showed so. */
+    private fun known(realm: RealmState): Spans = session.store.trusted(narrow, realm).union(proven)
+
+    /** Opens on the store's messages around [position], all of them there for [span]. */
+    private suspend fun showAround(position: Long, span: Span, realm: RealmState) {
+        val filter = RowFilter.of(narrow, realm.selfUserId)
+        // The combined feed reads past what's muted.
+        val before = if (narrow == Narrow.CombinedFeed) BEFORE * 4 else BEFORE
+        val (below, above) = session.store.readAt {
+            ids(filter, span.first, if (position == LIVE) LIVE else position - 1, true, before) to
+                if (position == LIVE) emptyList() else ids(filter, position, span.last, false, AFTER)
+        }.first
+        lo = if (below.size < before) span.first else below.last()
+        hi = when {
+            position == LIVE -> LIVE
+            above.size < AFTER -> span.last
+            else -> above.last()
+        }
+        requery()
+        publish { it.copy(isLoaded = true, initialAnchor = openingAt(position)) }
+    }
+
+    /** Shows what the store has around [position] while the server is asked. */
+    private suspend fun showSaved(position: Long, realm: RealmState) {
+        val filter = RowFilter.of(narrow, realm.selfUserId)
+        val (below, above) = session.store.readAt {
+            ids(filter, 0, if (position == LIVE) LIVE else position - 1, true, BEFORE) to
+                if (position == LIVE) emptyList() else ids(filter, position, LIVE, false, AFTER)
+        }.first
+        val saved = (below + above).sorted()
+        if (saved.isEmpty()) return
+        lo = saved.first()
+        hi = saved.last()
+        requery()
+        if (ids.isNotEmpty()) publish { it.copy(isLoaded = true, initialAnchor = openingAt(position)) }
+    }
+
+    private fun openingAt(position: Long): Long? = when (anchor) {
+        is Anchor.At -> anchor.messageId
+        Anchor.FirstUnread -> position.takeIf { it != LIVE }
+        Anchor.Newest -> null
+    }
+
+    // endregion
+
+    // region Paging
+
+    fun loadOlder() {
+        scope.launch(session.confined) {
+            val state = _state.value
+            if (!state.isLoaded || state.hasOldest || fetch?.isActive == true || lo <= 0) return@launch
+            val realm = session.state.value ?: return@launch
+            val span = known(realm).find(lo - 1)
+            if (span != null) {
+                val older = session.store.readAt { ids(RowFilter.of(narrow, realm.selfUserId), span.first, lo - 1, true, PAGE) }.first
+                lo = if (older.size < PAGE) span.first else older.last()
+                requery()
+                publish()
+                return@launch
+            }
+            _state.update { it.copy(isLoadingOlder = true, error = null) }
+            fetchServer(Fetch.OLDER, Anchor.At(lo), PAGE, 0, includeAnchor = false)
+        }
+    }
+
+    fun loadNewer() {
+        scope.launch(session.confined) {
+            val state = _state.value
+            if (!state.isLoaded || state.hasNewest || fetch?.isActive == true) return@launch
+            val realm = session.state.value ?: return@launch
+            val span = if (hi == LIVE) null else known(realm).find(hi + 1)
+            if (span != null) {
+                val newer = session.store.readAt { ids(RowFilter.of(narrow, realm.selfUserId), hi + 1, span.last, false, PAGE) }.first
+                hi = if (newer.size < PAGE) span.last else newer.last()
+                requery()
+                publish()
+                return@launch
+            }
+            _state.update { it.copy(isLoadingNewer = true, error = null) }
+            val from = if (hi == LIVE) ids.lastOrNull() ?: lo else hi
+            fetchServer(Fetch.NEWER, Anchor.At(from), 0, PAGE, includeAnchor = false)
+        }
+    }
+
+    private enum class Fetch { INITIAL, OLDER, NEWER }
+
+    private fun fetchServer(kind: Fetch, at: Anchor, before: Int, after: Int, includeAnchor: Boolean) {
+        fetch = scope.launch(session.confined) {
+            try {
+                val realm = session.state.filterNotNull().first()
+                val live = isEventFed(narrow) { realm.channels.containsKey(it) }
+                val fetched = session.store.fetchNarrow(session.api, narrow, at, before, after, includeAnchor, realm.selfUserId, live)
+                val result = fetched.result
+                val returned = result.messages.map { it.id }
+                val span = fetched.proven
+                    ?: if (returned.isNotEmpty()) Span(returned.min(), returned.max()) else null
+                if (fetched.proven != null) {
+                    proven = proven.add(fetched.proven)
+                    if (fetched.proven.isLive) liveProven = true
+                }
+                when (kind) {
+                    Fetch.INITIAL -> if (span != null) {
+                        lo = span.first
+                        hi = span.last
+                    }
+                    Fetch.OLDER -> lo = span?.first ?: if (result.foundOldest) 0 else lo
+                    Fetch.NEWER -> hi = span?.last ?: hi
+                }
+                requery()
+                publish {
+                    it.copy(
+                        isLoaded = true,
+                        isLoadingOlder = false,
+                        isLoadingNewer = false,
+                        initialAnchor = if (kind == Fetch.INITIAL) openingAfterFetch(returned) else it.initialAnchor,
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(error = e, isLoadingOlder = false, isLoadingNewer = false) }
+            }
+        }
+    }
+
+    private fun openingAfterFetch(returned: List<Long>): Long? = when (anchor) {
+        is Anchor.At -> anchor.messageId
+        Anchor.FirstUnread -> returned.firstOrNull { session.cache[it]?.isRead == false }
+        Anchor.Newest -> null
+    }
+
+    // endregion
+
+    // region Keeping current
+
+    /**
+     * Reads again what the store has in the range shown. A message that an event brought,
+     * which the store doesn't have yet, stays.
+     */
+    private suspend fun requery() {
+        val realm = session.state.value ?: return
+        if (hi < lo) {
+            ids = emptyList()
+            return
+        }
+        val (found, seq) = session.store.readAt { ids(RowFilter.of(narrow, realm.selfUserId), lo, hi, false, Int.MAX_VALUE) }
+        session.loadIntoCache(found)
+        arrived.values.removeAll { it <= seq }
+        val shown = found.filter { id -> session.cache[id]?.let { realm.shows(it, narrow) } == true }.toHashSet()
+        if (isSticky) ids.filterTo(shown) { it in session.cache && it in lo..hi }
+        shown += arrived.keys
+        ids = shown.sorted()
+    }
+
+    /** Reads again soon, once for any number of calls meanwhile. */
+    private fun requeryLater() {
+        if (query?.isActive == true) {
+            queryAgain = true
+            return
+        }
+        query = scope.launch(session.confined) {
+            do {
+                queryAgain = false
+                requery()
+                publish()
+            } while (queryAgain)
+        }
+    }
+
+    /** After the session applied [event], which the store applies in op [seq]. */
+    internal fun onEvent(event: Event, seq: Long) {
+        if (!_state.value.isLoaded) return
+        when (event) {
+            is Event.NewMessage -> {
+                val message = session.cache[event.message.id] ?: return
+                if (hi != LIVE || session.state.value?.shows(message, narrow) != true) return
+                arrived[message.id] = seq
+                if (message.id !in ids) ids = (ids + message.id).sorted()
+                publish()
+            }
+            is Event.UpdateMessage -> {
+                movedAway(event)
+                publish()
+            }
+            is Event.DeleteMessages, is Event.Reaction, is Event.UpdateFlags -> {
+                publish()
+                val joining = when (event) {
+                    is Event.Reaction -> if (narrow == Narrow.Reactions && event.op == "add") listOf(event.messageId) else emptyList()
+                    is Event.UpdateFlags ->
+                        if (narrow == Narrow.Starred && event.flag == MessageFlag.STARRED && event.op == "add") event.messages else emptyList()
+                    else -> emptyList()
+                }
+                // One the store doesn't have is fetched; the store tells about the rest.
+                for (id in joining) if (id in lo..hi && id !in session.cache) session.lookUp(narrow, id)
+            }
+            else -> Unit
+        }
+    }
+
+    /** A conversation whose messages all moved, for example by resolving its topic, tells where to. */
+    private fun movedAway(event: Event.UpdateMessage) {
+        val conversation = (narrow as? Narrow.InConversation)?.conversation ?: return
+        val destination = event.movedTo() ?: return
+        val source = event.channelId?.let { Conversation.Topic(it, event.origTopic.orEmpty()) }
+        if (source != conversation || destination == conversation) return
+        val moved = event.messageIds.toSet()
+        if (ids.isNotEmpty() && ids.all { it in moved }) {
+            ids = emptyList()
+            _state.update { it.copy(movedTo = destination, messages = emptyList()) }
+        }
+    }
+
+    /** After the store committed [change]. */
+    internal fun onChange(change: Change) {
+        if (!_state.value.isLoaded) return
+        val touched = change.inserted.keys.any { it in lo..hi } || change.updated.any { it in lo..hi } ||
+            change.deleted.any { it in lo..hi } || change.moved.isNotEmpty() ||
+            change.spans.any { it == NarrowKey.ALL || it == NarrowKey.of(narrow) }
+        if (touched) requeryLater()
+    }
+
+    /**
+     * The session has a new event queue: what this window's fetches showed is only known up to
+     * then. One that reaches the newest message asks the server what's new, as it can't tell
+     * whether the store will have it until its catch-up is done.
+     */
+    internal fun restart() {
+        proven = Spans.EMPTY
+        liveProven = false
+        arrived.clear()
+        if (!_state.value.isLoaded) {
+            fetch?.cancel()
+            scope.launch(session.confined) { open() }
+            return
+        }
+        if (hi == LIVE && fetch?.isActive != true) {
+            val newest = ids.lastOrNull()
+            if (newest == null) fetchServer(Fetch.INITIAL, Anchor.Newest, BEFORE, 0, includeAnchor = true)
+            else fetchServer(Fetch.NEWER, Anchor.At(newest), 0, PAGE, includeAnchor = false)
+        }
+        publish()
+    }
+
+    /**
+     * Opening again a window that was kept: at the first message unread by now, like a fresh
+     * opening, rather than where that was when it opened.
+     */
+    internal fun reopen() {
+        if (anchor != Anchor.FirstUnread) return
+        _state.update { state ->
+            if (!state.isLoaded) state else state.copy(initialAnchor = state.messages.firstOrNull { !it.isRead }?.id)
+        }
+    }
+
+    /** The cache read messages shown again. */
+    internal fun republish() {
+        if (_state.value.isLoaded) publish()
+    }
+
+    // endregion
+
+    private fun publish(change: (FeedState) -> FeedState = { it }) {
+        val realm = session.state.value
+        val messages = ids.mapNotNull { session.cache[it] }.filter { isSticky || narrow.contains(it) }
+        ids = messages.map { it.id }
+        val now = ids.toHashSet()
+        session.cache.pin(now - pinned)
+        session.cache.unpin(pinned - now)
+        pinned.clear()
+        pinned += now
+        val hasNewest = hi == LIVE && (liveProven ||
+            session.store.isCaughtUp && realm != null && session.store.trusted(narrow, realm).find(LIVE) != null)
+        _state.update { change(it).copy(messages = messages, hasOldest = lo <= 0 && hi >= lo, hasNewest = hasNewest) }
+    }
+
+    private companion object {
+        const val BEFORE = 50
+        const val AFTER = 100
+        const val PAGE = 100
+    }
+}

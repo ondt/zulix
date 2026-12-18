@@ -66,6 +66,8 @@ data class Change(
     val moved: Map<Long, Conversation>,
     /** Narrows, by [NarrowKey], whose spans changed. */
     val spans: Set<String>,
+    /** Every op the store was asked for up to this one is in, as numbered by [MessageStore.onEvent] and [MessageStore.readAt]. */
+    val upTo: Long,
 )
 
 /**
@@ -114,7 +116,19 @@ class MessageStore(
     private val pendingRead: () -> Set<Long> = { emptySet() },
 ) {
     /** [done] runs once the transaction [run] was part of is over. */
-    private class Op(val writes: Boolean, val run: MessageDb.() -> Unit, val done: (() -> Unit)? = null)
+    private class Op(val writes: Boolean, val run: MessageDb.() -> Unit, val done: (() -> Unit)? = null) {
+        var seq = 0L
+    }
+
+    /** The number of the last op asked for. Guarded by [ops]. */
+    private var lastSeq = 0L
+
+    /** Asks for [op], returning its number: ops run in that order. */
+    private fun send(op: Op): Long = synchronized(ops) {
+        op.seq = ++lastSeq
+        ops.trySend(op)
+        op.seq
+    }
 
     private val ops = Channel<Op>(Channel.UNLIMITED)
 
@@ -211,17 +225,17 @@ class MessageStore(
             forgetAll()
             runCatching { db.takeChanges() }
             publish(null)
-        } else if (batch.any { it.writes }) commit()
+        } else if (batch.any { it.writes }) commit(batch.maxOf { it.seq })
         batch.forEach { it.done?.invoke() }
     }
 
-    private fun commit() {
+    private fun commit(upTo: Long) {
         val changes = runCatching { db.takeChanges() }.onFailure(onError).getOrNull()
         publish(changes)
         _spans.value = spanState
         _receivedFrom.value = receivedState
         if (changes == null || changes.isEmpty() && changedSpans.isEmpty()) return
-        _changes.tryEmit(Change(++version, changes.inserted, changes.updated, changes.deleted, changes.moved, changedSpans.toSet()))
+        _changes.tryEmit(Change(++version, changes.inserted, changes.updated, changes.deleted, changes.moved, changedSpans.toSet(), upTo))
         changedSpans.clear()
     }
 
@@ -284,16 +298,20 @@ class MessageStore(
 
     // endregion
 
-    private fun post(op: MessageDb.() -> Unit) {
-        ops.trySend(Op(writes = true, op))
-    }
+    private fun post(op: MessageDb.() -> Unit): Long = send(Op(writes = true, op))
 
     /** Runs [block] on the store after everything asked before it, and returns once its transaction is over. */
-    private suspend fun <T> read(writes: Boolean = false, block: MessageDb.() -> T): T {
+    private suspend fun <T> read(writes: Boolean = false, block: MessageDb.() -> T): T = readAt(writes, block).first
+
+    /**
+     * Runs [block] on the store after everything asked before it, and returns once its
+     * transaction is over, with the op's number: what it read is as of every op before it.
+     */
+    suspend fun <T> readAt(writes: Boolean = false, block: MessageDb.() -> T): Pair<T, Long> {
         val result = CompletableDeferred<T>()
         var value: Result<T>? = null
-        ops.trySend(Op(writes, run = { value = runCatching { block() } }, done = { result.completeWith(value!!) }))
-        return result.await()
+        val seq = send(Op(writes, run = { value = runCatching { block() } }, done = { result.completeWith(value!!) }))
+        return result.await() to seq
     }
 
     // region Events and flags
@@ -304,10 +322,11 @@ class MessageStore(
      */
     private val missedByFetch = ArrayList<MutableList<MessageDb.() -> Unit>>()
 
-    /** Keeps the store current. Call it on [confined], for every live event, in order. */
-    fun onEvent(event: Event, selfUserId: Int) {
-        record(effectOf(event, selfUserId) ?: return)
-    }
+    /**
+     * Keeps the store current. Call it on [confined], for every live event, in order. Returns
+     * the number of the op that applies it, or null if it changes nothing here.
+     */
+    fun onEvent(event: Event, selfUserId: Int): Long? = record(effectOf(event, selfUserId) ?: return null)
 
     /**
      * For an event from the queue of an earlier run, drained after this run's register. Its
@@ -315,9 +334,9 @@ class MessageStore(
      * flag events are left out, and a new message takes them from [now]: register's lists
      * and the live events since. Everything else applies as it would live.
      */
-    fun onDrainedEvent(event: Event, selfUserId: Int, now: RealmState) {
+    fun onDrainedEvent(event: Event, selfUserId: Int, now: RealmState): Long? {
         val effect: MessageDb.() -> Unit = when (event) {
-            is Event.UpdateFlags -> return
+            is Event.UpdateFlags -> return null
             is Event.NewMessage -> {
                 val row = StoredMessage.from(event.message, selfUserId, event.flags)
                 val id = row.id
@@ -325,14 +344,14 @@ class MessageStore(
                     (if (id in now.unreads) 0 else MessageFlags.READ) or (if (id in now.starred) MessageFlags.STARRED else 0)
                 ({ upsert(listOf(row.copy(flags = flags))) })
             }
-            else -> effectOf(event, selfUserId) ?: return
+            else -> effectOf(event, selfUserId) ?: return null
         }
-        record(effect)
+        return record(effect)
     }
 
-    private fun record(effect: MessageDb.() -> Unit) {
+    private fun record(effect: MessageDb.() -> Unit): Long {
         missedByFetch.forEach { it += effect }
-        post(effect)
+        return post(effect)
     }
 
     /**
@@ -421,6 +440,14 @@ class MessageStore(
     /** Whether this start's catch-up is done, so the lists show what the server has. */
     val isCaughtUp get() = caughtUp
 
+    private val _caughtUp = MutableStateFlow(false)
+
+    /**
+     * [isCaughtUp], to follow: until then, spans that reach the newest message only did as of
+     * the last time the app was connected.
+     */
+    val caughtUpFlow: StateFlow<Boolean> = _caughtUp.asStateFlow()
+
     /**
      * Call when the session registers a new event queue, before applying its events:
      * events may have been missed, so the next [catchUp] asks the server what changed.
@@ -429,6 +456,7 @@ class MessageStore(
         job?.cancel()
         missedByFetch.clear() // of fetches that were cancelled
         caughtUp = false
+        _caughtUp.value = false
         isPruned = false
         refreshedFrom = null
         // Before any event of the new queue can save a newer message.
@@ -461,6 +489,7 @@ class MessageStore(
             }
         }
         caughtUp = true
+        _caughtUp.value = true
     }
 
     private suspend fun fetchNewest(api: ZulipApi, selfUserId: Int, older: Stretch?) {
@@ -714,6 +743,27 @@ class MessageStore(
         receivedState = if (from == null) receivedState - channelId else receivedState + (channelId to from)
     }
 
+    /**
+     * Where the store has every message of [narrow], as of the last commit: its own spans, and
+     * the span of all messages where that holds the narrow's messages too (see [received]).
+     * Spans that reach the newest message did so as of the last time the app was connected
+     * until [caughtUpFlow]. With [checkedOnly] false, also spans that a gap left to be verified.
+     */
+    fun trusted(narrow: Narrow, realm: RealmState, checkedOnly: Boolean = true): Spans {
+        val spans = spans.value
+        val received = received(narrow) { channelId ->
+            realm.channels[channelId]?.let { ChannelHistory(it.historyPublicToSubscribers, receivedFrom.value[channelId]) }
+        }
+        val own = spans[NarrowKey.of(narrow)] ?: Spans.EMPTY
+        val all = spans[NarrowKey.ALL] ?: Spans.EMPTY
+        return if (checkedOnly) trusted(own, all, received) else own.union(all.intersect(received))
+    }
+
+    /** Returns once the store has read what it saved, so that [spans] and the like are as saved. */
+    suspend fun awaitLoaded() {
+        read { }
+    }
+
     /** What a fetch of a narrow brought, and the IDs where it showed every message of the narrow. */
     class NarrowFetch(val result: MessagesResult, val proven: Span?)
 
@@ -762,7 +812,7 @@ class MessageStore(
      * channel whose history becomes readable or unreadable to subscribers no longer says
      * which messages reached you. A deleted channel takes its messages along.
      */
-    fun onChannels(event: Event, isPrivate: (Int) -> Boolean) {
+    fun onChannels(event: Event, isPrivate: (Int) -> Boolean): Long? {
         val effect: MessageDb.() -> Unit = when (event) {
             is Event.SubscriptionsRemoved -> {
                 val left = event.subscriptions.map { it.id to isPrivate(it.id) }
@@ -778,7 +828,7 @@ class MessageStore(
                     }
                 })
             }
-            is Event.ChannelChanged -> if (event.property != "history_public_to_subscribers") return
+            is Event.ChannelChanged -> if (event.property != "history_public_to_subscribers") return null
                 else ({ setReceived(event.channelId, null) })
             is Event.ChannelsDeleted -> {
                 {
@@ -789,9 +839,9 @@ class MessageStore(
                     }
                 }
             }
-            else -> return
+            else -> return null
         }
-        record(effect)
+        return record(effect)
     }
 
     /** The keys of the channel's narrow and of its topics'. */

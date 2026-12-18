@@ -2,12 +2,12 @@ package dev.ondt.zulix.core
 
 import dev.ondt.zulix.core.api.Anchor
 import dev.ondt.zulix.core.model.Emoji
-import dev.ondt.zulix.core.model.Narrow
-import dev.ondt.zulix.core.session.MessageFeed
 import dev.ondt.zulix.core.model.EmojiCategory
 import dev.ondt.zulix.core.model.EmojiPick
+import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.Reaction
 import dev.ondt.zulix.core.model.frequentEmoji
+import dev.ondt.zulix.core.session.MessageWindow
 import dev.ondt.zulix.core.session.ZulipSession
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -128,7 +128,7 @@ class EmojiFrequencyTest {
     }
 
     @Test fun remembersWhatYouPickedFromHere() = test({ history += topicMessage(10) }) {
-        MessageFeed(session, Narrow.CombinedFeed, Anchor.Newest, scope.backgroundScope) // you react in a feed
+        MessageWindow(session, Narrow.CombinedFeed, Anchor.Newest, scope.backgroundScope) // you react in a feed
         settle()
         session.toggleReaction(10, party)
         settle()
