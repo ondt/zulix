@@ -48,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -441,8 +442,9 @@ internal fun ConversationListItem(
     val colors = ZulixTheme.colors
     val conversation = row.conversation
     Column(modifier.background(colors.row).clickable(onClick = onClick)) {
+        // Two lines, 44.5dp, next to the 40dp avatar: centered, as Material centers a two-line item's leading content.
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).alpha(if (row.isMuted) 0.6f else 1f),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             when (conversation) {
                 is Conversation.Direct -> DirectAvatar(conversation, realm, 40, presenceOf, groupIcon)
                 is Conversation.Topic -> {
@@ -459,9 +461,8 @@ internal fun ConversationListItem(
                         style = MaterialTheme.typography.bodyLarge, fontStyle = conversation.nameStyle,
                         fontWeight = if (row.unread > 0) FontWeight.SemiBold else FontWeight.Normal)
                 }
-                if (conversation is Conversation.Topic && showChannel) {
-                    LineWithTime(time) { ChannelLabel(realm.channels[conversation.channelId], it) }
-                    name(Modifier)
+                if (conversation is Conversation.Topic && showChannel) LineWithTime(time) { modifier ->
+                    ChannelAndTopic(realm.channels[conversation.channelId], modifier) { name(Modifier.weight(1f, fill = false)) }
                 } else LineWithTime(time) { name(it) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     InlineText(row.lastMessage?.let { message ->
@@ -484,6 +485,44 @@ private fun LineWithTime(time: String?, content: @Composable (Modifier) -> Unit)
     if (time != null) Text(time, Modifier.padding(start = 8.dp),
         style = MaterialTheme.typography.bodySmall, color = ZulixTheme.colors.textMuted)
 }
+
+/**
+ * The channel, a chevron and the topic on one line, as in the feed's recipient bar. The channel
+ * is muted and at normal weight so the topic stands out. Each is cut short with an ellipsis: the
+ * channel gets at most [ChannelShare] of the line, or more when the topic is short enough to
+ * leave room, and the topic gets the rest.
+ */
+@Composable
+private fun ChannelAndTopic(channel: Channel?, modifier: Modifier, topic: @Composable RowScope.() -> Unit) = Layout(
+    content = {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            // 17dp for the 16sp text, as the recipient bar's 18dp is for its 17sp.
+            ChannelIcon(channel, size = 17.dp)
+            Text(channel?.name ?: stringResource(R.string.unknown_channel), Modifier.padding(start = 4.dp).weight(1f, fill = false),
+                maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge,
+                color = ZulixTheme.colors.textMuted)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AppIcon(R.drawable.ic_chevron_right, Modifier.padding(horizontal = 4.dp), size = 14.dp, tint = ZulixTheme.colors.textMuted)
+            topic()
+        }
+    },
+    modifier = modifier,
+) { (channelPart, topicPart), constraints ->
+    val width = constraints.maxWidth
+    val topicWants = topicPart.maxIntrinsicWidth(constraints.maxHeight)
+    val channelMax = maxOf((width * ChannelShare).toInt(), width - topicWants)
+    val channelPlaceable = channelPart.measure(constraints.copy(minWidth = 0, maxWidth = channelMax.coerceIn(0, width)))
+    val topicPlaceable = topicPart.measure(constraints.copy(minWidth = 0, maxWidth = width - channelPlaceable.width))
+    val height = maxOf(channelPlaceable.height, topicPlaceable.height)
+    layout(width, height) {
+        channelPlaceable.placeRelative(0, (height - channelPlaceable.height) / 2)
+        topicPlaceable.placeRelative(channelPlaceable.width, (height - topicPlaceable.height) / 2)
+    }
+}
+
+/** At 360dp the line is about 230dp beside the time, so the channel gets up to about 90dp. */
+private const val ChannelShare = 0.4f
 
 @Composable
 internal fun ChannelLabel(channel: Channel?, modifier: Modifier = Modifier) = Row(modifier, verticalAlignment = Alignment.CenterVertically) {
