@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -28,7 +27,6 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -417,8 +415,8 @@ private fun ConversationList(
 ) {
     if (rows.isEmpty()) return EmptyState(R.drawable.ic_recent, stringResource(emptyText))
     LazyColumn(Modifier.fillMaxSize(), rememberLazyListState(), listPadding) {
-        itemsIndexed(rows, key = { _, row -> row.conversation.key() }) { index, row ->
-            ConversationListItem(row, realm, hasDivider = index < rows.lastIndex, Modifier.animateItem(),
+        items(rows, key = { it.conversation.key() }) { row ->
+            ConversationListItem(row, realm, Modifier.animateItem(),
                 presenceOf = presenceOf, groupIcon = groupIcon) {
                 onNavigate(row.conversation.toScreen())
             }
@@ -428,7 +426,7 @@ private fun ConversationList(
 
 @Composable
 internal fun ConversationListItem(
-    row: ConversationRow, realm: RealmState, hasDivider: Boolean, modifier: Modifier = Modifier,
+    row: ConversationRow, realm: RealmState, modifier: Modifier = Modifier,
     showChannel: Boolean = true, presenceOf: ((User) -> PresenceStatus?)? = null,
     groupIcon: Color = ZulixTheme.colors.directGroupIcon, onClick: () -> Unit,
 ) {
@@ -469,7 +467,6 @@ internal fun ConversationListItem(
                 }
             }
         }
-        if (hasDivider) HorizontalDivider(Modifier.padding(start = 68.dp), color = colors.divider)
     }
 }
 
@@ -530,8 +527,8 @@ private fun ChannelsTab(groups: List<ChannelGroup>, listPadding: PaddingValues, 
                 item(key = "section$index", contentType = "section") { SectionTitle(sectionName(group.section)) }
             }
             val shown = if (index in expanded) group.active + group.inactive else group.active
-            itemsIndexed(shown, key = { _, row -> row.channel.id }, contentType = { _, _ -> "channel" }) { rowIndex, row ->
-                ChannelListItem(row, Modifier.animateItem(), hasDivider = rowIndex < shown.lastIndex) { onNavigate(Screen.ChannelTopics(row.channel.id)) }
+            items(shown, key = { it.channel.id }, contentType = { "channel" }) { row ->
+                ChannelListItem(row, Modifier.animateItem()) { onNavigate(Screen.ChannelTopics(row.channel.id)) }
             }
             if (group.inactive.isNotEmpty() && index !in expanded) {
                 item(key = "inactive$index", contentType = "more") {
@@ -545,7 +542,7 @@ private fun ChannelsTab(groups: List<ChannelGroup>, listPadding: PaddingValues, 
 }
 
 @Composable
-private fun ChannelListItem(row: ChannelRow, modifier: Modifier, hasDivider: Boolean, onClick: () -> Unit) = Column(
+private fun ChannelListItem(row: ChannelRow, modifier: Modifier, onClick: () -> Unit) = Column(
     modifier.background(ZulixTheme.colors.row).clickable(onClick = onClick)) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(horizontal = 16.dp).alpha(if (row.channel.isMuted) 0.6f else 1f),
@@ -561,7 +558,6 @@ private fun ChannelListItem(row: ChannelRow, modifier: Modifier, hasDivider: Boo
             contentDescription = stringResource(R.string.muted))
         UnreadCount(row.unread, if (row.channel.isMuted) ZulixTheme.colors.mutedBadge else ZulixTheme.colors.listBadge)
     }
-    if (hasDivider) HorizontalDivider(Modifier.padding(start = 50.dp), color = ZulixTheme.colors.divider)
 }
 
 // endregion

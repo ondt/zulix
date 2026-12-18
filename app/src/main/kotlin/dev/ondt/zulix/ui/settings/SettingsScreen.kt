@@ -36,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -200,7 +201,7 @@ fun SettingsContent(
         },
         containerColor = ZulixTheme.colors.background,
     ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(ContentPadding),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (showsPushesWhileOnlineHint) Hint(stringResource(R.string.settings_pushes_while_online_hint), onDismissPushesWhileOnlineHint)
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -212,7 +213,7 @@ fun SettingsContent(
                     Text(account.serverAddress, style = small, color = muted)
                 }
             }
-            HorizontalDivider(color = ZulixTheme.colors.divider)
+            SectionDivider()
 
             Text(stringResource(R.string.settings_notifications), Modifier.semantics { heading() },
                 style = MaterialTheme.typography.titleMedium, color = ZulixTheme.colors.sectionHeading)
@@ -255,13 +256,13 @@ fun SettingsContent(
                     Text(stringResource(R.string.settings_pushes_while_online_error, errorMessage(it)), color = ZulixTheme.colors.error)
                 }
             }
-            HorizontalDivider(color = ZulixTheme.colors.divider)
+            SectionDivider()
 
             if (realm != null) {
                 EmojisetChoices(realm, onSetEmojiset)
                 Text(stringResource(R.string.settings_emojiset_note), style = small, color = muted)
                 emojisetError?.let { Text(stringResource(R.string.settings_emojiset_error, errorMessage(it)), color = ZulixTheme.colors.error) }
-                HorizontalDivider(color = ZulixTheme.colors.divider)
+                SectionDivider()
             }
 
             OutlinedButton({ isConfirming = true }) { Text(stringResource(R.string.settings_log_out)) }
@@ -279,6 +280,17 @@ fun SettingsContent(
 }
 
 /** A one-time note, gone for good once dismissed. */
+private val ContentPadding = 16.dp
+
+/** A line across the whole screen: it reaches past the content's side padding on both sides. */
+@Composable
+private fun SectionDivider() = HorizontalDivider(Modifier.layout { measurable, constraints ->
+    val extra = (ContentPadding * 2).roundToPx()
+    val width = constraints.maxWidth + extra
+    val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+    layout(constraints.maxWidth, placeable.height) { placeable.place(-ContentPadding.roundToPx(), 0) }
+}, color = ZulixTheme.colors.divider)
+
 @Composable
 private fun Hint(text: String, onDismiss: () -> Unit) {
     Row(

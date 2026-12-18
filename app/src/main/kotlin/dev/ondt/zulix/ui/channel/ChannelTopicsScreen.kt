@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -239,8 +239,8 @@ fun ChannelTopicsContent(
                 topics.isEmpty() -> EmptyState(R.drawable.ic_topic_list, stringResource(R.string.topics_empty))
                 else -> LazyColumn(Modifier.fillMaxSize(), listState,
                     contentPadding = PaddingValues(bottom = padding.bottomBehind(bars) + 88.dp)) {
-                    itemsIndexed(topics, key = { _, row -> row.conversation.key() }) { index, row ->
-                        ConversationListItem(row, state.realm, hasDivider = index < topics.lastIndex, Modifier.animateItem(), showChannel = false) {
+                    items(topics, key = { it.conversation.key() }) { row ->
+                        ConversationListItem(row, state.realm, Modifier.animateItem(), showChannel = false) {
                             onNavigate(row.conversation.toScreen())
                         }
                     }
