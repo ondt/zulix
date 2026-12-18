@@ -73,9 +73,12 @@ fun Avatar(url: String?, size: Dp, modifier: Modifier = Modifier) = AsyncImage(
         .background(ZulixTheme.colors.code))
 
 /**
- * The unread count in every list: a little taller than wide. Callers choose the colors
- * from [dev.ondt.zulix.ui.theme.ZulixColors]: a channel's shade in the Inbox
- * ([dev.ondt.zulix.ui.theme.ZulixColors.inboxBadge]), the web app's grey elsewhere
+ * The unread count in every list, sized as the web app's (app_components.css .unread_count):
+ * digits at 0.8571em of the base at normal weight, so 14sp, on a box 1.3333em of that,
+ * 18.5sp, with 4sp each side and 4sp corners. Like there it has no minimum width: every
+ * digit of Source Sans 3 is as wide, so one digit is always a 14.5 by 18.5 pill. Callers
+ * choose the colors from [dev.ondt.zulix.ui.theme.ZulixColors]: a channel's shade in the
+ * Inbox ([dev.ondt.zulix.ui.theme.ZulixColors.inboxBadge]), the web app's grey elsewhere
  * ([dev.ondt.zulix.ui.theme.ZulixColors.listBadge]), or no fill for muted conversations
  * ([dev.ondt.zulix.ui.theme.ZulixColors.mutedBadge]). Every size is in sp, so the box
  * grows with the phone's font size instead of clipping the digits.
@@ -84,14 +87,14 @@ fun Avatar(url: String?, size: Dp, modifier: Modifier = Modifier) = AsyncImage(
 fun UnreadCount(count: Int, colors: BadgeColors, modifier: Modifier = Modifier) {
     if (count == 0) return
     val description = pluralStringResource(R.plurals.unread_count, count, count)
-    val (minWidth, minHeight, padding, corner) = with(LocalDensity.current) {
-        listOf(19.sp.toDp(), 21.sp.toDp(), 6.sp.toDp(), 4.sp.toDp())
+    val (height, padding, corner) = with(LocalDensity.current) {
+        listOf(18.5.sp.toDp(), 4.sp.toDp(), 4.sp.toDp())
     }
     Box(
         modifier
             .clip(RoundedCornerShape(corner))
             .background(colors.fill)
-            .defaultMinSize(minWidth = minWidth, minHeight = minHeight)
+            .defaultMinSize(minHeight = height)
             .padding(horizontal = padding)
             .clearAndSetSemantics { contentDescription = description },
         contentAlignment = Alignment.Center,
@@ -101,7 +104,7 @@ fun UnreadCount(count: Int, colors: BadgeColors, modifier: Modifier = Modifier) 
 }
 
 private val UnreadCountStyle = TextStyle(
-    fontFamily = SourceSans, fontWeight = FontWeight.Medium, fontSize = 16.sp, lineHeight = 21.sp,
+    fontFamily = SourceSans, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 18.5.sp,
     lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
 )
 

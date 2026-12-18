@@ -16,10 +16,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredHeightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -51,7 +49,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -415,10 +412,8 @@ internal fun ConversationListItem(
                     }.orEmpty(), Modifier.weight(1f).padding(end = if (row.unread > 0) 8.dp else 0.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodyMedium.copy(color = colors.textMuted))
                     RowMarks(row)
-                    // As tall as the preview line, so the taller count doesn't make the row taller.
-                    val line = with(LocalDensity.current) { MaterialTheme.typography.bodyMedium.lineHeight.toDp() }
-                    UnreadCount(row.unread, if (row.isMuted) colors.mutedBadge else colors.listBadge,
-                        Modifier.requiredHeightIn(max = line).wrapContentHeight(unbounded = true))
+                    // 18.5sp, inside the preview's 20sp line, so it doesn't make the row taller.
+                    UnreadCount(row.unread, if (row.isMuted) colors.mutedBadge else colors.listBadge)
                 }
             }
         }
