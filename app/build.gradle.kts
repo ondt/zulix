@@ -14,8 +14,8 @@ android {
         applicationId = "dev.ondt.zulix"
         minSdk = 26
         targetSdk = 37
-        versionCode = 42
-        versionName = "0.10.0"
+        versionCode = 43
+        versionName = "0.10.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
