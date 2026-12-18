@@ -25,7 +25,6 @@ import javax.inject.Inject
 data class HomeUiState(
     val realm: RealmState,
     val inbox: InboxList,
-    val recent: List<ConversationRow>,
     val channels: List<ChannelGroup>,
     val direct: List<ConversationRow>,
     val mentions: Int,
@@ -52,12 +51,11 @@ class HomeViewModel @Inject constructor(sessions: SessionManager, homeTabs: Home
 
     /** Null until the first connection. */
     val uiState: StateFlow<HomeUiState?> =
-        combine(session.state.filterNotNull(), session.messages, session.history.newest, session.history.from) { realm, messages, saved, from ->
+        combine(session.state.filterNotNull(), session.messages, session.history.newest) { realm, messages, saved ->
             val newest = saved.orEmpty()
             HomeUiState(
                 realm = realm,
                 inbox = realm.inbox(),
-                recent = realm.recentConversations(newest.values, from = from ?: 0),
                 channels = realm.channelGroups(),
                 direct = realm.directConversations(messages, newest),
                 mentions = realm.unreads.mentions.size)

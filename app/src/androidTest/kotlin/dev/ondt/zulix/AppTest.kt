@@ -176,7 +176,7 @@ class AppTest {
     @Test fun everyTabOpens() {
         start()
         waitFor("flaky CI")
-        tap("Recent"); waitFor("Aaron Novák:"); shoot("recent")
+        tap("Recent"); waitFor("Filter topics"); waitFor("flaky CI"); shoot("recent")
         tap("Channels"); waitFor("deploys"); shoot("channels")
         tap("Direct"); waitFor("Aaron Novák, Cordelia Lear"); shoot("direct")
     }

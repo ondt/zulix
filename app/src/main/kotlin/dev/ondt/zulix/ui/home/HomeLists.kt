@@ -126,17 +126,6 @@ private fun <T> RealmState.inSections(items: List<T>, channelOf: (T) -> Channel)
     }
 }
 
-/**
- * Conversations in the saved history, newest first, like the web app's recent view.
- * [newest] has the newest message of each. Topics you muted or left are skipped, and so
- * are conversations whose newest is from before [from]: those were saved one by one for
- * the other lists, and would hide that the rest of that time is missing here.
- */
-fun RealmState.recentConversations(newest: Collection<Message>, from: Long): List<ConversationRow> =
-    newest.filterNot { isMuted(it.conversation) || it.id < from }
-        .sortedByDescending { it.id }
-        .map { row(it.conversation, it) }
-
 /** Every direct conversation, with its newest message from memory or the saved history. */
 fun RealmState.directConversations(messages: Map<Long, Message>, saved: Map<Conversation, Message>): List<ConversationRow> =
     recentDirect.entries.sortedByDescending { it.value }.map { (conversation, newestId) ->

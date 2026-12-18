@@ -29,6 +29,11 @@ object Times {
             .let { DateTimeFormatter.ofPattern(it, locale).format(date) }
     }
 
+    /** The web app's dates in recent conversations: "Sep 28", or "Sep 28, 2025" with the year. */
+    fun recentDate(date: LocalDate, withYear: Boolean): String =
+        android.text.format.DateFormat.getBestDateTimePattern(locale, if (withYear) "yMMMd" else "MMMd")
+            .let { DateTimeFormatter.ofPattern(it, locale).format(date) }
+
     /** For conversation lists: the time today, the weekday this week, the date before that. */
     fun listStamp(instant: Instant, use24Hour: Boolean, today: LocalDate = LocalDate.now(zone)): String {
         val date = day(instant)

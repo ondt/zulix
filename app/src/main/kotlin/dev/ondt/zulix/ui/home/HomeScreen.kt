@@ -118,7 +118,7 @@ fun HomeContent(
     val open = { other: HomeView -> onNavigate(other.toScreen()) }
 
     Scaffold(
-        topBar = { if (view.narrow == null) HomeTopBar(view, onBack = null) },
+        topBar = { if (view.narrow == null) HomeTopBar(view, onBack = null, actions = { ViewActions(view, state) }) },
         bottomBar = { HomeNavigation(tabs, view, state) { chosen = it } },
         floatingActionButton = { if (state != null && view.narrow == null && view != HomeView.MORE) NewMessageButton(onNavigate) },
         containerColor = ZulixTheme.colors.background,
@@ -156,7 +156,7 @@ fun HomeListContent(
     view: HomeView, serverAddress: String, state: HomeUiState?, status: ConnectionStatus, error: Throwable?,
     presence: Flow<Presence?>, onBack: () -> Unit, onNavigate: (Screen) -> Unit,
 ) = Scaffold(
-    topBar = { HomeTopBar(view, onBack) },
+    topBar = { HomeTopBar(view, onBack, actions = { ViewActions(view, state) }) },
     floatingActionButton = { if (state != null) NewMessageButton(onNavigate) },
     containerColor = ZulixTheme.colors.background,
 ) { padding ->
@@ -182,8 +182,7 @@ private fun HomeList(
     when {
         state == null -> FirstConnection(serverAddress, error)
         view == HomeView.INBOX -> InboxTab(state, listPadding, onNavigate)
-        view == HomeView.RECENT -> ConversationList(state.recent, state.realm, R.string.recent_empty, listPadding, onNavigate,
-            groupIcon = ZulixTheme.colors.text.copy(alpha = 0.6f))
+        view == HomeView.RECENT -> RecentList(listPadding, onNavigate)
         view == HomeView.CHANNELS -> ChannelsTab(state.channels, listPadding, onNavigate)
         view == HomeView.DIRECT -> DirectTab(state, presence, listPadding, onNavigate)
     }
@@ -200,6 +199,12 @@ private fun HomeTopBar(view: HomeView, onBack: (() -> Unit)?, actions: @Composab
     navigationIcon = { if (onBack != null) AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack) },
     actions = actions,
     colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulixTheme.colors.navigation))
+
+/** A list's own actions at the end of its top bar: only recent conversations has any, its sort menu. */
+@Composable
+private fun ViewActions(view: HomeView, state: HomeUiState?) {
+    if (view == HomeView.RECENT && state != null) RecentSortMenu()
+}
 
 private fun HomeUiState?.unreadIn(view: HomeView): Int = when (view) {
     HomeView.INBOX -> this?.inbox?.unread

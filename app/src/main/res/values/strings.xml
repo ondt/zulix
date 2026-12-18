@@ -49,6 +49,49 @@
     <string name="inbox_empty_text">Unread messages from channels and people will show up here.</string>
     <string name="recent_empty">No recent conversations</string>
     <string name="direct_empty">No direct messages yet</string>
+
+    <!-- Recent conversations, in the web app's words -->
+    <string name="recent_no_matches">No conversations match your filters.</string>
+    <string name="recent_view_followed">Followed topics</string>
+    <string name="recent_view_followed_text">Only topics you follow</string>
+    <string name="recent_view_standard">Standard view</string>
+    <string name="recent_view_standard_text">All unmuted topics</string>
+    <string name="recent_view_all">All topics</string>
+    <string name="recent_view_all_text">Includes muted channels and topics</string>
+    <string name="recent_include_dms">Include DMs</string>
+    <string name="recent_unread">Unread</string>
+    <string name="recent_participated">Participated</string>
+    <string name="recent_filter_topics">Filter topics</string>
+    <string name="recent_clear_filter">Clear</string>
+    <string name="recent_folder_any">Any folder</string>
+    <string name="recent_folder_uncategorized">Uncategorized</string>
+    <string name="recent_filter_by_folder">Filter by folder</string>
+    <string name="recent_sort_by">Sort by</string>
+    <string name="recent_sort_time">Time</string>
+    <string name="recent_sort_channel">Channel</string>
+    <string name="recent_sort_conversation">Conversation</string>
+    <string name="recent_sort_unread">Unread message count</string>
+    <string name="recent_sort_ascending">ascending</string>
+    <string name="recent_sort_descending">descending</string>
+    <string name="recent_dm">DM</string>
+    <string name="recent_mark_read">Mark as read</string>
+    <string name="recent_topic_menu">Topic actions menu</string>
+    <string name="recent_muted_user">Muted user</string>
+    <string name="recent_more_participants">+<xliff:g id="count">%d</xliff:g></string>
+    <string name="recent_just_now">Just now</string>
+    <string name="recent_minutes_ago"><xliff:g id="minutes">%d</xliff:g> min ago</string>
+    <string name="recent_an_hour_ago">An hour ago</string>
+    <string name="recent_hours_ago"><xliff:g id="hours">%d</xliff:g> hours ago</string>
+    <string name="recent_yesterday">Yesterday</string>
+    <string name="recent_days_ago"><xliff:g id="days">%d</xliff:g> days ago</string>
+    <string name="topic_followed">You follow this topic.</string>
+    <string name="topic_unmuted">You have unmuted this topic.</string>
+    <string name="topic_muted">You have muted this topic.</string>
+    <string name="topic_visibility_mute">Mute</string>
+    <string name="topic_visibility_default">Default</string>
+    <string name="topic_visibility_unmute">Unmute</string>
+    <string name="topic_visibility_follow">Follow</string>
+    <string name="copy_link_to_topic">Copy link to topic</string>
     <string name="channels_empty">You aren\'t subscribed to any channels</string>
     <string name="section_direct">Direct messages</string>
     <string name="section_pinned">Pinned channels</string>
