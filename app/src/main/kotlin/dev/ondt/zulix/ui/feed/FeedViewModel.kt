@@ -25,6 +25,7 @@ import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.push.OpenConversation
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.compose.quote
+import dev.ondt.zulix.ui.widget.WidgetHost
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -159,6 +160,11 @@ class FeedViewModel @AssistedInject constructor(
     fun setStarred(message: Message, starred: Boolean) = attempt { session.setStarred(message.id, starred) }
 
     fun toggleReaction(message: Message, emoji: Emoji) = attempt { session.toggleReaction(message.id, emoji) }
+
+    /** For polls and to-do lists: a vote, an option, a task and so on, shown at once and taken back if refused. */
+    val widgets = WidgetHost(session.state, session.localSubmessages) { messageId, event ->
+        attempt { session.sendWidgetEvent(messageId, event) }
+    }
 
     suspend fun emojiSections(): List<EmojiSection> = session.emojiSections()
 

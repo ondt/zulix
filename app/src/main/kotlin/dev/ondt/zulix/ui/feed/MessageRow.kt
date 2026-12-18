@@ -60,6 +60,7 @@ import dev.ondt.zulix.ui.content.MessageContentView
 import dev.ondt.zulix.ui.home.conversationName
 import dev.ondt.zulix.ui.home.nameStyle
 import dev.ondt.zulix.ui.theme.ZulixTheme
+import dev.ondt.zulix.ui.widget.MessageBody
 import java.time.LocalDate
 
 private val AvatarSize = 36.dp
@@ -100,12 +101,12 @@ fun MessageRow(
             isBot = sender?.isBot == true,
             time = Times.time(message.sentAt, LocalContentEnvironment.current.use24HourTime),
             isStarred = message.isStarred,
-            isEdited = message.isEdited,
+            isEdited = message.showsEdited,
             meMessage = message.content.takeIf { message.isMeMessage },
         ) {
-            if (!message.isMeMessage) MessageContentView(message.content)
+            if (!message.isMeMessage) MessageBody(message)
             // Otherwise it's next to the sender's name.
-            if (message.isEdited && (!item.showSender || message.isMeMessage)) EditedMarker(Modifier.padding(top = 2.dp))
+            if (message.showsEdited && (!item.showSender || message.isMeMessage)) EditedMarker(Modifier.padding(top = 2.dp))
             if (item.reactions.isNotEmpty()) ReactionRow(item.reactions, onReact, onShowReactors)
         }
     }

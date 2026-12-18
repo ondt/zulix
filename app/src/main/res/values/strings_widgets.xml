@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Polls and to-do lists, in the web app's words (web/templates/widgets/, poll_widget.ts, todo_widget.ts). -->
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="widget_cancel_edit">Cancel edit</string>
+    <string name="widget_save">Save</string>
+    <string name="widget_muted_user">Muted user</string>
+    <string name="widget_unknown_user">Unknown user</string>
+
+    <string name="poll_edit_question">Edit question</string>
+    <string name="poll_add_question">Add question</string>
+    <string name="poll_please_wait">We are about to have a poll. Please wait for the question.</string>
+    <string name="poll_new_option">New option</string>
+    <string name="poll_add_option">Add option</string>
+    <string name="poll_option_present">Option already present.</string>
+    <!-- Read out for an option's vote button. -->
+    <plurals name="poll_votes">
+        <item quantity="one"><xliff:g id="count">%1$d</xliff:g> vote</item>
+        <item quantity="other"><xliff:g id="count">%1$d</xliff:g> votes</item>
+    </plurals>
+    <string name="poll_vote">Vote</string>
+    <string name="poll_unvote">Take back your vote</string>
+
+    <string name="todo_task_list">Task list</string>
+    <string name="todo_edit_title">Edit task list title</string>
+    <string name="todo_add_title">Add todo task list title</string>
+    <string name="todo_new_task">New task</string>
+    <string name="todo_description">Description</string>
+    <string name="todo_add_task">Add task</string>
+    <string name="todo_duplicate_task">Cannot add duplicate task.</string>
+</resources>

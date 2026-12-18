@@ -1,0 +1,233 @@
+package dev.ondt.zulix.ui.widget
+
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedIconButton
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import dev.ondt.zulix.R
+import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.theme.ZulixTheme
+
+/**
+ * The web app's widget colors (app_variables.css "Poll Widget" and "TODO Widget", widgets.css),
+ * at the reference commit.
+ */
+@Immutable
+internal class WidgetColors(
+    /** --color-poll-vote: the count, and the add buttons' text. */
+    val vote: Color,
+    /** --color-border-poll-vote. */
+    val voteBorder: Color,
+    /** .current-user-vote. */
+    val yourVote: Color,
+    /** --color-background-widget-button. */
+    val button: Color,
+    /** --color-poll-names. */
+    val names: Color,
+    /** --color-border-todo-checkbox. */
+    val checkboxBorder: Color,
+    /** --color-background-todo-checkbox-checked. */
+    val checkboxChecked: Color,
+    /** button.add-task and button.poll-option: the same green in both themes. */
+    val add: Color,
+    val addBorder: Color,
+    /** Their :disabled look. */
+    val addDisabled: Color,
+    val addDisabledBackground: Color,
+    /** --color-message-action-visible: the pencil. */
+    val action: Color,
+    /** The fields: 1px hsl(0 0% 80%), blue once focused, on --color-background-widget-input. */
+    val fieldBorder: Color,
+    val fieldFocus: Color,
+    val field: Color,
+    /** --color-border-zulip-button: around cancel and save. */
+    val squareBorder: Color,
+)
+
+private val Light = WidgetColors(
+    vote = Color.hsl(156f, 0.41f, 0.40f),
+    voteBorder = Color.hsl(156f, 0.28f, 0.70f),
+    yourVote = Color.hsl(156f, 0.10f, 0.90f, 0.9f),
+    button = Color.White,
+    names = Color.hsl(0f, 0f, 0.45f),
+    checkboxBorder = Color.hsl(156f, 0.28f, 0.70f),
+    checkboxChecked = Color.hsl(156f, 0.41f, 0.40f),
+    add = Color.hsl(156f, 0.41f, 0.40f),
+    addBorder = Color.hsl(156f, 0.28f, 0.70f),
+    addDisabled = Color.hsl(0f, 0.03f, 0.52f),
+    addDisabledBackground = Color.hsl(0f, 0f, 0.93f),
+    action = Color.hsl(216f, 0.43f, 0.20f, 0.5f),
+    fieldBorder = Color.hsl(0f, 0f, 0.80f),
+    fieldFocus = Color.hsl(206f, 0.80f, 0.62f, 0.8f),
+    field = Color.White,
+    squareBorder = Color.hsl(0f, 0f, 0.80f),
+)
+
+private val Dark = WidgetColors(
+    vote = Color.hsl(185f, 0.35f, 0.65f),
+    voteBorder = Color.hsl(185f, 0.35f, 0.35f),
+    // The web app keeps its light grey here, which on the dark theme turns the count almost
+    // unreadable. Its dark theme's own pressed color, --color-background-poll-vote-focus,
+    // says the same thing and keeps the count legible.
+    yourVote = Color.hsl(185f, 0.40f, 0.35f, 0.55f),
+    button = Color.Black.copy(alpha = 0.2f),
+    names = Color.hsl(236f, 0.15f, 0.70f),
+    // color-mix(in oklch, hsl(185deg 40% 45%) 70%, transparent)
+    checkboxBorder = Color.hsl(185f, 0.40f, 0.45f, 0.7f),
+    checkboxChecked = Color.hsl(185f, 0.40f, 0.45f),
+    add = Color.hsl(156f, 0.41f, 0.40f),
+    addBorder = Color.hsl(156f, 0.28f, 0.70f),
+    addDisabled = Color.hsl(0f, 0.03f, 0.52f),
+    addDisabledBackground = Color.Black.copy(alpha = 0.2f),
+    action = Color.hsl(217f, 0.41f, 0.90f, 0.5f),
+    fieldBorder = Color.hsl(0f, 0f, 0.80f),
+    fieldFocus = Color.hsl(206f, 0.80f, 0.62f, 0.8f),
+    field = Color.hsl(225f, 0.06f, 0.10f),
+    squareBorder = Color.Black.copy(alpha = 0.6f),
+)
+
+internal val widgetColors: WidgetColors @Composable get() = if (ZulixTheme.colors.isDark) Dark else Light
+
+/** Room between a widget's parts: the web app's 5px gaps, at 16/14 of its old 14px base. */
+internal val WidgetGap = 6.dp
+
+/** The question or title: 1.1em, semibold (widgets.css .poll-question-header). */
+@Composable
+internal fun headerStyle(): TextStyle {
+    val base = LocalTextStyle.current
+    return base.copy(fontSize = base.fontSize * 1.1f, lineHeight = base.lineHeight * 1.1f, fontWeight = FontWeight.SemiBold,
+        color = ZulixTheme.colors.textStrong)
+}
+
+/**
+ * A question or title with a pencil next to it for its author, as the web app's header area,
+ * or, while editing, a field with cancel and save.
+ */
+@Composable
+internal fun WidgetHeader(
+    text: String, canEdit: Boolean, isEditing: Boolean, editLabel: String, placeholder: String,
+    draft: TextFieldValue, onDraft: (TextFieldValue) -> Unit, onEdit: () -> Unit, onCancel: () -> Unit, onSave: () -> Unit,
+    focus: FocusRequester,
+) {
+    if (isEditing) {
+        Row(horizontalArrangement = Arrangement.spacedBy(WidgetGap), verticalAlignment = Alignment.CenterVertically) {
+            WidgetField(draft, onDraft, placeholder, Modifier.weight(1f).focusRequester(focus), ImeAction.Done, onSave)
+            SquareButton(R.drawable.ic_close, stringResource(R.string.widget_cancel_edit), onCancel)
+            // The web app shows save only once there's something to save.
+            if (draft.text.isNotBlank()) SquareButton(R.drawable.ic_check, stringResource(R.string.widget_save), onSave)
+        }
+    } else if (text.isNotEmpty() || canEdit) {
+        Row(verticalAlignment = Alignment.Top) {
+            // Next to the pencil when it's one line; a longer one keeps the pencil by its first line, as in the web app.
+            Text(text, Modifier.weight(1f, fill = false).heightIn(min = 32.dp).wrapContentHeight(Alignment.CenterVertically),
+                style = headerStyle())
+            if (canEdit) IconButton(onEdit, Modifier.size(32.dp)) {
+                AppIcon(R.drawable.ic_pencil, size = 16.dp, tint = widgetColors.action, contentDescription = editLabel)
+            }
+        }
+    }
+}
+
+/** The cancel and save buttons next to a field being edited (widgets.css .poll-question-check). */
+@Composable
+private fun SquareButton(@DrawableRes icon: Int, label: String, onClick: () -> Unit) = OutlinedIconButton(
+    onClick, Modifier.size(40.dp), shape = RoundedCornerShape(4.dp),
+    border = BorderStroke(1.dp, widgetColors.squareBorder), colors = IconButtonDefaults.outlinedIconButtonColors(widgetColors.button),
+) {
+    AppIcon(icon, size = 16.dp, tint = ZulixTheme.colors.text, contentDescription = label)
+}
+
+/**
+ * A one-line field, smaller than Material's usual 56dp ones, as the web app's widget inputs are,
+ * with Material's outline and focus.
+ */
+@Composable
+internal fun WidgetField(
+    value: TextFieldValue, onValueChange: (TextFieldValue) -> Unit, placeholder: String, modifier: Modifier = Modifier,
+    imeAction: ImeAction = ImeAction.Done, onAction: () -> Unit = {},
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val widget = widgetColors
+    val colors = OutlinedTextFieldDefaults.colors(
+        unfocusedBorderColor = widget.fieldBorder, focusedBorderColor = widget.fieldFocus,
+        unfocusedContainerColor = widget.field, focusedContainerColor = widget.field, cursorColor = ZulixTheme.colors.text)
+    val style = LocalTextStyle.current.copy(color = ZulixTheme.colors.text)
+    BasicTextField(
+        value, onValueChange, modifier.heightIn(min = 40.dp),
+        textStyle = style,
+        singleLine = true,
+        cursorBrush = SolidColor(ZulixTheme.colors.text),
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = imeAction),
+        keyboardActions = KeyboardActions { onAction() },
+        interactionSource = interaction,
+    ) { inner ->
+        OutlinedTextFieldDefaults.DecorationBox(
+            value = value.text, innerTextField = inner, enabled = true, singleLine = true,
+            visualTransformation = VisualTransformation.None, interactionSource = interaction,
+            placeholder = { Text(placeholder, style = style, color = ZulixTheme.colors.textMuted) },
+            colors = colors,
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+            container = {
+                OutlinedTextFieldDefaults.Container(true, false, interaction, colors = colors, shape = RoundedCornerShape(4.dp))
+            },
+        )
+    }
+}
+
+/** "Add option" and "Add task": the web app's green outlined buttons. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun AddButton(text: String, enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = widgetColors
+    OutlinedButton(
+        onClick, modifier.heightIn(min = 40.dp), enabled = enabled,
+        shape = RoundedCornerShape(4.dp),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = colors.button, contentColor = colors.add,
+            disabledContainerColor = colors.addDisabledBackground, disabledContentColor = colors.addDisabled),
+        border = BorderStroke(1.dp, if (enabled) colors.addBorder else colors.addDisabled.copy(alpha = 0.5f)),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+    ) {
+        Text(text, style = LocalTextStyle.current.copy(fontWeight = FontWeight.Normal))
+    }
+}
+
+/** A short note under a bar, where the web app has a tooltip on its disabled add button. */
+@Composable
+internal fun Hint(text: String) = Text(text,
+    style = LocalTextStyle.current.copy(fontSize = LocalTextStyle.current.fontSize * 0.857f), color = ZulixTheme.colors.textMuted)

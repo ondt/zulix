@@ -34,6 +34,7 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.content.InlineText
 import dev.ondt.zulix.ui.theme.ZulixTheme
+import dev.ondt.zulix.ui.widget.copyText
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -45,6 +46,7 @@ fun MessageActionsSheet(
     val scope = rememberCoroutineScope()
     val sheet = rememberModalBottomSheetState()
     val clipboard = LocalClipboard.current
+    val text = copyText(message, realm)
 
     @Composable
     fun action(@StringRes text: Int, @DrawableRes icon: Int, run: suspend () -> Unit) = Row(
@@ -78,7 +80,7 @@ fun MessageActionsSheet(
         else action(R.string.action_star, R.drawable.ic_star) { onStar() }
         action(R.string.action_mark_unread, R.drawable.ic_mark_as_unread) { onMarkUnread() }
         action(R.string.action_copy, R.drawable.ic_copy) {
-            clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, message.content.plainText)))
+            clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, text)))
         }
         action(R.string.action_copy_link, R.drawable.ic_link_alt) {
             clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, link)))

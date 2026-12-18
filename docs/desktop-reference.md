@@ -45,6 +45,7 @@ Styles, in `web/styles/`:
 - `app_components.css`, `buttons.css`, `modal.css`: unread counts, buttons, dialogs
 - `user_circles.css`: presence circles
 - `pygments.css`: code highlighting
+- `widgets.css`: polls and to-do lists
 
 Code, in `web/src/`:
 
@@ -59,9 +60,13 @@ Code, in `web/src/`:
 - `typeahead.ts`: autocomplete
 - `emoji_picker.ts`, `emoji_frequency_data.ts`: the emoji picker and "Frequently used"
 - `folder_dropdown_widget.ts`: the folder filter
+- `submessage.ts`, `widgetize.ts`, `poll_data.ts`, `poll_widget.ts`, `todo_data.ts`, `todo_widget.ts`,
+  `widget_schema.ts` and `templates/widgets/`: polls and to-do lists
 
 Server, in `zerver/`: `lib/narrow.py`, `lib/emoji.py`, `lib/thumbnail.py`,
-`actions/realm_emoji.py`, and `lib/mobile_auth_otp.py` for login.
+`actions/realm_emoji.py`, `lib/widget.py`, `views/submessage.py` and `lib/validator.py`
+(validate_poll_data, validate_todo_data) for polls and to-do lists, and `lib/mobile_auth_otp.py`
+for login.
 
 ## Updating the reference
 

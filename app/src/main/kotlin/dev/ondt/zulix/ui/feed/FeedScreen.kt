@@ -38,6 +38,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -89,6 +90,7 @@ import dev.ondt.zulix.ui.home.ConnectionBanner
 import dev.ondt.zulix.ui.home.conversationName
 import dev.ondt.zulix.ui.home.nameStyle
 import dev.ondt.zulix.ui.theme.ZulixTheme
+import dev.ondt.zulix.ui.widget.LocalWidgetHost
 import dev.ondt.zulix.ui.toScreen
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
@@ -130,7 +132,7 @@ fun FeedScreen(
     var selected by remember { mutableStateOf<Message?>(null) }
     var reactingTo by remember { mutableStateOf<Message?>(null) }
     var reactorsOf by remember { mutableStateOf<Long?>(null) }
-    FeedContent(
+    CompositionLocalProvider(LocalWidgetHost provides viewModel.widgets) { FeedContent(
         narrow = viewModel.narrow, state = state, status = status, snackbar = snackbar,
         actions = remember(viewModel) {
             FeedActions(viewModel::loadOlder, viewModel::loadNewer, viewModel::retry, viewModel::jumpToNewest,
@@ -142,7 +144,7 @@ fun FeedScreen(
             { realm ->
                 ComposeBox(composeState, composePlaceholder(conversation, realm), realm, onSend = viewModel::send)
             }
-        })
+        }) }
 
     val realm = state?.realm ?: return
     selected?.let { message ->
