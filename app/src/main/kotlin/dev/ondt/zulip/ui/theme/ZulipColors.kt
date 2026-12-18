@@ -113,8 +113,11 @@ data class ZulipColors(
             .firstOrNull { contrast(it, opaque) >= 3f } ?: ink
     }
 
-    /** A direct message count in the Inbox: the same shape, in the grey of other counts. */
-    val inboxDirectBadge get() = BadgeColors(countBadge.compositeOver(row), countBadgeText)
+    /** Counts in every list but the Inbox's channels: the web app's grey, over the row. */
+    val listBadge get() = BadgeColors(countBadge.compositeOver(row), countBadgeText)
+
+    /** A muted conversation's count: just the number, quietly, as in the web app. */
+    val mutedBadge get() = BadgeColors(Color.Transparent, quietBadgeText)
 }
 
 /**

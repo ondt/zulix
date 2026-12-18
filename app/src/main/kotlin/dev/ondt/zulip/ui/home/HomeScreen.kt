@@ -47,6 +47,9 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.requiredHeightIn
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
@@ -76,8 +79,7 @@ import dev.ondt.zulip.ui.components.AppIconButton
 import dev.ondt.zulip.ui.components.Avatar
 import dev.ondt.zulip.ui.components.ChannelIcon
 import dev.ondt.zulip.ui.components.EmptyState
-import dev.ondt.zulip.ui.components.InboxCount
-import dev.ondt.zulip.ui.components.UnreadBadge
+import dev.ondt.zulip.ui.components.UnreadCount
 import dev.ondt.zulip.ui.components.WithPresence
 import dev.ondt.zulip.ui.components.errorMessage
 import dev.ondt.zulip.ui.feed.FeedScreen
@@ -196,7 +198,7 @@ private fun MoreTab(
 ) = Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
     (HomeView.choosable - tabs.toSet()).forEach { view ->
         ViewRow(view, Modifier.clickable { onOpen(view) }) {
-            UnreadBadge(state.unreadIn(view), Modifier.padding(end = 12.dp))
+            UnreadCount(state.unreadIn(view), ZulipTheme.colors.listBadge, Modifier.padding(end = 12.dp))
         }
     }
     Spacer(Modifier.height(18.dp))
@@ -294,7 +296,7 @@ private fun InboxChannelHeader(item: InboxChannel, modifier: Modifier, onClick: 
         maxLines = 1, overflow = TextOverflow.Ellipsis)
     val bar = ZulipTheme.colors.recipientBar(item.channel.color)
     if (item.hasMention) MentionMarker(bar)
-    InboxCount(item.unread, ZulipTheme.colors.inboxBadge(item.channel.color, isOnBar = true))
+    UnreadCount(item.unread, ZulipTheme.colors.inboxBadge(item.channel.color, isOnBar = true))
 }
 
 @Composable
@@ -310,7 +312,7 @@ private fun InboxRow(row: ConversationRow, realm: RealmState, modifier: Modifier
         style = MaterialTheme.typography.bodyLarge, fontStyle = row.conversation.nameStyle)
     RowMarks(row)
     val colors = ZulipTheme.colors
-    InboxCount(row.unread, row.channelIn(realm)?.let { colors.inboxBadge(it.color, isOnBar = false) } ?: colors.inboxDirectBadge)
+    UnreadCount(row.unread, row.channelIn(realm)?.let { colors.inboxBadge(it.color, isOnBar = false) } ?: colors.listBadge)
 }
 
 /** Next to a count that includes a mention of you, in a color worked out for [background]. */
@@ -400,7 +402,10 @@ internal fun ConversationListItem(
                     }.orEmpty(), Modifier.weight(1f).padding(end = if (row.unread > 0) 8.dp else 0.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
                     RowMarks(row)
-                    UnreadBadge(row.unread, isQuiet = row.isMuted)
+                    // As tall as the preview line, so the taller count doesn't make the row taller.
+                    val line = with(LocalDensity.current) { MaterialTheme.typography.bodyMedium.lineHeight.toDp() }
+                    UnreadCount(row.unread, if (row.isMuted) colors.mutedBadge else colors.listBadge,
+                        Modifier.requiredHeightIn(max = line).wrapContentHeight(unbounded = true))
                 }
             }
         }
@@ -493,7 +498,7 @@ private fun ChannelListItem(row: ChannelRow, modifier: Modifier, hasDivider: Boo
         if (row.hasMention) MentionMarker(ZulipTheme.colors.row)
         if (row.channel.isMuted) AppIcon(R.drawable.ic_mute, Modifier.padding(horizontal = 4.dp), 16.dp,
             contentDescription = stringResource(R.string.muted))
-        UnreadBadge(row.unread, isQuiet = row.channel.isMuted)
+        UnreadCount(row.unread, if (row.channel.isMuted) ZulipTheme.colors.mutedBadge else ZulipTheme.colors.listBadge)
     }
     if (hasDivider) HorizontalDivider(Modifier.padding(start = 50.dp), color = ZulipTheme.colors.divider)
 }

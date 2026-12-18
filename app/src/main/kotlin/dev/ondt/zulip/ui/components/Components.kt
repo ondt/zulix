@@ -72,37 +72,15 @@ fun Avatar(url: String?, size: Dp, modifier: Modifier = Modifier) = AsyncImage(
         .background(ZulipTheme.colors.code))
 
 /**
- * The number on a conversation, in the web app's grey. Quiet badges are for muted
- * ones. In the Inbox, a [channel]'s counts are filled with its color, like its icon.
- */
-@Composable
-fun UnreadBadge(count: Int, modifier: Modifier = Modifier, isQuiet: Boolean = false) {
-    if (count == 0) return
-    val colors = ZulipTheme.colors
-    val description = pluralStringResource(R.plurals.unread_count, count, count)
-    Box(
-        modifier
-            .clip(RoundedCornerShape(5.dp))
-            .background(if (isQuiet) Color.Transparent else colors.countBadge)
-            .defaultMinSize(minWidth = 22.dp)
-            .padding(horizontal = 6.dp, vertical = 1.dp)
-            .clearAndSetSemantics { contentDescription = description },
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            if (count > 999) "999+" else "$count",
-            style = MaterialTheme.typography.labelMedium,
-            color = if (isQuiet) colors.quietBadgeText else colors.countBadgeText)
-    }
-}
-
-/**
- * The Inbox's count: a little taller than wide, in a shade of the channel's color (see
- * [dev.ondt.zulip.ui.theme.ZulipColors.inboxBadge]). Every size is in sp, so the box
+ * The unread count in every list: a little taller than wide. Callers choose the colors
+ * from [dev.ondt.zulip.ui.theme.ZulipColors]: a channel's shade in the Inbox
+ * ([dev.ondt.zulip.ui.theme.ZulipColors.inboxBadge]), the web app's grey elsewhere
+ * ([dev.ondt.zulip.ui.theme.ZulipColors.listBadge]), or no fill for muted conversations
+ * ([dev.ondt.zulip.ui.theme.ZulipColors.mutedBadge]). Every size is in sp, so the box
  * grows with the phone's font size instead of clipping the digits.
  */
 @Composable
-fun InboxCount(count: Int, badge: BadgeColors, modifier: Modifier = Modifier) {
+fun UnreadCount(count: Int, colors: BadgeColors, modifier: Modifier = Modifier) {
     if (count == 0) return
     val description = pluralStringResource(R.plurals.unread_count, count, count)
     val (minWidth, minHeight, padding, corner) = with(LocalDensity.current) {
@@ -111,17 +89,17 @@ fun InboxCount(count: Int, badge: BadgeColors, modifier: Modifier = Modifier) {
     Box(
         modifier
             .clip(RoundedCornerShape(corner))
-            .background(badge.fill)
+            .background(colors.fill)
             .defaultMinSize(minWidth = minWidth, minHeight = minHeight)
             .padding(horizontal = padding)
             .clearAndSetSemantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
-        Text(if (count > 999) "999+" else "$count", color = badge.text, style = InboxCountStyle)
+        Text(if (count > 999) "999+" else "$count", color = colors.text, style = UnreadCountStyle)
     }
 }
 
-private val InboxCountStyle = TextStyle(
+private val UnreadCountStyle = TextStyle(
     fontFamily = SourceSans, fontWeight = FontWeight.Medium, fontSize = 16.sp, lineHeight = 21.sp,
     lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
 )
