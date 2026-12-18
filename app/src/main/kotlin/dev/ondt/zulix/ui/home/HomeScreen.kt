@@ -64,6 +64,7 @@ import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.HomeLayout
 import dev.ondt.zulix.core.model.Narrow
+import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.Presence
@@ -345,6 +346,10 @@ private fun InboxChannelHeader(item: InboxChannel, modifier: Modifier, onNavigat
         style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold,
         maxLines = 1, overflow = TextOverflow.Ellipsis)
     if (item.hasMention) MentionMarker()
+    // The web app marks a muted channel's bar (inbox_stream_header_row.hbs). Only its unmuted
+    // and followed topics are listed, as in the web app's default "Unmuted topics" filter.
+    if (item.channel.isMuted) AppIcon(R.drawable.ic_mute, Modifier.padding(horizontal = 4.dp), 16.dp,
+        ZulixTheme.colors.visibilityMarker(), stringResource(R.string.muted))
     UnreadCount(item.unread, ZulixTheme.colors.inboxBadge(item.channel.color))
 }
 
@@ -359,7 +364,8 @@ private fun InboxRow(row: ConversationRow, realm: RealmState, modifier: Modifier
     }
     Text(conversationName(row.conversation, realm), Modifier.weight(1f).padding(end = 8.dp), maxLines = 2, overflow = TextOverflow.Ellipsis,
         style = MaterialTheme.typography.bodyLarge, fontStyle = row.conversation.nameStyle)
-    RowMarks(row, ZulixTheme.colors.visibilityMarker())
+    if (row.hasMention) MentionMarker()
+    VisibilityMark(row.visibility)
     val colors = ZulixTheme.colors
     UnreadCount(row.unread, row.channelIn(realm)?.let { colors.inboxBadge(it.color) } ?: colors.listBadge)
 }
@@ -390,9 +396,22 @@ private val InboxRowHeight = 38.dp
 private val InboxRowPadding = 5.dp
 
 /**
- * [followTint] is the web app's for the same list: black or white at 45% in the Inbox
- * (inbox.css), the row's text at 50% in a channel's topics (left_sidebar.css).
+ * A topic's follow, unmute or mute mark in the Inbox, as the web app draws it without hover
+ * (inbox_row.hbs, inbox.css): black or white at 45%. Its hover-only mark for a topic that
+ * follows its channel has no place on a phone.
  */
+@Composable
+private fun VisibilityMark(visibility: TopicVisibility) {
+    if (visibility == TopicVisibility.INHERIT) return
+    AppIcon(visibility.icon, Modifier.padding(horizontal = 4.dp), 16.dp, ZulixTheme.colors.visibilityMarker(),
+        stringResource(when (visibility) {
+            TopicVisibility.FOLLOWED -> R.string.topic_followed
+            TopicVisibility.UNMUTED -> R.string.topic_unmuted
+            else -> R.string.topic_muted
+        }))
+}
+
+/** The Direct tab and a channel's topics: only the follow mark, the row's text at 50%, as in the web app's left sidebar. */
 @Composable
 private fun RowMarks(row: ConversationRow, followTint: Color) {
     // A muted conversation's row is drawn at 60%, so its marker's 50% comes out at the web app's 30%.

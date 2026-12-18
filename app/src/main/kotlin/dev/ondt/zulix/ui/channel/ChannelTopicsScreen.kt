@@ -169,7 +169,7 @@ internal fun RealmState.topicRows(
             fun known(id: Long) = saved[topic]?.takeIf { it.id >= id }
             ConversationRow(topic, unreads.count(topic), unreads.hasMention(topic),
                 isMuted = visibility(topic) == TopicVisibility.MUTED,
-                isFollowed = visibility(topic) == TopicVisibility.FOLLOWED,
+                visibility = visibility(topic),
                 lastMessage = withAvatar(known(newestId) ?: previews[newestId]?.let(::known)),
                 newestId = newestId)
         }

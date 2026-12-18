@@ -21,12 +21,15 @@ data class ConversationRow(
     val unread: Int,
     val hasMention: Boolean = false,
     val isMuted: Boolean = false,
-    val isFollowed: Boolean = false,
+    /** A topic's own setting; INHERIT for direct conversations. */
+    val visibility: TopicVisibility = TopicVisibility.INHERIT,
     val lastMessage: Message? = null,
     val lastMessageAt: Instant? = lastMessage?.sentAt,
     /** The newest message's ID, known even while [lastMessage] is still being fetched. */
     val newestId: Long? = lastMessage?.id,
-)
+) {
+    val isFollowed get() = visibility == TopicVisibility.FOLLOWED
+}
 
 data class InboxChannel(val channel: Channel, val unread: Int, val topics: List<ConversationRow>) {
     /** Like the web app's inbox, the bar shows @ when any of its topics does. */
@@ -46,7 +49,7 @@ private fun RealmState.row(conversation: Conversation, lastMessage: Message? = n
     unread = unreads.count(conversation),
     hasMention = unreads.hasMention(conversation),
     isMuted = isMuted(conversation),
-    isFollowed = conversation is Conversation.Topic && visibility(conversation) == TopicVisibility.FOLLOWED,
+    visibility = if (conversation is Conversation.Topic) visibility(conversation) else TopicVisibility.INHERIT,
     lastMessage = withAvatar(lastMessage))
 
 /** Saved messages leave out the sender's avatar, which the lists take from the sender's current one. */
