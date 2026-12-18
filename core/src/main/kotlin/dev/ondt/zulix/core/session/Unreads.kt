@@ -20,6 +20,9 @@ data class Unreads(
 ) {
     operator fun contains(messageId: Long) = messageId in conversationOf
 
+    /** Where an unread message is. */
+    fun conversationOf(messageId: Long): Conversation? = conversationOf[messageId]
+
     /** Every unread message. */
     val ids: Set<Long> get() = conversationOf.keys
     fun count(conversation: Conversation) = byConversation[conversation]?.size ?: 0

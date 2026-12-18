@@ -84,6 +84,23 @@ class ZulipSessionTest {
         assertTrue(state.unreads.hasMention(lunch))
     }
 
+    @Test fun mentionsOfEveryoneInMutedTopicsDontCountAsUnreadMentions() = test {
+        server.push("""{"type":"user_topic","stream_id":7,"topic_name":"dinner","last_updated":1,"visibility_policy":1}""")
+        server.newMessage(10, flags = "\"stream_wildcard_mentioned\",\"wildcard_mentioned\"")
+        server.newMessage(11, topic = "dinner", flags = "\"stream_wildcard_mentioned\",\"wildcard_mentioned\"")
+        server.newMessage(12, topic = "dinner", flags = "\"mentioned\"")
+        server.newMessage(13, topic = "dinner", flags = "\"topic_wildcard_mentioned\"")
+        settle()
+        assertEquals(setOf(10L, 12L), state.unreads.mentions)
+        // An edit that adds one in a muted topic doesn't either.
+        server.push("""{"type":"update_message","message_id":11,"message_ids":[11],"rendered_content":"<p>x</p>",
+            "flags":["stream_wildcard_mentioned"],"edit_timestamp":5}""")
+        server.push("""{"type":"update_message","message_id":13,"message_ids":[13],"rendered_content":"<p>x</p>",
+            "flags":["mentioned"],"edit_timestamp":5}""")
+        settle()
+        assertEquals(setOf(10L, 12L, 13L), state.unreads.mentions)
+    }
+
     @Test fun mutedTopicsStayOutOfTheCombinedFeed() = test {
         val feed = feed(Narrow.CombinedFeed)
         server.push("""{"type":"user_topic","stream_id":7,"topic_name":"lunch","last_updated":1,"visibility_policy":1}""")

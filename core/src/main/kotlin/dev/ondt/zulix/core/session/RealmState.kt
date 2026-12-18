@@ -167,7 +167,7 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
         val conversation = message.conversation
         copy(
             unreads = if (message.isRead) unreads
-                else unreads.add(listOf(message.id), conversation, message.isMentioned),
+                else unreads.add(listOf(message.id), conversation, isUnreadMention(event.flags, conversation)),
             recentDirect = if (conversation is Conversation.Direct) recentDirect.put(conversation, message.id)
                 else recentDirect,
         )
@@ -240,9 +240,21 @@ private fun RealmState.reduceUnreads(event: Event.UpdateMessage): Unreads {
     val moved = event.movedTo()?.let { unreads.move(event.messageIds, it) } ?: unreads
     if (event.messageId !in moved || event.renderingOnly || event.renderedContent == null) return moved
     // An edit can add or remove a mention of you.
-    val mentioned = event.flags.any { it in MessageFlag.MENTIONS }
+    val conversation = moved.conversationOf(event.messageId) ?: return moved
+    val mentioned = isUnreadMention(event.flags, conversation)
     return moved.copy(mentions = if (mentioned) moved.mentions.add(event.messageId)
         else moved.mentions.remove(event.messageId))
+}
+
+/**
+ * Whether an unread message with these flags counts among your unread mentions, as in the web
+ * app (unread.ts) and register's list: a mention of you by name always; one of everyone in a
+ * channel or topic only where it isn't muted.
+ */
+private fun RealmState.isUnreadMention(flags: Collection<String>, conversation: Conversation): Boolean = when {
+    "mentioned" in flags -> true
+    flags.none { it in MessageFlag.MENTIONS } -> false
+    else -> conversation is Conversation.Direct || !isMuted(conversation)
 }
 
 /** The messages' new home, or null if this edit didn't move anything. */
