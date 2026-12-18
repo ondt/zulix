@@ -87,6 +87,12 @@ data class ZulixColors(
     val reactionBorder: Color,
     val reactionBorderYours: Color,
     val reactionText: Color,
+    /**
+     * The group icon of a direct conversation in the Direct tab: the web app's
+     * --color-left-sidebar-dm-partners-icon, which left_sidebar.css gives the group icon
+     * in the left sidebar's direct message list. Recent and the Inbox use faded text.
+     */
+    val dmPartnersIcon: Color,
     val presenceActive: Color,
     val presenceIdle: Color,
     val presenceOffline: Color,
@@ -287,6 +293,7 @@ val LightColors = ZulixColors(
     reactionBorder = hsl(0, 0, 0, 10),
     reactionBorderYours = hsl(0, 0, 0, 45),
     reactionText = hsl(210, 20, 25),
+    dmPartnersIcon = hsl(240, 30, 60),
     presenceActive = Color(0xFF43A35E),
     presenceIdle = Color(0xFFF5B266),
     presenceOffline = Color(0xFFBCC0CF),
@@ -346,6 +353,7 @@ val DarkColors = ZulixColors(
     reactionBorder = hsl(0, 0, 100, 15),
     reactionBorderYours = hsl(0, 0, 100, 70),
     reactionText = hsl(0, 0, 100, 80),
+    dmPartnersIcon = hsl(240, 35, 58),
     presenceActive = Color(0xFF4CDC75),
     presenceIdle = Color(0xFFAE640A),
     presenceOffline = Color(0xFF545764),
