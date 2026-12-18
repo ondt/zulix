@@ -1,0 +1,129 @@
+package dev.ondt.zulix.data
+
+import android.util.Log
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ProcessLifecycleOwner
+import dagger.Lazy
+import dev.ondt.zulix.core.api.ZulipApi
+import dev.ondt.zulix.core.api.ZulipException
+import dev.ondt.zulix.core.session.ZulipSession
+import dev.ondt.zulix.push.PushRegistrar
+import io.ktor.client.HttpClient
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlin.time.Duration.Companion.seconds
+
+sealed interface SessionState {
+    data object Loading : SessionState
+    data class LoggedOut(val wasRevoked: Boolean = false) : SessionState
+    data class LoggedIn(val account: Account, val session: ZulipSession) : SessionState
+}
+
+/** Owns the one live [ZulipSession], and keeps it connected while the app is on screen. */
+@Singleton
+class SessionManager @Inject constructor(
+    private val accounts: AccountStore,
+    private val httpClient: HttpClient,
+    private val pushRegistrar: Lazy<PushRegistrar>,
+    private val drafts: DraftStore,
+    private val emojiPreloader: EmojiPreloader,
+    @AppScope private val appScope: CoroutineScope,
+) {
+    private var wasRevoked = false
+
+    @Volatile private var latestLogin: SessionState.LoggedIn? = null
+
+    private val _state = MutableStateFlow<SessionState>(SessionState.Loading)
+    val state: StateFlow<SessionState> = _state
+
+    init {
+        appScope.launch {
+            // Push details change often. Only a different login needs a new session.
+            accounts.account.distinctUntilChangedBy { it?.credentials }.collectLatest { account ->
+                if (account == null) {
+                    _state.value = SessionState.LoggedOut(wasRevoked)
+                    return@collectLatest
+                }
+                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val session = ZulipSession(ZulipApi(httpClient, account.credentials), scope) {
+                    Log.w(TAG, "Couldn't read a '${it.type}' event", it.error)
+                }
+                _state.value = SessionState.LoggedIn(account, session).also { latestLogin = it }
+                scope.launch { emojiPreloader.run(session, account.realmUrl) }
+                try {
+                    isOnScreen().collectLatest { isOnScreen -> if (isOnScreen) run(account, session) }
+                } finally {
+                    scope.cancel()
+                }
+            }
+        }
+    }
+
+    private suspend fun run(account: Account, session: ZulipSession) {
+        try {
+            session.run()
+        } catch (e: ZulipException) { // only thrown when the login no longer works
+            Log.w(TAG, "Logged out by the server: ${e.message}")
+            wasRevoked = true
+            accounts.account().let { if (it?.credentials == account.credentials) accounts.setAccount(null) }
+        }
+    }
+
+    /** True while visible, and for a little after, so switching apps briefly doesn't reconnect. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun isOnScreen(): Flow<Boolean> =
+        ProcessLifecycleOwner.get().lifecycle.currentStateFlow
+            .map { it.isAtLeast(Lifecycle.State.STARTED) }
+            .distinctUntilChanged()
+            .transformLatest { isVisible ->
+                if (!isVisible) delay(LINGER)
+                emit(isVisible)
+            }
+            .distinctUntilChanged()
+
+    /**
+     * The login a screen belongs to. A logout can land between showing a screen
+     * and creating its view model, so this still answers for a moment after one.
+     */
+    fun requireLogin(): SessionState.LoggedIn = checkNotNull(latestLogin) { "Not logged in" }
+
+    suspend fun logIn(account: Account) {
+        wasRevoked = false
+        accounts.setAccount(account)
+        pushRegistrar.get().requestRegistration()
+    }
+
+    /** Logs out here even if the server can't be reached. */
+    suspend fun logOut() {
+        val account = accounts.account() ?: return
+        wasRevoked = false
+        withContext(NonCancellable) {
+            withTimeoutOrNull(10.seconds) { pushRegistrar.get().unregister(account) }
+            drafts.clear()
+            accounts.setAccount(null)
+        }
+    }
+
+    private companion object {
+        const val TAG = "SessionManager"
+        val LINGER = 20.seconds
+    }
+}

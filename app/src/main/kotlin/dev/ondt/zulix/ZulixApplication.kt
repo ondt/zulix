@@ -1,0 +1,69 @@
+package dev.ondt.zulix
+
+import android.animation.ValueAnimator
+import android.app.Application
+import android.os.Build
+import androidx.hilt.work.HiltWorkerFactory
+import androidx.work.Configuration
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import coil3.decode.Decoder
+import coil3.gif.AnimatedImageDecoder
+import coil3.gif.GifDecoder
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import coil3.request.crossfade
+import coil3.serviceLoaderEnabled
+import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseOptions
+import dagger.hilt.android.HiltAndroidApp
+import dev.ondt.zulix.data.UploadAuthInterceptor
+import dev.ondt.zulix.push.MessageNotifications
+import dev.ondt.zulix.push.PushConfig
+import javax.inject.Inject
+import okhttp3.Dispatcher
+import okhttp3.OkHttpClient
+
+@HiltAndroidApp
+class ZulixApplication : Application(), Configuration.Provider, SingletonImageLoader.Factory {
+    @Inject lateinit var workerFactory: HiltWorkerFactory
+    @Inject lateinit var notifications: MessageNotifications
+    @Inject lateinit var okHttpClient: OkHttpClient
+    @Inject lateinit var uploadAuth: UploadAuthInterceptor
+
+    override val workManagerConfiguration
+        get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
+
+    override fun onCreate() {
+        super.onCreate()
+        notifications.createChannel()
+        // Here rather than in the activity, because a push can start the app without one.
+        if (FirebaseApp.getApps(this).isEmpty()) {
+            FirebaseApp.initializeApp(this, FirebaseOptions.Builder()
+                .setApplicationId(PushConfig.FIREBASE_APP_ID)
+                .setGcmSenderId(PushConfig.FIREBASE_PROJECT_NUMBER)
+                .setProjectId(PushConfig.FIREBASE_PROJECT_ID)
+                .setApiKey(PushConfig.FIREBASE_API_KEY)
+                .build())
+        }
+    }
+
+    override fun newImageLoader(context: PlatformContext): ImageLoader {
+        // Its own queue, because OkHttp's usual five requests per server would also hold the open
+        // event request, and would fetch a page of avatars and emoji nearly one by one.
+        val queue = Dispatcher().apply { maxRequestsPerHost = 24 }
+        val client = okHttpClient.newBuilder().dispatcher(queue).addInterceptor(uploadAuth).build()
+        val animated = if (Build.VERSION.SDK_INT >= 28) AnimatedImageDecoder.Factory() else GifDecoder.Factory()
+        return ImageLoader.Builder(context)
+            .serviceLoaderEnabled(false) // or Coil would add its own animated decoder, without the check below
+            .components {
+                add(OkHttpNetworkFetcherFactory(callFactory = { client }))
+                // With animations turned off on the phone, the ordinary decoder shows the first frame.
+                add(Decoder.Factory { result, options, loader ->
+                    if (ValueAnimator.areAnimatorsEnabled()) animated.create(result, options, loader) else null
+                })
+            }
+            .crossfade(true)
+            .build()
+    }
+}

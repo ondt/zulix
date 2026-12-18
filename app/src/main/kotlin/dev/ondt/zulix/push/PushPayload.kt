@@ -1,0 +1,28 @@
+package dev.ondt.zulix.push
+
+import dev.ondt.zulix.core.model.Conversation
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+/** A decrypted notification. See https://zulip.com/api/mobile-notifications. */
+@Serializable
+data class PushPayload(
+    val type: String,
+    @SerialName("realm_url") val realmUrl: String,
+    @SerialName("user_id") val userId: Int,
+    @SerialName("message_id") val messageId: Long? = null,
+    @SerialName("message_ids") val messageIds: List<Long> = emptyList(),
+    val time: Long = 0,
+    val content: String = "",
+    @SerialName("sender_id") val senderId: Int = 0,
+    @SerialName("sender_full_name") val senderName: String = "",
+    @SerialName("sender_avatar_url") val senderAvatarUrl: String? = null,
+    @SerialName("channel_id") val channelId: Int? = null,
+    @SerialName("channel_name") val channelName: String? = null,
+    val topic: String? = null,
+    @SerialName("recipient_user_ids") val recipientUserIds: List<Int> = emptyList(),
+) {
+    val conversation: Conversation
+        get() = if (channelId != null) Conversation.Topic(channelId, topic.orEmpty())
+        else Conversation.Direct.of(recipientUserIds, userId)
+}

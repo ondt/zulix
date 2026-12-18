@@ -1,0 +1,194 @@
+package dev.ondt.zulix.ui.newconversation
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.ondt.zulix.R
+import dev.ondt.zulix.core.model.Channel
+import dev.ondt.zulix.core.model.Conversation
+import dev.ondt.zulix.core.model.User
+import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.data.SessionManager
+import dev.ondt.zulix.ui.absoluteUrl
+import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.components.AppIconButton
+import dev.ondt.zulix.ui.components.Avatar
+import dev.ondt.zulix.ui.components.ChannelIcon
+import dev.ondt.zulix.ui.compose.folded
+import dev.ondt.zulix.ui.home.SectionTitle
+import dev.ondt.zulix.ui.theme.ZulixTheme
+import javax.inject.Inject
+
+@HiltViewModel
+class NewConversationViewModel @Inject constructor(sessions: SessionManager) : ViewModel() {
+    val realm = sessions.requireLogin().session.state
+}
+
+@Composable
+fun NewConversationScreen(
+    channelId: Int?, onBack: () -> Unit, onStart: (Conversation) -> Unit,
+    viewModel: NewConversationViewModel = hiltViewModel(),
+) {
+    val realm by viewModel.realm.collectAsStateWithLifecycle()
+    realm?.let { NewConversationContent(channelId, it, onBack, onStart) }
+}
+
+/** Pick people to message them, or a channel and then name a topic. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun NewConversationContent(initialChannelId: Int?, realm: RealmState, onBack: () -> Unit, onStart: (Conversation) -> Unit) {
+    var channelId by rememberSaveable { mutableStateOf(initialChannelId) }
+    val channel = channelId?.let(realm.channels::get)
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(channel?.let { stringResource(R.string.new_conversation_topic_in, it.name) } ?: stringResource(R.string.new_message),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                },
+                navigationIcon = {
+                    AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back),
+                        { if (channelId != null && initialChannelId == null) channelId = null else onBack() })
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = channel?.let { ZulixTheme.colors.recipientBar(it.color) } ?: ZulixTheme.colors.navigation))
+        },
+        containerColor = ZulixTheme.colors.background,
+    ) { padding ->
+        Column(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize().imePadding()) {
+            if (channel != null) TopicForm(channel, realm, onStart)
+            else RecipientPicker(realm, onPickChannel = { channelId = it.id }, onStart)
+        }
+    }
+}
+
+@Composable
+private fun TopicForm(channel: Channel, realm: RealmState, onStart: (Conversation) -> Unit) {
+    var topic by rememberSaveable { mutableStateOf("") }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    val canStart = topic.isNotBlank() || !realm.mandatoryTopics
+    fun start() { if (canStart) onStart(Conversation.Topic(channel.id, topic.trim())) }
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedTextField(
+            topic, { if (it.codePointCount(0, it.length) <= realm.maxTopicLength) topic = it },
+            Modifier.fillMaxWidth().focusRequester(focus),
+            label = { Text(stringResource(R.string.new_conversation_topic)) },
+            placeholder = { if (!realm.mandatoryTopics) Text(realm.emptyTopicName, fontStyle = FontStyle.Italic) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Go),
+            keyboardActions = KeyboardActions(onGo = { start() }))
+        Button(::start, enabled = canStart) { Text(stringResource(R.string.new_conversation_start)) }
+    }
+}
+
+@Composable
+private fun RecipientPicker(realm: RealmState, onPickChannel: (Channel) -> Unit, onStart: (Conversation) -> Unit) {
+    var query by rememberSaveable { mutableStateOf("") }
+    var pickedIds by rememberSaveable { mutableStateOf(emptyList<Int>()) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+
+    val channels = remember(realm.channels, query) {
+        realm.channels.values.filter { !it.isArchived && it.name.matches(query) }.sortedBy { it.name.lowercase() }
+    }
+    val people = remember(realm.users, query, pickedIds) {
+        realm.users.values.filter { it.isActive && it.id !in pickedIds && it.name.matches(query) }
+            .sortedWith(compareBy<User> { it.isBot }.thenBy { it.name.lowercase() })
+    }
+
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().focusRequester(focus),
+            placeholder = { Text(stringResource(R.string.new_conversation_search)) },
+            leadingIcon = { AppIcon(R.drawable.ic_search) }, singleLine = true)
+        if (pickedIds.isNotEmpty()) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                pickedIds.forEach { id ->
+                    val name = realm.userName(id)
+                    InputChip(selected = true, onClick = { pickedIds = pickedIds - id }, label = { Text(name) },
+                        trailingIcon = { AppIcon(R.drawable.ic_close, size = 14.dp, contentDescription = stringResource(R.string.remove_person, name)) })
+                }
+                TextButton({ onStart(Conversation.Direct.of(pickedIds, realm.selfUserId)) }) {
+                    Text(stringResource(R.string.new_conversation_start))
+                }
+            }
+        }
+    }
+    LazyColumn(Modifier.fillMaxSize()) {
+        // Once you've picked someone, this is a direct message and channels no longer apply.
+        if (channels.isNotEmpty() && pickedIds.isEmpty()) {
+            item(key = "channels") { SectionTitle(stringResource(R.string.section_channels)) }
+            items(channels, key = { "c${it.id}" }) { channel ->
+                PickerRow(channel.name, { onPickChannel(channel) }) { ChannelIcon(channel, size = 20.dp) }
+            }
+        }
+        if (people.isNotEmpty()) {
+            item(key = "people") { SectionTitle(stringResource(R.string.new_conversation_people)) }
+            items(people, key = { "u${it.id}" }) { user ->
+                PickerRow(user.name, { pickedIds = pickedIds + user.id; query = "" }) {
+                    Avatar(user.avatarUrl?.let { absoluteUrl(it) }, 28.dp)
+                }
+            }
+        }
+        if (people.isEmpty() && (channels.isEmpty() || pickedIds.isNotEmpty())) {
+            item(key = "none") { Text(stringResource(R.string.no_matches), Modifier.padding(16.dp), color = ZulixTheme.colors.textMuted) }
+        }
+    }
+}
+
+private fun String.matches(query: String): Boolean {
+    val name = folded()
+    return query.folded().split(' ').all { it in name }
+}
+
+@Composable
+private fun PickerRow(name: String, onClick: () -> Unit, icon: @Composable () -> Unit) = Row(
+    Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 16.dp),
+    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+) {
+    icon()
+    Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+}

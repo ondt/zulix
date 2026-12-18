@@ -14,7 +14,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "zulip-compose"
+rootProject.name = "zulix"
 
 include(":app")
 include(":core")

@@ -1,0 +1,267 @@
+package dev.ondt.zulix.push
+
+import android.Manifest
+import android.app.NotificationManager
+import android.graphics.Color
+import android.service.notification.StatusBarNotification
+import androidx.core.app.NotificationCompat
+import androidx.core.graphics.drawable.toBitmap
+import androidx.datastore.core.DataStore
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.rule.GrantPermissionRule
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
+import com.goterl.lazysodium.LazySodiumAndroid
+import com.goterl.lazysodium.SodiumAndroid
+import com.goterl.lazysodium.interfaces.Box
+import dev.ondt.zulix.MainActivity
+import dev.ondt.zulix.R
+import dev.ondt.zulix.core.api.zulipHttpClient
+import dev.ondt.zulix.core.model.Conversation
+import dev.ondt.zulix.data.Account
+import dev.ondt.zulix.data.AccountStore
+import dev.ondt.zulix.data.StoredState
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.toByteArray
+import io.ktor.http.HttpHeaders
+import io.ktor.http.headersOf
+import io.ktor.http.parseUrlEncodedParameters
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import kotlin.io.encoding.Base64
+
+/** Plays the server and bouncer with their real cryptography. Nothing here contacts Google. */
+class PushTest {
+    @get:Rule val permission: GrantPermissionRule = GrantPermissionRule.grant(Manifest.permission.POST_NOTIFICATIONS)
+
+    private val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext
+    private val sodium = LazySodiumAndroid(SodiumAndroid())
+    private val bouncerPublic = ByteArray(Box.PUBLICKEYBYTES)
+    private val bouncerSecret = ByteArray(Box.SECRETKEYBYTES)
+    private val realm = "https://chat.example.com"
+    private val accounts = AccountStore(MemoryStore())
+    private val notifications = MessageNotifications(app)
+    private val openConversation = OpenConversation()
+    private val receiver = PushReceiver(accounts, notifications, openConversation)
+    private val shown get() = app.getSystemService(NotificationManager::class.java).activeNotifications.toList()
+
+    /** Android shows and removes notifications in its own time. */
+    private fun waitForShown(condition: List<StatusBarNotification>.() -> Boolean): List<StatusBarNotification> {
+        val end = System.nanoTime() + 30_000_000_000
+        while (!shown.condition() && System.nanoTime() < end) Thread.sleep(50)
+        return shown.also { check(it.condition()) { "Showing $it" } }
+    }
+    private fun StatusBarNotification.texts() = NotificationCompat.MessagingStyle
+        .extractMessagingStyleFromNotification(notification)?.messages?.map { it.text.toString() }
+    private fun assertStaysEmpty() { Thread.sleep(1500); assertEquals(emptyList<Any>(), shown) }
+
+    private class MemoryStore : DataStore<StoredState> {
+        override val data = MutableStateFlow(StoredState())
+        override suspend fun updateData(transform: suspend (StoredState) -> StoredState) =
+            transform(data.value).also { data.value = it }
+    }
+
+    private class FakeTokens(var token: String) : PushTokenSource {
+        override suspend fun token() = token
+        override suspend fun delete() { token = "" }
+    }
+
+    /** The server's record of this phone. */
+    private var deviceCount = 0
+    private var registered: Map<String, String>? = null
+    private var confirms = true
+
+    private val client = zulipHttpClient(MockEngine { request ->
+        val params = request.body.toByteArray().decodeToString().parseUrlEncodedParameters()
+            .entries().associate { it.key to it.value.first() }
+        val body = when (request.url.encodedPath.removePrefix("/api/v1/")) {
+            "register_client_device" -> """{"device_id":${++deviceCount}}"""
+            "mobile_push/register" -> { registered = params; "{}" }
+            "register" -> registered.let { r ->
+                val status = when {
+                    r == null -> """{"push_token_id":null,"pending_push_token_id":null}"""
+                    confirms -> """{"push_token_id":"${r["token_id"]}","pending_push_token_id":null,"push_registration_error_code":null}"""
+                    else -> """{"push_token_id":null,"pending_push_token_id":"${r["token_id"]}","push_registration_error_code":"INVALID_BOUNCER_PUBLIC_KEY"}"""
+                }
+                """{"queue_id":"q","devices":{"1":$status}}"""
+            }
+            else -> "{}"
+        }
+        respond(body, headers = headersOf(HttpHeaders.ContentType, "application/json"))
+    }, "test")
+
+    @Before fun setUp() {
+        sodium.cryptoBoxKeypair(bouncerPublic, bouncerSecret)
+        notifications.createChannel()
+        notifications.clearAll()
+        waitForShown { isEmpty() }
+    }
+
+    private fun registrar(tokens: PushTokenSource) = PushRegistrar(app, accounts, client, tokens)
+        .apply { bouncerPublicKey = Base64.encode(bouncerPublic) }
+
+    private suspend fun logIn() = accounts.setAccount(Account(realm, "me@example.com", "k", 5))
+
+    private fun openRegistration(): Map<String, String> {
+        val sealed = Base64.decode(registered!!.getValue("encrypted_push_registration"))
+        val plain = ByteArray(sealed.size - 48)
+        assertTrue(sodium.cryptoBoxSealOpen(plain, sealed, sealed.size.toLong(), bouncerPublic, bouncerSecret))
+        return Json.parseToJsonElement(plain.decodeToString()).jsonObject.mapValues { it.value.jsonPrimitive.content }
+    }
+
+    private suspend fun push(payload: String, userId: Int = 5): Map<String, String> {
+        val push = accounts.account()!!.push!!
+        val text = payload.replaceFirst("{", """{"realm_url":"$realm","realm_name":"Example","user_id":$userId,""").encodeToByteArray()
+        val nonce = ByteArray(24) { it.toByte() }
+        val box = ByteArray(text.size + 16)
+        sodium.cryptoSecretBoxEasy(box, text, text.size.toLong(), nonce, Base64.decode(push.key).copyOfRange(1, 33))
+        return mapOf("push_key_id" to "${push.keyId}", "encrypted_data" to Base64.encode(nonce + box))
+    }
+
+    private suspend fun message(id: Long, text: String, topic: String = "lunch") = push(
+        """{"type":"message","message_id":$id,"time":1700000000,"content":"$text","sender_id":8,"sender_full_name":"Aaron",
+        "recipient_type":"channel","channel_id":7,"channel_name":"design","topic":"$topic"}""")
+
+    private suspend fun registeredReceiver() { logIn(); registrar(FakeTokens("token-1")).register() }
+
+    @Test fun registersATokenOnlyTheBouncerCanRead() = runTest {
+        logIn()
+        registrar(FakeTokens("token-1")).register()
+        val registration = openRegistration()
+        assertEquals(listOf("fcm", "token-1"), listOf(registration["token_kind"], registration["token"]))
+        assertEquals(setOf("token_kind", "token", "timestamp"), registration.keys)
+        val push = accounts.account()!!.push!!
+        assertEquals(registered!!["token_id"], push.confirmedTokenId)
+        assertEquals(33, Base64.decode(registered!!.getValue("push_key")).size)
+    }
+
+    @Test fun registersAgainOnlyWhenTheTokenChanges() = runTest {
+        logIn()
+        val tokens = FakeTokens("token-1")
+        registrar(tokens).register()
+        val keyId = registered!!["push_key_id"]
+        registered = registered!! + ("marker" to "untouched")
+        registrar(tokens).register()
+        assertEquals("untouched", registered!!["marker"])
+        tokens.token = "token-2"
+        registrar(tokens).register()
+        assertEquals("token-2", openRegistration()["token"])
+        assertEquals(keyId, registered!!["push_key_id"])
+        assertEquals(1, deviceCount)
+    }
+
+    @Test fun explainsARotatedBouncerKey() = runTest {
+        logIn()
+        confirms = false
+        val failure = runCatching { registrar(FakeTokens("token-1")).register() }.exceptionOrNull()
+        assertTrue(failure is PushUnavailableException)
+        assertEquals(failure!!.message, accounts.account()!!.push!!.error)
+    }
+
+    @Test fun groupsMessagesByConversation() = runTest {
+        registeredReceiver()
+        receiver.receive(message(1, "Pizza?"))
+        receiver.receive(message(2, "Or sushi?"))
+        receiver.receive(message(2, "Or sushi?")) // Google may deliver twice
+        receiver.receive(message(3, "Other topic", topic = "dinner"))
+        val lunch = waitForShown { size == 2 && any { it.texts() == listOf("Pizza?", "Or sushi?") } }.single { it.tag == "topic:7:lunch" }
+        val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(lunch.notification)!!
+        assertEquals("#design > lunch", style.conversationTitle.toString())
+    }
+
+    /** The color of the circle around the large icon's symbol, or null without a large icon. */
+    private fun StatusBarNotification.largeIconColor(): Int? = notification.getLargeIcon()?.let { icon ->
+        val drawable = icon.loadDrawable(app)!!
+        val bitmap = drawable.toBitmap()
+        assertEquals(Color.TRANSPARENT, bitmap.getPixel(0, 0)) // round
+        bitmap.getPixel(bitmap.width / 2, 4)
+    }
+
+    @Test fun theLargeIconTellsGroupsFromPeople() = runTest {
+        registeredReceiver()
+        fun direct(id: Long, people: String) = """{"type":"message","message_id":$id,"time":1,"content":"m$id","sender_id":8,
+            "sender_full_name":"Aaron","recipient_type":"direct","recipient_user_ids":[$people]}"""
+        val symbol = app.getColor(R.color.notification_conversation)
+        receiver.receive(push(direct(1, "5,8")))
+        assertNull(waitForShown { size == 1 }.single().largeIconColor()) // a person, here without a picture
+        receiver.receive(push(direct(2, "5,8,9")))
+        receiver.receive(message(3, "one")); receiver.receive(message(4, "two"))
+        val shown = waitForShown { size == 3 && any { it.texts() == listOf("one", "two") } }
+        assertEquals(symbol, shown.single { it.tag == "dm:8,9" }.largeIconColor())
+        assertEquals(symbol, shown.single { it.tag == "topic:7:lunch" }.largeIconColor())
+        receiver.receive(push("""{"type":"remove","message_ids":[3]}"""))
+        val rebuilt = waitForShown { any { it.texts() == listOf("two") } }.single { it.tag == "topic:7:lunch" }
+        assertEquals(symbol, rebuilt.largeIconColor())
+    }
+
+    @Test fun clearsWhatYouReadElsewhere() = runTest {
+        registeredReceiver()
+        receiver.receive(message(1, "one")); receiver.receive(message(2, "two"))
+        waitForShown { singleOrNull()?.texts() == listOf("one", "two") }
+        receiver.receive(push("""{"type":"remove","message_ids":[1]}"""))
+        waitForShown { singleOrNull()?.texts() == listOf("two") }
+        receiver.receive(push("""{"type":"remove","message_ids":[2]}"""))
+        waitForShown { isEmpty() }
+    }
+
+    /** Really taps it, and reads the intent the app's activity got. */
+    @Test fun tappingOpensTheConversation() = runTest {
+        registeredReceiver()
+        receiver.receive(push("""{"type":"message","message_id":4,"time":1,"content":"hi","sender_id":8,"sender_full_name":"Aaron",
+            "recipient_type":"direct","recipient_user_ids":[5,8]}"""))
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val monitor = instrumentation.addMonitor(MainActivity::class.java.name, null, false)
+        val notification = waitForShown { size == 1 }.single().notification
+        instrumentation.uiAutomation.executeShellCommand("cmd statusbar expand-notifications").close()
+        val shade = UiDevice.getInstance(instrumentation)
+        val text = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification)!!.messages.single().text!!
+        shade.wait(Until.findObject(By.text(text.toString())), 60_000).click()
+        val opened = instrumentation.waitForMonitorWithTimeout(monitor, 60_000)
+        assertEquals(Conversation.Direct.of(listOf(8), 5), MessageNotifications.conversation(opened.intent))
+        opened.finish()
+    }
+
+    @Test fun staysQuietForTheConversationOnScreen() = runTest {
+        registeredReceiver()
+        openConversation.current.value = Conversation.Topic(7, "Lunch")
+        receiver.receive(message(1, "seen already"))
+        assertStaysEmpty()
+    }
+
+    @Test fun refusesPushesThatArentForThisLogin() = runTest {
+        registeredReceiver()
+        receiver.receive(push("""{"type":"test"}""", userId = 6))
+        receiver.receive(message(1, "x") + ("push_key_id" to "1"))
+        assertStaysEmpty()
+        val tampered = message(1, "x").toMutableMap()
+        val bytes = Base64.decode(tampered.getValue("encrypted_data")).also { it[50] = (it[50] + 1).toByte() }
+        tampered["encrypted_data"] = Base64.encode(bytes)
+        assertTrue(runCatching { receiver.receive(tampered) }.isFailure)
+        assertStaysEmpty()
+    }
+
+    @Test fun secretsStayOutOfLogs() = runTest {
+        registeredReceiver()
+        val account = accounts.account()!!
+        assertFalse(account.push!!.key in account.toString() || account.push!!.key in account.push.toString())
+        assertNull(Regex("apiKey").find(account.toString()))
+    }
+
+    @Test fun theRealBouncerKeyIsValid() {
+        assertEquals(32, Base64.decode(PushConfig.BOUNCER_PUBLIC_KEY).size)
+        assertThrows(IllegalArgumentException::class.java) { PushCrypto.decrypt(ByteArray(33), ByteArray(60)) }
+    }
+}

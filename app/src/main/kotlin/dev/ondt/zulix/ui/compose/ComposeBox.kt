@@ -1,0 +1,144 @@
+package dev.ondt.zulix.ui.compose
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import dev.ondt.zulix.R
+import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.ui.absoluteUrl
+import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.components.Avatar
+import dev.ondt.zulix.ui.components.ChannelIcon
+import dev.ondt.zulix.ui.theme.ZulixTheme
+
+@Composable
+fun ComposeBox(
+    state: TextFieldState, placeholder: AnnotatedString, realm: RealmState, onSend: (String) -> Unit, modifier: Modifier = Modifier,
+) {
+    val colors = ZulixTheme.colors
+    val latestRealm by rememberUpdatedState(realm)
+    val query by remember { derivedStateOf { state.selection.takeIf { it.collapsed }?.let { findQuery(state.text, it.start) } } }
+    val suggestions by remember { derivedStateOf { query?.let(latestRealm::suggest).orEmpty() } }
+    val excess = state.text.codePointCount() - realm.maxMessageLength
+    val canSend = state.text.isNotBlank() && excess <= 0
+
+    Column(modifier.fillMaxWidth().background(colors.composeArea)) {
+        AnimatedVisibility(suggestions.isNotEmpty()) {
+            Column(Modifier.fillMaxWidth().heightIn(max = 220.dp).verticalScroll(rememberScrollState())) {
+                HorizontalDivider(color = colors.divider)
+                suggestions.forEach { suggestion ->
+                    SuggestionRow(suggestion) { query?.let { state.complete(it, suggestion) } }
+                }
+            }
+        }
+        HorizontalDivider(color = colors.divider)
+        if (excess > 0) {
+            Text(pluralStringResource(R.plurals.message_too_long, excess, excess), Modifier.padding(start = 16.dp, top = 8.dp),
+                color = colors.error, style = MaterialTheme.typography.bodySmall)
+        }
+        Row(Modifier.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
+            BasicTextField(
+                state = state,
+                modifier = Modifier.weight(1f).semantics { contentDescription = placeholder.text },
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.text),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 8),
+                cursorBrush = SolidColor(colors.icon),
+                decorator = { field ->
+                    Box(Modifier
+                        .heightIn(min = 44.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(colors.composeField)
+                        .border(1.dp, if (excess > 0) colors.error else colors.composeBorder, RoundedCornerShape(6.dp))
+                        .padding(horizontal = 12.dp, vertical = 10.dp), contentAlignment = Alignment.CenterStart) {
+                        if (state.text.isEmpty()) {
+                            Text(placeholder, color = colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.bodyLarge)
+                        }
+                        field()
+                    }
+                })
+            FilledIconButton(
+                onClick = { onSend(state.text.toString().trim()); state.clearText() },
+                modifier = Modifier.size(44.dp),
+                enabled = canSend,
+                shape = RoundedCornerShape(6.dp),
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = colors.sendButton, contentColor = colors.onAccent),
+            ) { AppIcon(R.drawable.ic_send, contentDescription = stringResource(R.string.send)) }
+        }
+    }
+}
+
+/** The server counts characters, not UTF-16 units. */
+private fun CharSequence.codePointCount() = Character.codePointCount(this, 0, length)
+
+private fun TextFieldState.complete(query: Query, suggestion: Suggestion) = edit {
+    replace(query.start, query.end, suggestion.insertion)
+    selection = TextRange(query.start + suggestion.insertion.length)
+}
+
+/** Adds a block of text on its own lines, with the cursor after it. */
+fun TextFieldState.insertBlock(block: String) = edit {
+    val before = if (length > 0 && asCharSequence().last() != '\n') "\n" else ""
+    append(before + block)
+    selection = TextRange(length)
+}
+
+@Composable
+private fun SuggestionRow(suggestion: Suggestion, onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 9.dp),
+    horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+) {
+    when (suggestion) {
+        is Suggestion.Person -> {
+            Avatar(suggestion.user.avatarUrl?.let { absoluteUrl(it) }, 26.dp)
+            Text(suggestion.user.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (suggestion.user.isBot) AppIcon(R.drawable.ic_bot, size = 16.dp, tint = ZulixTheme.colors.textMuted)
+        }
+        is Suggestion.InChannel -> {
+            ChannelIcon(suggestion.channel)
+            Text(suggestion.channel.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}

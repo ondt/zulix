@@ -14,7 +14,7 @@
 
     <!-- No backups: the login and the push key must stay on this phone. -->
     <application
-        android:name=".ZulipApplication"
+        android:name=".ZulixApplication"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"

@@ -1,0 +1,123 @@
+package dev.ondt.zulix.ui
+
+import android.Manifest
+import android.net.Uri
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.ui.NavDisplay
+import dev.ondt.zulix.core.model.Conversation
+import dev.ondt.zulix.core.model.ColorScheme
+import dev.ondt.zulix.data.SessionState
+import dev.ondt.zulix.ui.channel.ChannelTopicsScreen
+import dev.ondt.zulix.ui.content.ContentEnvironment
+import dev.ondt.zulix.ui.content.LocalContentEnvironment
+import dev.ondt.zulix.ui.feed.FeedScreen
+import dev.ondt.zulix.ui.home.CustomizeTabsScreen
+import dev.ondt.zulix.ui.home.HomeScreen
+import dev.ondt.zulix.ui.image.ImageViewerScreen
+import dev.ondt.zulix.ui.login.LoginScreen
+import dev.ondt.zulix.ui.newconversation.NewConversationScreen
+import dev.ondt.zulix.ui.settings.SettingsScreen
+import dev.ondt.zulix.ui.theme.ZulixTheme
+
+/** What the activity was asked to show, until it has been shown. */
+data class LaunchRequest(val conversation: Conversation? = null, val loginRedirect: Uri? = null)
+
+@Composable
+fun ZulixApp(state: SessionState, request: LaunchRequest?, onRequestHandled: () -> Unit) {
+    when (state) {
+        SessionState.Loading -> Box(Modifier) // the splash screen covers this
+        is SessionState.LoggedOut -> ZulixTheme {
+            LoginScreen(state.wasRevoked, request?.loginRedirect, onRequestHandled)
+        }
+        // A new login starts with fresh navigation and screens.
+        is SessionState.LoggedIn -> key(state.account.credentials) { LoggedInApp(state, request, onRequestHandled) }
+    }
+}
+
+@Composable
+private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, onRequestHandled: () -> Unit) {
+    val realm by state.session.state.collectAsStateWithLifecycle()
+    val backStack = rememberNavBackStack(Screen.Home)
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    fun navigate(screen: NavKey) { if (backStack.lastOrNull() != screen) backStack.add(screen) }
+    fun back() { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
+
+    AskForNotifications()
+    LaunchedEffect(request, realm == null) {
+        val conversation = request?.conversation ?: return@LaunchedEffect
+        // Pushes spell out the display name of the empty topic, so this needs the server's settings first.
+        val emptyName = realm?.emptyTopicName ?: return@LaunchedEffect
+        val target = if (conversation is Conversation.Topic && conversation.topic.equals(emptyName, ignoreCase = true))
+            Conversation.Topic(conversation.channelId, "") else conversation
+        while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+        navigate(target.toScreen())
+        onRequestHandled()
+    }
+
+    val links = remember(state) { LinkOpener(context, scope, state.session.api, state.account.userId, ::navigate) }
+    val use24Hour = use24HourTime(realm?.settings)
+    val environment = remember(state, use24Hour, links) {
+        ContentEnvironment(
+            realmUrl = state.account.realmUrl, selfUserId = state.account.userId, use24HourTime = use24Hour,
+            onOpenLink = links::open,
+            onOpenImage = { navigate(Screen.ImageViewer(it.originalUrl, it.title)) })
+    }
+
+    ZulixTheme(realm?.settings?.colorScheme ?: ColorScheme.AUTOMATIC) {
+        SystemBarIcons(isDarkTheme = ZulixTheme.colors.isDark)
+        CompositionLocalProvider(LocalContentEnvironment provides environment) {
+            Surface(Modifier.fillMaxSize(), color = ZulixTheme.colors.background) {
+                NavDisplay(
+                    backStack = backStack,
+                    onBack = ::back,
+                    entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator()),
+                    entryProvider = entryProvider {
+                        entry<Screen.Home> { HomeScreen(state.account.serverAddress, ::navigate) }
+                        entry<Screen.Feed> { screen ->
+                            FeedScreen(screen, ::back, ::navigate, onReplace = { new ->
+                                val index = backStack.lastIndexOf(screen)
+                                if (index >= 0) backStack[index] = new
+                            })
+                        }
+                        entry<Screen.ChannelTopics> { ChannelTopicsScreen(it.channelId, ::back, ::navigate) }
+                        entry<Screen.NewConversation> { screen ->
+                            NewConversationScreen(screen.channelId, ::back, onStart = { back(); navigate(it.toScreen()) })
+                        }
+                        entry<Screen.ImageViewer> {
+                            ImageViewerScreen(environment.absolute(it.url), it.title, ::back) { links.open(it.url) }
+                        }
+                        entry<Screen.Settings> { SettingsScreen(::back) }
+                        entry<Screen.CustomizeTabs> { CustomizeTabsScreen(::back) }
+                    })
+            }
+        }
+    }
+}
+
+@Composable
+private fun AskForNotifications() {
+    if (Build.VERSION.SDK_INT < 33) return
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(Unit) { launcher.launch(Manifest.permission.POST_NOTIFICATIONS) } // Android stops asking after two refusals
+}
