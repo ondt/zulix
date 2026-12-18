@@ -24,6 +24,8 @@ data class ConversationRow(
     val isFollowed: Boolean = false,
     val lastMessage: Message? = null,
     val lastMessageAt: Instant? = lastMessage?.sentAt,
+    /** The newest message's ID, known even while [lastMessage] is still being fetched. */
+    val newestId: Long? = lastMessage?.id,
 )
 
 data class InboxChannel(val channel: Channel, val unread: Int, val topics: List<ConversationRow>) {
@@ -45,7 +47,12 @@ private fun RealmState.row(conversation: Conversation, lastMessage: Message? = n
     hasMention = unreads.hasMention(conversation),
     isMuted = isMuted(conversation),
     isFollowed = conversation is Conversation.Topic && visibility(conversation) == TopicVisibility.FOLLOWED,
-    lastMessage = lastMessage)
+    lastMessage = withAvatar(lastMessage))
+
+/** Saved messages leave out the sender's avatar, which the lists take from the sender's current one. */
+internal fun RealmState.withAvatar(message: Message?): Message? =
+    if (message == null || message.senderAvatarUrl != null) message
+    else users[message.senderId]?.avatarUrl?.let { message.copy(senderAvatarUrl = it) } ?: message
 
 /** Unread conversations, without muted ones. */
 fun RealmState.inbox(): InboxList {
@@ -113,17 +120,18 @@ private fun <T> RealmState.inSections(items: List<T>, channelOf: (T) -> Channel)
 }
 
 /**
- * Conversations with recent messages, newest first. Topics you muted or left are skipped,
- * and so are direct messages from before [directSince]: they're only known for the list of
- * direct conversations, and would hide that the topics from that time are missing here.
+ * Conversations in the saved history, newest first, like the web app's recent view.
+ * [newest] has the newest message of each. Topics you muted or left are skipped, and so
+ * are conversations whose newest is from before [from]: those were saved one by one for
+ * the other lists, and would hide that the rest of that time is missing here.
  */
-fun RealmState.recentConversations(messages: Collection<Message>, directSince: Long): List<ConversationRow> =
-    messages.groupingBy { it.conversation }
-        .reduce { _, newest, message -> if (message.id > newest.id) message else newest }
-        .values
-        .filterNot { isMuted(it.conversation) || it.conversation is Conversation.Direct && it.id < directSince }
+fun RealmState.recentConversations(newest: Collection<Message>, from: Long): List<ConversationRow> =
+    newest.filterNot { isMuted(it.conversation) || it.id < from }
         .sortedByDescending { it.id }
         .map { row(it.conversation, it) }
 
-fun RealmState.directConversations(messages: Map<Long, Message>): List<ConversationRow> =
-    recentDirect.entries.sortedByDescending { it.value }.map { (conversation, newestId) -> row(conversation, messages[newestId]) }
+/** Every direct conversation, with its newest message from memory or the saved history. */
+fun RealmState.directConversations(messages: Map<Long, Message>, saved: Map<Conversation, Message>): List<ConversationRow> =
+    recentDirect.entries.sortedByDescending { it.value }.map { (conversation, newestId) ->
+        row(conversation, messages[newestId] ?: saved[conversation]?.takeIf { it.id >= newestId })
+    }

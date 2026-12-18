@@ -5,6 +5,10 @@ import dev.ondt.zulix.core.api.Event
 import dev.ondt.zulix.core.api.ZulipApi
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.api.ZulipJson
+import dev.ondt.zulix.core.history.History
+import dev.ondt.zulix.core.history.HistoryLimits
+import dev.ondt.zulix.core.history.HistoryStore
+import dev.ondt.zulix.core.history.InMemoryHistoryStore
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.EmojiPick
@@ -36,7 +40,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonPrimitive
 import java.util.UUID
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -69,8 +72,17 @@ class ZulipSession(
     /** The phone's clock, in milliseconds. */
     private val now: () -> Long = System::currentTimeMillis,
     private val onUnparseableEvent: (Event.Ignored) -> Unit = {},
+    /** Where the account's message history is saved. */
+    historyStore: HistoryStore = InMemoryHistoryStore(),
+    /** Where to read and write [historyStore], which blocks. */
+    storeDispatcher: CoroutineDispatcher = dispatcher,
+    historyLimits: HistoryLimits = HistoryLimits(),
+    onHistoryError: (Throwable) -> Unit = {},
 ) {
     internal val confined = dispatcher.limitedParallelism(1)
+
+    /** The saved history, for the lists of conversations and the emoji you use. */
+    val history = History(historyStore, scope, confined, storeDispatcher, now, historyLimits, onHistoryError)
 
     private val _state = MutableStateFlow<RealmState?>(null)
     val state: StateFlow<RealmState?> = _state.asStateFlow()
@@ -119,7 +131,6 @@ class ZulipSession(
                 resuming = false
                 failures = 0
                 fillInHistory()
-                fetchReacted()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -152,22 +163,14 @@ class ZulipSession(
         _outgoing.update { outgoing -> outgoing.filter { it.sentId == null } }
         feeds.toList().forEach { it.restart() }
         filling?.cancel()
-        _recentSince.value = null
         uncertainDirect.clear()
-        reactedFetch?.cancel()
-        reacted.clear()
-        reactedFrom = Anchor.Newest
+        askedPreviews.clear()
+        history.restart()
         fillInHistory()
-        fetchReacted()
         return Queue(snapshot.queueId, snapshot.lastEventId, snapshot.longPollTimeoutSeconds.seconds)
     }
 
     // region History for the lists of conversations
-
-    private val _recentSince = MutableStateFlow<Long?>(null)
-
-    /** Every message from this ID on is known. Null until the first fetch. */
-    val recentSince: StateFlow<Long?> = _recentSince.asStateFlow()
 
     private var filling: Job? = null
 
@@ -175,27 +178,24 @@ class ZulipSession(
     private val uncertainDirect = LinkedHashSet<Conversation.Direct>()
 
     /**
-     * Fetches whatever the lists of conversations still lack: recent history first,
-     * like the web app, then the newest message of each older direct conversation.
-     * Runs again after every answer on the event queue, so a failure is retried
-     * while connected, without a timer of its own.
+     * Fetches whatever the lists of conversations still lack: what's new since the saved
+     * history, then the newest message of each older direct conversation, then older
+     * history in the background. Runs again after every answer on the event queue,
+     * so a failure is retried while connected, without a timer of its own.
      */
     private fun fillInHistory() {
         if (filling?.isActive == true) return
-        if (_recentSince.value != null && uncertainDirect.isEmpty() && unknownNewestDirect().isEmpty()) return
+        val self = _state.value?.selfUserId ?: return
+        if (history.isCaughtUp && uncertainDirect.isEmpty() && unknownNewestDirect().isEmpty()) {
+            history.continueInBackground(api, self)
+            return
+        }
         filling = scope.launch(confined) {
-            val self = _state.value?.selfUserId ?: return@launch
             try {
-                if (_recentSince.value == null) {
-                    val recent = api.messages(narrow = null, self, Anchor.Newest, RECENT_MESSAGES, 0).messages
-                    addFetched(recent.map { it.toMessage(self) })
-                    _recentSince.value = recent.minOfOrNull { it.id } ?: 0
-                }
+                history.catchUp(api, self)
                 for (batch in unknownNewestDirect().entries.sortedByDescending { it.value }.chunked(ID_BATCH_SIZE)) {
-                    val found = api.messages(batch.map { it.value })
-                    addFetched(found.map { it.toMessage(self) })
-                    val foundIds = found.mapTo(HashSet()) { it.id }
-                    batch.filterNot { it.value in foundIds }.forEach { uncertainDirect += it.key }
+                    val found = fetchByIds(batch.map { it.value }, self)
+                    batch.filterNot { it.value in found }.forEach { uncertainDirect += it.key }
                 }
                 for (conversation in uncertainDirect.toList()) findNewest(conversation, self)
             } catch (e: CancellationException) {
@@ -203,17 +203,60 @@ class ZulipSession(
             } catch (_: Exception) {
                 // The lists work without, only with less in them, until the next try.
             }
+            history.continueInBackground(api, self)
         }
     }
 
     private fun unknownNewestDirect(): Map<Conversation.Direct, Long> {
         val known = _messages.value
-        return _state.value?.recentDirect.orEmpty().filter { (conversation, id) -> id !in known && conversation !in uncertainDirect }
+        val saved = history.newest.value.orEmpty()
+        return _state.value?.recentDirect.orEmpty().filter { (conversation, id) ->
+            id !in known && (saved[conversation]?.id ?: -1) < id && conversation !in uncertainDirect
+        }
+    }
+
+    /**
+     * Fetches messages by ID, in batches that fit in a URL, and keeps them in memory and in
+     * the saved history, so the lists have them at the next start too. Returns the IDs found.
+     */
+    private suspend fun fetchByIds(ids: Collection<Long>, self: Int): Set<Long> {
+        val found = HashSet<Long>()
+        for (batch in ids.chunked(ID_BATCH_SIZE)) {
+            val messages = api.messages(batch)
+            addFetched(messages.map { it.toMessage(self) })
+            history.saveFetched(messages, self)
+            messages.mapTo(found) { it.id }
+        }
+        return found
+    }
+
+    /** Newest messages of topics asked for since connecting, found or not. */
+    private val askedPreviews = HashSet<Long>()
+
+    /**
+     * Fetches the newest messages of topics, given by ID, that neither memory nor the saved
+     * history has: those older than the history. Asks for each once per connection, so one
+     * the server doesn't give, because it was deleted or you can't see it, stays without.
+     */
+    suspend fun fetchTopicPreviews(ids: Collection<Long>): Unit = withContext(confined) {
+        val self = _state.value?.selfUserId ?: return@withContext
+        val saved = history.newest.value.orEmpty().values.mapTo(HashSet()) { it.id }
+        val missing = ids.filter { it !in _messages.value && it !in saved && askedPreviews.add(it) }
+        if (missing.isEmpty()) return@withContext
+        try {
+            fetchByIds(missing, self)
+        } catch (e: Throwable) {
+            askedPreviews -= missing.toSet() // to try again
+            throw e
+        }
     }
 
     private suspend fun findNewest(conversation: Conversation.Direct, self: Int) {
         val newest = api.messages(Narrow.InConversation(conversation), self, Anchor.Newest, 1, 0).messages.maxByOrNull { it.id }
-        if (newest != null) addFetched(listOf(newest.toMessage(self)))
+        if (newest != null) {
+            addFetched(listOf(newest.toMessage(self)))
+            history.saveFetched(listOf(newest), self)
+        }
         uncertainDirect -= conversation
         _state.update { state ->
             // A known ID is either an older message or one that arrived just now.
@@ -243,7 +286,7 @@ class ZulipSession(
         val after = before.reduce(event)
         _state.value = after
         _messages.value = _messages.value.reduce(event, after.selfUserId)
-        reduceReacted(event)
+        history.onEvent(event, after.selfUserId)
         when (event) {
             is Event.Typing -> applyTyping(event, after)
             is Event.NewMessage -> {
@@ -440,7 +483,8 @@ class ZulipSession(
     /** The emoji the picker lists as frequently used, without waiting for the names of the rest. */
     suspend fun frequentlyUsedEmoji(): List<Emoji> = withContext(confined) {
         val realm = _state.filterNotNull().first()
-        frequentEmoji(reactionsToCount(realm), realm.selfUserId, _emojiPicks.value)
+        val picks = _emojiPicks.value
+        frequentEmoji(reactionsToCount(realm, picks), realm.selfUserId, picks)
     }
 
     /** Everything you can react with. */
@@ -449,25 +493,13 @@ class ZulipSession(
         val names = emojiNames ?: api.emojiNames(realm.emojiDataUrl).also { emojiNames = it }
         val custom = realm.customEmoji.values.filter { it.isActive }.sortedBy { it.id.toIntOrNull() ?: Int.MAX_VALUE }
             .map { Emoji(Emoji.CUSTOM, it.id, it.name) } + Emoji.zulip
-        emojiSections(names, custom, frequentEmoji(reactionsToCount(realm), realm.selfUserId, _emojiPicks.value))
+        val picks = _emojiPicks.value
+        emojiSections(names, custom, frequentEmoji(reactionsToCount(realm, picks), realm.selfUserId, picks))
     }
 
     // endregion
 
     // region Emoji you use
-
-    /** What is known about a message fetched only for its reactions. */
-    private class Reacted(val conversation: Conversation, val reactions: List<Reaction>)
-
-    /**
-     * Messages with reactions from about as far back as the web app counts them,
-     * which is much further than the app otherwise loads. Kept current by events.
-     */
-    private val reacted = HashMap<Long, Reacted>()
-    private var reactedFetch: Job? = null
-
-    /** Where the next fetch for [reacted] starts, or null once it reached far enough back. */
-    private var reactedFrom: Anchor? = Anchor.Newest
 
     private val _emojiPicks = MutableStateFlow<List<EmojiPick>>(emptyList())
 
@@ -479,71 +511,19 @@ class ZulipSession(
         _emojiPicks.update { picks -> (saved - picks.toSet() + picks).takeLast(MAX_PICKS) }
 
     /**
-     * The web app counts reactions over all the history it loads at startup: at least 9000
-     * messages, then up to 25000 or 180 days back. Here only the messages with reactions
-     * are fetched, in the background once the recent history is in, and only by servers
-     * that can find them (Zulip 9.0 and later). Failures are retried after the next event.
+     * The reactions to count, by message, like the web app: over the saved history, which
+     * reaches as far back as the web app loads, but none in muted channels, topics or
+     * conversations, and none by people you muted. A saved message you picked an emoji for
+     * is in the list even without reactions, so that taking yours back there counts.
      */
-    private fun fetchReacted() {
-        if (reactedFetch?.isActive == true || reactedFrom == null) return
-        val state = _state.value ?: return
-        if (state.featureLevel < HAS_REACTION_FEATURE_LEVEL) {
-            reactedFrom = null
-            return
-        }
-        reactedFetch = scope.launch(confined) {
-            _recentSince.filterNotNull().first() // the lists of conversations come first
-            val oldest = now() / 1000 - REACTED_HISTORY.inWholeSeconds
-            try {
-                while (reacted.size < MAX_REACTED) {
-                    val anchor = reactedFrom ?: break
-                    val result = api.reactedMessages(anchor, REACTED_BATCH_SIZE)
-                    for (message in result.messages) if (message.timestamp >= oldest) {
-                        // Events may have changed it since the server answered.
-                        reacted.putIfAbsent(message.id,
-                            Reacted(message.conversation(state.selfUserId), message.reactions.map { it.toReaction() }))
-                    }
-                    val first = result.messages.minByOrNull { it.id }
-                    reactedFrom = if (result.foundOldest || first == null || first.timestamp < oldest) null else Anchor.At(first.id)
-                }
-                reactedFrom = null
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // Counting works with fewer, until the next try.
-            }
-        }
-    }
-
-    private fun reduceReacted(event: Event) {
-        when (event) {
-            is Event.Reaction -> {
-                val known = reacted[event.messageId] ?: return
-                val reaction = Reaction(Emoji(event.type, event.code, event.name), event.userId)
-                val reactions = if (event.op == "remove") known.reactions - reaction
-                    else if (reaction in known.reactions) known.reactions else known.reactions + reaction
-                reacted[event.messageId] = Reacted(known.conversation, reactions)
-            }
-            is Event.UpdateMessage -> {
-                val destination = event.movedTo() ?: return
-                for (id in event.messageIds) reacted[id]?.let { reacted[id] = Reacted(destination, it.reactions) }
-            }
-            is Event.DeleteMessages -> (event.messageIds + listOfNotNull(event.messageId)).forEach(reacted::remove)
-            else -> Unit
-        }
-    }
-
-    /**
-     * The reactions to count, by message, like the web app: none in muted channels,
-     * topics or conversations, and none by people you muted. Loaded messages win,
-     * because they're the most complete.
-     */
-    private fun reactionsToCount(realm: RealmState): Map<Long, List<Reaction>> {
+    private suspend fun reactionsToCount(realm: RealmState, picks: List<EmojiPick>): Map<Long, List<Reaction>> {
+        val (reacted, pickedSaved) = history.reactions(picks.map { it.messageId })
         val counted = HashMap<Long, List<Reaction>>()
-        for ((id, message) in reacted) if (!realm.isMuted(message.conversation)) counted[id] = message.reactions
-        for (message in _messages.value.values) {
-            if (realm.isMuted(message.conversation)) counted.remove(message.id) else counted[message.id] = message.reactions
+        val muted = HashSet<Long>()
+        for (message in reacted) {
+            if (realm.isMuted(message.conversation)) muted += message.id else counted[message.id] = message.reactions
         }
+        for (id in pickedSaved) if (id !in muted) counted.putIfAbsent(id, emptyList())
         return if (realm.mutedUserIds.isEmpty()) counted
         else counted.mapValues { (_, reactions) -> reactions.filterNot { it.userId in realm.mutedUserIds } }
     }
@@ -551,13 +531,6 @@ class ZulipSession(
     // endregion
 
     private companion object {
-        const val RECENT_MESSAGES = 400
-
-        const val HAS_REACTION_FEATURE_LEVEL = 249
-        const val REACTED_BATCH_SIZE = 1000
-        const val MAX_REACTED = 5000
-        val REACTED_HISTORY = 180.days
-
         /** About a year of reacting for most people. */
         const val MAX_PICKS = 1000
 

@@ -40,13 +40,14 @@ class HomeViewModel @Inject constructor(sessions: SessionManager, homeTabs: Home
 
     /** Null until the first connection. */
     val uiState: StateFlow<HomeUiState?> =
-        combine(session.state.filterNotNull(), session.messages, session.recentSince) { realm, messages, recentSince ->
+        combine(session.state.filterNotNull(), session.messages, session.history.newest, session.history.from) { realm, messages, saved, from ->
+            val newest = saved.orEmpty()
             HomeUiState(
                 realm = realm,
                 inbox = realm.inbox(),
-                recent = realm.recentConversations(messages.values, directSince = recentSince ?: 0),
+                recent = realm.recentConversations(newest.values, from = from ?: 0),
                 channels = realm.channelGroups(),
-                direct = realm.directConversations(messages),
+                direct = realm.directConversations(messages, newest),
                 mentions = realm.unreads.mentions.size)
         }
             .conflate() // during a burst of events, only the last result matters

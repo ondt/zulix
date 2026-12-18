@@ -24,8 +24,9 @@ class DirectHistoryTest {
     private class Fixture(val server: FakeServer, val session: ZulipSession, val scope: TestScope) {
         val state get() = session.state.value!!
         val byId get() = server.requests.filter { "message_ids" in it.second }.map { it.second.getValue("message_ids") }
-        fun preview(conversation: Conversation.Direct) =
-            state.recentDirect[conversation]?.let { session.messages.value[it] }?.content?.plainText
+        fun preview(conversation: Conversation.Direct) = state.recentDirect[conversation]?.let { id ->
+            session.messages.value[id] ?: session.history.newest.value?.get(conversation)?.takeIf { it.id >= id }
+        }?.content?.plainText
     }
 
     private fun recent(vararg newest: Pair<Int, Long>) = newest.joinToString(",", ""","recent_private_conversations":[""", "]") {
@@ -53,7 +54,6 @@ class DirectHistoryTest {
     }) {
         assertEquals(listOf("[10]"), byId)
         assertEquals(listOf("m120", "m10"), listOf(preview(aaron), preview(zoe)))
-        assertEquals(100L, session.recentSince.value)
         server.newMessage(130); scope.runCurrent()
         assertEquals(1, byId.size) // and never again
     }

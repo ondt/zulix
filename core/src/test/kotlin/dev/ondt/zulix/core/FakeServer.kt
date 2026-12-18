@@ -51,8 +51,19 @@ class FakeServer(dispatcher: CoroutineDispatcher) {
         """{"id":$id,"type":"private","display_recipient":[{"id":5},{"id":$from}],"sender_id":$from,"sender_full_name":"Aaron",
            "content":"<p>$text</p>","timestamp":${1_700_000_000 + id},"flags":["read"]}"""
 
-    /** What the search for messages with reactions finds, oldest first. */
-    val reacted = mutableListOf<Pair<Long, String>>()
+    /**
+     * Every message, by ID, when a test needs the server to page through them by anchor.
+     * Otherwise any fetch of all messages gets [history] whole.
+     */
+    val all = java.util.TreeMap<Long, String>()
+
+    /** While set, fetches of all messages wait for it. */
+    var holdHistory: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
+    /** A message in channel 7 sent at [timestamp], for [all]. */
+    fun sentAt(id: Long, timestamp: Long, topic: String = "lunch", sender: Int = 8, reactions: String = "") =
+        """{"id":$id,"type":"stream","stream_id":7,"subject":"$topic","display_recipient":"design","sender_id":$sender,
+           "sender_full_name":"Aaron","content":"<p>m$id</p>","timestamp":$timestamp,"flags":[],"reactions":[$reactions]}"""
 
     /** What can be fetched by ID or from a direct conversation, beyond [history]. */
     val direct = mutableMapOf<Long, String>()
@@ -91,11 +102,20 @@ class FakeServer(dispatcher: CoroutineDispatcher) {
                 val newest = direct.entries.filter { "\"sender_id\":$other," in it.value }.maxByOrNull { it.key }?.value
                 json("""{"messages":[${newest.orEmpty()}],"found_oldest":true,"found_newest":true}""")
             }
-            "GET messages" if "\"reaction\"" in params["narrow"].orEmpty() -> {
-                val anchor = params.getValue("anchor").toLongOrNull() ?: Long.MAX_VALUE
-                val older = reacted.filter { it.first < anchor || (it.first == anchor && params["include_anchor"] == "true") }
-                val batch = older.takeLast(params.getValue("num_before").toInt())
-                json("""{"messages":[${batch.joinToString { it.second }}],"found_oldest":${batch.size == older.size},"found_newest":true}""")
+            "GET messages" if "narrow" !in params && all.isNotEmpty() -> {
+                holdHistory?.await()
+                val anchor = params.getValue("anchor").let { if (it == "newest") Long.MAX_VALUE else it.toLong() }
+                val include = params["include_anchor"] != "false"
+                val older = all.headMap(anchor, include).values.toList()
+                val newer = all.tailMap(anchor, false).values.toList()
+                val before = older.takeLast(params.getValue("num_before").toInt())
+                val after = newer.take(params.getValue("num_after").toInt())
+                json("""{"messages":[${(before + after).joinToString()}],"found_oldest":${before.size == older.size},
+                    "found_newest":${after.size == newer.size}}""")
+            }
+            "GET messages" if "narrow" !in params -> {
+                holdHistory?.await()
+                json("""{"messages":[${history.joinToString()}],"found_oldest":true,"found_newest":true}""")
             }
             "GET messages" -> json("""{"messages":[${history.joinToString()}],"found_oldest":true,"found_newest":true}""")
             "GET /static/emoji.json" -> json("""{"code_to_names":{"1f44d":["+1","thumbs_up_sign"],"1f493":["heartbeat"],

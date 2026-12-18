@@ -150,24 +150,23 @@ class ZulipApi(private val client: HttpClient, val credentials: Credentials) {
     }
 
     /**
-     * Messages that anyone reacted to, older than [anchor], newest last. Their text comes
-     * as Markdown, which is shorter, because only the reactions are wanted.
-     * Needs feature level 249 (Zulip 9.0).
+     * Every message you received, muted ones included, for the saved history. Avatars come
+     * only when they aren't Gravatar's, which is shorter, because the lists use the
+     * sender's current avatar anyway.
      */
-    suspend fun reactedMessages(anchor: Anchor, before: Int): MessagesResult = call(HttpMethod.Get, "messages") {
-        parameter("narrow", """[{"operator":"has","operand":"reaction"}]""")
-        parameter("anchor", when (anchor) {
-            Anchor.Newest -> "newest"
-            Anchor.FirstUnread -> "first_unread"
-            is Anchor.At -> anchor.messageId
-        })
-        parameter("include_anchor", anchor !is Anchor.At)
-        parameter("num_before", before)
-        parameter("num_after", 0)
-        parameter("apply_markdown", false)
-        parameter("client_gravatar", true)
-        parameter("allow_empty_topic_name", true)
-    }
+    suspend fun history(anchor: Anchor, before: Int, after: Int, includeAnchor: Boolean): MessagesResult =
+        call(HttpMethod.Get, "messages") {
+            parameter("anchor", when (anchor) {
+                Anchor.Newest -> "newest"
+                Anchor.FirstUnread -> "first_unread"
+                is Anchor.At -> anchor.messageId
+            })
+            parameter("include_anchor", includeAnchor)
+            parameter("num_before", before)
+            parameter("num_after", after)
+            parameter("client_gravatar", true)
+            parameter("allow_empty_topic_name", true)
+        }
 
     /** Up to 5000 messages by ID. Leaves out those that are gone or that you can't see. */
     suspend fun messages(ids: Collection<Long>): List<ApiMessage> = call<MessagesResult>(HttpMethod.Get, "messages") {

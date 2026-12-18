@@ -1,6 +1,9 @@
 package dev.ondt.zulix.core
 
+import dev.ondt.zulix.core.api.Anchor
 import dev.ondt.zulix.core.model.Emoji
+import dev.ondt.zulix.core.model.Narrow
+import dev.ondt.zulix.core.session.MessageFeed
 import dev.ondt.zulix.core.model.EmojiCategory
 import dev.ondt.zulix.core.model.EmojiPick
 import dev.ondt.zulix.core.model.Reaction
@@ -80,7 +83,6 @@ class EmojiFrequencyTest {
         suspend fun frequent() = session.emojiSections().first { it.category == EmojiCategory.FREQUENT }.choices.map { it.emoji.name }
     }
 
-    /** It's 200 days after message 1 was sent. */
     private fun test(prepare: FakeServer.() -> Unit = {}, body: suspend Fixture.() -> Unit) = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val server = FakeServer(dispatcher).apply(prepare)
@@ -93,38 +95,28 @@ class EmojiFrequencyTest {
     private val greenHeart = """{"emoji_name":"green_heart","emoji_code":"1f49a","reaction_type":"unicode_emoji","user_id":5}"""
     private val othersParty = """{"emoji_name":"party","emoji_code":"3","reaction_type":"realm_emoji","user_id":8}"""
 
-    private fun FakeServer.reactedMessage(id: Long, daysAgo: Int, topic: String = "lunch", vararg reactions: String) {
-        val sent = 1_700_000_001L + (200 - daysAgo) * DAY
-        reacted += id to topicMessage(id, topic).replace(Regex("\"timestamp\":\\d+"), "\"timestamp\":$sent")
-            .dropLast(1) + ""","reactions":[${reactions.joinToString()}]}"""
+    private fun FakeServer.reactedMessage(id: Long, topic: String = "lunch", vararg reactions: String) {
+        history += topicMessage(id, topic).dropLast(1) + ""","reactions":[${reactions.joinToString()}]}"""
     }
 
-    @Test fun countsReactionsFromHalfAYearOfHistory() = test({
-        reactedMessage(1, daysAgo = 190, reactions = arrayOf(greenHeart)) // too old
-        (2L..4).forEach { reactedMessage(it, daysAgo = 100, reactions = arrayOf(greenHeart)) }
-        reactedMessage(5, daysAgo = 100, topic = "muted", reactions = arrayOf(greenHeart, greenHeart.replace("1f49a", "2764")))
+    @Test fun countsReactionsOverTheSavedHistory() = test({
+        (2L..4).forEach { reactedMessage(it, reactions = arrayOf(greenHeart)) }
+        reactedMessage(5, topic = "muted", reactions = arrayOf(greenHeart, greenHeart.replace("1f49a", "2764")))
+        (6L..9).forEach { reactedMessage(it, reactions = arrayOf(othersParty.replace("\"user_id\":8", "\"user_id\":9"))) }
+        moreState = ""","muted_users":[{"id":9,"timestamp":1}]"""
     }) {
         server.push("""{"type":"user_topic","stream_id":7,"topic_name":"muted","last_updated":1,"visibility_policy":1}""")
         settle()
         assertEquals(listOf("green_heart", "+1", "heart"), frequent())
-        val asked = server.requests.filter { (path, params) -> path == "GET messages" && "reaction" in params["narrow"].orEmpty() }
-        assertEquals("false", asked.first().second["apply_markdown"])
-    }
-
-    @Test fun fetchesBatchesUntilHalfAYearBack() = test({
-        (1L..2500).forEach { reactedMessage(it, daysAgo = if (it <= 100) 190 else 10, reactions = arrayOf(othersParty)) }
-    }) {
-        settle()
-        val asked = server.requests.filter { (path, params) -> path == "GET messages" && "reaction" in params["narrow"].orEmpty() }
-        assertEquals(listOf("newest", "1501", "501"), asked.map { it.second["anchor"] })
+        assertTrue(server.requests.none { (path, params) -> path == "GET messages" && "reaction" in params["narrow"].orEmpty() })
     }
 
     @Test fun keepsCountingAsPeopleReact() = test({
-        (2L..3).forEach { reactedMessage(it, daysAgo = 10, reactions = arrayOf(othersParty)) }
+        (2L..3).forEach { reactedMessage(it, reactions = arrayOf(othersParty)) }
     }) {
         settle()
         assertEquals(listOf("+1", "heart"), frequent())
-        // Reacting where the app hasn't loaded the message, as from another device.
+        // Reacting where the app hasn't loaded the message in a feed, as from another device.
         (2L..3).forEach { id ->
             server.push("""{"type":"reaction","op":"add","message_id":$id,"emoji_name":"party","emoji_code":"3","reaction_type":"realm_emoji","user_id":5}""")
         }
@@ -136,6 +128,7 @@ class EmojiFrequencyTest {
     }
 
     @Test fun remembersWhatYouPickedFromHere() = test({ history += topicMessage(10) }) {
+        MessageFeed(session, Narrow.CombinedFeed, Anchor.Newest, scope.backgroundScope) // you react in a feed
         settle()
         session.toggleReaction(10, party)
         settle()
@@ -146,11 +139,6 @@ class EmojiFrequencyTest {
         session.toggleReaction(10, party)
         settle()
         assertEquals(listOf(1L, 2, 3), session.emojiPicks.value.map { it.messageId })
-    }
-
-    @Test fun olderServersAreNotAsked() = test({ moreState = ""","zulip_feature_level":248""" }) {
-        settle()
-        assertTrue(server.requests.none { (path, params) -> path == "GET messages" && "reaction" in params["narrow"].orEmpty() })
     }
 
     private companion object {
