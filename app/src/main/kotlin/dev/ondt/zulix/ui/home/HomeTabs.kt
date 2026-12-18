@@ -41,7 +41,7 @@ enum class HomeView(
     REACTIONS(R.string.reactions, R.string.reactions, R.drawable.ic_smile, Narrow.Reactions),
     STARRED(R.string.starred, R.string.tab_starred, R.drawable.ic_star, Narrow.Starred),
     DIRECT(R.string.section_direct, R.string.tab_direct, R.drawable.ic_users),
-    CHANNELS(R.string.tab_channels, R.string.tab_channels, R.drawable.ic_hashtag),
+    CHANNELS(R.string.tab_channels, R.string.tab_channels, R.drawable.ic_hash),
 
     /** Always the last tab, so that nothing can become unreachable. */
     MORE(R.string.tab_more, R.string.tab_more, R.drawable.ic_mobile_menu);
