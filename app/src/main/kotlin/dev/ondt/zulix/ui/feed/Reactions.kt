@@ -159,10 +159,9 @@ fun EmojiView(emoji: Emoji, imageUrls: List<String>, size: Dp, modifier: Modifie
     if (imageUrls.isEmpty() && text == null) {
         Text(":${emoji.name}:", modifier.clearAndSetSemantics {}, maxLines = 1, style = MaterialTheme.typography.bodySmall)
     } else {
-        val urls = imageUrls.map { absoluteUrl(it) }
-        // A custom emoji's upload, for when it's drawn large.
-        val original = urls.singleOrNull()?.takeIf { emoji.type == Emoji.CUSTOM }?.let { "$it.original" }
-        EmojiImage(urls, modifier.size(size).clearAndSetSemantics {}, fallback = text, originalUrl = original)
+        // Always the server's 64 px copy of a custom emoji, never its upload, even on screens dense
+        // enough to draw these sizes above 96 px: the copy is what the app loads ahead of time.
+        EmojiImage(imageUrls.map { absoluteUrl(it) }, modifier.size(size).clearAndSetSemantics {}, fallback = text)
     }
 }
 

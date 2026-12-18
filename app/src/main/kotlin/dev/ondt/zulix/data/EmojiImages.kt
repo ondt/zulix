@@ -5,11 +5,18 @@ import android.graphics.Bitmap
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.disk.DiskCache
+import coil3.request.ImageRequest
+import coil3.request.allowConversionToBitmap
+import coil3.request.crossfade
+import coil3.request.transformations
+import coil3.size.Precision
+import coil3.size.Scale
 import coil3.size.Size
 import coil3.transform.Transformation
 import dev.ondt.zulix.core.image.resizePremultiplied
 import okio.Path.Companion.toOkioPath
 import java.nio.ByteBuffer
+import kotlin.math.roundToInt
 
 /**
  * Where emoji pictures come from: Google's set at 128 px comes with the app (made by
@@ -37,6 +44,27 @@ object EmojiImages {
     }
 
     fun bundledUrl(code: String) = "file:///android_asset/$FOLDER/$code.webp"
+
+    /**
+     * The request for [url] drawn [pixels] square, made in this one place so that a picture loaded
+     * ahead of time is found in the memory cache when it's shown: the key holds the size and the
+     * transformation. [isOriginal] is for a custom emoji's upload, which can be huge.
+     */
+    fun request(context: Context, url: String, pixels: Int, isOriginal: Boolean = false): ImageRequest =
+        ImageRequest.Builder(context).data(url)
+            // An upload is decoded near the size it's drawn at. The rest are small.
+            .size(if (isOriginal && pixels > 0) Size(pixels, pixels) else Size.ORIGINAL)
+            .scale(Scale.FILL).precision(Precision.INEXACT)
+            .apply { if (pixels > 0) transformations(EmojiResize(pixels, crop = isOriginal)) }
+            // Animated ones stay animated, and aren't resized.
+            .allowConversionToBitmap(false)
+            .crossfade(false).build()
+
+    /** The side of an emoji in the emoji picker, in dp. */
+    const val PICKER_DP = 28f
+
+    /** The same in pixels, as the picker's layout rounds it. */
+    fun pickerPixels(context: Context): Int = (PICKER_DP * context.resources.displayMetrics.density).roundToInt()
 
     private const val FOLDER = "emoji/google"
 

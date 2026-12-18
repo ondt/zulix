@@ -76,6 +76,7 @@ import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.allChoices
 import dev.ondt.zulix.core.model.search
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.data.EmojiImages
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.FastScrollbar
@@ -277,7 +278,7 @@ fun EmojiButton(
                 onClick = onClick)
             .semantics { contentDescription = emoji.name; selected = isYours },
         contentAlignment = Alignment.Center,
-    ) { EmojiView(emoji, realm, 28.dp) }
+    ) { EmojiView(emoji, realm, EmojiImages.PICKER_DP.dp) }
 }
 
 private val EmojiCategory.title

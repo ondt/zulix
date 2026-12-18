@@ -1,5 +1,7 @@
 package dev.ondt.zulix.ui.components
 
+import android.os.SystemClock
+import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -24,14 +26,8 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
+import coil3.decode.DataSource
 import coil3.network.HttpException
-import coil3.request.ImageRequest
-import coil3.request.allowConversionToBitmap
-import coil3.request.crossfade
-import coil3.request.transformations
-import coil3.size.Precision
-import coil3.size.Scale
-import coil3.size.Size
 import dev.ondt.zulix.core.model.Emojiset
 import dev.ondt.zulix.data.EmojiImages
 import dev.ondt.zulix.data.EmojiResize
@@ -71,18 +67,8 @@ fun EmojiImage(
     var isLoading by remember(candidates) { mutableStateOf(true) }
     val url = candidates.getOrNull(index)
     val isOriginal = url != null && url == originalUrl
-    val request = remember(url, pixels, context) {
-        url?.let {
-            ImageRequest.Builder(context).data(it)
-                // An upload can be huge, so it's decoded near the size it's drawn at. The rest are small.
-                .size(if (isOriginal && pixels > 0) Size(pixels, pixels) else Size.ORIGINAL)
-                .scale(Scale.FILL).precision(Precision.INEXACT)
-                .apply { if (pixels > 0) transformations(EmojiResize(pixels, crop = isOriginal)) }
-                // Animated ones stay animated, and aren't resized.
-                .allowConversionToBitmap(false)
-                .crossfade(false).build()
-        }
-    }
+    val request = remember(url, pixels, context) { url?.let { EmojiImages.request(context, it, pixels, isOriginal) } }
+    val requested = remember(request) { SystemClock.elapsedRealtime() }
     // Uploads go to the usual cache, so that they don't push out the small pictures.
     val loader = if (isOriginal) SingletonImageLoader.get(context) else EmojiImages.loader(context)
     when {
@@ -93,7 +79,13 @@ fun EmojiImage(
                 if (isSlow) Box(Modifier.fillMaxSize().padding(2.dp).background(ZulixTheme.colors.countBadge, RoundedCornerShape(30)))
             }
             AsyncImage(request, contentDescription, loader, Modifier.fillMaxSize(),
-                onSuccess = { isLoading = false },
+                onSuccess = { success ->
+                    isLoading = false
+                    // For checking with "adb logcat -s EmojiImage" where slow pictures come from.
+                    val took = SystemClock.elapsedRealtime() - requested
+                    val source = success.result.dataSource
+                    if (took >= SLOW_LOG_MS || source == DataSource.NETWORK) Log.d(TAG, "$url at $pixels px: $source, $took ms")
+                },
                 onError = { error ->
                     // A server without this picture says so; anything else may work next time.
                     if ((error.result.throwable as? HttpException)?.response?.code in 400..499) missing += url!!
@@ -108,6 +100,9 @@ fun EmojiImage(
 private const val ORIGINAL_ABOVE = 96
 
 private val PLACEHOLDER_AFTER = 150.milliseconds
+
+private const val SLOW_LOG_MS = 100
+private const val TAG = "EmojiImage"
 
 /** An emoji drawn with the phone's font, filling the space a picture would. */
 @Composable
