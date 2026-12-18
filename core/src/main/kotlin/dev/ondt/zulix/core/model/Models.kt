@@ -74,8 +74,13 @@ data class UserSettings(
     val showChannelFolders: Boolean = true,
     /** Names instead of a count next to a reaction, while there are only a few. */
     val showReactionNames: Boolean = true,
-    /** Whether others can see when you're active. */
+    /** Whether others can see when you're active. Off is what the web app calls invisible mode. */
     val isPresenceShared: Boolean = true,
+    /**
+     * The web app's "Send mobile notifications even if I'm online". While off, the server
+     * holds back pushes from you for a few minutes after the app last said you were active.
+     */
+    val pushesWhileOnline: Boolean = true,
     /** The key of the [Emojiset] you draw standard emoji with. */
     val emojiset: String = Emojiset.GOOGLE,
     /** The sets this server offers, in the order its web app lists them. */

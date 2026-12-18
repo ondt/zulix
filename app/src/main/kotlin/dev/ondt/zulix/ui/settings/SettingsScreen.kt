@@ -2,6 +2,7 @@ package dev.ondt.zulix.ui.settings
 
 import android.content.Intent
 import android.provider.Settings
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,6 +14,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -21,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -55,6 +59,7 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.Account
 import dev.ondt.zulix.data.AccountStore
 import dev.ondt.zulix.data.AppScope
+import dev.ondt.zulix.data.Hints
 import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.push.PushRegistrar
 import dev.ondt.zulix.ui.absoluteUrl
@@ -67,6 +72,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.IOException
@@ -81,6 +87,7 @@ sealed interface TestResult {
 class SettingsViewModel @Inject constructor(
     private val sessions: SessionManager,
     private val pushRegistrar: PushRegistrar,
+    private val hints: Hints,
     accounts: AccountStore,
     @param:AppScope private val appScope: CoroutineScope,
 ) : ViewModel() {
@@ -89,6 +96,29 @@ class SettingsViewModel @Inject constructor(
     val test = MutableStateFlow<TestResult?>(null)
     /** Why the last emoji set change failed, if it did. */
     val emojisetError = MutableStateFlow<Throwable?>(null)
+    /** Why the last change to notifications while online failed, if it did. */
+    val pushesWhileOnlineError = MutableStateFlow<Throwable?>(null)
+    /** Whether to explain, once, what "Send mobile notifications even if I'm online" being off means now. */
+    val showsPushesWhileOnlineHint: StateFlow<Boolean> =
+        combine(realm, hints.isPushesWhileOnlineDismissed) { realm, isDismissed ->
+            realm?.settings?.pushesWhileOnline == false && !isDismissed
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    /** Shows at once; the session takes it back if the server refuses. */
+    fun setPushesWhileOnline(enabled: Boolean) {
+        pushesWhileOnlineError.value = null
+        viewModelScope.launch {
+            try {
+                sessions.requireLogin().session.setPushesWhileOnline(enabled)
+            } catch (e: IOException) {
+                pushesWhileOnlineError.value = e
+            } catch (e: ZulipException) {
+                pushesWhileOnlineError.value = e
+            }
+        }
+    }
+
+    fun dismissPushesWhileOnlineHint() { appScope.launch { hints.dismissPushesWhileOnline() } }
 
     /** Shows at once; the session takes it back if the server refuses. */
     fun setEmojiset(key: String) {
@@ -130,6 +160,8 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMo
     val realm by viewModel.realm.collectAsStateWithLifecycle()
     val test by viewModel.test.collectAsStateWithLifecycle()
     val emojisetError by viewModel.emojisetError.collectAsStateWithLifecycle()
+    val pushesWhileOnlineError by viewModel.pushesWhileOnlineError.collectAsStateWithLifecycle()
+    val showsHint by viewModel.showsPushesWhileOnlineHint.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var areAllowed by remember { mutableStateOf(true) }
     LifecycleResumeEffect(Unit) { // may have changed in Android's settings
@@ -139,6 +171,8 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMo
     account?.let {
         SettingsContent(it, realm, areAllowed, test, onBack, viewModel::sendTest, viewModel::retryRegistration, viewModel::logOut,
             emojisetError = emojisetError, onSetEmojiset = viewModel::setEmojiset,
+            pushesWhileOnlineError = pushesWhileOnlineError, onSetPushesWhileOnline = viewModel::setPushesWhileOnline,
+            showsPushesWhileOnlineHint = showsHint, onDismissPushesWhileOnlineHint = viewModel::dismissPushesWhileOnlineHint,
             onOpenAndroidSettings = {
                 context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                     .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
@@ -152,6 +186,8 @@ fun SettingsContent(
     account: Account, realm: RealmState?, areNotificationsAllowed: Boolean, test: TestResult?,
     onBack: () -> Unit, onSendTest: () -> Unit, onRetry: () -> Unit, onLogOut: () -> Unit, onOpenAndroidSettings: () -> Unit,
     emojisetError: Throwable? = null, onSetEmojiset: (String) -> Unit = {},
+    pushesWhileOnlineError: Throwable? = null, onSetPushesWhileOnline: (Boolean) -> Unit = {},
+    showsPushesWhileOnlineHint: Boolean = false, onDismissPushesWhileOnlineHint: () -> Unit = {},
 ) {
     var isConfirming by remember { mutableStateOf(false) }
     val muted = ZulixTheme.colors.textMuted
@@ -166,6 +202,7 @@ fun SettingsContent(
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (showsPushesWhileOnlineHint) Hint(stringResource(R.string.settings_pushes_while_online_hint), onDismissPushesWhileOnlineHint)
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 val self = realm?.users?.get(account.userId)
                 Avatar(self?.avatarUrl?.let { absoluteUrl(it) }, 56.dp)
@@ -203,6 +240,21 @@ fun SettingsContent(
                 TestResult.Sent -> Text(stringResource(R.string.settings_test_sent), color = muted)
                 is TestResult.Failed -> Text(errorMessage(test.error), color = ZulixTheme.colors.error)
             }
+            if (realm != null) {
+                val isOn = realm.settings.pushesWhileOnline
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .toggleable(isOn, role = Role.Switch, onValueChange = onSetPushesWhileOnline),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(stringResource(R.string.settings_pushes_while_online), Modifier.weight(1f))
+                    Switch(isOn, onCheckedChange = null)
+                }
+                if (!isOn) Text(stringResource(R.string.settings_pushes_while_online_off), style = small, color = muted)
+                pushesWhileOnlineError?.let {
+                    Text(stringResource(R.string.settings_pushes_while_online_error, errorMessage(it)), color = ZulixTheme.colors.error)
+                }
+            }
             HorizontalDivider(color = ZulixTheme.colors.divider)
 
             if (realm != null) {
@@ -224,6 +276,18 @@ fun SettingsContent(
         text = { Text(stringResource(R.string.settings_log_out_confirm, account.serverAddress)) },
         confirmButton = { TextButton({ isConfirming = false; onLogOut() }) { Text(stringResource(R.string.settings_log_out)) } },
         dismissButton = { TextButton({ isConfirming = false }) { Text(stringResource(R.string.cancel)) } })
+}
+
+/** A one-time note, gone for good once dismissed. */
+@Composable
+private fun Hint(text: String, onDismiss: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().background(ZulixTheme.colors.row, RoundedCornerShape(8.dp)).padding(start = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text, Modifier.weight(1f).padding(vertical = 10.dp), style = MaterialTheme.typography.bodySmall)
+        AppIconButton(R.drawable.ic_close, stringResource(R.string.dismiss), onDismiss, tint = ZulixTheme.colors.textMuted)
+    }
 }
 
 /** The web app's "Emoji theme" setting: each set the server offers, with a few emoji drawn in it. */

@@ -257,6 +257,7 @@ private fun UserSettings.with(name: String, value: JsonElement): UserSettings = 
         copy(markReadOnScroll = MarkReadOnScroll.entries.find { it.apiValue == value.int } ?: markReadOnScroll)
     "demote_inactive_streams" -> copy(demoteInactiveChannels = value.int ?: demoteInactiveChannels)
     "presence_enabled" -> copy(isPresenceShared = value.boolean ?: isPresenceShared)
+    "enable_online_push_notifications" -> copy(pushesWhileOnline = value.boolean ?: pushesWhileOnline)
     "display_emoji_reaction_users" -> copy(showReactionNames = value.boolean ?: showReactionNames)
     "web_left_sidebar_show_channel_folders" -> copy(showChannelFolders = value.boolean ?: showChannelFolders)
     "emojiset" -> copy(emojiset = value.string ?: emojiset)

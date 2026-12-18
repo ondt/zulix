@@ -296,6 +296,35 @@ class ZulipSessionTest {
         assertEquals("twitter", state.settings.emojiset)
     }
 
+    @Test fun notificationsWhileOnlineComeFromTheServerAndFollowChangesElsewhere() =
+        test({ moreState = ""","user_settings":{"enable_online_push_notifications":false}""" }) {
+            assertFalse(state.settings.pushesWhileOnline)
+            server.push("""{"type":"user_settings","op":"update","property":"enable_online_push_notifications","value":true}""")
+            settle()
+            assertTrue(state.settings.pushesWhileOnline)
+        }
+
+    @Test fun notificationsWhileOnlineAreOnUnlessTheServerSaysOtherwise() = test {
+        assertTrue(state.settings.pushesWhileOnline)
+    }
+
+    @Test fun turningOffNotificationsWhileOnlineShowsAtOnceAndSavesIt() = test {
+        session.setPushesWhileOnline(false)
+        assertFalse(state.settings.pushesWhileOnline)
+        assertEquals("PATCH settings" to mapOf("enable_online_push_notifications" to "false"), server.requests.last())
+        session.setPushesWhileOnline(false) // already so: nothing to send
+        assertEquals(1, server.requests.count { it.first == "PATCH settings" })
+        session.setPushesWhileOnline(true)
+        assertEquals("PATCH settings" to mapOf("enable_online_push_notifications" to "true"), server.requests.last())
+    }
+
+    @Test fun aRefusedNotificationsWhileOnlineChangeIsTakenBack() = test {
+        server.failures += "PATCH settings" to FakeServer.HttpResponseSpec(400, """{"result":"error","msg":"Not allowed","code":"BAD_REQUEST"}""")
+        val error = runCatching { session.setPushesWhileOnline(false) }.exceptionOrNull()
+        assertEquals("Not allowed", (error as ZulipException).message)
+        assertTrue(state.settings.pushesWhileOnline)
+    }
+
     @Test fun aReactionBringsYourMessageIntoTheReactionsView() = test({ history += topicMessage(10, sender = 5) }) {
         val everything = feed(Narrow.InConversation(lunch))
         server.history.clear()

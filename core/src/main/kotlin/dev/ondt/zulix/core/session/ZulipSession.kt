@@ -17,6 +17,7 @@ import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.MessageFlag
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.Reaction
+import dev.ondt.zulix.core.model.UserSettings
 import dev.ondt.zulix.core.model.emojiSections
 import dev.ondt.zulix.core.model.frequentEmoji
 import kotlinx.collections.immutable.PersistentMap
@@ -475,19 +476,29 @@ class ZulipSession(
      * Draws standard emoji with another [dev.ondt.zulix.core.model.Emojiset], on every device of yours.
      * Shows at once, and undoes that if the server refuses.
      */
-    suspend fun setEmojiset(key: String) = withContext(confined + NonCancellable) {
-        val previous = _state.value?.settings?.emojiset ?: return@withContext
-        if (previous == key) return@withContext
-        fun show(key: String) = apply(Event.UserSettingUpdated("emojiset", JsonPrimitive(key)))
-        show(key)
-        try {
-            api.updateSettings("emojiset" to key)
-        } catch (e: Exception) {
-            // Unless it changed again meanwhile, for example from another device.
-            if (_state.value?.settings?.emojiset == key) show(previous)
-            throw e
+    suspend fun setEmojiset(key: String) = changeSetting("emojiset", JsonPrimitive(key)) { JsonPrimitive(it.emojiset) }
+
+    /**
+     * The web app's "Send mobile notifications even if I'm online", on every device of yours.
+     * Shows at once, and undoes that if the server refuses.
+     */
+    suspend fun setPushesWhileOnline(enabled: Boolean) =
+        changeSetting("enable_online_push_notifications", JsonPrimitive(enabled)) { JsonPrimitive(it.pushesWhileOnline) }
+
+    private suspend fun changeSetting(name: String, value: JsonPrimitive, current: (UserSettings) -> JsonPrimitive) =
+        withContext(confined + NonCancellable) {
+            val previous = _state.value?.settings?.let(current) ?: return@withContext
+            if (previous == value) return@withContext
+            fun show(value: JsonPrimitive) = apply(Event.UserSettingUpdated(name, value))
+            show(value)
+            try {
+                api.updateSettings(name to value.content)
+            } catch (e: Exception) {
+                // Unless it changed again meanwhile, for example from another device.
+                if (_state.value?.settings?.let(current) == value) show(previous)
+                throw e
+            }
         }
-    }
 
     private var emojiNames: Map<String, List<String>>? = null
 

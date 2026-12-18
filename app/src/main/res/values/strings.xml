@@ -4,6 +4,7 @@
     <string name="back">Back</string>
     <string name="more_options">More options</string>
     <string name="cancel">Cancel</string>
+    <string name="dismiss">Dismiss</string>
     <string name="retry">Try again</string>
 
     <!-- Login -->
@@ -166,6 +167,10 @@
     <string name="settings_open_android">Open Android settings</string>
     <string name="settings_send_test">Send a test notification</string>
     <string name="settings_test_sent">Test sent. It should arrive in a moment.</string>
+    <string name="settings_pushes_while_online">Send mobile notifications even if I\'m online</string>
+    <string name="settings_pushes_while_online_off">While this is off, notifications may be delayed by a few minutes after you leave Zulix.</string>
+    <string name="settings_pushes_while_online_error">Couldn\'t change this setting: <xliff:g id="reason">%s</xliff:g></string>
+    <string name="settings_pushes_while_online_hint">“Send mobile notifications even if I\'m online” is off for your account. Zulix now tells Zulip when you\'re using it, so notifications may come a few minutes late after you leave Zulix. You can change this under Notifications.</string>
     <string name="settings_emojiset">Emoji theme</string>
     <string name="settings_emojiset_note">Saved to your Zulip account, so it applies on your other devices too.</string>
     <string name="settings_emojiset_error">Couldn\'t change the emoji theme: <xliff:g id="reason">%s</xliff:g></string>
