@@ -186,8 +186,7 @@ private fun HomeList(
     when {
         state == null -> FirstConnection(serverAddress, error)
         view == HomeView.INBOX -> InboxTab(state, listPadding, onNavigate)
-        view == HomeView.RECENT -> ConversationList(state.recent, state.realm, R.string.recent_empty, listPadding, onNavigate,
-            groupIcon = ZulixTheme.colors.text.copy(alpha = 0.6f))
+        view == HomeView.RECENT -> ConversationList(state.recent, state.realm, R.string.recent_empty, listPadding, onNavigate)
         view == HomeView.CHANNELS -> ChannelsTab(state.channels, listPadding, onNavigate)
         view == HomeView.DIRECT -> DirectTab(state, presence, listPadding, onNavigate)
     }
@@ -421,13 +420,12 @@ private fun DirectTab(state: HomeUiState, presence: Flow<Presence?>, listPadding
 @Composable
 private fun ConversationList(
     rows: List<ConversationRow>, realm: RealmState, @StringRes emptyText: Int, listPadding: PaddingValues, onNavigate: (Screen) -> Unit,
-    presenceOf: ((User) -> PresenceStatus?)? = null, groupIcon: Color = ZulixTheme.colors.directGroupIcon,
+    presenceOf: ((User) -> PresenceStatus?)? = null,
 ) {
     if (rows.isEmpty()) return EmptyState(R.drawable.ic_recent, stringResource(emptyText))
     LazyColumn(Modifier.fillMaxSize(), rememberLazyListState(), listPadding) {
         items(rows, key = { it.conversation.key() }) { row ->
-            ConversationListItem(row, realm, Modifier.animateItem(),
-                presenceOf = presenceOf, groupIcon = groupIcon) {
+            ConversationListItem(row, realm, Modifier.animateItem(), presenceOf = presenceOf) {
                 onNavigate(row.conversation.toScreen())
             }
         }
@@ -437,8 +435,7 @@ private fun ConversationList(
 @Composable
 internal fun ConversationListItem(
     row: ConversationRow, realm: RealmState, modifier: Modifier = Modifier,
-    showChannel: Boolean = true, presenceOf: ((User) -> PresenceStatus?)? = null,
-    groupIcon: Color = ZulixTheme.colors.directGroupIcon, onClick: () -> Unit,
+    showChannel: Boolean = true, presenceOf: ((User) -> PresenceStatus?)? = null, onClick: () -> Unit,
 ) {
     val colors = ZulixTheme.colors
     val conversation = row.conversation
@@ -447,7 +444,7 @@ internal fun ConversationListItem(
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).alpha(if (row.isMuted) 0.6f else 1f),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             when (conversation) {
-                is Conversation.Direct -> DirectAvatar(conversation, realm, 40, presenceOf, groupIcon)
+                is Conversation.Direct -> DirectAvatar(conversation, realm, 40, presenceOf)
                 is Conversation.Topic -> {
                     val message = row.lastMessage
                     // While it's fetched, or if it can't be, the same space stays empty.
@@ -546,8 +543,8 @@ internal fun conversationName(conversation: Conversation, realm: RealmState): St
 @Composable
 internal fun DirectAvatar(
     conversation: Conversation.Direct, realm: RealmState, size: Int, presenceOf: ((User) -> PresenceStatus?)? = null,
-    /** The web app draws it purple in the sidebar, and as faded text in the inbox and recent conversations. */
-    groupIcon: Color = ZulixTheme.colors.directGroupIcon,
+    /** The web app draws it in the row's text color, at 0.6 opacity in recent conversations and 0.7 in the inbox. */
+    groupIcon: Color = ZulixTheme.colors.text.copy(alpha = 0.6f),
 ) {
     if (conversation.otherUserIds.size > 1) {
         Box(Modifier.size(size.dp), contentAlignment = Alignment.Center) {
