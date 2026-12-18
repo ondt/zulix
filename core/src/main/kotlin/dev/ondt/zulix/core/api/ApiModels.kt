@@ -10,6 +10,7 @@ import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.Reaction
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.model.UserGroup
+import dev.ondt.zulix.core.widget.Submessage
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
@@ -261,6 +262,7 @@ data class ApiMessage(
         isMeMessage = isMeMessage,
         isEdited = lastEditTimestamp != null,
         reactions = reactions.map { it.toReaction() },
+        submessages = Submessage.listOf(submessages),
     )
 }
 

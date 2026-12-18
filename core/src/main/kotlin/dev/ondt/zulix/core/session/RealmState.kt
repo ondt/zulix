@@ -266,7 +266,7 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
 
     is Event.CustomEmojiChanged -> copy(customEmoji = event.emoji.mapValues { it.value.toCustomEmoji() })
 
-    is Event.Reaction, is Event.Typing, is Event.Ignored -> this
+    is Event.Reaction, is Event.Submessage, is Event.Typing, is Event.Ignored -> this
 }
 
 private fun UserGroup.withMembers(members: Set<Int>) = if (members == this.members) this else copy(members = members)

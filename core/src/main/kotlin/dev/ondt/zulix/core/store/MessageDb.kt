@@ -183,6 +183,9 @@ interface MessageDb {
 
     fun setReactions(id: Long, reactions: List<Reaction>)
 
+    /** Sets a message's [StoredMessage.submessages], the server's JSON. */
+    fun setSubmessages(id: Long, submessages: String?)
+
     /** Sets or clears the [MessageFlags] in [mask] on [ids], or on every row if null. */
     fun setFlags(ids: Collection<Long>?, mask: Int, on: Boolean)
 

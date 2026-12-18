@@ -25,6 +25,7 @@ import dev.ondt.zulix.core.store.MessageDb
 import dev.ondt.zulix.core.store.MessageStore
 import dev.ondt.zulix.core.store.SavedQueue
 import dev.ondt.zulix.core.store.SavedQueues
+import dev.ondt.zulix.core.widget.LocalSubmessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -612,6 +613,7 @@ class ZulipSession(
             }
             is Event.DeleteMessages -> replaceDeletedNewest((event.messageIds + listOfNotNull(event.messageId)).toSet())
             is Event.UpdateMessage -> store.fetchMovedIn(api, after.selfUserId)
+            is Event.Submessage -> onSubmessage(event, after.selfUserId)
             is Event.Ignored -> if (event.error != null) onUnparseableEvent(event)
             else -> Unit
         }
@@ -815,6 +817,7 @@ class ZulipSession(
 
     private fun Event.messageIds(): Collection<Long> = when (this) {
         is Event.Reaction -> listOf(messageId)
+        is Event.Submessage -> listOf(messageId)
         is Event.UpdateFlags -> messages
         is Event.UpdateMessage -> messageIds + messageId
         is Event.DeleteMessages -> messageIds + listOfNotNull(messageId)
@@ -976,6 +979,50 @@ class ZulipSession(
 
     suspend fun setStarred(messageId: Long, starred: Boolean) =
         api.updateFlag(listOf(messageId), MessageFlag.STARRED, starred)
+
+    // endregion
+
+    // region Polls and to-do lists
+
+    private val _localSubmessages = MutableStateFlow<Map<Long, List<LocalSubmessage>>>(emptyMap())
+
+    /**
+     * Your votes, options, tasks and so on that the server hasn't sent back yet, by message, for
+     * [dev.ondt.zulix.core.widget.Widgets.of] to show them at once. Each goes when the server
+     * sends it back, or when it refuses it.
+     */
+    val localSubmessages: StateFlow<Map<Long, List<LocalSubmessage>>> = _localSubmessages.asStateFlow()
+
+    private var nextLocalSubmessage = 0L
+
+    /**
+     * Sends [event] to the widget of the message, as the web app does (POST /submessage). It shows
+     * at once, and goes again if the server refuses it. Finishes even if the caller goes away.
+     */
+    suspend fun sendWidgetEvent(messageId: Long, event: JsonObject) = withContext(confined + NonCancellable) {
+        loadIntoCache(listOf(messageId))
+        val after = cache[messageId]?.submessages?.maxOfOrNull { it.id } ?: 0
+        val local = LocalSubmessage(messageId, event.toString(), after, nextLocalSubmessage++)
+        _localSubmessages.update { it + (messageId to it[messageId].orEmpty() + local) }
+        try {
+            api.sendSubmessage(messageId, "widget", local.content)
+        } catch (e: Exception) {
+            dropLocalSubmessage { it.localId == local.localId }
+            throw e
+        }
+    }
+
+    /** The server sent back one of yours: the copy shown meanwhile goes. */
+    private fun onSubmessage(event: Event.Submessage, selfUserId: Int) {
+        if (event.senderId != selfUserId) return
+        dropLocalSubmessage { it.messageId == event.messageId && it.content == event.content && it.after < event.submessageId }
+    }
+
+    private fun dropLocalSubmessage(which: (LocalSubmessage) -> Boolean) = _localSubmessages.update { all ->
+        val found = all.values.firstNotNullOfOrNull { list -> list.firstOrNull(which) } ?: return@update all
+        val left = all.getValue(found.messageId) - found
+        if (left.isEmpty()) all - found.messageId else all + (found.messageId to left)
+    }
 
     // endregion
 

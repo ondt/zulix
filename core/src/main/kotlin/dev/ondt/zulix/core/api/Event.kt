@@ -187,6 +187,18 @@ sealed interface Event {
         data class Person(@SerialName("user_id") val id: Int)
     }
 
+    /** A vote, a new option, a task checked and so on, on a poll or to-do list: see [dev.ondt.zulix.core.widget.Widgets]. */
+    @Serializable
+    data class Submessage(
+        @SerialName("message_id") val messageId: Long,
+        @SerialName("submessage_id") val submessageId: Long,
+        @SerialName("sender_id") val senderId: Int,
+        @SerialName("msg_type") val msgType: String,
+        val content: String,
+    ) : Event {
+        val submessage get() = dev.ondt.zulix.core.widget.Submessage(submessageId, senderId, msgType, content)
+    }
+
     /** Anything this version doesn't handle, including heartbeats. */
     data class Ignored(val type: String, val error: SerializationException? = null) : Event
 
@@ -221,6 +233,7 @@ sealed interface Event {
                 "user_settings" to "update" -> UserSettingUpdated.serializer()
                 "muted_users" to null -> MutedUsers.serializer()
                 "typing" to "start", "typing" to "stop" -> Typing.serializer()
+                "submessage" to null -> Submessage.serializer()
                 else -> return Ignored(type)
             }
             return try {

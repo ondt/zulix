@@ -8,6 +8,7 @@ import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.Reaction
 import dev.ondt.zulix.core.store.MessageFlags
 import dev.ondt.zulix.core.store.StoredMessage
+import dev.ondt.zulix.core.widget.Submessage
 import java.time.Instant
 
 /**
@@ -51,6 +52,7 @@ internal class MessageCache(private val maxSize: Int = 1500) {
             is Event.UpdateMessage -> event.messageIds + event.messageId
             is Event.UpdateFlags -> if (event.all) entries.keys.toList() else event.messages
             is Event.Reaction -> listOf(event.messageId)
+            is Event.Submessage -> listOf(event.messageId)
             is Event.DeleteMessages -> event.messageIds + listOfNotNull(event.messageId)
             else -> return emptyList()
         }
@@ -135,6 +137,7 @@ internal class MessageCache(private val maxSize: Int = 1500) {
             isMeMessage = row.isMeMessage,
             isEdited = row.editedAt != null,
             reactions = row.reactions,
+            submessages = Submessage.decode(row.submessages),
         )
 
         companion object {
@@ -176,6 +179,8 @@ internal fun Message.reduce(event: Event): Message? = when (event) {
             else -> copy(reactions = reactions + reaction)
         }
     }
+    is Event.Submessage -> if (submessages.any { it.id == event.submessageId }) this
+        else copy(submessages = submessages + event.submessage)
     is Event.DeleteMessages -> null
     else -> this
 }

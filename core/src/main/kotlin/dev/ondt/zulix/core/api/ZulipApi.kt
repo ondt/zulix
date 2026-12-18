@@ -245,6 +245,16 @@ class ZulipApi(private val client: HttpClient, val credentials: Credentials) {
         }
     }
 
+    /**
+     * Adds to a message's submessages, as the web app does for a vote, a new option, a task and
+     * so on (submessage.ts make_server_callback). [content] is the event as JSON.
+     */
+    suspend fun sendSubmessage(messageId: Long, msgType: String, content: String) {
+        call<JsonObject>(HttpMethod.Post, "submessage") {
+            form("message_id" to messageId.toString(), "msg_type" to msgType, "content" to content)
+        }
+    }
+
     /** Mutes, unmutes or follows a topic for you, or sets it back to its channel's default. Since feature level 170. */
     suspend fun setTopicVisibility(channelId: Int, topic: String, policy: Int) {
         call<JsonObject>(HttpMethod.Post, "users/me/user_topics") {
@@ -363,7 +373,7 @@ class ZulipApi(private val client: HttpClient, val credentials: Credentials) {
 
         private val EVENT_TYPES = listOf("message", "update_message", "update_message_flags", "delete_message",
             "subscription", "stream", "channel_folder", "realm_user", "user_topic", "muted_users",
-            "user_settings", "typing", "reaction", "realm_emoji", "user_group")
+            "user_settings", "typing", "reaction", "realm_emoji", "user_group", "submessage")
         private val FETCH_TYPES = listOf("message", "update_message_flags", "subscription", "channel_folders",
             "realm", "realm_user", "user_topic", "muted_users", "user_settings", "recent_private_conversations",
             "realm_emoji", "starred_messages", "realm_user_groups")

@@ -12,6 +12,7 @@ import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.RESOLVED_TOPIC_PREFIX
 import dev.ondt.zulix.core.model.Reaction
+import dev.ondt.zulix.core.widget.Submessage
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.movedTo
 import kotlinx.coroutines.CancellationException
@@ -437,6 +438,13 @@ class MessageStore(
                         else -> message.reactions + reaction
                     }
                     setReactions(message.id, reactions)
+                }
+            }
+        }
+        is Event.Submessage -> {
+            {
+                get(listOf(event.messageId)).firstOrNull()?.let { message ->
+                    Submessage.appended(message.submessages, message.id, event.submessage)?.let { setSubmessages(message.id, it) }
                 }
             }
         }

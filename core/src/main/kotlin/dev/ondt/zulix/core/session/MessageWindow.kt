@@ -449,6 +449,7 @@ class MessageWindow internal constructor(
                 movedAway(event)
                 publish()
             }
+            is Event.Submessage -> publish()
             is Event.DeleteMessages, is Event.Reaction, is Event.UpdateFlags -> {
                 publish()
                 val joining = when (event) {

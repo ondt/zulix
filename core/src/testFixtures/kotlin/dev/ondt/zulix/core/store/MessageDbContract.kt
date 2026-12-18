@@ -115,6 +115,16 @@ abstract class MessageDbContract {
         assertEquals(emptyList<ReactedMessage>(), db.reacted(3))
     }
 
+    @Test fun submessages() {
+        db.upsert(listOf(full(1), full(2)))
+        db.takeChanges()
+        db.setSubmessages(2, """[{"id":3,"message_id":2,"sender_id":8,"msg_type":"widget","content":"{}"}]""")
+        db.setSubmessages(99, "[]")
+        assertEquals(listOf(null, """[{"id":3,"message_id":2,"sender_id":8,"msg_type":"widget","content":"{}"}]"""),
+            db.get(listOf(1, 2)).map { it.submessages })
+        assertTrue(2L in db.takeChanges().updated)
+    }
+
     @Test fun flags() {
         db.upsert(listOf(full(1), full(2, flags = MessageFlags.READ), full(3, flags = MessageFlags.STARRED), full(4)))
         db.setFlags(listOf(1, 99), MessageFlags.READ, on = true)

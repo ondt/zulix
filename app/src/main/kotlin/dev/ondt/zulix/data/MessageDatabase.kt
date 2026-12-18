@@ -407,6 +407,11 @@ class SqliteMessageDb(context: Context, private val path: String?, private val s
         if (db.update("message", values, "id = ?", arrayOf("$id")) > 0) changes.updated(id)
     }
 
+    override fun setSubmessages(id: Long, submessages: String?) = transaction {
+        val values = ContentValues().apply { put("submessages", submessages) }
+        if (db.update("message", values, "id = ?", arrayOf("$id")) > 0) changes.updated(id)
+    }
+
     override fun setFlags(ids: Collection<Long>?, mask: Int, on: Boolean) = transaction {
         // Only rows that change, which the indexes on flags find quickly for "every message".
         val needed = if (on) "flags & $mask != $mask" else "flags & $mask != 0"

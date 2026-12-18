@@ -1,6 +1,8 @@
 package dev.ondt.zulix.core.model
 
 import dev.ondt.zulix.core.content.MessageContent
+import dev.ondt.zulix.core.widget.Submessage
+import dev.ondt.zulix.core.widget.Widgets
 import java.time.Instant
 
 object MessageFlag {
@@ -23,11 +25,16 @@ data class Message(
     val isEdited: Boolean,
     /** In the order people reacted. */
     val reactions: List<Reaction> = emptyList(),
+    /** What makes it a poll or a to-do list, see [Widgets]. Most messages have none. */
+    val submessages: List<Submessage> = emptyList(),
 ) {
     val isRead get() = MessageFlag.READ in flags
     val isStarred get() = MessageFlag.STARRED in flags
     val isMentioned get() = flags.any { it in MessageFlag.MENTIONS }
     val reactionGroups get() = reactions.groupBy({ it.emoji }, { it.userId }).map { ReactionGroup(it.key, it.value) }
+
+    /** Its content was edited, or it's a poll whose question or options changed, which the web app marks the same way. */
+    val showsEdited get() = isEdited || Widgets.isPollEdited(submessages)
 }
 
 data class User(

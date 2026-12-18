@@ -133,6 +133,10 @@ class InMemoryMessageDb : MessageDb {
         change(id) { it.copy(reactions = reactions) }
     }
 
+    @Synchronized override fun setSubmessages(id: Long, submessages: String?) = transaction {
+        change(id) { it.copy(submessages = submessages) }
+    }
+
     @Synchronized override fun setFlags(ids: Collection<Long>?, mask: Int, on: Boolean) = transaction {
         for (id in ids ?: messages.keys.toList()) change(id) {
             it.copy(flags = if (on) it.flags or mask else it.flags and mask.inv())
