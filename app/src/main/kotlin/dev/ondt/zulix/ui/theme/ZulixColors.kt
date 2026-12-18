@@ -127,14 +127,6 @@ data class ZulixColors(
         }
 
     /**
-     * A filled button in a channel's own color: the New topic button on the channel's topic
-     * list. It's the channel screen's top bar exactly, [recipientBar] with the title's color
-     * (Material's onSurface, [text]), which has at least 7:1 on every bar.
-     */
-    fun channelButton(channelColor: String): ChannelButtonColors =
-        ChannelButtonColors(recipientBar(channelColor), text)
-
-    /**
      * The @ next to a count when it holds a mention, as in the web app: the row's text
      * at 50% (--opacity-unread-mention-info), or 30% when every mention it stands for
      * is in a muted conversation (--opacity-left-sidebar-muted-mentions).
@@ -167,9 +159,6 @@ private enum class ChannelShade(val dark: Float, val light: Float) {
 
 @Immutable
 data class BadgeColors(val fill: Color, val text: Color)
-
-@Immutable
-data class ChannelButtonColors(val container: Color, val content: Color)
 
 /** People pick any color for a channel, so each is worked out once and kept. */
 private val channelBadges = ConcurrentHashMap<Pair<String, Boolean>, BadgeColors>()
