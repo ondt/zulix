@@ -203,7 +203,7 @@ class FakeServer(dispatcher: CoroutineDispatcher) {
                 "1f49a":["green_heart"],"2764":["heart","love"]}}""")
             "GET realm/presence" -> json("""{"presences":{$presences},"server_timestamp":${serverSeconds()}.5}""")
             "POST messages" -> json("""{"id":500}""")
-            "POST messages/flags", "PATCH settings", "POST users/me/presence", "POST messages/10/reactions", "DELETE messages/10/reactions" -> json("{}")
+            "POST messages/flags", "PATCH settings", "POST users/me/presence", "POST users/me/user_topics", "POST messages/10/reactions", "DELETE messages/10/reactions" -> json("{}")
             else -> respondError(HttpStatusCode.NotFound)
         }
     }

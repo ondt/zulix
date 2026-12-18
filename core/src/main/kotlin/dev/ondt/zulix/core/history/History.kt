@@ -92,6 +92,14 @@ class History(
      */
     val from: StateFlow<Long?> = _from.asStateFlow()
 
+    private val _senders = MutableStateFlow<Map<Conversation, List<Int>>>(emptyMap())
+
+    /**
+     * Who wrote in each saved conversation, most recent first, like the web app's recent_senders.ts:
+     * the people a list of recent conversations shows. Changes with [newest].
+     */
+    val senders: StateFlow<Map<Conversation, List<Int>>> = _senders.asStateFlow()
+
     private var published = emptyMap<Long, Pair<SavedMessage, Message>>()
 
     init {
@@ -115,8 +123,8 @@ class History(
     }
 
     private fun publish() {
-        val rows = try {
-            store.newestByConversation()
+        val (rows, senders) = try {
+            store.newestByConversation() to store.senders()
         } catch (e: Exception) {
             onError(e)
             return
@@ -126,6 +134,8 @@ class History(
         for (row in rows) next[row.id] = published[row.id]?.takeIf { it.first == row } ?: (row to row.toMessage())
         published = next
         _from.value = meta?.from
+        _senders.value = senders.groupBy { it.conversation }
+            .mapValues { (_, people) -> people.sortedByDescending { it.newestId }.map { it.senderId } }
         _newest.value = rows.associate { it.conversation to next.getValue(it.id).second }
     }
 

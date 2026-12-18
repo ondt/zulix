@@ -243,6 +243,13 @@ class ZulipApi(private val client: HttpClient, val credentials: Credentials) {
         }
     }
 
+    /** Mutes, unmutes or follows a topic for you, or sets it back to its channel's default. Since feature level 170. */
+    suspend fun setTopicVisibility(channelId: Int, topic: String, policy: Int) {
+        call<JsonObject>(HttpMethod.Post, "users/me/user_topics") {
+            form("stream_id" to channelId.toString(), "topic" to topic, "visibility_policy" to policy.toString())
+        }
+    }
+
     /** Changes your own settings, on every device. Each one's new value is sent the way the API documents it. */
     suspend fun updateSettings(vararg settings: Pair<String, String>) {
         call<JsonObject>(HttpMethod.Patch, "settings") { form(*settings) }

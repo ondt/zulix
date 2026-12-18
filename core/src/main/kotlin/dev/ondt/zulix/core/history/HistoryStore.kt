@@ -73,6 +73,9 @@ data class SavedMessage(
     }
 }
 
+/** Someone who wrote in a conversation, with the ID of their newest saved message there. */
+data class ConversationSender(val conversation: Conversation, val senderId: Int, val newestId: Long)
+
 /** A message with its reactions, for counting the emoji you use. */
 data class ReactedMessage(val id: Long, val conversation: Conversation, val reactions: List<Reaction>)
 
@@ -173,6 +176,9 @@ interface HistoryStore {
     /** Every saved message with reactions, from this ID on. */
     fun reacted(from: Long): List<ReactedMessage>
 
+    /** Everyone who wrote in each conversation, as far as the saved messages go. */
+    fun senders(): List<ConversationSender>
+
     /** Forgets everything, meta and queues included. */
     fun clear()
 }
@@ -224,6 +230,10 @@ class InMemoryHistoryStore : HistoryStore {
 
     @Synchronized override fun reacted(from: Long) =
         messages.tailMap(from, true).values.filter { it.reactions.isNotEmpty() }.map { ReactedMessage(it.id, it.conversation, it.reactions) }
+
+    @Synchronized override fun senders(): List<ConversationSender> =
+        messages.values.groupBy { it.conversation to it.senderId }
+            .map { (key, list) -> ConversationSender(key.first, key.second, list.last().id) }
 
     /** For tests. */
     @Synchronized fun ids(): List<Long> = messages.keys.toList()

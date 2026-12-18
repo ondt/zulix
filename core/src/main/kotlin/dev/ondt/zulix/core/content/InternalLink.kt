@@ -55,6 +55,32 @@ fun messageLink(realmUrl: String, conversation: Conversation, messageId: Long, s
     return "${realmUrl.trimEnd('/')}/#narrow/$place/near/$messageId"
 }
 
+/**
+ * The web app's link to a topic, as "Copy link to topic" makes it: the channel's ID with its name
+ * as a hint, and the newest message so the link follows the topic when it moves (internal_url.ts).
+ */
+fun topicLink(realmUrl: String, channelId: Int, channelName: String?, topic: String, messageId: Long?): String {
+    val slug = "$channelId-${channelName ?: "unknown"}".replace(" ", "-")
+    val encoded = encodeHashComponent(slug)
+    val channel = if (encoded.length - slug.length > 10 || encoded.length > slug.length * 1.5) "$channelId" else encoded
+    val with = messageId?.let { "/with/$it" }.orEmpty()
+    return "${realmUrl.trimEnd('/')}/#narrow/channel/$channel/topic/${encodeHashComponent(topic)}$with"
+}
+
+/**
+ * internal_url.encodeHashComponent: encodeURIComponent, with % written as a dot and the
+ * characters it leaves alone that matter in a link escaped the same way.
+ */
+internal fun encodeHashComponent(text: String): String = buildString {
+    for (byte in text.encodeToByteArray()) {
+        val c = (byte.toInt() and 0xFF).toChar()
+        when {
+            c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c in "-_~" -> append(c)
+            else -> append('.').append("%02X".format(byte.toInt() and 0xFF)) // also . ! ' ( ) *
+        }
+    }
+}
+
 private fun decodeOperand(operand: String): String? =
     runCatching { URLDecoder.decode(operand.replace("+", "%2B").replace('.', '%'), "UTF-8") }.getOrNull()
 

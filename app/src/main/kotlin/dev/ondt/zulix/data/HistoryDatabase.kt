@@ -8,6 +8,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.ondt.zulix.core.content.Inline
+import dev.ondt.zulix.core.history.ConversationSender
 import dev.ondt.zulix.core.history.HistoryCodec
 import dev.ondt.zulix.core.history.HistoryMeta
 import dev.ondt.zulix.core.history.HistoryStore
@@ -52,8 +53,8 @@ class HistoryDatabases @Inject constructor(@ApplicationContext private val conte
 /**
  * The saved history in SQLite, with the framework's own database classes: the schema is
  * three tables, so a library would add more than it saves. Being a cache, a database from
- * another schema version simply starts over, but for version 1, which only lacks the
- * table of event queues.
+ * another schema version simply starts over, but for versions 1 and 2, which only lack the
+ * table of event queues or an index.
  */
 class SqliteHistoryStore(context: Context, name: String, private val selfUserId: Int) : HistoryStore, Closeable {
     private val helper = object : SQLiteOpenHelper(context, name, null, VERSION) {
@@ -77,15 +78,22 @@ class SqliteHistoryStore(context: Context, name: String, private val selfUserId:
             db.execSQL("CREATE INDEX message_reacted ON message (id) WHERE reactions IS NOT NULL")
             db.execSQL("CREATE TABLE meta (id INTEGER PRIMARY KEY CHECK (id = 0), json TEXT NOT NULL)")
             createQueue(db)
+            createSenderIndex(db)
         }
+
+        /** Since version 3, for who wrote in each conversation. */
+        private fun createSenderIndex(db: SQLiteDatabase) =
+            db.execSQL("CREATE INDEX IF NOT EXISTS message_sender ON message (conversation, sender_id, id)")
 
         /** Since version 2. */
         private fun createQueue(db: SQLiteDatabase) =
             db.execSQL("CREATE TABLE queue (id INTEGER PRIMARY KEY CHECK (id = 0), json TEXT NOT NULL)")
 
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-            // Keeps the history: only the event queues are new.
-            if (oldVersion == 1) createQueue(db) else startOver(db)
+            // Keeps the history: only the event queues and an index are new.
+            if (oldVersion > 2 || oldVersion < 1) return startOver(db)
+            if (oldVersion == 1) createQueue(db)
+            createSenderIndex(db)
         }
         override fun onDowngrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = startOver(db)
 
@@ -200,6 +208,14 @@ class SqliteHistoryStore(context: Context, name: String, private val selfUserId:
         }
     }
 
+    override fun senders(): List<ConversationSender> = db.rawQuery(
+        "SELECT channel_id, topic, direct_users, sender_id, MAX(id) FROM message GROUP BY conversation, sender_id", emptyArray(),
+    ).use { cursor ->
+        buildList {
+            while (cursor.moveToNext()) add(ConversationSender(cursor.conversation(0), cursor.getInt(3), cursor.getLong(4)))
+        }
+    }
+
     override fun clear() = transaction {
         db.execSQL("DELETE FROM message")
         db.execSQL("DELETE FROM meta")
@@ -245,7 +261,7 @@ class SqliteHistoryStore(context: Context, name: String, private val selfUserId:
     private fun strings(ids: List<Long>) = Array(ids.size) { ids[it].toString() }
 
     private companion object {
-        const val VERSION = 2
+        const val VERSION = 3
 
         /** Older phones take at most 999 values in one statement. */
         const val CHUNK = 500

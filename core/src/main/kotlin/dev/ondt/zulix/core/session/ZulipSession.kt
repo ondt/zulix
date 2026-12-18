@@ -19,6 +19,7 @@ import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.MessageFlag
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.Reaction
+import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.model.UserSettings
 import dev.ondt.zulix.core.model.emojiSections
 import dev.ondt.zulix.core.model.frequentEmoji
@@ -910,6 +911,24 @@ class ZulipSession(
      */
     suspend fun setPushesWhileOnline(enabled: Boolean) =
         changeSetting("enable_online_push_notifications", JsonPrimitive(enabled)) { JsonPrimitive(it.pushesWhileOnline) }
+
+    /**
+     * Mutes, unmutes or follows a topic, or sets it back to its channel's default, on every device of
+     * yours. Shows at once, and undoes that if the server refuses.
+     */
+    suspend fun setTopicVisibility(topic: Conversation.Topic, visibility: TopicVisibility) =
+        withContext(confined + NonCancellable) {
+            val previous = _state.value?.visibility(topic) ?: return@withContext
+            if (previous == visibility) return@withContext
+            fun show(value: TopicVisibility) = apply(Event.UserTopic(topic.channelId, topic.topic, value.apiValue))
+            show(visibility)
+            try {
+                api.setTopicVisibility(topic.channelId, topic.topic, visibility.apiValue)
+            } catch (e: Exception) {
+                if (_state.value?.visibility(topic) == visibility) show(previous)
+                throw e
+            }
+        }
 
     private suspend fun changeSetting(name: String, value: JsonPrimitive, current: (UserSettings) -> JsonPrimitive) =
         withContext(confined + NonCancellable) {
