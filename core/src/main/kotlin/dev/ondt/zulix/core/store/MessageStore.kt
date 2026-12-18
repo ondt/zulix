@@ -52,6 +52,12 @@ data class HistoryLimits(
     val refresh: Int = 400,
     /** New messages fetched at each start before it counts as a gap. */
     val catchUp: Int = 1000,
+    /** Messages kept outside the continuous history: older pages, old starred ones, previews of old topics. */
+    val extra: Int = 5000,
+    /** Messages kept in all, whatever else says. */
+    val cap: Int = 30000,
+    /** Of each conversation opened lately, the newest this many are kept whatever the limits. */
+    val openedKept: Int = 500,
 )
 
 /** What one commit of the [MessageStore] changed, for what shows messages to follow. */
@@ -562,7 +568,11 @@ class MessageStore(
 
     /**
      * Keeps the newest [HistoryLimits.maximum] messages, and of those beyond the first
-     * [HistoryLimits.minimum], only ones from the last [HistoryLimits.days].
+     * [HistoryLimits.minimum], only ones from the last [HistoryLimits.days]. Of the messages
+     * outside that, keeps the newest [HistoryLimits.extra], and of all, at most
+     * [HistoryLimits.cap]. Whatever those say, the newest [HistoryLimits.openedKept] of each
+     * conversation opened lately stay, and starred messages do. Spans are cut to what stays:
+     * a conversation's at its oldest message kept, the others' above everything pruned.
      */
     private suspend fun prune() {
         val cut = read {
@@ -577,9 +587,45 @@ class MessageStore(
                 cut = maxOf(cut, minOf(keepMinimum, keepRecent))
             }
             cut.takeIf { it > meta.from && count(cut) < count }
-        } ?: return
-        // Single messages saved below it for the lists stay.
-        write(read { meta!!.from }..<cut, null, 0) { it.copy(from = cut) }
+        }
+        read(writes = true) {
+            transaction {
+                val meta = meta ?: return@transaction
+                val opened = opened(OPENED_KEPT)
+                val keptOfOpened = opened.associateWith { ids(RowFilter.InConversation(it), 0, LIVE, true, limits.openedKept) }
+                val kept = keptOfOpened.values.flatten().toHashSet()
+                kept += idsWithFlags(MessageFlags.STARRED, set = true)
+                val pruned = ArrayList<Long>()
+                var from = meta.from
+                if (cut != null) {
+                    pruned += ids(RowFilter.All, meta.from, cut - 1, false, Int.MAX_VALUE).filter { it !in kept }
+                    from = cut
+                }
+                // Outside the history: the newest few.
+                val extra = ids(RowFilter.All, 0, from - 1, true, Int.MAX_VALUE).filter { it !in kept }
+                pruned += extra.drop(limits.extra)
+                delete(pruned)
+                // And never more than the cap, the oldest going first.
+                val over = count(0) - limits.cap
+                if (over > 0) {
+                    val oldest = ids(RowFilter.All, 0, LIVE, false, over + kept.size).filter { it !in kept }.take(over)
+                    delete(oldest)
+                    pruned += oldest
+                    oldest.maxOrNull()?.let { if (it >= from) from = it + 1 }
+                }
+                if (from != meta.from) {
+                    val next = meta.copy(from = from).checked(meta.from..<from)
+                    setMeta(next)
+                    this@MessageStore.meta = next
+                    updateSpans(NarrowKey.ALL) { it.clipBelow(from) }
+                }
+                val highest = pruned.maxOrNull() ?: return@transaction
+                for (narrow in spanState.keys - NarrowKey.ALL - NarrowKey.STARRED) {
+                    val oldestKept = keptOfOpened[narrow]?.lastOrNull()
+                    updateSpans(narrow) { it.clipBelow(if (oldestKept != null) minOf(oldestKept, highest + 1) else highest + 1) }
+                }
+            }
+        }
     }
 
     /**

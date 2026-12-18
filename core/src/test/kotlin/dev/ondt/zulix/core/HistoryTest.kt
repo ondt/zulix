@@ -458,6 +458,47 @@ class HistoryTest {
         assertEquals(31L, session.store.meta()!!.from)
     }
 
+    /** Five days apart, 5 to 8 in a topic you opened lately and 10 starred, saved with spans of their own. */
+    private fun keptByPruning(meta: HistoryMeta) = savedWithQueue({ fiveDaysApart() }, 1L..80, meta).apply {
+        touch("t7:old", 1, 20)
+        setFlags(listOf(10), MessageFlags.STARRED, on = true)
+        setSpans("t7:old", Spans.of(Span(0, LIVE)))
+        setSpans("c7", Spans.of(Span(0, LIVE)))
+    }
+
+    private fun FakeServer.fiveDaysApart() = messages(1L..80, hoursApart = 24.0 * 5) { if (it in 5L..8) "old" else "lunch" }
+
+    private fun FakeServer.keptStarred() {
+        fiveDaysApart()
+        keepsOldQueue()
+        moreState = ""","starred_messages":[10]"""
+    }
+
+    @Test fun pruningKeepsConversationsOpenedLatelyAndStarredMessages() = test(
+        small.copy(openedKept = 3), store = keptByPruning(complete), prepare = { keptStarred() },
+    ) {
+        settle()
+        assertEquals(listOf(6L, 7, 8, 10) + (31L..80), saved)
+        assertEquals(31L, session.store.meta()!!.from)
+        assertEquals(Spans.of(Span(6, LIVE)), session.store.spans.value["t7:old"])
+        assertEquals(Spans.of(Span(31, LIVE)), session.store.spans.value["c7"])
+    }
+
+    @Test fun messagesOutsideTheHistoryAreCapped() = test(
+        small.copy(openedKept = 3, extra = 5), store = keptByPruning(HistoryMeta(from = 31, isComplete = true)), prepare = { keptStarred() },
+    ) {
+        settle()
+        assertEquals(listOf(6L, 7, 8, 10) + (26L..80), saved)
+    }
+
+    @Test fun neverMoreThanTheCap() = test(
+        small.copy(openedKept = 3, cap = 45), store = keptByPruning(complete), prepare = { keptStarred() },
+    ) {
+        settle()
+        assertEquals(listOf(6L, 7, 8, 10) + (40L..80), saved)
+        assertEquals(40L, session.store.meta()!!.from)
+    }
+
     // endregion
 
     // region After a gap
