@@ -591,7 +591,7 @@ class ZulipSession(
 
     /**
      * Keeps these feeds loaded and current, so that they open at once: the views you have as
-     * tabs or top bar buttons. They load one at a time in the background, a few seconds after
+     * tabs. They load one at a time in the background, a few seconds after
      * connecting and once the lists of conversations are in. A feed taken out of the list is
      * dropped once no screen shows it.
      */

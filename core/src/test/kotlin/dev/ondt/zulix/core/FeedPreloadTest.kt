@@ -21,7 +21,7 @@ import org.junit.Test
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
-/** Feeds you have as tabs or top bar buttons, loaded in the background so that they open at once. */
+/** Feeds you have as tabs, loaded in the background so that they open at once. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class FeedPreloadTest {
     private class Fixture(val server: FakeServer, val session: ZulipSession, val scope: TestScope) {

@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -103,8 +102,6 @@ fun FeedScreen(
     onNavigate: (Screen) -> Unit,
     /** The conversation was renamed or moved, so this screen should become that one. */
     onReplace: (Screen) -> Unit,
-    /** The home screen's top bar buttons, when this is a tab. */
-    topBarButtons: @Composable RowScope.() -> Unit = {},
     viewModel: FeedViewModel = hiltViewModel<FeedViewModel, FeedViewModel.Factory>(key = screen.toString()) { it.create(screen) },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -140,7 +137,7 @@ fun FeedScreen(
                 viewModel::markAllRead, viewModel::onSeen, viewModel::retrySend, viewModel::discard,
                 viewModel::toggleReaction, onShowReactors = { reactorsOf = it.id })
         },
-        onBack = onBack, onNavigate = onNavigate, onLongPress = { selected = it }, topBarButtons = topBarButtons,
+        onBack = onBack, onNavigate = onNavigate, onLongPress = { selected = it },
         composeBox = viewModel.conversation?.let { conversation ->
             { realm ->
                 ComposeBox(composeState, composePlaceholder(conversation, realm), realm, onSend = viewModel::send)
@@ -201,8 +198,6 @@ fun FeedContent(
     onBack: (() -> Unit)?, onNavigate: (Screen) -> Unit, onLongPress: (Message) -> Unit,
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
     composeBox: (@Composable (RealmState) -> Unit)? = null,
-    /** Before the menu, which Material keeps last. */
-    topBarButtons: @Composable RowScope.() -> Unit = {},
 ) {
     Scaffold(
         topBar = {
@@ -211,7 +206,7 @@ fun FeedContent(
                 navigationIcon = {
                     if (onBack != null) AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack)
                 },
-                actions = { topBarButtons(); FeedMenu(narrow, actions, onNavigate) },
+                actions = { FeedMenu(narrow, actions, onNavigate) },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = barColor(narrow, state?.realm)))
         },
         snackbarHost = { SnackbarHost(snackbar) },

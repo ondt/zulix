@@ -10,7 +10,7 @@ import kotlinx.serialization.Serializable
 sealed interface Screen : NavKey {
     @Serializable data object Home : Screen
     @Serializable data class Feed(val narrow: Narrow, val messageId: Long? = null) : Screen
-    /** One of the home screen's lists that aren't feeds, opened from a top bar button or from More. */
+    /** One of the home screen's lists that aren't feeds, opened from More. */
     @Serializable data class HomeList(val view: HomeView) : Screen
     @Serializable data class ChannelTopics(val channelId: Int) : Screen
     @Serializable data class NewConversation(val channelId: Int? = null) : Screen

@@ -51,10 +51,7 @@ enum class HomeView(
 
         val defaultTabs = listOf(INBOX, RECENT, CHANNELS, DIRECT)
 
-        /** The @ button, as the app had before top bar buttons could be chosen. */
-        val defaultTopBar = listOf(MENTIONS)
-
-        val defaultLayout = HomeLayout(defaultTabs, defaultTopBar)
+        val defaultLayout = HomeLayout(defaultTabs)
 
         /** The tab to start on: the home view from your Zulip settings if it's a tab, the first one otherwise. */
         fun start(tabs: List<HomeView>, homeView: String?): HomeView {
@@ -68,10 +65,7 @@ enum class HomeView(
     }
 }
 
-/**
- * The tabs and top bar buttons you chose, without [HomeView.MORE]. Kept on this phone, whichever
- * account you use.
- */
+/** The tabs you chose, without [HomeView.MORE]. Kept on this phone, whichever account you use. */
 @Singleton
 class HomeTabs @Inject constructor(@ApplicationContext context: Context, @AppScope scope: CoroutineScope) {
     private val store = PreferenceDataStoreFactory.create { context.preferencesDataStoreFile("settings") }
@@ -84,30 +78,29 @@ class HomeTabs @Inject constructor(@ApplicationContext context: Context, @AppSco
     init {
         scope.launch {
             val saved = store.data.first()
-            _chosen.value = parse(saved[TABS], saved[TOP_BAR])
+            _chosen.value = parse(saved[TABS])
+            if (OLD_TOP_BAR in saved) store.edit { it.remove(OLD_TOP_BAR) }
             _chosen.filterNotNull().drop(1).collect { layout ->
-                store.edit {
-                    it[TABS] = layout.tabs.joinToString(",") { tab -> tab.name }
-                    it[TOP_BAR] = layout.topBar.joinToString(",") { button -> button.name }
-                }
+                store.edit { it[TABS] = layout.tabs.joinToString(",") { tab -> tab.name } }
             }
         }
     }
 
-    /** Goes through [HomeLayout]'s changes, which keep its limits and each view in one place. */
+    /** Goes through [HomeLayout]'s changes, which keep its limits. */
     fun choose(layout: HomeLayout<HomeView>) {
-        _chosen.value = parse(layout.tabs.joinToString(",") { it.name }, layout.topBar.joinToString(",") { it.name })
+        _chosen.value = parse(layout.tabs.joinToString(",") { it.name })
     }
 
     @VisibleForTesting
-    internal suspend fun saved(): Pair<String, String> =
-        store.data.mapNotNull { (it[TABS] ?: return@mapNotNull null) to (it[TOP_BAR] ?: "") }.first()
+    internal suspend fun saved(): String = store.data.mapNotNull { it[TABS] }.first()
 
     internal companion object {
         private val TABS = stringPreferencesKey("home_tabs")
-        private val TOP_BAR = stringPreferencesKey("home_top_bar")
 
-        fun parse(tabs: String?, topBar: String?): HomeLayout<HomeView> = HomeLayout.parse(
-            tabs, topBar, { name -> HomeView.choosable.find { it.name == name } }, HomeView.defaultTabs, HomeView.defaultTopBar)
+        /** The top bar buttons of versions 0.9.0 to 0.10.4, no longer read and deleted at startup. */
+        private val OLD_TOP_BAR = stringPreferencesKey("home_top_bar")
+
+        fun parse(tabs: String?): HomeLayout<HomeView> =
+            HomeLayout.parse(tabs, { name -> HomeView.choosable.find { it.name == name } }, HomeView.defaultTabs)
     }
 }

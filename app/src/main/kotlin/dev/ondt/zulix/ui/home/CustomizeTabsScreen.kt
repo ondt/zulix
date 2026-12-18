@@ -1,12 +1,6 @@
 package dev.ondt.zulix.ui.home
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import dev.ondt.zulix.core.model.HomeLayout
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -57,7 +51,7 @@ fun CustomizeTabsScreen(onBack: () -> Unit, viewModel: CustomizeTabsViewModel = 
     layout?.let { CustomizeTabsContent(it, onBack, viewModel::choose) }
 }
 
-/** The tabs, then the top bar's buttons, then the views that are only under More, which can be added to either. */
+/** The tabs, then the views that are only under More, which can be added as tabs. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CustomizeTabsContent(layout: HomeLayout<HomeView>, onBack: () -> Unit, onChoose: (HomeLayout<HomeView>) -> Unit) {
@@ -80,14 +74,12 @@ fun CustomizeTabsContent(layout: HomeLayout<HomeView>, onBack: () -> Unit, onCho
                 onReorder = { onChoose(layout.withTabs(it)) }, onRemove = { onChoose(layout.remove(it)) })
             Help(stringResource(R.string.customize_tabs_help, HomeLayout.MAX_TABS))
 
-            SectionTitle(stringResource(R.string.customize_top_bar))
-            ReorderableViews(layout.topBar, canRemove = true,
-                onReorder = { onChoose(layout.withTopBar(it)) }, onRemove = { onChoose(layout.remove(it)) })
-            Help(stringResource(R.string.customize_top_bar_help, HomeLayout.MAX_TOP_BAR))
-
             SectionTitle(stringResource(R.string.customize_tabs_more))
-            (HomeView.choosable - layout.tabs.toSet() - layout.topBar.toSet()).forEach { view ->
-                ViewRow(view) { AddMenu(view, layout, onChoose) }
+            layout.onlyUnderMore(HomeView.choosable).forEach { view ->
+                ViewRow(view) {
+                    AppIconButton(R.drawable.ic_plus, stringResource(R.string.add_tab, stringResource(view.title)),
+                        { onChoose(layout.addTab(view)) }, enabled = layout.canAddTab)
+                }
             }
         }
     }
@@ -113,26 +105,6 @@ private fun ReorderableViews(
                 AppIconButton(R.drawable.ic_grip_vertical, stringResource(R.string.move_tab, stringResource(view.title)),
                     onClick = {}, modifier = Modifier.draggableHandle())
             }
-        }
-    }
-}
-
-/** One plus button per view, with a choice of where it goes. A place that's full can't be chosen. */
-@Composable
-private fun AddMenu(view: HomeView, layout: HomeLayout<HomeView>, onChoose: (HomeLayout<HomeView>) -> Unit) {
-    var isOpen by remember { mutableStateOf(false) }
-    Box {
-        AppIconButton(R.drawable.ic_plus, stringResource(R.string.add_tab, stringResource(view.title)),
-            { isOpen = true }, enabled = layout.canAddTab || layout.canAddToTopBar)
-        DropdownMenu(isOpen, { isOpen = false }) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.add_to_tabs)) },
-                onClick = { isOpen = false; onChoose(layout.addTab(view)) },
-                enabled = layout.canAddTab)
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.add_to_top_bar)) },
-                onClick = { isOpen = false; onChoose(layout.addToTopBar(view)) },
-                enabled = layout.canAddToTopBar)
         }
     }
 }

@@ -84,7 +84,7 @@ class FeedViewModel @AssistedInject constructor(
     private val openFeed = MutableStateFlow(
         open(screen.messageId?.let(Anchor::At) ?: Anchor.FirstUnread))
 
-    /** A feed you have as a tab or top bar button comes from the session already loaded. */
+    /** A feed you have as a tab comes from the session already loaded. */
     private fun open(anchor: Anchor): OpenFeed {
         val scope = viewModelScope + Job(viewModelScope.coroutineContext[Job])
         return OpenFeed(session.openFeed(narrow, anchor, scope), scope)

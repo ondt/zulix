@@ -298,23 +298,20 @@ class AppTest {
         tap("Combined feed"); waitFor("Pizza today?"); shoot("more_combined")
         assertEquals(emptyList<String>(), tabs()) // a screen of its own, without the tabs
         activity!!.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-        waitFor("Customize navigation")
-        tap("Mentions"); press("Back"); waitFor("Customize navigation")
-        tap("Inbox"); press("Mentions")
-        assertEquals(emptyList<String>(), tabs())
-        press("Back"); waitFor("flaky CI")
+        waitFor("Customize tabs")
+        tap("Mentions"); press("Back"); waitFor("Customize tabs")
+        tap("Inbox"); waitFor("flaky CI")
+        compose.onNodeWithContentDescription("Mentions").assertDoesNotExist() // only under More, not in the top bar
         assertEquals(listOf("Inbox", "Recent", "Channels", "Direct", "More"), tabs())
     }
 
     @Test fun tabsCanBeChosenAndReordered() {
         start()
         waitFor("flaky CI")
-        tap("More"); tap("Customize navigation"); waitFor("Only under More"); shoot("customize")
-        press("Add Starred messages"); compose.onNodeWithText("Add to tabs").assertIsNotEnabled() // four is the limit
-        press("Remove Recent conversations"); press("Remove Direct messages"); press("Remove Mentions")
-        press("Add Mentions"); tap("Add to tabs")
-        press("Add Combined feed"); tap("Add to tabs")
-        press("Add Starred messages"); tap("Add to top bar")
+        tap("More"); tap("Customize tabs"); waitFor("Only under More"); shoot("customize")
+        compose.onNodeWithContentDescription("Add Starred messages").assertIsNotEnabled() // four is the limit
+        press("Remove Recent conversations"); press("Remove Direct messages")
+        press("Add Mentions"); press("Add Combined feed")
         val handle = bounds(hasContentDescription("Drag to move Combined feed"))
         val first = bounds(hasContentDescription("Drag to move Inbox"))
         compose.onNodeWithContentDescription("Drag to move Combined feed").performTouchInput {
@@ -326,42 +323,37 @@ class AppTest {
         press("Back"); waitFor("Starred messages")
         assertEquals(listOf("Combined", "Inbox", "Channels", "Mentions", "More"), tabs())
         compose.onNodeWithText("Direct messages").assertExists()
-        press("Starred messages"); compose.onNodeWithContentDescription("Back").assertExists()
+        tap("Starred messages"); compose.onNodeWithContentDescription("Back").assertExists()
         assertEquals(emptyList<String>(), tabs()); press("Back")
         tap("Direct messages"); compose.onNodeWithContentDescription("New message").assertExists() // the list a tab shows
         assertEquals(emptyList<String>(), tabs()); press("Back")
         tap("Combined"); waitFor("Pizza today?"); shoot("combined_tab")
         compose.onNodeWithContentDescription("Back").assertDoesNotExist() // it's a tab now
-        compose.onNodeWithContentDescription("Starred messages").assertExists() // the top bar button, on a feed tab too
 
         activity!!.recreate()
         waitFor("Pizza today?")
         val saved = runBlocking { withTimeout(5_000) { graph.homeTabs().saved() } }
-        assertEquals("COMBINED_FEED,INBOX,CHANNELS,MENTIONS" to "STARRED", saved)
+        assertEquals("COMBINED_FEED,INBOX,CHANNELS,MENTIONS", saved)
     }
 
-    @Test fun feedTabsHaveTheTopBarButtons() {
+    @Test fun aFeedTabHasOnlyItsOwnActions() {
         start()
         waitFor("flaky CI")
-        tap("More"); tap("Customize navigation"); waitFor("Only under More")
-        press("Remove Recent conversations"); press("Add Reactions"); tap("Add to tabs")
-        press("Back"); waitFor("Customize navigation")
-        compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and hasText("Reactions")).performClick()
-        compose.waitUntil(TIMEOUT) { compose.onAllNodesWithText("Reactions").fetchSemanticsNodes().size == 2 } // the tab and the title
-        shoot("reactions_tab")
+        tap("More"); tap("Customize tabs"); waitFor("Only under More")
+        press("Remove Recent conversations"); press("Add Combined feed")
+        press("Back"); waitFor("Customize tabs")
+        compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and hasText("Combined")).performClick()
+        waitFor("Pizza today?"); shoot("combined_tab_actions")
         compose.onNodeWithContentDescription("Back").assertDoesNotExist()
-        press("Mentions") // the @ button, as on the list tabs
-        waitFor(hasContentDescription("Back"))
-        assertEquals(emptyList<String>(), tabs())
-        compose.onNodeWithContentDescription("Mentions").assertDoesNotExist() // no buttons on a screen of its own
-        press("Back"); waitFor(hasContentDescription("Mentions"))
-        assertEquals(listOf("Inbox", "Channels", "Direct", "Reactions", "More"), tabs())
+        compose.onNodeWithContentDescription("Mentions").assertDoesNotExist()
+        compose.onNodeWithContentDescription("More options").assertExists() // the feed's menu
+        assertEquals(listOf("Inbox", "Channels", "Direct", "Combined", "More"), tabs())
     }
 
     @Test fun unknownOrBrokenTabSettingsFallBack() {
-        assertEquals(HomeView.defaultLayout, HomeTabs.parse(null, null))
-        assertEquals(HomeView.defaultLayout, HomeTabs.parse("NOPE", null))
-        assertEquals(listOf(HomeView.STARRED, HomeView.INBOX), HomeTabs.parse("STARRED,MORE,NOPE,INBOX,STARRED", "MORE").tabs)
+        assertEquals(HomeView.defaultLayout, HomeTabs.parse(null))
+        assertEquals(HomeView.defaultLayout, HomeTabs.parse("NOPE"))
+        assertEquals(listOf(HomeView.STARRED, HomeView.INBOX), HomeTabs.parse("STARRED,MORE,NOPE,INBOX,STARRED").tabs)
         assertEquals(HomeView.CHANNELS, HomeView.start(listOf(HomeView.CHANNELS, HomeView.RECENT), "inbox"))
         assertEquals(HomeView.RECENT, HomeView.start(HomeView.defaultTabs, "recent"))
     }

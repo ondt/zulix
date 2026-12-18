@@ -38,9 +38,9 @@ class HomeViewModel @Inject constructor(sessions: SessionManager, homeTabs: Home
     val layout: StateFlow<HomeLayout<HomeView>?> = homeTabs.chosen
 
     init {
-        // The feeds you have as tabs or top bar buttons load in the background, so that they open at once.
+        // The feeds you have as tabs load in the background, so that they open at once.
         viewModelScope.launch {
-            homeTabs.chosen.filterNotNull().map { (it.tabs + it.topBar).mapNotNull(HomeView::narrow) }.distinctUntilChanged()
+            homeTabs.chosen.filterNotNull().map { it.tabs.mapNotNull(HomeView::narrow) }.distinctUntilChanged()
                 .collect(session::keepFeeds)
         }
     }

@@ -28,7 +28,6 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -97,31 +96,29 @@ fun HomeScreen(serverAddress: String, onNavigate: (Screen) -> Unit, viewModel: H
     val layout by viewModel.layout.collectAsStateWithLifecycle()
     val status by viewModel.status.collectAsStateWithLifecycle()
     val error by viewModel.connectionError.collectAsStateWithLifecycle()
-    HomeContent(serverAddress, state, layout ?: return, status, error, viewModel.presence, onNavigate) { narrow, buttons ->
-        FeedScreen(Screen.Feed(narrow), onBack = null, onNavigate, onReplace = onNavigate, topBarButtons = buttons)
+    HomeContent(serverAddress, state, layout ?: return, status, error, viewModel.presence, onNavigate) { narrow ->
+        FeedScreen(Screen.Feed(narrow), onBack = null, onNavigate, onReplace = onNavigate)
     }
 }
 
 /**
- * Only the tabs change what the home screen shows. A view opened from a top bar button or
- * from More is a screen of its own: see [HomeListScreen], and [FeedScreen] for the feeds.
- * Every tab has the top bar buttons, so a feed tab gets them for its own top bar from [feed].
+ * Only the tabs change what the home screen shows. A view opened from More is a screen of its
+ * own: see [HomeListScreen], and [FeedScreen] for the feeds. A feed tab brings its own top bar.
  */
 @Composable
 fun HomeContent(
     serverAddress: String, state: HomeUiState?, layout: HomeLayout<HomeView>, status: ConnectionStatus, error: Throwable?,
-    presence: Flow<Presence?>, onNavigate: (Screen) -> Unit,
-    feed: @Composable (Narrow, topBarButtons: @Composable RowScope.() -> Unit) -> Unit,
+    presence: Flow<Presence?>, onNavigate: (Screen) -> Unit, feed: @Composable (Narrow) -> Unit,
 ) {
     val tabs = layout.tabs
     var chosen by rememberSaveable { mutableStateOf<HomeView?>(null) }
-    // A tab you've just removed in Customize navigation leaves you on the first one.
+    // A tab you've just removed in Customize tabs leaves you on the first one.
     val view = chosen?.takeIf { it in tabs || it == HomeView.MORE } ?: HomeView.start(tabs, state?.realm?.settings?.homeView)
     val viewStates = rememberSaveableStateHolder()
     val open = { other: HomeView -> onNavigate(other.toScreen()) }
 
     Scaffold(
-        topBar = { if (view.narrow == null) HomeTopBar(view, state, layout.topBar, onBack = null, onOpen = open) },
+        topBar = { if (view.narrow == null) HomeTopBar(view, onBack = null) },
         bottomBar = { HomeNavigation(tabs, view, state) { chosen = it } },
         floatingActionButton = { if (state != null && view.narrow == null && view != HomeView.MORE) NewMessageButton(onNavigate) },
         containerColor = ZulixTheme.colors.background,
@@ -131,18 +128,18 @@ fun HomeContent(
                 // A feed brings its own top bar, so only the tabs below it are taken care of here.
                 val below = PaddingValues(bottom = padding.calculateBottomPadding())
                 Box(Modifier.padding(below).consumeWindowInsets(below)) {
-                    feed(view.narrow) { TopBarButtons(state, layout.topBar, onOpen = open) }
+                    feed(view.narrow)
                 }
             } else Column(Modifier.padding(padding).fillMaxSize()) {
                 ConnectionBanner(status)
-                if (view == HomeView.MORE) MoreTab(state, tabs, onOpen = open, onNavigate)
+                if (view == HomeView.MORE) MoreTab(state, layout, onOpen = open, onNavigate)
                 else HomeList(view, serverAddress, state, error, presence, ListPadding, onNavigate)
             }
         }
     }
 }
 
-/** A list from the home screen that isn't a tab, as its own screen: from a top bar button or from More. */
+/** A list from the home screen that isn't a tab, as its own screen, opened from More. */
 @Composable
 fun HomeListScreen(
     view: HomeView, serverAddress: String, onBack: () -> Unit, onNavigate: (Screen) -> Unit,
@@ -159,8 +156,7 @@ fun HomeListContent(
     view: HomeView, serverAddress: String, state: HomeUiState?, status: ConnectionStatus, error: Throwable?,
     presence: Flow<Presence?>, onBack: () -> Unit, onNavigate: (Screen) -> Unit,
 ) = Scaffold(
-    // No top bar buttons here: they open screens from the tabs, and so do a feed's when it's a tab.
-    topBar = { HomeTopBar(view, state, buttons = emptyList(), onBack, onOpen = {}) },
+    topBar = { HomeTopBar(view, onBack) },
     floatingActionButton = { if (state != null) NewMessageButton(onNavigate) },
     containerColor = ZulixTheme.colors.background,
 ) { padding ->
@@ -193,27 +189,17 @@ private fun HomeList(
     }
 }
 
-/** The buttons you chose for the top bar come at its end, each with its view's count. */
+/**
+ * The top bar of a list, as a tab or as its own screen. Its end is for [actions] of the view's
+ * own, as a feed's top bar has its menu.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun HomeTopBar(
-    view: HomeView, state: HomeUiState?, buttons: List<HomeView>, onBack: (() -> Unit)?, onOpen: (HomeView) -> Unit,
-) = TopAppBar(
+private fun HomeTopBar(view: HomeView, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}) = TopAppBar(
     title = { Text(stringResource(view.title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
     navigationIcon = { if (onBack != null) AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack) },
-    actions = { TopBarButtons(state, buttons, onOpen) },
+    actions = actions,
     colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulixTheme.colors.navigation))
-
-/** For the top bar of a list tab, and of a feed tab next to the feed's own menu. */
-@Composable
-private fun TopBarButtons(state: HomeUiState?, buttons: List<HomeView>, onOpen: (HomeView) -> Unit) =
-    buttons.forEach { button ->
-        IconButton({ onOpen(button) }) {
-            BadgedBox(badge = { CountBadge(state.unreadIn(button)) }) {
-                AppIcon(button.icon, contentDescription = stringResource(button.title))
-            }
-        }
-    }
 
 private fun HomeUiState?.unreadIn(view: HomeView): Int = when (view) {
     HomeView.INBOX -> this?.inbox?.unread
@@ -252,9 +238,9 @@ private fun HomeNavigation(tabs: List<HomeView>, selected: HomeView, state: Home
 /** The views that aren't tabs, in the desktop app's order. */
 @Composable
 private fun MoreTab(
-    state: HomeUiState?, tabs: List<HomeView>, onOpen: (HomeView) -> Unit, onNavigate: (Screen) -> Unit,
+    state: HomeUiState?, layout: HomeLayout<HomeView>, onOpen: (HomeView) -> Unit, onNavigate: (Screen) -> Unit,
 ) = Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-    (HomeView.choosable - tabs.toSet()).forEach { view ->
+    layout.onlyUnderMore(HomeView.choosable).forEach { view ->
         ViewRow(view, Modifier.clickable { onOpen(view) }) {
             UnreadCount(state.unreadIn(view), ZulixTheme.colors.listBadge, Modifier.padding(end = 12.dp))
         }
