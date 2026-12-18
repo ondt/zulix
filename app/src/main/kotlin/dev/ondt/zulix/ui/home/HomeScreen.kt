@@ -170,8 +170,7 @@ private fun HomeUiState?.unreadIn(view: HomeView): Int = when (view) {
 
 @Composable
 private fun CountBadge(count: Int) {
-    // The send button's color, so counts on the tabs and the @ button stand out.
-    if (count > 0) Badge(containerColor = ZulixTheme.colors.sendButton, contentColor = ZulixTheme.colors.onSendButton) {
+    if (count > 0) Badge(containerColor = ZulixTheme.colors.tabBadge, contentColor = ZulixTheme.colors.tabBadgeText) {
         Text(if (count > 999) "999+" else "$count")
     }
 }

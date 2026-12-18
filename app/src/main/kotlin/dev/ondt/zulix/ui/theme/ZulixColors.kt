@@ -34,12 +34,19 @@ data class ZulixColors(
     val countBadgeText: Color,
     /** Muted conversations: just the number, in a quieter color. */
     val quietBadgeText: Color,
+    /**
+     * The round counts on the tabs and the @ button, in their original colors: the web
+     * app's counter grey, hsl(240 10% 50%), drawn solid, a little darker in the dark theme.
+     */
+    val tabBadge: Color,
+    /** Digits on [tabBadge]. */
+    val tabBadgeText: Color,
     val composeArea: Color,
     val composeField: Color,
     val composeBorder: Color,
     /**
      * The web app's send and confirm buttons. Every filled action here: send, the
-     * floating new message buttons, filled buttons, and the counts on the tabs.
+     * floating new message buttons and filled buttons.
      */
     val sendButton: Color,
     /** Digits, text and icons on [sendButton]. */
@@ -246,6 +253,8 @@ val LightColors = ZulixColors(
     countBadge = hsl(240, 10, 50, 20),
     countBadgeText = hsl(0, 0, 0, 90),
     quietBadgeText = hsl(240, 15, 50),
+    tabBadge = hsl(240, 10, 50), // 4.6:1 with white
+    tabBadgeText = Color.White,
     composeArea = hsl(232, 30, 92),
     composeField = Color.White,
     composeBorder = hsl(0, 0, 0, 10),
@@ -304,6 +313,8 @@ val DarkColors = ZulixColors(
     countBadge = hsl(240, 10, 50, 35),
     countBadgeText = hsl(0, 0, 100, 85),
     quietBadgeText = hsl(240, 15, 65),
+    tabBadge = hsl(240, 18, 45), // 6.1:1 with white
+    tabBadgeText = Color.White,
     composeArea = hsl(228, 11, 17),
     composeField = hsl(228, 11, 13.6),
     composeBorder = hsl(0, 0, 0, 80),
