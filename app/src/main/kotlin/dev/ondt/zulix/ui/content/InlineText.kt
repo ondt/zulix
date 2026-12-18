@@ -50,7 +50,6 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import dev.ondt.zulix.R
-import dev.ondt.zulix.core.content.Block
 import dev.ondt.zulix.core.content.CodeToken
 import dev.ondt.zulix.core.content.Inline
 import dev.ondt.zulix.core.model.Channel
@@ -551,14 +550,6 @@ fun codeText(tokens: List<CodeToken>): AnnotatedString {
                 if (style == null) append(token.text) else withStyle(style) { append(token.text) }
             }
         }
-    }
-}
-
-fun List<Block>.isOnlyEmoji(): Boolean {
-    val inlines = (singleOrNull() as? Block.Paragraph)?.inlines ?: return false
-    val emoji = inlines.count { it is Inline.Emoji || it is Inline.CustomEmoji }
-    return emoji in 1..5 && inlines.all {
-        it is Inline.Emoji || it is Inline.CustomEmoji || (it is Inline.Text && it.text.isBlank())
     }
 }
 

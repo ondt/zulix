@@ -97,7 +97,19 @@ val LocalContentEnvironment = compositionLocalOf<ContentEnvironment> { error("No
 
 @Composable
 fun MessageContentView(content: MessageContent, modifier: Modifier = Modifier) = Column(modifier) {
-    Blocks(content.blocks)
+    // A message of only emoji gets them twice as large, as in the web app (rendered_markdown.css
+    // .emoji-only): text of twice the base, 32sp, makes the emoji 45.7sp. Only the message as a
+    // whole: a quote or list item of only emoji stays as it is. With emoji shown as text there are
+    // no emoji to enlarge, as there.
+    val environment = LocalContentEnvironment.current
+    if (content.isOnlyEmoji && !environment.showsEmojiAsText) {
+        CompositionLocalProvider(LocalTextStyle provides
+            LocalTextStyle.current.copy(fontSize = EmojiImages.EMOJI_ONLY_SP.sp, lineHeight = 47.sp)) {
+            Blocks(content.blocks)
+        }
+    } else {
+        Blocks(content.blocks)
+    }
     // The web app keeps the last block's bottom margin inside the message (message_row.css
     // .message_content hides its overflow), and the feed puts s between messages: so a message
     // ending in a block with more, such as a spoiler, has more room below it.
@@ -107,16 +119,10 @@ fun MessageContentView(content: MessageContent, modifier: Modifier = Modifier) =
 
 @Composable
 private fun Blocks(blocks: List<Block>, modifier: Modifier = Modifier, bareText: Boolean = false) {
-    // A message of just a few emoji gets them twice as large, as in the web app (rendered_markdown.css
-    // .emoji-only): text of twice the base, 32sp, makes the emoji 45.7sp.
-    val style = if (blocks.isOnlyEmoji()) LocalTextStyle.current.copy(fontSize = EmojiImages.EMOJI_ONLY_SP.sp, lineHeight = 47.sp)
-        else LocalTextStyle.current
-    CompositionLocalProvider(LocalTextStyle provides style) {
-        Column(modifier) {
-            blocks.forEachIndexed { index, block ->
-                if (index > 0) Spacer(Modifier.height(spacingBetween(blocks[index - 1], block, bareText).toDp()))
-                BlockView(block)
-            }
+    Column(modifier) {
+        blocks.forEachIndexed { index, block ->
+            if (index > 0) Spacer(Modifier.height(spacingBetween(blocks[index - 1], block, bareText).toDp()))
+            BlockView(block)
         }
     }
 }

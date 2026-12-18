@@ -196,4 +196,20 @@ class ContentParserTest {
         val loose = parse("<ol start=\"3\">\n<li>\n<p>A</p>\n</li>\n<li>\n<p>B</p>\n</li>\n</ol>").single() as Block.ItemList
         assertEquals(3 to true, loose.start to loose.loose)
     }
+
+    @Test fun tellsMessagesOfOnlyEmojiAsTheWebAppDoes() {
+        fun emoji(n: Int) = """<span class="emoji emoji-1f44d" title="thumbs up">:+1:</span>""".repeat(n)
+        val custom = """<img alt=":party:" class="emoji" src="/user_avatars/2/emoji/images/1.png" title="party">"""
+        fun only(html: String) = parseMessageContent(html).isOnlyEmoji
+        assertEquals(true, only("<p>${emoji(1)}</p>"))
+        // No limit on how many.
+        assertEquals(true, only("<p>${emoji(8)} $custom</p>"))
+        assertEquals(false, only("<p>${emoji(2)} hi</p>"))
+        assertEquals(false, only("<p>${emoji(1)}<br>${emoji(1)}</p>"))
+        assertEquals(false, only("<p><strong>${emoji(1)}</strong></p>"))
+        // Only the message as a whole: not a quote, list or second paragraph of only emoji.
+        assertEquals(false, only("<blockquote>\n<p>${emoji(1)}</p>\n</blockquote>"))
+        assertEquals(false, only("<ul>\n<li>${emoji(1)}</li>\n</ul>"))
+        assertEquals(false, only("<p>${emoji(1)}</p>\n<p>${emoji(1)}</p>"))
+    }
 }

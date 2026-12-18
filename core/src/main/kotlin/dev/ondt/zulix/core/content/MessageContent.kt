@@ -2,8 +2,11 @@ package dev.ondt.zulix.core.content
 
 import java.time.Instant
 
-/** A message's rendered HTML as a tree that native UI can draw. */
-data class MessageContent(val blocks: List<Block>) {
+/**
+ * A message's rendered HTML as a tree that native UI can draw. [isOnlyEmoji] marks a message of
+ * one paragraph of only emoji, which the web app draws twice as large.
+ */
+data class MessageContent(val blocks: List<Block>, val isOnlyEmoji: Boolean = false) {
     /** A short plain version, for previews and copying. */
     val plainText: String by lazy { blocks.joinToString("\n") { it.plainText() }.trim() }
 

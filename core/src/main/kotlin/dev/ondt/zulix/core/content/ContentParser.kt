@@ -18,7 +18,23 @@ fun parseMessageContent(html: String): MessageContent {
     val document = Jsoup.parseBodyFragment(html)
     // Kept as written, for math's KaTeX HTML.
     document.outputSettings().prettyPrint(false)
-    return MessageContent(parseBlocks(document.body().childNodes()))
+    val body = document.body()
+    return MessageContent(parseBlocks(body.childNodes()), isOnlyEmoji = isOnlyEmoji(body))
+}
+
+/**
+ * The web app's rule for a message of only emoji (postprocess_content.ts process_emoji_only_message):
+ * one paragraph and nothing else, holding only emoji and whitespace, however many emoji.
+ */
+private fun isOnlyEmoji(body: Element): Boolean {
+    val paragraph = body.children().singleOrNull()?.takeIf { it.normalName() == "p" } ?: return false
+    return paragraph.childNodes().all { node ->
+        when (node) {
+            is TextNode -> node.isBlank
+            is Element -> node.hasClass("emoji")
+            else -> true
+        }
+    } && paragraph.children().isNotEmpty()
 }
 
 private val INLINE_TAGS = setOf("a", "span", "strong", "b", "em", "i", "del", "s", "code", "br", "time", "img", "sub", "sup", "u")
