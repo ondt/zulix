@@ -7,10 +7,8 @@ import dev.ondt.zulix.core.model.Reaction
 import dev.ondt.zulix.core.session.Connectivity
 import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.core.store.HistoryLimits
-import dev.ondt.zulix.core.store.HistoryMeta
 import dev.ondt.zulix.core.store.InMemoryMessageDb
 import dev.ondt.zulix.core.store.MessageFlags
-import dev.ondt.zulix.core.store.StoredMessage
 import dev.ondt.zulix.core.store.Unchecked
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -263,17 +261,6 @@ class QueueTest {
         start()
         // 8 is the oldest listed: 7 may be unread too, and stays as it was.
         assertEquals(listOf(0, 0, MessageFlags.READ, MessageFlags.READ, MessageFlags.READ, 0), (7L..12).map { flags(it) })
-    }
-
-    @Test fun rowsFromBeforeWholeMessagesGetTheirFlagsFromRegister() = test {
-        // Saved by 0.12.0, below what the catch-up fetches again.
-        store.upsert((1L..10).map { StoredMessage(it, Conversation.Topic(7, "lunch"), 8, "Aaron", 1_700_000_000 + it, emptyList(), emptyList()) })
-        store.setMeta(HistoryMeta(from = 1, isComplete = true))
-        server.unread = unread(2)
-        server.moreState = ""","starred_messages":[3]"""
-        start()
-        assertTrue(row(1)!!.isSlim)
-        assertEquals(listOf(MessageFlags.READ, 0, MessageFlags.READ or MessageFlags.STARRED), (1L..3).map { flags(it) })
     }
 
     @Test fun unreadMentionsTheFlagsMissAreMarked() = test {

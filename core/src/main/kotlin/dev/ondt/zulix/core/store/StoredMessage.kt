@@ -51,11 +51,7 @@ object MessageFlags {
     fun names(bits: Int): Set<String> = byName.filterValues { bits and it != 0 }.keys
 }
 
-/**
- * A message as the store keeps it. Rows saved before schema 4 are slim: no [content] and
- * unknown [flags], only what the lists show. Every row has its [preview], so that lists
- * don't parse HTML.
- */
+/** A message as the store keeps it, whole. Its [preview] is there so that lists don't parse HTML. */
 data class StoredMessage(
     val id: Long,
     val conversation: Conversation,
@@ -66,10 +62,10 @@ data class StoredMessage(
     /** One line of text and emoji, see [MessageContent.preview]. */
     val preview: List<Inline>,
     val reactions: List<Reaction>,
-    /** The HTML, or null for a slim row. */
-    val content: String? = null,
-    /** [MessageFlags] bits, or null where unknown. */
-    val flags: Int? = null,
+    /** The HTML. */
+    val content: String = "",
+    /** [MessageFlags] bits. */
+    val flags: Int = 0,
     val isMeMessage: Boolean = false,
     /** When its content was last edited, in seconds, or null if never. */
     val editedAt: Long? = null,
@@ -82,8 +78,6 @@ data class StoredMessage(
     /** The server's JSON, null when there are none. */
     val topicLinks: String? = null,
 ) {
-    val isSlim get() = content == null
-
     /**
      * As a [Message] for the lists. It has no avatar, which the lists take from the
      * sender's current one, and no flags, because unread counts come from the server's.

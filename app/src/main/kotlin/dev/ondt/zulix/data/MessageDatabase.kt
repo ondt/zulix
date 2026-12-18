@@ -4,11 +4,9 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
 import android.database.DatabaseUtils
-import android.database.SQLException
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.database.sqlite.SQLiteStatement
-import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Reaction
@@ -66,10 +64,9 @@ class MessageDatabases @Inject constructor(@ApplicationContext private val conte
  * tables, so a library would add more than it saves. Android 8 has SQLite 3.18: no UPSERT,
  * no window functions, no DROP or RENAME COLUMN.
  *
- * Version 4 keeps whole messages. Versions 1 to 3 kept only what the lists show, and are
- * upgraded in place: their rows stay, slim, and so do the saved event queues, so that the
- * first start after the update still drains them. Anything else, or an upgrade that fails,
- * starts over, which costs one download of the history.
+ * A database of any other version starts over, which costs one download of the history and
+ * counts as a gap, since the saved event queue goes too. Until 1.0 that's simpler than
+ * upgrading.
  */
 class SqliteMessageDb(context: Context, name: String?, private val selfUserId: Int) : MessageDb, Closeable {
     private val helper = object : SQLiteOpenHelper(context, name, null, VERSION) {
@@ -89,8 +86,8 @@ class SqliteMessageDb(context: Context, name: String?, private val selfUserId: I
                 timestamp INTEGER NOT NULL,
                 preview TEXT NOT NULL,
                 reactions TEXT,
-                content TEXT,
-                flags INTEGER,
+                content TEXT NOT NULL,
+                flags INTEGER NOT NULL,
                 is_me INTEGER NOT NULL DEFAULT 0,
                 edited_at INTEGER,
                 moved_at INTEGER,
@@ -98,28 +95,15 @@ class SqliteMessageDb(context: Context, name: String?, private val selfUserId: I
                 submessages TEXT,
                 topic_links TEXT)""")
             db.execSQL("CREATE INDEX message_conversation ON message (conversation, id)")
-            db.execSQL("CREATE INDEX message_reacted ON message (id) WHERE reactions IS NOT NULL")
-            db.execSQL("CREATE TABLE meta (id INTEGER PRIMARY KEY CHECK (id = 0), json TEXT NOT NULL)")
-            createQueue(db)
-            createSenderIndex(db)
-            createVersion4(db)
-        }
-
-        /** Since version 2. */
-        private fun createQueue(db: SQLiteDatabase) =
-            db.execSQL("CREATE TABLE queue (id INTEGER PRIMARY KEY CHECK (id = 0), json TEXT NOT NULL)")
-
-        /** Since version 3, for who wrote in each conversation. */
-        private fun createSenderIndex(db: SQLiteDatabase) =
-            db.execSQL("CREATE INDEX IF NOT EXISTS message_sender ON message (conversation, sender_id, id)")
-
-        /** What version 4 adds to the message table's indexes, and its new tables. */
-        private fun createVersion4(db: SQLiteDatabase) {
+            db.execSQL("CREATE INDEX message_sender ON message (conversation, sender_id, id)")
             // A query must repeat these WHERE clauses exactly, with the numbers written out, to use them.
+            db.execSQL("CREATE INDEX message_reacted ON message (id) WHERE reactions IS NOT NULL")
             db.execSQL("CREATE INDEX message_channel ON message (channel_id, id) WHERE channel_id IS NOT NULL")
             db.execSQL("CREATE INDEX message_unread ON message (id) WHERE flags & 1 = 0")
             db.execSQL("CREATE INDEX message_starred ON message (id) WHERE flags & 2 != 0")
             db.execSQL("CREATE INDEX message_mentioned ON message (id) WHERE flags & ${MessageFlags.MENTIONS} != 0")
+            db.execSQL("CREATE TABLE meta (id INTEGER PRIMARY KEY CHECK (id = 0), json TEXT NOT NULL)")
+            db.execSQL("CREATE TABLE queue (id INTEGER PRIMARY KEY CHECK (id = 0), json TEXT NOT NULL)")
             // The newest message of each conversation, kept in the same transactions as the messages.
             db.execSQL("""CREATE TABLE conversation (
                 conversation TEXT PRIMARY KEY,
@@ -142,36 +126,11 @@ class SqliteMessageDb(context: Context, name: String?, private val selfUserId: I
             db.execSQL("CREATE TABLE opened (conversation TEXT PRIMARY KEY, opened_at INTEGER NOT NULL)")
         }
 
-        /** Keeps the slim rows, the history's meta and the saved event queues. */
-        private fun upgradeTo4(db: SQLiteDatabase) {
-            for (column in listOf("content TEXT", "flags INTEGER", "is_me INTEGER NOT NULL DEFAULT 0", "edited_at INTEGER",
-                "moved_at INTEGER", "avatar_url TEXT", "submessages TEXT", "topic_links TEXT")) {
-                db.execSQL("ALTER TABLE message ADD COLUMN $column")
-            }
-            createVersion4(db)
-            db.execSQL("""INSERT INTO conversation (conversation, channel_id, topic, direct_users, newest_id, newest_ts)
-                SELECT conversation, channel_id, topic, direct_users, id, timestamp FROM message
-                WHERE id IN (SELECT MAX(id) FROM message GROUP BY conversation)""")
-        }
-
-        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-            if (oldVersion !in 1..<VERSION) return startOver(db)
-            try {
-                if (oldVersion == 1) createQueue(db)
-                if (oldVersion <= 2) createSenderIndex(db)
-                if (oldVersion <= 3) upgradeTo4(db)
-            } catch (e: SQLException) {
-                Log.w(TAG, "Upgrading the saved messages from version $oldVersion failed, so they start over", e)
-                startOver(db)
-            }
-        }
-
+        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = startOver(db)
         override fun onDowngrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = startOver(db)
 
         private fun startOver(db: SQLiteDatabase) {
-            for (table in listOf("message", "meta", "queue", "conversation", "span", "channel_received", "opened")) {
-                db.execSQL("DROP TABLE IF EXISTS $table")
-            }
+            for (table in TABLES) db.execSQL("DROP TABLE IF EXISTS $table")
             onCreate(db)
         }
     }
@@ -322,7 +281,7 @@ class SqliteMessageDb(context: Context, name: String?, private val selfUserId: I
         string(MessageCodec.encodePreview(message.preview))
         string(MessageCodec.encodeReactions(message.reactions))
         string(message.content)
-        long(message.flags?.toLong())
+        long(message.flags.toLong())
         long(if (message.isMeMessage) 1 else 0)
         long(message.editedAt)
         long(message.movedAt)
@@ -335,7 +294,7 @@ class SqliteMessageDb(context: Context, name: String?, private val selfUserId: I
         if (!range.isEmpty()) {
             val returned = messages.mapTo(HashSet()) { it.id }
             val gone = rows("SELECT id, conversation FROM message WHERE id BETWEEN ? AND ? " +
-                "AND (flags IS NULL OR flags & ${MessageFlags.HISTORICAL} = 0)", arrayOf("${range.first}", "${range.last}"))
+                "AND flags & ${MessageFlags.HISTORICAL} = 0", arrayOf("${range.first}", "${range.last}"))
                 .filterKeys { it !in returned }
             deleteRows(gone)
         }
@@ -386,20 +345,13 @@ class SqliteMessageDb(context: Context, name: String?, private val selfUserId: I
     }
 
     override fun edit(id: Long, edit: ContentEdit) = transaction {
-        val (isSlim, flags) = db.rawQuery("SELECT content IS NULL, flags FROM message WHERE id = ?", arrayOf("$id")).use { cursor ->
-            if (!cursor.moveToFirst()) return@transaction
-            (cursor.getInt(0) != 0) to (if (cursor.isNull(1)) null else cursor.getInt(1))
-        }
+        val flags = longOrNull("SELECT flags FROM message WHERE id = ?", arrayOf("$id"))?.toInt() ?: return@transaction
         val values = ContentValues().apply {
             put("preview", MessageCodec.encodePreview(edit.preview))
-            if (!isSlim) {
-                put("content", edit.content)
-                edit.isMeMessage?.let { put("is_me", if (it) 1 else 0) }
-                edit.editedAt?.let { put("edited_at", it) }
-                if (edit.contentFlags != null && flags != null) {
-                    put("flags", flags and MessageFlags.FROM_CONTENT.inv() or (edit.contentFlags!! and MessageFlags.FROM_CONTENT))
-                }
-            }
+            put("content", edit.content)
+            edit.isMeMessage?.let { put("is_me", if (it) 1 else 0) }
+            edit.editedAt?.let { put("edited_at", it) }
+            edit.contentFlags?.let { put("flags", flags and MessageFlags.FROM_CONTENT.inv() or (it and MessageFlags.FROM_CONTENT)) }
         }
         db.update("message", values, "id = ?", arrayOf("$id"))
         changes.updated(id)
@@ -412,8 +364,8 @@ class SqliteMessageDb(context: Context, name: String?, private val selfUserId: I
 
     override fun setFlags(ids: Collection<Long>?, mask: Int, on: Boolean) = transaction {
         // Only rows that change, which the indexes on flags find quickly for "every message".
-        val needed = if (on) "(flags IS NULL OR flags & $mask != $mask)" else "(flags IS NULL OR flags & $mask != 0)"
-        val set = if (on) "flags = COALESCE(flags, 0) | $mask" else "flags = COALESCE(flags, 0) & ${mask.inv()}"
+        val needed = if (on) "flags & $mask != $mask" else "flags & $mask != 0"
+        val set = if (on) "flags = flags | $mask" else "flags = flags & ${mask.inv()}"
         val changed = if (ids == null) {
             ids("SELECT id FROM message WHERE $needed", emptyArray())
         } else {
@@ -482,8 +434,6 @@ class SqliteMessageDb(context: Context, name: String?, private val selfUserId: I
     override fun idsWithFlags(mask: Int, set: Boolean): List<Long> =
         ids("SELECT id FROM message WHERE flags & $mask ${if (set) "!=" else "="} 0 ORDER BY id", emptyArray())
 
-    override fun idsWithUnknownFlags(): List<Long> = ids("SELECT id FROM message WHERE flags IS NULL ORDER BY id", emptyArray())
-
     // endregion
 
     // region Spans
@@ -513,9 +463,7 @@ class SqliteMessageDb(context: Context, name: String?, private val selfUserId: I
     // endregion
 
     override fun clear() = transaction {
-        for (table in listOf("message", "meta", "queue", "conversation", "span", "channel_received", "opened")) {
-            db.execSQL("DELETE FROM $table")
-        }
+        for (table in TABLES) db.execSQL("DELETE FROM $table")
         touched.clear()
     }
 
@@ -544,8 +492,8 @@ class SqliteMessageDb(context: Context, name: String?, private val selfUserId: I
                 timestamp = cursor.getLong(6),
                 preview = MessageCodec.decodePreview(cursor.getString(7)),
                 reactions = MessageCodec.decodeReactions(cursor.getString(8)),
-                content = cursor.getString(9),
-                flags = if (cursor.isNull(10)) null else cursor.getInt(10),
+                content = cursor.getString(9).orEmpty(),
+                flags = cursor.getInt(10),
                 isMeMessage = cursor.getInt(11) != 0,
                 editedAt = cursor.longOrNull(12),
                 movedAt = cursor.longOrNull(13),
@@ -577,8 +525,10 @@ class SqliteMessageDb(context: Context, name: String?, private val selfUserId: I
     private fun strings(ids: List<Long>) = Array(ids.size) { ids[it].toString() }
 
     private companion object {
-        const val TAG = "SqliteMessageDb"
-        const val VERSION = 4
+        /** 4 added whole messages, 5 dropped rows without them. */
+        const val VERSION = 5
+
+        val TABLES = listOf("message", "meta", "queue", "conversation", "span", "channel_received", "opened")
 
         /** Every column but the ID, in the order rows are bound. */
         const val COLUMNS = "id, conversation, channel_id, topic, direct_users, sender_id, sender_name, timestamp, preview, " +

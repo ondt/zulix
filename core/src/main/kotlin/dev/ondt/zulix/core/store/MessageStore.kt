@@ -80,8 +80,7 @@ data class Change(
  * that don't count data. Every fetched range replaces what was saved in that range, so
  * messages that were deleted, moved, edited or reacted to meanwhile come right.
  *
- * Messages are saved whole: HTML, flags, reactions and when they were edited or moved. Rows
- * saved before schema 4 are slim, with a preview only, until a fetch brings them whole.
+ * Messages are saved whole: HTML, flags, reactions and when they were edited or moved.
  *
  * Fetching runs on the session's dispatcher; the database is only touched on [storeDispatcher],
  * one op at a time, so the order of writes is the order they were asked for. Ops that queue
@@ -303,7 +302,7 @@ class MessageStore(
             is Event.NewMessage -> {
                 val row = StoredMessage.from(event.message, selfUserId, event.flags)
                 val id = row.id
-                val flags = (row.flags ?: 0) and (MessageFlags.READ or MessageFlags.STARRED).inv() or
+                val flags = row.flags and (MessageFlags.READ or MessageFlags.STARRED).inv() or
                     (if (id in now.unreads) 0 else MessageFlags.READ) or (if (id in now.starred) MessageFlags.STARRED else 0)
                 ({ upsert(listOf(row.copy(flags = flags))) })
             }
@@ -322,24 +321,18 @@ class MessageStore(
      * as of this queue, before any of its events. Call it on [confined] right after register.
      *
      * Where [oldUnreadsMissing], the server listed only the newest unread messages, so older
-     * ones keep the flags they have. Rows without known flags, from before whole messages
-     * were saved, get the read and starred flags. Unread messages that mention you but whose
+     * ones keep the flags they have. Unread messages that mention you but whose
      * flags don't say so get [MessageFlags.MENTIONED]; no mention is taken away, because the
      * list leaves out mentions of everyone in muted topics.
      */
     fun reconcile(unread: Set<Long>, oldUnreadsMissing: Boolean, starred: Set<Long>, unreadMentions: Set<Long>) = post {
         val lowest = unread.minOrNull()
         fun isListed(id: Long) = !oldUnreadsMissing || lowest != null && id >= lowest
-        val unknown = idsWithUnknownFlags().filter(::isListed)
-        setFlags(idsWithFlags(MessageFlags.READ, set = false).filter { it !in unread && isListed(it) } +
-            unknown.filter { it !in unread }, MessageFlags.READ, on = true)
-        setFlags(idsWithFlags(MessageFlags.READ, set = true).filter { it in unread } +
-            unknown.filter { it in unread }, MessageFlags.READ, on = false)
+        setFlags(idsWithFlags(MessageFlags.READ, set = false).filter { it !in unread && isListed(it) }, MessageFlags.READ, on = true)
+        setFlags(idsWithFlags(MessageFlags.READ, set = true).filter { it in unread }, MessageFlags.READ, on = false)
         setFlags(idsWithFlags(MessageFlags.STARRED, set = true).filter { it !in starred }, MessageFlags.STARRED, on = false)
-        val stillUnknown = if (oldUnreadsMissing) idsWithUnknownFlags().toSet() else emptySet()
-        setFlags(starred.filter { it !in stillUnknown }, MessageFlags.STARRED, on = true)
-        val unmarked = unreadMentions.chunked(500).flatMap { get(it) }
-            .filter { it.flags != null && it.flags and MessageFlags.MENTIONS == 0 }
+        setFlags(starred, MessageFlags.STARRED, on = true)
+        val unmarked = unreadMentions.chunked(500).flatMap { get(it) }.filter { it.flags and MessageFlags.MENTIONS == 0 }
         setFlags(unmarked.map { it.id }, MessageFlags.MENTIONED, on = true)
     }
 
@@ -683,7 +676,7 @@ class MessageStore(
 
     /** With the read flag on those marked read here, whatever the server said. */
     private fun List<StoredMessage>.markedRead(ids: Set<Long>): List<StoredMessage> =
-        if (ids.isEmpty()) this else map { if (it.id in ids) it.copy(flags = (it.flags ?: 0) or MessageFlags.READ) else it }
+        if (ids.isEmpty()) this else map { if (it.id in ids) it.copy(flags = it.flags or MessageFlags.READ) else it }
 
     /**
      * The saved messages with reactions, and which of [ids] are saved. Only the continuous

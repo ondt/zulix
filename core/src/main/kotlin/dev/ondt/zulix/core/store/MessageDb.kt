@@ -89,7 +89,7 @@ data class Move(
 )
 
 /** A message that a transaction added. */
-data class InsertedRow(val conversation: Conversation, val flags: Int?)
+data class InsertedRow(val conversation: Conversation, val flags: Int)
 
 /** What a transaction changed, so that what shows messages can follow. */
 data class DbChanges(
@@ -131,7 +131,7 @@ interface MessageDb {
 
     // region Writing messages
 
-    /** Saves [messages], taking over everything about them, slim rows becoming full. */
+    /** Saves [messages], taking over everything about them. */
     fun upsert(messages: Collection<StoredMessage>)
 
     /**
@@ -147,15 +147,11 @@ interface MessageDb {
 
     fun move(ids: Collection<Long>, move: Move)
 
-    /** A slim row only takes the preview: it has no content to edit, and gets it whole later. */
     fun edit(id: Long, edit: ContentEdit)
 
     fun setReactions(id: Long, reactions: List<Reaction>)
 
-    /**
-     * Sets or clears the [MessageFlags] in [mask] on [ids], or on every row if null. Unknown
-     * flags become known, as none set but what this sets.
-     */
+    /** Sets or clears the [MessageFlags] in [mask] on [ids], or on every row if null. */
     fun setFlags(ids: Collection<Long>?, mask: Int, on: Boolean)
 
     // endregion
@@ -192,11 +188,8 @@ interface MessageDb {
     /** Everyone who wrote in each conversation, or in those with these [keys], as far as the saved messages go. */
     fun senders(keys: Collection<String>? = null): List<ConversationSender>
 
-    /** IDs of rows whose known flags have any bit of [mask] if [set], or none of them if not. By ID. */
+    /** IDs of rows whose flags have any bit of [mask] if [set], or none of them if not. By ID. */
     fun idsWithFlags(mask: Int, set: Boolean): List<Long>
-
-    /** IDs of rows whose flags aren't known: slim rows from before schema 4. */
-    fun idsWithUnknownFlags(): List<Long>
 
     // endregion
 
@@ -229,7 +222,7 @@ class ChangeCollector {
         existedBefore.putIfAbsent(id, existed)
     }
 
-    fun inserted(id: Long, conversation: Conversation, flags: Int?) {
+    fun inserted(id: Long, conversation: Conversation, flags: Int) {
         touch(id, false)
         exists[id] = true
         inserted[id] = InsertedRow(conversation, flags)

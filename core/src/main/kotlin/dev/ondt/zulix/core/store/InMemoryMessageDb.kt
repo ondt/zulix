@@ -98,7 +98,7 @@ class InMemoryMessageDb : MessageDb {
         messages.forEach(::put)
     }
 
-    private val StoredMessage.isHistorical get() = (flags ?: 0) and MessageFlags.HISTORICAL != 0
+    private val StoredMessage.isHistorical get() = flags and MessageFlags.HISTORICAL != 0
 
     @Synchronized override fun deleteRange(range: LongRange) = transaction {
         if (!range.isEmpty()) messages.subMap(range.first, true, range.last, true).keys.toList().forEach(::remove)
@@ -115,13 +115,12 @@ class InMemoryMessageDb : MessageDb {
 
     @Synchronized override fun edit(id: Long, edit: ContentEdit) = transaction {
         change(id) {
-            if (it.content == null) it.copy(preview = edit.preview)
-            else it.copy(
+            it.copy(
                 content = edit.content,
                 preview = edit.preview,
                 isMeMessage = edit.isMeMessage ?: it.isMeMessage,
                 editedAt = edit.editedAt ?: it.editedAt,
-                flags = if (edit.contentFlags == null || it.flags == null) it.flags
+                flags = if (edit.contentFlags == null) it.flags
                     else it.flags and MessageFlags.FROM_CONTENT.inv() or (edit.contentFlags and MessageFlags.FROM_CONTENT),
             )
         }
@@ -133,8 +132,7 @@ class InMemoryMessageDb : MessageDb {
 
     @Synchronized override fun setFlags(ids: Collection<Long>?, mask: Int, on: Boolean) = transaction {
         for (id in ids ?: messages.keys.toList()) change(id) {
-            val flags = it.flags ?: 0
-            it.copy(flags = if (on) flags or mask else flags and mask.inv())
+            it.copy(flags = if (on) it.flags or mask else it.flags and mask.inv())
         }
     }
 
@@ -155,7 +153,7 @@ class InMemoryMessageDb : MessageDb {
 
     @Synchronized override fun newestByConversation(keys: Collection<String>?): List<StoredMessage> =
         (if (keys == null) newest.values else keys.mapNotNull(newest::get))
-            .map { messages.getValue(it).copy(content = null, submessages = null) }
+            .map { messages.getValue(it).copy(content = "", submessages = null) }
             .sortedByDescending { it.id }
 
     @Synchronized override fun reacted(from: Long) =
@@ -168,9 +166,7 @@ class InMemoryMessageDb : MessageDb {
             .map { (key, list) -> ConversationSender(list.last().conversation, key.second, list.maxOf { it.id }) }
 
     @Synchronized override fun idsWithFlags(mask: Int, set: Boolean): List<Long> =
-        messages.values.filter { it.flags != null && (it.flags and mask != 0) == set }.map { it.id }
-
-    @Synchronized override fun idsWithUnknownFlags(): List<Long> = messages.values.filter { it.flags == null }.map { it.id }
+        messages.values.filter { (it.flags and mask != 0) == set }.map { it.id }
 
     // endregion
 

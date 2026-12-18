@@ -42,10 +42,6 @@ abstract class MessageDbContract {
         preview = listOf(Inline.Text("m$id")), reactions = reactions, content = "<p>m$id</p>", flags = flags,
     )
 
-    /** As schema 3 kept them. */
-    protected fun slim(id: Long, conversation: Conversation = lunch, sender: Int = 8) =
-        full(id, conversation, sender).copy(content = null, flags = null)
-
     private fun ids() = db.get((0L..1000).toList()).map { it.id }
 
     @Test fun keepsEverythingAboutAMessage() {
@@ -54,19 +50,19 @@ abstract class MessageDbContract {
             submessages = """[{"msg_type":"widget"}]""", topicLinks = """[{"text":"#1","url":"https://example.com/1"}]""",
             preview = listOf(Inline.Text("Hi "), Inline.Emoji("🙂", "smile", "1f642"), Inline.CustomEmoji("/e/3.png", "party")),
         )
-        db.upsert(listOf(message, slim(11, aaron)))
-        assertEquals(listOf(message, slim(11, aaron)), db.get(listOf(11, 10, 12)))
+        db.upsert(listOf(message, full(11, aaron)))
+        assertEquals(listOf(message, full(11, aaron)), db.get(listOf(11, 10, 12)))
     }
 
     @Test fun upsertTakesOverEverythingInPlace() {
-        db.upsert(listOf(slim(10), full(11)))
+        db.upsert(listOf(full(10), full(11)))
         db.upsert(listOf(full(10, dinner, flags = MessageFlags.STARRED), full(11).copy(content = "<p>new</p>")))
         assertEquals(listOf(full(10, dinner, flags = MessageFlags.STARRED), full(11).copy(content = "<p>new</p>")), db.get(listOf(10, 11)))
         assertEquals(2, db.count(0))
     }
 
     @Test fun aFetchOfAllMessagesReplacesItsRangeButKeepsHistoricalOnes() {
-        db.upsert(listOf(full(1), full(5), full(6, flags = MessageFlags.HISTORICAL or MessageFlags.READ), slim(7), full(9), full(20)))
+        db.upsert(listOf(full(1), full(5), full(6, flags = MessageFlags.HISTORICAL or MessageFlags.READ), full(7), full(9), full(20)))
         db.replace(5L..10, listOf(full(5, dinner), full(8)))
         assertEquals(listOf(1L, 5, 6, 8, 20), ids())
         assertEquals(dinner, db.get(listOf(5)).single().conversation)
@@ -97,7 +93,7 @@ abstract class MessageDbContract {
     }
 
     @Test fun editsTakeTheContentAndItsMentionsButNotOtherFlags() {
-        db.upsert(listOf(full(1, flags = MessageFlags.READ or MessageFlags.STARRED or MessageFlags.MENTIONED), slim(2)))
+        db.upsert(listOf(full(1, flags = MessageFlags.READ or MessageFlags.STARRED or MessageFlags.MENTIONED)))
         db.edit(1, ContentEdit("<p>new</p>", listOf(Inline.Text("new")), isMeMessage = null, editedAt = 300,
             contentFlags = MessageFlags.STREAM_WILDCARD_MENTIONED or MessageFlags.READ))
         val edited = db.get(listOf(1)).single()
@@ -108,9 +104,6 @@ abstract class MessageDbContract {
         // A change of rendering only isn't an edit.
         db.edit(1, ContentEdit("<p>new!</p>", listOf(Inline.Text("new!")), isMeMessage = true, editedAt = null, contentFlags = null))
         assertEquals(listOf(300L, true), db.get(listOf(1)).single().let { listOf(it.editedAt, it.isMeMessage) })
-        // A slim row has no content to edit: only what the lists show changes.
-        db.edit(2, ContentEdit("<p>new</p>", listOf(Inline.Text("new")), isMeMessage = null, editedAt = 300, contentFlags = 4))
-        assertEquals(slim(2).copy(preview = listOf(Inline.Text("new"))), db.get(listOf(2)).single())
     }
 
     @Test fun reactions() {
@@ -123,27 +116,22 @@ abstract class MessageDbContract {
     }
 
     @Test fun flags() {
-        db.upsert(listOf(full(1), full(2, flags = MessageFlags.READ), full(3, flags = MessageFlags.STARRED), slim(4)))
+        db.upsert(listOf(full(1), full(2, flags = MessageFlags.READ), full(3, flags = MessageFlags.STARRED), full(4)))
         db.setFlags(listOf(1, 99), MessageFlags.READ, on = true)
         db.setFlags(listOf(3), MessageFlags.STARRED, on = false)
-        assertEquals(listOf(1, 1, 0, null), db.get(listOf(1, 2, 3, 4)).map { it.flags })
-        assertEquals(listOf(3L), db.idsWithFlags(MessageFlags.READ, set = false))
+        assertEquals(listOf(1, 1, 0, 0), db.get(listOf(1, 2, 3, 4)).map { it.flags })
+        assertEquals(listOf(3L, 4), db.idsWithFlags(MessageFlags.READ, set = false))
         assertEquals(listOf(1L, 2), db.idsWithFlags(MessageFlags.READ, set = true))
-        assertEquals(listOf(4L), db.idsWithUnknownFlags())
-        // Every message, as "mark all as read" does; unknown flags become known.
+        // Every message, as "mark all as read" does.
         db.setFlags(null, MessageFlags.READ, on = true)
         assertEquals(listOf(1, 1, 1, 1), db.get(listOf(1, 2, 3, 4)).map { it.flags })
-        assertEquals(emptyList<Long>(), db.idsWithUnknownFlags())
-        db.upsert(listOf(slim(5)))
-        db.setFlags(listOf(5), MessageFlags.READ, on = false)
-        assertEquals(0, db.get(listOf(5)).single().flags)
     }
 
     @Test fun keepsTheNewestOfEachConversation() {
         db.upsert(listOf(full(1), full(2, Conversation.Topic(7, "LUNCH")), full(3, aaron), full(4, dinner)))
         assertEquals(listOf(4L, 3, 2), db.newestByConversation().map { it.id })
         // Without the HTML, which lists don't need.
-        assertNull(db.newestByConversation().first().content)
+        assertEquals("", db.newestByConversation().first().content)
         db.delete(listOf(2))
         db.move(listOf(4), Move(lunch, movedAt = 1))
         assertEquals(listOf(4L, 3), db.newestByConversation().map { it.id })
