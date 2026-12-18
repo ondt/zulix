@@ -52,8 +52,11 @@ sealed interface Block {
         val text get() = tokens.joinToString("") { it.text }
     }
     data class Quote(val blocks: List<Block>) : Block
-    /** [start] is null for bullet lists. */
-    data class ItemList(val start: Int?, val items: List<List<Block>>) : Block
+    /**
+     * [start] is null for bullet lists. A list is [loose] when the server wrapped its items' text in
+     * paragraphs, as it does for items written with blank lines between them; those get more room.
+     */
+    data class ItemList(val start: Int?, val items: List<List<Block>>, val loose: Boolean = false) : Block
     data class Spoiler(val header: List<Block>, val content: List<Block>) : Block
     data class MathBlock(val tex: String) : Block
     data class Images(val images: List<Image>) : Block

@@ -59,8 +59,8 @@ private fun parseBlock(element: Element): List<Block> = when (element.normalName
         val level = element.normalName().drop(1).toInt()
         parseParagraph(element.childNodes()) { Block.Heading(level, it) }
     }
-    "ul" -> listOf(Block.ItemList(start = null, parseItems(element)))
-    "ol" -> listOf(Block.ItemList(start = element.attr("start").toIntOrNull() ?: 1, parseItems(element)))
+    "ul" -> listOf(Block.ItemList(start = null, parseItems(element), isLoose(element)))
+    "ol" -> listOf(Block.ItemList(start = element.attr("start").toIntOrNull() ?: 1, parseItems(element), isLoose(element)))
     "blockquote" -> listOf(Block.Quote(parseBlocks(element.childNodes())))
     "hr" -> listOf(Block.Rule)
     "table" -> listOf(parseTable(element))
@@ -86,6 +86,9 @@ private fun Element.child(className: String) = children().firstOrNull { it.hasCl
 
 private fun parseItems(list: Element): List<List<Block>> =
     list.children().filter { it.normalName() == "li" }.map { parseBlocks(it.childNodes()) }
+
+private fun isLoose(list: Element): Boolean =
+    list.children().any { item -> item.normalName() == "li" && item.children().any { it.normalName() == "p" } }
 
 private fun parseCode(element: Element): List<CodeToken> {
     val root = element.selectFirst("code") ?: element

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -37,15 +38,18 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.AlignmentLine
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -89,16 +93,32 @@ fun MessageContentView(content: MessageContent, modifier: Modifier = Modifier) =
     Blocks(content.blocks, modifier)
 
 @Composable
-private fun Blocks(blocks: List<Block>, modifier: Modifier = Modifier) {
+private fun Blocks(blocks: List<Block>, modifier: Modifier = Modifier, isTightItem: Boolean = false) {
     // A message of just a few emoji gets them twice as large, as in the web app (rendered_markdown.css
     // .emoji-only): text of twice the base, 32sp, makes the emoji 45.7sp.
     val style = if (blocks.isOnlyEmoji()) LocalTextStyle.current.copy(fontSize = EmojiImages.EMOJI_ONLY_SP.sp, lineHeight = 47.sp)
         else LocalTextStyle.current
     CompositionLocalProvider(LocalTextStyle provides style) {
-        Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            blocks.forEach { BlockView(it) }
+        Column(modifier) {
+            blocks.forEachIndexed { index, block ->
+                if (index > 0) Spacer(Modifier.height(gapBetween(blocks[index - 1], block, isTightItem)))
+                BlockView(block)
+            }
         }
     }
+}
+
+/** The room between blocks: the web app's --markdown-interelement-space-px, 0.3 of the 22.4px line. */
+private val BlockGap = 6.dp
+
+/**
+ * As in the web app (rendered_markdown.css p, ul, ol): a paragraph keeps half the usual room
+ * below it when a list follows. The text of an item in a tight list isn't a paragraph there, so
+ * a list nested under it follows with no room at all.
+ */
+private fun gapBetween(above: Block, below: Block, isTightItem: Boolean) = when {
+    above is Block.Paragraph && below is Block.ItemList -> if (isTightItem) 0.dp else BlockGap / 2
+    else -> BlockGap
 }
 
 @Composable
@@ -163,17 +183,85 @@ private fun QuoteBlock(block: Block.Quote) {
         .padding(start = 12.dp))
 }
 
+/** How many bullet lists the content is in. The web app picks a list's bullet by it: •, ◦, then ▪. */
+private val LocalBulletDepth = compositionLocalOf { 0 }
+
+/** Source Sans 3's widths at weight 400, in ems: "0", which is CSS's ch, and the space. */
+private const val CH_EM = 0.497f
+private const val SPACE_EM = 0.2f
+
+/**
+ * Lists as in the web app (rendered_markdown.css ul, ol and .counter-length-N), in ems of the text:
+ * - A bullet list's markers end 1.1ch in and its text starts 0.7em further. The bullet is 1.3
+ *   times the text's size and sits on the first line's baseline without making the line taller.
+ * - A numbered list's markers, "N. " at the text's size, end (digits of the last number + 1.1)ch
+ *   in, so they line up on their dots, and its text starts 0.2em further.
+ * - Items of a tight list follow each other with no room between them, and with the usual room
+ *   after a nested list. Items of a loose list, whose text the server put in paragraphs, always
+ *   have the usual room between them.
+ */
 @Composable
 private fun ItemList(list: Block.ItemList) {
-    val lastNumber = (list.start ?: 0) + list.items.lastIndex
-    val markerWidth = if (list.start == null) 14.dp else (10 + 9 * lastNumber.toString().length).dp
-    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    val style = LocalTextStyle.current
+    val em = if (style.fontSize.isSp) style.fontSize.value else 16f
+    val start = list.start
+    val bulletDepth = LocalBulletDepth.current + if (start == null) 1 else 0
+    val markerEndEm: Float
+    val textStartEm: Float
+    val markerStyle: TextStyle
+    if (start == null) {
+        markerEndEm = 1.1f * CH_EM
+        textStartEm = markerEndEm + 0.7f
+        markerStyle = style.copy(fontSize = style.fontSize * 1.3f)
+    } else {
+        val digits = (start + list.items.lastIndex).toString().length
+        // The marker is drawn without its trailing space, so it ends a space short.
+        markerEndEm = (digits + 1.1f) * CH_EM - SPACE_EM
+        textStartEm = (digits + 1.1f) * CH_EM + 0.2f
+        markerStyle = style
+    }
+    val density = LocalDensity.current
+    val markerEnd = with(density) { (em * markerEndEm).sp.toDp() }
+    val textStart = with(density) { (em * textStartEm).sp.toDp() }
+    val bullet = when (bulletDepth) { 1 -> "•"; 2 -> "◦"; else -> "▪\uFE0E" }
+    Column {
         list.items.forEachIndexed { index, item ->
-            Row {
-                Text(if (list.start == null) "•" else "${list.start!! + index}.",
-                    Modifier.width(markerWidth), textAlign = TextAlign.Start, maxLines = 1)
-                Blocks(item, Modifier.weight(1f))
+            if (index > 0) {
+                val above = list.items[index - 1].lastOrNull()
+                Spacer(Modifier.height(if (!list.loose && (above == null || above is Block.Paragraph)) 0.dp else BlockGap))
             }
+            ListItem(if (start == null) bullet else "${start + index}.", markerStyle, markerEnd, textStart) {
+                CompositionLocalProvider(LocalBulletDepth provides bulletDepth) {
+                    Blocks(item, isTightItem = !list.loose)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The item's content [textStart] in, and its marker ending [markerEnd] in on the baseline of the
+ * content's first line. Like the web app's marker, with its line-height of 0, the marker takes
+ * no height: a larger one reaches above the item instead of pushing it down.
+ */
+@Composable
+private fun ListItem(marker: String, markerStyle: TextStyle, markerEnd: Dp, textStart: Dp, content: @Composable () -> Unit) {
+    Layout({
+        Text(marker, style = markerStyle, maxLines = 1, softWrap = false)
+        content()
+    }) { measurables, constraints ->
+        val indent = textStart.roundToPx()
+        val bodyWidth = if (constraints.hasBoundedWidth) (constraints.maxWidth - indent).coerceAtLeast(0) else Constraints.Infinity
+        val body = measurables[1].measure(Constraints(maxWidth = bodyWidth, maxHeight = constraints.maxHeight))
+        val mark = measurables[0].measure(Constraints())
+        val bodyBaseline = body[FirstBaseline]
+        val markBaseline = mark[FirstBaseline]
+        val y = if (bodyBaseline == AlignmentLine.Unspecified || markBaseline == AlignmentLine.Unspecified) 0
+            else bodyBaseline - markBaseline
+        val width = if (constraints.hasBoundedWidth) constraints.maxWidth else indent + body.width
+        layout(width.coerceAtLeast(constraints.minWidth), body.height.coerceAtLeast(constraints.minHeight)) {
+            mark.placeRelative(markerEnd.roundToPx() - mark.width, y)
+            body.placeRelative(indent, 0)
         }
     }
 }

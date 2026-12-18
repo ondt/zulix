@@ -121,4 +121,12 @@ class ContentParserTest {
         val list = spoiler.content.single() as Block.ItemList
         assertEquals(listOf("Paragraph", "ItemList"), list.items.single().map { it::class.simpleName })
     }
+
+    @Test fun tellsLooseListsFromTightOnes() {
+        val tight = parse("<ul>\n<li>One</li>\n<li>Two<ul>\n<li>\n<p>A</p>\n</li>\n</ul>\n</li>\n</ul>").single() as Block.ItemList
+        assertEquals(false, tight.loose)
+        assertEquals(true, (tight.items[1][1] as Block.ItemList).loose)
+        val loose = parse("<ol start=\"3\">\n<li>\n<p>A</p>\n</li>\n<li>\n<p>B</p>\n</li>\n</ol>").single() as Block.ItemList
+        assertEquals(3 to true, loose.start to loose.loose)
+    }
 }
