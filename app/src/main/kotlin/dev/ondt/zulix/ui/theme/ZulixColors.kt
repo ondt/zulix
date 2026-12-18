@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -87,30 +88,33 @@ data class ZulixColors(
 ) {
     /**
      * Every shade of a channel's color comes from one scale, the web app's recipient
-     * bar (stream_color.ts): the color, kept readable, mixed into the theme's base,
-     * black or #F9F9F9. 0 is the base and 1 the full color.
+     * bar (stream_color.ts): the theme's base, black or #F9F9F9, mixed in CIELAB toward
+     * a channel color kept readable. 0 is the base and 1 the full color.
      */
-    private fun channelShade(channelColor: String, amount: ChannelShade): Color =
-        if (isDark) lerpSrgb(Color.Black, readable(channelColor), amount.dark)
-        else lerpSrgb(Color(0xFFF9F9F9), readable(channelColor), amount.light)
+    private fun channelShade(toward: Color, amount: ChannelShade): Color =
+        if (isDark) lerpLab(Color.Black, toward, amount.dark)
+        else lerpLab(Color(0xFFF9F9F9), toward, amount.light)
 
     /** The tint behind a channel's messages headers. */
-    fun recipientBar(channelColor: String): Color = channelShade(channelColor, ChannelShade.BAR)
-
-    /** A channel's own color, adjusted to stay visible on either theme. */
-    fun channelIcon(channelColor: String): Color =
-        readable(channelColor).let { if (isDark) it else lerpSrgb(it, Color.Black, 0.2f) }
+    fun recipientBar(channelColor: String): Color = channelShade(readable(channelColor), ChannelShade.BAR)
 
     /**
-     * An Inbox count, on the channel's bar or a topic row: whatever is under it, mixed
-     * with the channel's color by [ChannelShade.COUNT]. On the dark theme the digits are
-     * white at 90%; on the light theme they're the channel's color, darkened until readable.
+     * A channel's own color, adjusted to stay visible on either theme: the web app's
+     * privacy icon color, the readable color on dark and 12 points darker in HSL on light.
      */
-    fun inboxBadge(channelColor: String, isOnBar: Boolean): BadgeColors =
-        channelBadges.getOrPut(Triple(channelColor, isDark, isOnBar)) {
+    fun channelIcon(channelColor: String): Color =
+        readable(channelColor).let { if (isDark) it else darkenedHsl(it, 0.12f) }
+
+    /**
+     * An Inbox count, the same on the channel's bar and on its topic rows: a step past
+     * the bar on the bar's scale, toward the channel's icon color ([ChannelShade.COUNT]).
+     * On the dark theme the digits are white at 90%; on the light theme they're the
+     * channel's icon color, darkened until readable.
+     */
+    fun inboxBadge(channelColor: String): BadgeColors =
+        channelBadges.getOrPut(channelColor to isDark) {
             val icon = channelIcon(channelColor)
-            val under = if (isOnBar) recipientBar(channelColor) else row
-            val fill = lerpSrgb(under, readable(channelColor), if (isDark) ChannelShade.COUNT.dark else ChannelShade.COUNT.light)
+            val fill = channelShade(icon, ChannelShade.COUNT)
             val preferred = if (isDark) Color.White.copy(alpha = 0.9f).compositeOver(fill) else darkenedUntilReadable(icon, fill)
             BadgeColors(fill, if (contrast(preferred, fill) >= 4.5f) preferred else digitsOn(fill))
         }
@@ -131,22 +135,26 @@ data class ZulixColors(
 }
 
 /**
- * How much of a channel's color each shade gets, on the dark and light theme. [BAR] is
- * the web app's, mixed into the theme's base. [COUNT] is mixed into whatever is under
- * the count, so it reads the same on a bar and on a row of any color. On dark,
- * 0.30 on a bar gives 0.38 + 0.62 × 0.30 = 0.57 of the color.
- * On light, 0.23 keeps bar counts where they were (0.40 of the color) and gives rows a soft tint.
+ * How much of a channel's color each shade gets, on the dark and light theme, all on
+ * the web app's scale. [BAR] is the web app's recipient bar. [COUNT] goes a step
+ * further toward the channel's icon color, the color the web app gives the channel's
+ * icon on each theme: on dark that is half again the bar's amount, and on light, where
+ * the bar is paler, a little under twice it. On a bar the count stands out a bit more
+ * than the web app's grey counter does there, enough for pale and grey channels too, and
+ * every palette color keeps 4.5:1 digits in the preferred color: white at 90% on dark,
+ * the darkened icon color on light. On the rows the same count is the only color, which
+ * is how a topic shows its channel.
  */
 private enum class ChannelShade(val dark: Float, val light: Float) {
     BAR(0.38f, 0.22f),
-    COUNT(0.30f, 0.23f),
+    COUNT(0.57f, 0.40f),
 }
 
 @Immutable
 data class BadgeColors(val fill: Color, val text: Color)
 
 /** People pick any color for a channel, so each is worked out once and kept. */
-private val channelBadges = ConcurrentHashMap<Triple<String, Boolean, Boolean>, BadgeColors>()
+private val channelBadges = ConcurrentHashMap<Pair<String, Boolean>, BadgeColors>()
 
 /** The color mixed with black in small steps until it reaches 4.5:1 on [fill]. */
 private fun darkenedUntilReadable(color: Color, fill: Color): Color {
@@ -189,6 +197,33 @@ private fun parseHex(hex: String): Color =
     hex.removePrefix("#").toLongOrNull(16)?.let { Color(0xFF000000 or it) } ?: Color(0xFFC2C2C2)
 
 private fun lerpSrgb(from: Color, to: Color, amount: Float) = to.copy(alpha = amount).compositeOver(from)
+
+/** Mixes two colors in CIELAB, as the web app's colord does for recipient bars. */
+private fun lerpLab(from: Color, to: Color, amount: Float): Color {
+    val a = from.convert(ColorSpaces.CieLab)
+    val b = to.convert(ColorSpaces.CieLab)
+    fun mix(x: Float, y: Float) = x + (y - x) * amount
+    return Color(mix(a.red, b.red), mix(a.green, b.green), mix(a.blue, b.blue), 1f, ColorSpaces.CieLab).convert(ColorSpaces.Srgb)
+}
+
+/** The color with its HSL lightness lowered by [amount] (0 to 1), as colord's darken(). */
+private fun darkenedHsl(color: Color, amount: Float): Color {
+    val r = color.red
+    val g = color.green
+    val b = color.blue
+    val max = maxOf(r, g, b)
+    val min = minOf(r, g, b)
+    val lightness = (max + min) / 2
+    val delta = max - min
+    if (delta == 0f) return Color.hsl(0f, 0f, (lightness - amount).coerceIn(0f, 1f))
+    val saturation = delta / (1 - abs(2 * lightness - 1))
+    val hue = when (max) {
+        r -> 60 * (((g - b) / delta).mod(6f))
+        g -> 60 * ((b - r) / delta + 2)
+        else -> 60 * ((r - g) / delta + 4)
+    }
+    return Color.hsl(hue, saturation.coerceIn(0f, 1f), (lightness - amount).coerceIn(0f, 1f))
+}
 
 private fun hsl(hue: Int, saturation: Int, lightness: Number, alpha: Int = 100) =
     Color.hsl(hue.toFloat(), saturation / 100f, lightness.toFloat() / 100f, alpha / 100f)

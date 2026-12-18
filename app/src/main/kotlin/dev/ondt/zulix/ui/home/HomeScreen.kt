@@ -296,7 +296,7 @@ private fun InboxChannelHeader(item: InboxChannel, modifier: Modifier, onClick: 
         style = MaterialTheme.typography.titleMedium.copy(lineHeight = MaterialTheme.typography.bodyLarge.lineHeight),
         maxLines = 1, overflow = TextOverflow.Ellipsis)
     if (item.hasMention) MentionMarker()
-    UnreadCount(item.unread, ZulixTheme.colors.inboxBadge(item.channel.color, isOnBar = true))
+    UnreadCount(item.unread, ZulixTheme.colors.inboxBadge(item.channel.color))
 }
 
 @Composable
@@ -312,7 +312,7 @@ private fun InboxRow(row: ConversationRow, realm: RealmState, modifier: Modifier
         style = MaterialTheme.typography.bodyLarge, fontStyle = row.conversation.nameStyle)
     RowMarks(row)
     val colors = ZulixTheme.colors
-    UnreadCount(row.unread, row.channelIn(realm)?.let { colors.inboxBadge(it.color, isOnBar = false) } ?: colors.listBadge)
+    UnreadCount(row.unread, row.channelIn(realm)?.let { colors.inboxBadge(it.color) } ?: colors.listBadge)
 }
 
 /** Next to a count that includes a mention of you: the row's text, faded as in the web app. */
