@@ -40,7 +40,7 @@ class HomeViewModel @Inject constructor(sessions: SessionManager, homeTabs: Home
         // The feeds you have as tabs load in the background, so that they open at once.
         viewModelScope.launch {
             homeTabs.chosen.filterNotNull().map { it.tabs.mapNotNull(HomeView::narrow) }.distinctUntilChanged()
-                .collect(session::keepFeeds)
+                .collect(session::ensureReady)
         }
     }
     val status: StateFlow<ConnectionStatus> = session.status

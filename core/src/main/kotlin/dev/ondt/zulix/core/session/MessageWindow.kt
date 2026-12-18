@@ -60,8 +60,10 @@ class MessageWindow internal constructor(
     val narrow: Narrow,
     private val anchor: Anchor,
     private val scope: CoroutineScope,
+    /** What to show until the store is read: what the last window of the narrow showed. */
+    initial: FeedState? = null,
 ) {
-    private val _state = MutableStateFlow(FeedState())
+    private val _state = MutableStateFlow(initial ?: FeedState())
     val state: StateFlow<FeedState> = _state.asStateFlow()
 
     // Everything below is only touched on session.confined.
@@ -80,6 +82,9 @@ class MessageWindow internal constructor(
     private var query: Job? = null
     private var queryAgain = false
 
+    /** Whether [lo] to [hi] and [ids] are set, which a page shown from before doesn't do. */
+    private var opened = false
+
     init {
         scope.launch(session.confined) {
             session.windows += this@MessageWindow
@@ -88,6 +93,7 @@ class MessageWindow internal constructor(
                 open()
                 awaitCancellation()
             } finally {
+                if (anchor == Anchor.FirstUnread) session.remember(narrow, _state.value)
                 session.windows -= this@MessageWindow
                 fetch?.cancel()
                 session.cache.unpin(pinned)
@@ -100,7 +106,7 @@ class MessageWindow internal constructor(
 
     fun retry() {
         scope.launch(session.confined) {
-            if (_state.value.isLoaded) _state.update { it.copy(error = null) } else open()
+            if (opened) _state.update { it.copy(error = null) } else open()
         }
     }
 
@@ -172,6 +178,7 @@ class MessageWindow internal constructor(
             else -> above.last()
         }
         requery()
+        opened = true
         publish { it.copy(isLoaded = true, initialAnchor = openingAt(position)) }
     }
 
@@ -187,7 +194,10 @@ class MessageWindow internal constructor(
         lo = saved.first()
         hi = saved.last()
         requery()
-        if (ids.isNotEmpty()) publish { it.copy(isLoaded = true, initialAnchor = openingAt(position)) }
+        if (ids.isNotEmpty()) {
+            opened = true
+            publish { it.copy(isLoaded = true, initialAnchor = openingAt(position)) }
+        }
     }
 
     private fun openingAt(position: Long): Long? = when (anchor) {
@@ -203,7 +213,7 @@ class MessageWindow internal constructor(
     fun loadOlder() {
         scope.launch(session.confined) {
             val state = _state.value
-            if (!state.isLoaded || state.hasOldest || fetch?.isActive == true || lo <= 0) return@launch
+            if (!opened || state.hasOldest || fetch?.isActive == true || lo <= 0) return@launch
             val realm = session.state.value ?: return@launch
             val span = known(realm).find(lo - 1)
             if (span != null) {
@@ -221,7 +231,7 @@ class MessageWindow internal constructor(
     fun loadNewer() {
         scope.launch(session.confined) {
             val state = _state.value
-            if (!state.isLoaded || state.hasNewest || fetch?.isActive == true) return@launch
+            if (!opened || state.hasNewest || fetch?.isActive == true) return@launch
             val realm = session.state.value ?: return@launch
             val span = if (hi == LIVE) null else known(realm).find(hi + 1)
             if (span != null) {
@@ -262,6 +272,7 @@ class MessageWindow internal constructor(
                     Fetch.NEWER -> hi = span?.last ?: hi
                 }
                 requery()
+                opened = true
                 publish {
                     it.copy(
                         isLoaded = true,
@@ -324,7 +335,7 @@ class MessageWindow internal constructor(
 
     /** After the session applied [event], which the store applies in op [seq]. */
     internal fun onEvent(event: Event, seq: Long) {
-        if (!_state.value.isLoaded) return
+        if (!opened) return
         when (event) {
             is Event.NewMessage -> {
                 val message = session.cache[event.message.id] ?: return
@@ -367,7 +378,7 @@ class MessageWindow internal constructor(
 
     /** After the store committed [change]. */
     internal fun onChange(change: Change) {
-        if (!_state.value.isLoaded) return
+        if (!opened) return
         val touched = change.inserted.keys.any { it in lo..hi } || change.updated.any { it in lo..hi } ||
             change.deleted.any { it in lo..hi } || change.moved.isNotEmpty() ||
             change.spans.any { it == NarrowKey.ALL || it == NarrowKey.of(narrow) }
@@ -383,7 +394,7 @@ class MessageWindow internal constructor(
         proven = Spans.EMPTY
         liveProven = false
         arrived.clear()
-        if (!_state.value.isLoaded) {
+        if (!opened) {
             fetch?.cancel()
             scope.launch(session.confined) { open() }
             return
@@ -396,20 +407,9 @@ class MessageWindow internal constructor(
         publish()
     }
 
-    /**
-     * Opening again a window that was kept: at the first message unread by now, like a fresh
-     * opening, rather than where that was when it opened.
-     */
-    internal fun reopen() {
-        if (anchor != Anchor.FirstUnread) return
-        _state.update { state ->
-            if (!state.isLoaded) state else state.copy(initialAnchor = state.messages.firstOrNull { !it.isRead }?.id)
-        }
-    }
-
     /** The cache read messages shown again. */
     internal fun republish() {
-        if (_state.value.isLoaded) publish()
+        if (opened) publish()
     }
 
     // endregion

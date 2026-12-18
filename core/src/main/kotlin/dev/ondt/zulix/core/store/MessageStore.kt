@@ -764,6 +764,23 @@ class MessageStore(
         read { }
     }
 
+    /** Records that [conversation] was opened at [at], in milliseconds, keeping the [OPENED_KEPT] latest. */
+    fun opened(conversation: Conversation, at: Long) {
+        post { touch(MessageCodec.key(conversation), at, OPENED_KEPT) }
+    }
+
+    /** The conversations opened last, by [MessageCodec.key], the latest first. */
+    suspend fun openedLately(limit: Int): List<String> = read { opened(limit) }
+
+    /**
+     * The store fetched every message register listed as starred, [ids]: if it has them all,
+     * starred, the starred view is complete here, and starring events keep it so.
+     */
+    suspend fun haveAllStarred(ids: Collection<Long>) = read(writes = true) {
+        val have = ids.chunked(500).flatMap { get(it) }.count { it.flags and MessageFlags.STARRED != 0 }
+        if (have == ids.size) updateSpans(NarrowKey.STARRED) { Spans.of(Span(0, LIVE)) }
+    }
+
     /** What a fetch of a narrow brought, and the IDs where it showed every message of the narrow. */
     class NarrowFetch(val result: MessagesResult, val proven: Span?)
 
@@ -943,6 +960,9 @@ class MessageStore(
 
         /** At most this many saved messages of a fetched range are checked by ID. */
         const val CHECK_LIMIT = 1000
+
+        /** How many conversations opened lately are remembered. */
+        const val OPENED_KEPT = 20
     }
 }
 

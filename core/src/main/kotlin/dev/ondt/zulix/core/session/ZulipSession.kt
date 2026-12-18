@@ -20,6 +20,7 @@ import dev.ondt.zulix.core.model.frequentEmoji
 import dev.ondt.zulix.core.store.Change
 import dev.ondt.zulix.core.store.HistoryLimits
 import dev.ondt.zulix.core.store.InMemoryMessageDb
+import dev.ondt.zulix.core.store.MessageCodec
 import dev.ondt.zulix.core.store.MessageDb
 import dev.ondt.zulix.core.store.MessageStore
 import dev.ondt.zulix.core.store.SavedQueue
@@ -217,7 +218,7 @@ class ZulipSession(
                 resuming = false
                 failures = 0
                 fillInHistory()
-                preload()
+                prepare()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -420,6 +421,7 @@ class ZulipSession(
                 // The lists work without, only with less in them, until the next try.
             }
             store.continueInBackground(api, self)
+            prepare()
         }
     }
 
@@ -604,115 +606,141 @@ class ZulipSession(
         windows.toList().forEach { it.onEvent(event, seq) }
     }
 
-    // region Feeds kept loaded
+    // region Ready to open
 
-    private class KeptFeed(val feed: MessageWindow, val job: Job) {
-        /** How many screens show it. */
-        var users = 0
-    }
+    /** The views you have as tabs, as [ensureReady] last said. Only on [confined]. */
+    private var tabs: List<Narrow> = emptyList()
 
-    /** By narrow, in the order of [wanted]. Guarded by itself: screens open feeds from the main thread. */
-    private val kept = LinkedHashMap<Narrow, KeptFeed>()
-
-    /** What [keepFeeds] asked for. Guarded by [kept]. */
-    private var wanted: List<Narrow> = emptyList()
-
-    /** Feeds that failed to load in the background on this connection, so they wait until opened. */
-    private val failedPreloads = HashSet<Narrow>()
-
-    private var preloader: Job? = null
-
-    /** Whether this connection's own work is done, so feeds may load in the background. */
-    private var mayPreload = false
+    /** Narrows made ready on this connection. Only on [confined]. */
+    private val readied = HashSet<Narrow>()
 
     /**
-     * Keeps these feeds loaded and current, so that they open at once: the views you have as
-     * tabs. They load one at a time in the background, a few seconds after
-     * connecting and once the lists of conversations are in. A feed taken out of the list is
-     * dropped once no screen shows it.
+     * What a window of each narrow showed last, opening at the first unread message, so that
+     * the next one shows it from its first frame while it reads the store. Guarded by itself:
+     * screens open windows from the main thread.
      */
-    fun keepFeeds(narrows: List<Narrow>) {
-        synchronized(kept) { wanted = narrows.distinct() }
+    private val pages = HashMap<Narrow, FeedState>()
+
+    private var readier: Job? = null
+
+    /** The conversations opened last, by key, once read from the store. Only on [confined]. */
+    private var openedLately: List<String>? = null
+
+    /** Whether this connection's own work is done, so narrows may be made ready in the background. */
+    private var mayPrepare = false
+
+    /**
+     * Keeps these views, your tabs, ready to open at once, together with the conversations you
+     * opened last and your newest direct conversations; see [prepare].
+     */
+    fun ensureReady(narrows: List<Narrow>) {
         scope.launch(confined) {
-            synchronized(kept) {
-                for ((narrow, feed) in kept.toList()) if (narrow !in wanted && feed.users == 0) drop(narrow)
-            }
-            preload()
+            tabs = narrows.distinct()
+            prepare()
         }
     }
 
     /**
-     * A feed of [narrow] opening at [anchor], for as long as [scope] lives. One of [keepFeeds]
-     * opening at the first unread message comes loaded if it could be, and stays loaded after.
+     * A window on [narrow] opening at [anchor], for as long as [scope] lives. One opening at the
+     * first unread message shows what the last one showed until it has read the store, which
+     * takes a moment. Opening a conversation counts it among the ones kept ready.
      */
     fun openFeed(narrow: Narrow, anchor: Anchor, scope: CoroutineScope): MessageWindow {
-        val entry = synchronized(kept) {
-            if (anchor != Anchor.FirstUnread || narrow !in wanted) return MessageWindow(this, narrow, anchor, scope)
-            (kept[narrow] ?: keep(narrow)).also { it.users++ }
+        val page = if (anchor == Anchor.FirstUnread) synchronized(pages) { pages[narrow] } else null
+        val window = MessageWindow(this, narrow, anchor, scope, page?.let(::reopened))
+        if (narrow is Narrow.InConversation) {
+            store.opened(narrow.conversation, now())
+            this.scope.launch(confined) {
+                val key = MessageCodec.key(narrow.conversation)
+                openedLately = openedLately?.let { (listOf(key) + it).distinct().take(OPENED_READY) }
+            }
         }
-        entry.feed.reopen()
-        scope.coroutineContext.job.invokeOnCompletion { this.scope.launch(confined) { release(narrow, entry) } }
-        return entry.feed
+        return window
     }
 
-    private fun keep(narrow: Narrow): KeptFeed = synchronized(kept) {
-        val job = Job(scope.coroutineContext.job)
-        KeptFeed(MessageWindow(this, narrow, Anchor.FirstUnread, scope + job), job).also { kept[narrow] = it }
+    /** A page shown before, opening at the first message unread by now. */
+    private fun reopened(page: FeedState): FeedState {
+        val unreads = _state.value?.unreads
+        return page.copy(initialAnchor = page.messages.firstOrNull { unreads != null && it.id in unreads }?.id,
+            isLoadingOlder = false, isLoadingNewer = false, error = null, movedTo = null)
     }
 
-    /** Only on [confined]. */
-    private fun drop(narrow: Narrow) {
-        val entry = synchronized(kept) { kept.remove(narrow) } ?: return
-        entry.job.cancel()
-        windows -= entry.feed
+    /** What a window opening at the first unread message showed, as it closes. */
+    internal fun remember(narrow: Narrow, page: FeedState) {
+        if (page.isLoaded && page.movedTo == null) synchronized(pages) { pages[narrow] = page }
     }
 
-    private fun release(narrow: Narrow, entry: KeptFeed) {
-        synchronized(kept) {
-            entry.users--
-            if (entry.users > 0 || kept[narrow] !== entry) return
-            if (narrow in wanted) return
+    /**
+     * The narrows to keep ready: the tabs, the [OPENED_READY] conversations opened last and the
+     * [DIRECT_READY] direct conversations with the newest messages.
+     */
+    private suspend fun readySet(): List<Narrow> {
+        val realm = _state.value ?: return tabs
+        val saved = store.newest.value.orEmpty().keys.associateBy { MessageCodec.key(it) }
+        val keys = openedLately ?: store.openedLately(OPENED_READY).also { openedLately = it }
+        val opened = keys.mapNotNull { saved[it] }
+        val direct = realm.recentDirect.entries.sortedByDescending { it.value }.take(DIRECT_READY).map { it.key }
+        return (tabs + (opened + direct).map(Narrow::InConversation)).distinct()
+    }
+
+    /**
+     * Makes the ready set ready, one narrow at a time, once the session is live, the catch-up
+     * is done and the lists have what they need: each opens a window as a screen would, without
+     * showing it, so where the store can't vouch for the opening page it's fetched (that's the
+     * only request), and what it shows is parsed in the cache. Starred messages older than the
+     * history are fetched by ID, so the starred view needs no request at all. No window opened
+     * here marks anything read: only screens do.
+     */
+    private fun prepare() {
+        if (readier?.isActive == true || _status.value != ConnectionStatus.LIVE || !store.isCaughtUp) return
+        readier = scope.launch(confined) {
+            if (!mayPrepare) {
+                delay(PRELOAD_DELAY)
+                // The lists of conversations come first.
+                while (true) filling?.takeIf { it.isActive }?.join() ?: break
+                mayPrepare = true
+            }
+            while (true) {
+                val narrow = readySet().firstOrNull { it !in readied } ?: break
+                readied += narrow
+                if (narrow == Narrow.Starred) fetchStarred()
+                val job = Job(scope.coroutineContext.job)
+                try {
+                    val window = MessageWindow(this@ZulipSession, narrow, Anchor.FirstUnread, scope + job)
+                    val state = window.state.first { it.isLoaded || it.error != null }
+                    if (state.error != null) debugLog("Making $narrow ready failed: ${state.error}")
+                } finally {
+                    job.cancel()
+                }
+            }
         }
-        drop(narrow)
-        preload()
     }
 
-    /** At a new connection: what nobody shows loads again after its startup, the rest at once. */
+    /** Fetches by ID the starred messages the store lacks, so it has them all. */
+    private suspend fun fetchStarred() {
+        val realm = _state.value ?: return
+        val starred = realm.starred.sortedDescending()
+        if (starred.size > STARRED_READY) return
+        try {
+            val saved = store.senders(starred).keys
+            fetchByIds(starred.filter { it !in saved }, realm.selfUserId)
+            store.haveAllStarred(starred)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            debugLog("Fetching starred messages failed: $e")
+        }
+    }
+
+    /** At a new connection: the ready set is made ready again after its startup. */
     private fun forgetFeeds() {
-        preloader?.cancel()
-        mayPreload = false
-        failedPreloads.clear()
-        synchronized(kept) { kept.filterValues { it.users == 0 }.keys.forEach(::drop) }
+        readier?.cancel()
+        mayPrepare = false
+        readied.clear()
         lookUps?.cancel()
         toLookUp.clear()
         lookingUp.clear()
         changedWhileLookingUp.clear()
-    }
-
-    private fun nextToPreload(): Narrow? =
-        synchronized(kept) { wanted.firstOrNull { it !in kept && it !in failedPreloads } }
-
-    /** Loads the feeds of [keepFeeds] that aren't yet, one at a time, once the session is live and settled. */
-    private fun preload() {
-        if (preloader?.isActive == true || _status.value != ConnectionStatus.LIVE || nextToPreload() == null) return
-        preloader = scope.launch(confined) {
-            if (!mayPreload) {
-                delay(PRELOAD_DELAY)
-                // The lists of conversations come first.
-                while (true) filling?.takeIf { it.isActive }?.join() ?: break
-                mayPreload = true
-            }
-            while (true) {
-                val narrow = nextToPreload() ?: break
-                val entry = keep(narrow)
-                val loaded = entry.feed.state.first { it.isLoaded || it.error != null }
-                if (!loaded.isLoaded) {
-                    debugLog("Preloading $narrow failed: ${loaded.error}")
-                    failedPreloads += narrow
-                    if (synchronized(kept) { entry.users == 0 }) drop(narrow)
-                }
-            }
-        }
     }
 
     // endregion
@@ -1083,8 +1111,15 @@ class ZulipSession(
         /** How long after connecting feeds start loading in the background. */
         val PRELOAD_DELAY = 3.seconds
 
-        /** How many messages a feed kept loaded holds while no screen shows it: about its first page. */
-        const val KEPT_MESSAGES = 150
+        /** How many of the conversations opened last are kept ready. */
+        const val OPENED_READY = 10
+
+        /** How many direct conversations with the newest messages are kept ready. */
+        const val DIRECT_READY = 5
+
+        /** With more starred messages than this, the starred view fetches what it lacks as it goes. */
+        const val STARRED_READY = 1000
+
 
         /** For gathering the reactions of a burst into one request. */
         val LOOK_UP_DELAY = 1.seconds

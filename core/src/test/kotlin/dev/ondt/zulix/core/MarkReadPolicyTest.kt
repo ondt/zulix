@@ -193,7 +193,7 @@ class MarkReadPolicyTest {
     }) {
         session.setMarkReadOnScroll(policy)
         val narrows = listOf(Narrow.Mentions, Narrow.Reactions, Narrow.Starred, Narrow.CombinedFeed)
-        session.keepFeeds(narrows)
+        session.ensureReady(narrows)
         settle(30.seconds)
         // Ready in the background, from the store: they open loaded.
         for (narrow in narrows) {
