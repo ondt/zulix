@@ -2,7 +2,6 @@ package dev.ondt.zulix.data
 
 import android.content.Context
 import android.util.Log
-import androidx.core.content.edit
 import coil3.ImageLoader
 import coil3.annotation.ExperimentalCoilApi
 import coil3.decode.BlackholeDecoder
@@ -57,7 +56,8 @@ class EmojiPreloader @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val originals: EmojiOriginalStore,
 ) {
-    private val prefs by lazy { context.getSharedPreferences("emoji_preload", Context.MODE_PRIVATE) }
+    /** Which sets are on disk already: in the cache with the pictures, so that clearing it takes both. */
+    private val prefs by lazy { CacheFile(context, "emoji_preload") }
 
     /**
      * Runs until cancelled, and picks up emoji that are added later. Only fetches what isn't on disk yet.
@@ -107,7 +107,7 @@ class EmojiPreloader @Inject constructor(
                 val key = "standard $realmUrl"
                 // A few pictures spread over the set stand for all of them, without asking the
                 // server for the list: if one is gone, the phone cleared the cache.
-                val saved = prefs.getString(key, null)?.split('\n')
+                val saved = withContext(Dispatchers.IO) { prefs[key] }?.split('\n')
                 if (saved?.first() == done && missing(saved.drop(1)).isEmpty()) return@collectLatest
                 val urls = try {
                     standardUrls(session, ::absolute)
@@ -117,7 +117,7 @@ class EmojiPreloader @Inject constructor(
                 }
                 if (fetchMissing(urls)) {
                     val sample = if (urls.isEmpty()) urls else List(SAMPLE) { urls[it * urls.size / SAMPLE] }.distinct()
-                    prefs.edit { putString(key, (listOf(done) + sample).joinToString("\n")) }
+                    prefs[key] = (listOf(done) + sample).joinToString("\n")
                 }
             }
     }

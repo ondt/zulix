@@ -1,7 +1,6 @@
 package dev.ondt.zulix.data
 
 import android.content.Context
-import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
@@ -10,7 +9,6 @@ import android.util.Log
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
-import androidx.core.content.edit
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -66,7 +64,8 @@ class EmojiOriginalStore @Inject constructor(
     private val client = okHttpClient.newBuilder().build()
     private val states = ConcurrentHashMap<String, MutableState<OriginalRecord?>>()
     private val opening = Mutex()
-    @Volatile private var prefs: SharedPreferences? = null
+    /** What's known of the organization's emoji, in the cache with the copies it describes. */
+    @Volatile private var prefs: CacheFile? = null
     @Volatile private var prefsName: String? = null
     private val inFlight: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val fetching = Semaphore(PARALLEL)
@@ -86,9 +85,13 @@ class EmojiOriginalStore @Inject constructor(
         val name = "emoji_originals_" + MessageDigest.getInstance("SHA-256").digest(realmUrl.toByteArray())
             .take(8).joinToString("") { "%02x".format(it) }
         if (name == prefsName) return@withLock
-        val opened = withContext(Dispatchers.IO) { context.getSharedPreferences(name, Context.MODE_PRIVATE).also { it.all } }
+        val opened = CacheFile(context, name)
+        val all = withContext(Dispatchers.IO) {
+            CacheFile.deleteOldPreferences(context)
+            opened.all()
+        }
         states.values.forEach { it.value = null } // another organization's
-        opened.all.forEach { (url, value) -> (value as? String)?.let(OriginalRecord::decode)?.let { mutableState(url).value = it } }
+        all.forEach { (url, value) -> OriginalRecord.decode(value)?.let { mutableState(url).value = it } }
         prefs = opened
         prefsName = name
         _isOpen.value = true
@@ -122,7 +125,7 @@ class EmojiOriginalStore @Inject constructor(
 
     /** Forgets emoji the organization no longer has ([urls] are all it has, deactivated ones too). */
     fun retain(urls: Set<String>) {
-        val known = prefs?.all?.keys ?: return
+        val known = prefs?.all()?.keys ?: return
         for (url in EmojiOriginals.stale(known, urls)) {
             (record(url) as? OriginalRecord.Ready)?.let { removeCopy(url, it.stored) }
             set(url, null)
@@ -278,7 +281,7 @@ class EmojiOriginalStore @Inject constructor(
 
     private fun set(url: String, record: OriginalRecord?) {
         mutableState(url).value = record
-        prefs?.edit { if (record == null) remove(url) else putString(url, record.encode()) }
+        prefs?.set(url, record?.encode())
         if (record is OriginalRecord.Ready) _stored.update { it + 1 }
     }
 
