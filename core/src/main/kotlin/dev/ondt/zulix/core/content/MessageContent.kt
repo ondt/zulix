@@ -58,7 +58,8 @@ sealed interface Block {
      */
     data class ItemList(val start: Int?, val items: List<List<Block>>, val loose: Boolean = false) : Block
     data class Spoiler(val header: List<Block>, val content: List<Block>) : Block
-    data class MathBlock(val tex: String) : Block
+    /** [katexHtml] is the server's KaTeX layout of it (its .katex-html element), or null if there is none to draw. */
+    data class MathBlock(val tex: String, val katexHtml: String? = null) : Block
     /**
      * A gallery of image and video previews, as the web app groups them (postprocess_content.ts).
      * A gallery the server put inside a paragraph, between lines of its text, has [textBefore] or
@@ -123,7 +124,11 @@ sealed interface Inline {
     data class Emoji(val text: String, val name: String, val code: String) : Inline
     data class CustomEmoji(val imageUrl: String, val name: String) : Inline
     data class Time(val instant: Instant) : Inline
-    data class Math(val tex: String) : Inline
+    /**
+     * [katexHtml] is the server's KaTeX layout of it (its .katex-html element). When the server
+     * couldn't render the TeX, [isError] is set and [tex] is the text it shows instead.
+     */
+    data class Math(val tex: String, val katexHtml: String? = null, val isError: Boolean = false) : Inline
     /** An uploaded image written into a line of text, which the web app keeps in the line. */
     data class Picture(val image: Image) : Inline
     data object LineBreak : Inline

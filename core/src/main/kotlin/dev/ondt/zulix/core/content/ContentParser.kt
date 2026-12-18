@@ -12,8 +12,12 @@ import java.time.format.DateTimeParseException
  * Parses the HTML the server renders messages to.
  * Format: https://zulip.com/api/message-formatting. Unknown markup degrades to its text.
  */
-fun parseMessageContent(html: String): MessageContent =
-    MessageContent(parseBlocks(Jsoup.parseBodyFragment(html).body().childNodes()))
+fun parseMessageContent(html: String): MessageContent {
+    val document = Jsoup.parseBodyFragment(html)
+    // Kept as written, for math's KaTeX HTML.
+    document.outputSettings().prettyPrint(false)
+    return MessageContent(parseBlocks(document.body().childNodes()))
+}
 
 private val INLINE_TAGS = setOf("a", "span", "strong", "b", "em", "i", "del", "s", "code", "br", "time", "img", "sub", "sup", "u")
 
@@ -197,7 +201,7 @@ private fun parseParagraph(nodes: List<Node>, isParagraph: Boolean, makeBlock: (
     for (node in nodes) {
         val standalone = (node as? Element)?.let { element ->
             when {
-                element.hasClass("katex-display") -> Block.MathBlock(element.tex())
+                element.hasClass("katex-display") -> Block.MathBlock(element.tex(), element.katexHtml())
                 element.hasClass("inline-image") && isParagraph && !element.isRunInlineWithText() ->
                     Block.Images(listOf(parseImage(element, link = null, title = element.attr("alt"))))
                 element.normalName() == "audio" -> parseBlock(element).single()
@@ -234,6 +238,8 @@ private fun Element.isRunInlineWithText(): Boolean {
 }
 
 private fun Element.tex() = selectFirst("annotation[encoding=application/x-tex]")?.wholeText()?.trim() ?: text()
+
+private fun Element.katexHtml() = selectFirst(".katex-html")?.outerHtml()
 
 private fun parseInlines(nodes: List<Node>): List<Inline> {
     val inlines = nodes.flatMap(::parseInline)
@@ -303,8 +309,9 @@ private fun parseTime(element: Element): Inline = try {
 private fun parseSpan(element: Element): List<Inline>? {
     val classes = element.classNames()
     return when {
-        "katex" in classes || "katex-display" in classes -> listOf(Inline.Math(element.tex()))
-        "tex-error" in classes -> listOf(Inline.Code(element.wholeText()))
+        "katex" in classes || "katex-display" in classes -> listOf(Inline.Math(element.tex(), element.katexHtml()))
+        // As the web app shows it: the text the server put there, in grey.
+        "tex-error" in classes -> listOf(Inline.Math(element.wholeText(), isError = true))
         "emoji" in classes -> listOf(parseEmoji(element, classes))
         "user-mention" in classes || "user-group-mention" in classes || "topic-mention" in classes ->
             listOf(parseMention(element, classes))
