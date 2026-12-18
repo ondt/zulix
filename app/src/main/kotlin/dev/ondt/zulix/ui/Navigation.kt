@@ -15,7 +15,14 @@ sealed interface Screen : NavKey {
     @Serializable data class ChannelTopics(val channelId: Int) : Screen
     @Serializable data class NewConversation(val channelId: Int? = null) : Screen
     @Serializable data class ImageViewer(val url: String, val title: String) : Screen
+    /** Settings' first page, which opens the ones below. */
     @Serializable data object Settings : Screen
+    /** Settings saved in the Zulip account, which other Zulip apps share. */
+    @Serializable data object AccountSettings : Screen
+    /** Settings kept only on this phone. */
+    @Serializable data object AppSettings : Screen
+    @Serializable data object NotificationStatus : Screen
+    @Serializable data object About : Screen
     @Serializable data object CustomizeTabs : Screen
 }
 

@@ -283,6 +283,15 @@ class AppTest {
         start()
         waitFor("flaky CI")
         tap("More"); tap("Settings"); waitFor(DemoServer.EMAIL); shoot("settings")
+        fun open(page: String) { compose.onAllNodesWithText(page).onFirst().performClick() }
+        fun back() = activity!!.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        open("Zulip account"); waitFor("Emoji theme"); shoot("settings_account"); back()
+        open("This app"); waitFor("Automatically mark messages as read"); shoot("settings_app"); back()
+        open("Notifications")
+        waitFor(hasText("Send a test notification") or hasText("Retry") or hasText("Open Android settings"))
+        shoot("settings_notifications"); back()
+        open("About Zulix"); waitFor("Credits and licenses"); shoot("settings_about"); back()
+        waitFor(DemoServer.EMAIL)
     }
 
     @Test fun mentionsLeaveMessagesUnreadByDefault() {

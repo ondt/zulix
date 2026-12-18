@@ -1,0 +1,10 @@
+<!-- Font Awesome 4.7 by Dave Gandy, SIL OFL 1.1 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="1792"
+    android:viewportHeight="1792">
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M 912 1696 q 0 -16 -16 -16 q -59 0 -101.5 -42.5 t -42.5 -101.5 q 0 -16 -16 -16 t -16 16 q 0 73 51.5 124.5 t 124.5 51.5 q 16 0 16 -16 z M 246 1408 h 1300 q -266 -300 -266 -832 q 0 -51 -24 -105 t -69 -103 t -121.5 -80.5 t -169.5 -31.5 t -169.5 31.5 t -121.5 80.5 t -69 103 t -24 105 q 0 532 -266 832 z M 1728 1408 q 0 52 -38 90 t -90 38 h -448 q 0 106 -75 181 t -181 75 t -181 -75 t -75 -181 h -448 q -52 0 -90 -38 t -38 -90 q 50 -42 91 -88 t 85 -119.5 t 74.5 -158.5 t 50 -206 t 19.5 -260 q 0 -152 117 -282.5 t 307 -158.5 q -8 -19 -8 -39 q 0 -40 28 -68 t 68 -28 t 68 28 t 28 68 q 0 20 -8 39 q 190 28 307 158.5 t 117 282.5 q 0 139 19.5 260 t 50 206 t 74.5 158.5 t 85 119.5 t 91 88 z" />
+</vector>

@@ -1,0 +1,11 @@
+<!-- Zulip's info icon, Apache License 2.0 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="16"
+    android:viewportHeight="16">
+    <path android:fillColor="#FF000000"
+        android:pathData="M8 6.975 c0.377 0 0.682 0.305 0.682 0.682 v3.76 a0.682 0.682 0 0 1 -1.364 0 v-3.76 c0 -0.377 0.305 -0.682 0.682 -0.682 Z M8 4.084 h0.007 a0.77 0.77 0 0 1 0 1.538 H8 a0.77 0.77 0 1 1 0 -1.538 Z" />
+    <path android:fillColor="#FF000000"
+        android:pathData="M0.482 8 a7.518 7.518 0 1 1 15.036 0 A7.518 7.518 0 0 1 0.482 8 Z M8 1.846 a6.154 6.154 0 1 0 0 12.308 A6.154 6.154 0 0 0 8 1.846 Z" />
+</vector>

@@ -1,20 +1,17 @@
 package dev.ondt.zulix.ui.settings
 
-import android.content.Intent
-import android.provider.Settings
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -22,9 +19,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -36,11 +31,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -54,9 +46,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulix.BuildConfig
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.api.ZulipException
-import dev.ondt.zulix.core.model.Emojiset
 import dev.ondt.zulix.core.model.MarkReadOnScroll
-import dev.ondt.zulix.core.model.emojiText
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.Account
 import dev.ondt.zulix.data.AccountStore
@@ -64,11 +54,11 @@ import dev.ondt.zulix.data.AppScope
 import dev.ondt.zulix.data.Hints
 import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.push.PushRegistrar
+import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.absoluteUrl
+import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.Avatar
-import dev.ondt.zulix.ui.components.EmojiImage
-import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -85,6 +75,7 @@ sealed interface TestResult {
     data class Failed(val error: Throwable) : TestResult
 }
 
+/** Serves Settings and each of its pages; every page gets its own. */
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val sessions: SessionManager,
@@ -160,128 +151,65 @@ class SettingsViewModel @Inject constructor(
     fun logOut() { appScope.launch { sessions.logOut() } }
 }
 
+/**
+ * Settings' first page: who you are, then a page for what your Zulip account keeps, one for
+ * what only this phone keeps, notifications, about, and logging out.
+ */
 @Composable
-fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
+fun SettingsScreen(onBack: () -> Unit, onNavigate: (Screen) -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
     val account by viewModel.account.collectAsStateWithLifecycle()
     val realm by viewModel.realm.collectAsStateWithLifecycle()
-    val test by viewModel.test.collectAsStateWithLifecycle()
-    val emojisetError by viewModel.emojisetError.collectAsStateWithLifecycle()
-    val pushesWhileOnlineError by viewModel.pushesWhileOnlineError.collectAsStateWithLifecycle()
     val showsHint by viewModel.showsPushesWhileOnlineHint.collectAsStateWithLifecycle()
-    val markReadOnScroll by viewModel.markReadOnScroll.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-    var areAllowed by remember { mutableStateOf(true) }
-    LifecycleResumeEffect(Unit) { // may have changed in Android's settings
-        areAllowed = NotificationManagerCompat.from(context).areNotificationsEnabled()
-        onPauseOrDispose {}
-    }
+    val areAllowed = rememberNotificationsAllowed()
     account?.let {
-        SettingsContent(it, realm, areAllowed, test, onBack, viewModel::sendTest, viewModel::retryRegistration, viewModel::logOut,
-            emojisetError = emojisetError, onSetEmojiset = viewModel::setEmojiset,
-            pushesWhileOnlineError = pushesWhileOnlineError, onSetPushesWhileOnline = viewModel::setPushesWhileOnline,
-            showsPushesWhileOnlineHint = showsHint, onDismissPushesWhileOnlineHint = viewModel::dismissPushesWhileOnlineHint,
-            markReadOnScroll = markReadOnScroll, onSetMarkReadOnScroll = viewModel::setMarkReadOnScroll,
-            onOpenAndroidSettings = {
-                context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
-            })
+        SettingsContent(it, realm, pushStatus(it, areAllowed), onBack, onNavigate, viewModel::logOut,
+            showsPushesWhileOnlineHint = showsHint, onDismissPushesWhileOnlineHint = viewModel::dismissPushesWhileOnlineHint)
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsContent(
-    account: Account, realm: RealmState?, areNotificationsAllowed: Boolean, test: TestResult?,
-    onBack: () -> Unit, onSendTest: () -> Unit, onRetry: () -> Unit, onLogOut: () -> Unit, onOpenAndroidSettings: () -> Unit,
-    emojisetError: Throwable? = null, onSetEmojiset: (String) -> Unit = {},
-    pushesWhileOnlineError: Throwable? = null, onSetPushesWhileOnline: (Boolean) -> Unit = {},
+    account: Account, realm: RealmState?, push: PushStatus,
+    onBack: () -> Unit, onNavigate: (Screen) -> Unit, onLogOut: () -> Unit,
     showsPushesWhileOnlineHint: Boolean = false, onDismissPushesWhileOnlineHint: () -> Unit = {},
-    markReadOnScroll: MarkReadOnScroll = MarkReadOnScroll.DEFAULT, onSetMarkReadOnScroll: (MarkReadOnScroll) -> Unit = {},
 ) {
     var isConfirming by remember { mutableStateOf(false) }
-    val muted = ZulixTheme.colors.textMuted
-    val small = MaterialTheme.typography.bodySmall
-    Scaffold(
-        topBar = {
-            TopAppBar(title = { Text(stringResource(R.string.settings)) },
-                navigationIcon = { AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack) },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulixTheme.colors.navigation))
-        },
-        containerColor = ZulixTheme.colors.background,
-    ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(ContentPadding),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    SettingsPage(stringResource(R.string.settings), onBack) {
+        Section {
             if (showsPushesWhileOnlineHint) Hint(stringResource(R.string.settings_pushes_while_online_hint), onDismissPushesWhileOnlineHint)
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 val self = realm?.users?.get(account.userId)
+                val muted = ZulixTheme.colors.textMuted
                 Avatar(self?.avatarUrl?.let { absoluteUrl(it) }, 56.dp)
                 Column {
                     Text(self?.name ?: account.email, style = MaterialTheme.typography.titleLarge)
                     Text(account.email, color = muted)
-                    Text(account.serverAddress, style = small, color = muted)
+                    Text(account.serverAddress, style = MaterialTheme.typography.bodySmall, color = muted)
                 }
             }
-            SectionDivider()
+        }
+        SectionDivider()
 
-            Text(stringResource(R.string.settings_notifications), Modifier.semantics { heading() },
-                style = MaterialTheme.typography.titleMedium, color = ZulixTheme.colors.sectionHeading)
-            val push = account.push
-            when {
-                !areNotificationsAllowed -> {
-                    Text(stringResource(R.string.settings_push_blocked), color = ZulixTheme.colors.error)
-                    OutlinedButton(onOpenAndroidSettings) { Text(stringResource(R.string.settings_open_android)) }
-                }
-                push?.error != null -> {
-                    Text(stringResource(R.string.settings_push_error, push.error), color = ZulixTheme.colors.error)
-                    OutlinedButton(onRetry) { Text(stringResource(R.string.retry)) }
-                }
-                push?.confirmedTokenId == null -> {
-                    Text(stringResource(R.string.settings_push_pending))
-                    OutlinedButton(onRetry) { Text(stringResource(R.string.retry)) }
-                }
-                else -> {
-                    Text(stringResource(R.string.settings_push_ok))
-                    OutlinedButton(onSendTest) { Text(stringResource(R.string.settings_send_test)) }
-                }
-            }
-            when (test) {
-                null -> Unit
-                TestResult.Sent -> Text(stringResource(R.string.settings_test_sent), color = muted)
-                is TestResult.Failed -> Text(errorMessage(test.error), color = ZulixTheme.colors.error)
-            }
-            if (realm != null) {
-                val isOn = realm.settings.pushesWhileOnline
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        .toggleable(isOn, role = Role.Switch, onValueChange = onSetPushesWhileOnline),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(stringResource(R.string.settings_pushes_while_online), Modifier.weight(1f))
-                    Switch(isOn, onCheckedChange = null)
-                }
-                if (!isOn) Text(stringResource(R.string.settings_pushes_while_online_off), style = small, color = muted)
-                pushesWhileOnlineError?.let {
-                    Text(stringResource(R.string.settings_pushes_while_online_error, errorMessage(it)), color = ZulixTheme.colors.error)
-                }
-            }
-            SectionDivider()
+        PageRow(R.drawable.ic_account, stringResource(R.string.settings_account), stringResource(R.string.settings_account_summary)) {
+            onNavigate(Screen.AccountSettings)
+        }
+        PageRow(R.drawable.ic_phone, stringResource(R.string.settings_app), stringResource(R.string.settings_app_summary)) {
+            onNavigate(Screen.AppSettings)
+        }
+        SectionDivider()
 
-            MarkReadChoices(markReadOnScroll, onSetMarkReadOnScroll)
-            Text(stringResource(R.string.settings_mark_read_note), style = small, color = muted)
-            SectionDivider()
+        PageRow(R.drawable.ic_bell, stringResource(R.string.settings_notifications), stringResource(when (push) {
+            PushStatus.BLOCKED -> R.string.settings_notifications_summary_blocked
+            PushStatus.FAILED -> R.string.settings_notifications_summary_error
+            PushStatus.PENDING -> R.string.settings_notifications_summary_pending
+            PushStatus.OK -> R.string.settings_notifications_summary_ok
+        })) { onNavigate(Screen.NotificationStatus) }
+        PageRow(R.drawable.ic_info, stringResource(R.string.settings_about),
+            stringResource(R.string.settings_about_summary, BuildConfig.VERSION_NAME)) { onNavigate(Screen.About) }
+        SectionDivider()
 
-            if (realm != null) {
-                EmojisetChoices(realm, onSetEmojiset)
-                Text(stringResource(R.string.settings_emojiset_note), style = small, color = muted)
-                emojisetError?.let { Text(stringResource(R.string.settings_emojiset_error, errorMessage(it)), color = ZulixTheme.colors.error) }
-                SectionDivider()
-            }
-
+        Section {
             OutlinedButton({ isConfirming = true }) { Text(stringResource(R.string.settings_log_out)) }
-            Text(stringResource(R.string.settings_theme_note), style = small, color = muted)
-            if (realm != null) Text(stringResource(R.string.settings_server, realm.featureLevel), style = small, color = muted)
-            Text(stringResource(R.string.settings_version, BuildConfig.VERSION_NAME), style = small, color = muted)
-            Text(stringResource(R.string.settings_licenses), style = small, color = muted)
         }
     }
     if (isConfirming) AlertDialog(
@@ -291,18 +219,82 @@ fun SettingsContent(
         dismissButton = { TextButton({ isConfirming = false }) { Text(stringResource(R.string.cancel)) } })
 }
 
-/** A one-time note, gone for good once dismissed. */
+/** Where push notifications to this phone stand, most pressing first. */
+enum class PushStatus { BLOCKED, FAILED, PENDING, OK }
+
+fun pushStatus(account: Account, areNotificationsAllowed: Boolean) = when {
+    !areNotificationsAllowed -> PushStatus.BLOCKED
+    account.push?.error != null -> PushStatus.FAILED
+    account.push?.confirmedTokenId == null -> PushStatus.PENDING
+    else -> PushStatus.OK
+}
+
+/** Whether Android lets Zulix show notifications, checked again each time the screen comes back. */
+@Composable
+internal fun rememberNotificationsAllowed(): Boolean {
+    val context = LocalContext.current
+    var areAllowed by remember { mutableStateOf(true) }
+    LifecycleResumeEffect(Unit) { // may have changed in Android's settings
+        areAllowed = NotificationManagerCompat.from(context).areNotificationsEnabled()
+        onPauseOrDispose {}
+    }
+    return areAllowed
+}
+
+/** A page of Settings: a top bar with a back arrow, and the rest scrolling. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SettingsPage(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    Scaffold(
+        topBar = {
+            TopAppBar(title = { Text(title) },
+                navigationIcon = { AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack) },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulixTheme.colors.navigation))
+        },
+        containerColor = ZulixTheme.colors.background,
+    ) { padding ->
+        Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 4.dp),
+            content = content)
+    }
+}
+
 private val ContentPadding = 16.dp
 
-/** A line across the whole screen: it reaches past the content's side padding on both sides. */
+/** Text and controls, kept off the screen's edges. Rows that open a page go between sections, edge to edge. */
 @Composable
-private fun SectionDivider() = HorizontalDivider(Modifier.layout { measurable, constraints ->
-    val extra = (ContentPadding * 2).roundToPx()
-    val width = constraints.maxWidth + extra
-    val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
-    layout(constraints.maxWidth, placeable.height) { placeable.place(-ContentPadding.roundToPx(), 0) }
-}, color = ZulixTheme.colors.divider)
+internal fun Section(content: @Composable ColumnScope.() -> Unit) = Column(
+    Modifier.fillMaxWidth().padding(horizontal = ContentPadding, vertical = 14.dp),
+    verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
 
+/** A line across the whole screen, between sections. */
+@Composable
+internal fun SectionDivider() = HorizontalDivider(color = ZulixTheme.colors.divider)
+
+@Composable
+internal fun SectionHeading(text: String) = Text(text, Modifier.semantics { heading() },
+    style = MaterialTheme.typography.titleMedium, color = ZulixTheme.colors.sectionHeading)
+
+/** What a page's settings are and where they are kept, at its top. */
+@Composable
+internal fun PageNote(text: String) = Section {
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = ZulixTheme.colors.textMuted)
+}
+
+/** Opens another page: an icon, its name, and a line on what's there. */
+@Composable
+internal fun PageRow(@DrawableRes icon: Int, title: String, summary: String, onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 72.dp)
+        .padding(horizontal = ContentPadding, vertical = 12.dp),
+    horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically,
+) {
+    AppIcon(icon, size = 22.dp, tint = ZulixTheme.colors.icon)
+    Column(Modifier.weight(1f)) {
+        Text(title, style = MaterialTheme.typography.bodyLarge)
+        Text(summary, style = MaterialTheme.typography.bodyMedium, color = ZulixTheme.colors.textMuted)
+    }
+}
+
+/** A one-time note, gone for good once dismissed. */
 @Composable
 private fun Hint(text: String, onDismiss: () -> Unit) {
     Row(
@@ -313,57 +305,3 @@ private fun Hint(text: String, onDismiss: () -> Unit) {
         AppIconButton(R.drawable.ic_close, stringResource(R.string.dismiss), onDismiss, tint = ZulixTheme.colors.textMuted)
     }
 }
-
-/** The web app's "Automatically mark messages as read", with its three choices and their names. */
-@Composable
-private fun MarkReadChoices(selected: MarkReadOnScroll, onSelect: (MarkReadOnScroll) -> Unit) {
-    Text(stringResource(R.string.settings_mark_read), Modifier.semantics { heading() },
-        style = MaterialTheme.typography.titleMedium, color = ZulixTheme.colors.sectionHeading)
-    Column(Modifier.selectableGroup()) {
-        for (policy in MarkReadOnScroll.entries) {
-            val isSelected = policy == selected
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    .selectable(isSelected, role = Role.RadioButton, onClick = { onSelect(policy) }),
-                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioButton(isSelected, onClick = null)
-                Text(stringResource(when (policy) {
-                    MarkReadOnScroll.ALWAYS -> R.string.settings_mark_read_always
-                    MarkReadOnScroll.CONVERSATIONS_ONLY -> R.string.settings_mark_read_conversations
-                    MarkReadOnScroll.NEVER -> R.string.settings_mark_read_never
-                }), Modifier.weight(1f))
-            }
-        }
-    }
-}
-
-/** The web app's "Emoji theme" setting: each set the server offers, with a few emoji drawn in it. */
-@Composable
-private fun EmojisetChoices(realm: RealmState, onSelect: (String) -> Unit) {
-    Text(stringResource(R.string.settings_emojiset), Modifier.semantics { heading() },
-        style = MaterialTheme.typography.titleMedium, color = ZulixTheme.colors.sectionHeading)
-    Column(Modifier.selectableGroup()) {
-        for (set in realm.emojisets) {
-            val isSelected = set.key == realm.settings.emojiset
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    .selectable(isSelected, role = Role.RadioButton, onClick = { onSelect(set.key) }),
-                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioButton(isSelected, onClick = null)
-                Text(set.name, Modifier.weight(1f))
-                Row(Modifier.clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    if (set.isText) Text(":relaxed:", color = ZulixTheme.colors.textMuted)
-                    else for (code in PREVIEW) {
-                        EmojiImage(listOf(absoluteUrl(Emojiset.imageUrl(set.key, code))), Modifier.size(22.dp), fallback = emojiText(code))
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** The ones the web app's setting shows. */
-private val PREVIEW = listOf("1f604", "1f44d", "1f680", "1f389")

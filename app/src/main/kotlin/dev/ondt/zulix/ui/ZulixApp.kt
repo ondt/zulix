@@ -38,6 +38,10 @@ import dev.ondt.zulix.ui.home.HomeScreen
 import dev.ondt.zulix.ui.image.ImageViewerScreen
 import dev.ondt.zulix.ui.login.LoginScreen
 import dev.ondt.zulix.ui.newconversation.NewConversationScreen
+import dev.ondt.zulix.ui.settings.AboutScreen
+import dev.ondt.zulix.ui.settings.AccountSettingsScreen
+import dev.ondt.zulix.ui.settings.AppSettingsScreen
+import dev.ondt.zulix.ui.settings.NotificationStatusScreen
 import dev.ondt.zulix.ui.settings.SettingsScreen
 import dev.ondt.zulix.ui.theme.ZulixTheme
 
@@ -112,7 +116,11 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
                         entry<Screen.ImageViewer> {
                             ImageViewerScreen(environment.absolute(it.url), it.title, ::back) { links.open(it.url) }
                         }
-                        entry<Screen.Settings> { SettingsScreen(::back) }
+                        entry<Screen.Settings> { SettingsScreen(::back, ::navigate) }
+                        entry<Screen.AccountSettings> { AccountSettingsScreen(::back) }
+                        entry<Screen.AppSettings> { AppSettingsScreen(::back, ::navigate) }
+                        entry<Screen.NotificationStatus> { NotificationStatusScreen(::back) }
+                        entry<Screen.About> { AboutScreen(::back) }
                         entry<Screen.CustomizeTabs> { CustomizeTabsScreen(::back) }
                     })
             }
