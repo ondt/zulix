@@ -37,6 +37,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
@@ -74,8 +75,11 @@ fun InlineText(
         }
         if (written.marks.isEmpty()) emoji else emoji + PADDING
     }
+    // Images in the line (MediaPreviews.kt) make it taller, which a fixed line height wouldn't allow.
+    val pictures = pictureContent(inlines, style)
+    val lineStyle = if (pictures.isEmpty()) style else style.copy(lineHeight = TextUnit.Unspecified)
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
-    Text(written.text, modifier.drawMarks(written) { layout }, inlineContent = inlineContent, style = style,
+    Text(written.text, modifier.drawMarks(written) { layout }, inlineContent = inlineContent + pictures, style = lineStyle,
         maxLines = maxLines, overflow = overflow, onTextLayout = { layout = it })
 }
 
@@ -179,6 +183,7 @@ private class InlineWriter(
             is Inline.CustomEmoji ->
                 if (environment.showsEmojiAsText) append(":${inline.name}:") else picture(inline.key, ":${inline.name}:")
             is Inline.Time -> time(inline)
+            is Inline.Picture -> picture(inline.key, inline.image.title.ifEmpty { "image" })
             Inline.LineBreak -> append('\n')
         }
     }

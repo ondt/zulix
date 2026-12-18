@@ -24,14 +24,14 @@ private fun parseBlocks(nodes: List<Node>): List<Block> {
     fun add(block: Block) {
         val last = blocks.lastOrNull()
         if (block is Block.Images && last is Block.Images) {
-            blocks[blocks.lastIndex] = Block.Images(last.images + block.images)
+            blocks[blocks.lastIndex] = Block.Images(last.images + block.images, last.textBefore, block.textAfter)
         } else {
             blocks += block
         }
     }
 
     fun flush() {
-        if (loose.isNotEmpty()) parseParagraph(loose, Block::Paragraph).forEach(::add)
+        if (loose.isNotEmpty()) parseParagraph(loose, isParagraph = false, Block::Paragraph).forEach(::add)
         loose.clear()
     }
 
@@ -54,10 +54,10 @@ private fun parseBlocks(nodes: List<Node>): List<Block> {
 }
 
 private fun parseBlock(element: Element): List<Block> = when (element.normalName()) {
-    "p" -> parseParagraph(element.childNodes(), Block::Paragraph)
+    "p" -> parseParagraph(element.childNodes(), isParagraph = true, Block::Paragraph)
     "h1", "h2", "h3", "h4", "h5", "h6" -> {
         val level = element.normalName().drop(1).toInt()
-        parseParagraph(element.childNodes()) { Block.Heading(level, it) }
+        parseParagraph(element.childNodes(), isParagraph = false) { Block.Heading(level, it) }
     }
     "ul" -> listOf(Block.ItemList(start = null, parseItems(element), isLoose(element)))
     "ol" -> listOf(Block.ItemList(start = element.attr("start").toIntOrNull() ?: 1, parseItems(element), isLoose(element)))
@@ -179,12 +179,18 @@ private fun parseEmbed(element: Element): Block? {
             ?.let { CSS_URL.find(it)?.groupValues?.get(1) })
 }
 
-/** Splits out images and display math, which are blocks here but sit inside paragraphs in the HTML. */
-private fun parseParagraph(nodes: List<Node>, makeBlock: (List<Inline>) -> Block): List<Block> {
+/**
+ * Splits out display math, audio and galleries, which are blocks here but sit inside paragraphs in
+ * the HTML. As in the web app (postprocess_content.ts), an uploaded image ([isParagraph] only)
+ * makes a gallery when it has a paragraph to itself or a line break on either side; one that runs
+ * on with the text stays in the line.
+ */
+private fun parseParagraph(nodes: List<Node>, isParagraph: Boolean, makeBlock: (List<Inline>) -> Block): List<Block> {
     val blocks = mutableListOf<Block>()
     val run = mutableListOf<Node>()
     fun flush() {
-        val inlines = parseInlines(run)
+        // The line break that ended the line before a gallery or math goes with it.
+        val inlines = parseInlines(run).let { if (blocks.isEmpty()) it else it.dropWhile { inline -> inline == Inline.LineBreak } }
         if (inlines.isNotEmpty()) blocks += makeBlock(inlines)
         run.clear()
     }
@@ -192,7 +198,7 @@ private fun parseParagraph(nodes: List<Node>, makeBlock: (List<Inline>) -> Block
         val standalone = (node as? Element)?.let { element ->
             when {
                 element.hasClass("katex-display") -> Block.MathBlock(element.tex())
-                element.hasClass("inline-image") ->
+                element.hasClass("inline-image") && isParagraph && !element.isRunInlineWithText() ->
                     Block.Images(listOf(parseImage(element, link = null, title = element.attr("alt"))))
                 element.normalName() == "audio" -> parseBlock(element).single()
                 else -> null
@@ -211,7 +217,20 @@ private fun parseParagraph(nodes: List<Node>, makeBlock: (List<Inline>) -> Block
         }
     }
     flush()
-    return blocks
+    return blocks.mapIndexed { index, block ->
+        if (block !is Block.Images) block
+        else block.copy(textBefore = blocks.getOrNull(index - 1) is Block.Paragraph,
+            textAfter = blocks.getOrNull(index + 1) is Block.Paragraph)
+    }
+}
+
+/** The web app's is_media_run_inline_with_text: something other than a line break right before or after. */
+private fun Element.isRunInlineWithText(): Boolean {
+    val before = previousSibling()
+    val after = nextSibling()
+    if (before == null && after == null) return false
+    fun Node?.isBreak() = (this is TextNode && wholeText == "\n") || (this is Element && normalName() == "br")
+    return !before.isBreak() && !after.isBreak()
 }
 
 private fun Element.tex() = selectFirst("annotation[encoding=application/x-tex]")?.wholeText()?.trim() ?: text()
@@ -259,6 +278,8 @@ private fun parseInline(node: Node): List<Inline> {
         "time" -> listOf(parseTime(element))
         "img" -> if (element.hasClass("emoji")) {
             listOf(Inline.CustomEmoji(element.attr("src"), element.attr("alt").trim(':')))
+        } else if (element.hasClass("inline-image")) {
+            listOf(Inline.Picture(parseImage(element, link = null, title = element.attr("alt"))))
         } else {
             val url = element.attr("data-original-src").ifEmpty { element.attr("src") }
             listOf(Inline.Link(url, listOf(Inline.Text(element.attr("alt").ifEmpty { "image" }))))

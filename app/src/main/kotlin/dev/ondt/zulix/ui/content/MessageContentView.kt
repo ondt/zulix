@@ -116,6 +116,8 @@ private val BlockGap = 6.dp
  */
 private fun gapBetween(above: Block, below: Block, isTightItem: Boolean) = when {
     above is Block.Paragraph && below is Block.ItemList -> if (isTightItem) 0.dp else BlockGap / 2
+    // A gallery inside a paragraph (rendered_markdown.css p .message-thumbnail-gallery).
+    (below is Block.Images && below.textBefore) || (above is Block.Images && above.textAfter) -> BlockGap / 2
     else -> BlockGap
 }
 

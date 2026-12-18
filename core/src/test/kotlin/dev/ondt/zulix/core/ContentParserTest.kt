@@ -50,6 +50,7 @@ class ContentParserTest {
             is Inline.Emoji, is Inline.CustomEmoji -> ""
             is Inline.Time -> "TIME"
             is Inline.Math -> it.tex
+            is Inline.Picture -> ""
             Inline.LineBreak -> " "
         }
     }
@@ -151,9 +152,34 @@ class ContentParserTest {
         listOf(Block.Media("https://external-content.zulipcdn.net/external_content/57cf/6874", "Audio link")),
         parse("""<p><audio controls data-original-url="http://example.com/audio.mp3" preload="metadata" src="https://external-content.zulipcdn.net/external_content/57cf/6874" title="Audio link"></audio></p>"""))
 
-    @Test fun splitsInlineImagesOutOfParagraphs() {
-        val blocks = parse("""<p>before <img alt="cat" class="inline-image" data-original-src="/user_uploads/c.png" src="/t.webp"> after</p>""")
+    private fun inlineImage(name: String) =
+        """<img alt="$name" class="inline-image" data-original-content-type="image/png" data-original-dimensions="128x128" data-original-src="/user_uploads/2/ab/$name.png" src="/user_uploads/thumbnail/2/ab/$name.png/840x560.webp">"""
+
+    @Test fun makesAGalleryOfAnImageAloneInItsParagraph() {
+        val images = parse("<p>${inlineImage("a")}</p>").single() as Block.Images
+        assertEquals("/user_uploads/2/ab/a.png", images.images.single().originalUrl)
+        assertEquals(false to false, images.textBefore to images.textAfter)
+    }
+
+    @Test fun makesAGalleryOfImagesOnTheirOwnLines() {
+        val blocks = parse("<p>before<br>\n${inlineImage("a")}<br>\n${inlineImage("b")}<br>\nafter</p>")
         assertEquals(listOf("Paragraph", "Images", "Paragraph"), blocks.map { it::class.simpleName })
+        val images = blocks[1] as Block.Images
+        assertEquals(2, images.images.size)
+        assertEquals(true to true, images.textBefore to images.textAfter)
+        assertEquals(listOf(Inline.Text("before")), (blocks[0] as Block.Paragraph).inlines)
+        assertEquals(listOf(Inline.Text("after")), (blocks[2] as Block.Paragraph).inlines)
+    }
+
+    @Test fun keepsImagesThatRunOnWithTheTextInTheLine() {
+        val inlines = (parse("<p>before ${inlineImage("a")} after</p>").single() as Block.Paragraph).inlines
+        assertEquals(listOf("Text", "Picture", "Text"), inlines.map { it::class.simpleName })
+        assertEquals(128, (inlines[1] as Inline.Picture).image.width)
+    }
+
+    @Test fun keepsImagesOutsideParagraphsInTheLine() {
+        val item = (parse("<ul>\n<li>${inlineImage("a")}</li>\n</ul>").single() as Block.ItemList).items.single()
+        assertEquals("Picture", ((item.single() as Block.Paragraph).inlines.single())::class.simpleName)
     }
 
     @Test fun readsSpoilersAndNestedLists() {

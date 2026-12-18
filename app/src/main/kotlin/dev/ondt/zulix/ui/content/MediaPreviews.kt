@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
@@ -38,12 +39,15 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -63,6 +67,7 @@ import coil3.size.Precision
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.content.Block
 import dev.ondt.zulix.core.content.Image
+import dev.ondt.zulix.core.content.Inline
 import dev.ondt.zulix.core.content.MediaKind
 import dev.ondt.zulix.data.AudioPlayback
 import dev.ondt.zulix.data.VideoFrame
@@ -222,6 +227,55 @@ private fun VideoFrameImage(url: String) {
 @Composable
 private fun PlayButton(em: Dp) =
     AppIcon(R.drawable.ic_media_play_button, size = em * (32 * WEB_PX * 0.8f), tint = Color.Unspecified)
+
+/** The key of a picture in [InlineText]'s inline content. */
+internal val Inline.Picture.key get() = "picture:${image.thumbnailUrl}"
+
+/** Pictures in [inlines], in links and styled text too. */
+internal fun pictures(inlines: List<Inline>): List<Inline.Picture> = inlines.flatMap {
+    when (it) {
+        is Inline.Picture -> listOf(it)
+        is Inline.Styled -> pictures(it.children)
+        is Inline.Link -> pictures(it.children)
+        else -> emptyList()
+    }
+}
+
+/**
+ * Uploaded images that run on with the text (.message-media-inline-image): in the line, sitting
+ * on the baseline, as tall as a preview or a smaller image's own size, 2px from the text beside
+ * them (none before one that starts the paragraph) and 3px from the lines above and below. There
+ * is no frame. The line grows to fit, so the text holding them needs no fixed line height.
+ */
+@Composable
+internal fun pictureContent(inlines: List<Inline>, style: TextStyle): Map<String, InlineTextContent> {
+    val found = pictures(inlines)
+    if (found.isEmpty()) return emptyMap()
+    val environment = LocalContentEnvironment.current
+    val em = emDp(style)
+    val box = em * (10f * environment.mediaPreviewSize / 100f)
+    // The web app lets these run past the text; here they stop short of the screen's edge.
+    val limit = (LocalConfiguration.current.screenWidthDp * 0.75f).dp
+    return remember(found, environment, em, box, limit) { found.associate { picture ->
+        val image = picture.image
+        val size = naturalSize(image.width ?: 1, image.height ?: 1, box, limit)
+        val start = if (inlines.firstOrNull() === picture) 0.dp else em * (2 * WEB_PX)
+        val end = em * (2 * WEB_PX)
+        val vertical = em * (3 * WEB_PX)
+        val placeholder = Placeholder(
+            ((size.width + start + end) / em).em, ((size.height + vertical * 2) / em).em, PlaceholderVerticalAlign.AboveBaseline)
+        picture.key to InlineTextContent(placeholder) {
+            AsyncImage(
+                environment.absolute(image.thumbnailUrl).takeUnless { image.isLoading },
+                contentDescription = image.title.ifEmpty { stringResource(R.string.image) },
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .padding(start = start, end = end, top = vertical, bottom = vertical)
+                    .fillMaxSize()
+                    .clickable { environment.onOpenImage(image) })
+        }
+    } }
+}
 
 /**
  * A link preview (.message_embed): the blockquote's bar 3.5px in, 5px padding, a 7em square

@@ -59,7 +59,12 @@ sealed interface Block {
     data class ItemList(val start: Int?, val items: List<List<Block>>, val loose: Boolean = false) : Block
     data class Spoiler(val header: List<Block>, val content: List<Block>) : Block
     data class MathBlock(val tex: String) : Block
-    data class Images(val images: List<Image>) : Block
+    /**
+     * A gallery of image and video previews, as the web app groups them (postprocess_content.ts).
+     * A gallery the server put inside a paragraph, between lines of its text, has [textBefore] or
+     * [textAfter]: the web app gives it half the usual room from that text.
+     */
+    data class Images(val images: List<Image>, val textBefore: Boolean = false, val textAfter: Boolean = false) : Block
     /** An audio file, which the web app draws as a player. */
     data class Media(val url: String, val title: String) : Block
     data class Table(val header: List<Cell>, val rows: List<List<Cell>>) : Block
@@ -119,6 +124,8 @@ sealed interface Inline {
     data class CustomEmoji(val imageUrl: String, val name: String) : Inline
     data class Time(val instant: Instant) : Inline
     data class Math(val tex: String) : Inline
+    /** An uploaded image written into a line of text, which the web app keeps in the line. */
+    data class Picture(val image: Image) : Inline
     data object LineBreak : Inline
 
     enum class Style { BOLD, ITALIC, STRIKETHROUGH }
@@ -156,6 +163,7 @@ fun List<Inline>.plainText(): String = joinToString("") { inline ->
         is Inline.CustomEmoji -> ":${inline.name}:"
         is Inline.Time -> inline.instant.toString()
         is Inline.Math -> inline.tex
+        is Inline.Picture -> inline.image.title.ifEmpty { "[image]" }
         Inline.LineBreak -> "\n"
     }
 }
