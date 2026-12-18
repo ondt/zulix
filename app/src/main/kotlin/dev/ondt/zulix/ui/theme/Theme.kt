@@ -49,7 +49,8 @@ val SourceCode = FontFamily(
  * Where the web app has the same kind of text, a style keeps its size relative to 16px:
  * - titleLarge: a modal's title, 1.25em on a 1.2 line (modal.css .modal__title).
  * - titleMedium: the sidebars' action headings, 1.0625em (--font-size-sidebar-action-heading).
- * - bodySmall: the feed's dates and times, 0.857em to 0.929em (.recipient_row_date, .message-time).
+ * - bodySmall: the recipient bar's date, 0.857em of the bar's 1.0714em (.recipient_row_date). The
+ *   message time has a 15sp style of its own (MessageRow.kt, .message-time).
  * - labelLarge: buttons, the base size on a 1.25 line (buttons.css .action-button).
  * - labelMedium: date dividers, 12/14em on a 17px line (message_row.css .date-divider-content).
  * - labelSmall: the EDITED marker, 0.7143em (message_row.css .message_edit_notice).

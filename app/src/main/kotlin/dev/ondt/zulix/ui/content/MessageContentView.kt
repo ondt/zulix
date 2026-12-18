@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -272,11 +271,15 @@ private fun LinkPreview(preview: Block.LinkPreview) {
             AsyncImage(environment.absolute(it), contentDescription = null, contentScale = ContentScale.Crop,
                 modifier = Modifier.size(64.dp).clip(RoundedCornerShape(4.dp)))
         }
+        // As in the web app (rendered_markdown.css .message_embed_title and _description):
+        // the title at 1.2em of the message text on its 1.4 line, in the link color at normal
+        // weight, and the description at the message text's size, each at most two lines.
+        val base = LocalTextStyle.current
         Column(Modifier.heightIn(min = 64.dp)) {
-            Text(preview.title, color = ZulixTheme.colors.link, fontWeight = FontWeight.SemiBold,
+            Text(preview.title, color = ZulixTheme.colors.link,
+                style = base.copy(fontSize = base.fontSize * 1.2f, lineHeight = base.lineHeight * 1.2f),
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(preview.description, style = MaterialTheme.typography.bodySmall,
-                maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Text(preview.description, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }

@@ -143,7 +143,7 @@ private fun MessageLayout(
                     if (isStarred) AppIcon(R.drawable.ic_star_filled, Modifier.padding(start = 8.dp, top = 5.dp), 13.dp, colors.star,
                         stringResource(R.string.starred))
                     Text(time, Modifier.padding(start = 8.dp).alignByBaseline(), maxLines = 1,
-                        style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
+                        style = MessageTimeStyle, color = colors.textMuted)
                 }
                 content()
             }
@@ -245,3 +245,10 @@ private fun dayName(date: LocalDate): String {
         else -> Times.shortDate(date, today)
     }
 }
+
+/**
+ * The web app's message time, 0.9286em of the base (message_row.css .message-time), so
+ * 15sp. It sits on the sender's baseline; its line is shorter than the name's, so it
+ * never makes the sender line taller.
+ */
+private val MessageTimeStyle @Composable get() = MaterialTheme.typography.bodySmall.copy(fontSize = 15.sp, lineHeight = 19.sp)

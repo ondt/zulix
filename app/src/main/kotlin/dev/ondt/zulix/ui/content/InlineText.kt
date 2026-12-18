@@ -105,7 +105,8 @@ private class InlineWriter(
         }
     }
 
-    private val codeSpan = SpanStyle(fontFamily = SourceCode, fontSize = 0.88.em, background = colors.code)
+    // The web app's inline code: 0.825em (rendered_markdown.css code), the code blocks' size.
+    private val codeSpan = SpanStyle(fontFamily = SourceCode, fontSize = 0.825.em, background = colors.code)
 
     private fun mentionSpan(mention: Inline.Mention): SpanStyle {
         val isGroup = mention.kind != Inline.MentionKind.USER
