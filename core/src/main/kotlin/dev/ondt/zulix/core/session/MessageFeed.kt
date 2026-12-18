@@ -5,6 +5,7 @@ import dev.ondt.zulix.core.api.Event
 import dev.ondt.zulix.core.api.MessagesResult
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Message
+import dev.ondt.zulix.core.model.MessageFlag
 import dev.ondt.zulix.core.model.Narrow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -151,22 +152,75 @@ class MessageFeed(
                 }
             }
             is Event.UpdateMessage -> if (event.movedTo() != null) onMoved(event) else publish()
-            is Event.DeleteMessages, is Event.UpdateFlags -> publish()
-            is Event.Reaction -> if (event.messageId in ids) publish() else onReaction(event.messageId)
+            is Event.DeleteMessages -> publish()
+            is Event.UpdateFlags -> {
+                publish()
+                if (narrow == Narrow.Starred && event.flag == MessageFlag.STARRED && event.op == "add") event.messages.forEach(::onJoined)
+            }
+            is Event.Reaction -> when {
+                event.messageId in ids -> publish()
+                narrow == Narrow.Reactions && event.op == "add" -> onJoined(event.messageId)
+            }
             else -> Unit
         }
     }
 
-    /** A first reaction puts one of your messages into that view, at its place in time. */
-    private fun onReaction(messageId: Long) {
-        val state = _state.value
+    /**
+     * A message that may have just come to belong here, like one of yours getting its first
+     * reaction, goes in at its place in time. One this phone doesn't have is fetched first.
+     */
+    private fun onJoined(messageId: Long) {
+        if (messageId in ids || !_state.value.isLoaded || !isInWindow(messageId)) return
+        if (messageId in session.messages.value) add(messageId) else session.lookUp(narrow, messageId)
+    }
+
+    /** Called with the messages of [narrow] that [ZulipSession.lookUp] fetched. */
+    internal fun onLookedUp(messageIds: Collection<Long>) {
+        if (!_state.value.isLoaded) return
+        messageIds.filter { it !in ids && isInWindow(it) }.forEach(::add)
+    }
+
+    private fun add(messageId: Long) {
         val message = session.messages.value[messageId] ?: return
-        if (narrow != Narrow.Reactions || !state.isLoaded || session.state.value?.shows(message, narrow) != true) return
-        val isInWindow = (state.hasOldest || messageId > (ids.firstOrNull() ?: 0)) &&
-            (state.hasNewest || messageId < (ids.lastOrNull() ?: Long.MAX_VALUE))
-        if (!isInWindow) return
+        if (session.state.value?.shows(message, narrow) != true) return
         ids = (ids + messageId).sorted()
         publish()
+    }
+
+    /** Whether the loaded messages reach that far, so that a message there would be among them. */
+    private fun isInWindow(messageId: Long): Boolean {
+        val state = _state.value
+        return (state.hasOldest || messageId > (ids.firstOrNull() ?: 0)) &&
+            (state.hasNewest || messageId < (ids.lastOrNull() ?: Long.MAX_VALUE))
+    }
+
+    /**
+     * For a feed kept loaded while nobody shows it: back to at most [max] of the newest
+     * messages, without those that no longer belong, as a fresh opening would have them.
+     * False if it doesn't reach the newest and is longer, so it's better fetched again.
+     */
+    internal fun shrink(max: Int): Boolean {
+        val state = _state.value
+        if (!state.isLoaded) return true
+        if (!state.hasNewest) return ids.size <= max
+        if (state.isLoadingOlder || state.isLoadingNewer) fetch?.cancel()
+        val known = session.messages.value
+        val kept = ids.filter { id -> known[id]?.let(narrow::contains) == true }.takeLast(max)
+        val isCut = kept.firstOrNull() != ids.firstOrNull { id -> known[id]?.let(narrow::contains) == true }
+        ids = kept
+        publish { it.copy(hasOldest = it.hasOldest && !isCut, isLoadingOlder = false, isLoadingNewer = false, error = null) }
+        return true
+    }
+
+    /**
+     * Opening again a feed that was kept loaded: at the first message unread by now, like
+     * a fresh opening, rather than where that was when it loaded.
+     */
+    internal fun reopen() {
+        if (anchor != Anchor.FirstUnread) return
+        _state.update { state ->
+            if (!state.isLoaded) state else state.copy(initialAnchor = state.messages.firstOrNull { !it.isRead }?.id)
+        }
     }
 
     private fun onMoved(event: Event.UpdateMessage) {

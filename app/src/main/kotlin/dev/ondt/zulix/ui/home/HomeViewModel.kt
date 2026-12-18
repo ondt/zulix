@@ -14,9 +14,12 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class HomeUiState(
@@ -33,6 +36,14 @@ class HomeViewModel @Inject constructor(sessions: SessionManager, homeTabs: Home
     private val session = sessions.requireLogin().session
 
     val layout: StateFlow<HomeLayout<HomeView>?> = homeTabs.chosen
+
+    init {
+        // The feeds you have as tabs or top bar buttons load in the background, so that they open at once.
+        viewModelScope.launch {
+            homeTabs.chosen.filterNotNull().map { (it.tabs + it.topBar).mapNotNull(HomeView::narrow) }.distinctUntilChanged()
+                .collect(session::keepFeeds)
+        }
+    }
     val status: StateFlow<ConnectionStatus> = session.status
     val connectionError: StateFlow<Throwable?> = session.connectionError
 

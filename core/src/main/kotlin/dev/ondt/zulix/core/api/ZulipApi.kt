@@ -188,14 +188,16 @@ class ZulipApi(private val client: HttpClient, val credentials: Credentials) {
      * Without a [narrow] naming a channel, the server looks only among the messages you
      * received, so it also leaves out those sent to a channel while you weren't in it.
      * With [Narrow.InChannel] it looks at the channel's whole history, where you may read it.
+     * Any other [narrow] leaves out those that aren't in it.
      */
-    suspend fun messages(ids: Collection<Long>, narrow: Narrow.InChannel? = null): List<ApiMessage> = call<MessagesResult>(HttpMethod.Get, "messages") {
-        // The server refuses this together with anchor, num_before and the like, but not with a narrow.
-        parameter("message_ids", ids.joinToString(",", "[", "]"))
-        narrow?.let { parameter("narrow", it.toApi(0)) }
-        parameter("client_gravatar", false)
-        parameter("allow_empty_topic_name", true)
-    }.messages
+    suspend fun messages(ids: Collection<Long>, narrow: Narrow? = null, selfUserId: Int = 0): List<ApiMessage> =
+        call<MessagesResult>(HttpMethod.Get, "messages") {
+            // The server refuses this together with anchor, num_before and the like, but not with a narrow.
+            parameter("message_ids", ids.joinToString(",", "[", "]"))
+            narrow?.let { parameter("narrow", it.toApi(selfUserId)) }
+            parameter("client_gravatar", false)
+            parameter("allow_empty_topic_name", true)
+        }.messages
 
     /** The Markdown a message was written in, for quoting. */
     suspend fun messageSource(messageId: Long): String {

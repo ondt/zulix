@@ -91,6 +91,14 @@ class FakeServer(dispatcher: CoroutineDispatcher) {
         """{"id":$id,"type":"stream","stream_id":7,"subject":"$topic","display_recipient":"design","sender_id":$sender,
            "sender_full_name":"Aaron","content":"<p>m$id</p>","timestamp":$timestamp,"flags":[],"reactions":[$reactions]}"""
 
+    /** Answers to fetching a feed, by a word of its narrow like "mentioned" or "reaction". Others get [history]. */
+    val feeds = mutableMapOf<String, List<String>>()
+
+    /** While set, fetches of a feed wait for it. */
+    var holdFeeds: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+    var feedsInFlight = 0
+    var mostFeedsInFlight = 0
+
     /** What can be fetched by ID or from a direct conversation, beyond [history]. */
     val direct = mutableMapOf<Long, String>()
 
@@ -143,8 +151,11 @@ class FakeServer(dispatcher: CoroutineDispatcher) {
                 check(params.keys.none { it == "anchor" || it.startsWith("num_") }) { "The server refuses this" }
                 val ids = params.getValue("message_ids").trim('[', ']').split(',').map { it.toLong() }
                 val channel = channelOf(params["narrow"])
+                val narrow = params["narrow"].orEmpty()
                 val found = ids.sorted().mapNotNull { direct[it] ?: unreceived[it]?.takeIf { channel != null } }
                     .filter { channel == null || "\"stream_id\":$channel," in it }
+                    .filter { "\"reaction\"" !in narrow || "\"sender_id\":5," in it && "\"reactions\":[{" in it }
+                    .filter { "\"starred\"" !in narrow || "\"starred\"" in it }
                 json("""{"messages":[${found.joinToString()}]}""")
             }
             // The newest message of a topic.
@@ -176,7 +187,18 @@ class FakeServer(dispatcher: CoroutineDispatcher) {
                 holdHistory?.await()
                 json("""{"messages":[${history.joinToString()}],"found_oldest":true,"found_newest":true}""")
             }
-            "GET messages" -> json("""{"messages":[${history.joinToString()}],"found_oldest":true,"found_newest":true}""")
+            "GET messages" -> {
+                val narrow = params["narrow"].orEmpty()
+                feedsInFlight++
+                mostFeedsInFlight = maxOf(mostFeedsInFlight, feedsInFlight)
+                try {
+                    holdFeeds?.await()
+                } finally {
+                    feedsInFlight--
+                }
+                val messages = feeds.entries.firstOrNull { "\"${it.key}\"" in narrow }?.value ?: history
+                json("""{"messages":[${messages.joinToString()}],"found_oldest":true,"found_newest":true}""")
+            }
             "GET /static/emoji.json" -> json("""{"code_to_names":{"1f44d":["+1","thumbs_up_sign"],"1f493":["heartbeat"],
                 "1f49a":["green_heart"],"2764":["heart","love"]}}""")
             "GET realm/presence" -> json("""{"presences":{$presences},"server_timestamp":${serverSeconds()}.5}""")

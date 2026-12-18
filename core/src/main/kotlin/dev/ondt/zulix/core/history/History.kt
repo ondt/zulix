@@ -408,6 +408,11 @@ class History(
         reacted(from) to ids.filter { it >= from }.chunked(500).flatMapTo(HashSet()) { chunk -> get(chunk).map { it.id } }
     }
 
+    /** Who sent those of these messages that are saved. */
+    suspend fun senders(ids: Collection<Long>): Map<Long, Int> = read {
+        ids.chunked(500).flatMap { get(it) }.associate { it.id to it.senderId }
+    }
+
     // region Event queues
 
     /** The event queues saved by this run or an earlier one. */

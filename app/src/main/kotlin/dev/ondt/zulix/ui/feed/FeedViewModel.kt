@@ -18,6 +18,7 @@ import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.FeedState
 import dev.ondt.zulix.core.session.MessageFeed
+import dev.ondt.zulix.core.session.OutgoingMessage
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.DraftStore
 import dev.ondt.zulix.data.SessionManager
@@ -83,24 +84,37 @@ class FeedViewModel @AssistedInject constructor(
     private val openFeed = MutableStateFlow(
         open(screen.messageId?.let(Anchor::At) ?: Anchor.FirstUnread))
 
+    /** A feed you have as a tab or top bar button comes from the session already loaded. */
     private fun open(anchor: Anchor): OpenFeed {
         val scope = viewModelScope + Job(viewModelScope.coroutineContext[Job])
-        return OpenFeed(MessageFeed(session, narrow, anchor, scope), scope)
+        return OpenFeed(session.openFeed(narrow, anchor, scope), scope)
+    }
+
+    private fun buildState(realm: RealmState, feed: FeedState, outgoing: List<OutgoingMessage>, typing: Set<Int>) =
+        FeedUiState(realm, feed, feedItems(
+            messages = feed.messages,
+            outgoing = if (feed.isLoaded && feed.hasNewest) outgoing else emptyList(),
+            showRecipients = conversation == null,
+            realm = realm), typing)
+
+    private fun outgoingHere(outgoing: List<OutgoingMessage>) = outgoing.filter { it.conversation == conversation }
+    private fun typingHere(typing: Map<Conversation, Set<Int>>) = conversation?.let(typing::get).orEmpty()
+
+    /** A feed that's loaded already shows from the first frame, without a moment of the spinner. */
+    private fun loadedState(): FeedUiState? {
+        val realm = session.state.value ?: return null
+        val feed = openFeed.value.feed.state.value.takeIf { it.isLoaded } ?: return null
+        return buildState(realm, feed, outgoingHere(session.outgoing.value), typingHere(session.typing.value))
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val uiState: StateFlow<FeedUiState?> = combine(
         session.state.filterNotNull(),
         openFeed.flatMapLatest { it.feed.state },
-        session.outgoing.map { outgoing -> outgoing.filter { it.conversation == conversation } },
-        session.typing.map { typing -> conversation?.let(typing::get).orEmpty() },
-    ) { realm, feed, outgoing, typing ->
-        FeedUiState(realm, feed, feedItems(
-            messages = feed.messages,
-            outgoing = if (feed.isLoaded && feed.hasNewest) outgoing else emptyList(),
-            showRecipients = conversation == null,
-            realm = realm), typing)
-    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+        session.outgoing.map(::outgoingHere),
+        session.typing.map(::typingHere),
+        ::buildState,
+    ).flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), loadedState())
 
     private val _effects = Channel<FeedEffect>(Channel.BUFFERED)
     val effects = _effects.receiveAsFlow()

@@ -20,6 +20,7 @@ import io.ktor.client.engine.okhttp.OkHttp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import javax.inject.Qualifier
 import javax.inject.Singleton
@@ -58,7 +59,10 @@ abstract class AppModule {
         @Provides
         @Singleton
         fun httpClient(okHttp: OkHttpClient): HttpClient = zulipHttpClient(
-            OkHttp.create { preconfigured = okHttp },
+            // OkHttp's usual five requests per server can all be taken at startup: the open event
+            // request, the history, topic previews and the feeds loading in the background. Then
+            // a feed you open would wait for one of them.
+            OkHttp.create { preconfigured = okHttp.newBuilder().dispatcher(Dispatcher().apply { maxRequestsPerHost = 12 }).build() },
             userAgent = "Zulix/${BuildConfig.VERSION_NAME} (Android ${Build.VERSION.RELEASE})")
 
         @Provides

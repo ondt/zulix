@@ -41,7 +41,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -182,6 +184,7 @@ class ZulipSession(
                 resuming = false
                 failures = 0
                 fillInHistory()
+                preload()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -236,6 +239,7 @@ class ZulipSession(
         _messages.value = persistentHashMapOf()
         _typing.value = emptyMap()
         _outgoing.update { outgoing -> outgoing.filter { it.sentId == null } }
+        forgetFeeds()
         feeds.toList().forEach { it.restart() }
         filling?.cancel()
         uncertainDirect.clear()
@@ -536,6 +540,7 @@ class ZulipSession(
         _state.value = after
         _messages.value = _messages.value.reduce(event, after.selfUserId)
         history.onEvent(event, after.selfUserId)
+        if (lookingUp.isNotEmpty()) changedWhileLookingUp += event.messageIds().filter { it in lookingUp }
         when (event) {
             is Event.Typing -> applyTyping(event, after)
             is Event.NewMessage -> {
@@ -562,6 +567,190 @@ class ZulipSession(
         }
         builder.build()
     }
+
+    // region Feeds kept loaded
+
+    private class KeptFeed(val feed: MessageFeed, val job: Job) {
+        /** How many screens show it. */
+        var users = 0
+    }
+
+    /** By narrow, in the order of [wanted]. Guarded by itself: screens open feeds from the main thread. */
+    private val kept = LinkedHashMap<Narrow, KeptFeed>()
+
+    /** What [keepFeeds] asked for. Guarded by [kept]. */
+    private var wanted: List<Narrow> = emptyList()
+
+    /** Feeds that failed to load in the background on this connection, so they wait until opened. */
+    private val failedPreloads = HashSet<Narrow>()
+
+    private var preloader: Job? = null
+
+    /** Whether this connection's own work is done, so feeds may load in the background. */
+    private var mayPreload = false
+
+    /**
+     * Keeps these feeds loaded and current, so that they open at once: the views you have as
+     * tabs or top bar buttons. They load one at a time in the background, a few seconds after
+     * connecting and once the lists of conversations are in. A feed taken out of the list is
+     * dropped once no screen shows it.
+     */
+    fun keepFeeds(narrows: List<Narrow>) {
+        synchronized(kept) { wanted = narrows.distinct() }
+        scope.launch(confined) {
+            synchronized(kept) {
+                for ((narrow, feed) in kept.toList()) if (narrow !in wanted && feed.users == 0) drop(narrow)
+            }
+            preload()
+        }
+    }
+
+    /**
+     * A feed of [narrow] opening at [anchor], for as long as [scope] lives. One of [keepFeeds]
+     * opening at the first unread message comes loaded if it could be, and stays loaded after.
+     */
+    fun openFeed(narrow: Narrow, anchor: Anchor, scope: CoroutineScope): MessageFeed {
+        val entry = synchronized(kept) {
+            if (anchor != Anchor.FirstUnread || narrow !in wanted) return MessageFeed(this, narrow, anchor, scope)
+            (kept[narrow] ?: keep(narrow)).also { it.users++ }
+        }
+        entry.feed.reopen()
+        scope.coroutineContext.job.invokeOnCompletion { this.scope.launch(confined) { release(narrow, entry) } }
+        return entry.feed
+    }
+
+    private fun keep(narrow: Narrow): KeptFeed = synchronized(kept) {
+        val job = Job(scope.coroutineContext.job)
+        KeptFeed(MessageFeed(this, narrow, Anchor.FirstUnread, scope + job), job).also { kept[narrow] = it }
+    }
+
+    /** Only on [confined]. */
+    private fun drop(narrow: Narrow) {
+        val entry = synchronized(kept) { kept.remove(narrow) } ?: return
+        entry.job.cancel()
+        feeds -= entry.feed
+    }
+
+    private fun release(narrow: Narrow, entry: KeptFeed) {
+        synchronized(kept) {
+            entry.users--
+            if (entry.users > 0 || kept[narrow] !== entry) return
+            if (narrow in wanted && entry.feed.shrink(KEPT_MESSAGES)) return
+        }
+        drop(narrow)
+        preload()
+    }
+
+    /** At a new connection: what nobody shows loads again after its startup, the rest at once. */
+    private fun forgetFeeds() {
+        preloader?.cancel()
+        mayPreload = false
+        failedPreloads.clear()
+        synchronized(kept) { kept.filterValues { it.users == 0 }.keys.forEach(::drop) }
+        lookUps?.cancel()
+        toLookUp.clear()
+        lookingUp.clear()
+        changedWhileLookingUp.clear()
+    }
+
+    private fun nextToPreload(): Narrow? =
+        synchronized(kept) { wanted.firstOrNull { it !in kept && it !in failedPreloads } }
+
+    /** Loads the feeds of [keepFeeds] that aren't yet, one at a time, once the session is live and settled. */
+    private fun preload() {
+        if (preloader?.isActive == true || _status.value != ConnectionStatus.LIVE || nextToPreload() == null) return
+        preloader = scope.launch(confined) {
+            if (!mayPreload) {
+                delay(PRELOAD_DELAY)
+                // The lists of conversations come first.
+                while (true) filling?.takeIf { it.isActive }?.join() ?: break
+                mayPreload = true
+            }
+            while (true) {
+                val narrow = nextToPreload() ?: break
+                val entry = keep(narrow)
+                val loaded = entry.feed.state.first { it.isLoaded || it.error != null }
+                if (!loaded.isLoaded) {
+                    debugLog("Preloading $narrow failed: ${loaded.error}")
+                    failedPreloads += narrow
+                    if (synchronized(kept) { entry.users == 0 }) drop(narrow)
+                }
+            }
+        }
+    }
+
+    // endregion
+
+    // region Messages that may have joined a feed
+
+    /** By the narrow they may have joined. */
+    private val toLookUp = LinkedHashMap<Narrow, LinkedHashSet<Long>>()
+
+    /** Being fetched now. */
+    private val lookingUp = HashSet<Long>()
+
+    /** Of [lookingUp], those an event changed meanwhile, so the answer may be out of date. */
+    private val changedWhileLookingUp = HashSet<Long>()
+
+    private var lookUps: Job? = null
+
+    /**
+     * Fetches a message this phone doesn't have, which may have just come to belong in
+     * [narrow], for example one of yours that got its first reaction, and gives it to the
+     * feeds of [narrow] if it does. Gathers what comes in a burst into one request. Only on [confined].
+     */
+    internal fun lookUp(narrow: Narrow, messageId: Long) {
+        if (messageId in lookingUp) return // then it's in changedWhileLookingUp, and asked again
+        toLookUp.getOrPut(narrow, ::LinkedHashSet) += messageId
+        if (lookUps?.isActive == true) return
+        lookUps = scope.launch(confined) {
+            delay(LOOK_UP_DELAY)
+            while (true) {
+                val (narrow, waiting) = toLookUp.entries.firstOrNull() ?: break
+                val batch = waiting.take(ID_BATCH_SIZE)
+                waiting -= batch.toSet()
+                if (waiting.isEmpty()) toLookUp -= narrow
+                val self = _state.value?.selfUserId ?: break
+                lookUpBatch(narrow, batch, self)
+            }
+        }
+    }
+
+    private suspend fun lookUpBatch(narrow: Narrow, batch: List<Long>, self: Int) {
+        // The saved history knows who sent most recent messages, which saves asking for others'.
+        val ask = if (narrow == Narrow.Reactions) {
+            val senders = history.senders(batch)
+            batch.filter { (senders[it] ?: self) == self }
+        } else batch
+        if (ask.isEmpty()) return
+        lookingUp += ask
+        try {
+            val found = api.messages(ask, narrow, self).map { it.toMessage(self) }
+            val changed = ask.filter { it in changedWhileLookingUp }
+            if (changed.isNotEmpty()) toLookUp.getOrPut(narrow, ::LinkedHashSet) += changed
+            val fresh = found.filter { it.id !in changed }
+            addFetched(fresh)
+            val ids = fresh.map { it.id }
+            feeds.toList().filter { it.narrow == narrow }.forEach { it.onLookedUp(ids) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            debugLog("Looking up ${ask.size} messages for $narrow failed: $e")
+        } finally {
+            lookingUp -= ask.toSet()
+            changedWhileLookingUp -= ask.toSet()
+        }
+    }
+
+    private fun Event.messageIds(): Collection<Long> = when (this) {
+        is Event.Reaction -> listOf(messageId)
+        is Event.UpdateFlags -> messages
+        is Event.UpdateMessage -> messageIds + messageId
+        is Event.DeleteMessages -> messageIds + listOfNotNull(messageId)
+        else -> emptyList()
+    }
+
+    // endregion
 
     // region Typing
 
@@ -798,6 +987,15 @@ class ZulipSession(
 
         /** How many topics are asked for their newest message at once, when it doesn't come by ID. */
         const val PREVIEW_REQUESTS_AT_ONCE = 4
+
+        /** How long after connecting feeds start loading in the background. */
+        val PRELOAD_DELAY = 3.seconds
+
+        /** How many messages a feed kept loaded holds while no screen shows it: about its first page. */
+        const val KEPT_MESSAGES = 150
+
+        /** For gathering the reactions of a burst into one request. */
+        val LOOK_UP_DELAY = 1.seconds
 
         const val READ_BATCH_SIZE = 500
         val READ_BATCH_DELAY = 500.milliseconds
