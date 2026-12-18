@@ -72,6 +72,11 @@ sealed interface Block {
 /** [type] is the Pygments class, such as "k" for a keyword, or null for plain text. */
 data class CodeToken(val text: String, val type: String?)
 
+/**
+ * A preview in a gallery. [thumbnailUrl] is the picture to show; for [MediaKind.VIDEO] it is the
+ * video itself, whose first frame is the picture. [originalUrl] is what a tap opens. [width] and
+ * [height] are the original's, when the server says.
+ */
 data class Image(
     val thumbnailUrl: String,
     val originalUrl: String,
@@ -80,7 +85,21 @@ data class Image(
     val height: Int?,
     /** The server is still making the thumbnail. An event will replace this. */
     val isLoading: Boolean,
+    val kind: MediaKind = MediaKind.IMAGE,
+    /** An uploaded GIF or other moving image; [thumbnailUrl] is then the moving thumbnail. */
+    val isAnimated: Boolean = false,
 )
+
+enum class MediaKind {
+    IMAGE,
+    /** An uploaded or linked video file. */
+    VIDEO,
+    YOUTUBE,
+    /** Another site's video the server found with oEmbed, such as Vimeo. */
+    EMBED_VIDEO;
+
+    val isVideo get() = this != IMAGE
+}
 
 sealed interface Inline {
     data class Text(val text: String) : Inline

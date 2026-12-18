@@ -131,6 +131,8 @@
     <string name="spoiler_show">Show spoiler</string>
     <string name="spoiler_hide">Hide spoiler</string>
     <string name="image">Image</string>
+    <string name="video">Video</string>
+    <string name="play_video">Play video</string>
     <string name="open_in_browser">Open in browser</string>
     <string name="send_failed">Not sent: <xliff:g id="reason">%s</xliff:g></string>
     <string name="discard">Discard</string>

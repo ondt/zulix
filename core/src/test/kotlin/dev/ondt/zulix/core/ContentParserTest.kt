@@ -3,6 +3,7 @@ package dev.ondt.zulix.core
 import dev.ondt.zulix.core.content.Block
 import dev.ondt.zulix.core.content.CodeToken
 import dev.ondt.zulix.core.content.Inline
+import dev.ondt.zulix.core.content.MediaKind
 import dev.ondt.zulix.core.content.MessageContent
 import dev.ondt.zulix.core.content.parseMessageContent
 import kotlinx.serialization.json.Json
@@ -108,6 +109,25 @@ class ContentParserTest {
         val block = parse("<p>two</p>\n" + image(1) + image(2))[1] as Block.Images
         assertEquals(listOf("/user_uploads/1.png", "/user_uploads/2.png"), block.images.map { it.originalUrl })
         assertEquals(1920 to 1080, block.images[0].let { it.width to it.height })
+    }
+
+    // Samples from the server's tests (zerver/tests/test_markdown.py and test_markdown_thumbnail.py at 13.5).
+
+    @Test fun readsYouTubePreviewsAsVideos() {
+        val html = """<p><a href="https://youtu.be/hx1mjT73xYE">https://youtu.be/hx1mjT73xYE</a></p>
+<div class="youtube-video message_inline_image"><a data-id="hx1mjT73xYE" href="https://youtu.be/hx1mjT73xYE"><img src="https://i.ytimg.com/vi/hx1mjT73xYE/default.jpg"></a></div>"""
+        val video = (parse(html)[1] as Block.Images).images.single()
+        assertEquals(MediaKind.YOUTUBE, video.kind)
+        assertEquals("https://youtu.be/hx1mjT73xYE", video.originalUrl)
+        // The web app's sharper picture for older messages.
+        assertEquals("https://i.ytimg.com/vi/hx1mjT73xYE/mqdefault.jpg", video.thumbnailUrl)
+    }
+
+    @Test fun readsOEmbedVideosAsVideos() {
+        val html = """<div class="embed-video message_inline_image"><a data-id="&lt;iframe src=&quot;https://player.vimeo.com/video/58336187&quot;&gt;&lt;/iframe&gt;" href="https://vimeo.com/58336187" title="Big Buck Bunny"><img src="https://external-content.zulipcdn.net/external_content/abc/123"></a></div>"""
+        val video = (parse(html).single() as Block.Images).images.single()
+        assertEquals(MediaKind.EMBED_VIDEO to "https://vimeo.com/58336187", video.kind to video.originalUrl)
+        assertEquals("Big Buck Bunny", video.title)
     }
 
     @Test fun splitsInlineImagesOutOfParagraphs() {

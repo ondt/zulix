@@ -68,6 +68,8 @@ data class InitialSnapshot(
     @SerialName("realm_icon_url") val realmIconUrl: String? = null,
     @SerialName("realm_empty_topic_display_name") val emptyTopicName: String = "general chat",
     @SerialName("realm_mandatory_topics") val mandatoryTopics: Boolean = false,
+    /** How tall previews are, in percent of the web app's 10em. Since feature level 469. */
+    @SerialName("realm_media_preview_size") val mediaPreviewSize: Int = 100,
     @SerialName("max_message_length") val maxMessageLength: Int = 10_000,
     @SerialName("max_topic_length") val maxTopicLength: Int = 60,
     @SerialName("realm_users") val users: List<ApiUser> = emptyList(),

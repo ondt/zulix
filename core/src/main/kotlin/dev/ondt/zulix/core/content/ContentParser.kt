@@ -120,21 +120,38 @@ private fun parseTable(table: Element): Block.Table {
         rows = table.select("tbody tr").map(::cells))
 }
 
-private fun parseImage(img: Element, link: String?, title: String): Image {
+private fun parseImage(img: Element, link: String?, title: String, kind: MediaKind = MediaKind.IMAGE): Image {
     val size = img.attr("data-original-dimensions").split('x').mapNotNull { it.toIntOrNull() }
+    var src = img.attr("src")
+    // As the web app does (postprocess_content.ts): older messages have YouTube's 120x90 picture,
+    // newer ones its sharper 320x180 one.
+    if (kind == MediaKind.YOUTUBE) src = src.replace(YOUTUBE_SMALL, "/mqdefault.jpg")
     return Image(
-        thumbnailUrl = img.attr("src"),
+        thumbnailUrl = src,
         originalUrl = link ?: img.attr("data-original-src").ifEmpty { img.attr("src") },
         title = title,
-        width = size.getOrNull(0)?.takeIf { size.size == 2 },
-        height = size.getOrNull(1),
-        isLoading = img.hasClass("image-loading-placeholder"))
+        width = size.getOrNull(0)?.takeIf { size.size == 2 && it > 0 },
+        height = size.getOrNull(1)?.takeIf { size.size == 2 && it > 0 },
+        isLoading = img.hasClass("image-loading-placeholder"),
+        kind = kind,
+        isAnimated = img.attr("data-animated") == "true")
 }
 
+private val YOUTUBE_SMALL = Regex("/default\\.jpg$")
+
+/**
+ * The server's previews: an image, a YouTube video (with the video's ID in data-id), or a video
+ * another site described through oEmbed (embed-video; vimeo-video in old messages).
+ */
 private fun parseImagePreview(element: Element): Image? {
     val img = element.selectFirst("img") ?: return null
     val link = element.selectFirst("a")
-    return parseImage(img, link?.attr("href")?.ifEmpty { null }, link?.attr("title").orEmpty())
+    val kind = when {
+        element.hasClass("youtube-video") -> MediaKind.YOUTUBE
+        element.hasClass("embed-video") || element.hasClass("vimeo-video") -> MediaKind.EMBED_VIDEO
+        else -> MediaKind.IMAGE
+    }
+    return parseImage(img, link?.attr("href")?.ifEmpty { null }, link?.attr("title").orEmpty(), kind)
 }
 
 private fun parseVideo(element: Element): Block? {

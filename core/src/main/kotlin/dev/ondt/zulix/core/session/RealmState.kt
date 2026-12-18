@@ -78,6 +78,8 @@ data class RealmState(
      * ([dev.ondt.zulix.core.model.isUserInGroup]). Kept in step with [userGroups].
      */
     val selfGroupIds: Set<Int> = emptySet(),
+    /** The organization's media_preview_size, in percent; as of register. */
+    val mediaPreviewSize: Int = 100,
 ) {
     fun withUserGroups(groups: PersistentMap<Int, UserGroup>): RealmState =
         if (groups === userGroups) this else copy(userGroups = groups, selfGroupIds = groupIdsOf(groups, selfUserId))
@@ -166,6 +168,7 @@ data class RealmState(
                 isPresenceOff = isPresenceOff,
                 presenceInterval = presenceIntervalSeconds.seconds,
                 presenceOfflineAfter = presenceOfflineAfterSeconds.seconds,
+                mediaPreviewSize = mediaPreviewSize,
             ).withUserGroups(userGroups.map { it.toUserGroup() }.associateBy { it.id }.toPersistentHashMap())
         }
     }
@@ -327,6 +330,7 @@ private fun UserSettings.with(name: String, value: JsonElement): UserSettings = 
     "display_emoji_reaction_users" -> copy(showReactionNames = value.boolean ?: showReactionNames)
     "web_left_sidebar_show_channel_folders" -> copy(showChannelFolders = value.boolean ?: showChannelFolders)
     "emojiset" -> copy(emojiset = value.string ?: emojiset)
+    "web_animate_image_previews" -> copy(animateImagePreviews = value.string ?: animateImagePreviews)
     "emojiset_choices" -> copy(emojisetChoices = (value as? JsonArray)?.mapNotNull { choice ->
         val fields = choice as? JsonObject ?: return@mapNotNull null
         Emojiset(fields["key"].string ?: return@mapNotNull null, fields["text"].string ?: return@mapNotNull null)

@@ -86,11 +86,15 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
     val use24Hour = use24HourTime(realm?.settings)
     val emojiset = realm?.settings?.emojiset ?: Emojiset.GOOGLE
     val selfGroupIds = realm?.selfGroupIds ?: emptySet()
-    val environment = remember(state, use24Hour, links, emojiset, selfGroupIds) {
+    val mediaPreviewSize = realm?.mediaPreviewSize ?: 100
+    val animatesImagePreviews = realm?.settings?.animateImagePreviews != "never"
+    val environment = remember(state, use24Hour, links, emojiset, selfGroupIds, mediaPreviewSize, animatesImagePreviews) {
         ContentEnvironment(
             realmUrl = state.account.realmUrl, selfUserId = state.account.userId, use24HourTime = use24Hour,
             emojiset = emojiset, selfGroupIds = selfGroupIds,
+            mediaPreviewSize = mediaPreviewSize, animatesImagePreviews = animatesImagePreviews,
             onOpenLink = links::open,
+            onOpenVideo = links::openVideo,
             onOpenImage = { navigate(Screen.ImageViewer(it.originalUrl, it.title)) })
     }
 

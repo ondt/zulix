@@ -101,6 +101,8 @@ data class UserSettings(
     val emojiset: String = Emojiset.GOOGLE,
     /** The sets this server offers, in the order its web app lists them. */
     val emojisetChoices: List<Emojiset> = emptyList(),
+    /** "always", "on_hover" or "never": whether moving images in messages move. */
+    val animateImagePreviews: String = "on_hover",
 )
 
 enum class ColorScheme(val apiValue: Int) { AUTOMATIC(1), DARK(2), LIGHT(3) }

@@ -2,6 +2,8 @@ package dev.ondt.zulix.ui
 
 import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
+import android.os.Build
 import android.widget.Toast
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.net.toUri
@@ -30,6 +32,51 @@ class LinkOpener(
         val url = runCatching { URI(realmUrl).resolve(link).toString() }.getOrDefault(link)
         val path = runCatching { URI(url).path }.getOrNull().orEmpty()
         if (isSameOrigin(url, realmUrl) && path.startsWith("/user_uploads/")) openUpload(path) else openInBrowser(url)
+    }
+
+    /**
+     * A video, where the web app plays it in its lightbox: a site's video (YouTube, Vimeo) in that
+     * site's app if there is one, else the browser; a video file ([isFile]) in an app that plays
+     * videos, else the browser. Uploads go as a short-lived link, as other apps have no login.
+     */
+    fun openVideo(link: String, isFile: Boolean) {
+        val url = runCatching { URI(realmUrl).resolve(link).toString() }.getOrDefault(link)
+        val path = runCatching { URI(url).path }.getOrNull().orEmpty()
+        if (!isSameOrigin(url, realmUrl) || !path.startsWith("/user_uploads/")) return openInApp(url, isFile)
+        scope.launch {
+            try {
+                openInApp(api.temporaryFileUrl(path), isFile = true)
+            } catch (e: ZulipException) {
+                toast(e.message)
+            } catch (_: IOException) {
+                toast(context.getString(R.string.error_offline))
+            }
+        }
+    }
+
+    private fun openInApp(url: String, isFile: Boolean) {
+        val uri = url.toUri()
+        if (uri.scheme != "http" && uri.scheme != "https") return toast(context.getString(R.string.open_failed))
+        val intent = Intent(Intent.ACTION_VIEW).addCategory(Intent.CATEGORY_BROWSABLE)
+        if (isFile) {
+            intent.setDataAndType(uri, videoType(uri.path.orEmpty()))
+        } else {
+            intent.data = uri
+            // Only an app made for the site; a browser would open as a whole browser, not a tab.
+            if (Build.VERSION.SDK_INT >= 30) intent.addFlags(Intent.FLAG_ACTIVITY_REQUIRE_NON_BROWSER) else return openInBrowser(url)
+        }
+        try {
+            context.startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            openInBrowser(url)
+        }
+    }
+
+    private fun videoType(path: String) = when (path.substringAfterLast('.', "").lowercase()) {
+        "mp4", "m4v" -> "video/mp4"
+        "mov" -> "video/quicktime"
+        "webm" -> "video/webm"
+        else -> "video/*"
     }
 
     /** The browser has no login, so it gets a short-lived link instead. */

@@ -76,6 +76,12 @@ data class ContentEnvironment(
     val emojiset: String = Emojiset.GOOGLE,
     val onOpenLink: (String) -> Unit = {},
     val onOpenImage: (Image) -> Unit = {},
+    /** Opens a video where it can play; isFile is for a video file rather than a page such as YouTube's. */
+    val onOpenVideo: (url: String, isFile: Boolean) -> Unit = { url, _ -> onOpenLink(url) },
+    /** The organization's media_preview_size: how tall previews are, in percent of the web app's 10em. */
+    val mediaPreviewSize: Int = 100,
+    /** False when your web_animate_image_previews is "never": moving images then show a still. */
+    val animatesImagePreviews: Boolean = true,
 ) {
     /** The server writes links to itself without its address. */
     fun absolute(url: String): String = runCatching { URI(realmUrl).resolve(url).toString() }.getOrDefault(url)
@@ -131,7 +137,7 @@ private fun BlockView(block: Block) {
         is Block.ItemList -> ItemList(block)
         is Block.Spoiler -> SpoilerBlock(block)
         is Block.MathBlock -> CodeText(block.tex)
-        is Block.Images -> ImageGrid(block.images)
+        is Block.Images -> MediaGallery(block)
         is Block.Media -> MediaRow(block)
         is Block.Table -> TableView(block)
         is Block.LinkPreview -> LinkPreview(block)
@@ -297,37 +303,6 @@ private fun SpoilerBlock(block: Block.Spoiler) {
             }
         }
     }
-}
-
-@Composable
-private fun ImageGrid(images: List<Image>) {
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        images.forEach { ImageThumbnail(it, isAlone = images.size == 1) }
-    }
-}
-
-@Composable
-private fun ImageThumbnail(image: Image, isAlone: Boolean) {
-    val environment = LocalContentEnvironment.current
-    val ratio = if (image.width != null && image.height != null && image.height!! > 0) {
-        (image.width!!.toFloat() / image.height!!).coerceIn(0.5f, 3f)
-    } else {
-        4 / 3f
-    }
-    // Size comes from the message, not the download, so nothing jumps when the image appears.
-    val size = if (isAlone) Modifier.widthIn(max = (220 * ratio).dp).fillMaxWidth().aspectRatio(ratio)
-        else Modifier.height(120.dp).width((120 * ratio.coerceAtMost(1.8f)).dp)
-    AsyncImage(
-        model = environment.absolute(image.thumbnailUrl).takeUnless { image.isLoading },
-        contentDescription = image.title.ifEmpty { stringResource(R.string.image) },
-        contentScale = ContentScale.Crop,
-        modifier = size
-            .clip(RoundedCornerShape(4.dp))
-            .background(ZulixTheme.colors.code)
-            .clickable { environment.onOpenImage(image) })
 }
 
 @Composable
