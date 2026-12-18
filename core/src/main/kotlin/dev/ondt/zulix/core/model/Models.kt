@@ -69,7 +69,6 @@ data class UserSettings(
     val colorScheme: ColorScheme = ColorScheme.AUTOMATIC,
     val use24HourTime: Boolean? = null,
     val homeView: String = "inbox",
-    val markReadOnScroll: MarkReadOnScroll = MarkReadOnScroll.ALWAYS,
     val demoteInactiveChannels: Int = 1,
     val showChannelFolders: Boolean = true,
     /** Names instead of a count next to a reaction, while there are only a few. */
@@ -89,4 +88,29 @@ data class UserSettings(
 
 enum class ColorScheme(val apiValue: Int) { AUTOMATIC(1), DARK(2), LIGHT(3) }
 
-enum class MarkReadOnScroll(val apiValue: Int) { ALWAYS(1), CONVERSATIONS_ONLY(2), NEVER(3) }
+/**
+ * Whether a message counts as read once it has been on screen, which the web app calls
+ * "Automatically mark messages as read". Zulix keeps its own choice on the phone, for each
+ * account, and leaves the account's web_mark_read_on_scroll_policy alone. Marking read on
+ * purpose, like "Mark all messages as read", works whatever this is.
+ */
+enum class MarkReadOnScroll {
+    /** In every feed, mixed ones too. */
+    ALWAYS,
+
+    /** Only in a conversation view: one topic, or one direct message conversation (group ones too). */
+    CONVERSATIONS_ONLY,
+
+    NEVER;
+
+    /** Whether messages seen in a feed of [narrow] become read. */
+    fun marksSeen(narrow: Narrow): Boolean = when (this) {
+        ALWAYS -> true
+        CONVERSATIONS_ONLY -> narrow.isConversation
+        NEVER -> false
+    }
+
+    companion object {
+        val DEFAULT = CONVERSATIONS_ONLY
+    }
+}

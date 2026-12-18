@@ -12,7 +12,6 @@ import dev.ondt.zulix.core.content.messageLink
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.EmojiSection
-import dev.ondt.zulix.core.model.MarkReadOnScroll
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.session.ConnectionStatus
@@ -141,15 +140,9 @@ class FeedViewModel @AssistedInject constructor(
     /** After "mark as unread", looking at the messages must not mark them read again. */
     private var isReadingPaused = false
 
-    /** Respects your "mark messages as read on scroll" setting. */
+    /** Marks them read if Settings' "Automatically mark messages as read" allows it in this feed. */
     fun onSeen(messageIds: List<Long>) {
-        if (isReadingPaused) return
-        val marks = when (session.state.value?.settings?.markReadOnScroll) {
-            MarkReadOnScroll.ALWAYS -> true
-            MarkReadOnScroll.CONVERSATIONS_ONLY -> narrow.isConversation
-            MarkReadOnScroll.NEVER, null -> false
-        }
-        if (marks) session.markRead(messageIds)
+        if (!isReadingPaused) session.markSeen(narrow, messageIds)
     }
 
     fun send(text: String) {

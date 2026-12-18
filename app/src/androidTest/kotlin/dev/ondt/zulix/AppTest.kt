@@ -285,6 +285,14 @@ class AppTest {
         tap("More"); tap("Settings"); waitFor(DemoServer.EMAIL); shoot("settings")
     }
 
+    @Test fun mentionsLeaveMessagesUnreadByDefault() {
+        start()
+        waitFor("flaky CI")
+        tap("More"); tap("Mentions"); waitFor("can you take a look?")
+        Thread.sleep(3_000) // longer than reads wait to be sent
+        assertTrue(server.requests.none { it.first.startsWith("POST messages/flags") })
+    }
+
     private fun press(description: String) = compose.onNodeWithContentDescription(description).performClick()
     /** From left to right. */
     private fun tabs() = compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).fetchSemanticsNodes()

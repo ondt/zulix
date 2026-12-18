@@ -47,6 +47,7 @@ class SessionManager @Inject constructor(
     private val drafts: DraftStore,
     private val emojiPreloader: EmojiPreloader,
     private val emojiPicks: EmojiPickStore,
+    private val markReads: MarkReadStore,
     private val histories: HistoryDatabases,
     private val userInput: UserInput,
     private val connectivity: AndroidConnectivity,
@@ -78,7 +79,9 @@ class SessionManager @Inject constructor(
                     onHistoryError = { Log.w(TAG, "The saved history failed", it) },
                     connectivity = connectivity,
                     debugLog = { Log.d(TAG, it) })
+                markReads.restore(session, account)
                 _state.value = SessionState.LoggedIn(account, session).also { latestLogin = it }
+                scope.launch { markReads.keep(session, account) }
                 scope.launch { emojiPreloader.run(session, account.realmUrl, isVisible()) }
                 scope.launch { emojiPicks.keep(session, account) }
                 scope.launch { session.reportPresence(isVisible(), userInput.happened) }

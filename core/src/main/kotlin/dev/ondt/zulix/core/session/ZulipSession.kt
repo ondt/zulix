@@ -15,6 +15,7 @@ import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.EmojiPick
 import dev.ondt.zulix.core.model.EmojiSection
+import dev.ondt.zulix.core.model.MarkReadOnScroll
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.MessageFlag
 import dev.ondt.zulix.core.model.Narrow
@@ -824,7 +825,22 @@ class ZulipSession(
     private val pendingRead = LinkedHashSet<Long>()
     private var readFlusher: Job? = null
 
-    /** Marks messages read here at once, and on the server in batches. */
+    private val _markReadOnScroll = MutableStateFlow(MarkReadOnScroll.DEFAULT)
+
+    /** This phone's "Automatically mark messages as read" for the account. The app keeps it and sets it. */
+    val markReadOnScroll: StateFlow<MarkReadOnScroll> = _markReadOnScroll.asStateFlow()
+
+    fun setMarkReadOnScroll(policy: MarkReadOnScroll) { _markReadOnScroll.value = policy }
+
+    /**
+     * Messages a feed of [narrow] showed on screen. They become read only where [markReadOnScroll]
+     * allows it for that feed. Feeds kept in the background never call this: only a screen does.
+     */
+    fun markSeen(narrow: Narrow, messageIds: Collection<Long>) {
+        if (_markReadOnScroll.value.marksSeen(narrow)) markRead(messageIds)
+    }
+
+    /** Marks messages read here at once, and on the server in batches, whatever [markReadOnScroll] says. */
     fun markRead(messageIds: Collection<Long>) {
         scope.launch(confined) {
             val unreads = _state.value?.unreads ?: return@launch

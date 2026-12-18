@@ -55,6 +55,7 @@ import dev.ondt.zulix.BuildConfig
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.model.Emojiset
+import dev.ondt.zulix.core.model.MarkReadOnScroll
 import dev.ondt.zulix.core.model.emojiText
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.Account
@@ -94,6 +95,7 @@ class SettingsViewModel @Inject constructor(
 ) : ViewModel() {
     val account: StateFlow<Account?> = accounts.account.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val realm: StateFlow<RealmState?> = sessions.requireLogin().session.state
+    val markReadOnScroll: StateFlow<MarkReadOnScroll> = sessions.requireLogin().session.markReadOnScroll
     val test = MutableStateFlow<TestResult?>(null)
     /** Why the last emoji set change failed, if it did. */
     val emojisetError = MutableStateFlow<Throwable?>(null)
@@ -118,6 +120,9 @@ class SettingsViewModel @Inject constructor(
             }
         }
     }
+
+    /** Kept on this phone by [dev.ondt.zulix.data.MarkReadStore]; the server never hears of it. */
+    fun setMarkReadOnScroll(policy: MarkReadOnScroll) = sessions.requireLogin().session.setMarkReadOnScroll(policy)
 
     fun dismissPushesWhileOnlineHint() { appScope.launch { hints.dismissPushesWhileOnline() } }
 
@@ -163,6 +168,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMo
     val emojisetError by viewModel.emojisetError.collectAsStateWithLifecycle()
     val pushesWhileOnlineError by viewModel.pushesWhileOnlineError.collectAsStateWithLifecycle()
     val showsHint by viewModel.showsPushesWhileOnlineHint.collectAsStateWithLifecycle()
+    val markReadOnScroll by viewModel.markReadOnScroll.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var areAllowed by remember { mutableStateOf(true) }
     LifecycleResumeEffect(Unit) { // may have changed in Android's settings
@@ -174,6 +180,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMo
             emojisetError = emojisetError, onSetEmojiset = viewModel::setEmojiset,
             pushesWhileOnlineError = pushesWhileOnlineError, onSetPushesWhileOnline = viewModel::setPushesWhileOnline,
             showsPushesWhileOnlineHint = showsHint, onDismissPushesWhileOnlineHint = viewModel::dismissPushesWhileOnlineHint,
+            markReadOnScroll = markReadOnScroll, onSetMarkReadOnScroll = viewModel::setMarkReadOnScroll,
             onOpenAndroidSettings = {
                 context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                     .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
@@ -189,6 +196,7 @@ fun SettingsContent(
     emojisetError: Throwable? = null, onSetEmojiset: (String) -> Unit = {},
     pushesWhileOnlineError: Throwable? = null, onSetPushesWhileOnline: (Boolean) -> Unit = {},
     showsPushesWhileOnlineHint: Boolean = false, onDismissPushesWhileOnlineHint: () -> Unit = {},
+    markReadOnScroll: MarkReadOnScroll = MarkReadOnScroll.DEFAULT, onSetMarkReadOnScroll: (MarkReadOnScroll) -> Unit = {},
 ) {
     var isConfirming by remember { mutableStateOf(false) }
     val muted = ZulixTheme.colors.textMuted
@@ -258,6 +266,10 @@ fun SettingsContent(
             }
             SectionDivider()
 
+            MarkReadChoices(markReadOnScroll, onSetMarkReadOnScroll)
+            Text(stringResource(R.string.settings_mark_read_note), style = small, color = muted)
+            SectionDivider()
+
             if (realm != null) {
                 EmojisetChoices(realm, onSetEmojiset)
                 Text(stringResource(R.string.settings_emojiset_note), style = small, color = muted)
@@ -299,6 +311,30 @@ private fun Hint(text: String, onDismiss: () -> Unit) {
     ) {
         Text(text, Modifier.weight(1f).padding(vertical = 10.dp), style = MaterialTheme.typography.bodySmall)
         AppIconButton(R.drawable.ic_close, stringResource(R.string.dismiss), onDismiss, tint = ZulixTheme.colors.textMuted)
+    }
+}
+
+/** The web app's "Automatically mark messages as read", with its three choices and their names. */
+@Composable
+private fun MarkReadChoices(selected: MarkReadOnScroll, onSelect: (MarkReadOnScroll) -> Unit) {
+    Text(stringResource(R.string.settings_mark_read), Modifier.semantics { heading() },
+        style = MaterialTheme.typography.titleMedium, color = ZulixTheme.colors.sectionHeading)
+    Column(Modifier.selectableGroup()) {
+        for (policy in MarkReadOnScroll.entries) {
+            val isSelected = policy == selected
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .selectable(isSelected, role = Role.RadioButton, onClick = { onSelect(policy) }),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(isSelected, onClick = null)
+                Text(stringResource(when (policy) {
+                    MarkReadOnScroll.ALWAYS -> R.string.settings_mark_read_always
+                    MarkReadOnScroll.CONVERSATIONS_ONLY -> R.string.settings_mark_read_conversations
+                    MarkReadOnScroll.NEVER -> R.string.settings_mark_read_never
+                }), Modifier.weight(1f))
+            }
+        }
     }
 }
 

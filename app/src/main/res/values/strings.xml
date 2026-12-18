@@ -215,6 +215,11 @@
     <string name="settings_pushes_while_online_off">While this is off, notifications may be delayed by a few minutes after you leave Zulix.</string>
     <string name="settings_pushes_while_online_error">Couldn\'t change this setting: <xliff:g id="reason">%s</xliff:g></string>
     <string name="settings_pushes_while_online_hint">“Send mobile notifications even if I\'m online” is off for your account. Zulix now tells Zulip when you\'re using it, so notifications may come a few minutes late after you leave Zulix. You can change this under Notifications.</string>
+    <string name="settings_mark_read">Automatically mark messages as read</string>
+    <string name="settings_mark_read_always">Always</string>
+    <string name="settings_mark_read_conversations">Only in conversation views</string>
+    <string name="settings_mark_read_never">Never</string>
+    <string name="settings_mark_read_note">A conversation view shows one topic or one direct message conversation, not a channel feed, Mentions or other mixed feeds. Kept on this phone only.</string>
     <string name="settings_emojiset">Emoji theme</string>
     <string name="settings_emojiset_note">Saved to your Zulip account, so it applies on your other devices too.</string>
     <string name="settings_emojiset_error">Couldn\'t change the emoji theme: <xliff:g id="reason">%s</xliff:g></string>
