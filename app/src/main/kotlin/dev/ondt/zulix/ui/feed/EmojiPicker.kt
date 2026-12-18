@@ -9,12 +9,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -33,6 +35,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SecondaryScrollableTabRow
+import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -53,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -74,6 +78,7 @@ import dev.ondt.zulix.core.model.search
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.EmptyState
+import dev.ondt.zulix.ui.components.FastScrollbar
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.delay
@@ -125,7 +130,9 @@ private fun EmojiPicker(realm: RealmState, yours: Set<Emoji>, load: suspend () -
     val picker = Picker(realm, yours, onPick, onShowName = { named = it })
     val grid = rememberLazyGridState() // kept here, so clearing a search returns to where you were
     Column(Modifier.fillMaxWidth().fillMaxHeight(0.8f)) {
-        OutlinedTextField(query, { query = it; named = null }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        val filterLabel = stringResource(R.string.emoji_filter_label)
+        OutlinedTextField(query, { query = it; named = null },
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).semantics { contentDescription = filterLabel },
             placeholder = { Text(stringResource(R.string.emoji_search)) },
             leadingIcon = { AppIcon(R.drawable.ic_search) }, singleLine = true)
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -153,31 +160,48 @@ private fun EmojiCatalog(sections: List<EmojiSection>, grid: LazyGridState, pick
             else starts.indexOfLast { it <= grid.firstVisibleItemIndex }.coerceAtLeast(0)
         }
     }
+    val titles = sections.map { stringResource(it.category.title) }
     Column(Modifier.fillMaxSize()) {
         EmojiTabs(sections.map { it.category }, selected) { scope.launch { grid.scrollToItem(starts[it]) } }
-        EmojiGrid(grid) {
-            sections.forEach { section ->
-                heading(section.category.title)
-                emoji(section.choices, section.category, picker)
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            EmojiGrid(grid) {
+                sections.forEach { section ->
+                    heading(section.category.title)
+                    emoji(section.choices, section.category, picker)
+                }
             }
+            FastScrollbar(grid, label = { index -> titles[starts.indexOfLast { it <= index }.coerceAtLeast(0)] })
         }
     }
 }
 
+/**
+ * A tab for each section, sharing the width so all of them show at once, like in the web app.
+ * Only where they would get too narrow, on a small screen or with large text, do they scroll.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun EmojiTabs(categories: List<EmojiCategory>, selected: Int, onSelect: (Int) -> Unit) = SecondaryScrollableTabRow(
-    selected, containerColor = Color.Transparent, contentColor = ZulixTheme.colors.icon, edgePadding = 8.dp, minTabWidth = 48.dp,
-    divider = { HorizontalDivider(color = ZulixTheme.colors.divider) },
-) {
-    categories.forEachIndexed { index, category ->
-        val title = stringResource(category.title)
-        Tab(index == selected, { onSelect(index) }, Modifier.size(48.dp).semantics { contentDescription = title },
-            selectedContentColor = ZulixTheme.colors.icon, unselectedContentColor = ZulixTheme.colors.textMuted) {
-            AppIcon(category.icon, size = 22.dp)
+private fun EmojiTabs(categories: List<EmojiCategory>, selected: Int, onSelect: (Int) -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val fits = maxWidth / categories.size >= MIN_TAB_WIDTH * LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val divider = @Composable { HorizontalDivider(color = ZulixTheme.colors.divider) }
+    val tabs = @Composable {
+        categories.forEachIndexed { index, category ->
+            val title = stringResource(category.title)
+            Tab(index == selected, { onSelect(index) },
+                (if (fits) Modifier.height(48.dp) else Modifier.size(48.dp)).semantics { contentDescription = title },
+                selectedContentColor = ZulixTheme.colors.icon, unselectedContentColor = ZulixTheme.colors.textMuted) {
+                AppIcon(category.icon, size = 22.dp)
+            }
         }
     }
+    if (fits) SecondaryTabRow(selected, containerColor = Color.Transparent, contentColor = ZulixTheme.colors.icon,
+        divider = divider, tabs = tabs)
+    else SecondaryScrollableTabRow(selected, containerColor = Color.Transparent, contentColor = ZulixTheme.colors.icon,
+        edgePadding = 8.dp, minTabWidth = 48.dp, divider = divider, tabs = tabs)
 }
+
+/** Narrower than this, an icon tab is hard to hit. Grows with the text size. */
+private val MIN_TAB_WIDTH = 32.dp
 
 @Composable
 private fun SearchResults(sections: List<EmojiSection>, query: String, picker: Picker) {
@@ -187,9 +211,12 @@ private fun SearchResults(sections: List<EmojiSection>, query: String, picker: P
         sections.allChoices().search(query, preferred = frequent)
     }
     LaunchedEffect(found) { grid.scrollToItem(0) }
-    if (found.isEmpty()) EmptyState(R.drawable.ic_search, stringResource(R.string.no_matches))
-    else EmojiGrid(grid) {
+    // Like the web app, the heading stays even when nothing matches.
+    EmojiGrid(grid) {
         heading(R.string.emoji_results)
+        if (found.isEmpty()) item(key = "none", span = { GridItemSpan(maxLineSpan) }) {
+            Text(stringResource(R.string.no_matches), Modifier.padding(horizontal = 8.dp, vertical = 8.dp), color = ZulixTheme.colors.textMuted)
+        }
         emoji(found, null, picker)
     }
 }
