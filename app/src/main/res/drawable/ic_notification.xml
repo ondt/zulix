@@ -1,7 +1,11 @@
+<!-- Zulip's Z, the same path as the launcher icon. Its 773.12 unit square is drawn 0.05 dp
+     per unit, so the Z is 20 dp tall in the 24 dp icon. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:viewportWidth="24"
-    android:viewportHeight="24">
-    <path android:fillColor="#FFFFFFFF" android:pathData="M5 3 h14 a2 2 0 0 1 2 2 v10 a2 2 0 0 1 -2 2 h-7 l-5 4 v-4 h-2 a2 2 0 0 1 -2 -2 v-10 a2 2 0 0 1 2 -2 z" />
+    android:viewportWidth="480"
+    android:viewportHeight="480">
+    <group android:translateX="-146.56" android:translateY="-146.56">
+        <path android:fillColor="#FFFFFFFF" android:pathData="M566.66 527.25c0 33.03-24.23 60.05-53.84 60.05H260.29c-29.61 0-53.84-27.02-53.84-60.05 0-20.22 9.09-38.2 22.93-49.09l134.37-120c2.5-2.14 5.74 1.31 3.94 4.19l-49.29 98.69c-1.38 2.76.41 6.16 3.25 6.16h191.18c29.61 0 53.83 27.03 53.83 60.05zm0-281.39c0 20.22-9.09 38.2-22.93 49.09l-134.37 120c-2.5 2.14-5.74-1.31-3.94-4.19l49.29-98.69c1.38-2.76-.41-6.16-3.25-6.16H260.29c-29.61 0-53.84-27.02-53.84-60.05s24.23-60.05 53.84-60.05h252.54c29.61 0 53.83 27.02 53.83 60.05z" />
+    </group>
 </vector>
