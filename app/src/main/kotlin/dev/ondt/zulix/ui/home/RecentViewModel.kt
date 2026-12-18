@@ -60,7 +60,7 @@ class RecentViewModel @Inject constructor(sessions: SessionManager, private val 
     /** Asks the server for as long as it's collected, so only while direct messages are shown. */
     val presence: Flow<Presence?> = session.presence
 
-    private val all = combine(session.state.filterNotNull(), session.history.newest, session.history.senders, session.history.from) {
+    private val all = combine(session.state.filterNotNull(), session.store.newest, session.store.senders, session.store.from) {
         realm, newest, senders, from -> realm to realm.recentConversations(newest.orEmpty().values, senders, from ?: 0)
     }
 

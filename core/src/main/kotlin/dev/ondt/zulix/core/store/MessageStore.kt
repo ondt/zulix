@@ -1,4 +1,4 @@
-package dev.ondt.zulix.core.history
+package dev.ondt.zulix.core.store
 
 import dev.ondt.zulix.core.api.Anchor
 import dev.ondt.zulix.core.api.ApiMessage
@@ -11,28 +11,21 @@ import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.RESOLVED_TOPIC_PREFIX
 import dev.ondt.zulix.core.model.Reaction
 import dev.ondt.zulix.core.session.movedTo
-import dev.ondt.zulix.core.store.ContentEdit
-import dev.ondt.zulix.core.store.HistoryMeta
-import dev.ondt.zulix.core.store.MessageCodec
-import dev.ondt.zulix.core.store.MessageDb
-import dev.ondt.zulix.core.store.MessageFlags
-import dev.ondt.zulix.core.store.Move
-import dev.ondt.zulix.core.store.ReactedMessage
-import dev.ondt.zulix.core.store.SavedQueues
-import dev.ondt.zulix.core.store.StoredMessage
-import dev.ondt.zulix.core.store.Stretch
-import dev.ondt.zulix.core.store.Unchecked
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.completeWith
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -59,8 +52,24 @@ data class HistoryLimits(
     val catchUp: Int = 1000,
 )
 
+/** What one commit of the [MessageStore] changed, for what shows messages to follow. */
+data class Change(
+    /** Counts commits, so that a collector that fell behind can tell. */
+    val version: Long,
+    val inserted: Map<Long, InsertedRow>,
+    /** Rows that changed in any way, moved ones included. */
+    val updated: Set<Long>,
+    val deleted: Set<Long>,
+    /** Of [updated], those now in another conversation. */
+    val moved: Map<Long, Conversation>,
+    /** Narrows, by [NarrowKey], whose spans changed. */
+    val spans: Set<String>,
+)
+
 /**
- * The account's message history, saved on the phone so the deep download happens once.
+ * The account's messages, saved on the phone so the deep download happens once, and the one
+ * way they're written: live events and those of a drained queue, catch-up, backfill and repair
+ * all go through here, in order.
  *
  * A start fetches what's new since the newest saved message, together with the last
  * [HistoryLimits.refresh] saved ones in case they changed. Then the history grows backwards
@@ -73,12 +82,19 @@ data class HistoryLimits(
  * Messages are saved whole: HTML, flags, reactions and when they were edited or moved. Rows
  * saved before schema 4 are slim, with a preview only, until a fetch brings them whole.
  *
- * Fetching runs on the session's dispatcher; the store is only touched on [storeDispatcher],
- * one call at a time, so the order of writes is the order they were asked for. HTML is parsed
- * for previews on [parsing], before a write is queued.
+ * Fetching runs on the session's dispatcher; the database is only touched on [storeDispatcher],
+ * one op at a time, so the order of writes is the order they were asked for. Ops that queue
+ * up while one runs are run together in one transaction; after it commits, the store tells
+ * [changes] and brings the lists up to date for the conversations it changed. HTML is parsed
+ * for previews on [parsing], before a write is queued, so transactions stay short.
+ *
+ * The store keeps "spans" per narrow: ranges of IDs where it holds every message of the
+ * narrow (see Spans.kt). So far only the one of all your messages, [NarrowKey.ALL], which
+ * every fetch of all messages extends. It stays open at the top while events keep it current,
+ * as long as the next start's catch-up is done; a gap closes it and marks what's below unchecked.
  */
-class History(
-    private val store: MessageDb,
+class MessageStore(
+    private val db: MessageDb,
     private val scope: CoroutineScope,
     /** The session's own dispatcher, which runs one thing at a time. */
     private val confined: CoroutineDispatcher,
@@ -91,7 +107,8 @@ class History(
     /** Whether the phone is on Wi-Fi or another network that doesn't count data. */
     private val unmetered: Flow<Boolean> = flowOf(true),
 ) {
-    private class Op(val writes: Boolean, val run: MessageDb.() -> Unit)
+    /** [done] runs once the transaction [run] was part of is over. */
+    private class Op(val writes: Boolean, val run: MessageDb.() -> Unit, val done: (() -> Unit)? = null)
 
     private val ops = Channel<Op>(Channel.UNLIMITED)
 
@@ -119,53 +136,139 @@ class History(
      */
     val senders: StateFlow<Map<Conversation, List<Int>>> = _senders.asStateFlow()
 
-    private var published = emptyMap<Long, Pair<StoredMessage, Message>>()
+    private val _changes = MutableSharedFlow<Change>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /**
+     * What each commit changed, as it happens. A collector that falls far behind misses some,
+     * which [Change.version] shows; then it should read what it shows again.
+     */
+    val changes: SharedFlow<Change> = _changes.asSharedFlow()
+
+    private var version = 0L
+
+    /** Every narrow's spans, by [NarrowKey]. Only touched on the store's thread, and saved in the same transaction. */
+    private var spanState: Map<String, Spans> = emptyMap()
+    private val changedSpans = HashSet<String>()
+
+    private val _spans = MutableStateFlow<Map<String, Spans>>(emptyMap())
+
+    /** Every narrow's spans as of the last commit, by [NarrowKey]. */
+    val spans: StateFlow<Map<String, Spans>> = _spans.asStateFlow()
 
     init {
-        post { meta = meta() }
+        post {
+            meta = meta()
+            spanState = spans()
+        }
         scope.launch(storeDispatcher.limitedParallelism(1)) {
             for (first in ops) {
-                var op: Op? = first
-                var wrote = false
-                while (op != null) {
-                    try {
-                        op.run(store)
-                    } catch (e: Exception) {
-                        onError(e) // a cache: going without beats stopping
-                    }
-                    wrote = wrote || op.writes
-                    op = ops.tryReceive().getOrNull()
-                }
-                if (wrote) publish()
+                val batch = arrayListOf(first)
+                while (true) batch += ops.tryReceive().getOrNull() ?: break
+                run(batch)
             }
         }
     }
 
-    private fun publish() {
-        val (rows, senders) = try {
-            store.newestByConversation() to store.senders()
+    /** Runs [batch] in one transaction, then tells what changed. On the store's thread. */
+    private fun run(batch: List<Op>) {
+        try {
+            db.transaction {
+                for (op in batch) {
+                    try {
+                        op.run(db)
+                    } catch (e: Exception) {
+                        onError(e) // a cache: going without beats stopping
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            onError(e)
+            // Rolled back: the spans are as the database has them.
+            changedSpans += spanState.keys
+            spanState = runCatching { db.spans() }.getOrDefault(spanState)
+            changedSpans += spanState.keys
+        }
+        if (batch.any { it.writes }) commit()
+        batch.forEach { it.done?.invoke() }
+    }
+
+    private fun commit() {
+        val changes = runCatching { db.takeChanges() }.onFailure(onError).getOrNull()
+        publish(changes)
+        _spans.value = spanState
+        if (changes == null || changes.isEmpty() && changedSpans.isEmpty()) return
+        _changes.tryEmit(Change(++version, changes.inserted, changes.updated, changes.deleted, changes.moved, changedSpans.toSet()))
+        changedSpans.clear()
+    }
+
+    /** Changes a narrow's spans, saving them in the transaction under way. */
+    private fun MessageDb.updateSpans(narrow: String, change: (Spans) -> Spans) {
+        val old = spanState[narrow] ?: Spans.EMPTY
+        val new = change(old)
+        if (new == old) return
+        setSpans(narrow, new)
+        spanState = if (new.isEmpty()) spanState - narrow else spanState + (narrow to new)
+        changedSpans += narrow
+    }
+
+    // region Lists
+
+    /** What the lists show of each conversation, by key: its newest row, and that as a [Message]. */
+    private val newestByKey = HashMap<String, Pair<StoredMessage, Message>>()
+    private val sendersByKey = HashMap<String, Pair<Conversation, List<Int>>>()
+    private var isPublished = false
+
+    /**
+     * Brings [newest] and [senders] up to date. After the first time, only for the conversations
+     * [changes] touched, from the conversation table, without going over every message.
+     */
+    private fun publish(changes: DbChanges?) {
+        try {
+            if (changes == null || !isPublished) {
+                setNewest(newestByKey.keys.toSet(), db.newestByConversation())
+                setSenders(sendersByKey.keys.toSet(), db.senders())
+                isPublished = true
+            } else {
+                val newestKeys = changes.conversations +
+                    newestByKey.filterValues { it.first.id in changes.updated || it.first.id in changes.deleted }.keys
+                if (newestKeys.isNotEmpty()) setNewest(newestKeys, db.newestByConversation(newestKeys))
+                if (changes.touched.isNotEmpty()) setSenders(changes.touched, db.senders(changes.touched))
+            }
         } catch (e: Exception) {
             onError(e)
             return
         }
-        // Keep the same objects for what didn't change, so screens can skip them.
-        val next = HashMap<Long, Pair<StoredMessage, Message>>(rows.size)
-        for (row in rows) next[row.id] = published[row.id]?.takeIf { it.first == row } ?: (row to row.toMessage())
-        published = next
         _from.value = meta?.from
-        _senders.value = senders.groupBy { it.conversation }
-            .mapValues { (_, people) -> people.sortedByDescending { it.newestId }.map { it.senderId } }
-        _newest.value = rows.associate { it.conversation to next.getValue(it.id).second }
+        _senders.value = sendersByKey.values.associate { it }
+        _newest.value = newestByKey.values.sortedByDescending { it.first.id }.associate { (row, message) -> row.conversation to message }
     }
+
+    private fun setNewest(keys: Set<String>, rows: List<StoredMessage>) {
+        val old = keys.mapNotNull { newestByKey.remove(it) }.associateBy { it.first.id }
+        // Keep the same objects for what didn't change, so screens can skip them.
+        for (row in rows) newestByKey[MessageCodec.key(row.conversation)] =
+            old[row.id]?.takeIf { it.first == row } ?: (row to row.toMessage())
+    }
+
+    private fun setSenders(keys: Set<String>, senders: List<ConversationSender>) {
+        keys.forEach(sendersByKey::remove)
+        for ((conversation, people) in senders.groupBy { it.conversation }) {
+            sendersByKey[MessageCodec.key(conversation)] =
+                conversation to people.sortedByDescending { it.newestId }.map { it.senderId }
+        }
+    }
+
+    // endregion
 
     private fun post(op: MessageDb.() -> Unit) {
         ops.trySend(Op(writes = true, op))
     }
 
-    /** Runs [block] on the store after everything asked before it. */
+    /** Runs [block] on the store after everything asked before it, and returns once its transaction is over. */
     private suspend fun <T> read(writes: Boolean = false, block: MessageDb.() -> T): T {
         val result = CompletableDeferred<T>()
-        ops.trySend(Op(writes) { result.completeWith(runCatching { block() }) })
+        var value: Result<T>? = null
+        ops.trySend(Op(writes, run = { value = runCatching { block() } }, done = { result.completeWith(value!!) }))
         return result.await()
     }
 
@@ -277,14 +380,15 @@ class History(
                 // More came while the app was away than one request brings. Start again from
                 // the newest, and fill the gap going back until it reaches what's saved.
                 val high = result.messages.messages.maxOfOrNull { it.id } ?: newest
+                // Nothing that came after the newest saved message was received.
+                post { updateSpans(NarrowKey.ALL) { it.close(newest) } }
                 write(low..high, result, selfUserId) { it.copy(from = minOf(it.from, low)).bridged() }
-                val saved = read { this@History.meta }!!
+                val saved = read { this@MessageStore.meta }!!
                 refreshedFrom = null // what's current starts at the newest batch instead
                 saved.older?.let { older -> write(older.first..older.last, null, selfUserId) { it.copy(older = null) } }
                 fetchNewest(api, selfUserId, Stretch(saved.from, high, saved.isComplete))
             }
         }
-        read { this@History.publish() } // so the lists have it as soon as this returns
         caughtUp = true
     }
 
@@ -294,7 +398,9 @@ class History(
         if (refreshedFrom == null) refreshedFrom = low
         // With nothing older worth keeping, whatever is saved goes.
         val range = if (older == null) 0..Long.MAX_VALUE else low..Long.MAX_VALUE
-        write(range, result, selfUserId) { HistoryMeta(from = low, older = older, unchecked = it.unchecked).bridged() }
+        write(range, result, selfUserId, proven = low..LIVE) {
+            HistoryMeta(from = low, older = older, unchecked = it.unchecked).bridged()
+        }
     }
 
     /**
@@ -351,7 +457,7 @@ class History(
         if (!reached) return meta
         // An older stretch beyond the limits would only be pruned.
         write(meta.older?.let { it.first..it.last } ?: LongRange.EMPTY, null, 0) { it.copy(isComplete = true, older = null) }
-        return read { this@History.meta }!!
+        return read { this@MessageStore.meta }!!
     }
 
     /**
@@ -384,14 +490,20 @@ class History(
     fun markGap() {
         val refreshed = refreshedFrom
         post {
-            val meta = meta ?: return@post
             val newest = newestId() ?: return@post
+            // Until the catch-up fetched it again, nothing after the newest saved before this
+            // queue is known; after it, what's below what it fetched may be stale.
+            val resumed = resumeFrom ?: newest
+            updateSpans(NarrowKey.ALL) { spans ->
+                if (refreshed == null) spans.close(resumed).markUnchecked(0, resumed) else spans.markUnchecked(0, refreshed - 1)
+            }
+            val meta = meta ?: return@post
             val last = minOf(newest, refreshed?.let { it - 1 } ?: newest)
             val first = meta.older?.first ?: meta.from
             if (last < first) return@post
             val next = meta.copy(unchecked = Unchecked(first, maxOf(last, meta.unchecked?.last ?: last)))
             setMeta(next)
-            this@History.meta = next
+            this@MessageStore.meta = next
         }
     }
 
@@ -445,9 +557,18 @@ class History(
     /**
      * Replaces what's saved in [range] with [fetched], then applies again the events that came
      * while it was out, which the server's answer may predate. Without [fetched], drops what's
-     * saved in [range]. [change] makes the new meta.
+     * saved in [range], and no span holds it any more. [change] makes the new meta. Returns
+     * once it's committed and the lists show it.
+     *
+     * [proven] is where the answer shows the store has every message you received, which
+     * becomes the span of all messages there: [range] unless said otherwise, open at the top
+     * when it reaches [LIVE]. Events keep that current, since this session's queue existed
+     * before the fetch.
      */
-    private suspend fun write(range: LongRange, fetched: Fetched?, selfUserId: Int, change: (HistoryMeta) -> HistoryMeta) {
+    private suspend fun write(
+        range: LongRange, fetched: Fetched?, selfUserId: Int, proven: LongRange? = range.takeIf { fetched != null },
+        change: (HistoryMeta) -> HistoryMeta,
+    ) {
         val messages = try {
             fetched?.messages?.messages?.let { messages ->
                 withContext(parsing) { messages.map { StoredMessage.from(it, selfUserId) } }
@@ -462,7 +583,16 @@ class History(
         read(writes = true) {
             transaction {
                 val next = change(meta ?: HistoryMeta(from = 0)).checked(range)
-                if (messages == null) deleteRange(range) else replace(range, messages)
+                if (messages == null) {
+                    deleteRange(range)
+                    if (!range.isEmpty()) for (narrow in spanState.keys) updateSpans(narrow) { it.remove(range.first, range.last) }
+                } else {
+                    replace(range, messages)
+                    updateSpans(NarrowKey.ALL) { spans ->
+                        val cleared = if (range.isEmpty()) spans else spans.remove(range.first, range.last)
+                        if (proven == null || proven.isEmpty()) cleared else cleared.add(Span(proven.first, proven.last))
+                    }
+                }
                 setMeta(next)
                 meta = next
                 missed.forEach { it() }

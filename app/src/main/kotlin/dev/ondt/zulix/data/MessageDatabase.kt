@@ -226,6 +226,7 @@ class SqliteMessageDb(context: Context, name: String?, private val selfUserId: I
     /** Brings the conversation table up to date for the conversations this transaction touched. */
     private fun updateNewest() {
         for (key in touched) {
+            changes.conversationTouched(key)
             val old = longOrNull("SELECT newest_id FROM conversation WHERE conversation = ?", arrayOf(key))
             db.rawQuery("SELECT id, timestamp, channel_id, topic, direct_users FROM message WHERE conversation = ? ORDER BY id DESC LIMIT 1",
                 arrayOf(key)).use { cursor ->

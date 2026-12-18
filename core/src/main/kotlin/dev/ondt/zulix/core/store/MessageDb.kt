@@ -101,6 +101,8 @@ data class DbChanges(
     val moved: Map<Long, Conversation> = emptyMap(),
     /** Conversations, by [MessageCodec.key], whose newest message changed, came or went. */
     val conversations: Set<String> = emptySet(),
+    /** Conversations, by [MessageCodec.key], that rows came into or left, so who wrote there may have changed. */
+    val touched: Set<String> = emptySet(),
 ) {
     fun isEmpty() = inserted.isEmpty() && updated.isEmpty() && deleted.isEmpty() && conversations.isEmpty()
 }
@@ -221,6 +223,7 @@ class ChangeCollector {
     private val inserted = HashMap<Long, InsertedRow>()
     private val moved = HashMap<Long, Conversation>()
     private val conversations = HashSet<String>()
+    private val touched = HashSet<String>()
 
     private fun touch(id: Long, existed: Boolean) {
         existedBefore.putIfAbsent(id, existed)
@@ -252,6 +255,10 @@ class ChangeCollector {
         conversations += key
     }
 
+    fun conversationTouched(key: String) {
+        touched += key
+    }
+
     fun take(): DbChanges {
         val insertedNow = HashMap<Long, InsertedRow>()
         val updated = HashSet<Long>()
@@ -264,7 +271,7 @@ class ChangeCollector {
                 before && !now -> deleted += id
             }
         }
-        return DbChanges(insertedNow, updated, deleted, moved.filterKeys { it in updated }, conversations.toSet())
+        return DbChanges(insertedNow, updated, deleted, moved.filterKeys { it in updated }, conversations.toSet(), touched.toSet())
             .also { clear() }
     }
 
@@ -274,5 +281,6 @@ class ChangeCollector {
         inserted.clear()
         moved.clear()
         conversations.clear()
+        touched.clear()
     }
 }

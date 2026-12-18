@@ -1,12 +1,12 @@
 package dev.ondt.zulix.core
 
 import dev.ondt.zulix.core.content.Inline
-import dev.ondt.zulix.core.history.HistoryLimits
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.Reaction
 import dev.ondt.zulix.core.session.Connectivity
 import dev.ondt.zulix.core.session.ZulipSession
+import dev.ondt.zulix.core.store.HistoryLimits
 import dev.ondt.zulix.core.store.InMemoryMessageDb
 import dev.ondt.zulix.core.store.Unchecked
 import kotlinx.coroutines.CoroutineScope
@@ -134,7 +134,7 @@ class QueueTest {
         assertEquals(listOf("q2"), server.queues.keys.toList())
         assertEquals("q2", store.queues()!!.live!!.id)
         assertTrue(store.queues()!!.draining.isEmpty())
-        assertNull(session.history.meta()!!.unchecked)
+        assertNull(session.store.meta()!!.unchecked)
         // From the last event applied, without waiting.
         val drain = requests("GET events").last { it["queue_id"] == "q1" }
         assertEquals(listOf("-1", "true"), listOf(drain["last_event_id"], drain["dont_block"]))
@@ -163,7 +163,7 @@ class QueueTest {
         assertEquals(listOf(Reaction(party, 8)), row(30)!!.reactions)
         assertEquals(Conversation.Topic(7, "dinner"), row(6)!!.conversation)
         assertNull(row(7))
-        assertNull(session.history.meta()!!.unchecked)
+        assertNull(session.store.meta()!!.unchecked)
     }
 
     @Test fun aKillDuringTheDrainDrainsAgain() = test {
@@ -181,7 +181,7 @@ class QueueTest {
         assertTrue(store.queues()!!.draining.isEmpty())
         assertEquals(setOf("q1", "q2"), requests("DELETE events").map { it["queue_id"] }.toSet())
         assertEquals(listOf("q3"), server.queues.keys.toList())
-        assertNull(session.history.meta()!!.unchecked)
+        assertNull(session.store.meta()!!.unchecked)
     }
 
     @Test fun aDroppedQueueIsAGapThatIsRepairedOnWiFi() = test {
@@ -190,13 +190,13 @@ class QueueTest {
         server.dropQueue("q1")
         server.all.remove(3)
         start()
-        assertEquals(Unchecked(0, 16), session.history.meta()!!.unchecked)
+        assertEquals(Unchecked(0, 16), session.store.meta()!!.unchecked)
         assertTrue(requests("DELETE events").isEmpty())
         assertEquals(3L, row(3)?.id) // not yet, on mobile data
         unmetered.value = true
         settle()
         assertNull(row(3))
-        assertNull(session.history.meta()!!.unchecked)
+        assertNull(session.store.meta()!!.unchecked)
     }
 
     @Test fun aQueuePastItsTimeoutIsntAsked() = test {
@@ -207,7 +207,7 @@ class QueueTest {
         val before = requests("GET events").size
         start()
         assertEquals(setOf("q2"), requests("GET events").drop(before).map { it["queue_id"] }.toSet())
-        assertNotNull(session.history.meta()!!.unchecked)
+        assertNotNull(session.store.meta()!!.unchecked)
     }
 
     @Test fun losingTheQueueWhileRunningIsAGap() = test {
@@ -216,7 +216,7 @@ class QueueTest {
         server.newMessage(21)
         settle()
         assertEquals("q2", store.queues()!!.live!!.id)
-        assertNotNull(session.history.meta()!!.unchecked)
+        assertNotNull(session.store.meta()!!.unchecked)
     }
 
     @Test fun loggingOutDeletesTheQueues() = test {

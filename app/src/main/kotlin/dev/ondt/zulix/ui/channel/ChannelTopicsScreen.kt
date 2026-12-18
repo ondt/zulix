@@ -94,7 +94,7 @@ class ChannelTopicsViewModel @AssistedInject constructor(
     private val fetched = MutableStateFlow<Result<List<ApiTopic>>?>(null)
 
     val uiState: StateFlow<ChannelTopicsUiState?> =
-        combine(session.state.filterNotNull(), session.messages, session.history.newest, session.topicPreviews, fetched) {
+        combine(session.state.filterNotNull(), session.messages, session.store.newest, session.topicPreviews, fetched) {
                 realm, messages, saved, previews, fetched ->
             ChannelTopicsUiState(realm,
                 topics = fetched?.getOrNull()?.let { realm.topicRows(channelId, it, messages, saved.orEmpty(), previews) },

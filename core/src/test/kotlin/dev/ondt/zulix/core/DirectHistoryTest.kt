@@ -25,7 +25,7 @@ class DirectHistoryTest {
         val state get() = session.state.value!!
         val byId get() = server.requests.filter { "message_ids" in it.second }.map { it.second.getValue("message_ids") }
         fun preview(conversation: Conversation.Direct) = state.recentDirect[conversation]?.let { id ->
-            session.messages.value[id] ?: session.history.newest.value?.get(conversation)?.takeIf { it.id >= id }
+            session.messages.value[id] ?: session.store.newest.value?.get(conversation)?.takeIf { it.id >= id }
         }?.content?.plainText
     }
 

@@ -2,19 +2,26 @@ package dev.ondt.zulix.core
 
 import dev.ondt.zulix.core.api.ApiMessage
 import dev.ondt.zulix.core.api.ZulipJson
+import dev.ondt.zulix.core.content.Block
 import dev.ondt.zulix.core.content.Inline
-import dev.ondt.zulix.core.history.HistoryLimits
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.Reaction
 import dev.ondt.zulix.core.session.Connectivity
 import dev.ondt.zulix.core.session.ZulipSession
+import dev.ondt.zulix.core.store.Change
+import dev.ondt.zulix.core.store.HistoryLimits
 import dev.ondt.zulix.core.store.HistoryMeta
 import dev.ondt.zulix.core.store.InMemoryMessageDb
+import dev.ondt.zulix.core.store.LIVE
 import dev.ondt.zulix.core.store.MessageCodec
+import dev.ondt.zulix.core.store.MessageDb
 import dev.ondt.zulix.core.store.MessageFlags
+import dev.ondt.zulix.core.store.NarrowKey
 import dev.ondt.zulix.core.store.SavedQueue
 import dev.ondt.zulix.core.store.SavedQueues
+import dev.ondt.zulix.core.store.Span
+import dev.ondt.zulix.core.store.Spans
 import dev.ondt.zulix.core.store.StoredMessage
 import dev.ondt.zulix.core.store.Stretch
 import dev.ondt.zulix.core.store.Unchecked
@@ -45,7 +52,7 @@ class HistoryTest {
     private val lunch = Conversation.Topic(7, "lunch")
 
     private class Fixture(
-        val server: FakeServer, val session: ZulipSession, val store: InMemoryMessageDb, val scope: TestScope,
+        val server: FakeServer, val session: ZulipSession, val store: MessageDb, val scope: TestScope,
         val unmetered: MutableStateFlow<Boolean>, val logs: List<String>,
     ) {
         fun settle(time: Duration = 5.seconds) {
@@ -56,12 +63,12 @@ class HistoryTest {
         /** What the history asked for, as (anchor, num_before, num_after). */
         val asked get() = server.requests.filter { (path, params) -> path == "GET messages" && "narrow" !in params && "message_ids" !in params }
             .map { Triple(it.second["anchor"], it.second["num_before"]?.toInt(), it.second["num_after"]?.toInt()) }
-        val saved get() = store.ids()
+        val saved get() = ((store as? CountingDb)?.db ?: store as InMemoryMessageDb).ids()
         fun row(id: Long) = store.get(listOf(id)).singleOrNull()
     }
 
     private fun test(
-        limits: HistoryLimits = small, store: InMemoryMessageDb = InMemoryMessageDb(), now: Long = NOW,
+        limits: HistoryLimits = small, store: MessageDb = InMemoryMessageDb(), now: Long = NOW,
         unmetered: Boolean = false, prepare: FakeServer.() -> Unit = {}, body: suspend Fixture.() -> Unit,
     ) = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
@@ -95,7 +102,7 @@ class HistoryTest {
         settle()
         assertEquals(listOf(Triple("newest", 1000, 0)) + (0..3).map { Triple("${29_001 - 2000 * it}", 2000, 0) }, asked)
         assertEquals(9000, saved.size)
-        assertTrue(session.history.meta()!!.isComplete)
+        assertTrue(session.store.meta()!!.isComplete)
     }
 
     @Test fun stopsAtTheMaximumWhenEvenThatIsRecent() = test(HistoryLimits(), prepare = {
@@ -111,12 +118,12 @@ class HistoryTest {
         settle()
         // Two days apart, the maximum comes before 180 days back.
         assertEquals(listOf("newest", "191", "171", "151", "131", "111"), asked.map { it.first })
-        assertTrue(session.history.meta()!!.isComplete)
+        assertTrue(session.store.meta()!!.isComplete)
     }
 
     @Test fun waitsBetweenBatchesAndStartsAfterTheLists() = test(prepare = { messages(1L..200) }) {
         assertEquals(1, asked.size) // the lists' first batch
-        assertTrue(session.history.newest.value!!.isNotEmpty())
+        assertTrue(session.store.newest.value!!.isNotEmpty())
         settle(149.milliseconds)
         assertEquals(1, asked.size)
         settle(1.milliseconds)
@@ -132,7 +139,7 @@ class HistoryTest {
         assertEquals(listOf(Triple("100", 4, 10), Triple("81", 20, 0), Triple("61", 20, 0), Triple("41", 20, 0), Triple("21", 20, 0)), asked)
         // Then pruned to the maximum.
         assertEquals((6L..105).toList(), saved)
-        assertEquals(6L, session.history.meta()!!.from)
+        assertEquals(6L, session.store.meta()!!.from)
     }
 
     // endregion
@@ -174,7 +181,7 @@ class HistoryTest {
         settle()
         assertEquals(listOf(Triple("30", 4, 10), Triple("newest", 10, 0), Triple("71", 20, 0), Triple("51", 20, 0)), asked)
         assertEquals((1L..80).toList(), saved)
-        val meta = session.history.meta()!!
+        val meta = session.store.meta()!!
         assertEquals(listOf(0L, true, null), listOf(meta.from, meta.isComplete, meta.older))
     }
 
@@ -184,7 +191,7 @@ class HistoryTest {
         settle()
         assertEquals(listOf("30", "newest", "291", "271", "251", "231", "211"), asked.map { it.first })
         assertEquals((201L..300).toList(), saved) // the old ones were beyond the limits anyway
-        assertNull(session.history.meta()!!.older)
+        assertNull(session.store.meta()!!.older)
     }
 
     @Test fun aGapResumesAfterARestart() = test(
@@ -230,7 +237,7 @@ class HistoryTest {
         assertEquals(Conversation.Topic(7, "dinner"), row(19)!!.conversation)
         assertEquals(Conversation.Topic(9, "lunch"), row(18)!!.conversation)
         assertFalse(10L in saved || 11L in saved)
-        val newest = session.history.newest.value!!
+        val newest = session.store.newest.value!!
         assertEquals(listOf(30L, 20L, 18L), listOf(newest[lunch]?.id, newest[Conversation.Topic(7, "DINNER")]?.id, newest[Conversation.Topic(9, "lunch")]?.id))
     }
 
@@ -314,6 +321,107 @@ class HistoryTest {
 
     // endregion
 
+    // region Spans and changes
+
+    private val Fixture.allSpan get() = session.store.spans.value[NarrowKey.ALL]
+
+    @Test fun theSpanOfAllMessagesGrowsWithEachFetch() = test(prepare = { messages(1L..30) }) {
+        assertEquals(Spans.of(Span(21, LIVE)), allSpan) // the lists' first batch
+        settle()
+        assertEquals(Spans.of(Span(0, LIVE)), allSpan)
+        assertEquals(Spans.of(Span(0, LIVE)), Spans.fromSorted(store.spans().getValue(NarrowKey.ALL).list))
+    }
+
+    @Test fun pruningCutsTheSpan() = test(prepare = { messages(1L..200, hoursApart = 48.0) }) {
+        settle()
+        val from = session.store.meta()!!.from
+        assertTrue(from > 100)
+        assertEquals(Spans.of(Span(from, LIVE)), allSpan)
+    }
+
+    @Test fun moreNewMessagesThanACatchUpLeaveAHoleUntilFilled() = test(
+        store = savedWithQueue({ messages(1L..30) }, 1L..30, complete).apply { setSpans(NarrowKey.ALL, Spans.of(Span(0, LIVE))) },
+        prepare = { messages(1L..80); keepsOldQueue() },
+    ) {
+        // Caught up to 40, then the newest: what came in between isn't here yet.
+        assertEquals(listOf(Span(0, 40), Span(71, LIVE)), allSpan!!.list)
+        settle()
+        assertEquals((1L..80).toList(), saved)
+        assertEquals(Spans.of(Span(0, LIVE)), allSpan)
+    }
+
+    @Test fun aGapLeavesWhatWasntFetchedAgainUnchecked() = test(store = saved({ messages(1L..30) }, 1L..30, complete).apply {
+        setSpans(NarrowKey.ALL, Spans.of(Span(0, LIVE)))
+    }, prepare = { messages(1L..33) }) {
+        settle()
+        // No queue was saved: only what the catch-up fetched again is known current.
+        assertEquals(listOf(Span(0, 26, checked = false), Span(27, LIVE)), allSpan!!.list)
+        unmetered.value = true
+        settle()
+        assertEquals(Spans.of(Span(0, LIVE)), allSpan)
+    }
+
+    @Test fun eachCommitSaysWhatChanged() = test(prepare = { messages(1L..20) }) {
+        settle()
+        val changes = ArrayList<Change>()
+        scope.backgroundScope.launch { session.store.changes.collect { changes += it } }
+        settle()
+        server.newMessage(30)
+        settle()
+        server.push(reaction("add", 20, 8))
+        server.push("""{"type":"update_message","message_id":19,"message_ids":[19],"stream_id":7,"orig_subject":"lunch","subject":"dinner","flags":[]}""")
+        server.push("""{"type":"delete_message","message_ids":[18],"message_type":"stream","stream_id":7,"topic":"lunch"}""")
+        settle()
+        assertEquals(2, changes.size)
+        assertEquals(listOf(30L), changes[0].inserted.keys.toList())
+        assertEquals(lunch, changes[0].inserted.getValue(30).conversation)
+        assertEquals(setOf(19L, 20L), changes[1].updated)
+        assertEquals(mapOf(19L to Conversation.Topic(7, "dinner")), changes[1].moved)
+        assertEquals(setOf(18L), changes[1].deleted)
+        assertEquals(listOf(changes[0].version + 1), listOf(changes[1].version))
+    }
+
+    @Test fun whatQueuesUpIsWrittenInOneTransaction() {
+        val counting = CountingDb()
+        test(store = counting, prepare = { messages(1L..20) }) {
+            settle()
+            val before = counting.transactions
+            repeat(5) { server.push(reaction("add", 20L - it, 8)) }
+            server.newMessage(30)
+            settle()
+            assertEquals(1, counting.transactions - before)
+            assertEquals(1, row(16)!!.reactions.size)
+        }
+    }
+
+    /** Counts the transactions the store opens, not those its methods open inside them. */
+    private class CountingDb(val db: InMemoryMessageDb = InMemoryMessageDb()) : MessageDb by db {
+        var transactions = 0
+        override fun <T> transaction(block: () -> T): T {
+            transactions++
+            return db.transaction(block)
+        }
+    }
+
+    @Test fun listsFollowEditsDeletionsAndNewPeople() = test(prepare = { messages(1L..20) }) {
+        settle()
+        server.push("""{"type":"update_message","message_id":20,"message_ids":[20],"rendered_content":"<p>edited</p>","flags":[]}""")
+        settle()
+        assertEquals("edited", (session.store.newest.value!!.getValue(lunch).content.blocks.single() as Block.Paragraph).text())
+        server.push("""{"type":"delete_message","message_ids":[20],"message_type":"stream","stream_id":7,"topic":"lunch"}""")
+        settle()
+        assertEquals(19L, session.store.newest.value!!.getValue(lunch).id)
+        assertEquals(listOf(8), session.store.senders.value[lunch])
+        server.push("""{"type":"message","message":${server.topicMessage(21, sender = 5)},"flags":[]}""")
+        settle()
+        assertEquals(listOf(5, 8), session.store.senders.value[lunch])
+        assertEquals(21L, session.store.newest.value!!.getValue(lunch).id)
+    }
+
+    private fun Block.Paragraph.text() = inlines.joinToString("") { (it as? Inline.Text)?.text.orEmpty() }
+
+    // endregion
+
     // region Size
 
     @Test fun prunesToTheNewestBeyondTheMinimumOnlyWithinHalfAYear() = test(
@@ -323,7 +431,7 @@ class HistoryTest {
         settle()
         // 37 messages five days apart are within 180 days, fewer than the minimum of 50.
         assertEquals((31L..80).toList(), saved)
-        assertEquals(31L, session.history.meta()!!.from)
+        assertEquals(31L, session.store.meta()!!.from)
     }
 
     // endregion
@@ -348,13 +456,13 @@ class HistoryTest {
         settle()
         // Only the cheap refresh on mobile data. The rest is marked to check.
         assertEquals(listOf(Triple("100", 4, 10)), asked)
-        assertEquals(Unchecked(0, 96), session.history.meta()!!.unchecked)
+        assertEquals(Unchecked(0, 96), session.store.meta()!!.unchecked)
         unmetered.value = true
         settle()
         assertEquals(listOf("100", "96", "75", "55", "35", "15"), asked.map { it.first })
         assertFalse(90L in saved)
         assertEquals(listOf(Reaction(party, 8)), row(80)!!.reactions)
-        assertNull(session.history.meta()!!.unchecked)
+        assertNull(session.store.meta()!!.unchecked)
         // Done: nothing more, however long it runs.
         server.newMessage(101)
         settle(24.hours)
@@ -379,7 +487,7 @@ class HistoryTest {
     ) {
         settle()
         assertEquals(listOf("100", "50", "30", "10"), asked.map { it.first })
-        assertNull(session.history.meta()!!.unchecked)
+        assertNull(session.store.meta()!!.unchecked)
     }
 
     @Test fun noRecheckWithoutAGap() = test(
@@ -389,7 +497,7 @@ class HistoryTest {
         settle()
         repeat(3) { server.newMessage(101L + it); settle(5.hours) }
         assertEquals(listOf(Triple("100", 4, 10)), asked)
-        assertNull(session.history.meta()!!.unchecked)
+        assertNull(session.store.meta()!!.unchecked)
     }
 
     @Test fun aGapWhileFillingAGapChecksOnlyWhatWasSavedBefore() = test(
@@ -400,7 +508,7 @@ class HistoryTest {
         // only what the fetches going back didn't reach is fetched again.
         assertEquals(listOf(Triple("30", 4, 10), Triple("newest", 10, 0), Triple("71", 20, 0), Triple("51", 20, 0), Triple("26", 20, 0), Triple("6", 20, 0)), asked)
         assertEquals((1L..80).toList(), saved)
-        assertNull(session.history.meta()!!.unchecked)
+        assertNull(session.store.meta()!!.unchecked)
     }
 
     // endregion
@@ -423,7 +531,7 @@ class HistoryTest {
         assertFalse(byId().any { "1000" in it.second.getValue("message_ids") })
         assertTrue((1L..250).all { it in session.messages.value })
         // Saved for the next start, as the newest of their topics.
-        assertEquals(250L, session.history.newest.value!![old(250)]?.id)
+        assertEquals(250L, session.store.newest.value!![old(250)]?.id)
         session.fetchTopicPreviews(mapOf(old(1) to 1L))
         settle()
         assertEquals(2, byId().size) // each is asked for once
@@ -457,7 +565,7 @@ class HistoryTest {
         assertEquals(listOf(old(50), old(60)).map { it.topic }, byTopic().map { Regex("old \\d+").find(it.second.getValue("narrow"))!!.value })
         assertEquals(mapOf(50L to 40L, 60L to 55L), session.topicPreviews.value)
         assertTrue(listOf(40L, 55, 70).all { it in session.messages.value })
-        assertEquals(55L, session.history.newest.value!![old(60)]?.id)
+        assertEquals(55L, session.store.newest.value!![old(60)]?.id)
         assertTrue(logs.any { "isn't there for you" in it })
     }
 
@@ -510,8 +618,8 @@ class HistoryTest {
         session.fetchTopicPreviews(mapOf(old(5) to 5L))
         settle()
         assertTrue(5L in saved)
-        assertEquals(emptyList<Any>(), session.history.reactions(listOf(5L)).first)
-        assertTrue(session.history.meta()!!.from > 1000)
+        assertEquals(emptyList<Any>(), session.store.reactions(listOf(5L)).first)
+        assertTrue(session.store.meta()!!.from > 1000)
     }
 
     // endregion

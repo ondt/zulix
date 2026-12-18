@@ -202,6 +202,7 @@ abstract class MessageDbContract {
         assertEquals(setOf(3L), changes.deleted)
         assertEquals(mapOf(2L to dinner), changes.moved)
         assertEquals(setOf("t7:lunch", "t7:dinner", "d8"), changes.conversations)
+        assertEquals(setOf("t7:lunch", "t7:dinner", "d8"), changes.touched)
         assertTrue(db.takeChanges().isEmpty())
     }
 

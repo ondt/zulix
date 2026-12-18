@@ -36,11 +36,11 @@ class RecentSessionTest {
         history += topicMessage(102, sender = 8)
         history += topicMessage(103, topic = "other", sender = 5)
     }) { server, session ->
-        assertEquals(listOf(8, 9), session.history.senders.value[lunch])
-        assertEquals(listOf(5), session.history.senders.value[other])
+        assertEquals(listOf(8, 9), session.store.senders.value[lunch])
+        assertEquals(listOf(5), session.store.senders.value[other])
         server.push("""{"type":"message","message":${server.topicMessage(110, sender = 9)},"flags":[]}""")
         runCurrent()
-        assertEquals(listOf(9, 8), session.history.senders.value[lunch])
+        assertEquals(listOf(9, 8), session.store.senders.value[lunch])
     }
 
     @Test fun topicVisibilityShowsAtOnceAndGoesToTheServer() = test { server, session ->

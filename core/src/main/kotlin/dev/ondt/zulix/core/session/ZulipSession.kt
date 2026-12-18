@@ -5,8 +5,6 @@ import dev.ondt.zulix.core.api.Event
 import dev.ondt.zulix.core.api.ZulipApi
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.api.ZulipJson
-import dev.ondt.zulix.core.history.History
-import dev.ondt.zulix.core.history.HistoryLimits
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.EmojiPick
@@ -20,8 +18,10 @@ import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.model.UserSettings
 import dev.ondt.zulix.core.model.emojiSections
 import dev.ondt.zulix.core.model.frequentEmoji
+import dev.ondt.zulix.core.store.HistoryLimits
 import dev.ondt.zulix.core.store.InMemoryMessageDb
 import dev.ondt.zulix.core.store.MessageDb
+import dev.ondt.zulix.core.store.MessageStore
 import dev.ondt.zulix.core.store.SavedQueue
 import dev.ondt.zulix.core.store.SavedQueues
 import kotlinx.collections.immutable.PersistentMap
@@ -101,8 +101,8 @@ class ZulipSession(
 ) {
     internal val confined = dispatcher.limitedParallelism(1)
 
-    /** The saved history, for the lists of conversations and the emoji you use. */
-    val history = History(messageDb, scope, confined, storeDispatcher, dispatcher, now, historyLimits, onHistoryError,
+    /** The saved messages, for the lists of conversations and the emoji you use. */
+    val store = MessageStore(messageDb, scope, confined, storeDispatcher, dispatcher, now, historyLimits, onHistoryError,
         connectivity.isUnmetered)
 
     private val _state = MutableStateFlow<RealmState?>(null)
@@ -220,7 +220,7 @@ class ZulipSession(
      * because the state on screen comes from this snapshot.
      */
     private suspend fun register(): Queue {
-        val saved = if (isLoaded) null else history.queues()
+        val saved = if (isLoaded) null else store.queues()
         if (featureLevel == null) {
             featureLevel = saved?.featureLevel ?: try {
                 api.featureLevel()
@@ -247,16 +247,16 @@ class ZulipSession(
         uncertainDirect.clear()
         askedPreviews.clear()
         _topicPreviews.value = emptyMap()
-        history.restart()
+        store.restart()
         if (!isLoaded) {
             isLoaded = true
             draining = saved?.draining.orEmpty() + listOfNotNull(saved?.live)
             // Without a queue from before, there's no knowing what changed meanwhile.
-            if (draining.isEmpty()) history.markGap()
+            if (draining.isEmpty()) store.markGap()
         }
         if (lostQueue) {
             lostQueue = false
-            history.markGap()
+            store.markGap()
         }
         val timeout = snapshot.idleQueueTimeoutSeconds ?: DEFAULT_QUEUE_TIMEOUT_SECONDS
         return Queue(snapshot.queueId, snapshot.lastEventId, snapshot.longPollTimeoutSeconds.seconds, timeout).also {
@@ -297,8 +297,8 @@ class ZulipSession(
     private suspend fun applyDrained(drained: List<Drained>) {
         val self = _state.value?.selfUserId ?: return
         for (old in drained) {
-            if (old.events == null) history.markGap()
-            else for (json in old.events) history.onEvent(Event.parse(ZulipJson, json), self)
+            if (old.events == null) store.markGap()
+            else for (json in old.events) store.onEvent(Event.parse(ZulipJson, json), self)
         }
         draining = emptyList()
         saveQueues()
@@ -308,7 +308,7 @@ class ZulipSession(
 
     private suspend fun saveQueues() {
         val live = queue?.let { SavedQueue(it.id, it.lastEventId, it.timeoutSeconds, now()) }
-        history.saveQueues(SavedQueues(featureLevel, live, draining))
+        store.saveQueues(SavedQueues(featureLevel, live, draining))
     }
 
     /** Asks the server to drop queues now rather than at their timeout. Gives up quietly. */
@@ -331,12 +331,12 @@ class ZulipSession(
     suspend fun closeQueues() {
         val ids = withContext(confined + NonCancellable) {
             isClosed = true
-            val saved = history.queues()
+            val saved = store.queues()
             val ids = listOfNotNull(queue?.id) + draining.map { it.id } +
                 listOfNotNull(saved?.live?.id) + saved?.draining.orEmpty().map { it.id }
             queue = null
             draining = emptyList()
-            history.saveQueues(null)
+            store.saveQueues(null)
             ids.distinct()
         }
         deleteQueues(ids)
@@ -358,13 +358,13 @@ class ZulipSession(
     private fun fillInHistory() {
         if (filling?.isActive == true) return
         val self = _state.value?.selfUserId ?: return
-        if (history.isCaughtUp && uncertainDirect.isEmpty() && unknownNewestDirect().isEmpty()) {
-            history.continueInBackground(api, self)
+        if (store.isCaughtUp && uncertainDirect.isEmpty() && unknownNewestDirect().isEmpty()) {
+            store.continueInBackground(api, self)
             return
         }
         filling = scope.launch(confined) {
             try {
-                history.catchUp(api, self)
+                store.catchUp(api, self)
                 for (batch in unknownNewestDirect().entries.sortedByDescending { it.value }.chunked(ID_BATCH_SIZE)) {
                     val found = fetchByIds(batch.map { it.value }, self)
                     batch.filterNot { it.value in found }.forEach { uncertainDirect += it.key }
@@ -375,13 +375,13 @@ class ZulipSession(
             } catch (_: Exception) {
                 // The lists work without, only with less in them, until the next try.
             }
-            history.continueInBackground(api, self)
+            store.continueInBackground(api, self)
         }
     }
 
     private fun unknownNewestDirect(): Map<Conversation.Direct, Long> {
         val known = _messages.value
-        val saved = history.newest.value.orEmpty()
+        val saved = store.newest.value.orEmpty()
         return _state.value?.recentDirect.orEmpty().filter { (conversation, id) ->
             id !in known && (saved[conversation]?.id ?: -1) < id && conversation !in uncertainDirect
         }
@@ -396,7 +396,7 @@ class ZulipSession(
         for (batch in ids.chunked(ID_BATCH_SIZE)) {
             val messages = api.messages(batch)
             addFetched(messages.map { it.toMessage(self) })
-            history.saveFetched(messages, self)
+            store.saveFetched(messages, self)
             messages.mapTo(found) { it.id }
         }
         return found
@@ -425,7 +425,7 @@ class ZulipSession(
     suspend fun fetchTopicPreviews(topics: Map<Conversation.Topic, Long>) {
         val work = withContext(confined) {
             val self = _state.value?.selfUserId ?: return@withContext null
-            val saved = history.newest.value.orEmpty()
+            val saved = store.newest.value.orEmpty()
             val missing = topics.filter { (topic, id) ->
                 _messages.value[id]?.conversation != topic && (saved[topic]?.id ?: -1) < id && askedPreviews.add(id)
             }
@@ -470,7 +470,7 @@ class ZulipSession(
                 }
                 val found = messages.map { it.toMessage(self) }
                 addFetched(found)
-                history.saveFetched(messages, self)
+                store.saveFetched(messages, self)
                 val byId = found.associateBy { it.id }
                 for ((topic, id) in batch) if (byId[id]?.conversation != topic) unfound[topic] = id
             }
@@ -502,7 +502,7 @@ class ZulipSession(
         }
         debugLog("Topic previews: $topic: message $unreadable isn't there for you, the newest that is is ${newest.id}")
         addFetched(listOf(newest.toMessage(self)))
-        history.saveFetched(listOf(newest), self)
+        store.saveFetched(listOf(newest), self)
         _topicPreviews.update { it + (unreadable to newest.id) }
     }
 
@@ -510,7 +510,7 @@ class ZulipSession(
         val newest = api.messages(Narrow.InConversation(conversation), self, Anchor.Newest, 1, 0).messages.maxByOrNull { it.id }
         if (newest != null) {
             addFetched(listOf(newest.toMessage(self)))
-            history.saveFetched(listOf(newest), self)
+            store.saveFetched(listOf(newest), self)
         }
         uncertainDirect -= conversation
         _state.update { state ->
@@ -541,7 +541,7 @@ class ZulipSession(
         val after = before.reduce(event)
         _state.value = after
         _messages.value = _messages.value.reduce(event, after.selfUserId)
-        history.onEvent(event, after.selfUserId)
+        store.onEvent(event, after.selfUserId)
         if (lookingUp.isNotEmpty()) changedWhileLookingUp += event.messageIds().filter { it in lookingUp }
         when (event) {
             is Event.Typing -> applyTyping(event, after)
@@ -721,7 +721,7 @@ class ZulipSession(
     private suspend fun lookUpBatch(narrow: Narrow, batch: List<Long>, self: Int) {
         // The saved history knows who sent most recent messages, which saves asking for others'.
         val ask = if (narrow == Narrow.Reactions) {
-            val senders = history.senders(batch)
+            val senders = store.senders(batch)
             batch.filter { (senders[it] ?: self) == self }
         } else batch
         if (ask.isEmpty()) return
@@ -1027,7 +1027,7 @@ class ZulipSession(
      * is in the list even without reactions, so that taking yours back there counts.
      */
     private suspend fun reactionsToCount(realm: RealmState, picks: List<EmojiPick>): Map<Long, List<Reaction>> {
-        val (reacted, pickedSaved) = history.reactions(picks.map { it.messageId })
+        val (reacted, pickedSaved) = store.reactions(picks.map { it.messageId })
         val counted = HashMap<Long, List<Reaction>>()
         val muted = HashSet<Long>()
         for (message in reacted) {

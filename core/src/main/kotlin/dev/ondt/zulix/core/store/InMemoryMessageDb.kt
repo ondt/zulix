@@ -35,6 +35,7 @@ class InMemoryMessageDb : MessageDb {
 
     private fun updateNewest() {
         for (key in touched) {
+            changes.conversationTouched(key)
             val id = byConversation[key]?.lastOrNull()
             val old = if (id == null) newest.remove(key) else newest.put(key, id)
             if (old != id) changes.conversationChanged(key)
