@@ -49,7 +49,9 @@ fun InlineText(
             emoji.key to InlineTextContent(Placeholder(EMOJI_SIZE, EMOJI_SIZE, PlaceholderVerticalAlign.TextCenter)) {
                 when (emoji) {
                     is Inline.Emoji -> EmojiImage(environment.emojiUrls(emoji.code), Modifier.fillMaxSize(), fallback = emoji.text)
-                    is Inline.CustomEmoji -> EmojiImage(listOf(environment.absolute(emoji.imageUrl)), Modifier.fillMaxSize())
+                    is Inline.CustomEmoji -> environment.absolute(emoji.imageUrl).let { url ->
+                        EmojiImage(listOf(url), Modifier.fillMaxSize(), originalUrl = "$url.original")
+                    }
                     else -> Unit
                 }
             }

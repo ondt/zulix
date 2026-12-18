@@ -4,6 +4,7 @@ import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.EmojiCategory
 import dev.ondt.zulix.core.model.EmojiChoice
+import dev.ondt.zulix.core.model.Emojiset
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.Reaction
 import dev.ondt.zulix.core.model.allChoices
@@ -13,6 +14,8 @@ import dev.ondt.zulix.core.model.emojiText
 import dev.ondt.zulix.core.model.frequentEmoji
 import dev.ondt.zulix.core.model.search
 import dev.ondt.zulix.core.content.parseMessageContent
+import dev.ondt.zulix.core.image.resizePremultiplied
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -89,5 +92,39 @@ class EmojiTest {
             choices.search("this", preferred = setOf(choices[9].emoji)).map { it.emoji.name }.take(2))
         assertEquals("grinning", choices.search("\uD83D\uDE00").single().emoji.name)
         assertEquals(listOf("this_is_fine"), choices.search("is fine").map { it.emoji.name })
+    }
+
+    @Test fun bundledPicturesComeBeforeTheServersGoogleOnes() {
+        val bundled = setOf("1f600", "1f419")
+        fun asset(code: String) = "asset:$code"
+        val google = "https://chat.example/static/generated/emoji/images-google-64/1f600.png"
+        val twitter = "https://chat.example/static/generated/emoji/images-twitter-64/1f600.png"
+        assertEquals(listOf("asset:1f600", google), Emojiset.bundledFirst(listOf(google), bundled, ::asset))
+        assertEquals(listOf(twitter, "asset:1f600", google), Emojiset.bundledFirst(listOf(twitter, google), bundled, ::asset))
+        // Not bundled, or Zulip's own octopus: the server's.
+        val other = "https://chat.example/static/generated/emoji/images-google-64/1f40c.png"
+        val octopus = "https://chat.example/static/generated/emoji/images-google-64/1f419.png"
+        assertEquals(listOf(other), Emojiset.bundledFirst(listOf(other), bundled, ::asset))
+        assertEquals(listOf(octopus), Emojiset.bundledFirst(listOf(octopus), bundled, ::asset))
+        val custom = "https://chat.example/user_avatars/2/emoji/images/1f600.png"
+        assertEquals(listOf(custom), Emojiset.bundledFirst(listOf(custom), bundled, ::asset))
+    }
+
+    @Test fun resizingKeepsFlatColorsAndStaysPremultiplied() {
+        fun square(size: Int, vararg rgba: Int) = ByteArray(size * size * 4) { rgba[it % 4].toByte() }
+        // A flat color stays exactly that color, larger or smaller.
+        val red = square(64, 200, 10, 10, 255)
+        assertArrayEquals(square(146, 200, 10, 10, 255), resizePremultiplied(red, 64, 64, 146, 146))
+        assertArrayEquals(square(41, 200, 10, 10, 255), resizePremultiplied(red, 64, 64, 41, 41))
+        assertArrayEquals(red, resizePremultiplied(red, 64, 64, 64, 64))
+        // A hard edge between opaque and clear: the filter overshoots, but no color exceeds its alpha.
+        val edge = ByteArray(8 * 8 * 4) { i -> if ((i / 4) % 8 < 4) (if (i % 4 == 3) 255 else 120).toByte() else 0 }
+        val result = resizePremultiplied(edge, 8, 8, 19, 19)
+        for (pixel in 0 until 19 * 19) {
+            val alpha = result[pixel * 4 + 3].toInt() and 0xFF
+            for (channel in 0 until 3) assertTrue((result[pixel * 4 + channel].toInt() and 0xFF) <= alpha)
+        }
+        assertEquals(255, result[3].toInt() and 0xFF)
+        assertEquals(0, result[18 * 4 + 3].toInt() and 0xFF)
     }
 }

@@ -67,6 +67,19 @@ data class Emojiset(val key: String, val name: String) {
             return listOf(imageUrl(drawn, code), imageUrl(GOOGLE, code)).distinct()
         }
 
+        /**
+         * [urls] with a copy that comes with the app tried before each of the server's Google
+         * pictures, for the codes in [bundled]. Those are the same pictures at twice the size.
+         * The server's stays next in line, in case the copy can't be read.
+         */
+        fun bundledFirst(urls: List<String>, bundled: Set<String>, bundledUrl: (String) -> String): List<String> =
+            urls.flatMap { url ->
+                val code = GOOGLE_PICTURE.find(url)?.groupValues?.get(1)
+                if (code != null && code != OCTOPUS && code in bundled) listOf(bundledUrl(code), url) else listOf(url)
+            }.distinct()
+
+        private val GOOGLE_PICTURE = Regex("/static/generated/emoji/images-google-64/([0-9a-f-]+)\\.png$")
+
         private const val OCTOPUS = "1f419"
     }
 }
