@@ -65,7 +65,7 @@ private fun parseBlock(element: Element): List<Block> = when (element.normalName
     "hr" -> listOf(Block.Rule)
     "table" -> listOf(parseTable(element))
     "pre" -> listOf(Block.Code(language = null, parseCode(element)))
-    "audio" -> listOf(Block.Media(element.attr("src"), element.attr("title"), isVideo = false, posterUrl = null))
+    "audio" -> listOf(Block.Media(element.attr("src"), element.attr("title")))
     "div" -> when {
         element.hasClass("codehilite") -> listOf(Block.Code(
             language = element.attr("data-code-language").ifEmpty { null },
@@ -73,7 +73,7 @@ private fun parseBlock(element: Element): List<Block> = when (element.normalName
         element.hasClass("spoiler-block") -> listOf(Block.Spoiler(
             header = element.child("spoiler-header")?.let { parseBlocks(it.childNodes()) }.orEmpty(),
             content = element.child("spoiler-content")?.let { parseBlocks(it.childNodes()) }.orEmpty()))
-        element.hasClass("message_inline_video") -> listOfNotNull(parseVideo(element))
+        element.hasClass("message_inline_video") -> listOfNotNull(parseVideo(element)?.let { Block.Images(listOf(it)) })
         element.hasClass("message_inline_image") || element.hasClass("message_inline_ref") ->
             listOfNotNull(parseImagePreview(element)?.let { Block.Images(listOf(it)) })
         element.hasClass("message_embed") -> listOfNotNull(parseEmbed(element))
@@ -154,12 +154,15 @@ private fun parseImagePreview(element: Element): Image? {
     return parseImage(img, link?.attr("href")?.ifEmpty { null }, link?.attr("title").orEmpty(), kind)
 }
 
-private fun parseVideo(element: Element): Block? {
+/** An uploaded or linked video file. The preview shows the video from its src; a tap opens the link. */
+private fun parseVideo(element: Element): Image? {
     val link = element.selectFirst("a")
     val video = element.selectFirst("video")
-    val url = video?.attr("src")?.ifEmpty { null } ?: link?.attr("href")?.ifEmpty { null } ?: return null
-    return Block.Media(url, link?.attr("title").orEmpty().ifEmpty { fileName(url) ?: "Video" },
-        isVideo = true, posterUrl = video?.attr("poster")?.ifEmpty { null })
+    val href = link?.attr("href")?.ifEmpty { null }
+    val src = video?.attr("src")?.ifEmpty { null } ?: href ?: return null
+    return Image(thumbnailUrl = src, originalUrl = href ?: src,
+        title = link?.attr("title").orEmpty().ifEmpty { fileName(href ?: src).orEmpty() },
+        width = null, height = null, isLoading = false, kind = MediaKind.VIDEO)
 }
 
 private fun fileName(url: String) = url.substringBefore('?').substringAfterLast('/').takeIf { '.' in it }

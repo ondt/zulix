@@ -130,6 +130,27 @@ class ContentParserTest {
         assertEquals("Big Buck Bunny", video.title)
     }
 
+    @Test fun putsVideosInGalleriesWithImages() {
+        val html = """<div class="message_inline_image message_inline_video"><a href="/user_uploads/2/ab/clip.mp4" title="clip.mp4"><video preload="metadata" src="/user_uploads/2/ab/clip.mp4"></video></a></div><div class="message_inline_image"><a href="/user_uploads/2/cd/a.png" title="a.png"><img data-original-dimensions="128x56" data-animated="true" src="/user_uploads/thumbnail/2/cd/a.png/840x560-anim.webp"></a></div>"""
+        val (video, image) = (parse(html).single() as Block.Images).images
+        assertEquals(MediaKind.VIDEO, video.kind)
+        assertEquals("/user_uploads/2/ab/clip.mp4", video.thumbnailUrl)
+        assertEquals(MediaKind.IMAGE, image.kind)
+        assertTrue(image.isAnimated)
+        assertEquals(128 to 56, image.width to image.height)
+    }
+
+    @Test fun readsExternalVideosFromTheirLink() {
+        val html = """<div class="message_inline_image message_inline_video"><a href="https://example.com/v.mp4"><video preload="metadata" src="https://external-content.zulipcdn.net/external_content/785b/6874"></video></a></div>"""
+        val video = (parse(html).single() as Block.Images).images.single()
+        assertEquals("https://external-content.zulipcdn.net/external_content/785b/6874", video.thumbnailUrl)
+        assertEquals("https://example.com/v.mp4", video.originalUrl)
+    }
+
+    @Test fun readsAudioAsAPlayer() = assertEquals(
+        listOf(Block.Media("https://external-content.zulipcdn.net/external_content/57cf/6874", "Audio link")),
+        parse("""<p><audio controls data-original-url="http://example.com/audio.mp3" preload="metadata" src="https://external-content.zulipcdn.net/external_content/57cf/6874" title="Audio link"></audio></p>"""))
+
     @Test fun splitsInlineImagesOutOfParagraphs() {
         val blocks = parse("""<p>before <img alt="cat" class="inline-image" data-original-src="/user_uploads/c.png" src="/t.webp"> after</p>""")
         assertEquals(listOf("Paragraph", "Images", "Paragraph"), blocks.map { it::class.simpleName })

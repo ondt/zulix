@@ -5,20 +5,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
@@ -39,7 +34,6 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.AlignmentLine
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
@@ -47,13 +41,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.content.Block
 import dev.ondt.zulix.core.content.Image
@@ -138,7 +130,7 @@ private fun BlockView(block: Block) {
         is Block.Spoiler -> SpoilerBlock(block)
         is Block.MathBlock -> CodeText(block.tex)
         is Block.Images -> MediaGallery(block)
-        is Block.Media -> MediaRow(block)
+        is Block.Media -> AudioPlayer(block)
         is Block.Table -> TableView(block)
         is Block.LinkPreview -> LinkPreview(block)
         Block.Rule -> HorizontalDivider(Modifier.padding(vertical = 4.dp), color = ZulixTheme.colors.tableBorder)
@@ -302,23 +294,6 @@ private fun SpoilerBlock(block: Block.Spoiler) {
                 Blocks(block.content, Modifier.padding(10.dp))
             }
         }
-    }
-}
-
-@Composable
-private fun MediaRow(media: Block.Media) {
-    val environment = LocalContentEnvironment.current
-    Row(
-        Modifier
-            .clip(RoundedCornerShape(4.dp))
-            .background(ZulixTheme.colors.code)
-            .clickable { environment.onOpenLink(media.url) }
-            .padding(10.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        AppIcon(R.drawable.ic_play_circle, tint = ZulixTheme.colors.icon)
-        Text(media.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

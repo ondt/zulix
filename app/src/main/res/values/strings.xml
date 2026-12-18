@@ -133,6 +133,10 @@
     <string name="image">Image</string>
     <string name="video">Video</string>
     <string name="play_video">Play video</string>
+    <string name="audio_play">Play</string>
+    <string name="audio_pause">Pause</string>
+    <string name="audio_download">Download</string>
+    <string name="audio_failed">Couldn\'t play the audio.</string>
     <string name="open_in_browser">Open in browser</string>
     <string name="send_failed">Not sent: <xliff:g id="reason">%s</xliff:g></string>
     <string name="discard">Discard</string>

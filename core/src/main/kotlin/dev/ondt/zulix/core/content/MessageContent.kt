@@ -60,7 +60,8 @@ sealed interface Block {
     data class Spoiler(val header: List<Block>, val content: List<Block>) : Block
     data class MathBlock(val tex: String) : Block
     data class Images(val images: List<Image>) : Block
-    data class Media(val url: String, val title: String, val isVideo: Boolean, val posterUrl: String?) : Block
+    /** An audio file, which the web app draws as a player. */
+    data class Media(val url: String, val title: String) : Block
     data class Table(val header: List<Cell>, val rows: List<List<Cell>>) : Block
     data class LinkPreview(val url: String, val title: String, val description: String, val imageUrl: String?) : Block
     data object Rule : Block

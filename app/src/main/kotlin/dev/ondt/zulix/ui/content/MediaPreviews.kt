@@ -3,33 +3,42 @@ package dev.ondt.zulix.ui.content
 import android.util.LruCache
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -46,6 +55,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
@@ -54,8 +64,12 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.content.Block
 import dev.ondt.zulix.core.content.Image
 import dev.ondt.zulix.core.content.MediaKind
+import dev.ondt.zulix.data.AudioPlayback
+import dev.ondt.zulix.data.VideoFrame
 import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.theme.ZulixTheme
+import kotlinx.coroutines.delay
 
 /*
  * Image and video previews, link previews and audio, as the web app draws them (web/styles/
@@ -160,6 +174,7 @@ private fun MediaPreview(image: Image, limit: Dp, em: Dp) {
         ) {
             when {
                 image.isLoading -> CircularProgressIndicator(Modifier.size(em * 1.5f), color = ZulixTheme.colors.textMuted, strokeWidth = 2.dp)
+                image.kind == MediaKind.VIDEO -> VideoFrameImage(url)
                 else -> {
                     val context = LocalPlatformContext.current
                     val density = LocalDensity.current
@@ -187,6 +202,16 @@ private fun MediaPreview(image: Image, limit: Dp, em: Dp) {
             }
             if (image.kind.isVideo || isStill) PlayButton(em)
         }
+    }
+}
+
+/** A video's first frame, letterboxed; dark until there is one, like an empty player. */
+@Composable
+private fun VideoFrameImage(url: String) {
+    var hasFrame by remember(url) { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize().then(if (hasFrame) Modifier else Modifier.background(Color.Black.copy(alpha = 0.6f)))) {
+        AsyncImage(VideoFrame(url), contentDescription = null, contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize(), onSuccess = { hasFrame = true })
     }
 }
 
@@ -242,4 +267,87 @@ internal fun LinkPreview(preview: Block.LinkPreview) {
             }
         }
     }
+}
+
+/**
+ * Audio, where the web app shows the browser's player and a download button
+ * (templates/markdown_audio.hbs): play and pause, the time, a bar to see and change where it
+ * is, and the download button, which opens the file as other uploads open.
+ */
+@Composable
+internal fun AudioPlayer(media: Block.Media) {
+    val environment = LocalContentEnvironment.current
+    val context = LocalContext.current
+    val playback = remember { AudioPlayback.get(context) }
+    val colors = ZulixTheme.colors
+    val url = environment.absolute(media.url)
+    val state by playback.state.collectAsStateWithLifecycle()
+    val isThis = state.url == url
+    var headerDuration by remember(url) { mutableIntStateOf(0) }
+    LaunchedEffect(url) { headerDuration = playback.duration(url) ?: 0 }
+    var position by remember(url) { mutableIntStateOf(0) }
+    LaunchedEffect(isThis, state.isPlaying) {
+        if (!isThis) position = 0
+        else while (true) {
+            position = playback.position
+            if (!state.isPlaying) break
+            delay(200)
+        }
+    }
+    val duration = if (isThis && state.duration > 0) state.duration else headerDuration
+    val fraction = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
+    val small = LocalTextStyle.current.copy(fontSize = 13.sp, lineHeight = 18.sp,
+        fontFeatureSettings = "tnum", color = colors.textMuted)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier
+                .weight(1f, fill = false)
+                .widthIn(max = 320.dp)
+                .height(40.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(colors.code)
+                .semantics { contentDescription = media.title },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                if (isThis && state.isPreparing) {
+                    CircularProgressIndicator(Modifier.size(18.dp), color = colors.icon, strokeWidth = 2.dp)
+                } else {
+                    val playing = isThis && state.isPlaying
+                    AppIconButton(if (playing) R.drawable.ic_pause else R.drawable.ic_play,
+                        stringResource(if (playing) R.string.audio_pause else R.string.audio_play),
+                        onClick = { playback.toggle(url) }, tint = colors.icon)
+                }
+            }
+            Text(
+                if (isThis && state.failed) stringResource(R.string.audio_failed)
+                else "${time(position)} / ${if (duration > 0) time(duration) else "-:--"}",
+                style = small, maxLines = 1)
+            Box(
+                Modifier
+                    .weight(1f)
+                    .widthIn(min = 48.dp)
+                    .height(40.dp)
+                    .padding(horizontal = 12.dp)
+                    .pointerInput(url) {
+                        detectTapGestures { tap -> playback.seek(url, tap.x / size.width) }
+                    }
+                    .drawBehind {
+                        val height = 4.dp.toPx()
+                        val top = (size.height - height) / 2
+                        drawRect(colors.textMuted.copy(alpha = 0.3f), Offset(0f, top), Size(size.width, height))
+                        val filled = size.width * fraction
+                        val x = if (layoutDirection == LayoutDirection.Ltr) 0f else size.width - filled
+                        drawRect(colors.icon, Offset(x, top), Size(filled, height))
+                    })
+        }
+        AppIconButton(R.drawable.ic_download, stringResource(R.string.audio_download),
+            onClick = { environment.onOpenLink(media.url) }, tint = colors.icon)
+    }
+}
+
+private fun time(milliseconds: Int): String {
+    val seconds = milliseconds / 1000
+    return if (seconds >= 3600) "%d:%02d:%02d".format(seconds / 3600, seconds / 60 % 60, seconds % 60)
+        else "%d:%02d".format(seconds / 60, seconds % 60)
 }

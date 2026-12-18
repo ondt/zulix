@@ -18,6 +18,8 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import dagger.hilt.android.HiltAndroidApp
 import dev.ondt.zulix.data.UploadAuthInterceptor
+import dev.ondt.zulix.data.VideoFrameFetcher
+import dev.ondt.zulix.data.VideoFrameKeyer
 import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.push.PushConfig
 import javax.inject.Inject
@@ -58,6 +60,9 @@ class ZulixApplication : Application(), Configuration.Provider, SingletonImageLo
             .serviceLoaderEnabled(false) // or Coil would add its own animated decoder, without the check below
             .components {
                 add(OkHttpNetworkFetcherFactory(callFactory = { client }))
+                // First frames of videos in messages, read with the same login as images.
+                add(VideoFrameKeyer())
+                add(VideoFrameFetcher.Factory(client, java.io.File(cacheDir, "video_frames")))
                 // With animations turned off on the phone, the ordinary decoder shows the first frame.
                 add(Decoder.Factory { result, options, loader ->
                     if (ValueAnimator.areAnimatorsEnabled()) animated.create(result, options, loader) else null
