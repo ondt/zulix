@@ -52,6 +52,27 @@ class ZulipSessionTest {
         assertEquals(ColorScheme.DARK, state.settings.colorScheme)
     }
 
+    @Test fun registerSaysWhatTheStoreNeedsToKnow() = test({
+        unread = """{"pms":[],"streams":[],"huddles":[],"mentions":[],"old_unreads_missing":true}"""
+        moreState = ""","starred_messages":[3,4],"subscriptions":[
+            {"stream_id":7,"name":"design","color":"#76ce90","history_public_to_subscribers":true},
+            {"stream_id":9,"name":"secret","color":"#76ce90","invite_only":true,"history_public_to_subscribers":false},
+            {"stream_id":11,"name":"old","color":"#76ce90"}]"""
+    }) {
+        assertTrue(state.oldUnreadsMissing)
+        assertEquals(setOf(3L, 4L), state.starred)
+        assertEquals(listOf(true, false, true), listOf(7, 9, 11).map { state.channels.getValue(it).historyPublicToSubscribers })
+        assertTrue("starred_messages" in server.requests.first { it.first == "POST register" }.second.getValue("fetch_event_types"))
+        // Events keep them current.
+        server.push("""{"type":"update_message_flags","op":"add","flag":"starred","messages":[5],"all":false}""")
+        server.push("""{"type":"update_message_flags","op":"remove","flag":"starred","messages":[3],"all":false}""")
+        server.push("""{"type":"delete_message","message_ids":[4],"message_type":"stream","stream_id":7,"topic":"lunch"}""")
+        server.push("""{"type":"stream","op":"update","stream_id":9,"name":"secret","property":"history_public_to_subscribers","value":true}""")
+        settle()
+        assertEquals(setOf(5L), state.starred)
+        assertTrue(state.channels.getValue(9).historyPublicToSubscribers)
+    }
+
     @Test fun liveMessagesReachOnlyMatchingFeedsAndCountAsUnread() = test {
         val feed = feed(Narrow.InConversation(lunch))
         val other = feed(Narrow.InConversation(Conversation.Topic(7, "dinner")))

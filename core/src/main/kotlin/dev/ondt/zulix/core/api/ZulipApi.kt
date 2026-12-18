@@ -364,7 +364,7 @@ class ZulipApi(private val client: HttpClient, val credentials: Credentials) {
             "user_settings", "typing", "reaction", "realm_emoji")
         private val FETCH_TYPES = listOf("message", "update_message_flags", "subscription", "channel_folders",
             "realm", "realm_user", "user_topic", "muted_users", "user_settings", "recent_private_conversations",
-            "realm_emoji")
+            "realm_emoji", "starred_messages")
     }
 }
 

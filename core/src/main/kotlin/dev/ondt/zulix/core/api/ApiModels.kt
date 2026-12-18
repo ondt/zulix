@@ -77,6 +77,8 @@ data class InitialSnapshot(
     @SerialName("muted_users") val mutedUsers: List<ApiMutedUser> = emptyList(),
     @SerialName("unread_msgs") val unread: ApiUnread = ApiUnread(),
     @SerialName("recent_private_conversations") val recentDirect: List<ApiRecentDirect> = emptyList(),
+    /** Every message you starred, however old. */
+    @SerialName("starred_messages") val starredMessages: List<Long> = emptyList(),
     @SerialName("user_settings") val userSettings: JsonObject = JsonObject(emptyMap()),
     @SerialName("realm_emoji") val customEmoji: Map<String, ApiCustomEmoji> = emptyMap(),
     /** Where to get the names of all standard emoji. */
@@ -131,9 +133,15 @@ data class ApiSubscription(
     @SerialName("is_archived") val isArchived: Boolean = false,
     @SerialName("is_recently_active") val isRecentlyActive: Boolean = true,
     @SerialName("folder_id") val folderId: Int? = null,
+    /**
+     * Whether subscribers can read what was sent before they joined. Always true for public channels.
+     * Missing would be an old server; true is the careful guess, since then history before you
+     * joined may exist that you never received.
+     */
+    @SerialName("history_public_to_subscribers") val historyPublicToSubscribers: Boolean = true,
 ) {
     fun toChannel() = Channel(id, name, description, color, inviteOnly, isWebPublic, isMuted,
-        pinToTop, isArchived, isRecentlyActive, folderId)
+        pinToTop, isArchived, isRecentlyActive, folderId, historyPublicToSubscribers)
 }
 
 @Serializable
@@ -168,6 +176,11 @@ data class ApiUnread(
     val streams: List<Topic> = emptyList(),
     val huddles: List<GroupDm> = emptyList(),
     val mentions: List<Long> = emptyList(),
+    /**
+     * Whether the server left out older unread messages because there are more than it lists
+     * (50000). Then only messages at or above the lowest listed ID are known to be read or not.
+     */
+    @SerialName("old_unreads_missing") val oldUnreadsMissing: Boolean = false,
 ) {
     @Serializable
     data class Dm(
@@ -204,7 +217,13 @@ data class ApiMessage(
     val flags: List<String> = emptyList(),
     @SerialName("is_me_message") val isMeMessage: Boolean = false,
     @SerialName("last_edit_timestamp") val lastEditTimestamp: Long? = null,
+    /** When it was last moved to another topic or channel, resolving aside. Since feature level 365. */
+    @SerialName("last_moved_timestamp") val lastMovedTimestamp: Long? = null,
     val reactions: List<ApiReaction> = emptyList(),
+    /** Polls and to-do lists, as the server sends them. */
+    val submessages: JsonArray = JsonArray(emptyList()),
+    /** Links the organization's linkifiers found in the topic. */
+    @SerialName("topic_links") val topicLinks: JsonArray = JsonArray(emptyList()),
 ) {
     fun conversation(selfUserId: Int): Conversation = if (type == "stream") {
         Conversation.Topic(requireNotNull(channelId), subject)

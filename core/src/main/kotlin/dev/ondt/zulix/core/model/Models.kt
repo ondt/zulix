@@ -52,6 +52,11 @@ data class Channel(
     val isArchived: Boolean,
     val isRecentlyActive: Boolean,
     val folderId: Int?,
+    /**
+     * Whether subscribers can read messages sent before they joined. When false (a private
+     * channel with protected history), you can only ever read what you received.
+     */
+    val historyPublicToSubscribers: Boolean = true,
 )
 
 data class ChannelFolder(val id: Int, val name: String, val order: Int, val isArchived: Boolean)

@@ -18,6 +18,9 @@ import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.model.UserSettings
 import kotlinx.collections.immutable.PersistentMap
+import kotlinx.collections.immutable.PersistentSet
+import kotlinx.collections.immutable.persistentHashSetOf
+import kotlinx.collections.immutable.toPersistentHashSet
 import kotlinx.collections.immutable.toPersistentHashMap
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -48,6 +51,13 @@ data class RealmState(
     val topicVisibility: PersistentMap<Conversation.Topic, TopicVisibility>,
     val mutedUserIds: Set<Int>,
     val unreads: Unreads,
+    /**
+     * Whether the server listed only the newest 50000 unread messages, so [unreads] lacks older
+     * ones. Stays as register said: only a new register can tell that it's over.
+     */
+    val oldUnreadsMissing: Boolean = false,
+    /** Every message you starred, from register and kept current by events. */
+    val starred: PersistentSet<Long> = persistentHashSetOf(),
     /** Direct message conversations with the ID of their newest message. */
     val recentDirect: PersistentMap<Conversation.Direct, Long>,
     val settings: UserSettings,
@@ -130,6 +140,8 @@ data class RealmState(
                 topicVisibility = userTopics.associate { it.toEntry() }.toPersistentHashMap(),
                 mutedUserIds = mutedUsers.mapTo(HashSet()) { it.id },
                 unreads = Unreads.from(unread, userId),
+                oldUnreadsMissing = unread.oldUnreadsMissing,
+                starred = starredMessages.toPersistentHashSet(),
                 recentDirect = recentDirect
                     .associate { Conversation.Direct.of(it.userIds, userId) to it.maxMessageId }
                     .toPersistentHashMap(),
@@ -164,6 +176,8 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
     is Event.UpdateMessage -> copy(unreads = reduceUnreads(event))
 
     is Event.UpdateFlags -> when {
+        event.flag == MessageFlag.STARRED ->
+            copy(starred = if (event.op == "add") starred.addAll(event.messages) else starred.removeAll(event.messages))
         event.flag != MessageFlag.READ -> this
         event.op == "add" -> copy(unreads = if (event.all) Unreads() else unreads.remove(event.messages))
         else -> copy(unreads = event.details.entries.fold(unreads) { unreads, (id, detail) ->
@@ -176,7 +190,9 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
         })
     }
 
-    is Event.DeleteMessages -> copy(unreads = unreads.remove(event.messageIds + listOfNotNull(event.messageId)))
+    is Event.DeleteMessages -> (event.messageIds + listOfNotNull(event.messageId)).let { ids ->
+        copy(unreads = unreads.remove(ids), starred = if (ids.any { it in starred }) starred.removeAll(ids) else starred)
+    }
 
     is Event.UserTopic -> {
         val topic = Conversation.Topic(event.channelId, event.topic)
@@ -246,6 +262,7 @@ private fun Channel.with(property: String, value: JsonElement): Channel = when (
     "is_archived" -> copy(isArchived = value.boolean ?: isArchived)
     "is_recently_active" -> copy(isRecentlyActive = value.boolean ?: isRecentlyActive)
     "folder_id" -> copy(folderId = (value as? JsonPrimitive)?.intOrNull)
+    "history_public_to_subscribers" -> copy(historyPublicToSubscribers = value.boolean ?: historyPublicToSubscribers)
     else -> this
 }
 
