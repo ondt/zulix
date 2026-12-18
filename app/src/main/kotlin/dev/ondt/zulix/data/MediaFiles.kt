@@ -170,8 +170,18 @@ class VideoFrameFetcher(private val data: VideoFrame, private val client: OkHttp
             partial.outputStream().use { frame.compress(Bitmap.CompressFormat.JPEG, 85, it) }
             frame.recycle()
             if (!partial.renameTo(file)) partial.delete()
+            trim()
+        } else {
+            file.setLastModified(System.currentTimeMillis())
         }
         SourceFetchResult(ImageSource(file.toOkioPath(), FileSystem.SYSTEM), "image/jpeg", DataSource.DISK)
+    }
+
+    /** Keeps the folder to the most recently shown frames. */
+    private fun trim() {
+        val files = folder.listFiles { file -> file.name.endsWith(".jpg") } ?: return
+        if (files.size <= MAX_FILES) return
+        files.sortedBy { it.lastModified() }.take(files.size - MAX_FILES).forEach { it.delete() }
     }
 
     private fun extract(): Bitmap? {
@@ -219,6 +229,7 @@ class VideoFrameFetcher(private val data: VideoFrame, private val client: OkHttp
     private companion object {
         const val TAG = "VideoFrame"
         const val MAX_SIDE = 720
+        const val MAX_FILES = 300
         /** The header and first frame are usually well under this, even with the header at the end. */
         const val MAX_BYTES = 24L * 1024 * 1024
     }
