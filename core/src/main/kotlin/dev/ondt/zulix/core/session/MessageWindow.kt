@@ -164,19 +164,9 @@ class MessageWindow internal constructor(
 
     /** Opens on the store's messages around [position], all of them there for [span]. */
     private suspend fun showAround(position: Long, span: Span, realm: RealmState) {
-        val filter = RowFilter.of(narrow, realm.selfUserId)
-        // The combined feed reads past what's muted.
-        val before = if (narrow == Narrow.CombinedFeed) BEFORE * 4 else BEFORE
-        val (below, above) = session.store.readAt {
-            ids(filter, span.first, if (position == LIVE) LIVE else position - 1, true, before) to
-                if (position == LIVE) emptyList() else ids(filter, position, span.last, false, AFTER)
-        }.first
-        lo = if (below.size < before) span.first else below.last()
-        hi = when {
-            position == LIVE -> LIVE
-            above.size < AFTER -> span.last
-            else -> above.last()
-        }
+        val below = page(realm, span.first, if (position == LIVE) LIVE else position - 1, descending = true, BEFORE)
+        lo = below.bound ?: span.first
+        hi = if (position == LIVE) LIVE else page(realm, position, span.last, descending = false, AFTER).bound ?: span.last
         requery()
         opened = true
         publish { it.copy(isLoaded = true, initialAnchor = openingAt(position)) }
@@ -184,12 +174,9 @@ class MessageWindow internal constructor(
 
     /** Shows what the store has around [position] while the server is asked. */
     private suspend fun showSaved(position: Long, realm: RealmState) {
-        val filter = RowFilter.of(narrow, realm.selfUserId)
-        val (below, above) = session.store.readAt {
-            ids(filter, 0, if (position == LIVE) LIVE else position - 1, true, BEFORE) to
-                if (position == LIVE) emptyList() else ids(filter, position, LIVE, false, AFTER)
-        }.first
-        val saved = (below + above).sorted()
+        val below = page(realm, 0, if (position == LIVE) LIVE else position - 1, descending = true, BEFORE)
+        val above = if (position == LIVE) Page.NONE else page(realm, position, LIVE, descending = false, AFTER)
+        val saved = (below.ids + above.ids).sorted()
         if (saved.isEmpty()) return
         lo = saved.first()
         hi = saved.last()
@@ -217,8 +204,7 @@ class MessageWindow internal constructor(
             val realm = session.state.value ?: return@launch
             val span = known(realm).find(lo - 1)
             if (span != null) {
-                val older = session.store.readAt { ids(RowFilter.of(narrow, realm.selfUserId), span.first, lo - 1, true, PAGE) }.first
-                lo = if (older.size < PAGE) span.first else older.last()
+                lo = page(realm, span.first, lo - 1, descending = true, PAGE).bound ?: span.first
                 requery()
                 publish()
                 return@launch
@@ -235,8 +221,7 @@ class MessageWindow internal constructor(
             val realm = session.state.value ?: return@launch
             val span = if (hi == LIVE) null else known(realm).find(hi + 1)
             if (span != null) {
-                val newer = session.store.readAt { ids(RowFilter.of(narrow, realm.selfUserId), hi + 1, span.last, false, PAGE) }.first
-                hi = if (newer.size < PAGE) span.last else newer.last()
+                hi = page(realm, hi + 1, span.last, descending = false, PAGE).bound ?: span.last
                 requery()
                 publish()
                 return@launch
@@ -245,6 +230,45 @@ class MessageWindow internal constructor(
             val from = if (hi == LIVE) ids.lastOrNull() ?: lo else hi
             fetchServer(Fetch.NEWER, Anchor.At(from), 0, PAGE, includeAnchor = false)
         }
+    }
+
+    /** What [page] read: the IDs the window shows, and how far it read. */
+    private class Page(val ids: List<Long>, /** The last ID read, or null if it read all there was. */ val bound: Long?) {
+        companion object {
+            val NONE = Page(emptyList(), null)
+        }
+    }
+
+    /**
+     * Reads from the store up to [wanted] IDs the window shows, from [from] to [to], the
+     * newest first if [descending]. The combined feed leaves out what's muted, so it reads on,
+     * a batch at a time, until it has enough or there's no more.
+     */
+    private suspend fun page(realm: RealmState, from: Long, to: Long, descending: Boolean, wanted: Int): Page {
+        if (from > to) return Page.NONE
+        val filter = RowFilter.of(narrow, realm.selfUserId)
+        if (narrow != Narrow.CombinedFeed) {
+            val found = session.store.readAt { ids(filter, from, to, descending, wanted) }.first
+            return Page(found, found.lastOrNull()?.takeIf { found.size >= wanted })
+        }
+        val shown = ArrayList<Long>()
+        var first = from
+        var last = to
+        while (first <= last) {
+            // One op per batch, so that writes go on in between.
+            val (batch, muted) = session.store.readAt {
+                val batch = ids(filter, first, last, descending, COMBINED_BATCH)
+                batch to get(batch).filter { realm.isMuted(it.conversation) }.mapTo(HashSet()) { it.id }
+            }.first
+            for (id in batch) {
+                if (id in muted) continue
+                shown += id
+                if (shown.size >= wanted) return Page(shown, id)
+            }
+            if (batch.size < COMBINED_BATCH) break
+            if (descending) last = batch.last() - 1 else first = batch.last() + 1
+        }
+        return Page(shown, null)
     }
 
     private enum class Fetch { INITIAL, OLDER, NEWER }
@@ -448,5 +472,7 @@ class MessageWindow internal constructor(
         const val BEFORE = 50
         const val AFTER = 100
         const val PAGE = 100
+        /** How many rows the combined feed reads at a time, muted ones included. */
+        const val COMBINED_BATCH = 200
     }
 }
