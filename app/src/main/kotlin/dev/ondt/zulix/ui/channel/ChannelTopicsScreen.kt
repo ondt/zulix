@@ -221,10 +221,15 @@ fun ChannelTopicsContent(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulixTheme.colors.recipientBar(channel?.color.orEmpty())))
         },
         floatingActionButton = {
-            if (channel != null) ExtendedFloatingActionButton(
-                text = { Text(stringResource(R.string.new_topic)) },
-                icon = { AppIcon(R.drawable.ic_edit) },
-                onClick = { onNavigate(Screen.NewConversation(channelId)) })
+            if (channel != null) {
+                val fab = ZulixTheme.colors.channelButton(channel.color)
+                ExtendedFloatingActionButton(
+                    text = { Text(stringResource(R.string.new_topic)) },
+                    icon = { AppIcon(R.drawable.ic_edit) },
+                    onClick = { onNavigate(Screen.NewConversation(channelId)) },
+                    containerColor = fab.container,
+                    contentColor = fab.content)
+            }
         },
         containerColor = ZulixTheme.colors.background,
     ) { padding ->
