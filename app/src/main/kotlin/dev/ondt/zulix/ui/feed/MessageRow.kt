@@ -55,6 +55,7 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.errorMessage
+import dev.ondt.zulix.ui.content.InterelementSpace
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.LocalMessageContext
 import dev.ondt.zulix.ui.content.MessageContext
@@ -68,9 +69,23 @@ import java.time.LocalDate
 private val AvatarSize = 36.dp
 private val Gutter = 12.dp
 
-/** Above the first and below the last message of a run, and between the ones inside it. */
+/**
+ * Above the first and below the last message of a run, and between the ones inside it. Between two
+ * messages there's 2s, as in the web app: the last block's bottom margin s and the next message's
+ * top padding s (message_row.css .message_content). It keeps that equal to the room between two
+ * paragraphs on purpose (rendered_markdown.css p + p), so a run of one-line messages reads like one
+ * message of several paragraphs.
+ */
 private fun messagePadding(isTopEdge: Boolean, isBottomEdge: Boolean) = PaddingValues(
-    start = Gutter, end = Gutter, top = if (isTopEdge) 8.dp else 3.dp, bottom = if (isBottomEdge) 8.dp else 3.dp)
+    start = Gutter, end = Gutter, top = if (isTopEdge) 8.dp else InterelementSpace,
+    bottom = if (isBottomEdge) 8.dp else InterelementSpace)
+
+/**
+ * Under the sender's line the web app has s/2 more than between two lines of text: its sender line
+ * is a one-line message tall (a 22.4px line and 2s), and the content is pulled up by 1.5s into it
+ * (message_row.css .message_sender, .message_content).
+ */
+private val SenderToContent = InterelementSpace / 2
 
 @Composable
 fun MessageRow(
@@ -107,7 +122,9 @@ fun MessageRow(
                 isEdited = message.showsEdited,
                 meMessage = message.content.takeIf { message.isMeMessage },
             ) {
-                if (!message.isMeMessage) MessageBody(message)
+                if (!message.isMeMessage) Box(if (item.showSender) Modifier.padding(top = SenderToContent) else Modifier) {
+                    MessageBody(message)
+                }
                 // Otherwise it's next to the sender's name.
                 if (message.showsEdited && (!item.showSender || message.isMeMessage)) EditedMarker(Modifier.padding(top = 2.dp))
                 if (item.reactions.isNotEmpty()) ReactionRow(item.reactions, onReact, onShowReactors)

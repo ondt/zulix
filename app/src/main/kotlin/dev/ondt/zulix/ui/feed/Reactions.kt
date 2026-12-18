@@ -46,6 +46,7 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.EmojiImage
+import dev.ondt.zulix.ui.content.InterelementSpace
 import dev.ondt.zulix.ui.theme.ZulixTheme
 
 /** One emoji under a message. */
@@ -100,7 +101,9 @@ fun Message.reactionChips(realm: RealmState): List<ReactionChip> {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ReactionRow(chips: List<ReactionChip>, onToggle: (Emoji) -> Unit, onShowReactors: () -> Unit) = FlowRow(
-    Modifier.padding(top = 5.dp, bottom = 3.dp),
+    // As in the web app, the content's last margin s above them, and s below (reactions.css), which
+    // is the message's bottom padding here.
+    Modifier.padding(top = InterelementSpace),
     horizontalArrangement = Arrangement.spacedBy(ReactionGap), verticalArrangement = Arrangement.spacedBy(ReactionGap),
 ) {
     chips.forEach { chip -> ReactionChip(chip, { onToggle(chip.emoji) }, onShowReactors) }

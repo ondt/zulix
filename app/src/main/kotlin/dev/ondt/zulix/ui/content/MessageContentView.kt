@@ -51,6 +51,10 @@ import dev.ondt.zulix.core.content.AlertWords
 import dev.ondt.zulix.core.content.Block
 import dev.ondt.zulix.core.content.Image
 import dev.ondt.zulix.core.content.MessageContent
+import dev.ondt.zulix.core.content.Spacing
+import dev.ondt.zulix.core.content.spacingBeforeItem
+import dev.ondt.zulix.core.content.spacingBetween
+import dev.ondt.zulix.core.content.trailingSpaces
 import dev.ondt.zulix.core.model.Emojiset
 import dev.ondt.zulix.data.EmojiImages
 import dev.ondt.zulix.ui.components.AppIcon
@@ -92,11 +96,17 @@ data class ContentEnvironment(
 val LocalContentEnvironment = compositionLocalOf<ContentEnvironment> { error("No ContentEnvironment") }
 
 @Composable
-fun MessageContentView(content: MessageContent, modifier: Modifier = Modifier) =
-    Blocks(content.blocks, modifier)
+fun MessageContentView(content: MessageContent, modifier: Modifier = Modifier) = Column(modifier) {
+    Blocks(content.blocks)
+    // The web app keeps the last block's bottom margin inside the message (message_row.css
+    // .message_content hides its overflow), and the feed puts s between messages: so a message
+    // ending in a block with more, such as a spoiler, has more room below it.
+    val extra = trailingSpaces(content.blocks) - 1
+    if (extra > 0) Spacer(Modifier.height(InterelementSpace * extra))
+}
 
 @Composable
-private fun Blocks(blocks: List<Block>, modifier: Modifier = Modifier, isTightItem: Boolean = false) {
+private fun Blocks(blocks: List<Block>, modifier: Modifier = Modifier, bareText: Boolean = false) {
     // A message of just a few emoji gets them twice as large, as in the web app (rendered_markdown.css
     // .emoji-only): text of twice the base, 32sp, makes the emoji 45.7sp.
     val style = if (blocks.isOnlyEmoji()) LocalTextStyle.current.copy(fontSize = EmojiImages.EMOJI_ONLY_SP.sp, lineHeight = 47.sp)
@@ -104,27 +114,31 @@ private fun Blocks(blocks: List<Block>, modifier: Modifier = Modifier, isTightIt
     CompositionLocalProvider(LocalTextStyle provides style) {
         Column(modifier) {
             blocks.forEachIndexed { index, block ->
-                if (index > 0) Spacer(Modifier.height(gapBetween(blocks[index - 1], block, isTightItem)))
+                if (index > 0) Spacer(Modifier.height(spacingBetween(blocks[index - 1], block, bareText).toDp()))
                 BlockView(block)
             }
         }
     }
 }
 
-/** The room between blocks: the web app's --markdown-interelement-space-px, 0.3 of the 22.4px line. */
-private val BlockGap = 6.dp
+/**
+ * The web app's --markdown-interelement-space-px, s: 0.3 of its 22.4px line (information_density.ts),
+ * so 6.72px. Zulix's line is the same, so it's taken as is in dp.
+ */
+val InterelementSpace = 6.72.dp
 
 /**
- * As in the web app (rendered_markdown.css p, ul, ol): a paragraph keeps half the usual room
- * below it when a list follows. The text of an item in a tight list isn't a paragraph there, so
- * a list nested under it follows with no room at all.
+ * A pixel of rendered_markdown.css's fixed sizes, written for the web app's old 14px base: 1/14 of
+ * the text's size, so they grow with the text as the web app's em sizes do.
  */
-private fun gapBetween(above: Block, below: Block, isTightItem: Boolean) = when {
-    above is Block.Paragraph && below is Block.ItemList -> if (isTightItem) 0.dp else BlockGap / 2
-    // A gallery inside a paragraph (rendered_markdown.css p .message-thumbnail-gallery).
-    (below is Block.Images && below.textBefore) || (above is Block.Images && above.textAfter) -> BlockGap / 2
-    else -> BlockGap
+@Composable
+internal fun webPx(): Dp {
+    val size = LocalTextStyle.current.fontSize.takeIf { it.isSp } ?: 16.sp
+    return with(LocalDensity.current) { size.toDp() } / 14
 }
+
+@Composable
+private fun Spacing.toDp(): Dp = maxOf(InterelementSpace * spaces, webPx() * px)
 
 @Composable
 private fun BlockView(block: Block) {
@@ -140,7 +154,7 @@ private fun BlockView(block: Block) {
         is Block.Media -> AudioPlayer(block)
         is Block.Table -> TableView(block)
         is Block.LinkPreview -> LinkPreview(block)
-        Block.Rule -> HorizontalDivider(Modifier.padding(vertical = 4.dp), color = ZulixTheme.colors.tableBorder)
+        Block.Rule -> HorizontalDivider(color = ZulixTheme.colors.tableBorder)
     }
 }
 
@@ -231,13 +245,10 @@ private fun ItemList(list: Block.ItemList) {
     val bullet = when (bulletDepth) { 1 -> "•"; 2 -> "◦"; else -> "▪\uFE0E" }
     Column {
         list.items.forEachIndexed { index, item ->
-            if (index > 0) {
-                val above = list.items[index - 1].lastOrNull()
-                Spacer(Modifier.height(if (!list.loose && (above == null || above is Block.Paragraph)) 0.dp else BlockGap))
-            }
+            if (index > 0) Spacer(Modifier.height(spacingBeforeItem(list, index).toDp()))
             ListItem(if (start == null) bullet else "${start + index}.", markerStyle, markerEnd, textStart) {
                 CompositionLocalProvider(LocalBulletDepth provides bulletDepth) {
-                    Blocks(item, isTightItem = !list.loose)
+                    Blocks(item, bareText = !list.loose)
                 }
             }
         }
