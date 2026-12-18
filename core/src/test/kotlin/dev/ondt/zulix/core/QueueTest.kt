@@ -7,7 +7,10 @@ import dev.ondt.zulix.core.model.Reaction
 import dev.ondt.zulix.core.session.Connectivity
 import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.core.store.HistoryLimits
+import dev.ondt.zulix.core.store.HistoryMeta
 import dev.ondt.zulix.core.store.InMemoryMessageDb
+import dev.ondt.zulix.core.store.MessageFlags
+import dev.ondt.zulix.core.store.StoredMessage
 import dev.ondt.zulix.core.store.Unchecked
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -229,6 +232,97 @@ class QueueTest {
         settle(1.hours)
         assertEquals(1, requests("POST register").size)
     }
+
+    // region Flags
+
+    private fun unread(vararg ids: Long, missing: Boolean = false) =
+        """{"streams":[{"stream_id":7,"topic":"lunch","unread_message_ids":[${ids.joinToString()}]}],"old_unreads_missing":$missing}"""
+
+    private fun Fixture.flags(id: Long) = row(id)!!.flags
+
+    @Test fun registerSetsTheReadAndStarredFlags() = test {
+        start()
+        // As fetched: the fake server sends every message unread.
+        assertEquals(0, flags(5))
+        stop()
+        server.unread = unread(10, 11)
+        server.moreState = ""","starred_messages":[5,99]"""
+        start()
+        assertEquals(listOf(MessageFlags.READ or MessageFlags.STARRED, 0, 0, MessageFlags.READ), listOf(flags(5), flags(10), flags(11), flags(12)))
+        stop()
+        server.unread = unread(5)
+        server.moreState = ""","starred_messages":[]"""
+        start()
+        assertEquals(listOf(0, MessageFlags.READ, MessageFlags.READ), listOf(flags(5), flags(10), flags(11)))
+    }
+
+    @Test fun withMoreUnreadsThanListedOlderOnesStayAsTheyAre() = test {
+        start()
+        stop()
+        server.unread = unread(8, 12, missing = true)
+        start()
+        // 8 is the oldest listed: 7 may be unread too, and stays as it was.
+        assertEquals(listOf(0, 0, MessageFlags.READ, MessageFlags.READ, MessageFlags.READ, 0), (7L..12).map { flags(it) })
+    }
+
+    @Test fun rowsFromBeforeWholeMessagesGetTheirFlagsFromRegister() = test {
+        // Saved by 0.12.0, below what the catch-up fetches again.
+        store.upsert((1L..10).map { StoredMessage(it, Conversation.Topic(7, "lunch"), 8, "Aaron", 1_700_000_000 + it, emptyList(), emptyList()) })
+        store.setMeta(HistoryMeta(from = 1, isComplete = true))
+        server.unread = unread(2)
+        server.moreState = ""","starred_messages":[3]"""
+        start()
+        assertTrue(row(1)!!.isSlim)
+        assertEquals(listOf(MessageFlags.READ, 0, MessageFlags.READ or MessageFlags.STARRED), (1L..3).map { flags(it) })
+    }
+
+    @Test fun unreadMentionsTheFlagsMissAreMarked() = test {
+        start()
+        stop()
+        server.unread = """{"streams":[{"stream_id":7,"topic":"lunch","unread_message_ids":[6]}],"mentions":[6]}"""
+        start()
+        assertEquals(MessageFlags.MENTIONED, flags(6))
+    }
+
+    @Test fun drainedEventsLeaveReadAndStarredToRegister() = test {
+        start()
+        stop()
+        // While away: 30 came and was read and starred elsewhere; 4 was marked unread, then read again.
+        server.all[30] = server.sentAt(30, 1_700_000_030)
+        server.push("""{"type":"message","message":${server.all[30]},"flags":[]}""")
+        server.push("""{"type":"update_message_flags","op":"add","flag":"read","messages":[30],"all":false}""")
+        server.push("""{"type":"update_message_flags","op":"add","flag":"starred","messages":[30],"all":false}""")
+        server.push("""{"type":"update_message_flags","op":"remove","flag":"read","messages":[4],"all":false,
+            "message_details":{"4":{"type":"stream","stream_id":7,"topic":"lunch"}}}""")
+        server.push(edit(3, "edited"))
+        server.unread = unread()
+        server.moreState = ""","starred_messages":[30]"""
+        // The catch-up's answer doesn't reach 30 or 4, so only register and the old queue tell.
+        server.all.remove(30)
+        start()
+        assertEquals(MessageFlags.READ or MessageFlags.STARRED, flags(30))
+        assertEquals(MessageFlags.READ, flags(4))
+        assertEquals(listOf(Inline.Text("edited")), row(3)!!.preview)
+    }
+
+    @Test fun aFetchDoesntUndoWhatYouJustRead() = test {
+        server.unread = unread(20)
+        start()
+        assertEquals(0, flags(20))
+        repeat(10) { server.failures += "POST messages/flags" to FakeServer.HttpResponseSpec(502, "bad gateway") }
+        session.markRead(listOf(20))
+        settle()
+        assertEquals(MessageFlags.READ, flags(20))
+        // The server dropped the queue: register still lists 20 as unread, and the catch-up
+        // fetches it unread, but the request to mark it read is still to go.
+        server.failures += "GET events" to FakeServer.HttpResponseSpec(400, """{"result":"error","msg":"x","code":"BAD_EVENT_QUEUE_ID"}""")
+        server.newMessage(21)
+        settle()
+        assertEquals(2, requests("POST register").size)
+        assertEquals(MessageFlags.READ, flags(20))
+    }
+
+    // endregion
 
     private companion object {
         const val NOW = 1_800_000_000_000L

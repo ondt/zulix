@@ -154,7 +154,7 @@ interface MessageDb {
 
     /**
      * Sets or clears the [MessageFlags] in [mask] on [ids], or on every row if null. Unknown
-     * flags count as none set.
+     * flags become known, as none set but what this sets.
      */
     fun setFlags(ids: Collection<Long>?, mask: Int, on: Boolean)
 
@@ -192,7 +192,7 @@ interface MessageDb {
     /** Everyone who wrote in each conversation, or in those with these [keys], as far as the saved messages go. */
     fun senders(keys: Collection<String>? = null): List<ConversationSender>
 
-    /** IDs of rows whose known flags have all bits of [mask] [set], or none of them if not. */
+    /** IDs of rows whose known flags have any bit of [mask] if [set], or none of them if not. By ID. */
     fun idsWithFlags(mask: Int, set: Boolean): List<Long>
 
     /** IDs of rows whose flags aren't known: slim rows from before schema 4. */

@@ -10,6 +10,7 @@ import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.RESOLVED_TOPIC_PREFIX
 import dev.ondt.zulix.core.model.Reaction
+import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.movedTo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -106,6 +107,11 @@ class MessageStore(
     private val onError: (Throwable) -> Unit = {},
     /** Whether the phone is on Wi-Fi or another network that doesn't count data. */
     private val unmetered: Flow<Boolean> = flowOf(true),
+    /**
+     * Messages marked read here whose request to the server isn't done yet, so that a fetch
+     * that answers before the server heard doesn't make them unread again. Asked on [confined].
+     */
+    private val pendingRead: () -> Set<Long> = { emptySet() },
 ) {
     /** [done] runs once the transaction [run] was part of is over. */
     private class Op(val writes: Boolean, val run: MessageDb.() -> Unit, val done: (() -> Unit)? = null)
@@ -272,16 +278,69 @@ class MessageStore(
         return result.await()
     }
 
-    // region Events
+    // region Events and flags
 
-    /** Events seen while a fetch was out, by fetch. Only touched on [confined]. */
-    private val missedByFetch = ArrayList<MutableList<Event>>()
+    /**
+     * What the events seen while a fetch was out do to the store, by fetch, in order. Only
+     * touched on [confined].
+     */
+    private val missedByFetch = ArrayList<MutableList<MessageDb.() -> Unit>>()
 
-    /** Keeps the saved history current. Call it on [confined], for every event, in order. */
+    /** Keeps the store current. Call it on [confined], for every live event, in order. */
     fun onEvent(event: Event, selfUserId: Int) {
-        val effect = effectOf(event, selfUserId) ?: return
-        missedByFetch.forEach { it += event }
+        record(effectOf(event, selfUserId) ?: return)
+    }
+
+    /**
+     * For an event from the queue of an earlier run, drained after this run's register. Its
+     * read and starred flags are older than register's, which [reconcile] brought in, so
+     * flag events are left out, and a new message takes them from [now]: register's lists
+     * and the live events since. Everything else applies as it would live.
+     */
+    fun onDrainedEvent(event: Event, selfUserId: Int, now: RealmState) {
+        val effect: MessageDb.() -> Unit = when (event) {
+            is Event.UpdateFlags -> return
+            is Event.NewMessage -> {
+                val row = StoredMessage.from(event.message, selfUserId, event.flags)
+                val id = row.id
+                val flags = (row.flags ?: 0) and (MessageFlags.READ or MessageFlags.STARRED).inv() or
+                    (if (id in now.unreads) 0 else MessageFlags.READ) or (if (id in now.starred) MessageFlags.STARRED else 0)
+                ({ upsert(listOf(row.copy(flags = flags))) })
+            }
+            else -> effectOf(event, selfUserId) ?: return
+        }
+        record(effect)
+    }
+
+    private fun record(effect: MessageDb.() -> Unit) {
+        missedByFetch.forEach { it += effect }
         post(effect)
+    }
+
+    /**
+     * Brings the read and starred flags in line with register's lists, which are the server's
+     * as of this queue, before any of its events. Call it on [confined] right after register.
+     *
+     * Where [oldUnreadsMissing], the server listed only the newest unread messages, so older
+     * ones keep the flags they have. Rows without known flags, from before whole messages
+     * were saved, get the read and starred flags. Unread messages that mention you but whose
+     * flags don't say so get [MessageFlags.MENTIONED]; no mention is taken away, because the
+     * list leaves out mentions of everyone in muted topics.
+     */
+    fun reconcile(unread: Set<Long>, oldUnreadsMissing: Boolean, starred: Set<Long>, unreadMentions: Set<Long>) = post {
+        val lowest = unread.minOrNull()
+        fun isListed(id: Long) = !oldUnreadsMissing || lowest != null && id >= lowest
+        val unknown = idsWithUnknownFlags().filter(::isListed)
+        setFlags(idsWithFlags(MessageFlags.READ, set = false).filter { it !in unread && isListed(it) } +
+            unknown.filter { it !in unread }, MessageFlags.READ, on = true)
+        setFlags(idsWithFlags(MessageFlags.READ, set = true).filter { it in unread } +
+            unknown.filter { it in unread }, MessageFlags.READ, on = false)
+        setFlags(idsWithFlags(MessageFlags.STARRED, set = true).filter { it !in starred }, MessageFlags.STARRED, on = false)
+        val stillUnknown = if (oldUnreadsMissing) idsWithUnknownFlags().toSet() else emptySet()
+        setFlags(starred.filter { it !in stillUnknown }, MessageFlags.STARRED, on = true)
+        val unmarked = unreadMentions.chunked(500).flatMap { get(it) }
+            .filter { it.flags != null && it.flags and MessageFlags.MENTIONS == 0 }
+        setFlags(unmarked.map { it.id }, MessageFlags.MENTIONED, on = true)
     }
 
     /**
@@ -533,17 +592,23 @@ class MessageStore(
      * A fetched batch, with the events that came while it was out. Those are gathered until
      * [write] queues it, so that none comes between the answer and its write unseen.
      */
-    private data class Fetched(val messages: MessagesResult, val missed: MutableList<Event>) {
+    private data class Fetched(
+        val messages: MessagesResult,
+        val missed: MutableList<MessageDb.() -> Unit>,
+        /** Marked read here but not yet on the server when the fetch went out. */
+        val readBefore: Set<Long>,
+    ) {
         /** The lowest ID the batch vouches for: 0 if it reached the first message, null if it's empty otherwise. */
         val low: Long? get() = if (messages.foundOldest) 0 else messages.messages.minOfOrNull { it.id }
     }
 
     /** Call [write] or [Fetched.release] with the answer right after, without suspending in between. */
     private suspend fun fetch(api: ZulipApi, anchor: Anchor, before: Int, after: Int, includeAnchor: Boolean): Fetched {
-        val missed = ArrayList<Event>()
+        val missed = ArrayList<MessageDb.() -> Unit>()
         missedByFetch += missed
+        val readBefore = pendingRead().toSet()
         try {
-            return Fetched(api.history(anchor, before, after, includeAnchor), missed)
+            return Fetched(api.history(anchor, before, after, includeAnchor), missed, readBefore)
         } catch (e: Throwable) {
             missedByFetch.remove(missed)
             throw e
@@ -569,7 +634,7 @@ class MessageStore(
         range: LongRange, fetched: Fetched?, selfUserId: Int, proven: LongRange? = range.takeIf { fetched != null },
         change: (HistoryMeta) -> HistoryMeta,
     ) {
-        val messages = try {
+        val parsed = try {
             fetched?.messages?.messages?.let { messages ->
                 withContext(parsing) { messages.map { StoredMessage.from(it, selfUserId) } }
             }
@@ -578,7 +643,8 @@ class MessageStore(
             throw e
         }
         // Back on confined: the events that came while parsing are in missed too.
-        val missed = fetched?.missed?.mapNotNull { effectOf(it, selfUserId) }.orEmpty()
+        val missed = fetched?.missed?.toList().orEmpty()
+        val messages = fetched?.let { parsed?.markedRead(it.readBefore + pendingRead()) }
         fetched?.release()
         read(writes = true) {
             transaction {
@@ -611,9 +677,13 @@ class MessageStore(
      */
     fun saveFetched(messages: List<ApiMessage>, selfUserId: Int) {
         if (messages.isEmpty()) return
-        val rows = messages.map { StoredMessage.from(it, selfUserId) }
+        val rows = messages.map { StoredMessage.from(it, selfUserId) }.markedRead(pendingRead())
         post { upsert(rows) }
     }
+
+    /** With the read flag on those marked read here, whatever the server said. */
+    private fun List<StoredMessage>.markedRead(ids: Set<Long>): List<StoredMessage> =
+        if (ids.isEmpty()) this else map { if (it.id in ids) it.copy(flags = (it.flags ?: 0) or MessageFlags.READ) else it }
 
     /**
      * The saved messages with reactions, and which of [ids] are saved. Only the continuous

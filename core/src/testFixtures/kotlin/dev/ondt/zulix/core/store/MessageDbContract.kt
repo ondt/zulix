@@ -130,10 +130,13 @@ abstract class MessageDbContract {
         assertEquals(listOf(3L), db.idsWithFlags(MessageFlags.READ, set = false))
         assertEquals(listOf(1L, 2), db.idsWithFlags(MessageFlags.READ, set = true))
         assertEquals(listOf(4L), db.idsWithUnknownFlags())
-        // Every message, as "mark all as read" does; unknown flags count as none set.
+        // Every message, as "mark all as read" does; unknown flags become known.
         db.setFlags(null, MessageFlags.READ, on = true)
         assertEquals(listOf(1, 1, 1, 1), db.get(listOf(1, 2, 3, 4)).map { it.flags })
         assertEquals(emptyList<Long>(), db.idsWithUnknownFlags())
+        db.upsert(listOf(slim(5)))
+        db.setFlags(listOf(5), MessageFlags.READ, on = false)
+        assertEquals(0, db.get(listOf(5)).single().flags)
     }
 
     @Test fun keepsTheNewestOfEachConversation() {

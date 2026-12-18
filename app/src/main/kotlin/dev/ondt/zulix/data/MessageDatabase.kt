@@ -412,8 +412,8 @@ class SqliteMessageDb(context: Context, name: String?, private val selfUserId: I
 
     override fun setFlags(ids: Collection<Long>?, mask: Int, on: Boolean) = transaction {
         // Only rows that change, which the indexes on flags find quickly for "every message".
-        val needed = if (on) "(flags IS NULL OR flags & $mask != $mask)" else "flags & $mask != 0"
-        val set = if (on) "flags = COALESCE(flags, 0) | $mask" else "flags = flags & ${mask.inv()}"
+        val needed = if (on) "(flags IS NULL OR flags & $mask != $mask)" else "(flags IS NULL OR flags & $mask != 0)"
+        val set = if (on) "flags = COALESCE(flags, 0) | $mask" else "flags = COALESCE(flags, 0) & ${mask.inv()}"
         val changed = if (ids == null) {
             ids("SELECT id FROM message WHERE $needed", emptyArray())
         } else {

@@ -103,7 +103,7 @@ class ZulipSession(
 
     /** The saved messages, for the lists of conversations and the emoji you use. */
     val store = MessageStore(messageDb, scope, confined, storeDispatcher, dispatcher, now, historyLimits, onHistoryError,
-        connectivity.isUnmetered)
+        connectivity.isUnmetered, pendingRead = { pendingRead })
 
     private val _state = MutableStateFlow<RealmState?>(null)
     val state: StateFlow<RealmState?> = _state.asStateFlow()
@@ -237,7 +237,8 @@ class ZulipSession(
             awaitCancellation()
         }
         featureLevel = snapshot.featureLevel
-        _state.value = RealmState.from(snapshot)
+        val state = RealmState.from(snapshot)
+        _state.value = state
         _messages.value = persistentHashMapOf()
         _typing.value = emptyMap()
         _outgoing.update { outgoing -> outgoing.filter { it.sentId == null } }
@@ -248,6 +249,8 @@ class ZulipSession(
         askedPreviews.clear()
         _topicPreviews.value = emptyMap()
         store.restart()
+        // Before any event of this queue, which may change flags again.
+        store.reconcile(state.unreads.ids, state.oldUnreadsMissing, state.starred, state.unreads.mentions)
         if (!isLoaded) {
             isLoaded = true
             draining = saved?.draining.orEmpty() + listOfNotNull(saved?.live)
@@ -290,15 +293,16 @@ class ZulipSession(
     }
 
     /**
-     * Applies to the saved history what changed while the app wasn't running, and deletes
-     * those queues. Only to the history: the state on screen is newer. Events that also came
-     * on the new queue are applied twice, which leaves the history as it was.
+     * Applies to the saved messages what changed while the app wasn't running, and deletes
+     * those queues. Only to the store: the state on screen is newer, and so are its read and
+     * starred flags, which the store took from register. Events that also came on the new
+     * queue are applied twice, which leaves the store as it was.
      */
     private suspend fun applyDrained(drained: List<Drained>) {
-        val self = _state.value?.selfUserId ?: return
+        val state = _state.value ?: return
         for (old in drained) {
             if (old.events == null) store.markGap()
-            else for (json in old.events) store.onEvent(Event.parse(ZulipJson, json), self)
+            else for (json in old.events) store.onDrainedEvent(Event.parse(ZulipJson, json), state.selfUserId, _state.value ?: state)
         }
         draining = emptyList()
         saveQueues()
