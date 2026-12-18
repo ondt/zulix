@@ -5,11 +5,6 @@ import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
@@ -29,6 +24,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.ColorScheme
 import dev.ondt.zulix.core.model.Emojiset
@@ -102,52 +98,45 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
         SystemBarIcons(isDarkTheme = ZulixTheme.colors.isDark)
         CompositionLocalProvider(LocalContentEnvironment provides environment) {
             Surface(Modifier.fillMaxSize(), color = ZulixTheme.colors.background) {
-                NavDisplay(
-                    backStack = backStack,
-                    onBack = ::back,
-                    entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator()),
-                    transitionSpec = { screenFade() },
-                    popTransitionSpec = { screenFade() },
-                    predictivePopTransitionSpec = { screenFade() },
-                    entryProvider = entryProvider {
-                        entry<Screen.Home> { HomeScreen(state.account.serverAddress, ::navigate) }
-                        entry<Screen.Feed> { screen ->
-                            FeedScreen(screen, ::back, ::navigate, onReplace = { new ->
-                                val index = backStack.lastIndexOf(screen)
-                                if (index >= 0) backStack[index] = new
-                            })
-                        }
-                        entry<Screen.HomeList> { HomeListScreen(it.view, state.account.serverAddress, ::back, ::navigate) }
-                        entry<Screen.ChannelTopics> { ChannelTopicsScreen(it.channelId, ::back, ::navigate) }
-                        entry<Screen.NewConversation> { screen ->
-                            NewConversationScreen(screen.channelId, ::back, onStart = { back(); navigate(it.toScreen()) })
-                        }
-                        entry<Screen.ImageViewer> {
-                            ImageViewerScreen(environment.absolute(it.url), it.title, ::back) { links.open(it.url) }
-                        }
-                        entry<Screen.Settings> { SettingsScreen(::back, ::navigate) }
-                        entry<Screen.AccountSettings> { AccountSettingsScreen(::back) }
-                        entry<Screen.AppSettings> { AppSettingsScreen(::back, ::navigate) }
-                        entry<Screen.NotificationStatus> { NotificationStatusScreen(::back) }
-                        entry<Screen.About> { AboutScreen(::back) }
-                        entry<Screen.CustomizeTabs> { CustomizeTabsScreen(::back) }
-                    })
+                val systemBack = rememberScreenBack(backStack)
+                val gestures = remember(systemBack) { systemBack.decorator<NavKey>() }
+                // The screens, and everything on them, get Android's back through systemBack.
+                CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides systemBack) {
+                    NavDisplay(
+                        backStack = backStack,
+                        onBack = ::back,
+                        entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator(), gestures),
+                        transitionSpec = { ScreenMotion.forward() },
+                        popTransitionSpec = { ScreenMotion.backward() },
+                        predictivePopTransitionSpec = { ScreenMotion.backwardAfterGesture() },
+                        entryProvider = entryProvider {
+                            entry<Screen.Home> { HomeScreen(state.account.serverAddress, ::navigate, isCurrent = backStack.size == 1) }
+                            entry<Screen.Feed> { screen ->
+                                FeedScreen(screen, ::back, ::navigate, onReplace = { new ->
+                                    val index = backStack.lastIndexOf(screen)
+                                    if (index >= 0) backStack[index] = new
+                                })
+                            }
+                            entry<Screen.HomeList> { HomeListScreen(it.view, state.account.serverAddress, ::back, ::navigate) }
+                            entry<Screen.ChannelTopics> { ChannelTopicsScreen(it.channelId, ::back, ::navigate) }
+                            entry<Screen.NewConversation> { screen ->
+                                NewConversationScreen(screen.channelId, ::back, onStart = { back(); navigate(it.toScreen()) })
+                            }
+                            entry<Screen.ImageViewer> {
+                                ImageViewerScreen(environment.absolute(it.url), it.title, ::back) { links.open(it.url) }
+                            }
+                            entry<Screen.Settings> { SettingsScreen(::back, ::navigate) }
+                            entry<Screen.AccountSettings> { AccountSettingsScreen(::back) }
+                            entry<Screen.AppSettings> { AppSettingsScreen(::back, ::navigate) }
+                            entry<Screen.NotificationStatus> { NotificationStatusScreen(::back) }
+                            entry<Screen.About> { AboutScreen(::back) }
+                            entry<Screen.CustomizeTabs> { CustomizeTabsScreen(::back) }
+                        })
+                }
             }
         }
     }
 }
-
-/** How long screens take to fade into each other. */
-internal const val SCREEN_FADE_MILLIS = 700
-
-/**
- * The one way screens change: the new one fades in as the old one fades out, the same as Navigation 3's
- * default for opening a screen and for the app's back arrow. Android's back button and back gesture use
- * Navigation 3's predictive back animation instead, which by default shrinks the old screen to 70% without
- * fading it, so it gets this fade too. A back gesture moves through the fade with the finger.
- */
-private fun screenFade(): ContentTransform =
-    fadeIn(tween(SCREEN_FADE_MILLIS)) togetherWith fadeOut(tween(SCREEN_FADE_MILLIS))
 
 @Composable
 private fun AskForNotifications() {

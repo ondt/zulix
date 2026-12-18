@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -170,7 +169,7 @@ fun RecentList(listPadding: PaddingValues, onNavigate: (Screen) -> Unit, viewMod
     val presence = if (ui.filters.includeDms) viewModel.presence.collectAsStateWithLifecycle(null).value else null
     var menuFor by remember { mutableStateOf<Conversation?>(null) }
     val zone = remember { ZoneId.systemDefault() }
-    LazyColumn(Modifier.fillMaxSize(), rememberLazyListState(), listPadding) {
+    LazyColumn(Modifier.fillMaxSize(), rememberTabListState(), listPadding) {
         item(key = "controls", contentType = "controls") { Controls(ui, query, viewModel) }
         if (ui.rows.isEmpty()) item(key = "empty", contentType = "empty") {
             // Not EmptyState, which scrolls by itself: the list scrolls here.

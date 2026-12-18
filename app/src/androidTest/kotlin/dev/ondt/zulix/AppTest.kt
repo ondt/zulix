@@ -9,6 +9,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
@@ -29,6 +30,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -41,7 +43,6 @@ import coil3.annotation.DelicateCoilApi
 import dagger.hilt.android.EntryPointAccessors
 import dev.ondt.zulix.core.api.ServerSettings
 import dev.ondt.zulix.data.Account
-import dev.ondt.zulix.ui.SCREEN_FADE_MILLIS
 import dev.ondt.zulix.ui.home.HomeTabs
 import dev.ondt.zulix.ui.home.HomeView
 import kotlinx.coroutines.runBlocking
@@ -267,36 +268,87 @@ class AppTest {
         compose.onNodeWithContentDescription("Channel feed").performClick(); waitFor("Found it."); shoot("channel_feed")
     }
 
-    /** Android's back fades like the app's back arrow; its predictive back used to shrink the screen instead. */
-    @Test fun systemBackFadesLikeTheBackArrow() {
+    private fun systemBack(action: OnBackPressedDispatcher.() -> Unit) = activity!!.onActivity { it.onBackPressedDispatcher.action() }
+    private fun backEvent(progress: Float, edge: Int = BackEventCompat.EDGE_LEFT) = BackEventCompat(0f, 500f, progress, edge)
+
+    /** Where the conversation's back arrow is, a little while into going back. */
+    private fun arrowWhileGoingBack(goBack: () -> Unit): DpRect {
+        tap("flaky CI"); waitFor("Found it.")
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        goBack()
+        compose.mainClock.advanceTimeBy(100)
+        val bounds = bounds(hasContentDescription("Back"))
+        compose.mainClock.autoAdvance = true
+        waitFor("flaky CI")
+        compose.waitUntil(TIMEOUT) { compose.onAllNodes(hasContentDescription("Back")).fetchSemanticsNodes().isEmpty() }
+        return bounds
+    }
+
+    /** A tap on Android's back looks exactly like the app's back arrow, and ends on the previous screen. */
+    @Test fun aBackTapGoesBackLikeTheBackArrow() {
+        start()
+        val arrow = arrowWhileGoingBack { press("Back") }
+        // Android 16 starts a back on the press of the button and ends it on the release.
+        val android16 = arrowWhileGoingBack {
+            systemBack { dispatchOnBackStarted(backEvent(0f, BackEventCompat.EDGE_NONE)) }
+            compose.mainClock.advanceTimeByFrame()
+            systemBack { onBackPressed() }
+        }
+        // Older versions only send the end.
+        val older = arrowWhileGoingBack { systemBack { onBackPressed() } }
+        assertEquals(arrow, android16)
+        assertEquals(arrow, older)
+        compose.onNodeWithText("flaky CI").assertExists()
+    }
+
+    /** A back gesture shrinks the screen with the finger; let go early, the screen stays. */
+    @Test fun aCancelledBackGestureKeepsTheScreen() {
         start()
         tap("flaky CI"); waitFor("Found it.")
         compose.waitForIdle()
         val arrow = hasContentDescription("Back")
         val before = bounds(arrow)
-        fun dispatcher(action: OnBackPressedDispatcher.() -> Unit) = activity!!.onActivity { it.onBackPressedDispatcher.action() }
-        fun backEvent(progress: Float) = BackEventCompat(0f, 0f, progress, BackEventCompat.EDGE_LEFT)
         compose.mainClock.autoAdvance = false
-
-        // A gesture halfway across: the conversation is half faded, in place, and comes back when let go early.
-        dispatcher { dispatchOnBackStarted(backEvent(0f)) }
+        systemBack { dispatchOnBackStarted(backEvent(0f)) }
         compose.mainClock.advanceTimeByFrame()
-        dispatcher { dispatchOnBackProgressed(backEvent(0.5f)) }
+        systemBack { dispatchOnBackProgressed(backEvent(0.5f)) }
         compose.mainClock.advanceTimeByFrame()
-        assertEquals(before, bounds(arrow))
-        dispatcher { dispatchOnBackCancelled() }
-        compose.mainClock.advanceTimeBy(SCREEN_FADE_MILLIS * 2L)
-        assertEquals(before, bounds(arrow))
-
-        // A tap on the back button, as recent Android versions send it: a back that starts with no progress, then ends.
-        dispatcher { dispatchOnBackStarted(backEvent(0f)) }
-        compose.mainClock.advanceTimeByFrame()
-        dispatcher { onBackPressed() }
-        compose.mainClock.advanceTimeBy(SCREEN_FADE_MILLIS / 2L)
-        assertEquals(before, bounds(arrow)) // fading out where it was, not shrinking toward the middle
+        assertTrue("the screen should shrink with the finger", bounds(arrow) != before)
+        systemBack { dispatchOnBackCancelled() }
         compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertEquals(before, bounds(arrow))
+        compose.onNodeWithText("Found it.", substring = true).assertExists()
+        compose.onNodeWithText("Inbox").assertDoesNotExist() // the tabs of the screen below are gone again
+    }
+
+    /** A back gesture that goes through ends on the previous screen. */
+    @Test fun aBackGestureGoesBack() {
+        start()
+        tap("flaky CI"); waitFor("Found it.")
+        compose.waitForIdle()
+        systemBack { dispatchOnBackStarted(backEvent(0f)) }
+        systemBack { dispatchOnBackProgressed(backEvent(0.4f)) }
+        systemBack { dispatchOnBackProgressed(backEvent(0.7f)) }
+        systemBack { onBackPressed() }
         waitFor("flaky CI")
-        compose.waitUntil(TIMEOUT) { compose.onAllNodes(arrow).fetchSemanticsNodes().isEmpty() }
+        compose.waitUntil(TIMEOUT) { compose.onAllNodes(hasContentDescription("Back")).fetchSemanticsNodes().isEmpty() }
+    }
+
+    /** Back from another tab goes to the first one; tapping a tab again keeps you on it. */
+    @Test fun backFromATabGoesToTheFirstTab() {
+        start()
+        waitFor("flaky CI")
+        fun tab(label: String) = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and hasText(label)
+        compose.onNode(tab("Channels")).performClick(); waitFor("deploys")
+        compose.onNode(tab("Channels")).performClick() // again: it stays, back at the top
+        compose.waitForIdle()
+        compose.onNode(tab("Channels")).assertIsSelected()
+        systemBack { onBackPressed() }
+        waitFor("flaky CI")
+        compose.waitForIdle()
+        compose.onNode(tab("Inbox")).assertIsSelected()
     }
 
     @Test fun newConversationPicksPeopleAndChannels() {

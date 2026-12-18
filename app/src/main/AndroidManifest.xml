@@ -14,7 +14,9 @@
         </intent>
     </queries>
 
-    <!-- No backups: the login and the push key must stay on this phone. -->
+    <!-- No backups: the login and the push key must stay on this phone.
+         Predictive back: Android 16 has it on by default for apps targeting it; this turns it on
+         on Android 13 to 15 too, for the back gesture's preview and Android's back to home. -->
     <application
         android:name=".ZulixApplication"
         android:allowBackup="false"
@@ -22,7 +24,8 @@
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        tools:targetApi="31"
+        android:enableOnBackInvokedCallback="true"
+        tools:targetApi="33"
         android:theme="@style/Theme.App.Starting">
 
         <!-- No push token is requested until you log in. -->

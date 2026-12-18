@@ -1,6 +1,12 @@
 package dev.ondt.zulix.ui.home
 
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -10,6 +16,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,8 +28,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -37,6 +43,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -71,6 +79,8 @@ import dev.ondt.zulix.core.session.Presence
 import dev.ondt.zulix.core.session.PresenceStatus
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.Screen
+import dev.ondt.zulix.ui.ScreenMotion
+import dev.ondt.zulix.ui.rememberTabBack
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
@@ -90,14 +100,20 @@ import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.toScreen
 import dev.ondt.zulix.ui.use24HourTime
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 
+/** [isCurrent]: whether the home screen is the one showing, rather than under another. */
 @Composable
-fun HomeScreen(serverAddress: String, onNavigate: (Screen) -> Unit, viewModel: HomeViewModel = hiltViewModel()) {
+fun HomeScreen(
+    serverAddress: String, onNavigate: (Screen) -> Unit, isCurrent: Boolean = true, viewModel: HomeViewModel = hiltViewModel(),
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val layout by viewModel.layout.collectAsStateWithLifecycle()
     val status by viewModel.status.collectAsStateWithLifecycle()
     val error by viewModel.connectionError.collectAsStateWithLifecycle()
-    HomeContent(serverAddress, state, layout ?: return, status, error, viewModel.presence, onNavigate) { narrow ->
+    HomeContent(serverAddress, state, layout ?: return, status, error, viewModel.presence, onNavigate, backEnabled = isCurrent) { narrow ->
         FeedScreen(Screen.Feed(narrow), onBack = null, onNavigate, onReplace = onNavigate)
     }
 }
@@ -105,36 +121,61 @@ fun HomeScreen(serverAddress: String, onNavigate: (Screen) -> Unit, viewModel: H
 /**
  * Only the tabs change what the home screen shows. A view opened from More is a screen of its
  * own: see [HomeListScreen], and [FeedScreen] for the feeds. A feed tab brings its own top bar.
+ *
+ * The tabs follow Material 3's navigation bar: switching tabs is a fade through
+ * ([ScreenMotion.fadeThrough]) and each tab keeps its own state, such as how far it's scrolled;
+ * tapping the selected tab again scrolls it back to the top ([LocalTabReselected]). Back from any
+ * other tab goes to the one the app starts on ([rememberTabBack]), from where the app is left.
  */
 @Composable
 fun HomeContent(
     serverAddress: String, state: HomeUiState?, layout: HomeLayout<HomeView>, status: ConnectionStatus, error: Throwable?,
-    presence: Flow<Presence?>, onNavigate: (Screen) -> Unit, feed: @Composable (Narrow) -> Unit,
+    presence: Flow<Presence?>, onNavigate: (Screen) -> Unit, backEnabled: Boolean = true, feed: @Composable (Narrow) -> Unit,
 ) {
     val tabs = layout.tabs
     var chosen by rememberSaveable { mutableStateOf<HomeView?>(null) }
+    val start = HomeView.start(tabs, state?.realm?.settings?.homeView)
     // A tab you've just removed in Customize tabs leaves you on the first one.
-    val view = chosen?.takeIf { it in tabs || it == HomeView.MORE } ?: HomeView.start(tabs, state?.realm?.settings?.homeView)
+    val view = chosen?.takeIf { it in tabs || it == HomeView.MORE } ?: start
     val viewStates = rememberSaveableStateHolder()
     val open = { other: HomeView -> onNavigate(other.toScreen()) }
+    val reselected = remember { MutableSharedFlow<HomeView>(extraBufferCapacity = 1) }
+    val tabBack = rememberTabBack(view, enabled = backEnabled && view != start) { chosen = start }
+    val motion = MaterialTheme.motionScheme
 
     Scaffold(
-        topBar = { if (view.narrow == null) HomeTopBar(view, onBack = null, actions = { ViewActions(view, state) }) },
-        bottomBar = { HomeNavigation(tabs, view, state) { chosen = it } },
-        floatingActionButton = { if (state != null && view.narrow == null && view != HomeView.MORE) NewMessageButton(onNavigate) },
+        bottomBar = { HomeNavigation(tabs, view, state) { tab -> if (tab == view) reselected.tryEmit(tab) else chosen = tab } },
+        floatingActionButton = {
+            // Only the lists have it: it shrinks away on the others.
+            AnimatedVisibility(state != null && view.narrow == null && view != HomeView.MORE,
+                enter = scaleIn(motion.fastSpatialSpec()) + fadeIn(motion.fastEffectsSpec()),
+                exit = scaleOut(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec())) {
+                NewMessageButton(onNavigate)
+            }
+        },
         containerColor = ZulixTheme.colors.background,
     ) { padding ->
-        viewStates.SaveableStateProvider(view) {
-            if (view.narrow != null) {
-                // A feed brings its own top bar, so only the tabs below it are taken care of here.
-                val below = PaddingValues(bottom = padding.calculateBottomPadding())
-                Box(Modifier.padding(below).consumeWindowInsets(below)) {
-                    feed(view.narrow)
+        // Each tab brings its own top bar, so only the tabs below it are taken care of here.
+        val below = PaddingValues(bottom = padding.calculateBottomPadding())
+        val direction = LocalLayoutDirection.current
+        val sides = PaddingValues(start = padding.calculateStartPadding(direction), end = padding.calculateEndPadding(direction))
+        AnimatedContent(view, Modifier.padding(below).consumeWindowInsets(below),
+            transitionSpec = { ScreenMotion.fadeThrough() using null }, label = "tab") { tab ->
+            val tabReselected = remember(tab) { reselected.filter { it == tab }.map { } }
+            Box(Modifier.fillMaxSize().then(tabBack.layer(tab))) {
+                CompositionLocalProvider(LocalTabReselected provides tabReselected) {
+                    viewStates.SaveableStateProvider(tab) {
+                        if (tab.narrow != null) feed(tab.narrow)
+                        else Column(Modifier.fillMaxSize()) {
+                            HomeTopBar(tab, onBack = null, actions = { ViewActions(tab, state) })
+                            Column(Modifier.padding(sides).consumeWindowInsets(sides).fillMaxSize()) {
+                                ConnectionBanner(status)
+                                if (tab == HomeView.MORE) MoreTab(state, layout, onOpen = open, onNavigate)
+                                else HomeList(tab, serverAddress, state, error, presence, ListPadding, onNavigate)
+                            }
+                        }
+                    }
                 }
-            } else Column(Modifier.padding(padding).fillMaxSize()) {
-                ConnectionBanner(status)
-                if (view == HomeView.MORE) MoreTab(state, layout, onOpen = open, onNavigate)
-                else HomeList(view, serverAddress, state, error, presence, ListPadding, onNavigate)
             }
         }
     }
@@ -245,7 +286,7 @@ private fun HomeNavigation(tabs: List<HomeView>, selected: HomeView, state: Home
 @Composable
 private fun MoreTab(
     state: HomeUiState?, layout: HomeLayout<HomeView>, onOpen: (HomeView) -> Unit, onNavigate: (Screen) -> Unit,
-) = Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+) = Column(Modifier.fillMaxSize().verticalScroll(rememberTabScrollState())) {
     layout.onlyUnderMore(HomeView.choosable).forEach { view ->
         ViewRow(view, Modifier.clickable { onOpen(view) }) {
             UnreadCount(state.unreadIn(view), ZulixTheme.colors.listBadge, Modifier.padding(end = 12.dp))
@@ -291,7 +332,7 @@ private fun InboxTab(state: HomeUiState, listPadding: PaddingValues, onNavigate:
             text = stringResource(R.string.inbox_empty_text))
         return
     }
-    LazyColumn(Modifier.fillMaxSize(), rememberLazyListState(), listPadding) {
+    LazyColumn(Modifier.fillMaxSize(), rememberTabListState(), listPadding) {
         if (inbox.direct.isNotEmpty()) {
             item(key = "direct", contentType = "section") { SectionTitle(stringResource(R.string.section_direct)) }
             items(inbox.direct, key = { "c" + it.conversation.key() }, contentType = { "row" }) { row ->
@@ -438,7 +479,7 @@ private fun ConversationList(
     presenceOf: ((User) -> PresenceStatus?)? = null, groupIcon: Color,
 ) {
     if (rows.isEmpty()) return EmptyState(R.drawable.ic_recent, stringResource(emptyText))
-    LazyColumn(Modifier.fillMaxSize(), rememberLazyListState(), listPadding) {
+    LazyColumn(Modifier.fillMaxSize(), rememberTabListState(), listPadding) {
         items(rows, key = { it.conversation.key() }) { row ->
             ConversationListItem(row, realm, Modifier.animateItem(),
                 presenceOf = presenceOf, groupIcon = groupIcon) {
@@ -592,7 +633,7 @@ internal fun DirectAvatar(
 private fun ChannelsTab(groups: List<ChannelGroup>, listPadding: PaddingValues, onNavigate: (Screen) -> Unit) {
     if (groups.isEmpty()) return EmptyState(R.drawable.ic_hashtag, stringResource(R.string.channels_empty))
     var expanded by rememberSaveable { mutableStateOf(emptySet<Int>()) }
-    LazyColumn(Modifier.fillMaxSize(), rememberLazyListState(), listPadding) {
+    LazyColumn(Modifier.fillMaxSize(), rememberTabListState(), listPadding) {
         groups.forEachIndexed { index, group ->
             if (groups.size > 1) {
                 item(key = "section$index", contentType = "section") { SectionTitle(sectionName(group.section)) }
