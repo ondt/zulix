@@ -256,6 +256,46 @@ class ZulipSessionTest {
         assertEquals(1, feed.state.value.messages.single().reactions.size)
     }
 
+    @Test fun theEmojisetComesFromTheServerAndFollowsChangesElsewhere() = test {
+        assertEquals("twitter", state.settings.emojiset)
+        assertEquals(listOf("google" to "Google", "twitter" to "Twitter", "text" to "Plain text"),
+            state.emojisets.map { it.key to it.name })
+        assertEquals("Twitter", state.emojiset.name)
+        server.push("""{"type":"user_settings","op":"update","property":"emojiset","value":"text"}""")
+        settle()
+        assertTrue(state.showsEmojiAsText)
+    }
+
+    @Test fun eachEmojisetHasItsOwnPictures() = test {
+        val octopus = Emoji(Emoji.UNICODE, "1f419", "octopus")
+        assertEquals(listOf("/static/generated/emoji/images-twitter-64/1f44d.png", "/static/generated/emoji/images-google-64/1f44d.png"),
+            state.emojiUrls(thumbsUp))
+        assertEquals(listOf("/static/generated/emoji/images-google-64/1f419.png"), state.emojiUrls(octopus))
+        assertEquals(listOf("/user_avatars/2/emoji/images/3.gif"), state.emojiUrls(Emoji(Emoji.CUSTOM, "3", "party")))
+        assertEquals(emptyList<String>(), state.emojiUrls(Emoji(Emoji.CUSTOM, "99", "gone")))
+        session.setEmojiset("google")
+        assertEquals(listOf("/static/generated/emoji/images-google-64/1f44d.png"), state.emojiUrls(thumbsUp))
+        // The picker still needs pictures when messages show names; the web app uses Google's then.
+        session.setEmojiset("text")
+        assertEquals(listOf("/static/generated/emoji/images-google-64/1f44d.png"), state.emojiUrls(thumbsUp))
+    }
+
+    @Test fun choosingAnEmojisetShowsAtOnceAndSavesIt() = test {
+        session.setEmojiset("google")
+        assertEquals("google", state.settings.emojiset)
+        assertEquals("PATCH settings" to mapOf("emojiset" to "google"), server.requests.last())
+        server.push("""{"type":"user_settings","op":"update","property":"emojiset","value":"google"}""") // the echo
+        settle()
+        assertEquals("google", state.settings.emojiset)
+    }
+
+    @Test fun aRefusedEmojisetIsTakenBack() = test {
+        server.failures += "PATCH settings" to FakeServer.HttpResponseSpec(400, """{"result":"error","msg":"Invalid emojiset","code":"BAD_REQUEST"}""")
+        val error = runCatching { session.setEmojiset("apple") }.exceptionOrNull()
+        assertEquals("Invalid emojiset", (error as ZulipException).message)
+        assertEquals("twitter", state.settings.emojiset)
+    }
+
     @Test fun aReactionBringsYourMessageIntoTheReactionsView() = test({ history += topicMessage(10, sender = 5) }) {
         val everything = feed(Narrow.InConversation(lunch))
         server.history.clear()
@@ -275,7 +315,7 @@ class ZulipSessionTest {
         assertEquals(listOf(EmojiCategory.FREQUENT, EmojiCategory.SMILEYS, EmojiCategory.PEOPLE, EmojiCategory.CUSTOM), sections.map { it.category })
         assertEquals(listOf("party", "+1", "heart"), sections.first().choices.map { it.emoji.name }) // only what the server has
         assertEquals(listOf("party", "zulip"), sections.last().choices.map { it.emoji.name }) // without the deactivated one
-        assertEquals("/user_avatars/2/emoji/images/3.gif", state.emojiUrl(sections.last().choices.first().emoji))
+        assertEquals(listOf("/user_avatars/2/emoji/images/3.gif"), state.emojiUrls(sections.last().choices.first().emoji))
     }
 
     @Test fun errorsCarryTheServersExplanation() = runTest {

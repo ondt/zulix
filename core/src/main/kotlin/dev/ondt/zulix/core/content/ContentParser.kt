@@ -269,9 +269,9 @@ private fun parseSpan(element: Element): List<Inline>? {
 }
 
 private fun parseEmoji(element: Element, classes: Set<String>): Inline {
-    val text = classes.firstOrNull { it.startsWith("emoji-") }?.let { emojiText(it.removePrefix("emoji-")) }
-        ?: return Inline.Text(element.text())
-    return Inline.Emoji(text, element.attr("title").ifEmpty { element.text().trim(':') })
+    val code = classes.firstOrNull { it.startsWith("emoji-") }?.removePrefix("emoji-")
+    val text = code?.let(::emojiText) ?: return Inline.Text(element.text())
+    return Inline.Emoji(text, element.attr("title").ifEmpty { element.text().trim(':') }, code)
 }
 
 private fun parseMention(element: Element, classes: Set<String>): Inline.Mention {

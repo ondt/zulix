@@ -9,6 +9,7 @@ import dev.ondt.zulix.core.model.ColorScheme
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.CustomEmoji
 import dev.ondt.zulix.core.model.Emoji
+import dev.ondt.zulix.core.model.Emojiset
 import dev.ondt.zulix.core.model.MarkReadOnScroll
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.MessageFlag
@@ -18,6 +19,7 @@ import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.model.UserSettings
 import kotlinx.collections.immutable.PersistentMap
 import kotlinx.collections.immutable.toPersistentHashMap
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -78,11 +80,33 @@ data class RealmState(
             else -> true
         }
 
-    /** The image for an emoji that isn't text, or null if there is none. */
-    fun emojiUrl(emoji: Emoji): String? = when (emoji.type) {
-        Emoji.CUSTOM -> customEmoji[emoji.code]?.url
-        Emoji.EXTRA -> "/static/generated/emoji/images/emoji/unicode/${emoji.code}.png"
-        else -> null
+    /** Your set of emoji pictures, or the first the server offers if it no longer has yours. */
+    val emojiset: Emojiset
+        get() = emojisets.find { it.key == settings.emojiset } ?: Emojiset(settings.emojiset, settings.emojiset)
+
+    /** The sets you can choose from. Every server since 2017 lists them; this is only in case one doesn't. */
+    val emojisets: List<Emojiset>
+        get() = settings.emojisetChoices.ifEmpty {
+            listOf(Emojiset(Emojiset.GOOGLE, "Google"), Emojiset("twitter", "Twitter"), Emojiset(Emojiset.TEXT, "Plain text"))
+        }
+
+    /** With the "text" set, messages and reactions show emoji as :name:, as the web app does. */
+    val showsEmojiAsText: Boolean get() = settings.emojiset == Emojiset.TEXT
+
+    /**
+     * The pictures to try for an emoji, best first, relative to the server. For a standard one that
+     * is your set's, then Google's, because the Twitter set stopped getting new emoji in 2022 and the
+     * web app fills the gaps with Google's. With the "text" set this is Google's too, which is what
+     * the web app's emoji picker shows then. If every picture fails, draw the emoji with the phone's font.
+     */
+    fun emojiUrls(emoji: Emoji): List<String> = when (emoji.type) {
+        Emoji.CUSTOM -> listOfNotNull(customEmoji[emoji.code]?.url)
+        Emoji.EXTRA -> listOf("/static/generated/emoji/images/emoji/unicode/${emoji.code}.png")
+        Emoji.UNICODE -> {
+            val set = settings.emojiset.takeUnless { it == Emojiset.TEXT } ?: Emojiset.GOOGLE
+            listOf(Emojiset.imageUrl(set, emoji.code), Emojiset.imageUrl(Emojiset.GOOGLE, emoji.code)).distinct()
+        }
+        else -> emptyList()
     }
 
     fun topicName(topic: String) = topic.ifEmpty { emptyTopicName }
@@ -240,6 +264,11 @@ private fun UserSettings.with(name: String, value: JsonElement): UserSettings = 
     "presence_enabled" -> copy(isPresenceShared = value.boolean ?: isPresenceShared)
     "display_emoji_reaction_users" -> copy(showReactionNames = value.boolean ?: showReactionNames)
     "web_left_sidebar_show_channel_folders" -> copy(showChannelFolders = value.boolean ?: showChannelFolders)
+    "emojiset" -> copy(emojiset = value.string ?: emojiset)
+    "emojiset_choices" -> copy(emojisetChoices = (value as? JsonArray)?.mapNotNull { choice ->
+        val fields = choice as? JsonObject ?: return@mapNotNull null
+        Emojiset(fields["key"].string ?: return@mapNotNull null, fields["text"].string ?: return@mapNotNull null)
+    } ?: emojisetChoices)
     else -> this
 }
 

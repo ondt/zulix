@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonPrimitive
 import java.util.UUID
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
@@ -414,6 +415,24 @@ class ZulipSession(
         }
         val pick = EmojiPick(messageId, emoji.type, emoji.code)
         _emojiPicks.update { picks -> if (isAdding) (picks - pick + pick).takeLast(MAX_PICKS) else picks - pick }
+    }
+
+    /**
+     * Draws standard emoji with another [dev.ondt.zulix.core.model.Emojiset], on every device of yours.
+     * Shows at once, and undoes that if the server refuses.
+     */
+    suspend fun setEmojiset(key: String) = withContext(confined + NonCancellable) {
+        val previous = _state.value?.settings?.emojiset ?: return@withContext
+        if (previous == key) return@withContext
+        fun show(key: String) = apply(Event.UserSettingUpdated("emojiset", JsonPrimitive(key)))
+        show(key)
+        try {
+            api.updateSettings("emojiset" to key)
+        } catch (e: Exception) {
+            // Unless it changed again meanwhile, for example from another device.
+            if (_state.value?.settings?.emojiset == key) show(previous)
+            throw e
+        }
     }
 
     private var emojiNames: Map<String, List<String>>? = null

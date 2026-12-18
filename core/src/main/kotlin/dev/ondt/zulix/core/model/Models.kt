@@ -76,6 +76,10 @@ data class UserSettings(
     val showReactionNames: Boolean = true,
     /** Whether others can see when you're active. */
     val isPresenceShared: Boolean = true,
+    /** The key of the [Emojiset] you draw standard emoji with. */
+    val emojiset: String = Emojiset.GOOGLE,
+    /** The sets this server offers, in the order its web app lists them. */
+    val emojisetChoices: List<Emojiset> = emptyList(),
 )
 
 enum class ColorScheme(val apiValue: Int) { AUTOMATIC(1), DARK(2), LIGHT(3) }

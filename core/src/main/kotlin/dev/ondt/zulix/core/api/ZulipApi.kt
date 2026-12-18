@@ -221,6 +221,11 @@ class ZulipApi(private val client: HttpClient, val credentials: Credentials) {
         }
     }
 
+    /** Changes your own settings, on every device. Each one's new value is sent the way the API documents it. */
+    suspend fun updateSettings(vararg settings: Pair<String, String>) {
+        call<JsonObject>(HttpMethod.Patch, "settings") { form(*settings) }
+    }
+
     /** Every standard emoji: its code, and the names it can be found by. */
     suspend fun emojiNames(dataUrl: String): Map<String, List<String>> {
         @Serializable

@@ -87,7 +87,7 @@ class ContentParserTest {
     @Test fun readsEmojiSequences() {
         val inlines = (parse("""<p><span aria-label="x" class="emoji emoji-1f1e8-1f1ff" role="img" title="czechia">:czechia:</span><span class="emoji emoji-2764" title="heart">:heart:</span></p>""")
             .single() as Block.Paragraph).inlines
-        assertEquals(listOf(Inline.Emoji("🇨🇿", "czechia"), Inline.Emoji("❤️", "heart")), inlines)
+        assertEquals(listOf(Inline.Emoji("🇨🇿", "czechia", "1f1e8-1f1ff"), Inline.Emoji("❤️", "heart", "2764")), inlines)
     }
 
     @Test fun groupsConsecutiveImages() {

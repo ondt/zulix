@@ -36,6 +36,31 @@ fun emojiText(code: String): String? {
     return if (codepoints.size == 1 && codepoints[0] < 0x1F000) "$text\uFE0F" else text
 }
 
+/**
+ * One of the looks the server offers for standard emoji, such as "google" or "twitter",
+ * with the name the web app shows for it. [TEXT] shows emoji by name instead of a picture.
+ */
+data class Emojiset(val key: String, val name: String) {
+    val isText get() = key == TEXT
+
+    companion object {
+        const val GOOGLE = "google"
+        const val TEXT = "text"
+
+        /**
+         * Where the server keeps the 64 px picture of a standard emoji in [set], as the web app's
+         * settings and the server's email notifications use it. The octopus is Zulip's mascot,
+         * so the web app always draws Google's.
+         */
+        fun imageUrl(set: String, code: String): String {
+            val folder = if (code == OCTOPUS) GOOGLE else set
+            return "/static/generated/emoji/images-$folder-64/$code.png"
+        }
+
+        private const val OCTOPUS = "1f419"
+    }
+}
+
 data class Reaction(val emoji: Emoji, val userId: Int)
 
 /** Everyone who reacted with the same emoji. */

@@ -49,7 +49,8 @@ sealed interface Inline {
     data class Link(val url: String, val children: List<Inline>) : Inline
     /** [userId] is null for groups and wildcards such as @all. */
     data class Mention(val text: String, val userId: Int?, val kind: MentionKind, val isSilent: Boolean) : Inline
-    data class Emoji(val text: String, val name: String) : Inline
+    /** A standard emoji: [text] is its characters, [code] says which picture to draw for it. */
+    data class Emoji(val text: String, val name: String, val code: String) : Inline
     data class CustomEmoji(val imageUrl: String, val name: String) : Inline
     data class Time(val instant: Instant) : Inline
     data class Math(val tex: String) : Inline
