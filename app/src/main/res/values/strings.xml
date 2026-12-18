@@ -148,10 +148,14 @@
     <string name="remove_person">Remove <xliff:g id="name">%s</xliff:g></string>
 
     <!-- Settings -->
-    <string name="customize_tabs">Customize tabs</string>
+    <string name="customize_tabs">Customize navigation</string>
     <string name="customize_tabs_bar">Tabs</string>
-    <string name="customize_tabs_more">Under More</string>
+    <string name="customize_tabs_more">Only under More</string>
     <string name="customize_tabs_help">Choose up to <xliff:g id="count">%d</xliff:g>. More is always the last tab and holds the rest.</string>
+    <string name="customize_top_bar">Top bar</string>
+    <string name="customize_top_bar_help">Choose up to <xliff:g id="count">%d</xliff:g> buttons. They show at the top of every list, such as Inbox or More, and stay under More too.</string>
+    <string name="add_to_tabs">Add to tabs</string>
+    <string name="add_to_top_bar">Add to top bar</string>
     <string name="add_tab">Add <xliff:g id="view">%s</xliff:g></string>
     <string name="remove_tab">Remove <xliff:g id="view">%s</xliff:g></string>
     <string name="move_tab">Drag to move <xliff:g id="view">%s</xliff:g></string>

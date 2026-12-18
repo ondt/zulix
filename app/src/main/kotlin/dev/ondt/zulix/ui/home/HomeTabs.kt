@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.ondt.zulix.R
+import dev.ondt.zulix.core.model.HomeLayout
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.data.AppScope
 import kotlinx.coroutines.CoroutineScope
@@ -48,10 +49,12 @@ enum class HomeView(
     companion object {
         val choosable = entries - MORE
 
-        /** Material allows five tabs, and one of them is [MORE]. */
-        const val MAX_TABS = 4
-
         val defaultTabs = listOf(INBOX, RECENT, CHANNELS, DIRECT)
+
+        /** The @ button, as the app had before top bar buttons could be chosen. */
+        val defaultTopBar = listOf(MENTIONS)
+
+        val defaultLayout = HomeLayout(defaultTabs, defaultTopBar)
 
         /** The tab to start on: the home view from your Zulip settings if it's a tab, the first one otherwise. */
         fun start(tabs: List<HomeView>, homeView: String?): HomeView {
@@ -65,39 +68,46 @@ enum class HomeView(
     }
 }
 
-/** The tabs you chose, without [HomeView.MORE]. Kept on this phone, whichever account you use. */
+/**
+ * The tabs and top bar buttons you chose, without [HomeView.MORE]. Kept on this phone, whichever
+ * account you use.
+ */
 @Singleton
 class HomeTabs @Inject constructor(@ApplicationContext context: Context, @AppScope scope: CoroutineScope) {
     private val store = PreferenceDataStoreFactory.create { context.preferencesDataStoreFile("settings") }
 
-    private val _chosen = MutableStateFlow<List<HomeView>?>(null)
+    private val _chosen = MutableStateFlow<HomeLayout<HomeView>?>(null)
 
     /** Null for a moment at startup. Changes show at once and are saved in the background. */
-    val chosen: StateFlow<List<HomeView>?> = _chosen.asStateFlow()
+    val chosen: StateFlow<HomeLayout<HomeView>?> = _chosen.asStateFlow()
 
     init {
         scope.launch {
-            _chosen.value = parse(store.data.first()[KEY])
-            _chosen.filterNotNull().drop(1).collect { tabs ->
-                store.edit { it[KEY] = tabs.joinToString(",") { tab -> tab.name } }
+            val saved = store.data.first()
+            _chosen.value = parse(saved[TABS], saved[TOP_BAR])
+            _chosen.filterNotNull().drop(1).collect { layout ->
+                store.edit {
+                    it[TABS] = layout.tabs.joinToString(",") { tab -> tab.name }
+                    it[TOP_BAR] = layout.topBar.joinToString(",") { button -> button.name }
+                }
             }
         }
     }
 
-    fun choose(tabs: List<HomeView>) {
-        _chosen.value = (tabs.distinct() - HomeView.MORE).take(HomeView.MAX_TABS).ifEmpty { return }
+    /** Goes through [HomeLayout]'s changes, which keep its limits and each view in one place. */
+    fun choose(layout: HomeLayout<HomeView>) {
+        _chosen.value = parse(layout.tabs.joinToString(",") { it.name }, layout.topBar.joinToString(",") { it.name })
     }
 
     @VisibleForTesting
-    internal suspend fun saved(): String = store.data.mapNotNull { it[KEY] }.first()
+    internal suspend fun saved(): Pair<String, String> =
+        store.data.mapNotNull { (it[TABS] ?: return@mapNotNull null) to (it[TOP_BAR] ?: "") }.first()
 
     internal companion object {
-        private val KEY = stringPreferencesKey("home_tabs")
+        private val TABS = stringPreferencesKey("home_tabs")
+        private val TOP_BAR = stringPreferencesKey("home_top_bar")
 
-        /** Skips names it doesn't know, for example after going back to an older version. */
-        fun parse(saved: String?): List<HomeView> = saved?.split(',')
-            ?.mapNotNull { name -> HomeView.choosable.find { it.name == name } }
-            ?.distinct()?.take(HomeView.MAX_TABS)?.ifEmpty { null }
-            ?: HomeView.defaultTabs
+        fun parse(tabs: String?, topBar: String?): HomeLayout<HomeView> = HomeLayout.parse(
+            tabs, topBar, { name -> HomeView.choosable.find { it.name == name } }, HomeView.defaultTabs, HomeView.defaultTopBar)
     }
 }

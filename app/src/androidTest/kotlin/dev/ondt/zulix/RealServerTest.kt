@@ -48,7 +48,7 @@ class RealServerTest {
     @Before fun setUp() {
         assumeNotNull(site, email, apiKey)
         SingletonImageLoader.reset()
-        graph.homeTabs().choose(HomeView.defaultTabs)
+        graph.homeTabs().choose(HomeView.defaultLayout)
         runBlocking {
             // Stored directly: a full login would also register with Google for push.
             graph.accounts().setAccount(graph.logins().verifyApiKey(ServerSettings("", 0, site!!, "Zulip Dev"), email!!, apiKey!!))

@@ -49,7 +49,7 @@ class ReactionsTest {
 
     @Before fun setUp() {
         SingletonImageLoader.reset()
-        graph.homeTabs().choose(HomeView.defaultTabs)
+        graph.homeTabs().choose(HomeView.defaultLayout)
         server.fill()
     }
 

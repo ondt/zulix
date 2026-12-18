@@ -70,7 +70,7 @@ class AppTest {
 
     @Before fun setUp() {
         SingletonImageLoader.reset() // it would still use the previous test's login
-        graph.homeTabs().choose(HomeView.defaultTabs)
+        graph.homeTabs().choose(HomeView.defaultLayout)
         server.fill()
     }
 
@@ -297,17 +297,19 @@ class AppTest {
         tap("More"); waitFor("Starred messages"); shoot("more")
         tap("Combined feed"); waitFor("Pizza today?"); shoot("more_combined")
         activity!!.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-        waitFor("Customize tabs")
-        tap("Mentions"); press("Back"); waitFor("Customize tabs")
+        waitFor("Customize navigation")
+        tap("Mentions"); press("Back"); waitFor("Customize navigation")
     }
 
     @Test fun tabsCanBeChosenAndReordered() {
         start()
         waitFor("flaky CI")
-        tap("More"); tap("Customize tabs"); waitFor("Under More"); shoot("customize")
-        compose.onNodeWithContentDescription("Add Mentions").assertIsNotEnabled() // four is the limit
-        press("Remove Recent conversations"); press("Remove Direct messages")
-        press("Add Mentions"); press("Add Combined feed")
+        tap("More"); tap("Customize navigation"); waitFor("Only under More"); shoot("customize")
+        press("Add Starred messages"); compose.onNodeWithText("Add to tabs").assertIsNotEnabled() // four is the limit
+        press("Remove Recent conversations"); press("Remove Direct messages"); press("Remove Mentions")
+        press("Add Mentions"); tap("Add to tabs")
+        press("Add Combined feed"); tap("Add to tabs")
+        press("Add Starred messages"); tap("Add to top bar")
         val handle = bounds(hasContentDescription("Drag to move Combined feed"))
         val first = bounds(hasContentDescription("Drag to move Inbox"))
         compose.onNodeWithContentDescription("Drag to move Combined feed").performTouchInput {
@@ -319,19 +321,20 @@ class AppTest {
         press("Back"); waitFor("Starred messages")
         assertEquals(listOf("Combined", "Inbox", "Channels", "Mentions", "More"), tabs())
         compose.onNodeWithText("Direct messages").assertExists()
+        press("Starred messages"); compose.onNodeWithContentDescription("Back").assertExists()
         tap("Combined"); waitFor("Pizza today?"); shoot("combined_tab")
         compose.onNodeWithContentDescription("Back").assertDoesNotExist() // it's a tab now
 
         activity!!.recreate()
         waitFor("Pizza today?")
         val saved = runBlocking { withTimeout(5_000) { graph.homeTabs().saved() } }
-        assertEquals("COMBINED_FEED,INBOX,CHANNELS,MENTIONS", saved)
+        assertEquals("COMBINED_FEED,INBOX,CHANNELS,MENTIONS" to "STARRED", saved)
     }
 
     @Test fun unknownOrBrokenTabSettingsFallBack() {
-        assertEquals(HomeView.defaultTabs, HomeTabs.parse(null))
-        assertEquals(HomeView.defaultTabs, HomeTabs.parse("NOPE"))
-        assertEquals(listOf(HomeView.STARRED, HomeView.INBOX), HomeTabs.parse("STARRED,MORE,NOPE,INBOX,STARRED"))
+        assertEquals(HomeView.defaultLayout, HomeTabs.parse(null, null))
+        assertEquals(HomeView.defaultLayout, HomeTabs.parse("NOPE", null))
+        assertEquals(listOf(HomeView.STARRED, HomeView.INBOX), HomeTabs.parse("STARRED,MORE,NOPE,INBOX,STARRED", "MORE").tabs)
         assertEquals(HomeView.CHANNELS, HomeView.start(listOf(HomeView.CHANNELS, HomeView.RECENT), "inbox"))
         assertEquals(HomeView.RECENT, HomeView.start(HomeView.defaultTabs, "recent"))
     }

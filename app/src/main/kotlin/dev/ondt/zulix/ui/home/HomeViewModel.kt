@@ -3,6 +3,7 @@ package dev.ondt.zulix.ui.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.ondt.zulix.core.model.HomeLayout
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.Presence
 import dev.ondt.zulix.core.session.RealmState
@@ -31,7 +32,7 @@ data class HomeUiState(
 class HomeViewModel @Inject constructor(sessions: SessionManager, homeTabs: HomeTabs) : ViewModel() {
     private val session = sessions.requireLogin().session
 
-    val tabs: StateFlow<List<HomeView>?> = homeTabs.chosen
+    val layout: StateFlow<HomeLayout<HomeView>?> = homeTabs.chosen
     val status: StateFlow<ConnectionStatus> = session.status
     val connectionError: StateFlow<Throwable?> = session.connectionError
 

@@ -64,6 +64,7 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.content.Inline
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Conversation
+import dev.ondt.zulix.core.model.HomeLayout
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.session.ConnectionStatus
@@ -91,29 +92,44 @@ import kotlinx.coroutines.flow.Flow
 @Composable
 fun HomeScreen(serverAddress: String, onNavigate: (Screen) -> Unit, viewModel: HomeViewModel = hiltViewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val tabs by viewModel.tabs.collectAsStateWithLifecycle()
+    val layout by viewModel.layout.collectAsStateWithLifecycle()
     val status by viewModel.status.collectAsStateWithLifecycle()
     val error by viewModel.connectionError.collectAsStateWithLifecycle()
-    HomeContent(serverAddress, state, tabs ?: return, status, error, viewModel.presence, onNavigate) { narrow, onBack ->
+    HomeContent(serverAddress, state, layout ?: return, status, error, viewModel.presence, onNavigate) { narrow, onBack ->
         FeedScreen(Screen.Feed(narrow), onBack, onNavigate, onReplace = onNavigate)
     }
 }
 
 @Composable
 fun HomeContent(
-    serverAddress: String, state: HomeUiState?, tabs: List<HomeView>, status: ConnectionStatus, error: Throwable?,
+    serverAddress: String, state: HomeUiState?, layout: HomeLayout<HomeView>, status: ConnectionStatus, error: Throwable?,
     presence: Flow<Presence?>, onNavigate: (Screen) -> Unit, feed: @Composable (Narrow, onBack: (() -> Unit)?) -> Unit,
 ) {
+    val tabs = layout.tabs
     var chosen by rememberSaveable { mutableStateOf<HomeView?>(null) }
+    // Where back goes from a view that isn't a tab: More, or the view whose top bar button opened it.
+    var from by rememberSaveable { mutableStateOf<HomeView?>(null) }
     val view = chosen ?: HomeView.start(tabs, state?.realm?.settings?.homeView)
-    // A view that isn't a tab was opened from More, so that's where back goes.
-    val onBack = { chosen = HomeView.MORE }.takeIf { view !in tabs && view != HomeView.MORE }
+    val isTab = view in tabs || view == HomeView.MORE
+    val onBack = { chosen = from ?: HomeView.MORE; from = null }.takeIf { !isTab }
     BackHandler(onBack != null) { onBack?.invoke() }
     val viewStates = rememberSaveableStateHolder()
+    val open = { next: HomeView ->
+        // A button opened from a view that a button opened still goes back to the tab you started on.
+        if (next != view) { if (isTab) from = view; chosen = next }
+    }
 
     Scaffold(
-        topBar = { if (view.narrow == null) HomeTopBar(view, state, tabs, onBack, onNavigate) },
-        bottomBar = { HomeNavigation(tabs, if (view in tabs) view else HomeView.MORE, state) { chosen = it } },
+        topBar = { if (view.narrow == null) HomeTopBar(view, state, layout.topBar, onBack, open) },
+        bottomBar = {
+            // A view opened from a top bar button isn't under the More tab you can see, so no tab is selected.
+            val selected = when {
+                view in tabs -> view
+                isTab || from == null || from == HomeView.MORE -> HomeView.MORE
+                else -> null
+            }
+            HomeNavigation(tabs, selected, state) { chosen = it; from = null }
+        },
         floatingActionButton = {
             if (state != null && view.narrow == null && view != HomeView.MORE) {
                 // The send button's color, from Material's primaryContainer.
@@ -132,7 +148,7 @@ fun HomeContent(
             } else Column(Modifier.padding(padding).fillMaxSize()) {
                 ConnectionBanner(status)
                 when {
-                    view == HomeView.MORE -> MoreTab(state, tabs, onOpen = { chosen = it }, onNavigate)
+                    view == HomeView.MORE -> MoreTab(state, tabs, onOpen = { chosen = it; from = HomeView.MORE }, onNavigate)
                     state == null -> FirstConnection(serverAddress, error)
                     view == HomeView.INBOX -> InboxTab(state, onNavigate)
                     view == HomeView.RECENT -> ConversationList(state.recent, state.realm, R.string.recent_empty, onNavigate,
@@ -145,18 +161,20 @@ fun HomeContent(
     }
 }
 
+/** The buttons you chose for the top bar come at its end, each with its view's count. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HomeTopBar(
-    view: HomeView, state: HomeUiState?, tabs: List<HomeView>,
-    onBack: (() -> Unit)?, onNavigate: (Screen) -> Unit,
+    view: HomeView, state: HomeUiState?, buttons: List<HomeView>, onBack: (() -> Unit)?, onOpen: (HomeView) -> Unit,
 ) = TopAppBar(
     title = { Text(stringResource(view.title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
     navigationIcon = { if (onBack != null) AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack) },
     actions = {
-        if (HomeView.MENTIONS !in tabs) IconButton({ onNavigate(Screen.Feed(Narrow.Mentions)) }) {
-            BadgedBox(badge = { CountBadge(state?.mentions ?: 0) }) {
-                AppIcon(R.drawable.ic_at_sign, contentDescription = stringResource(R.string.mentions))
+        buttons.forEach { button ->
+            IconButton({ onOpen(button) }) {
+                BadgedBox(badge = { CountBadge(state.unreadIn(button)) }) {
+                    AppIcon(button.icon, contentDescription = stringResource(button.title))
+                }
             }
         }
     },
@@ -184,7 +202,7 @@ private fun CountBadge(count: Int) {
 }
 
 @Composable
-private fun HomeNavigation(tabs: List<HomeView>, selected: HomeView, state: HomeUiState?, onSelect: (HomeView) -> Unit) {
+private fun HomeNavigation(tabs: List<HomeView>, selected: HomeView?, state: HomeUiState?, onSelect: (HomeView) -> Unit) {
     NavigationBar(containerColor = ZulixTheme.colors.navigation) {
         (tabs + HomeView.MORE).forEach { tab ->
             NavigationBarItem(

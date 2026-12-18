@@ -1,6 +1,13 @@
 package dev.ondt.zulix.ui.home
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import dev.ondt.zulix.core.model.HomeLayout
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -40,25 +47,26 @@ import javax.inject.Inject
 
 @HiltViewModel
 class CustomizeTabsViewModel @Inject constructor(private val homeTabs: HomeTabs) : ViewModel() {
-    val tabs = homeTabs.chosen
-    fun choose(tabs: List<HomeView>) = homeTabs.choose(tabs)
+    val layout = homeTabs.chosen
+    fun choose(layout: HomeLayout<HomeView>) = homeTabs.choose(layout)
 }
 
 @Composable
 fun CustomizeTabsScreen(onBack: () -> Unit, viewModel: CustomizeTabsViewModel = hiltViewModel()) {
-    val tabs by viewModel.tabs.collectAsStateWithLifecycle()
-    tabs?.let { CustomizeTabsContent(it, onBack, viewModel::choose) }
+    val layout by viewModel.layout.collectAsStateWithLifecycle()
+    layout?.let { CustomizeTabsContent(it, onBack, viewModel::choose) }
 }
 
+/** The tabs, then the top bar's buttons, then the views that are only under More, which can be added to either. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CustomizeTabsContent(tabs: List<HomeView>, onBack: () -> Unit, onChoose: (List<HomeView>) -> Unit) {
+fun CustomizeTabsContent(layout: HomeLayout<HomeView>, onBack: () -> Unit, onChoose: (HomeLayout<HomeView>) -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(title = { Text(stringResource(R.string.customize_tabs)) },
                 navigationIcon = { AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack) },
                 actions = {
-                    TextButton({ onChoose(HomeView.defaultTabs) }, enabled = tabs != HomeView.defaultTabs) {
+                    TextButton({ onChoose(HomeView.defaultLayout) }, enabled = layout != HomeView.defaultLayout) {
                         Text(stringResource(R.string.reset))
                     }
                 },
@@ -68,39 +76,70 @@ fun CustomizeTabsContent(tabs: List<HomeView>, onBack: () -> Unit, onChoose: (Li
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState())) {
             SectionTitle(stringResource(R.string.customize_tabs_bar))
-            ReorderableColumn(tabs, onSettle = { from, to -> onChoose(tabs.moved(from, to)) }) { index, view, isDragging ->
-                // Dragging doesn't work with a screen reader, so it gets the same moves as actions.
-                val moveUp = stringResource(R.string.move_up)
-                val moveDown = stringResource(R.string.move_down)
-                ReorderableItem {
-                    Surface(shadowElevation = if (isDragging) 6.dp else 0.dp) {
-                        ViewRow(view, Modifier.semantics {
-                            customActions = listOfNotNull(
-                                CustomAccessibilityAction(moveUp) { onChoose(tabs.moved(index, index - 1)); true }.takeIf { index > 0 },
-                                CustomAccessibilityAction(moveDown) { onChoose(tabs.moved(index, index + 1)); true }
-                                    .takeIf { index < tabs.lastIndex })
-                        }) {
-                            AppIconButton(R.drawable.ic_minus, stringResource(R.string.remove_tab, stringResource(view.title)),
-                                { onChoose(tabs - view) }, enabled = tabs.size > 1)
-                            AppIconButton(R.drawable.ic_grip_vertical, stringResource(R.string.move_tab, stringResource(view.title)),
-                                onClick = {}, modifier = Modifier.draggableHandle())
-                        }
-                    }
-                }
-            }
-            Text(stringResource(R.string.customize_tabs_help, HomeView.MAX_TABS), Modifier.padding(16.dp),
-                style = MaterialTheme.typography.bodySmall, color = ZulixTheme.colors.textMuted)
+            ReorderableViews(layout.tabs, canRemove = layout.tabs.size > 1,
+                onReorder = { onChoose(layout.withTabs(it)) }, onRemove = { onChoose(layout.remove(it)) })
+            Help(stringResource(R.string.customize_tabs_help, HomeLayout.MAX_TABS))
+
+            SectionTitle(stringResource(R.string.customize_top_bar))
+            ReorderableViews(layout.topBar, canRemove = true,
+                onReorder = { onChoose(layout.withTopBar(it)) }, onRemove = { onChoose(layout.remove(it)) })
+            Help(stringResource(R.string.customize_top_bar_help, HomeLayout.MAX_TOP_BAR))
 
             SectionTitle(stringResource(R.string.customize_tabs_more))
-            (HomeView.choosable - tabs.toSet()).forEach { view ->
-                ViewRow(view) {
-                    AppIconButton(R.drawable.ic_plus, stringResource(R.string.add_tab, stringResource(view.title)),
-                        { onChoose(tabs + view) }, enabled = tabs.size < HomeView.MAX_TABS)
-                }
+            (HomeView.choosable - layout.tabs.toSet() - layout.topBar.toSet()).forEach { view ->
+                ViewRow(view) { AddMenu(view, layout, onChoose) }
             }
         }
     }
 }
+
+/** Drag handles to reorder, with the same moves as actions for a screen reader, where dragging doesn't work. */
+@Composable
+private fun ReorderableViews(
+    views: List<HomeView>, canRemove: Boolean, onReorder: (List<HomeView>) -> Unit, onRemove: (HomeView) -> Unit,
+) = ReorderableColumn(views, onSettle = { from, to -> onReorder(views.moved(from, to)) }) { index, view, isDragging ->
+    val moveUp = stringResource(R.string.move_up)
+    val moveDown = stringResource(R.string.move_down)
+    ReorderableItem {
+        Surface(shadowElevation = if (isDragging) 6.dp else 0.dp) {
+            ViewRow(view, Modifier.semantics {
+                customActions = listOfNotNull(
+                    CustomAccessibilityAction(moveUp) { onReorder(views.moved(index, index - 1)); true }.takeIf { index > 0 },
+                    CustomAccessibilityAction(moveDown) { onReorder(views.moved(index, index + 1)); true }
+                        .takeIf { index < views.lastIndex })
+            }) {
+                AppIconButton(R.drawable.ic_minus, stringResource(R.string.remove_tab, stringResource(view.title)),
+                    { onRemove(view) }, enabled = canRemove)
+                AppIconButton(R.drawable.ic_grip_vertical, stringResource(R.string.move_tab, stringResource(view.title)),
+                    onClick = {}, modifier = Modifier.draggableHandle())
+            }
+        }
+    }
+}
+
+/** One plus button per view, with a choice of where it goes. A place that's full can't be chosen. */
+@Composable
+private fun AddMenu(view: HomeView, layout: HomeLayout<HomeView>, onChoose: (HomeLayout<HomeView>) -> Unit) {
+    var isOpen by remember { mutableStateOf(false) }
+    Box {
+        AppIconButton(R.drawable.ic_plus, stringResource(R.string.add_tab, stringResource(view.title)),
+            { isOpen = true }, enabled = layout.canAddTab || layout.canAddToTopBar)
+        DropdownMenu(isOpen, { isOpen = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.add_to_tabs)) },
+                onClick = { isOpen = false; onChoose(layout.addTab(view)) },
+                enabled = layout.canAddTab)
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.add_to_top_bar)) },
+                onClick = { isOpen = false; onChoose(layout.addToTopBar(view)) },
+                enabled = layout.canAddToTopBar)
+        }
+    }
+}
+
+@Composable
+private fun Help(text: String) = Text(text, Modifier.padding(16.dp),
+    style = MaterialTheme.typography.bodySmall, color = ZulixTheme.colors.textMuted)
 
 private fun <T> List<T>.moved(from: Int, to: Int) = toMutableList().apply { add(to, removeAt(from)) }
 
