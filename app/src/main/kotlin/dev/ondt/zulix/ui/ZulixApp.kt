@@ -33,6 +33,7 @@ import dev.ondt.zulix.ui.content.ContentEnvironment
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.feed.FeedScreen
 import dev.ondt.zulix.ui.home.CustomizeTabsScreen
+import dev.ondt.zulix.ui.home.HomeListScreen
 import dev.ondt.zulix.ui.home.HomeScreen
 import dev.ondt.zulix.ui.image.ImageViewerScreen
 import dev.ondt.zulix.ui.login.LoginScreen
@@ -103,6 +104,7 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
                                 if (index >= 0) backStack[index] = new
                             })
                         }
+                        entry<Screen.HomeList> { HomeListScreen(it.view, state.account.serverAddress, ::back, ::navigate) }
                         entry<Screen.ChannelTopics> { ChannelTopicsScreen(it.channelId, ::back, ::navigate) }
                         entry<Screen.NewConversation> { screen ->
                             NewConversationScreen(screen.channelId, ::back, onStart = { back(); navigate(it.toScreen()) })

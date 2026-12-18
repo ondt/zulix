@@ -1,6 +1,5 @@
 package dev.ondt.zulix.ui.home
 
-import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -81,6 +80,8 @@ import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.WithPresence
+import dev.ondt.zulix.ui.components.behindGestureBar
+import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.content.InlineText
 import dev.ondt.zulix.ui.feed.FeedScreen
@@ -95,69 +96,95 @@ fun HomeScreen(serverAddress: String, onNavigate: (Screen) -> Unit, viewModel: H
     val layout by viewModel.layout.collectAsStateWithLifecycle()
     val status by viewModel.status.collectAsStateWithLifecycle()
     val error by viewModel.connectionError.collectAsStateWithLifecycle()
-    HomeContent(serverAddress, state, layout ?: return, status, error, viewModel.presence, onNavigate) { narrow, onBack ->
-        FeedScreen(Screen.Feed(narrow), onBack, onNavigate, onReplace = onNavigate)
+    HomeContent(serverAddress, state, layout ?: return, status, error, viewModel.presence, onNavigate) { narrow ->
+        FeedScreen(Screen.Feed(narrow), onBack = null, onNavigate, onReplace = onNavigate)
     }
 }
 
+/**
+ * Only the tabs change what the home screen shows. A view opened from a top bar button or
+ * from More is a screen of its own: see [HomeListScreen], and [FeedScreen] for the feeds.
+ */
 @Composable
 fun HomeContent(
     serverAddress: String, state: HomeUiState?, layout: HomeLayout<HomeView>, status: ConnectionStatus, error: Throwable?,
-    presence: Flow<Presence?>, onNavigate: (Screen) -> Unit, feed: @Composable (Narrow, onBack: (() -> Unit)?) -> Unit,
+    presence: Flow<Presence?>, onNavigate: (Screen) -> Unit, feed: @Composable (Narrow) -> Unit,
 ) {
     val tabs = layout.tabs
     var chosen by rememberSaveable { mutableStateOf<HomeView?>(null) }
-    // Where back goes from a view that isn't a tab: More, or the view whose top bar button opened it.
-    var from by rememberSaveable { mutableStateOf<HomeView?>(null) }
-    val view = chosen ?: HomeView.start(tabs, state?.realm?.settings?.homeView)
-    val isTab = view in tabs || view == HomeView.MORE
-    val onBack = { chosen = from ?: HomeView.MORE; from = null }.takeIf { !isTab }
-    BackHandler(onBack != null) { onBack?.invoke() }
+    // A tab you've just removed in Customize navigation leaves you on the first one.
+    val view = chosen?.takeIf { it in tabs || it == HomeView.MORE } ?: HomeView.start(tabs, state?.realm?.settings?.homeView)
     val viewStates = rememberSaveableStateHolder()
-    val open = { next: HomeView ->
-        // A button opened from a view that a button opened still goes back to the tab you started on.
-        if (next != view) { if (isTab) from = view; chosen = next }
-    }
+    val open = { other: HomeView -> onNavigate(other.toScreen()) }
 
     Scaffold(
-        topBar = { if (view.narrow == null) HomeTopBar(view, state, layout.topBar, onBack, open) },
-        bottomBar = {
-            // A view opened from a top bar button isn't under the More tab you can see, so no tab is selected.
-            val selected = when {
-                view in tabs -> view
-                isTab || from == null || from == HomeView.MORE -> HomeView.MORE
-                else -> null
-            }
-            HomeNavigation(tabs, selected, state) { chosen = it; from = null }
-        },
-        floatingActionButton = {
-            if (state != null && view.narrow == null && view != HomeView.MORE) {
-                // The send button's color, from Material's primaryContainer.
-                FloatingActionButton(onClick = { onNavigate(Screen.NewConversation()) }) {
-                    AppIcon(R.drawable.ic_edit, size = 22.dp, contentDescription = stringResource(R.string.new_message))
-                }
-            }
-        },
+        topBar = { if (view.narrow == null) HomeTopBar(view, state, layout.topBar, onBack = null, onOpen = open) },
+        bottomBar = { HomeNavigation(tabs, view, state) { chosen = it } },
+        floatingActionButton = { if (state != null && view.narrow == null && view != HomeView.MORE) NewMessageButton(onNavigate) },
         containerColor = ZulixTheme.colors.background,
     ) { padding ->
         viewStates.SaveableStateProvider(view) {
             if (view.narrow != null) {
                 // A feed brings its own top bar, so only the tabs below it are taken care of here.
                 val below = PaddingValues(bottom = padding.calculateBottomPadding())
-                Box(Modifier.padding(below).consumeWindowInsets(below)) { feed(view.narrow, onBack) }
+                Box(Modifier.padding(below).consumeWindowInsets(below)) { feed(view.narrow) }
             } else Column(Modifier.padding(padding).fillMaxSize()) {
                 ConnectionBanner(status)
-                when {
-                    view == HomeView.MORE -> MoreTab(state, tabs, onOpen = { chosen = it; from = HomeView.MORE }, onNavigate)
-                    state == null -> FirstConnection(serverAddress, error)
-                    view == HomeView.INBOX -> InboxTab(state, onNavigate)
-                    view == HomeView.RECENT -> ConversationList(state.recent, state.realm, R.string.recent_empty, onNavigate,
-                        groupIcon = ZulixTheme.colors.text.copy(alpha = 0.6f))
-                    view == HomeView.CHANNELS -> ChannelsTab(state.channels, onNavigate)
-                    view == HomeView.DIRECT -> DirectTab(state, presence, onNavigate)
-                }
+                if (view == HomeView.MORE) MoreTab(state, tabs, onOpen = open, onNavigate)
+                else HomeList(view, serverAddress, state, error, presence, ListPadding, onNavigate)
             }
         }
+    }
+}
+
+/** A list from the home screen that isn't a tab, as its own screen: from a top bar button or from More. */
+@Composable
+fun HomeListScreen(
+    view: HomeView, serverAddress: String, onBack: () -> Unit, onNavigate: (Screen) -> Unit,
+    viewModel: HomeViewModel = hiltViewModel(),
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val status by viewModel.status.collectAsStateWithLifecycle()
+    val error by viewModel.connectionError.collectAsStateWithLifecycle()
+    HomeListContent(view, serverAddress, state, status, error, viewModel.presence, onBack, onNavigate)
+}
+
+@Composable
+fun HomeListContent(
+    view: HomeView, serverAddress: String, state: HomeUiState?, status: ConnectionStatus, error: Throwable?,
+    presence: Flow<Presence?>, onBack: () -> Unit, onNavigate: (Screen) -> Unit,
+) = Scaffold(
+    // No top bar buttons here: they open screens from the tabs, like the feeds' own top bars.
+    topBar = { HomeTopBar(view, state, buttons = emptyList(), onBack, onOpen = {}) },
+    floatingActionButton = { if (state != null) NewMessageButton(onNavigate) },
+    containerColor = ZulixTheme.colors.background,
+) { padding ->
+    val bars = padding.behindGestureBar()
+    Column(Modifier.padding(bars).fillMaxSize()) {
+        ConnectionBanner(status)
+        HomeList(view, serverAddress, state, error, presence, PaddingValues(bottom = padding.bottomBehind(bars) + ListPadding.calculateBottomPadding()), onNavigate)
+    }
+}
+
+/** The send button's color, from Material's primaryContainer. */
+@Composable
+private fun NewMessageButton(onNavigate: (Screen) -> Unit) = FloatingActionButton(onClick = { onNavigate(Screen.NewConversation()) }) {
+    AppIcon(R.drawable.ic_edit, size = 22.dp, contentDescription = stringResource(R.string.new_message))
+}
+
+/** The same list as a tab or as its own screen, with [listPadding] under its last row. */
+@Composable
+private fun HomeList(
+    view: HomeView, serverAddress: String, state: HomeUiState?, error: Throwable?, presence: Flow<Presence?>,
+    listPadding: PaddingValues, onNavigate: (Screen) -> Unit,
+) {
+    when {
+        state == null -> FirstConnection(serverAddress, error)
+        view == HomeView.INBOX -> InboxTab(state, listPadding, onNavigate)
+        view == HomeView.RECENT -> ConversationList(state.recent, state.realm, R.string.recent_empty, listPadding, onNavigate,
+            groupIcon = ZulixTheme.colors.text.copy(alpha = 0.6f))
+        view == HomeView.CHANNELS -> ChannelsTab(state.channels, listPadding, onNavigate)
+        view == HomeView.DIRECT -> DirectTab(state, presence, listPadding, onNavigate)
     }
 }
 
@@ -202,7 +229,7 @@ private fun CountBadge(count: Int) {
 }
 
 @Composable
-private fun HomeNavigation(tabs: List<HomeView>, selected: HomeView?, state: HomeUiState?, onSelect: (HomeView) -> Unit) {
+private fun HomeNavigation(tabs: List<HomeView>, selected: HomeView, state: HomeUiState?, onSelect: (HomeView) -> Unit) {
     NavigationBar(containerColor = ZulixTheme.colors.navigation) {
         (tabs + HomeView.MORE).forEach { tab ->
             NavigationBarItem(
@@ -257,14 +284,14 @@ private val ListPadding = PaddingValues(bottom = 88.dp) // room for the floating
 // region Inbox
 
 @Composable
-private fun InboxTab(state: HomeUiState, onNavigate: (Screen) -> Unit) {
+private fun InboxTab(state: HomeUiState, listPadding: PaddingValues, onNavigate: (Screen) -> Unit) {
     val inbox = state.inbox
     if (inbox.isEmpty) {
         EmptyState(R.drawable.ic_inbox, stringResource(R.string.inbox_empty_title),
             text = stringResource(R.string.inbox_empty_text))
         return
     }
-    LazyColumn(Modifier.fillMaxSize(), rememberLazyListState(), ListPadding) {
+    LazyColumn(Modifier.fillMaxSize(), rememberLazyListState(), listPadding) {
         if (inbox.direct.isNotEmpty()) {
             item(key = "direct", contentType = "section") { SectionTitle(stringResource(R.string.section_direct)) }
             items(inbox.direct, key = { "c" + it.conversation.key() }, contentType = { "row" }) { row ->
@@ -377,19 +404,19 @@ private fun RowMarks(row: ConversationRow) {
 
 /** Presence is only kept up to date while this tab is showing. */
 @Composable
-private fun DirectTab(state: HomeUiState, presence: Flow<Presence?>, onNavigate: (Screen) -> Unit) {
+private fun DirectTab(state: HomeUiState, presence: Flow<Presence?>, listPadding: PaddingValues, onNavigate: (Screen) -> Unit) {
     val current = presence.collectAsStateWithLifecycle(null)
-    ConversationList(state.direct, state.realm, R.string.direct_empty, onNavigate,
+    ConversationList(state.direct, state.realm, R.string.direct_empty, listPadding, onNavigate,
         presenceOf = remember(current) { { current.value?.of(it) } })
 }
 
 @Composable
 private fun ConversationList(
-    rows: List<ConversationRow>, realm: RealmState, @StringRes emptyText: Int, onNavigate: (Screen) -> Unit,
+    rows: List<ConversationRow>, realm: RealmState, @StringRes emptyText: Int, listPadding: PaddingValues, onNavigate: (Screen) -> Unit,
     presenceOf: ((User) -> PresenceStatus?)? = null, groupIcon: Color = ZulixTheme.colors.directGroupIcon,
 ) {
     if (rows.isEmpty()) return EmptyState(R.drawable.ic_recent, stringResource(emptyText))
-    LazyColumn(Modifier.fillMaxSize(), rememberLazyListState(), ListPadding) {
+    LazyColumn(Modifier.fillMaxSize(), rememberLazyListState(), listPadding) {
         itemsIndexed(rows, key = { _, row -> row.conversation.key() }) { index, row ->
             ConversationListItem(row, realm, hasDivider = index < rows.lastIndex, Modifier.animateItem(),
                 presenceOf = presenceOf, groupIcon = groupIcon) {
@@ -494,10 +521,10 @@ internal fun DirectAvatar(
 // region Channels
 
 @Composable
-private fun ChannelsTab(groups: List<ChannelGroup>, onNavigate: (Screen) -> Unit) {
+private fun ChannelsTab(groups: List<ChannelGroup>, listPadding: PaddingValues, onNavigate: (Screen) -> Unit) {
     if (groups.isEmpty()) return EmptyState(R.drawable.ic_hashtag, stringResource(R.string.channels_empty))
     var expanded by rememberSaveable { mutableStateOf(emptySet<Int>()) }
-    LazyColumn(Modifier.fillMaxSize(), rememberLazyListState(), ListPadding) {
+    LazyColumn(Modifier.fillMaxSize(), rememberLazyListState(), listPadding) {
         groups.forEachIndexed { index, group ->
             if (groups.size > 1) {
                 item(key = "section$index", contentType = "section") { SectionTitle(sectionName(group.section)) }

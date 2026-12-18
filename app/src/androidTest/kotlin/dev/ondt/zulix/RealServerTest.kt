@@ -69,6 +69,7 @@ class RealServerTest {
     }
     private fun waitFor(text: String) = waitFor(hasText(text, substring = true))
     private fun tap(text: String) { waitFor(text); compose.onAllNodesWithText(text, substring = true).onFirst().performClick() }
+    private fun back() = compose.onNodeWithContentDescription("Back").performClick()
     private fun shoot(name: String) {
         compose.waitForIdle(); Thread.sleep(1500)
         Device.screenshot("real_$name")
@@ -77,9 +78,9 @@ class RealServerTest {
     @Test fun everyScreenOpens() {
         waitFor(hasContentDescription("New message")); shoot("inbox")
         tap("Recent"); shoot("recent")
-        tap("More"); tap("Combined feed"); waitFor("LAST printer"); shoot("combined")
-        tap("More"); tap("Mentions"); shoot("mentions")
-        tap("More"); tap("Starred messages"); shoot("starred")
+        tap("More"); tap("Combined feed"); waitFor("LAST printer"); shoot("combined"); back()
+        tap("Mentions"); shoot("mentions"); back()
+        tap("Starred messages"); shoot("starred"); back()
         tap("Channels"); waitFor("social"); shoot("channels")
         tap("social"); waitFor(hasContentDescription("Channel feed")); shoot("topics")
         tap("LAST printer"); waitFor(hasSetTextAction()); shoot("topic")

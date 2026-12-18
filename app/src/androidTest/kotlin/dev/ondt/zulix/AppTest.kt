@@ -296,9 +296,14 @@ class AppTest {
         assertEquals(listOf("Inbox", "Recent", "Channels", "Direct", "More"), tabs())
         tap("More"); waitFor("Starred messages"); shoot("more")
         tap("Combined feed"); waitFor("Pizza today?"); shoot("more_combined")
+        assertEquals(emptyList<String>(), tabs()) // a screen of its own, without the tabs
         activity!!.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         waitFor("Customize navigation")
         tap("Mentions"); press("Back"); waitFor("Customize navigation")
+        tap("Inbox"); press("Mentions")
+        assertEquals(emptyList<String>(), tabs())
+        press("Back"); waitFor("flaky CI")
+        assertEquals(listOf("Inbox", "Recent", "Channels", "Direct", "More"), tabs())
     }
 
     @Test fun tabsCanBeChosenAndReordered() {
@@ -322,6 +327,9 @@ class AppTest {
         assertEquals(listOf("Combined", "Inbox", "Channels", "Mentions", "More"), tabs())
         compose.onNodeWithText("Direct messages").assertExists()
         press("Starred messages"); compose.onNodeWithContentDescription("Back").assertExists()
+        assertEquals(emptyList<String>(), tabs()); press("Back")
+        tap("Direct messages"); compose.onNodeWithContentDescription("New message").assertExists() // the list a tab shows
+        assertEquals(emptyList<String>(), tabs()); press("Back")
         tap("Combined"); waitFor("Pizza today?"); shoot("combined_tab")
         compose.onNodeWithContentDescription("Back").assertDoesNotExist() // it's a tab now
 
