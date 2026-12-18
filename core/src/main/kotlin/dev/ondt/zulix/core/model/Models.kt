@@ -69,6 +69,11 @@ data class UserSettings(
     val colorScheme: ColorScheme = ColorScheme.AUTOMATIC,
     val use24HourTime: Boolean? = null,
     val homeView: String = "inbox",
+    /**
+     * The account's web_mark_read_on_scroll_policy, for "Same as desktop". Never
+     * [MarkReadOnScroll.SAME_AS_DESKTOP]. Zulix only reads it.
+     */
+    val desktopMarkReadOnScroll: MarkReadOnScroll = MarkReadOnScroll.ofDesktop(null),
     val demoteInactiveChannels: Int = 1,
     val showChannelFolders: Boolean = true,
     /** Names instead of a count next to a reaction, while there are only a few. */
@@ -91,8 +96,8 @@ enum class ColorScheme(val apiValue: Int) { AUTOMATIC(1), DARK(2), LIGHT(3) }
 /**
  * Whether a message counts as read once it has been on screen, which the web app calls
  * "Automatically mark messages as read". Zulix keeps its own choice on the phone, for each
- * account, and leaves the account's web_mark_read_on_scroll_policy alone. Marking read on
- * purpose, like "Mark all messages as read", works whatever this is.
+ * account, and never changes the account's web_mark_read_on_scroll_policy: [SAME_AS_DESKTOP]
+ * only reads it. Marking read on purpose, like "Mark all messages as read", works whatever this is.
  */
 enum class MarkReadOnScroll {
     /** In every feed, mixed ones too. */
@@ -101,16 +106,43 @@ enum class MarkReadOnScroll {
     /** Only in a conversation view: one topic, or one direct message conversation (group ones too). */
     CONVERSATIONS_ONLY,
 
-    NEVER;
+    NEVER,
 
-    /** Whether messages seen in a feed of [narrow] become read. */
-    fun marksSeen(narrow: Narrow): Boolean = when (this) {
+    /**
+     * Whatever the account's web_mark_read_on_scroll_policy says, which the web app and the
+     * desktop app follow. It changes as soon as the account's setting does.
+     */
+    SAME_AS_DESKTOP;
+
+    /**
+     * Whether messages seen in a feed of [narrow] become read. [desktop] is the account's own
+     * setting, from [UserSettings.desktopMarkReadOnScroll], and only matters for [SAME_AS_DESKTOP].
+     */
+    fun marksSeen(narrow: Narrow, desktop: MarkReadOnScroll): Boolean = when (this) {
         ALWAYS -> true
         CONVERSATIONS_ONLY -> narrow.isConversation
         NEVER -> false
+        SAME_AS_DESKTOP -> desktop.marksSeen(narrow, desktop = ALWAYS)
     }
+
+    /** How the choice is kept on the phone. Never rename these: 0.12.0 kept the first three. */
+    val stored: String get() = name
 
     companion object {
         val DEFAULT = CONVERSATIONS_ONLY
+
+        /** A choice kept by [stored], or null for nothing kept or something this version doesn't know. */
+        fun fromStored(saved: String?): MarkReadOnScroll? = entries.find { it.name == saved }
+
+        /**
+         * The account's web_mark_read_on_scroll_policy: 1 Always, 2 Only in conversation views,
+         * 3 Never. Never [SAME_AS_DESKTOP]. A value this version doesn't know, or none at all,
+         * counts as Always, the server's default, as an older client would also see it.
+         */
+        fun ofDesktop(apiValue: Int?): MarkReadOnScroll = when (apiValue) {
+            2 -> CONVERSATIONS_ONLY
+            3 -> NEVER
+            else -> ALWAYS
+        }
     }
 }

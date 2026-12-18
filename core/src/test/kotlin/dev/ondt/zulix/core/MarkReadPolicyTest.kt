@@ -14,6 +14,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.time.Duration
@@ -31,6 +32,8 @@ class MarkReadPolicyTest {
         Narrow.InConversation(lunch), Narrow.InConversation(withAaron), Narrow.InConversation(group),
         Narrow.InConversation(withMyself))
     private val mixedFeeds = listOf(Narrow.InChannel(7), Narrow.CombinedFeed, Narrow.Mentions, Narrow.Reactions, Narrow.Starred)
+    /** What the account's web_mark_read_on_scroll_policy can be, as Zulix reads it. */
+    private val desktopValues = listOf(MarkReadOnScroll.ALWAYS, MarkReadOnScroll.CONVERSATIONS_ONLY, MarkReadOnScroll.NEVER)
 
     private class Fixture(val server: FakeServer, val session: ZulipSession, val scope: TestScope) {
         val unreads get() = session.state.value!!.unreads
@@ -67,14 +70,16 @@ class MarkReadPolicyTest {
     }
 
     @Test fun onlyInConversationViewsMeansOneTopicOrOneDirectConversation() {
-        for (narrow in conversationViews) assertTrue("$narrow", MarkReadOnScroll.CONVERSATIONS_ONLY.marksSeen(narrow))
-        for (narrow in mixedFeeds) assertFalse("$narrow", MarkReadOnScroll.CONVERSATIONS_ONLY.marksSeen(narrow))
+        for (desktop in desktopValues) {
+            for (narrow in conversationViews) assertTrue("$narrow", MarkReadOnScroll.CONVERSATIONS_ONLY.marksSeen(narrow, desktop))
+            for (narrow in mixedFeeds) assertFalse("$narrow", MarkReadOnScroll.CONVERSATIONS_ONLY.marksSeen(narrow, desktop))
+        }
     }
 
     @Test fun alwaysMarksInEveryFeedAndNeverInNone() {
-        for (narrow in conversationViews + mixedFeeds) {
-            assertTrue("$narrow", MarkReadOnScroll.ALWAYS.marksSeen(narrow))
-            assertFalse("$narrow", MarkReadOnScroll.NEVER.marksSeen(narrow))
+        for (narrow in conversationViews + mixedFeeds) for (desktop in desktopValues) {
+            assertTrue("$narrow", MarkReadOnScroll.ALWAYS.marksSeen(narrow, desktop))
+            assertFalse("$narrow", MarkReadOnScroll.NEVER.marksSeen(narrow, desktop))
         }
     }
 
@@ -169,14 +174,20 @@ class MarkReadPolicyTest {
         assertTrue(2L in unreads.ids(lunch))
     }
 
-    @Test fun preloadedFeedsNeverMarkAnythingRead() = test({
+    @Test fun preloadedFeedsNeverMarkAnythingRead() = preloadedFeedsMarkNothing(MarkReadOnScroll.ALWAYS)
+
+    @Test fun preloadedFeedsNeverMarkAnythingReadWhenDesktopAlwaysDoes() =
+        preloadedFeedsMarkNothing(MarkReadOnScroll.SAME_AS_DESKTOP, desktopPolicy = 1)
+
+    private fun preloadedFeedsMarkNothing(policy: MarkReadOnScroll, desktopPolicy: Int? = null) = test({
         val unreadMention = topicMessage(2, flags = "\"mentioned\"")
         feeds["mentioned"] = listOf(unreadMention)
         feeds["reaction"] = listOf(topicMessage(1))
         feeds["starred"] = listOf(topicMessage(1, flags = "\"starred\""))
         feeds["home"] = listOf(topicMessage(1), unreadMention, directMessage(3))
+        if (desktopPolicy != null) moreState = desktop(desktopPolicy)
     }) {
-        session.setMarkReadOnScroll(MarkReadOnScroll.ALWAYS)
+        session.setMarkReadOnScroll(policy)
         session.keepFeeds(listOf(Narrow.Mentions, Narrow.Reactions, Narrow.Starred, Narrow.CombinedFeed))
         settle(30.seconds)
         val fetched = server.requests.count { it.first == "GET messages" && "anchor" in it.second && "narrow" in it.second }
@@ -187,4 +198,142 @@ class MarkReadPolicyTest {
         assertEquals(emptyList<String>(), readRequests())
         assertTrue(server.requests.none { it.first == "POST messages/flags/narrow" })
     }
+
+    // region Same as desktop
+
+    /** The account's web_mark_read_on_scroll_policy, as register's user_settings has it. */
+    private fun desktop(policy: Int) = ""","user_settings":{"web_mark_read_on_scroll_policy":$policy}"""
+
+    private fun desktopChanges(policy: Int) =
+        """{"type":"user_settings","op":"update","property":"web_mark_read_on_scroll_policy","value":$policy}"""
+
+    /** Sees 2 in Mentions, then 1 in its topic, and gives the read requests after each. */
+    private suspend fun Fixture.seeInMentionsThenInTheTopic(): Pair<List<String>, List<String>> {
+        session.markSeen(Narrow.Mentions, listOf(2))
+        settle(1.seconds)
+        val afterMentions = readRequests()
+        session.markSeen(Narrow.InConversation(lunch), listOf(1))
+        settle(1.seconds)
+        return afterMentions to readRequests()
+    }
+
+    /** Zulix only ever reads the account's setting. */
+    private fun Fixture.assertDesktopSettingUntouched() =
+        assertTrue(server.requests.none { it.first.startsWith("PATCH settings") })
+
+    @Test fun sameAsDesktopWhenDesktopSaysAlways() = test({ moreState = desktop(1) }) {
+        session.setMarkReadOnScroll(MarkReadOnScroll.SAME_AS_DESKTOP)
+        val (afterMentions, afterTopic) = seeInMentionsThenInTheTopic()
+        assertEquals(listOf("[2]"), afterMentions)
+        assertEquals(listOf("[2]", "[1]"), afterTopic)
+        assertEquals(emptySet<Long>(), unreads.ids(lunch))
+        assertDesktopSettingUntouched()
+    }
+
+    @Test fun sameAsDesktopWhenDesktopSaysOnlyInConversationViews() = test({ moreState = desktop(2) }) {
+        session.setMarkReadOnScroll(MarkReadOnScroll.SAME_AS_DESKTOP)
+        val (afterMentions, afterTopic) = seeInMentionsThenInTheTopic()
+        assertEquals(emptyList<String>(), afterMentions)
+        assertEquals(listOf("[1]"), afterTopic)
+        assertEquals(setOf(2L), unreads.ids(lunch))
+        assertDesktopSettingUntouched()
+    }
+
+    @Test fun sameAsDesktopWhenDesktopSaysNever() = test({ moreState = desktop(3) }) {
+        session.setMarkReadOnScroll(MarkReadOnScroll.SAME_AS_DESKTOP)
+        val (afterMentions, afterTopic) = seeInMentionsThenInTheTopic()
+        assertEquals(emptyList<String>(), afterMentions)
+        assertEquals(emptyList<String>(), afterTopic)
+        assertEquals(setOf(1L, 2L), unreads.ids(lunch))
+        assertDesktopSettingUntouched()
+    }
+
+    @Test fun sameAsDesktopTreatsAnUnknownOrMissingValueAsAlways() {
+        assertEquals(MarkReadOnScroll.ALWAYS, MarkReadOnScroll.ofDesktop(null))
+        assertEquals(MarkReadOnScroll.ALWAYS, MarkReadOnScroll.ofDesktop(4))
+        assertEquals(MarkReadOnScroll.ALWAYS, MarkReadOnScroll.ofDesktop(0))
+        assertEquals(MarkReadOnScroll.CONVERSATIONS_ONLY, MarkReadOnScroll.ofDesktop(2))
+        assertEquals(MarkReadOnScroll.NEVER, MarkReadOnScroll.ofDesktop(3))
+    }
+
+    @Test fun sameAsDesktopWithAnUnknownValueMarksLikeAlways() = test({ moreState = desktop(4) }) {
+        session.setMarkReadOnScroll(MarkReadOnScroll.SAME_AS_DESKTOP)
+        assertEquals(MarkReadOnScroll.ALWAYS, session.state.value!!.settings.desktopMarkReadOnScroll)
+        val (afterMentions, _) = seeInMentionsThenInTheTopic()
+        assertEquals(listOf("[2]"), afterMentions)
+    }
+
+    @Test fun sameAsDesktopFollowsAChangeOnDesktopAtOnce() = test({ moreState = desktop(3) }) {
+        session.setMarkReadOnScroll(MarkReadOnScroll.SAME_AS_DESKTOP)
+        session.markSeen(Narrow.InConversation(lunch), listOf(1))
+        settle(1.seconds)
+        assertEquals(emptyList<String>(), readRequests())
+
+        // Changed to Only in conversation views on desktop, while the topic stays open here.
+        server.push(desktopChanges(2))
+        settle(1.seconds)
+        assertEquals(MarkReadOnScroll.CONVERSATIONS_ONLY, session.state.value!!.settings.desktopMarkReadOnScroll)
+        session.markSeen(Narrow.Mentions, listOf(2))
+        settle(1.seconds)
+        assertEquals(emptyList<String>(), readRequests())
+        session.markSeen(Narrow.InConversation(lunch), listOf(1))
+        settle(1.seconds)
+        assertEquals(listOf("[1]"), readRequests())
+
+        // Then to Always: Mentions, still open, marks too.
+        server.push(desktopChanges(1))
+        settle(1.seconds)
+        session.markSeen(Narrow.Mentions, listOf(2))
+        settle(1.seconds)
+        assertEquals(listOf("[1]", "[2]"), readRequests())
+
+        // And to Never again.
+        server.push(desktopChanges(3))
+        settle(1.seconds)
+        session.markSeen(Narrow.InConversation(withAaron), listOf(3))
+        settle(1.seconds)
+        assertEquals(listOf("[1]", "[2]"), readRequests())
+        assertEquals(1, unreads.count(withAaron))
+
+        assertEquals("your choice here stays", MarkReadOnScroll.SAME_AS_DESKTOP, session.markReadOnScroll.value)
+        assertDesktopSettingUntouched()
+    }
+
+    @Test fun aChangeOnDesktopDoesNothingUnlessYouChoseSameAsDesktop() = test({ moreState = desktop(3) }) {
+        server.push(desktopChanges(1))
+        settle(1.seconds)
+        session.markSeen(Narrow.Mentions, listOf(2))
+        settle(1.seconds)
+        assertEquals("the default, Only in conversation views", emptyList<String>(), readRequests())
+        assertEquals(MarkReadOnScroll.CONVERSATIONS_ONLY, session.markReadOnScroll.value)
+    }
+
+    @Test fun markingReadOnPurposeWorksWhenDesktopSaysNever() = test({ moreState = desktop(3) }) {
+        session.setMarkReadOnScroll(MarkReadOnScroll.SAME_AS_DESKTOP)
+        session.markRead(listOf(3))
+        session.markConversationRead(lunch)
+        settle(5.seconds)
+        assertEquals(0, unreads.count(lunch) + unreads.count(withAaron))
+        assertEquals(listOf("[3]"), readRequests())
+        assertEquals(1, server.requests.count { it.first == "POST messages/flags/narrow" })
+    }
+
+    @Test fun theChoiceIsKeptAsItsName() {
+        assertEquals(listOf("ALWAYS", "CONVERSATIONS_ONLY", "NEVER", "SAME_AS_DESKTOP"), MarkReadOnScroll.entries.map { it.stored })
+        for (policy in MarkReadOnScroll.entries) assertEquals(policy, MarkReadOnScroll.fromStored(policy.stored))
+    }
+
+    @Test fun nothingKeptOrSomethingUnknownMeansTheDefault() {
+        assertNull(MarkReadOnScroll.fromStored(null))
+        assertNull(MarkReadOnScroll.fromStored("SOMETIMES"))
+        assertNull(MarkReadOnScroll.fromStored("same_as_desktop"))
+    }
+
+    @Test fun theListShowsSameAsDesktopLast() {
+        assertEquals(
+            listOf(MarkReadOnScroll.ALWAYS, MarkReadOnScroll.CONVERSATIONS_ONLY, MarkReadOnScroll.NEVER, MarkReadOnScroll.SAME_AS_DESKTOP),
+            MarkReadOnScroll.entries)
+    }
+
+    // endregion
 }

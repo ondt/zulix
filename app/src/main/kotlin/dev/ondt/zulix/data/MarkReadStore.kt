@@ -16,7 +16,8 @@ import javax.inject.Singleton
 
 /**
  * Settings' "Automatically mark messages as read", for each account, kept on this phone only.
- * The account's own web app setting stays as it is, so other devices aren't affected.
+ * The account's own web app setting stays as it is, so other devices aren't affected; "Same as
+ * desktop" only follows it.
  */
 @Singleton
 class MarkReadStore @Inject constructor(@ApplicationContext context: Context) {
@@ -31,12 +32,12 @@ class MarkReadStore @Inject constructor(@ApplicationContext context: Context) {
         } catch (_: IOException) {
             null // the default, rather than no session at all
         }
-        MarkReadOnScroll.entries.find { it.name == saved }?.let(session::setMarkReadOnScroll)
+        MarkReadOnScroll.fromStored(saved)?.let(session::setMarkReadOnScroll)
     }
 
     /** Keeps every change you make from now on. Runs until cancelled. */
     suspend fun keep(session: ZulipSession, account: Account) {
         val key = key(account)
-        session.markReadOnScroll.drop(1).collect { policy -> store.edit { it[key] = policy.name } }
+        session.markReadOnScroll.drop(1).collect { policy -> store.edit { it[key] = policy.stored } }
     }
 }

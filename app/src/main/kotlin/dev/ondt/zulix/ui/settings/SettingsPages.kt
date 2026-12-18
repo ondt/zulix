@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -132,19 +133,22 @@ private val PREVIEW = listOf("1f604", "1f44d", "1f680", "1f389")
 @Composable
 fun AppSettingsScreen(onBack: () -> Unit, onNavigate: (Screen) -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
     val markReadOnScroll by viewModel.markReadOnScroll.collectAsStateWithLifecycle()
-    AppSettingsContent(markReadOnScroll, onBack, onNavigate, viewModel::setMarkReadOnScroll)
+    val desktopMarkReadOnScroll by viewModel.desktopMarkReadOnScroll.collectAsStateWithLifecycle()
+    AppSettingsContent(markReadOnScroll, onBack, onNavigate, viewModel::setMarkReadOnScroll, desktopMarkReadOnScroll)
 }
 
+/** [desktopMarkReadOnScroll] is the account's own setting, or null before Zulix has heard it. */
 @Composable
 fun AppSettingsContent(
     markReadOnScroll: MarkReadOnScroll, onBack: () -> Unit, onNavigate: (Screen) -> Unit,
     onSetMarkReadOnScroll: (MarkReadOnScroll) -> Unit = {},
+    desktopMarkReadOnScroll: MarkReadOnScroll? = null,
 ) = SettingsPage(stringResource(R.string.settings_app), onBack) {
     PageNote(stringResource(R.string.settings_app_note))
     SectionDivider()
 
     Section {
-        MarkReadChoices(markReadOnScroll, onSetMarkReadOnScroll)
+        MarkReadChoices(markReadOnScroll, desktopMarkReadOnScroll, onSetMarkReadOnScroll)
         Text(stringResource(R.string.settings_mark_read_note), style = MaterialTheme.typography.bodySmall,
             color = ZulixTheme.colors.textMuted)
     }
@@ -155,9 +159,12 @@ fun AppSettingsContent(
     }
 }
 
-/** The web app's "Automatically mark messages as read", with its three choices and their names. */
+/**
+ * The web app's "Automatically mark messages as read", with its three choices and their names,
+ * and a fourth that follows the account's own setting, saying what that is now.
+ */
 @Composable
-private fun MarkReadChoices(selected: MarkReadOnScroll, onSelect: (MarkReadOnScroll) -> Unit) {
+private fun MarkReadChoices(selected: MarkReadOnScroll, desktop: MarkReadOnScroll?, onSelect: (MarkReadOnScroll) -> Unit) {
     SectionHeading(stringResource(R.string.settings_mark_read))
     Column(Modifier.selectableGroup()) {
         for (policy in MarkReadOnScroll.entries) {
@@ -168,15 +175,27 @@ private fun MarkReadChoices(selected: MarkReadOnScroll, onSelect: (MarkReadOnScr
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
             ) {
                 RadioButton(isSelected, onClick = null)
-                Text(stringResource(when (policy) {
-                    MarkReadOnScroll.ALWAYS -> R.string.settings_mark_read_always
-                    MarkReadOnScroll.CONVERSATIONS_ONLY -> R.string.settings_mark_read_conversations
-                    MarkReadOnScroll.NEVER -> R.string.settings_mark_read_never
-                }), Modifier.weight(1f))
+                Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+                    Text(markReadName(policy))
+                    if (policy == MarkReadOnScroll.SAME_AS_DESKTOP) {
+                        Text(
+                            if (desktop == null) stringResource(R.string.settings_mark_read_desktop_unknown)
+                            else stringResource(R.string.settings_mark_read_desktop_now, markReadName(desktop)),
+                            style = MaterialTheme.typography.bodySmall, color = ZulixTheme.colors.textMuted)
+                    }
+                }
             }
         }
     }
 }
+
+@Composable
+private fun markReadName(policy: MarkReadOnScroll) = stringResource(when (policy) {
+    MarkReadOnScroll.ALWAYS -> R.string.settings_mark_read_always
+    MarkReadOnScroll.CONVERSATIONS_ONLY -> R.string.settings_mark_read_conversations
+    MarkReadOnScroll.NEVER -> R.string.settings_mark_read_never
+    MarkReadOnScroll.SAME_AS_DESKTOP -> R.string.settings_mark_read_desktop
+})
 
 // endregion
 

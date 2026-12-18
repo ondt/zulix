@@ -234,6 +234,9 @@
     <string name="settings_mark_read_always">Always</string>
     <string name="settings_mark_read_conversations">Only in conversation views</string>
     <string name="settings_mark_read_never">Never</string>
+    <string name="settings_mark_read_desktop">Same as desktop</string>
+    <string name="settings_mark_read_desktop_now">Follows your Zulip account, now: <xliff:g id="choice">%s</xliff:g></string>
+    <string name="settings_mark_read_desktop_unknown">Follows your Zulip account</string>
     <string name="settings_mark_read_note">A conversation view is one topic or one direct message conversation. Channel feeds, the Combined feed, Mentions, Reactions and Starred messages are not.</string>
     <string name="settings_customize_tabs_summary">The tabs at the bottom of the home screen</string>
     <string name="settings_emojiset">Emoji theme</string>

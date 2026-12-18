@@ -834,10 +834,13 @@ class ZulipSession(
 
     /**
      * Messages a feed of [narrow] showed on screen. They become read only where [markReadOnScroll]
-     * allows it for that feed. Feeds kept in the background never call this: only a screen does.
+     * allows it for that feed, at the moment they're seen: for "Same as desktop", by the account's
+     * setting as the latest user_settings event left it. Feeds kept in the background never call
+     * this: only a screen does.
      */
     fun markSeen(narrow: Narrow, messageIds: Collection<Long>) {
-        if (_markReadOnScroll.value.marksSeen(narrow)) markRead(messageIds)
+        val desktop = _state.value?.settings?.desktopMarkReadOnScroll ?: MarkReadOnScroll.ofDesktop(null)
+        if (_markReadOnScroll.value.marksSeen(narrow, desktop)) markRead(messageIds)
     }
 
     /** Marks messages read here at once, and on the server in batches, whatever [markReadOnScroll] says. */

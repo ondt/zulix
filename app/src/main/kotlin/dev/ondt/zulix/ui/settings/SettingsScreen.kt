@@ -65,6 +65,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.IOException
@@ -87,6 +88,10 @@ class SettingsViewModel @Inject constructor(
     val account: StateFlow<Account?> = accounts.account.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val realm: StateFlow<RealmState?> = sessions.requireLogin().session.state
     val markReadOnScroll: StateFlow<MarkReadOnScroll> = sessions.requireLogin().session.markReadOnScroll
+    /** The account's own web_mark_read_on_scroll_policy, which "Same as desktop" follows, as it is now. */
+    val desktopMarkReadOnScroll: StateFlow<MarkReadOnScroll?> = realm
+        .map { it?.settings?.desktopMarkReadOnScroll }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), realm.value?.settings?.desktopMarkReadOnScroll)
     val test = MutableStateFlow<TestResult?>(null)
     /** Why the last emoji set change failed, if it did. */
     val emojisetError = MutableStateFlow<Throwable?>(null)

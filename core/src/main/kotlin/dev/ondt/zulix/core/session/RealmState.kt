@@ -10,6 +10,7 @@ import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.CustomEmoji
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.Emojiset
+import dev.ondt.zulix.core.model.MarkReadOnScroll
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.MessageFlag
 import dev.ondt.zulix.core.model.Narrow
@@ -252,6 +253,7 @@ private fun UserSettings.with(name: String, value: JsonElement): UserSettings = 
     "color_scheme" -> copy(colorScheme = ColorScheme.entries.find { it.apiValue == value.int } ?: colorScheme)
     "twenty_four_hour_time" -> copy(use24HourTime = value.boolean)
     "web_home_view" -> copy(homeView = value.string ?: homeView)
+    "web_mark_read_on_scroll_policy" -> copy(desktopMarkReadOnScroll = MarkReadOnScroll.ofDesktop(value.int))
     "demote_inactive_streams" -> copy(demoteInactiveChannels = value.int ?: demoteInactiveChannels)
     "presence_enabled" -> copy(isPresenceShared = value.boolean ?: isPresenceShared)
     "enable_online_push_notifications" -> copy(pushesWhileOnline = value.boolean ?: pushesWhileOnline)
