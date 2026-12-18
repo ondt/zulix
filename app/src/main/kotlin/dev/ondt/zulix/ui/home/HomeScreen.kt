@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -94,19 +95,21 @@ fun HomeScreen(serverAddress: String, onNavigate: (Screen) -> Unit, viewModel: H
     val layout by viewModel.layout.collectAsStateWithLifecycle()
     val status by viewModel.status.collectAsStateWithLifecycle()
     val error by viewModel.connectionError.collectAsStateWithLifecycle()
-    HomeContent(serverAddress, state, layout ?: return, status, error, viewModel.presence, onNavigate) { narrow ->
-        FeedScreen(Screen.Feed(narrow), onBack = null, onNavigate, onReplace = onNavigate)
+    HomeContent(serverAddress, state, layout ?: return, status, error, viewModel.presence, onNavigate) { narrow, buttons ->
+        FeedScreen(Screen.Feed(narrow), onBack = null, onNavigate, onReplace = onNavigate, topBarButtons = buttons)
     }
 }
 
 /**
  * Only the tabs change what the home screen shows. A view opened from a top bar button or
  * from More is a screen of its own: see [HomeListScreen], and [FeedScreen] for the feeds.
+ * Every tab has the top bar buttons, so a feed tab gets them for its own top bar from [feed].
  */
 @Composable
 fun HomeContent(
     serverAddress: String, state: HomeUiState?, layout: HomeLayout<HomeView>, status: ConnectionStatus, error: Throwable?,
-    presence: Flow<Presence?>, onNavigate: (Screen) -> Unit, feed: @Composable (Narrow) -> Unit,
+    presence: Flow<Presence?>, onNavigate: (Screen) -> Unit,
+    feed: @Composable (Narrow, topBarButtons: @Composable RowScope.() -> Unit) -> Unit,
 ) {
     val tabs = layout.tabs
     var chosen by rememberSaveable { mutableStateOf<HomeView?>(null) }
@@ -125,7 +128,9 @@ fun HomeContent(
             if (view.narrow != null) {
                 // A feed brings its own top bar, so only the tabs below it are taken care of here.
                 val below = PaddingValues(bottom = padding.calculateBottomPadding())
-                Box(Modifier.padding(below).consumeWindowInsets(below)) { feed(view.narrow) }
+                Box(Modifier.padding(below).consumeWindowInsets(below)) {
+                    feed(view.narrow) { TopBarButtons(state, layout.topBar, onOpen = open) }
+                }
             } else Column(Modifier.padding(padding).fillMaxSize()) {
                 ConnectionBanner(status)
                 if (view == HomeView.MORE) MoreTab(state, tabs, onOpen = open, onNavigate)
@@ -152,7 +157,7 @@ fun HomeListContent(
     view: HomeView, serverAddress: String, state: HomeUiState?, status: ConnectionStatus, error: Throwable?,
     presence: Flow<Presence?>, onBack: () -> Unit, onNavigate: (Screen) -> Unit,
 ) = Scaffold(
-    // No top bar buttons here: they open screens from the tabs, like the feeds' own top bars.
+    // No top bar buttons here: they open screens from the tabs, and so do a feed's when it's a tab.
     topBar = { HomeTopBar(view, state, buttons = emptyList(), onBack, onOpen = {}) },
     floatingActionButton = { if (state != null) NewMessageButton(onNavigate) },
     containerColor = ZulixTheme.colors.background,
@@ -194,16 +199,19 @@ private fun HomeTopBar(
 ) = TopAppBar(
     title = { Text(stringResource(view.title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
     navigationIcon = { if (onBack != null) AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack) },
-    actions = {
-        buttons.forEach { button ->
-            IconButton({ onOpen(button) }) {
-                BadgedBox(badge = { CountBadge(state.unreadIn(button)) }) {
-                    AppIcon(button.icon, contentDescription = stringResource(button.title))
-                }
+    actions = { TopBarButtons(state, buttons, onOpen) },
+    colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulixTheme.colors.navigation))
+
+/** For the top bar of a list tab, and of a feed tab next to the feed's own menu. */
+@Composable
+private fun TopBarButtons(state: HomeUiState?, buttons: List<HomeView>, onOpen: (HomeView) -> Unit) =
+    buttons.forEach { button ->
+        IconButton({ onOpen(button) }) {
+            BadgedBox(badge = { CountBadge(state.unreadIn(button)) }) {
+                AppIcon(button.icon, contentDescription = stringResource(button.title))
             }
         }
-    },
-    colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulixTheme.colors.navigation))
+    }
 
 private fun HomeUiState?.unreadIn(view: HomeView): Int = when (view) {
     HomeView.INBOX -> this?.inbox?.unread

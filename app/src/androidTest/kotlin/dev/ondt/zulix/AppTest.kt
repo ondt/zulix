@@ -332,11 +332,30 @@ class AppTest {
         assertEquals(emptyList<String>(), tabs()); press("Back")
         tap("Combined"); waitFor("Pizza today?"); shoot("combined_tab")
         compose.onNodeWithContentDescription("Back").assertDoesNotExist() // it's a tab now
+        compose.onNodeWithContentDescription("Starred messages").assertExists() // the top bar button, on a feed tab too
 
         activity!!.recreate()
         waitFor("Pizza today?")
         val saved = runBlocking { withTimeout(5_000) { graph.homeTabs().saved() } }
         assertEquals("COMBINED_FEED,INBOX,CHANNELS,MENTIONS" to "STARRED", saved)
+    }
+
+    @Test fun feedTabsHaveTheTopBarButtons() {
+        start()
+        waitFor("flaky CI")
+        tap("More"); tap("Customize navigation"); waitFor("Only under More")
+        press("Remove Recent conversations"); press("Add Reactions"); tap("Add to tabs")
+        press("Back"); waitFor("Customize navigation")
+        compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and hasText("Reactions")).performClick()
+        compose.waitUntil(TIMEOUT) { compose.onAllNodesWithText("Reactions").fetchSemanticsNodes().size == 2 } // the tab and the title
+        shoot("reactions_tab")
+        compose.onNodeWithContentDescription("Back").assertDoesNotExist()
+        press("Mentions") // the @ button, as on the list tabs
+        waitFor(hasContentDescription("Back"))
+        assertEquals(emptyList<String>(), tabs())
+        compose.onNodeWithContentDescription("Mentions").assertDoesNotExist() // no buttons on a screen of its own
+        press("Back"); waitFor(hasContentDescription("Mentions"))
+        assertEquals(listOf("Inbox", "Channels", "Direct", "Reactions", "More"), tabs())
     }
 
     @Test fun unknownOrBrokenTabSettingsFallBack() {
