@@ -45,12 +45,25 @@ data class ZulixColors(
     val composeField: Color,
     val composeBorder: Color,
     /**
-     * The web app's send and confirm buttons. Every filled action here: send, the
-     * floating new message buttons and filled buttons.
+     * The web app's send and confirm buttons. Every filled action here: send and
+     * filled buttons.
      */
     val sendButton: Color,
     /** Digits, text and icons on [sendButton]. */
     val onSendButton: Color,
+    /**
+     * The floating new message and new topic buttons: the selected tab's pill, Material's
+     * secondary FAB. On dark it's [inputPill] drawn over [background], made opaque so the
+     * button's shadow doesn't show through. On light it's a little stronger than the web
+     * app's pill, hsl(237 68% 94%), on purpose: that has the light background's lightness
+     * and would all but vanish.
+     */
+    val fab: Color,
+    /**
+     * The icon and label on [fab]: the text color on dark (the sidebar's violet only
+     * reaches 4:1 there), the sidebar's icon violet on light.
+     */
+    val onFab: Color,
     /** The web app's text-only brand buttons; Material's primary, so text buttons, progress and toggles. */
     val brandText: Color,
     /** Icons in menus, as in the web app's popover menus. */
@@ -265,6 +278,8 @@ val LightColors = ZulixColors(
     composeBorder = hsl(0, 0, 0, 10),
     sendButton = hsl(240, 80, 66), // 4.6:1 with white
     onSendButton = Color.White,
+    fab = hsl(237, 68, 90),
+    onFab = hsl(240, 30, 40), // the icon violet, 5.9:1
     brandText = hsl(255, 54, 50),
     menuIcon = hsl(240, 35, 60),
     scrollButtonIcon = hsl(240, 30, 50, 95),
@@ -325,6 +340,8 @@ val DarkColors = ZulixColors(
     composeBorder = hsl(0, 0, 0, 80),
     sendButton = hsl(245, 55, 50), // 7.9:1 with white
     onSendButton = Color.White,
+    fab = hsl(240, 65, 60, 38).compositeOver(hsl(0, 0, 11)), // inputPill over background: #323265
+    onFab = hsl(0, 0, 87), // 8.7:1
     brandText = hsl(246, 96, 79),
     menuIcon = hsl(240, 35, 60),
     scrollButtonIcon = hsl(244, 96, 82),

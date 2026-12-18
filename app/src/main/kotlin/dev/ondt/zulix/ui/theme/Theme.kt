@@ -104,9 +104,9 @@ fun ZulixTheme(scheme: ColorScheme = ColorScheme.AUTOMATIC, content: @Composable
         // Text buttons, progress, toggles, tab indicators, the cursor: --color-text-brand-text-action-button.
         primary = colors.brandText,
         onPrimary = onColor,
-        // Floating action buttons: --color-background-modal-confirm-button, the send button's color.
-        primaryContainer = colors.sendButton,
-        onPrimaryContainer = colors.onSendButton,
+        // Floating action buttons, and nothing else here: the selected tab's pill (ZulixColors.fab).
+        primaryContainer = colors.fab,
+        onPrimaryContainer = colors.onFab,
         inversePrimary = other.brandText,
         // Nothing uses these yet. The sidebar's icon color and the link color, should something start to.
         secondary = colors.icon,

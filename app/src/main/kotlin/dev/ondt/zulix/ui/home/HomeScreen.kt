@@ -171,7 +171,7 @@ fun HomeListContent(
     }
 }
 
-/** The send button's color, from Material's primaryContainer. */
+/** The selected tab's pill color, from Material's primaryContainer (ZulixColors.fab). */
 @Composable
 private fun NewMessageButton(onNavigate: (Screen) -> Unit) = FloatingActionButton(onClick = { onNavigate(Screen.NewConversation()) }) {
     AppIcon(R.drawable.ic_edit, size = 22.dp, contentDescription = stringResource(R.string.new_message))
