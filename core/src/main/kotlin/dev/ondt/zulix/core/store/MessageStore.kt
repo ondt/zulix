@@ -876,13 +876,13 @@ class MessageStore(
 
     /**
      * Saves messages fetched by ID, such as the newest of a topic older than the history,
-     * so the lists have them at the next start too. Fetches of the range they're in later
+     * so the lists have them, now and at the next start. Returns once the lists show them. Fetches of the range they're in later
      * replace them, and events keep them current meanwhile.
      */
-    fun saveFetched(messages: List<ApiMessage>, selfUserId: Int) {
+    suspend fun saveFetched(messages: List<ApiMessage>, selfUserId: Int) {
         if (messages.isEmpty()) return
-        val rows = messages.map { StoredMessage.from(it, selfUserId) }.markedRead(pendingRead())
-        post { upsert(rows) }
+        val rows = withContext(parsing) { messages.map { StoredMessage.from(it, selfUserId) } }.markedRead(pendingRead())
+        read(writes = true) { upsert(rows) }
     }
 
     /** With the read flag on those marked read here, whatever the server said. */

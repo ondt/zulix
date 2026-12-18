@@ -126,8 +126,8 @@ private fun <T> RealmState.inSections(items: List<T>, channelOf: (T) -> Channel)
     }
 }
 
-/** Every direct conversation, with its newest message from memory or the saved history. */
-fun RealmState.directConversations(messages: Map<Long, Message>, saved: Map<Conversation, Message>): List<ConversationRow> =
+/** Every direct conversation, with its newest message from the store. */
+fun RealmState.directConversations(saved: Map<Conversation, Message>): List<ConversationRow> =
     recentDirect.entries.sortedByDescending { it.value }.map { (conversation, newestId) ->
-        row(conversation, messages[newestId] ?: saved[conversation]?.takeIf { it.id >= newestId })
+        row(conversation, saved[conversation]?.takeIf { it.id >= newestId })
     }

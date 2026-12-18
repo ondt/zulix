@@ -553,7 +553,7 @@ class HistoryTest {
         settle()
         assertEquals(listOf(200, 50), byId().map { it.second.getValue("message_ids").split(',').size })
         assertFalse(byId().any { "1000" in it.second.getValue("message_ids") })
-        assertTrue((1L..250).all { it in session.messages.value })
+        assertTrue((1L..250).all { it in saved })
         // Saved for the next start, as the newest of their topics.
         assertEquals(250L, session.store.newest.value!![old(250)]?.id)
         session.fetchTopicPreviews(mapOf(old(1) to 1L))
@@ -569,7 +569,7 @@ class HistoryTest {
         settle()
         session.fetchTopicPreviews((1L..3).associateBy(::old))
         settle()
-        assertTrue((1L..3).all { it in session.messages.value })
+        assertTrue((1L..3).all { it in saved })
         assertEquals(1, byId().size)
         assertTrue("\"channel\",\"operand\":7" in byId().single().second.getValue("narrow"))
         assertEquals(emptyList<Any>(), byTopic())
@@ -588,7 +588,7 @@ class HistoryTest {
         assertEquals(1, byId().size)
         assertEquals(listOf(old(50), old(60)).map { it.topic }, byTopic().map { Regex("old \\d+").find(it.second.getValue("narrow"))!!.value })
         assertEquals(mapOf(50L to 40L, 60L to 55L), session.topicPreviews.value)
-        assertTrue(listOf(40L, 55, 70).all { it in session.messages.value })
+        assertTrue(listOf(40L, 55, 70).all { it in saved })
         assertEquals(55L, session.store.newest.value!![old(60)]?.id)
         assertTrue(logs.any { "isn't there for you" in it })
     }
@@ -614,11 +614,11 @@ class HistoryTest {
         server.failures += "GET messages" to FakeServer.HttpResponseSpec(502, "Bad gateway")
         session.fetchTopicPreviews(mapOf(old(90) to 90L))
         settle()
-        assertFalse(90L in session.messages.value)
+        assertFalse(90L in saved)
         assertTrue(logs.any { "failed" in it })
         session.fetchTopicPreviews(mapOf(old(90) to 90L))
         settle()
-        assertTrue(90L in session.messages.value)
+        assertTrue(90L in saved)
         assertEquals(2, byId().size)
     }
 
@@ -631,7 +631,7 @@ class HistoryTest {
         session.fetchTopicPreviews(listOf(91L, 92).associateBy(::old))
         settle()
         assertEquals(2, byTopic().size)
-        assertTrue(91L in session.messages.value && 92L in session.messages.value)
+        assertTrue(91L in saved && 92L in saved)
     }
 
     @Test fun topicPreviewsBeyondTheHistoryDontCountAsHistory() = test(prepare = {

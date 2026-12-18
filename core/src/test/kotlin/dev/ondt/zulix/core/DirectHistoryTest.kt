@@ -26,7 +26,7 @@ class DirectHistoryTest {
         val state get() = session.state.value!!
         val byId get() = server.requests.filter { "message_ids" in it.second }.map { it.second.getValue("message_ids") }
         fun preview(conversation: Conversation.Direct) = state.recentDirect[conversation]?.let { id ->
-            session.messages.value[id] ?: session.store.newest.value?.get(conversation)?.takeIf { it.id >= id }
+            session.store.newest.value?.get(conversation)?.takeIf { it.id >= id }
         }?.content?.plainText
     }
 
@@ -80,7 +80,7 @@ class DirectHistoryTest {
         (1..450).forEach { direct[it.toLong()] = directMessage(it.toLong(), from = 1000 + it) }
     }) {
         assertEquals(listOf(200, 200, 50), byId.map { it.split(',').size })
-        assertEquals(450, state.recentDirect.count { it.value in session.messages.value })
+        assertEquals(450, state.recentDirect.count { session.store.newest.value?.get(it.key)?.id == it.value })
     }
 
     @Test fun aFailureIsRetriedWhileConnected() = test({

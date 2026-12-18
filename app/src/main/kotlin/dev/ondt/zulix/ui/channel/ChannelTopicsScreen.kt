@@ -94,10 +94,10 @@ class ChannelTopicsViewModel @AssistedInject constructor(
     private val fetched = MutableStateFlow<Result<List<ApiTopic>>?>(null)
 
     val uiState: StateFlow<ChannelTopicsUiState?> =
-        combine(session.state.filterNotNull(), session.messages, session.store.newest, session.topicPreviews, fetched) {
-                realm, messages, saved, previews, fetched ->
+        combine(session.state.filterNotNull(), session.store.newest, session.topicPreviews, fetched) {
+                realm, saved, previews, fetched ->
             ChannelTopicsUiState(realm,
-                topics = fetched?.getOrNull()?.let { realm.topicRows(channelId, it, messages, saved.orEmpty(), previews) },
+                topics = fetched?.getOrNull()?.let { realm.topicRows(channelId, it, saved.orEmpty(), previews) },
                 error = fetched?.exceptionOrNull())
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -148,12 +148,11 @@ class ChannelTopicsViewModel @AssistedInject constructor(
 
 /**
  * The server's topic list, brought up to date with live messages, with each topic's newest
- * message from memory or the saved history. Where that one can't be read, [previews] has
- * the newest one that can. Muted topics go last.
+ * message from the store. Where that one can't be read, [previews] has the newest one that
+ * can. Muted topics go last.
  */
 internal fun RealmState.topicRows(
-    channelId: Int, fetched: List<ApiTopic>, messages: Map<Long, Message>, saved: Map<Conversation, Message>,
-    previews: Map<Long, Long> = emptyMap(),
+    channelId: Int, fetched: List<ApiTopic>, saved: Map<Conversation, Message>, previews: Map<Long, Long> = emptyMap(),
 ): List<ConversationRow> {
     val newest = LinkedHashMap<Conversation.Topic, Long>()
     for (topic in fetched) newest[Conversation.Topic(channelId, topic.name)] = topic.maxId
@@ -161,14 +160,13 @@ internal fun RealmState.topicRows(
         val topic = message.conversation as? Conversation.Topic ?: return
         if (topic.channelId == channelId && message.id > (newest[topic] ?: 0)) newest[topic] = message.id
     }
-    messages.values.forEach(::bump)
     saved.values.forEach(::bump)
     return newest.entries
         .sortedWith(compareBy<Map.Entry<Conversation.Topic, Long>> { visibility(it.key) == TopicVisibility.MUTED }
             .thenByDescending { it.value })
         .map { (topic, newestId) ->
             // Only a message still in this topic: one moved away since the list was fetched is another's.
-            fun known(id: Long) = messages[id]?.takeIf { it.conversation == topic } ?: saved[topic]?.takeIf { it.id >= id }
+            fun known(id: Long) = saved[topic]?.takeIf { it.id >= id }
             ConversationRow(topic, unreads.count(topic), unreads.hasMention(topic),
                 isMuted = visibility(topic) == TopicVisibility.MUTED,
                 isFollowed = visibility(topic) == TopicVisibility.FOLLOWED,

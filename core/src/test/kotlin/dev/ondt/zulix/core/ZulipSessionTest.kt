@@ -224,7 +224,7 @@ class ZulipSessionTest {
         settle()
         watcher.cancel()
         assertEquals(listOf(ConnectionStatus.LIVE), seen)
-        assertTrue(11L in session.messages.value)
+        assertEquals(11L, session.store.newest.value?.get(lunch)?.id)
     }
 
     @Test fun reportsOutagesAndRecovers() = test {

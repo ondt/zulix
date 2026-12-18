@@ -10,7 +10,6 @@ import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.EmojiPick
 import dev.ondt.zulix.core.model.EmojiSection
 import dev.ondt.zulix.core.model.MarkReadOnScroll
-import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.MessageFlag
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.Reaction
@@ -25,8 +24,6 @@ import dev.ondt.zulix.core.store.MessageDb
 import dev.ondt.zulix.core.store.MessageStore
 import dev.ondt.zulix.core.store.SavedQueue
 import dev.ondt.zulix.core.store.SavedQueues
-import kotlinx.collections.immutable.PersistentMap
-import kotlinx.collections.immutable.persistentHashMapOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -110,8 +107,6 @@ class ZulipSession(
     private val _state = MutableStateFlow<RealmState?>(null)
     val state: StateFlow<RealmState?> = _state.asStateFlow()
 
-    private val _messages = MutableStateFlow<PersistentMap<Long, Message>>(persistentHashMapOf())
-    val messages: StateFlow<PersistentMap<Long, Message>> = _messages.asStateFlow()
 
     private val _outgoing = MutableStateFlow<List<OutgoingMessage>>(emptyList())
     val outgoing: StateFlow<List<OutgoingMessage>> = _outgoing.asStateFlow()
@@ -275,7 +270,6 @@ class ZulipSession(
         featureLevel = snapshot.featureLevel
         val state = RealmState.from(snapshot)
         _state.value = state
-        _messages.value = persistentHashMapOf()
         _typing.value = emptyMap()
         _outgoing.update { outgoing -> outgoing.filter { it.sentId == null } }
         forgetFeeds()
@@ -430,22 +424,20 @@ class ZulipSession(
     }
 
     private fun unknownNewestDirect(): Map<Conversation.Direct, Long> {
-        val known = _messages.value
         val saved = store.newest.value.orEmpty()
         return _state.value?.recentDirect.orEmpty().filter { (conversation, id) ->
-            id !in known && (saved[conversation]?.id ?: -1) < id && conversation !in uncertainDirect
+            (saved[conversation]?.id ?: -1) < id && id !in cache && conversation !in uncertainDirect
         }
     }
 
     /**
-     * Fetches messages by ID, in batches that fit in a URL, and keeps them in memory and in
-     * the saved history, so the lists have them at the next start too. Returns the IDs found.
+     * Fetches messages by ID, in batches that fit in a URL, into the store, so the lists have
+     * them now and at the next start. Returns the IDs found.
      */
     private suspend fun fetchByIds(ids: Collection<Long>, self: Int): Set<Long> {
         val found = HashSet<Long>()
         for (batch in ids.chunked(ID_BATCH_SIZE)) {
             val messages = api.messages(batch)
-            addFetched(messages.map { it.toMessage(self) })
             store.saveFetched(messages, self)
             messages.mapTo(found) { it.id }
         }
@@ -467,7 +459,7 @@ class ZulipSession(
 
     /**
      * Fetches the newest messages of [topics], given by the ID the server's topic list has,
-     * that neither memory nor the saved history has: those older than the history. Asks for
+     * that the store doesn't have: those older than the history. Asks for
      * each once per connection, so a topic without a message you can read isn't asked again.
      * A failure is logged, and asked again at the next call. Carries on when the caller is
      * cancelled, so the rows that come in while it runs don't stop it.
@@ -477,7 +469,7 @@ class ZulipSession(
             val self = _state.value?.selfUserId ?: return@withContext null
             val saved = store.newest.value.orEmpty()
             val missing = topics.filter { (topic, id) ->
-                _messages.value[id]?.conversation != topic && (saved[topic]?.id ?: -1) < id && askedPreviews.add(id)
+                (saved[topic]?.id ?: -1) < id && askedPreviews.add(id)
             }
             if (missing.isEmpty()) null else scope.async(confined) {
                 try {
@@ -518,11 +510,9 @@ class ZulipSession(
                     askedPreviews -= ids.toSet()
                     continue
                 }
-                val found = messages.map { it.toMessage(self) }
-                addFetched(found)
                 store.saveFetched(messages, self)
-                val byId = found.associateBy { it.id }
-                for ((topic, id) in batch) if (byId[id]?.conversation != topic) unfound[topic] = id
+                val byId = messages.associateBy { it.id }
+                for ((topic, id) in batch) if (byId[id]?.conversation(self) != topic) unfound[topic] = id
             }
         }
         if (unfound.isEmpty()) return
@@ -551,37 +541,42 @@ class ZulipSession(
             return
         }
         debugLog("Topic previews: $topic: message $unreadable isn't there for you, the newest that is is ${newest.id}")
-        addFetched(listOf(newest.toMessage(self)))
         store.saveFetched(listOf(newest), self)
         _topicPreviews.update { it + (unreadable to newest.id) }
     }
 
     private suspend fun findNewest(conversation: Conversation.Direct, self: Int) {
         val newest = api.messages(Narrow.InConversation(conversation), self, Anchor.Newest, 1, 0).messages.maxByOrNull { it.id }
-        if (newest != null) {
-            addFetched(listOf(newest.toMessage(self)))
-            store.saveFetched(listOf(newest), self)
-        }
+        if (newest != null) store.saveFetched(listOf(newest), self)
         uncertainDirect -= conversation
+        val saved = store.newest.value?.get(conversation)?.id
         _state.update { state ->
             // A known ID is either an older message or one that arrived just now.
-            val known = state?.recentDirect?.get(conversation)?.takeIf { it in _messages.value }
+            val known = state?.recentDirect?.get(conversation)?.takeIf { it in cache || it == saved }
             val id = listOfNotNull(known, newest?.id).maxOrNull()
             state?.copy(recentDirect = if (id == null) state.recentDirect.remove(conversation) else state.recentDirect.put(conversation, id))
         }
     }
 
-    /** Falls back to the newest message still known, and has the server say whether there's a newer one. */
+    /**
+     * Falls back to the newest message the store still has, once it applied the deletion, and
+     * has the server say whether there's a newer one.
+     */
     private fun replaceDeletedNewest(deleted: Set<Long>) {
         val affected = _state.value?.recentDirect.orEmpty().filterValues { it in deleted }.keys
         if (affected.isEmpty()) return
-        val known = _messages.value.values.filter { it.conversation in affected }.groupBy { it.conversation }
-        _state.update { state ->
-            state?.copy(recentDirect = affected.fold(state.recentDirect) { recent, conversation ->
-                known[conversation]?.let { messages -> recent.put(conversation, messages.maxOf { it.id }) } ?: recent
-            })
-        }
         uncertainDirect += affected
+        scope.launch(confined) {
+            store.awaitLoaded()
+            val saved = store.newest.value.orEmpty()
+            _state.update { state ->
+                state?.copy(recentDirect = affected.fold(state.recentDirect) { recent, conversation ->
+                    val id = recent[conversation]
+                    val fallback = saved[conversation]?.id
+                    if (id in deleted && fallback != null && fallback < id!!) recent.put(conversation, fallback) else recent
+                })
+            }
+        }
     }
 
     // endregion
@@ -590,7 +585,6 @@ class ZulipSession(
         val before = _state.value ?: return
         val after = before.reduce(event)
         _state.value = after
-        _messages.value = _messages.value.reduce(event, after.selfUserId)
         val seq = store.onEvent(event, after.selfUserId) ?: 0
         store.onChannels(event) { before.channels[it]?.isPrivate == true }
         cache.apply(event, after.selfUserId, seq)
@@ -608,17 +602,6 @@ class ZulipSession(
             else -> Unit
         }
         windows.toList().forEach { it.onEvent(event, seq) }
-    }
-
-    /** Adds fetched messages. Ones already here win, because events may have updated them since. */
-    internal fun addFetched(fetched: List<Message>) = _messages.update { known ->
-        val builder = known.builder()
-        for (message in fetched) {
-            if (message.id in known) continue
-            builder[message.id] =
-                if (message.id in pendingRead) message.copy(flags = message.flags + MessageFlag.READ) else message
-        }
-        builder.build()
     }
 
     // region Feeds kept loaded
@@ -853,7 +836,7 @@ class ZulipSession(
             val id = api.sendMessage(message.conversation, message.content, self, queue?.id, message.localId)
             // The event that replaces this entry usually arrives before this answer does.
             updateOutgoing(message.localId) { it.copy(sentId = id) }
-            if (id in _messages.value || id in cache) discardOutgoing(message.localId)
+            if (id in cache) discardOutgoing(message.localId)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -966,7 +949,8 @@ class ZulipSession(
      */
     suspend fun toggleReaction(messageId: Long, emoji: Emoji) = withContext(confined + NonCancellable) {
         val self = _state.value?.selfUserId ?: return@withContext
-        val message = cache[messageId] ?: _messages.value[messageId] ?: return@withContext
+        loadIntoCache(listOf(messageId))
+        val message = cache[messageId] ?: return@withContext
         if (!pendingReactions.add(messageId to emoji)) return@withContext // a double tap
         val isAdding = Reaction(emoji, self) !in message.reactions
         fun show(isAdded: Boolean) = apply(
