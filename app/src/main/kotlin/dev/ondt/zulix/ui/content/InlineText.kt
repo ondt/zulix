@@ -19,6 +19,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.em
@@ -33,24 +34,41 @@ import dev.ondt.zulix.ui.theme.ZulixColors
 import dev.ondt.zulix.ui.theme.ZulixTheme
 
 @Composable
-fun InlineText(inlines: List<Inline>, modifier: Modifier = Modifier, style: TextStyle = LocalTextStyle.current) {
+fun InlineText(
+    inlines: List<Inline>, modifier: Modifier = Modifier, style: TextStyle = LocalTextStyle.current,
+    maxLines: Int = Int.MAX_VALUE, overflow: TextOverflow = TextOverflow.Clip,
+) {
     val colors = ZulixTheme.colors
     val environment = LocalContentEnvironment.current
     val text = remember(inlines, colors, environment) {
         buildAnnotatedString { InlineWriter(this, colors, environment).write(inlines) }
     }
-    val customEmoji = remember(inlines, environment) {
-        inlines.customEmoji().associate { emoji ->
-            emoji.imageUrl to InlineTextContent(
-                Placeholder(EMOJI_SIZE, EMOJI_SIZE, PlaceholderVerticalAlign.TextCenter)) {
-                EmojiImage(environment.absolute(emoji.imageUrl), Modifier.fillMaxSize(), emoji.name)
+    val emoji = remember(inlines, environment) {
+        if (environment.showsEmojiAsText) emptyMap()
+        else inlines.emoji().associate { emoji ->
+            emoji.key to InlineTextContent(Placeholder(EMOJI_SIZE, EMOJI_SIZE, PlaceholderVerticalAlign.TextCenter)) {
+                when (emoji) {
+                    is Inline.Emoji -> EmojiImage(environment.emojiUrls(emoji.code), Modifier.fillMaxSize(), fallback = emoji.text)
+                    is Inline.CustomEmoji -> EmojiImage(listOf(environment.absolute(emoji.imageUrl)), Modifier.fillMaxSize())
+                    else -> Unit
+                }
             }
         }
     }
-    Text(text, modifier, inlineContent = customEmoji, style = style)
+    Text(text, modifier, inlineContent = emoji, style = style, maxLines = maxLines, overflow = overflow)
 }
 
-private val EMOJI_SIZE = 1.3.em
+/**
+ * As the web app sizes them: a little taller than the line, which they overlap
+ * instead of pushing the lines apart, because the text style fixes the line height.
+ */
+private val EMOJI_SIZE = 1.4286.em
+
+private val Inline.key get() = when (this) {
+    is Inline.Emoji -> "emoji:$code"
+    is Inline.CustomEmoji -> imageUrl
+    else -> error("Not an emoji")
+}
 
 private class InlineWriter(
     private val out: AnnotatedString.Builder,
@@ -73,8 +91,11 @@ private class InlineWriter(
                 linkInteractionListener = { environment.onOpenLink(inline.url) },
             )) { write(inline.children) }
             is Inline.Mention -> withStyle(mentionSpan(inline)) { append(inline.text) }
-            is Inline.Emoji -> append(inline.text)
-            is Inline.CustomEmoji -> appendInlineContent(inline.imageUrl, ":${inline.name}:")
+            // The text behind a picture is what copying and screen readers get: the emoji itself where there is one.
+            is Inline.Emoji ->
+                if (environment.showsEmojiAsText) append(":${inline.name}:") else appendInlineContent(inline.key, inline.text)
+            is Inline.CustomEmoji ->
+                if (environment.showsEmojiAsText) append(":${inline.name}:") else appendInlineContent(inline.key, ":${inline.name}:")
             is Inline.Time -> withStyle(SpanStyle(background = colors.timeChip)) {
                 append(" ${Times.dateAndTime(inline.instant, environment.use24HourTime)} ")
             }
@@ -98,11 +119,11 @@ private class InlineWriter(
     }
 }
 
-private fun List<Inline>.customEmoji(): List<Inline.CustomEmoji> = flatMap {
+private fun List<Inline>.emoji(): List<Inline> = flatMap {
     when (it) {
-        is Inline.CustomEmoji -> listOf(it)
-        is Inline.Styled -> it.children.customEmoji()
-        is Inline.Link -> it.children.customEmoji()
+        is Inline.Emoji, is Inline.CustomEmoji -> listOf(it)
+        is Inline.Styled -> it.children.emoji()
+        is Inline.Link -> it.children.emoji()
         else -> emptyList()
     }
 }

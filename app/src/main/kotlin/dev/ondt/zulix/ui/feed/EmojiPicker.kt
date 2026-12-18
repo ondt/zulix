@@ -254,7 +254,7 @@ private fun EmojiName(emoji: Emoji?, realm: RealmState, modifier: Modifier, onDo
         Surface(color = ZulixTheme.colors.composeArea, shadowElevation = 4.dp) {
             Row(Modifier.heightIn(min = 56.dp).padding(horizontal = 20.dp, vertical = 10.dp),
                 Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-                EmojiView(shown, realm.emojiUrl(shown), 32.dp)
+                EmojiView(shown, realm, 32.dp)
                 Text(":${shown.name}:", style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -276,7 +276,7 @@ fun EmojiButton(
                 onClick = onClick)
             .semantics { contentDescription = emoji.name; selected = isYours },
         contentAlignment = Alignment.Center,
-    ) { EmojiView(emoji, realm.emojiUrl(emoji), 28.dp) }
+    ) { EmojiView(emoji, realm, 28.dp) }
 }
 
 private val EmojiCategory.title

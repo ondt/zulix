@@ -6,6 +6,43 @@ import java.time.Instant
 data class MessageContent(val blocks: List<Block>) {
     /** A short plain version, for previews and copying. */
     val plainText: String by lazy { blocks.joinToString("\n") { it.plainText() }.trim() }
+
+    /** [plainText] on one line, with emoji left as emoji so a preview can draw them like the message does. */
+    val preview: List<Inline> by lazy {
+        val pieces = blocks.flatMapIndexed { index, block -> listOfNotNull(Inline.Text(" ").takeIf { index > 0 }) + block.preview() }
+        // Join neighbouring text, so trimming the ends works on whole runs.
+        val joined = pieces.fold(mutableListOf<Inline>()) { out, piece ->
+            val last = out.lastOrNull()
+            if (piece is Inline.Text && last is Inline.Text) out[out.lastIndex] = Inline.Text(last.text + piece.text) else out += piece
+            out
+        }
+        joined.mapIndexedNotNull { index, piece ->
+            if (piece !is Inline.Text) return@mapIndexedNotNull piece
+            var text = piece.text.replace('\n', ' ')
+            if (index == 0) text = text.trimStart()
+            if (index == joined.lastIndex) text = text.trimEnd()
+            Inline.Text(text).takeIf { text.isNotEmpty() }
+        }
+    }
+}
+
+private fun Block.preview(): List<Inline> = when (this) {
+    is Block.Paragraph -> inlines.preview()
+    is Block.Heading -> inlines.preview()
+    is Block.Table -> (listOf(header) + rows).flatMapIndexed { index, row ->
+        listOfNotNull(Inline.Text(" ").takeIf { index > 0 }) +
+            row.flatMapIndexed { column, cell -> listOfNotNull(Inline.Text(" | ").takeIf { column > 0 }) + cell.inlines.preview() }
+    }
+    else -> listOf(Inline.Text(plainText()))
+}
+
+private fun List<Inline>.preview(): List<Inline> = flatMap { inline ->
+    when (inline) {
+        is Inline.Emoji, is Inline.CustomEmoji -> listOf(inline)
+        is Inline.Styled -> inline.children.preview()
+        is Inline.Link -> inline.children.preview()
+        else -> listOf(Inline.Text(listOf(inline).plainText()))
+    }
 }
 
 sealed interface Block {

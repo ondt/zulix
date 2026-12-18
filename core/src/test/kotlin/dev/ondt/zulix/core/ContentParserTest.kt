@@ -90,6 +90,12 @@ class ContentParserTest {
         assertEquals(listOf(Inline.Emoji("🇨🇿", "czechia", "1f1e8-1f1ff"), Inline.Emoji("❤️", "heart", "2764")), inlines)
     }
 
+    @Test fun previewsKeepEmojiOnOneLine() {
+        val content = MessageContent(parse("""<p>Hi <strong>you</strong> <span class="emoji emoji-1f44d" title="thumbs up">:+1:</span></p>
+            <ul><li>next</li></ul>"""))
+        assertEquals(listOf(Inline.Text("Hi you "), Inline.Emoji("👍", "thumbs up", "1f44d"), Inline.Text(" • next")), content.preview)
+    }
+
     @Test fun groupsConsecutiveImages() {
         fun image(n: Int) = """<div class="message_inline_image"><a href="/user_uploads/$n.png" title="$n.png"><img data-original-dimensions="1920x1080" src="/user_uploads/thumbnail/$n.png/840x560.webp"></a></div>"""
         val block = parse("<p>two</p>\n" + image(1) + image(2))[1] as Block.Images

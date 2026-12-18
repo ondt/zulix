@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -24,12 +25,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
+import dev.ondt.zulix.core.content.Inline
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.Reaction
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
+import dev.ondt.zulix.ui.content.InlineText
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.launch
 
@@ -64,9 +67,9 @@ fun MessageActionsSheet(
             }
             AppIconButton(R.drawable.ic_smile, stringResource(R.string.emoji_more), onClick = { close(onMoreEmoji) })
         }
-        Text("${message.senderName}: ${message.content.plainText.replace('\n', ' ')}",
-            Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 12.dp), color = ZulixTheme.colors.textMuted,
-            maxLines = 2, overflow = TextOverflow.Ellipsis)
+        InlineText(listOf(Inline.Text("${message.senderName}: ")) + message.content.preview,
+            Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 12.dp),
+            LocalTextStyle.current.copy(color = ZulixTheme.colors.textMuted), maxLines = 2, overflow = TextOverflow.Ellipsis)
         HorizontalDivider(color = ZulixTheme.colors.divider)
         if (canQuote) action(R.string.action_quote, R.drawable.ic_quote_message) { onQuote() }
         else action(R.string.action_open_conversation, R.drawable.ic_reply) { onOpenConversation() }

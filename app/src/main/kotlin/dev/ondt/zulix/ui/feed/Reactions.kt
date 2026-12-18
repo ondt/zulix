@@ -24,7 +24,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -34,7 +33,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -50,8 +48,10 @@ import dev.ondt.zulix.ui.theme.ZulixTheme
 /** One emoji under a message. */
 data class ReactionChip(
     val emoji: Emoji,
-    /** For emoji that are images. */
-    val imageUrl: String?,
+    /** Pictures to try, best first. */
+    val imageUrls: List<String>,
+    /** With the "text" emoji set, the chip shows :name: instead, as the web app does. */
+    val showsName: Boolean,
     val count: Int,
     val isYours: Boolean,
     /** Who else reacted, or null to show the count instead. */
@@ -64,7 +64,7 @@ private const val MAX_NAMED = 3
 fun Message.reactionChips(realm: RealmState): List<ReactionChip> {
     val showsNames = realm.settings.showReactionNames && reactions.size <= MAX_NAMED
     return reactionGroups.map { (emoji, userIds) ->
-        ReactionChip(emoji, realm.emojiUrl(emoji), userIds.size, realm.selfUserId in userIds,
+        ReactionChip(emoji, realm.emojiUrls(emoji), realm.showsEmojiAsText, userIds.size, realm.selfUserId in userIds,
             if (showsNames) (userIds - realm.selfUserId).map(realm::userName) else null)
     }
 }
@@ -104,23 +104,30 @@ private fun ReactionChip(chip: ReactionChip, onToggle: () -> Unit, onShowReactor
             },
         horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        EmojiView(chip.emoji, chip.imageUrl, 18.dp)
+        if (chip.showsName) Text(":${chip.emoji.name}:", Modifier.widthIn(max = 160.dp), maxLines = 1,
+            overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = colors.reactionText)
+        else EmojiView(chip.emoji, chip.imageUrls, 18.dp)
         Text(label, Modifier.widthIn(max = 220.dp).clearAndSetSemantics {}, maxLines = 1, overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.bodySmall, color = colors.reactionText,
             fontWeight = if (chip.isYours) FontWeight.SemiBold else FontWeight.Normal)
     }
 }
 
-/** Draws an emoji, or its name if it's an image that no longer exists. Says nothing to screen readers. */
+/**
+ * Draws an emoji: the server's picture in your emoji set, or the phone's version of a standard emoji
+ * if there is none, or the name of a custom emoji that no longer exists. Says nothing to screen readers.
+ */
 @Composable
-fun EmojiView(emoji: Emoji, imageUrl: String?, size: Dp, modifier: Modifier = Modifier) {
+fun EmojiView(emoji: Emoji, realm: RealmState, size: Dp, modifier: Modifier = Modifier) =
+    EmojiView(emoji, realm.emojiUrls(emoji), size, modifier)
+
+@Composable
+fun EmojiView(emoji: Emoji, imageUrls: List<String>, size: Dp, modifier: Modifier = Modifier) {
     val text = emoji.text
-    when {
-        imageUrl != null -> EmojiImage(absoluteUrl(imageUrl), modifier.size(size))
-        text != null -> Text(text, modifier.clearAndSetSemantics {}, maxLines = 1, textAlign = TextAlign.Center,
-            // Sized like the images next to it, so it doesn't follow the font size setting.
-            fontSize = with(LocalDensity.current) { (size * 0.86f).toSp() }, lineHeight = with(LocalDensity.current) { (size * 1.15f).toSp() })
-        else -> Text(":${emoji.name}:", modifier.clearAndSetSemantics {}, maxLines = 1, style = MaterialTheme.typography.bodySmall)
+    if (imageUrls.isEmpty() && text == null) {
+        Text(":${emoji.name}:", modifier.clearAndSetSemantics {}, maxLines = 1, style = MaterialTheme.typography.bodySmall)
+    } else {
+        EmojiImage(imageUrls.map { absoluteUrl(it) }, modifier.size(size).clearAndSetSemantics {}, fallback = text)
     }
 }
 
@@ -133,7 +140,7 @@ fun ReactorsSheet(message: Message, realm: RealmState, onDismiss: () -> Unit) {
                 item(key = "${emoji.type}${emoji.code}") {
                     Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        EmojiView(emoji, realm.emojiUrl(emoji), 24.dp)
+                        if (!realm.showsEmojiAsText) EmojiView(emoji, realm, 24.dp)
                         Text(":${emoji.name}:", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleSmall)
                         Text("${userIds.size}", style = MaterialTheme.typography.bodySmall, color = ZulixTheme.colors.textMuted)
                     }

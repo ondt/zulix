@@ -437,6 +437,12 @@ class ZulipSession(
 
     private var emojiNames: Map<String, List<String>>? = null
 
+    /** The emoji the picker lists as frequently used, without waiting for the names of the rest. */
+    suspend fun frequentlyUsedEmoji(): List<Emoji> = withContext(confined) {
+        val realm = _state.filterNotNull().first()
+        frequentEmoji(reactionsToCount(realm), realm.selfUserId, _emojiPicks.value)
+    }
+
     /** Everything you can react with. */
     suspend fun emojiSections(): List<EmojiSection> = withContext(confined) {
         val realm = _state.filterNotNull().first()

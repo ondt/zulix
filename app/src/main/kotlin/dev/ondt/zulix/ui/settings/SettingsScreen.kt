@@ -6,14 +6,20 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -28,6 +34,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -41,6 +49,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulix.BuildConfig
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.api.ZulipException
+import dev.ondt.zulix.core.model.Emojiset
+import dev.ondt.zulix.core.model.emojiText
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.Account
 import dev.ondt.zulix.data.AccountStore
@@ -50,6 +60,7 @@ import dev.ondt.zulix.push.PushRegistrar
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.Avatar
+import dev.ondt.zulix.ui.components.EmojiImage
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.CoroutineScope
@@ -76,6 +87,22 @@ class SettingsViewModel @Inject constructor(
     val account: StateFlow<Account?> = accounts.account.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val realm: StateFlow<RealmState?> = sessions.requireLogin().session.state
     val test = MutableStateFlow<TestResult?>(null)
+    /** Why the last emoji set change failed, if it did. */
+    val emojisetError = MutableStateFlow<Throwable?>(null)
+
+    /** Shows at once; the session takes it back if the server refuses. */
+    fun setEmojiset(key: String) {
+        emojisetError.value = null
+        viewModelScope.launch {
+            try {
+                sessions.requireLogin().session.setEmojiset(key)
+            } catch (e: IOException) {
+                emojisetError.value = e
+            } catch (e: ZulipException) {
+                emojisetError.value = e
+            }
+        }
+    }
 
     fun sendTest() {
         test.value = null
@@ -102,6 +129,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMo
     val account by viewModel.account.collectAsStateWithLifecycle()
     val realm by viewModel.realm.collectAsStateWithLifecycle()
     val test by viewModel.test.collectAsStateWithLifecycle()
+    val emojisetError by viewModel.emojisetError.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var areAllowed by remember { mutableStateOf(true) }
     LifecycleResumeEffect(Unit) { // may have changed in Android's settings
@@ -110,6 +138,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMo
     }
     account?.let {
         SettingsContent(it, realm, areAllowed, test, onBack, viewModel::sendTest, viewModel::retryRegistration, viewModel::logOut,
+            emojisetError = emojisetError, onSetEmojiset = viewModel::setEmojiset,
             onOpenAndroidSettings = {
                 context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                     .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
@@ -122,6 +151,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMo
 fun SettingsContent(
     account: Account, realm: RealmState?, areNotificationsAllowed: Boolean, test: TestResult?,
     onBack: () -> Unit, onSendTest: () -> Unit, onRetry: () -> Unit, onLogOut: () -> Unit, onOpenAndroidSettings: () -> Unit,
+    emojisetError: Throwable? = null, onSetEmojiset: (String) -> Unit = {},
 ) {
     var isConfirming by remember { mutableStateOf(false) }
     val muted = ZulixTheme.colors.textMuted
@@ -175,6 +205,13 @@ fun SettingsContent(
             }
             HorizontalDivider(color = ZulixTheme.colors.divider)
 
+            if (realm != null) {
+                EmojisetChoices(realm, onSetEmojiset)
+                Text(stringResource(R.string.settings_emojiset_note), style = small, color = muted)
+                emojisetError?.let { Text(stringResource(R.string.settings_emojiset_error, errorMessage(it)), color = ZulixTheme.colors.error) }
+                HorizontalDivider(color = ZulixTheme.colors.divider)
+            }
+
             OutlinedButton({ isConfirming = true }) { Text(stringResource(R.string.settings_log_out)) }
             Text(stringResource(R.string.settings_theme_note), style = small, color = muted)
             if (realm != null) Text(stringResource(R.string.settings_server, realm.featureLevel), style = small, color = muted)
@@ -188,3 +225,33 @@ fun SettingsContent(
         confirmButton = { TextButton({ isConfirming = false; onLogOut() }) { Text(stringResource(R.string.settings_log_out)) } },
         dismissButton = { TextButton({ isConfirming = false }) { Text(stringResource(R.string.cancel)) } })
 }
+
+/** The web app's "Emoji theme" setting: each set the server offers, with a few emoji drawn in it. */
+@Composable
+private fun EmojisetChoices(realm: RealmState, onSelect: (String) -> Unit) {
+    Text(stringResource(R.string.settings_emojiset), Modifier.semantics { heading() },
+        style = MaterialTheme.typography.titleMedium, color = ZulixTheme.colors.sectionHeading)
+    Column(Modifier.selectableGroup()) {
+        for (set in realm.emojisets) {
+            val isSelected = set.key == realm.settings.emojiset
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .selectable(isSelected, role = Role.RadioButton, onClick = { onSelect(set.key) }),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(isSelected, onClick = null)
+                Text(set.name, Modifier.weight(1f))
+                Row(Modifier.clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    if (set.isText) Text(":relaxed:", color = ZulixTheme.colors.textMuted)
+                    else for (code in PREVIEW) {
+                        EmojiImage(listOf(absoluteUrl(Emojiset.imageUrl(set.key, code))), Modifier.size(22.dp), fallback = emojiText(code))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The ones the web app's setting shows. */
+private val PREVIEW = listOf("1f604", "1f44d", "1f680", "1f389")

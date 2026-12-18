@@ -57,6 +57,16 @@ data class Emojiset(val key: String, val name: String) {
             return "/static/generated/emoji/images-$folder-64/$code.png"
         }
 
+        /**
+         * The pictures to try for a standard emoji, best first: [set]'s, then Google's, because the
+         * Twitter set stopped getting new emoji in 2022 and the web app fills its gaps with Google's.
+         * The "text" set gets Google's, which is what the web app's emoji picker shows then.
+         */
+        fun imageUrls(set: String, code: String): List<String> {
+            val drawn = set.takeUnless { it == TEXT } ?: GOOGLE
+            return listOf(imageUrl(drawn, code), imageUrl(GOOGLE, code)).distinct()
+        }
+
         private const val OCTOPUS = "1f419"
     }
 }

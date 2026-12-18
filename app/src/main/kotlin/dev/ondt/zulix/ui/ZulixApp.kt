@@ -26,6 +26,7 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.ColorScheme
+import dev.ondt.zulix.core.model.Emojiset
 import dev.ondt.zulix.data.SessionState
 import dev.ondt.zulix.ui.channel.ChannelTopicsScreen
 import dev.ondt.zulix.ui.content.ContentEnvironment
@@ -77,9 +78,11 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
 
     val links = remember(state) { LinkOpener(context, scope, state.session.api, state.account.userId, ::navigate) }
     val use24Hour = use24HourTime(realm?.settings)
-    val environment = remember(state, use24Hour, links) {
+    val emojiset = realm?.settings?.emojiset ?: Emojiset.GOOGLE
+    val environment = remember(state, use24Hour, links, emojiset) {
         ContentEnvironment(
             realmUrl = state.account.realmUrl, selfUserId = state.account.userId, use24HourTime = use24Hour,
+            emojiset = emojiset,
             onOpenLink = links::open,
             onOpenImage = { navigate(Screen.ImageViewer(it.originalUrl, it.title)) })
     }

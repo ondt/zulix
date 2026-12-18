@@ -16,8 +16,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredHeightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -47,11 +49,9 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.layout.requiredHeightIn
-import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ondt.zulix.R
+import dev.ondt.zulix.core.content.Inline
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Narrow
@@ -82,9 +83,10 @@ import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.WithPresence
 import dev.ondt.zulix.ui.components.errorMessage
+import dev.ondt.zulix.ui.content.InlineText
 import dev.ondt.zulix.ui.feed.FeedScreen
-import dev.ondt.zulix.ui.toScreen
 import dev.ondt.zulix.ui.theme.ZulixTheme
+import dev.ondt.zulix.ui.toScreen
 import dev.ondt.zulix.ui.use24HourTime
 import kotlinx.coroutines.flow.Flow
 
@@ -396,11 +398,11 @@ internal fun ConversationListItem(
                     name(Modifier)
                 } else LineWithTime(time) { name(it) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(row.lastMessage?.let { message ->
+                    InlineText(row.lastMessage?.let { message ->
                         val sender = if (message.senderId == realm.selfUserId) stringResource(R.string.you) else message.senderName
-                        stringResource(R.string.message_preview, sender, message.content.plainText.replace('\n', ' '))
+                        listOf(Inline.Text(stringResource(R.string.message_preview, sender, ""))) + message.content.preview
                     }.orEmpty(), Modifier.weight(1f).padding(end = if (row.unread > 0) 8.dp else 0.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
+                        style = MaterialTheme.typography.bodyMedium.copy(color = colors.textMuted))
                     RowMarks(row)
                     // As tall as the preview line, so the taller count doesn't make the row taller.
                     val line = with(LocalDensity.current) { MaterialTheme.typography.bodyMedium.lineHeight.toDp() }

@@ -55,6 +55,7 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.content.Block
 import dev.ondt.zulix.core.content.Image
 import dev.ondt.zulix.core.content.MessageContent
+import dev.ondt.zulix.core.model.Emojiset
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.theme.SourceCode
 import dev.ondt.zulix.ui.theme.ZulixTheme
@@ -65,11 +66,18 @@ data class ContentEnvironment(
     val realmUrl: String,
     val selfUserId: Int,
     val use24HourTime: Boolean,
+    /** The key of your [Emojiset]. */
+    val emojiset: String = Emojiset.GOOGLE,
     val onOpenLink: (String) -> Unit = {},
     val onOpenImage: (Image) -> Unit = {},
 ) {
     /** The server writes links to itself without its address. */
     fun absolute(url: String): String = runCatching { URI(realmUrl).resolve(url).toString() }.getOrDefault(url)
+
+    /** With the "text" set, emoji in messages show as :name:, as the web app does. */
+    val showsEmojiAsText get() = emojiset == Emojiset.TEXT
+
+    fun emojiUrls(code: String): List<String> = Emojiset.imageUrls(emojiset, code).map(::absolute)
 }
 
 val LocalContentEnvironment = compositionLocalOf<ContentEnvironment> { error("No ContentEnvironment") }
@@ -81,7 +89,7 @@ fun MessageContentView(content: MessageContent, modifier: Modifier = Modifier) =
 @Composable
 private fun Blocks(blocks: List<Block>, modifier: Modifier = Modifier) {
     // A message of just a few emoji gets them large.
-    val style = if (blocks.isOnlyEmoji()) LocalTextStyle.current.copy(fontSize = 30.sp, lineHeight = 38.sp)
+    val style = if (blocks.isOnlyEmoji()) LocalTextStyle.current.copy(fontSize = 30.sp, lineHeight = 44.sp)
         else LocalTextStyle.current
     CompositionLocalProvider(LocalTextStyle provides style) {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {

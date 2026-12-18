@@ -7,6 +7,7 @@ import coil3.decode.BlackholeDecoder
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.ZulipSession
 import kotlinx.coroutines.Dispatchers
@@ -25,16 +26,29 @@ import java.net.URI
 import javax.inject.Inject
 import kotlin.time.Duration.Companion.seconds
 
-/** Downloads your organization's custom emoji before you need them, so the emoji picker opens complete. */
+/**
+ * Downloads emoji pictures before you need them, so the emoji picker opens complete: all of your
+ * organization's custom emoji, and the standard ones you're most likely to see in your emoji set,
+ * the popular and frequently used ones. Not the whole set: that's nearly 2000 pictures.
+ */
 @OptIn(ExperimentalCoilApi::class)
 class EmojiPreloader @Inject constructor(@param:ApplicationContext private val context: Context) {
     /** Runs until cancelled, and picks up emoji that are added later. Only fetches what isn't on disk yet. */
-    suspend fun run(session: ZulipSession, realmUrl: String) {
+    suspend fun run(session: ZulipSession, realmUrl: String) = coroutineScope {
         session.status.first { it == ConnectionStatus.LIVE }
         delay(START_DELAY) // whatever is on screen goes first
-        session.state.filterNotNull().map { realm -> realm.customEmoji.values.filter { it.isActive }.map { it.url } }
-            .distinctUntilChanged()
-            .collectLatest { urls -> fetchMissing(urls.map { URI(realmUrl).resolve(it).toString() }) }
+        fun absolute(urls: List<String>) = urls.map { URI(realmUrl).resolve(it).toString() }
+        launch {
+            session.state.filterNotNull().map { realm -> realm.customEmoji.values.filter { it.isActive }.map { it.url } }
+                .distinctUntilChanged()
+                .collectLatest { urls -> fetchMissing(absolute(urls)) }
+        }
+        // Again whenever you choose another set.
+        session.state.filterNotNull().map { it.settings.emojiset }.distinctUntilChanged().collectLatest {
+            val realm = session.state.value ?: return@collectLatest
+            val standard = (Emoji.popular + session.frequentlyUsedEmoji()).filter { it.type == Emoji.UNICODE }.distinct()
+            fetchMissing(absolute(standard.mapNotNull { realm.emojiUrls(it).firstOrNull() }))
+        }
     }
 
     private suspend fun fetchMissing(urls: List<String>) = coroutineScope {

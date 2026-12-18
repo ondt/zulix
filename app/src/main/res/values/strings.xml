@@ -166,6 +166,9 @@
     <string name="settings_open_android">Open Android settings</string>
     <string name="settings_send_test">Send a test notification</string>
     <string name="settings_test_sent">Test sent. It should arrive in a moment.</string>
+    <string name="settings_emojiset">Emoji theme</string>
+    <string name="settings_emojiset_note">Saved to your Zulip account, so it applies on your other devices too.</string>
+    <string name="settings_emojiset_error">Couldn\'t change the emoji theme: <xliff:g id="reason">%s</xliff:g></string>
     <string name="settings_server">Zulip server, feature level <xliff:g id="level">%d</xliff:g></string>
     <string name="settings_log_out">Log out</string>
     <string name="settings_log_out_confirm">Log out of <xliff:g id="server">%s</xliff:g>? This phone will stop getting notifications.</string>
