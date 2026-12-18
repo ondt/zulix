@@ -6,11 +6,13 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -36,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.Message
@@ -60,12 +63,30 @@ data class ReactionChip(
 
 private const val MAX_NAMED = 3
 
-/**
- * As in the web app, the emoji fills most of the pill's height. The pill is drawn smaller than 48dp,
- * but Compose still takes a touch within 48dp of it as a tap on it, picking the nearest pill.
+/*
+ * The pill is the web app's, scaled to our message text. The web app sizes it for 14px message text and
+ * ours is 17sp (bodyLarge), so every size below is the web app's times 17/14, about 1.21, rounded to half
+ * a dp. The pill is drawn smaller than 48dp, but Compose still takes a touch within 48dp of it as a tap
+ * on it, picking the nearest pill.
  */
-private val ReactionEmojiSize = 22.dp
-private val ReactionPillHeight = 28.dp
+/** 17px in the web app. */
+private val ReactionEmojiSize = 20.5.dp
+/** 24px: the emoji, its 1px margins and the pill's 2.5px padding above and below. */
+private val ReactionPillHeight = 29.dp
+/** 44px. */
+private val ReactionPillMinWidth = 53.5.dp
+/** The pill's padding: 4px before the emoji, 5px after the count and 2.5px above and below. */
+private val ReactionPadding = PaddingValues(start = 5.dp, end = 6.dp, top = 3.dp, bottom = 3.dp)
+/** 3px either side of the emoji, the :name: and the count, and 1px above and below the emoji. */
+private val ReactionItemMargin = 3.5.dp
+private val ReactionEmojiMarginVertical = 1.dp
+/** 12.6px count on a 13px line. */
+private val ReactionCountSize = 15.5.sp
+private val ReactionCountLine = 16.sp
+/** 0.8em of the 14px text: 11.2px. */
+private val ReactionNameSize = 13.5.sp
+/** 4px between pills, across and down. */
+private val ReactionGap = 5.dp
 
 /** Names people while a message has few reactions, the way the web app does. */
 fun Message.reactionChips(realm: RealmState): List<ReactionChip> {
@@ -80,7 +101,7 @@ fun Message.reactionChips(realm: RealmState): List<ReactionChip> {
 @Composable
 fun ReactionRow(chips: List<ReactionChip>, onToggle: (Emoji) -> Unit, onShowReactors: () -> Unit) = FlowRow(
     Modifier.padding(top = 5.dp, bottom = 3.dp),
-    horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+    horizontalArrangement = Arrangement.spacedBy(ReactionGap), verticalArrangement = Arrangement.spacedBy(ReactionGap),
 ) {
     chips.forEach { chip -> ReactionChip(chip, { onToggle(chip.emoji) }, onShowReactors) }
 }
@@ -104,19 +125,22 @@ private fun ReactionChip(chip: ReactionChip, onToggle: () -> Unit, onShowReactor
                 onClick = onToggle,
                 onLongClickLabel = stringResource(R.string.reactions_who),
                 onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onShowReactors() })
-            .heightIn(min = ReactionPillHeight)
-            .padding(start = if (chip.showsName) 8.dp else 5.dp, end = 8.dp, top = 2.dp, bottom = 2.dp)
+            .sizeIn(minWidth = ReactionPillMinWidth, minHeight = ReactionPillHeight)
+            .padding(ReactionPadding)
             .semantics(mergeDescendants = true) {
                 contentDescription = description
                 if (chip.isYours) stateDescription = yours
             },
-        horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (chip.showsName) Text(":${chip.emoji.name}:", Modifier.widthIn(max = 160.dp), maxLines = 1,
-            overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = colors.reactionText)
-        else EmojiView(chip.emoji, chip.imageUrls, ReactionEmojiSize)
-        Text(label, Modifier.widthIn(max = 220.dp).clearAndSetSemantics {}, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.bodySmall, color = colors.reactionText,
+        val text = MaterialTheme.typography.bodySmall
+        if (chip.showsName) Text(":${chip.emoji.name}:", Modifier.padding(horizontal = ReactionItemMargin).widthIn(max = 160.dp),
+            maxLines = 1, overflow = TextOverflow.Ellipsis, style = text.copy(fontSize = ReactionNameSize), color = colors.reactionText)
+        else EmojiView(chip.emoji, chip.imageUrls, ReactionEmojiSize,
+            Modifier.padding(horizontal = ReactionItemMargin, vertical = ReactionEmojiMarginVertical))
+        Text(label, Modifier.padding(horizontal = ReactionItemMargin).widthIn(max = 220.dp).clearAndSetSemantics {},
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            style = text.copy(fontSize = ReactionCountSize, lineHeight = ReactionCountLine), color = colors.reactionText,
             fontWeight = if (chip.isYours) FontWeight.SemiBold else FontWeight.Normal)
     }
 }
