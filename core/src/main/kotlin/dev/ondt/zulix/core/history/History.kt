@@ -18,12 +18,14 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.completeWith
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
@@ -38,12 +40,10 @@ data class HistoryLimits(
     val maximum: Int = 25000,
     val days: Int = 180,
     val delay: Duration = 150.milliseconds,
-    /** Saved messages fetched again at each start, for what changed while the app was away. */
+    /** Saved messages fetched again at each start, because recent messages change most. */
     val refresh: Int = 400,
     /** New messages fetched at each start before it counts as a gap. */
     val catchUp: Int = 1000,
-    /** How often to re-check one older batch of the saved history. */
-    val recheckEvery: Duration = 4.hours,
 )
 
 /**
@@ -51,9 +51,11 @@ data class HistoryLimits(
  *
  * A start fetches what's new since the newest saved message, together with the last
  * [HistoryLimits.refresh] saved ones in case they changed. Then the history grows backwards
- * in batches until it reaches the limits, and is pruned to them. While connected, events
- * keep it current. Every fetched range replaces what was saved in that range, so messages
- * that were deleted, moved, edited or reacted to while the app was away come right.
+ * in batches until it reaches the limits, and is pruned to them. Events keep it current,
+ * including those a lasting event queue held while the app wasn't running. When events were
+ * missed, [markGap] has the saved history fetched again, batch by batch, but only on networks
+ * that don't count data. Every fetched range replaces what was saved in that range, so
+ * messages that were deleted, moved, edited or reacted to meanwhile come right.
  *
  * Fetching runs on the session's dispatcher; the store is only touched on [storeDispatcher],
  * one call at a time, so the order of writes is the order they were asked for.
@@ -67,6 +69,8 @@ class History(
     private val now: () -> Long,
     private val limits: HistoryLimits = HistoryLimits(),
     private val onError: (Throwable) -> Unit = {},
+    /** Whether the phone is on Wi-Fi or another network that doesn't count data. */
+    private val unmetered: Flow<Boolean> = flowOf(true),
 ) {
     private class Op(val writes: Boolean, val run: HistoryStore.() -> Unit)
 
@@ -216,7 +220,7 @@ class History(
                 val high = result.messages.messages.maxOfOrNull { it.id } ?: newest
                 write(low..high, result, selfUserId) { it.copy(from = minOf(it.from, low)).bridged() }
                 val saved = read { this@History.meta }!!
-                refreshedFrom = null // the re-check starts below the newest instead
+                refreshedFrom = null // what's current starts at the newest batch instead
                 saved.older?.let { older -> write(older.first..older.last, null, selfUserId) { it.copy(older = null) } }
                 fetchNewest(api, selfUserId, Stretch(saved.from, high, saved.isComplete))
             }
@@ -231,12 +235,12 @@ class History(
         if (refreshedFrom == null) refreshedFrom = low
         // With nothing older worth keeping, whatever is saved goes.
         val range = if (older == null) 0..Long.MAX_VALUE else low..Long.MAX_VALUE
-        write(range, result, selfUserId) { HistoryMeta(from = low, older = older, recheckedAt = now()).bridged() }
+        write(range, result, selfUserId) { HistoryMeta(from = low, older = older, unchecked = it.unchecked).bridged() }
     }
 
     /**
      * Fetches older history in the background until the limits are reached, prunes, and
-     * re-checks an older batch now and then. Does nothing until [catchUp] is done or while
+     * fetches again what a gap left unchecked. Does nothing until [catchUp] is done or while
      * it's already running. A failure waits for the next call.
      */
     fun continueInBackground(api: ZulipApi, selfUserId: Int) {
@@ -251,7 +255,7 @@ class History(
                 }
                 prune()
                 isPruned = true
-                recheck(api, selfUserId)
+                repair(api, selfUserId)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -263,7 +267,7 @@ class History(
     /** Whether everything is fetched that should be, for now. */
     fun isSettled(): Boolean {
         val meta = meta ?: return false
-        return caughtUp && isPruned && meta.isComplete && meta.older == null && !isRecheckDue(meta)
+        return caughtUp && isPruned && meta.isComplete && meta.older == null && meta.unchecked == null
     }
 
     private suspend fun fetchOlder(api: ZulipApi, selfUserId: Int, meta: HistoryMeta) {
@@ -309,32 +313,45 @@ class History(
             cut.takeIf { it > meta.from && count(cut) < count }
         } ?: return
         // Single messages saved below it for the lists stay.
-        write(read { meta!!.from }..<cut, null, 0) { meta ->
-            meta.copy(from = cut, recheckBelow = meta.recheckBelow?.takeIf { it > cut })
+        write(read { meta!!.from }..<cut, null, 0) { it.copy(from = cut) }
+    }
+
+    /**
+     * Call when events were missed, because no event queue was there to hold them: the
+     * saved messages below what this start fetched again may have changed anywhere, so
+     * they're all unchecked until [repair] got to them. On [confined].
+     */
+    fun markGap() {
+        val refreshed = refreshedFrom
+        post {
+            val meta = meta ?: return@post
+            val newest = newestId() ?: return@post
+            val last = minOf(newest, refreshed?.let { it - 1 } ?: newest)
+            val first = meta.older?.first ?: meta.from
+            if (last < first) return@post
+            val next = meta.copy(unchecked = Unchecked(first, maxOf(last, meta.unchecked?.last ?: last)))
+            replace(LongRange.EMPTY, emptyList(), next)
+            this@History.meta = next
         }
     }
 
-    private fun isRecheckDue(meta: HistoryMeta) =
-        meta.isComplete && meta.older == null && now() - meta.recheckedAt >= limits.recheckEvery.inWholeMilliseconds
-
     /**
-     * Fetches one batch of older saved history again, below where the last one stopped,
-     * and replaces what's saved there. Catches what changed while the app was away and
-     * too long ago for the refresh at start, a batch at a time.
+     * Fetches the unchecked part of the history again, a batch at a time from the newest
+     * down, and replaces what's saved there, until all of it was checked once. Only while
+     * the phone is on a network that doesn't count data; otherwise it waits for one.
+     * Where it got to is saved with each batch, so it goes on after a restart.
      */
-    private suspend fun recheck(api: ZulipApi, selfUserId: Int) {
-        val meta = read { meta } ?: return
-        if (!isRecheckDue(meta)) return
-        val below = meta.recheckBelow ?: refreshedFrom ?: return
-        if (below <= meta.from) {
-            write(LongRange.EMPTY, null, 0) { it.copy(recheckBelow = null, recheckedAt = now()) }
-            return
-        }
-        val result = fetch(api, Anchor.At(below), limits.batch, 0, includeAnchor = false)
-        val start = maxOf(result.low ?: 0, meta.from)
-        val kept = result.copy(messages = result.messages.copy(messages = result.messages.messages.filter { it.id >= meta.from }))
-        write(start..<below, kept, selfUserId) {
-            it.copy(recheckBelow = start.takeIf { start > meta.from }, recheckedAt = now())
+    private suspend fun repair(api: ZulipApi, selfUserId: Int) {
+        while (read { meta }?.unchecked != null) {
+            delay(limits.delay)
+            unmetered.first { it }
+            val meta = read { meta } ?: return
+            val span = meta.unchecked ?: return
+            if (!meta.isComplete || meta.older != null) return // fetching older history comes first
+            val result = fetch(api, Anchor.At(span.last), limits.batch, 0, includeAnchor = true)
+            val start = maxOf(result.low ?: span.first, span.first)
+            val kept = result.copy(messages = result.messages.copy(messages = result.messages.messages.filter { it.id in start..span.last }))
+            write(start..span.last, kept, selfUserId) { it }
         }
     }
 
@@ -362,7 +379,7 @@ class History(
      */
     private suspend fun write(range: LongRange, fetched: Fetched?, selfUserId: Int, change: (HistoryMeta) -> HistoryMeta) =
         read(writes = true) {
-            val next = change(meta ?: HistoryMeta(from = 0))
+            val next = change(meta ?: HistoryMeta(from = 0)).checked(range)
             val messages = fetched?.messages?.messages.orEmpty().map { SavedMessage.from(it, selfUserId) }
             replace(range, messages, next)
             meta = next
@@ -391,12 +408,43 @@ class History(
         reacted(from) to ids.filter { it >= from }.chunked(500).flatMapTo(HashSet()) { chunk -> get(chunk).map { it.id } }
     }
 
+    // region Event queues
+
+    /** The event queues saved by this run or an earlier one. */
+    suspend fun queues(): SavedQueues? = read { queues() }
+
+    /** Saves the event queues, after the events asked to be applied before, and returns once it's done. */
+    suspend fun saveQueues(queues: SavedQueues?) = read { setQueues(queues) }
+
+    // endregion
+
     /** For tests and for showing how much is saved. */
     suspend fun meta(): HistoryMeta? = read { meta }
 
     suspend fun count(): Int = read { count(0) }
 
     // endregion
+}
+
+/**
+ * Takes [range], which was just fetched or emptied, out of what's unchecked where it covers
+ * either end, and keeps that within the continuous history. A range in the middle stays
+ * unchecked: that costs one batch fetched twice at most.
+ */
+private fun HistoryMeta.checked(range: LongRange): HistoryMeta {
+    var span = unchecked ?: return this
+    if (!range.isEmpty()) {
+        val coversTop = range.first <= span.last && range.last >= span.last
+        val coversBottom = range.first <= span.first && range.last >= span.first
+        span = when {
+            coversTop && coversBottom -> return copy(unchecked = null)
+            coversTop -> span.copy(last = range.first - 1)
+            coversBottom -> span.copy(first = range.last + 1)
+            else -> span
+        }
+    }
+    val first = maxOf(span.first, older?.first ?: from)
+    return copy(unchecked = if (first > span.last) null else span.copy(first = first))
 }
 
 /** Joins the older stretch once the history reaches back into it. */

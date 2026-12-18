@@ -58,6 +58,8 @@ data class OwnUser(
 data class InitialSnapshot(
     @SerialName("queue_id") val queueId: String,
     @SerialName("last_event_id") val lastEventId: Long,
+    /** How long the server keeps the queue while nobody asks for its events. Since feature level 481. */
+    @SerialName("idle_queue_timeout_secs") val idleQueueTimeoutSeconds: Int? = null,
     @SerialName("zulip_feature_level") val featureLevel: Int = 0,
     @SerialName("event_queue_longpoll_timeout_seconds") val longPollTimeoutSeconds: Int = 90,
     @SerialName("user_id") val userId: Int,

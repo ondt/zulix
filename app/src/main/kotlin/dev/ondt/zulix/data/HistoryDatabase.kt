@@ -12,6 +12,7 @@ import dev.ondt.zulix.core.history.HistoryCodec
 import dev.ondt.zulix.core.history.HistoryMeta
 import dev.ondt.zulix.core.history.HistoryStore
 import dev.ondt.zulix.core.history.ReactedMessage
+import dev.ondt.zulix.core.history.SavedQueues
 import dev.ondt.zulix.core.history.SavedMessage
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Reaction
@@ -50,8 +51,9 @@ class HistoryDatabases @Inject constructor(@ApplicationContext private val conte
 
 /**
  * The saved history in SQLite, with the framework's own database classes: the schema is
- * two tables, so a library would add more than it saves. Being a cache, a database from
- * another schema version simply starts over.
+ * three tables, so a library would add more than it saves. Being a cache, a database from
+ * another schema version simply starts over, but for version 1, which only lacks the
+ * table of event queues.
  */
 class SqliteHistoryStore(context: Context, name: String, private val selfUserId: Int) : HistoryStore, Closeable {
     private val helper = object : SQLiteOpenHelper(context, name, null, VERSION) {
@@ -74,14 +76,23 @@ class SqliteHistoryStore(context: Context, name: String, private val selfUserId:
             db.execSQL("CREATE INDEX message_conversation ON message (conversation, id)")
             db.execSQL("CREATE INDEX message_reacted ON message (id) WHERE reactions IS NOT NULL")
             db.execSQL("CREATE TABLE meta (id INTEGER PRIMARY KEY CHECK (id = 0), json TEXT NOT NULL)")
+            createQueue(db)
         }
 
-        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = startOver(db)
+        /** Since version 2. */
+        private fun createQueue(db: SQLiteDatabase) =
+            db.execSQL("CREATE TABLE queue (id INTEGER PRIMARY KEY CHECK (id = 0), json TEXT NOT NULL)")
+
+        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+            // Keeps the history: only the event queues are new.
+            if (oldVersion == 1) createQueue(db) else startOver(db)
+        }
         override fun onDowngrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = startOver(db)
 
         private fun startOver(db: SQLiteDatabase) {
             db.execSQL("DROP TABLE IF EXISTS message")
             db.execSQL("DROP TABLE IF EXISTS meta")
+            db.execSQL("DROP TABLE IF EXISTS queue")
             onCreate(db)
         }
     }
@@ -93,6 +104,16 @@ class SqliteHistoryStore(context: Context, name: String, private val selfUserId:
     override fun meta(): HistoryMeta? = db.rawQuery("SELECT json FROM meta WHERE id = 0", null).use { cursor ->
         if (!cursor.moveToFirst()) null
         else runCatching { json.decodeFromString<HistoryMeta>(cursor.getString(0)) }.getOrNull()
+    }
+
+    override fun queues(): SavedQueues? = db.rawQuery("SELECT json FROM queue WHERE id = 0", null).use { cursor ->
+        if (!cursor.moveToFirst()) null
+        else runCatching { json.decodeFromString<SavedQueues>(cursor.getString(0)) }.getOrNull()
+    }
+
+    override fun setQueues(queues: SavedQueues?) {
+        if (queues == null) db.execSQL("DELETE FROM queue")
+        else db.execSQL("INSERT OR REPLACE INTO queue (id, json) VALUES (0, ?)", arrayOf<Any>(json.encodeToString(queues)))
     }
 
     override fun replace(range: LongRange, messages: List<SavedMessage>, meta: HistoryMeta) = transaction {
@@ -182,6 +203,7 @@ class SqliteHistoryStore(context: Context, name: String, private val selfUserId:
     override fun clear() = transaction {
         db.execSQL("DELETE FROM message")
         db.execSQL("DELETE FROM meta")
+        db.execSQL("DELETE FROM queue")
     }
 
     private fun messages(where: String, args: Array<String>): List<SavedMessage> = db.rawQuery(
@@ -223,7 +245,7 @@ class SqliteHistoryStore(context: Context, name: String, private val selfUserId:
     private fun strings(ids: List<Long>) = Array(ids.size) { ids[it].toString() }
 
     private companion object {
-        const val VERSION = 1
+        const val VERSION = 2
 
         /** Older phones take at most 999 values in one statement. */
         const val CHUNK = 500

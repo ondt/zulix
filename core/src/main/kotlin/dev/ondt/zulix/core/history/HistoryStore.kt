@@ -90,15 +90,45 @@ data class HistoryMeta(
     val isComplete: Boolean = false,
     /** Messages saved before a gap the app hasn't filled in yet. Older than [from]. */
     val older: Stretch? = null,
-    /** Where the slow re-check goes on, below this ID. Null starts again from the top. */
-    val recheckBelow: Long? = null,
-    /** When the last re-check ran, in milliseconds since 1970. */
-    val recheckedAt: Long = 0,
+    /**
+     * Saved messages that may have changed while no event queue was there to say so, and
+     * that haven't been fetched again since. Null when every saved message is known current.
+     */
+    val unchecked: Unchecked? = null,
 )
 
 /** Every message from [first] to [last] is saved. */
 @Serializable
 data class Stretch(val first: Long, val last: Long, val isComplete: Boolean)
+
+/** The saved messages from [first] to [last], by ID, need fetching again. */
+@Serializable
+data class Unchecked(val first: Long, val last: Long)
+
+/**
+ * The account's event queues on the server, so a later start can fetch the events it missed
+ * while the app wasn't running.
+ */
+@Serializable
+data class SavedQueues(
+    /** The server's feature level when it was last asked, which decides how long a queue may last. */
+    val featureLevel: Int? = null,
+    /** The queue in use. */
+    val live: SavedQueue? = null,
+    /** Queues of earlier runs whose events aren't in the history yet, oldest first. */
+    val draining: List<SavedQueue> = emptyList(),
+)
+
+@Serializable
+data class SavedQueue(
+    val id: String,
+    /** The last event applied to the history. */
+    val lastEventId: Long,
+    /** How long the server keeps the queue while nobody asks, as it said when it was made. */
+    val timeoutSeconds: Int,
+    /** When the app last heard from it, in milliseconds since 1970 by the phone's clock. */
+    val polledAt: Long,
+)
 
 /**
  * Where the history is kept: a database on the phone, or memory in tests.
@@ -106,6 +136,9 @@ data class Stretch(val first: Long, val last: Long, val isComplete: Boolean)
  */
 interface HistoryStore {
     fun meta(): HistoryMeta?
+
+    fun queues(): SavedQueues?
+    fun setQueues(queues: SavedQueues?)
 
     /** In one transaction: drops the saved messages with IDs in [range], saves [messages] and sets [meta]. */
     fun replace(range: LongRange, messages: List<SavedMessage>, meta: HistoryMeta)
@@ -140,7 +173,7 @@ interface HistoryStore {
     /** Every saved message with reactions, from this ID on. */
     fun reacted(from: Long): List<ReactedMessage>
 
-    /** Forgets everything, meta included. */
+    /** Forgets everything, meta and queues included. */
     fun clear()
 }
 
@@ -148,8 +181,11 @@ interface HistoryStore {
 class InMemoryHistoryStore : HistoryStore {
     private val messages = TreeMap<Long, SavedMessage>()
     private var meta: HistoryMeta? = null
+    private var queues: SavedQueues? = null
 
     @Synchronized override fun meta() = meta
+    @Synchronized override fun queues() = queues
+    @Synchronized override fun setQueues(queues: SavedQueues?) { this.queues = queues }
 
     @Synchronized override fun replace(range: LongRange, messages: List<SavedMessage>, meta: HistoryMeta) {
         if (!range.isEmpty()) this.messages.subMap(range.first, true, range.last, true).clear()
@@ -195,5 +231,6 @@ class InMemoryHistoryStore : HistoryStore {
     @Synchronized override fun clear() {
         messages.clear()
         meta = null
+        queues = null
     }
 }

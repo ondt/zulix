@@ -1,0 +1,236 @@
+package dev.ondt.zulix.core
+
+import dev.ondt.zulix.core.content.Inline
+import dev.ondt.zulix.core.history.HistoryLimits
+import dev.ondt.zulix.core.history.InMemoryHistoryStore
+import dev.ondt.zulix.core.history.Unchecked
+import dev.ondt.zulix.core.model.Conversation
+import dev.ondt.zulix.core.model.Emoji
+import dev.ondt.zulix.core.model.Reaction
+import dev.ondt.zulix.core.session.Connectivity
+import dev.ondt.zulix.core.session.ZulipSession
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.seconds
+
+/** The lasting event queue, and catching up from it after a restart. You are user 5; channel 7 is "design". */
+@OptIn(ExperimentalCoroutinesApi::class)
+class QueueTest {
+    private val small = HistoryLimits(firstBatch = 10, batch = 20, minimum = 50, maximum = 100, refresh = 4, catchUp = 10)
+    private val party = Emoji(Emoji.CUSTOM, "3", "party")
+
+    private inner class Fixture(val scope: TestScope) {
+        val dispatcher = StandardTestDispatcher(scope.testScheduler)
+        val server = FakeServer(dispatcher).apply { for (id in 1L..20) all[id] = sentAt(id, 1_700_000_000 + id) }
+        val store = InMemoryHistoryStore()
+        val unmetered = MutableStateFlow(false)
+        var now = NOW
+        private var running: CoroutineScope? = null
+        lateinit var session: ZulipSession
+
+        /** Starts the app, as after a kill: only what the store kept carries over. */
+        fun start() {
+            val scope = CoroutineScope(this.scope.backgroundScope.coroutineContext + Job(this.scope.backgroundScope.coroutineContext[Job]))
+            running = scope
+            session = ZulipSession(server.api, scope, dispatcher, now = { now }, historyStore = store, historyLimits = small,
+                connectivity = object : Connectivity { override val isUnmetered = unmetered })
+            scope.launch { session.run() }
+            settle()
+        }
+
+        fun stop() {
+            running?.cancel()
+            settle()
+        }
+
+        fun settle(time: Duration = 5.seconds) {
+            scope.advanceTimeBy(time)
+            scope.runCurrent()
+        }
+
+        fun row(id: Long) = store.get(listOf(id)).singleOrNull()
+        fun requests(path: String) = server.requests.filter { it.first == path }.map { it.second }
+    }
+
+    private fun test(body: suspend Fixture.() -> Unit) = runTest { Fixture(this).body() }
+
+    private fun reaction(op: String, messageId: Long, userId: Int) = """{"type":"reaction","op":"$op","message_id":$messageId,
+        "emoji_name":"party","emoji_code":"3","reaction_type":"realm_emoji","user_id":$userId}"""
+
+    private fun edit(id: Long, text: String) =
+        """{"type":"update_message","message_id":$id,"message_ids":[$id],"rendered_content":"<p>$text</p>","flags":[]}"""
+
+    private fun move(id: Long, topic: String) =
+        """{"type":"update_message","message_id":$id,"message_ids":[$id],"stream_id":7,"orig_subject":"lunch","subject":"$topic","flags":[]}"""
+
+    private fun delete(id: Long) = """{"type":"delete_message","message_ids":[$id],"message_type":"stream","stream_id":7,"topic":"lunch"}"""
+
+    @Test fun asksForADayWhereTheServerTakesIt() = test {
+        start()
+        assertEquals("86400", requests("POST register").single()["idle_queue_timeout"])
+        assertEquals(1, requests("GET server_settings").size)
+        assertEquals(86_400, store.queues()!!.live!!.timeoutSeconds)
+        stop()
+        start()
+        // The feature level was saved, so it isn't asked again.
+        assertEquals(1, requests("GET server_settings").size)
+        assertEquals("86400", requests("POST register").last()["idle_queue_timeout"])
+    }
+
+    @Test fun olderServersGetTheirDefault() = test {
+        server.featureLevel = 480
+        start()
+        assertFalse("idle_queue_timeout" in requests("POST register").single())
+        assertEquals(600, store.queues()!!.live!!.timeoutSeconds)
+    }
+
+    @Test fun savesTheQueueAsEventsArrive() = test {
+        start()
+        assertEquals("q1" to -1L, store.queues()!!.live!!.let { it.id to it.lastEventId })
+        server.newMessage(21)
+        server.push(reaction("add", 21, 8))
+        settle()
+        assertEquals(1L, store.queues()!!.live!!.lastEventId)
+        assertNotNull(row(21))
+    }
+
+    @Test fun drainsWhatChangedWhileAway() = test {
+        start()
+        assertEquals((1L..20).toList(), store.ids())
+        stop()
+        // While the app isn't running, only the old queue hears of these.
+        now += 3.hours.inWholeMilliseconds
+        server.push(edit(5, "edited"))
+        server.push(move(6, "dinner"))
+        server.push(delete(7))
+        server.push(reaction("add", 8, 8))
+        server.all[30] = server.sentAt(30, 1_700_000_030)
+        server.push("""{"type":"message","message":${server.all[30]},"flags":[]}""")
+        start()
+        assertEquals(listOf(Inline.Text("edited")), row(5)!!.preview)
+        assertEquals(Conversation.Topic(7, "dinner"), row(6)!!.conversation)
+        assertNull(row(7))
+        assertEquals(listOf(Reaction(party, 8)), row(8)!!.reactions)
+        assertNotNull(row(30))
+        // The old queue is deleted, and nothing needs checking again.
+        assertEquals(mapOf("queue_id" to "q1"), requests("DELETE events").single())
+        assertEquals(listOf("q2"), server.queues.keys.toList())
+        assertEquals("q2", store.queues()!!.live!!.id)
+        assertTrue(store.queues()!!.draining.isEmpty())
+        assertNull(session.history.meta()!!.unchecked)
+        // From the last event applied, without waiting.
+        val drain = requests("GET events").last { it["queue_id"] == "q1" }
+        assertEquals(listOf("-1", "true"), listOf(drain["last_event_id"], drain["dont_block"]))
+    }
+
+    @Test fun eventsOnBothQueuesAreHarmless() = test {
+        start()
+        stop()
+        server.push(edit(5, "first"))
+        server.push(reaction("add", 8, 8))
+        // These come after the new queue is made, so it gets them too.
+        server.onRegister = {
+            server.onRegister = {}
+            server.all[30] = server.sentAt(30, 1_700_000_030)
+            server.push("""{"type":"message","message":${server.all[30]},"flags":[]}""")
+            server.push(reaction("add", 30, 8))
+            server.push(edit(5, "second"))
+            server.push(reaction("remove", 8, 8))
+            server.push(reaction("add", 8, 5))
+            server.push(move(6, "dinner"))
+            server.push(delete(7))
+        }
+        start()
+        assertEquals(listOf(Inline.Text("second")), row(5)!!.preview)
+        assertEquals(listOf(Reaction(party, 5)), row(8)!!.reactions)
+        assertEquals(listOf(Reaction(party, 8)), row(30)!!.reactions)
+        assertEquals(Conversation.Topic(7, "dinner"), row(6)!!.conversation)
+        assertNull(row(7))
+        assertNull(session.history.meta()!!.unchecked)
+    }
+
+    @Test fun aKillDuringTheDrainDrainsAgain() = test {
+        start()
+        stop()
+        server.push(edit(5, "edited"))
+        repeat(20) { server.failures += "GET events" to FakeServer.HttpResponseSpec(502, "bad gateway") }
+        start()
+        // Both the old and the new queue are kept to drain.
+        assertEquals(listOf("q1"), store.queues()!!.draining.map { it.id })
+        stop()
+        server.failures.clear()
+        start()
+        assertEquals(listOf(Inline.Text("edited")), row(5)!!.preview)
+        assertTrue(store.queues()!!.draining.isEmpty())
+        assertEquals(setOf("q1", "q2"), requests("DELETE events").map { it["queue_id"] }.toSet())
+        assertEquals(listOf("q3"), server.queues.keys.toList())
+        assertNull(session.history.meta()!!.unchecked)
+    }
+
+    @Test fun aDroppedQueueIsAGapThatIsRepairedOnWiFi() = test {
+        start()
+        stop()
+        server.dropQueue("q1")
+        server.all.remove(3)
+        start()
+        assertEquals(Unchecked(0, 16), session.history.meta()!!.unchecked)
+        assertTrue(requests("DELETE events").isEmpty())
+        assertEquals(3L, row(3)?.id) // not yet, on mobile data
+        unmetered.value = true
+        settle()
+        assertNull(row(3))
+        assertNull(session.history.meta()!!.unchecked)
+    }
+
+    @Test fun aQueuePastItsTimeoutIsntAsked() = test {
+        start()
+        stop()
+        now += 25.hours.inWholeMilliseconds
+        server.dropQueue("q1")
+        val before = requests("GET events").size
+        start()
+        assertEquals(setOf("q2"), requests("GET events").drop(before).map { it["queue_id"] }.toSet())
+        assertNotNull(session.history.meta()!!.unchecked)
+    }
+
+    @Test fun losingTheQueueWhileRunningIsAGap() = test {
+        start()
+        server.failures += "GET events" to FakeServer.HttpResponseSpec(400, """{"result":"error","msg":"x","code":"BAD_EVENT_QUEUE_ID"}""")
+        server.newMessage(21)
+        settle()
+        assertEquals("q2", store.queues()!!.live!!.id)
+        assertNotNull(session.history.meta()!!.unchecked)
+    }
+
+    @Test fun loggingOutDeletesTheQueues() = test {
+        start()
+        session.closeQueues()
+        settle()
+        assertEquals(mapOf("queue_id" to "q1"), requests("DELETE events").single())
+        assertNull(store.queues())
+        assertTrue(server.queues.isEmpty())
+        settle(1.hours)
+        assertEquals(1, requests("POST register").size)
+    }
+
+    private companion object {
+        const val NOW = 1_800_000_000_000L
+    }
+}

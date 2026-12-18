@@ -49,6 +49,7 @@ class SessionManager @Inject constructor(
     private val emojiPicks: EmojiPickStore,
     private val histories: HistoryDatabases,
     private val userInput: UserInput,
+    private val connectivity: AndroidConnectivity,
     @AppScope private val appScope: CoroutineScope,
 ) {
     private var wasRevoked = false
@@ -74,7 +75,8 @@ class SessionManager @Inject constructor(
                     onUnparseableEvent = { Log.w(TAG, "Couldn't read a '${it.type}' event", it.error) },
                     historyStore = history,
                     storeDispatcher = Dispatchers.IO,
-                    onHistoryError = { Log.w(TAG, "The saved history failed", it) })
+                    onHistoryError = { Log.w(TAG, "The saved history failed", it) },
+                    connectivity = connectivity)
                 _state.value = SessionState.LoggedIn(account, session).also { latestLogin = it }
                 scope.launch { emojiPreloader.run(session, account.realmUrl) }
                 scope.launch { emojiPicks.keep(session, account) }
@@ -135,6 +137,10 @@ class SessionManager @Inject constructor(
         wasRevoked = false
         withContext(NonCancellable) {
             withTimeoutOrNull(10.seconds) { pushRegistrar.get().unregister(account) }
+            // While the login still works. Otherwise the server drops them after a day.
+            latestLogin?.takeIf { it.account.credentials == account.credentials }?.let { login ->
+                withTimeoutOrNull(5.seconds) { login.session.closeQueues() }
+            }
             drafts.clear()
             accounts.setAccount(null)
         }

@@ -9,6 +9,8 @@ import dev.ondt.zulix.core.history.History
 import dev.ondt.zulix.core.history.HistoryLimits
 import dev.ondt.zulix.core.history.HistoryStore
 import dev.ondt.zulix.core.history.InMemoryHistoryStore
+import dev.ondt.zulix.core.history.SavedQueue
+import dev.ondt.zulix.core.history.SavedQueues
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.EmojiPick
@@ -28,6 +30,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,11 +43,14 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 enum class ConnectionStatus { CONNECTING, LIVE, RECONNECTING }
@@ -80,11 +88,14 @@ class ZulipSession(
     storeDispatcher: CoroutineDispatcher = dispatcher,
     historyLimits: HistoryLimits = HistoryLimits(),
     onHistoryError: (Throwable) -> Unit = {},
+    /** Which network the phone is on, so that fetching the history again waits for Wi-Fi. */
+    connectivity: Connectivity = Connectivity.Unmetered,
 ) {
     internal val confined = dispatcher.limitedParallelism(1)
 
     /** The saved history, for the lists of conversations and the emoji you use. */
-    val history = History(historyStore, scope, confined, storeDispatcher, now, historyLimits, onHistoryError)
+    val history = History(historyStore, scope, confined, storeDispatcher, now, historyLimits, onHistoryError,
+        connectivity.isUnmetered)
 
     private val _state = MutableStateFlow<RealmState?>(null)
     val state: StateFlow<RealmState?> = _state.asStateFlow()
@@ -120,9 +131,23 @@ class ZulipSession(
 
     internal val feeds = LinkedHashSet<MessageFeed>()
 
-    private class Queue(val id: String, val lastEventId: Long, val longPoll: Duration)
+    private class Queue(val id: String, val lastEventId: Long, val longPoll: Duration, val timeoutSeconds: Int)
 
     private var queue: Queue? = null
+
+    /** Queues of earlier runs, oldest first, whose events the saved history still needs. */
+    private var draining: List<SavedQueue> = emptyList()
+
+    /** Whether [draining] was read from the store yet. */
+    private var isLoaded = false
+
+    /** Whether the server dropped the queue in use, so its events since were missed. */
+    private var lostQueue = false
+
+    private var featureLevel: Int? = null
+
+    /** Set by [closeQueues], for logging out: no queue is made any more. */
+    private var isClosed = false
 
     /**
      * Runs until cancelled. Calling it again resumes from the last event seen.
@@ -132,12 +157,22 @@ class ZulipSession(
         var failures = 0
         var resuming = true
         while (true) {
+            if (isClosed) awaitCancellation()
             try {
-                val current = queue ?: register().also { queue = it }
+                val current = queue ?: register()
                 // Right after (re)connecting, ask for an immediate answer to learn that we're live.
-                val events = api.events(current.id, current.lastEventId, dontBlock = resuming, current.longPoll)
+                val events = coroutineScope {
+                    // Fetched side by side, so catching up costs no extra time.
+                    val drained = if (draining.isEmpty()) null else async { fetchDrained(draining) }
+                    val events = api.events(current.id, current.lastEventId, dontBlock = resuming || drained != null, current.longPoll)
+                    drained?.await()?.let { applyDrained(it) }
+                    events
+                }
+                if (isClosed) awaitCancellation()
                 for (json in events) apply(Event.parse(ZulipJson, json))
-                queue = Queue(current.id, events.maxOfOrNull(Event::id) ?: current.lastEventId, current.longPoll)
+                queue = Queue(current.id, events.maxOfOrNull(Event::id) ?: current.lastEventId, current.longPoll, current.timeoutSeconds)
+                // Before the next request tells the server these events can go.
+                saveQueues()
                 _status.value = ConnectionStatus.LIVE
                 _connectionError.value = null
                 resuming = false
@@ -149,7 +184,9 @@ class ZulipSession(
                 if (e is ZulipException && e.httpStatus == 401) throw e
                 resuming = true
                 if (e is ZulipException && e.code == "BAD_EVENT_QUEUE_ID") {
-                    queue = null // the server dropped us, for example after a long time away: start over
+                    // The server dropped us, for example after a long time away: start over.
+                    queue = null
+                    lostQueue = true
                     continue
                 }
                 val retryAfter = (e as? ZulipException)?.retryAfter
@@ -167,8 +204,30 @@ class ZulipSession(
         error("unreachable")
     }
 
+    /**
+     * Fetches the account's state and opens a new event queue. The queue lasts a day without
+     * the app where the server allows that, so that the next start can fetch from it what
+     * changed meanwhile. The queue of the last run is drained after this, not resumed,
+     * because the state on screen comes from this snapshot.
+     */
     private suspend fun register(): Queue {
-        val snapshot = api.register()
+        val saved = if (isLoaded) null else history.queues()
+        if (featureLevel == null) {
+            featureLevel = saved?.featureLevel ?: try {
+                api.featureLevel()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null // then this queue lasts the server's default
+            }
+        }
+        val lasting = (featureLevel ?: 0) >= LASTING_QUEUE_FEATURE_LEVEL
+        val snapshot = api.register(idleQueueTimeout = if (lasting) LASTING_QUEUE.inWholeSeconds.toInt() else null)
+        if (isClosed) {
+            deleteQueues(listOf(snapshot.queueId))
+            awaitCancellation()
+        }
+        featureLevel = snapshot.featureLevel
         _state.value = RealmState.from(snapshot)
         _messages.value = persistentHashMapOf()
         _typing.value = emptyMap()
@@ -178,8 +237,98 @@ class ZulipSession(
         uncertainDirect.clear()
         askedPreviews.clear()
         history.restart()
-        fillInHistory()
-        return Queue(snapshot.queueId, snapshot.lastEventId, snapshot.longPollTimeoutSeconds.seconds)
+        if (!isLoaded) {
+            isLoaded = true
+            draining = saved?.draining.orEmpty() + listOfNotNull(saved?.live)
+            // Without a queue from before, there's no knowing what changed meanwhile.
+            if (draining.isEmpty()) history.markGap()
+        }
+        if (lostQueue) {
+            lostQueue = false
+            history.markGap()
+        }
+        val timeout = snapshot.idleQueueTimeoutSeconds ?: DEFAULT_QUEUE_TIMEOUT_SECONDS
+        return Queue(snapshot.queueId, snapshot.lastEventId, snapshot.longPollTimeoutSeconds.seconds, timeout).also {
+            queue = it
+            saveQueues()
+            fillInHistory()
+        }
+    }
+
+    /** What a queue of an earlier run held: its events, or null if it's gone. */
+    private class Drained(val queue: SavedQueue, val events: List<JsonObject>?, val exists: Boolean)
+
+    /**
+     * Fetches what the queues of earlier runs hold. One request each is enough: they were
+     * asked after the new queue was made, so whatever comes later is in that one too.
+     * Throws only when the server can't be reached, to try again.
+     */
+    private suspend fun fetchDrained(queues: List<SavedQueue>): List<Drained> = queues.map { old ->
+        // The server keeps a queue for its timeout after the last request, which began before polledAt.
+        if (now() - old.polledAt > (old.timeoutSeconds.seconds + DRAIN_MARGIN).inWholeMilliseconds) {
+            return@map Drained(old, null, exists = false)
+        }
+        try {
+            Drained(old, api.events(old.id, old.lastEventId, dontBlock = true, Duration.ZERO, answerWithin = 60.seconds), exists = true)
+        } catch (e: ZulipException) {
+            val isGone = e.httpStatus in 400..499 && e.httpStatus != 401 && e.httpStatus != 429 && e.retryAfter == null
+            if (!isGone) throw e
+            // Dropped, or it can't give every event since the last one applied.
+            Drained(old, null, exists = e.code != "BAD_EVENT_QUEUE_ID")
+        }
+    }
+
+    /**
+     * Applies to the saved history what changed while the app wasn't running, and deletes
+     * those queues. Only to the history: the state on screen is newer. Events that also came
+     * on the new queue are applied twice, which leaves the history as it was.
+     */
+    private suspend fun applyDrained(drained: List<Drained>) {
+        val self = _state.value?.selfUserId ?: return
+        for (old in drained) {
+            if (old.events == null) history.markGap()
+            else for (json in old.events) history.onEvent(Event.parse(ZulipJson, json), self)
+        }
+        draining = emptyList()
+        saveQueues()
+        val existing = drained.filter { it.exists }.map { it.queue.id }
+        if (existing.isNotEmpty()) scope.launch(confined) { deleteQueues(existing) }
+    }
+
+    private suspend fun saveQueues() {
+        val live = queue?.let { SavedQueue(it.id, it.lastEventId, it.timeoutSeconds, now()) }
+        history.saveQueues(SavedQueues(featureLevel, live, draining))
+    }
+
+    /** Asks the server to drop queues now rather than at their timeout. Gives up quietly. */
+    private suspend fun deleteQueues(ids: Collection<String>) {
+        for (id in ids) {
+            try {
+                api.deleteQueue(id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // The server drops it at its timeout anyway.
+            }
+        }
+    }
+
+    /**
+     * For logging out: stops making event queues, forgets the saved ones, and deletes them
+     * on the server, as far as it can be reached. Call it while the login still works.
+     */
+    suspend fun closeQueues() {
+        val ids = withContext(confined + NonCancellable) {
+            isClosed = true
+            val saved = history.queues()
+            val ids = listOfNotNull(queue?.id) + draining.map { it.id } +
+                listOfNotNull(saved?.live?.id) + saved?.draining.orEmpty().map { it.id }
+            queue = null
+            draining = emptyList()
+            history.saveQueues(null)
+            ids.distinct()
+        }
+        deleteQueues(ids)
     }
 
     // region History for the lists of conversations
@@ -561,6 +710,18 @@ class ZulipSession(
         const val READ_BATCH_SIZE = 500
         val READ_BATCH_DELAY = 500.milliseconds
         val TYPING_EXPIRY = 15.seconds
+
+        /** How long the server keeps an event queue the app isn't asking. */
+        val LASTING_QUEUE = 24.hours
+
+        /** Since when servers take idle_queue_timeout. */
+        const val LASTING_QUEUE_FEATURE_LEVEL = 481
+
+        /** What servers grant without idle_queue_timeout. */
+        const val DEFAULT_QUEUE_TIMEOUT_SECONDS = 600
+
+        /** For the last request's own length and the server's once-a-minute cleanup. */
+        val DRAIN_MARGIN = 10.minutes
 
         /** 1s, 2s, 4s and so on, up to 30s. */
         fun backoff(failures: Int): Duration = (1 shl failures.coerceAtMost(5)).seconds.coerceAtMost(30.seconds)

@@ -8,13 +8,18 @@ import dev.ondt.zulix.core.history.HistoryLimits
 import dev.ondt.zulix.core.history.HistoryMeta
 import dev.ondt.zulix.core.history.InMemoryHistoryStore
 import dev.ondt.zulix.core.history.SavedMessage
+import dev.ondt.zulix.core.history.SavedQueue
+import dev.ondt.zulix.core.history.SavedQueues
 import dev.ondt.zulix.core.history.Stretch
+import dev.ondt.zulix.core.history.Unchecked
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.Reaction
+import dev.ondt.zulix.core.session.Connectivity
 import dev.ondt.zulix.core.session.ZulipSession
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -38,7 +43,10 @@ class HistoryTest {
     private val small = HistoryLimits(firstBatch = 10, batch = 20, minimum = 50, maximum = 100, refresh = 4, catchUp = 10)
     private val lunch = Conversation.Topic(7, "lunch")
 
-    private class Fixture(val server: FakeServer, val session: ZulipSession, val store: InMemoryHistoryStore, val scope: TestScope) {
+    private class Fixture(
+        val server: FakeServer, val session: ZulipSession, val store: InMemoryHistoryStore, val scope: TestScope,
+        val unmetered: MutableStateFlow<Boolean>,
+    ) {
         fun settle(time: Duration = 5.seconds) {
             scope.advanceTimeBy(time)
             scope.runCurrent()
@@ -53,14 +61,16 @@ class HistoryTest {
 
     private fun test(
         limits: HistoryLimits = small, store: InMemoryHistoryStore = InMemoryHistoryStore(), now: Long = NOW,
-        prepare: FakeServer.() -> Unit = {}, body: suspend Fixture.() -> Unit,
+        unmetered: Boolean = false, prepare: FakeServer.() -> Unit = {}, body: suspend Fixture.() -> Unit,
     ) = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val server = FakeServer(dispatcher).apply(prepare)
-        val session = ZulipSession(server.api, backgroundScope, dispatcher, now = { now }, historyStore = store, historyLimits = limits)
+        val network = MutableStateFlow(unmetered)
+        val session = ZulipSession(server.api, backgroundScope, dispatcher, now = { now }, historyStore = store, historyLimits = limits,
+            connectivity = object : Connectivity { override val isUnmetered = network })
         backgroundScope.launch { session.run() }
         runCurrent()
-        Fixture(server, session, store, this).body()
+        Fixture(server, session, store, this, network).body()
     }
 
     /** Messages [ids] on the server, sent [hoursApart] apart, the last one just now. */
@@ -112,7 +122,7 @@ class HistoryTest {
         assertEquals(3, asked.size)
     }
 
-    @Test fun resumesWhereItStopped() = test(store = saved({ messages(1L..100) }, 81L..100, HistoryMeta(from = 81, recheckedAt = NOW)), prepare = {
+    @Test fun resumesWhereItStopped() = test(store = saved({ messages(1L..100) }, 81L..100, HistoryMeta(from = 81)), prepare = {
         messages(1L..105) // five new since
     }) {
         settle()
@@ -126,7 +136,7 @@ class HistoryTest {
 
     // region Later starts
 
-    private val complete = HistoryMeta(from = 0, isComplete = true, recheckedAt = NOW)
+    private val complete = HistoryMeta(from = 0, isComplete = true)
 
     @Test fun fetchesOnlyWhatIsNew() = test(store = saved({ messages(1L..90) }, 1L..90, complete), prepare = {
         messages(1L..93)
@@ -175,7 +185,7 @@ class HistoryTest {
     }
 
     @Test fun aGapResumesAfterARestart() = test(
-        store = saved({ messages(1L..80) }, (1L..40) + (71L..80), HistoryMeta(from = 71, older = Stretch(0, 40, true), recheckedAt = NOW)),
+        store = saved({ messages(1L..80) }, (1L..40) + (71L..80), HistoryMeta(from = 71, older = Stretch(0, 40, true))),
         prepare = { messages(1L..80) },
     ) {
         settle()
@@ -250,8 +260,19 @@ class HistoryTest {
         assertEquals(31L, session.history.meta()!!.from)
     }
 
-    @Test fun rechecksOlderHistorySlowly() = test(
-        store = saved({ messages(1L..100) }, 1L..100, complete.copy(recheckedAt = NOW - 5.hours.inWholeMilliseconds)),
+    // endregion
+
+    // region After a gap
+
+    /** A history saved by an earlier run, with that run's queue still on the server. */
+    private fun savedWithQueue(server: FakeServer.() -> Unit, ids: Iterable<Long>, meta: HistoryMeta) = saved(server, ids, meta).apply {
+        setQueues(SavedQueues(517, SavedQueue("old", -1, 86_400, NOW)))
+    }
+
+    private fun FakeServer.keepsOldQueue() { queues["old"] = FakeServer.Queue("old") }
+
+    @Test fun repairsAfterAGapOnlyOnUnmeteredNetworks() = test(
+        store = saved({ messages(1L..100) }, 1L..100, complete), // no queue saved: everything may have changed
         prepare = {
             messages(1L..100)
             all.remove(90)
@@ -259,14 +280,61 @@ class HistoryTest {
         },
     ) {
         settle()
-        assertEquals(listOf(Triple("100", 4, 10), Triple("97", 20, 0)), asked)
+        // Only the cheap refresh on mobile data. The rest is marked to check.
+        assertEquals(listOf(Triple("100", 4, 10)), asked)
+        assertEquals(Unchecked(0, 96), session.history.meta()!!.unchecked)
+        unmetered.value = true
+        settle()
+        assertEquals(listOf("100", "96", "75", "55", "35", "15"), asked.map { it.first })
         assertFalse(90L in saved)
         assertEquals(listOf(Reaction(party, 8)), row(80)!!.reactions)
-        assertEquals(76L, session.history.meta()!!.recheckBelow)
-        // Not again until it's due.
+        assertNull(session.history.meta()!!.unchecked)
+        // Done: nothing more, however long it runs.
         server.newMessage(101)
+        settle(24.hours)
+        assertEquals(6, asked.size)
+    }
+
+    @Test fun repairWaitsWhenTheNetworkTurnsMetered() = test(
+        store = saved({ messages(1L..100) }, 1L..100, complete), prepare = { messages(1L..100) }, unmetered = true,
+    ) {
+        unmetered.value = false // before the first batch
         settle()
-        assertEquals(2, asked.size)
+        assertEquals(1, asked.size)
+        unmetered.value = true
+        settle()
+        assertEquals(6, asked.size)
+    }
+
+    @Test fun repairResumesAfterARestart() = test(
+        store = savedWithQueue({ messages(1L..100) }, 1L..100, complete.copy(unchecked = Unchecked(0, 50))),
+        prepare = { messages(1L..100); keepsOldQueue() },
+        unmetered = true,
+    ) {
+        settle()
+        assertEquals(listOf("100", "50", "30", "10"), asked.map { it.first })
+        assertNull(session.history.meta()!!.unchecked)
+    }
+
+    @Test fun noRecheckWithoutAGap() = test(
+        store = savedWithQueue({ messages(1L..100) }, 1L..100, complete), prepare = { messages(1L..100); keepsOldQueue() },
+        unmetered = true,
+    ) {
+        settle()
+        repeat(3) { server.newMessage(101L + it); settle(5.hours) }
+        assertEquals(listOf(Triple("100", 4, 10)), asked)
+        assertNull(session.history.meta()!!.unchecked)
+    }
+
+    @Test fun aGapWhileFillingAGapChecksOnlyWhatWasSavedBefore() = test(
+        store = saved({ messages(1L..30) }, 1L..30, complete), prepare = { messages(1L..80) }, unmetered = true,
+    ) {
+        settle()
+        // 50 new: the newest are fetched, then going back joins the saved part, of which
+        // only what the fetches going back didn't reach is fetched again.
+        assertEquals(listOf(Triple("30", 4, 10), Triple("newest", 10, 0), Triple("71", 20, 0), Triple("51", 20, 0), Triple("26", 20, 0), Triple("6", 20, 0)), asked)
+        assertEquals((1L..80).toList(), saved)
+        assertNull(session.history.meta()!!.unchecked)
     }
 
     // endregion

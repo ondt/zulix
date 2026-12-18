@@ -94,7 +94,11 @@ class ZulipApi(private val client: HttpClient, val credentials: Credentials) {
 
     suspend fun ownUser(): OwnUser = call(HttpMethod.Get, "users/me")
 
-    suspend fun register(): InitialSnapshot = call(HttpMethod.Post, "register") {
+    /**
+     * Fetches the account's state and opens an event queue. With [idleQueueTimeout], in seconds,
+     * the server keeps the queue that long while nobody asks for its events (feature level 481).
+     */
+    suspend fun register(idleQueueTimeout: Int? = null): InitialSnapshot = call(HttpMethod.Post, "register") {
         form(
             "event_types" to jsonList(EVENT_TYPES),
             "fetch_event_types" to jsonList(FETCH_TYPES),
@@ -109,10 +113,21 @@ class ZulipApi(private val client: HttpClient, val credentials: Credentials) {
             "include_subscribers" to "false",
             "client_gravatar" to "false",
             "apply_markdown" to "true",
+            "idle_queue_timeout" to idleQueueTimeout?.toString(),
         )
     }
 
-    suspend fun events(queueId: String, lastEventId: Long, dontBlock: Boolean, longPoll: Duration): List<JsonObject> {
+    /** The server's API feature level, from the one endpoint that needs no login. */
+    suspend fun featureLevel(): Int {
+        @Serializable
+        class Result(@SerialName("zulip_feature_level") val featureLevel: Int = 0)
+        return client.call<Result>(HttpMethod.Get, credentials.realmUrl, "server_settings").featureLevel
+    }
+
+    /** With [dontBlock], the server answers at once, waiting up to [answerWithin] for that. */
+    suspend fun events(
+        queueId: String, lastEventId: Long, dontBlock: Boolean, longPoll: Duration, answerWithin: Duration = 15.seconds,
+    ): List<JsonObject> {
         @Serializable
         class Result(val events: List<JsonObject>)
         return call<Result>(HttpMethod.Get, "events") {
@@ -121,7 +136,7 @@ class ZulipApi(private val client: HttpClient, val credentials: Credentials) {
             parameter("dont_block", dontBlock)
             timeout {
                 // The server stays silent until something happens, or for just under a minute.
-                val limit = if (dontBlock) 15.seconds else longPoll + 15.seconds
+                val limit = if (dontBlock) answerWithin else longPoll + 15.seconds
                 requestTimeoutMillis = limit.inWholeMilliseconds
                 socketTimeoutMillis = limit.inWholeMilliseconds
             }

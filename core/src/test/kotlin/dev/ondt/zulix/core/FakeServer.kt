@@ -22,9 +22,32 @@ class FakeServer(dispatcher: CoroutineDispatcher) {
     val requests = mutableListOf<Pair<String, Map<String, String>>>()
     val history = mutableListOf<String>()
     val failures = ArrayDeque<Pair<String, HttpResponseSpec>>()
-    private val events = Channel<String>(Channel.UNLIMITED)
-    private var nextEventId = 0L
     var queueNumber = 0
+    var featureLevel = 517
+
+    /** An event queue, kept like the server keeps it: until deleted or [dropQueue]. */
+    class Queue(val id: String) {
+        val events = ArrayList<Pair<Long, String>>()
+        var nextId = 0L
+        val wake = Channel<Unit>(Channel.CONFLATED)
+
+        fun add(event: String) {
+            events += nextId to event.replaceFirst("{", """{"id":$nextId,""")
+            nextId++
+            wake.trySend(Unit)
+        }
+    }
+
+    val queues = LinkedHashMap<String, Queue>()
+
+    /** Runs once the next queue is made, before the answer. */
+    var onRegister: () -> Unit = {}
+
+    /** Events pushed while there's no queue, for the next one. */
+    private val backlog = mutableListOf<String>()
+
+    /** As the server's garbage collection does after the queue's timeout. */
+    fun dropQueue(id: String) = queues.remove(id)
     /** Entries of the answer to GET realm/presence. */
     var presences = ""
     /** More fields for the answer to POST register. Later ones win. */
@@ -38,7 +61,10 @@ class FakeServer(dispatcher: CoroutineDispatcher) {
         zulipHttpClient(MockEngine.create { this.dispatcher = dispatcher; addHandler { handle(it) } }, "test"),
         Credentials("https://chat.example.com", "me@example.com", "key"))
 
-    fun push(event: String) = events.trySend(event.replaceFirst("{", """{"id":${nextEventId++},"""))
+    /** Sends [event] to every queue, as the server does. */
+    fun push(event: String) {
+        if (queues.isEmpty()) backlog += event else queues.values.forEach { it.add(event) }
+    }
 
     fun topicMessage(id: Long, topic: String = "lunch", flags: String = "", sender: Int = 8, text: String = "m$id") =
         """{"id":$id,"type":"stream","stream_id":7,"subject":"$topic","display_recipient":"design","sender_id":$sender,
@@ -78,7 +104,15 @@ class FakeServer(dispatcher: CoroutineDispatcher) {
             return json(failure.second.body, HttpStatusCode.fromValue(failure.second.status))
         }
         return when (path) {
-            "POST register" -> json("""{"queue_id":"q${++queueNumber}","last_event_id":-1,"zulip_feature_level":517,
+            "POST register" -> {
+                val queue = Queue("q${++queueNumber}")
+                queues[queue.id] = queue
+                backlog.forEach(queue::add)
+                backlog.clear()
+                onRegister()
+                val timeout = if (featureLevel < 481) "" else
+                    ""","idle_queue_timeout_secs":${params["idle_queue_timeout"]?.toInt()?.coerceAtMost(7 * 24 * 3600) ?: 600}"""
+                json("""{"queue_id":"${queue.id}","last_event_id":-1,"zulip_feature_level":$featureLevel$timeout,
                 "user_id":5,"realm_name":"Example","realm_users":[{"user_id":5,"full_name":"Me"},{"user_id":8,"full_name":"Aaron"}],
                 "subscriptions":[{"stream_id":7,"name":"design","color":"#76ce90","folder_id":null}],"unread_msgs":$unread,
                 "user_settings":{"color_scheme":2,"twenty_four_hour_time":null,"emojiset":"twitter","emojiset_choices":[
@@ -86,12 +120,16 @@ class FakeServer(dispatcher: CoroutineDispatcher) {
                 "server_emoji_data_url":"/static/emoji.json","realm_emoji":{
                 "3":{"id":"3","name":"party","source_url":"/user_avatars/2/emoji/images/3.gif","still_url":"/x.png","deactivated":false,"author_id":5},
                 "4":{"id":"4","name":"old","source_url":"/user_avatars/2/emoji/images/4.png","still_url":null,"deactivated":true,"author_id":5}}$moreState}""")
-            "GET events" -> {
-                val batch = mutableListOf<String>()
-                if (params["dont_block"] != "true") batch += events.receive()
-                while (true) batch += events.tryReceive().getOrNull() ?: break
-                json("""{"events":[${batch.joinToString()}]}""")
             }
+            "GET server_settings" -> json("""{"zulip_version":"13.5","zulip_feature_level":$featureLevel,"realm_url":"https://chat.example.com"}""")
+            "GET events" -> {
+                val queue = queues[params["queue_id"]] ?: return badQueue()
+                val last = params.getValue("last_event_id").toLong()
+                queue.events.removeAll { it.first <= last }
+                if (params["dont_block"] != "true") while (queue.events.isEmpty()) queue.wake.receive()
+                json("""{"events":[${queue.events.joinToString { it.second }}]}""")
+            }
+            "DELETE events" -> if (queues.remove(params["queue_id"]) == null) badQueue() else json("{}")
             "GET messages" if "message_ids" in params -> {
                 check(params.keys.none { it == "anchor" || it.startsWith("num_") }) { "The server refuses this" }
                 val ids = params.getValue("message_ids").trim('[', ']').split(',').map { it.toLong() }
@@ -126,6 +164,9 @@ class FakeServer(dispatcher: CoroutineDispatcher) {
             else -> respondError(HttpStatusCode.NotFound)
         }
     }
+
+    private fun MockRequestHandleScope.badQueue() =
+        json("""{"result":"error","msg":"Bad event queue ID","code":"BAD_EVENT_QUEUE_ID"}""", HttpStatusCode.BadRequest)
 
     private fun MockRequestHandleScope.json(body: String, status: HttpStatusCode = HttpStatusCode.OK) =
         respond(body, status, headersOf(HttpHeaders.ContentType, "application/json"))
