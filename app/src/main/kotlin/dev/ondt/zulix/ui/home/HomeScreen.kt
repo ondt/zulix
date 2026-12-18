@@ -38,6 +38,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -168,10 +169,17 @@ private fun HomeUiState?.unreadIn(view: HomeView): Int = when (view) {
     else -> null
 } ?: 0
 
+/**
+ * Material 3's own label for a badge with a number (BadgeTokens.LargeLabelTextFont), taken
+ * from a default Typography rather than Zulix's: labelSmall in sans serif (Roboto), Medium,
+ * 11sp on a 16sp line, 0.5sp letter spacing.
+ */
+private val MaterialBadgeLabel = Typography().labelSmall
+
 @Composable
 private fun CountBadge(count: Int) {
     if (count > 0) Badge(containerColor = ZulixTheme.colors.tabBadge, contentColor = ZulixTheme.colors.tabBadgeText) {
-        Text(if (count > 999) "999+" else "$count")
+        Text(if (count > 999) "999+" else "$count", style = MaterialBadgeLabel)
     }
 }
 
