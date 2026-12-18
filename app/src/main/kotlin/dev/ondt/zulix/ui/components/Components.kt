@@ -1,6 +1,9 @@
 package dev.ondt.zulix.ui.components
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,9 +22,16 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -39,6 +49,11 @@ import dev.ondt.zulix.ui.theme.SourceSans
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import coil3.compose.AsyncImagePainter
+import coil3.compose.LocalPlatformContext
+import coil3.decode.DataSource
+import coil3.request.ImageRequest
+import coil3.size.Precision
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.model.Channel
@@ -61,16 +76,49 @@ fun AppIconButton(
     AppIcon(id, contentDescription = contentDescription, tint = if (enabled) tint else tint.copy(alpha = 0.38f))
 }
 
-/** Rounded square, as in the web app. */
+/**
+ * Rounded square, as in the web app (4 px corners on 28 to 40 px pictures there). Grey while the
+ * picture loads, if it fails, or without one; once it's drawn, nothing is behind it, so a picture
+ * with transparent corners shows the row's own background there. A picture already in memory
+ * comes in the first frame, without the grey; one that has to load fades in as the grey fades out.
+ */
 @Composable
-fun Avatar(url: String?, size: Dp, modifier: Modifier = Modifier) = AsyncImage(
-    model = url,
-    contentDescription = null,
-    contentScale = ContentScale.Crop,
-    modifier = modifier
-        .size(size)
-        .clip(RoundedCornerShape(size / 8))
-        .background(ZulixTheme.colors.code))
+fun Avatar(url: String?, size: Dp, modifier: Modifier = Modifier) {
+    val context = LocalPlatformContext.current
+    val pixels = with(LocalDensity.current) { size.roundToPx() }
+    // A known size lets Coil find the picture in memory before the first layout. Inexact, so a
+    // copy kept for a larger avatar of the same person serves a smaller one too.
+    val request = remember(url, pixels, context) {
+        ImageRequest.Builder(context).data(url).size(pixels).precision(Precision.INEXACT).build()
+    }
+    val placeholder = ZulixTheme.colors.code
+    // Read only while drawing, so the picture's arrival redraws this avatar and nothing else.
+    var cover by remember(request) { mutableFloatStateOf(1f) }
+    var fading by remember(request) { mutableStateOf(false) }
+    LaunchedEffect(fading) {
+        if (fading) animate(cover, 0f, animationSpec = tween(CROSSFADE_MS, easing = LinearEasing)) { value, _ -> cover = value }
+    }
+    AsyncImage(
+        model = request,
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = modifier
+            .size(size)
+            .clip(RoundedCornerShape(size / 8))
+            .drawBehind { if (cover > 0f) drawRect(placeholder, alpha = cover) },
+        onState = { state ->
+            if (state is AsyncImagePainter.State.Success) {
+                val source = state.result.dataSource
+                if (source == DataSource.MEMORY_CACHE || source == DataSource.MEMORY) cover = 0f else fading = true
+            } else {
+                cover = 1f
+                fading = false
+            }
+        })
+}
+
+/** Coil's crossfade, which every picture but one from memory gets. */
+private const val CROSSFADE_MS = 200
 
 /**
  * The unread count in every list, sized as the web app's (app_components.css .unread_count):
