@@ -382,8 +382,12 @@ internal fun ConversationListItem(
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             when (conversation) {
                 is Conversation.Direct -> DirectAvatar(conversation, realm, 40, presenceOf, groupIcon)
-                is Conversation.Topic -> Avatar(
-                    row.lastMessage?.senderAvatarUrl?.let { absoluteUrl(it) }, 40.dp)
+                is Conversation.Topic -> {
+                    val message = row.lastMessage
+                    // While it's fetched, or if it can't be, the same space stays empty.
+                    if (message == null) Spacer(Modifier.size(40.dp))
+                    else Avatar(message.senderAvatarUrl?.let { absoluteUrl(it) }, 40.dp)
+                }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 val time = row.lastMessageAt?.let { Times.listStamp(it, use24HourTime(realm.settings)) }

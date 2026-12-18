@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -16,6 +17,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,13 +52,18 @@ import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.home.ConversationListItem
 import dev.ondt.zulix.ui.home.ConversationRow
 import dev.ondt.zulix.ui.home.key
+import dev.ondt.zulix.ui.home.withAvatar
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.toScreen
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
@@ -69,6 +77,9 @@ data class ChannelTopicsUiState(
     val error: Throwable? = null,
 )
 
+private const val PAGE = 30
+
+@OptIn(FlowPreview::class)
 @HiltViewModel(assistedFactory = ChannelTopicsViewModel.Factory::class)
 class ChannelTopicsViewModel @AssistedInject constructor(
     @Assisted private val channelId: Int, sessions: SessionManager,
@@ -82,13 +93,37 @@ class ChannelTopicsViewModel @AssistedInject constructor(
     private val fetched = MutableStateFlow<Result<List<ApiTopic>>?>(null)
 
     val uiState: StateFlow<ChannelTopicsUiState?> =
-        combine(session.state.filterNotNull(), session.messages, fetched) { realm, messages, fetched ->
+        combine(session.state.filterNotNull(), session.messages, session.history.newest, fetched) { realm, messages, saved, fetched ->
             ChannelTopicsUiState(realm,
-                topics = fetched?.getOrNull()?.let { realm.topicRows(channelId, it, messages) },
+                topics = fetched?.getOrNull()?.let { realm.topicRows(channelId, it, messages, saved.orEmpty()) },
                 error = fetched?.exceptionOrNull())
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    init { load() }
+    /** The rows on screen. */
+    private val visible = MutableStateFlow(0..<PAGE)
+
+    init {
+        load()
+        // Topics older than the saved history: fetch their newest messages near what's on screen.
+        viewModelScope.launch {
+            combine(uiState, visible) { state, visible ->
+                val rows = state?.topics ?: return@combine emptyList()
+                val near = (visible.first - PAGE / 2).coerceAtLeast(0)..(visible.last + PAGE).coerceAtMost(rows.lastIndex)
+                near.mapNotNull { index -> rows[index].takeIf { it.lastMessage == null }?.newestId }
+            }.distinctUntilChanged().debounce(200).collectLatest { missing ->
+                if (missing.isNotEmpty()) try {
+                    session.fetchTopicPreviews(missing)
+                } catch (_: IOException) {
+                    // The rows stay without, until they scroll into view again.
+                } catch (_: ZulipException) {
+                }
+            }
+        }
+    }
+
+    fun onVisible(rows: IntRange) {
+        visible.value = rows
+    }
 
     fun load() {
         fetched.value = null
@@ -104,14 +139,21 @@ class ChannelTopicsViewModel @AssistedInject constructor(
     }
 }
 
-/** The server's topic list, brought up to date with live messages. Muted topics go last. */
-internal fun RealmState.topicRows(channelId: Int, fetched: List<ApiTopic>, messages: Map<Long, Message>): List<ConversationRow> {
+/**
+ * The server's topic list, brought up to date with live messages, with each topic's newest
+ * message from memory or the saved history. Muted topics go last.
+ */
+internal fun RealmState.topicRows(
+    channelId: Int, fetched: List<ApiTopic>, messages: Map<Long, Message>, saved: Map<Conversation, Message>,
+): List<ConversationRow> {
     val newest = LinkedHashMap<Conversation.Topic, Long>()
     for (topic in fetched) newest[Conversation.Topic(channelId, topic.name)] = topic.maxId
-    for (message in messages.values) {
-        val topic = message.conversation as? Conversation.Topic ?: continue
+    fun bump(message: Message) {
+        val topic = message.conversation as? Conversation.Topic ?: return
         if (topic.channelId == channelId && message.id > (newest[topic] ?: 0)) newest[topic] = message.id
     }
+    messages.values.forEach(::bump)
+    saved.values.forEach(::bump)
     return newest.entries
         .sortedWith(compareBy<Map.Entry<Conversation.Topic, Long>> { visibility(it.key) == TopicVisibility.MUTED }
             .thenByDescending { it.value })
@@ -119,7 +161,8 @@ internal fun RealmState.topicRows(channelId: Int, fetched: List<ApiTopic>, messa
             ConversationRow(topic, unreads.count(topic), unreads.hasMention(topic),
                 isMuted = visibility(topic) == TopicVisibility.MUTED,
                 isFollowed = visibility(topic) == TopicVisibility.FOLLOWED,
-                lastMessage = messages[newestId])
+                lastMessage = withAvatar(messages[newestId] ?: saved[topic]?.takeIf { it.id >= newestId }),
+                newestId = newestId)
         }
 }
 
@@ -130,14 +173,22 @@ fun ChannelTopicsScreen(
     viewModel: ChannelTopicsViewModel = hiltViewModel<ChannelTopicsViewModel, ChannelTopicsViewModel.Factory>(key = "topics$channelId") { it.create(channelId) },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    ChannelTopicsContent(channelId, state, onBack, onNavigate, viewModel::load)
+    ChannelTopicsContent(channelId, state, onBack, onNavigate, viewModel::load, viewModel::onVisible)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChannelTopicsContent(
     channelId: Int, state: ChannelTopicsUiState?, onBack: () -> Unit, onNavigate: (Screen) -> Unit, onRetry: () -> Unit,
+    onVisible: (IntRange) -> Unit = {},
 ) {
+    val listState = rememberLazyListState()
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            val items = listState.layoutInfo.visibleItemsInfo
+            if (items.isEmpty()) 0..0 else items.first().index..items.last().index
+        }.collect(onVisible)
+    }
     val channel = state?.realm?.channels?.get(channelId)
     Scaffold(
         topBar = {
@@ -175,7 +226,7 @@ fun ChannelTopicsContent(
                     action = stringResource(R.string.retry), onAction = onRetry)
                 topics == null -> CircularProgressIndicator()
                 topics.isEmpty() -> EmptyState(R.drawable.ic_topic_list, stringResource(R.string.topics_empty))
-                else -> LazyColumn(Modifier.fillMaxSize(),
+                else -> LazyColumn(Modifier.fillMaxSize(), listState,
                     contentPadding = PaddingValues(bottom = padding.bottomBehind(bars) + 88.dp)) {
                     itemsIndexed(topics, key = { _, row -> row.conversation.key() }) { index, row ->
                         ConversationListItem(row, state.realm, hasDivider = index < topics.lastIndex, Modifier.animateItem(), showChannel = false) {
