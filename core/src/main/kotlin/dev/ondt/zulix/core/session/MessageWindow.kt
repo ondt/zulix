@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 
 data class FeedState(
@@ -47,7 +48,8 @@ data class FeedState(
  * message of the narrow around there (see [dev.ondt.zulix.core.store.MessageStore.trusted]),
  * and pages through the store the same way; only beyond that does it fetch, which the store
  * saves, and only then is there a spinner. Where the store has some messages there but
- * can't vouch for them, it shows those while it fetches.
+ * can't vouch for them, it shows those while it fetches. Near the edge of what the store
+ * has, it fetches the next page ahead, so that paging there rarely waits.
  *
  * It covers a range of IDs, [lo] to [hi], and shows every message of the narrow there. After
  * each commit of the store that touches that range it reads it again. Events show at once,
@@ -62,6 +64,11 @@ class MessageWindow internal constructor(
     private val scope: CoroutineScope,
     /** What to show until the store is read: what the last window of the narrow showed. */
     initial: FeedState? = null,
+    /**
+     * Whether to fetch the next page from the server ahead, near the edge of what the store has.
+     * Windows that only make a narrow ready don't: they stop at their opening page.
+     */
+    private val prefetches: Boolean = true,
 ) {
     private val _state = MutableStateFlow(initial ?: FeedState())
     val state: StateFlow<FeedState> = _state.asStateFlow()
@@ -79,6 +86,8 @@ class MessageWindow internal constructor(
     /** Messages events brought before the store had them, with the op that saves them. */
     private val arrived = HashMap<Long, Long>()
     private var fetch: Job? = null
+    /** The next page fetched ahead, at most one at a time. */
+    private var prefetch: Job? = null
     private var query: Job? = null
     private var queryAgain = false
 
@@ -96,6 +105,7 @@ class MessageWindow internal constructor(
                 if (anchor == Anchor.FirstUnread) session.remember(narrow, _state.value)
                 session.windows -= this@MessageWindow
                 fetch?.cancel()
+                prefetch?.cancel()
                 session.cache.unpin(pinned)
                 pinned.clear()
             }
@@ -170,6 +180,7 @@ class MessageWindow internal constructor(
         requery()
         opened = true
         publish { it.copy(isLoaded = true, initialAnchor = openingAt(position)) }
+        prefetchNearEdge()
     }
 
     /** Shows what the store has around [position] while the server is asked. */
@@ -202,11 +213,20 @@ class MessageWindow internal constructor(
             val state = _state.value
             if (!opened || state.hasOldest || fetch?.isActive == true || lo <= 0) return@launch
             val realm = session.state.value ?: return@launch
-            val span = known(realm).find(lo - 1)
+            var span = known(realm).find(lo - 1)
+            // The page may be on its way already.
+            while (span == null && prefetch?.isActive == true) {
+                _state.update { it.copy(isLoadingOlder = true, error = null) }
+                prefetch?.join()
+                _state.update { it.copy(isLoadingOlder = false) }
+                if (!opened || fetch?.isActive == true || lo <= 0) return@launch
+                span = known(session.state.value ?: return@launch).find(lo - 1)
+            }
             if (span != null) {
                 lo = page(realm, span.first, lo - 1, descending = true, PAGE).bound ?: span.first
                 requery()
                 publish()
+                prefetchNearEdge()
                 return@launch
             }
             _state.update { it.copy(isLoadingOlder = true, error = null) }
@@ -219,11 +239,19 @@ class MessageWindow internal constructor(
             val state = _state.value
             if (!opened || state.hasNewest || fetch?.isActive == true) return@launch
             val realm = session.state.value ?: return@launch
-            val span = if (hi == LIVE) null else known(realm).find(hi + 1)
+            var span = if (hi == LIVE) null else known(realm).find(hi + 1)
+            while (span == null && hi != LIVE && prefetch?.isActive == true) {
+                _state.update { it.copy(isLoadingNewer = true, error = null) }
+                prefetch?.join()
+                _state.update { it.copy(isLoadingNewer = false) }
+                if (!opened || fetch?.isActive == true || hi == LIVE) return@launch
+                span = known(session.state.value ?: return@launch).find(hi + 1)
+            }
             if (span != null) {
                 hi = page(realm, hi + 1, span.last, descending = false, PAGE).bound ?: span.last
                 requery()
                 publish()
+                prefetchNearEdge()
                 return@launch
             }
             _state.update { it.copy(isLoadingNewer = true, error = null) }
@@ -271,10 +299,56 @@ class MessageWindow internal constructor(
         return Page(shown, null)
     }
 
+    /**
+     * Fetches the next page from the server ahead, where the window is within [PREFETCH_MARGIN]
+     * messages of the edge of what's known, so that paging there rarely waits: older first,
+     * then newer. What comes is saved and known, but shows only once the window pages there.
+     */
+    private fun prefetchNearEdge() {
+        if (!prefetches || !opened || prefetch?.isActive == true || fetch?.isActive == true) return
+        prefetch = scope.launch(session.confined) {
+            val self = coroutineContext.job
+            try {
+                val realm = session.state.value ?: return@launch
+                val known = known(realm)
+                val oldest = (known.find(lo) ?: known.find(lo - 1))?.first ?: lo
+                val newest = if (hi == LIVE) LIVE else (known.find(hi) ?: known.find(hi + 1))?.last ?: hi
+                val at = when {
+                    oldest > 0 && page(realm, oldest, lo - 1, descending = true, PREFETCH_MARGIN).bound == null -> oldest
+                    newest != LIVE && page(realm, hi + 1, newest, descending = false, PREFETCH_MARGIN).bound == null -> newest
+                    else -> return@launch
+                }
+                // Once from each place: whatever came, paging there goes on from the store or asks.
+                if (!prefetched.add(at)) return@launch
+                if (at == oldest) prefetchFrom(Anchor.At(at), PAGE, 0, realm) else prefetchFrom(Anchor.At(at), 0, PAGE, realm)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Paging there asks again, and shows what went wrong.
+                return@launch
+            }
+            // The window may still be near the other edge.
+            if (prefetch == self) prefetch = null
+            prefetchNearEdge()
+        }
+    }
+
+    /** Where pages were fetched ahead from, so none is fetched twice. */
+    private val prefetched = HashSet<Long>()
+
+    private suspend fun prefetchFrom(at: Anchor, before: Int, after: Int, realm: RealmState) {
+        val live = isEventFed(narrow) { realm.channels.containsKey(it) }
+        val fetched = session.store.fetchNarrow(session.api, narrow, at, before, after, includeAnchor = false, realm.selfUserId, live)
+        val span = fetched.proven ?: throw IllegalStateException("Nothing proven")
+        proven = proven.add(span)
+        if (span.isLive) liveProven = true
+    }
+
     private enum class Fetch { INITIAL, OLDER, NEWER }
 
     private fun fetchServer(kind: Fetch, at: Anchor, before: Int, after: Int, includeAnchor: Boolean) {
         fetch = scope.launch(session.confined) {
+            val self = coroutineContext.job
             try {
                 val realm = session.state.filterNotNull().first()
                 val live = isEventFed(narrow) { realm.channels.containsKey(it) }
@@ -305,6 +379,8 @@ class MessageWindow internal constructor(
                         initialAnchor = if (kind == Fetch.INITIAL) openingAfterFetch(returned) else it.initialAnchor,
                     )
                 }
+                if (fetch == self) fetch = null
+                prefetchNearEdge()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -431,6 +507,8 @@ class MessageWindow internal constructor(
      * whether the store will have it until its catch-up is done.
      */
     internal fun restart() {
+        prefetch?.cancel()
+        prefetched.clear()
         proven = Spans.EMPTY
         liveProven = false
         arrived.clear()
@@ -472,6 +550,8 @@ class MessageWindow internal constructor(
         const val BEFORE = 50
         const val AFTER = 100
         const val PAGE = 100
+        /** How near the edge of what's known the next page is fetched ahead. */
+        const val PREFETCH_MARGIN = 50
         /** How many rows the combined feed reads at a time, muted ones included. */
         const val COMBINED_BATCH = 200
     }

@@ -718,7 +718,7 @@ class ZulipSession(
                 if (narrow == Narrow.Starred) fetchStarred()
                 val job = Job(scope.coroutineContext.job)
                 try {
-                    val window = MessageWindow(this@ZulipSession, narrow, Anchor.FirstUnread, scope + job)
+                    val window = MessageWindow(this@ZulipSession, narrow, Anchor.FirstUnread, scope + job, prefetches = false)
                     val state = window.state.first { it.isLoaded || it.error != null }
                     if (state.error != null) debugLog("Making $narrow ready failed: ${state.error}")
                 } finally {

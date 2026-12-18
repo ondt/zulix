@@ -66,6 +66,83 @@ class PagingTest {
         Fixture(server, session, this).body()
     }
 
+    /** Topic lunch has messages 1 to [count] on the server, none of which the store has. */
+    private fun FakeServer.lunchOf(count: Long) {
+        for (id in 1..count) pages[id] = topicMessage(id)
+    }
+
+    // region Fetching ahead
+
+    @Test fun nearTheOldestKnownTheNextOlderPageIsFetchedAheadAndPagingThereNeedsNoSpinner() = test({ lunchOf(300) }) {
+        val (window, _) = open(Narrow.InConversation(lunch))
+        var spinners = 0
+        window.state.onEach { if (it.isLoadingOlder) spinners++ }.launchIn(scope.backgroundScope)
+        settle()
+        assertEquals((251L..300L).toList(), window.shown())
+        assertEquals("opening, then the page ahead", listOf("newest", "251"), anchors())
+        assertEquals("100", feedFetches().last()["num_before"])
+        // The page ahead is saved and known, but shows only once the window pages there.
+        assertTrue(session.store.trusted(Narrow.InConversation(lunch), session.state.value!!).find(151) != null)
+        window.loadOlder()
+        settle()
+        assertEquals((151L..300L).toList(), window.shown())
+        assertEquals(0, spinners)
+        assertEquals("and the next one", listOf("newest", "251", "151"), anchors())
+    }
+
+    @Test fun aWindowOpeningInTheMiddleFetchesAheadOnBothSidesOneAtATime() = test({ lunchOf(300) }) {
+        val (window, _) = open(Narrow.InConversation(lunch), Anchor.At(100))
+        settle()
+        assertEquals((51L..200L).toList(), window.shown())
+        assertEquals("opening, older ahead, then newer ahead", listOf("100", "51", "200"), anchors())
+        assertEquals(1, server.mostFeedsInFlight)
+        window.loadNewer()
+        settle()
+        assertEquals((51L..300L).toList(), window.shown())
+        window.loadOlder()
+        settle()
+        assertEquals((1L..300L).toList(), window.shown())
+        assertTrue(window.state.value.hasOldest)
+        assertEquals("nothing more to fetch", listOf("100", "51", "200"), anchors())
+    }
+
+    @Test fun pagingWhileThePageAheadIsOnItsWayWaitsForIt() = test({ lunchOf(300); holdPages = CompletableDeferred() }) {
+        val (window, _) = open(Narrow.InConversation(lunch))
+        settle()
+        assertEquals(listOf("newest", "251"), anchors())
+        window.loadOlder()
+        settle()
+        assertTrue(window.state.value.isLoadingOlder)
+        assertEquals("asked once", listOf("newest", "251"), anchors())
+        server.holdPages!!.complete(Unit)
+        settle()
+        assertFalse(window.state.value.isLoadingOlder)
+        assertEquals((151L..300L).toList(), window.shown())
+        assertEquals(1, server.mostFeedsInFlight)
+        assertEquals("then the next page ahead", listOf("newest", "251", "151"), anchors())
+    }
+
+    @Test fun closingTheWindowCancelsThePageAhead() = test({ lunchOf(300); holdPages = CompletableDeferred() }) {
+        val (_, job) = open(Narrow.InConversation(lunch))
+        settle()
+        assertEquals(listOf("newest", "251"), anchors())
+        job.cancel()
+        server.holdPages!!.complete(Unit)
+        settle()
+        assertEquals("nothing of it saved", Spans.of(Span(251, LIVE)), session.store.spans.value["t7:lunch"])
+        assertEquals(listOf("newest", "251"), anchors())
+    }
+
+    @Test fun windowsThatOnlyMakeANarrowReadyStopAtTheirOpeningPage() = test({ lunchOf(300) }) {
+        session.ensureReady(listOf(Narrow.InConversation(lunch)))
+        settle(10.seconds)
+        assertEquals(listOf("first_unread"), anchors())
+        settle(10.seconds)
+        assertEquals(listOf("first_unread"), anchors())
+    }
+
+    // endregion
+
     // region The combined feed
 
     /** Lunch has [lunch] and 301 to 310; muted topic "noise" has everything between. */

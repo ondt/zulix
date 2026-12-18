@@ -102,6 +102,15 @@ class FakeServer(dispatcher: CoroutineDispatcher) {
     var feedsInFlight = 0
     var mostFeedsInFlight = 0
 
+    /**
+     * Messages of topic lunch, when a test needs the server to page through a feed by anchor.
+     * Otherwise a fetch of a feed gets [feeds] or [history] whole.
+     */
+    val pages = java.util.TreeMap<Long, String>()
+
+    /** While set, fetches of [pages] at an ID wait for it. */
+    var holdPages: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
     /** While set, fetches by ID wait for it. */
     var holdIds: kotlinx.coroutines.CompletableDeferred<Unit>? = null
 
@@ -193,6 +202,23 @@ class FakeServer(dispatcher: CoroutineDispatcher) {
             "GET messages" if "narrow" !in params -> {
                 holdHistory?.await()
                 json("""{"messages":[${history.joinToString()}],"found_oldest":true,"found_newest":true}""")
+            }
+            "GET messages" if pages.isNotEmpty() && "narrow" in params -> {
+                feedsInFlight++
+                mostFeedsInFlight = maxOf(mostFeedsInFlight, feedsInFlight)
+                try {
+                    if (params["anchor"]?.toLongOrNull() != null) holdPages?.await()
+                } finally {
+                    feedsInFlight--
+                }
+                val anchor = params.getValue("anchor").toLongOrNull() ?: Long.MAX_VALUE
+                val include = params["include_anchor"] != "false"
+                val older = pages.headMap(anchor, include).values.toList()
+                val newer = pages.tailMap(anchor, false).values.toList()
+                val before = older.takeLast(params.getValue("num_before").toInt())
+                val after = newer.take(params.getValue("num_after").toInt())
+                json("""{"messages":[${(before + after).joinToString()}],"found_oldest":${before.size == older.size},
+                    "found_newest":${after.size == newer.size}}""")
             }
             "GET messages" -> {
                 val narrow = params["narrow"].orEmpty()

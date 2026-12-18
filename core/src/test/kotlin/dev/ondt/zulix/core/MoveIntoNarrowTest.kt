@@ -143,15 +143,18 @@ class MoveIntoNarrowTest {
         assertNull(row(20))
         assertEquals(Spans.of(Span(0, 19), Span(21, LIVE)), spans["t7:lunch"])
 
-        // A window opening below the hole shows what's known, and asks the server past it.
+        // A window opening below the hole shows what's known, and asks the server past it,
+        // ahead of paging there, as it's near.
+        val fetches = feedFetches().size
         val window = open(Narrow.InConversation(lunch), Anchor.At(10))
         settle()
         assertEquals(listOf(10L), window.state.value.messages.map { it.id })
-        val fetches = feedFetches().size
+        assertEquals(fetches + 1, feedFetches().size)
+        assertEquals("19", feedFetches().last().second["anchor"])
         window.loadNewer()
         settle()
         assertEquals(fetches + 1, feedFetches().size)
-        assertEquals("19", feedFetches().last().second["anchor"])
+        assertEquals(listOf(10L, 30L), window.state.value.messages.map { it.id })
 
         // The next answer on the event queue tries the move again.
         server.push("""{"type":"heartbeat"}""")
