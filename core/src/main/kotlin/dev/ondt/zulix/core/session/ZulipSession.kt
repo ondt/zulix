@@ -854,6 +854,30 @@ class ZulipSession(
         }
     }
 
+    /**
+     * Marks a whole conversation read, as the count in the web app's recent conversations does
+     * (unread_ops.mark_topic_as_read and mark_pm_as_read). Shows at once. A topic goes to the
+     * server as a narrow, which reaches unread messages this session doesn't know of; should
+     * that fail, the ones it knows go in the usual batches. A direct conversation sends the ones
+     * it knows, as the web app does.
+     */
+    fun markConversationRead(conversation: Conversation) {
+        scope.launch(confined) {
+            val ids = _state.value?.unreads?.ids(conversation).orEmpty().toList()
+            if (conversation !is Conversation.Topic) return@launch markRead(ids)
+            if (ids.isNotEmpty()) apply(Event.UpdateFlags(op = "add", flag = MessageFlag.READ, messages = ids))
+            try {
+                withContext(NonCancellable) { markAllRead(Narrow.InConversation(conversation)) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (ids.isEmpty()) return@launch
+                pendingRead += ids
+                if (readFlusher?.isActive != true) readFlusher = scope.launch(confined) { flushRead() }
+            }
+        }
+    }
+
     suspend fun markAllRead(narrow: Narrow) {
         val self = _state.value?.selfUserId ?: return
         var anchor: Long? = null
