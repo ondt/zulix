@@ -364,6 +364,12 @@ class ZulipSession(
      * so a failure is retried while connected, without a timer of its own.
      */
     private fun fillInHistory() {
+        if (store.takeReset()) {
+            // The saved messages went, for example with "Clear cache": download them again.
+            filling?.cancel()
+            store.restart()
+            uncertainDirect.clear()
+        }
         if (filling?.isActive == true) return
         val self = _state.value?.selfUserId ?: return
         if (store.isCaughtUp && uncertainDirect.isEmpty() && unknownNewestDirect().isEmpty()) {

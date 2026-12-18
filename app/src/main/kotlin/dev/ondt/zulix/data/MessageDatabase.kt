@@ -5,6 +5,8 @@ import android.content.Context
 import android.database.Cursor
 import android.database.DatabaseUtils
 import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteDatabaseCorruptException
+import android.database.sqlite.SQLiteException
 import android.database.sqlite.SQLiteOpenHelper
 import android.database.sqlite.SQLiteStatement
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -28,24 +30,34 @@ import dev.ondt.zulix.core.store.Spans
 import dev.ondt.zulix.core.store.StoredMessage
 import kotlinx.serialization.json.Json
 import java.io.Closeable
+import java.io.File
 import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Where each account's messages live: one SQLite file per account in the app's private
- * databases folder, which the manifest keeps out of backups and device transfers. The files
- * keep the name they had when they only held the history for the lists.
+ * Where each account's messages live: one SQLite file per account in the app's cache folder,
+ * which backups and device transfers leave out, "Clear cache" deletes, and Android may empty
+ * when storage runs low. That's fine: they're a cache of what the server has, downloaded
+ * again whenever they're gone. Nothing else goes in there.
  */
 @Singleton
 class MessageDatabases @Inject constructor(@ApplicationContext private val context: Context) {
-    fun open(account: Account) = SqliteMessageDb(context, fileName(account), account.userId)
+    private val folder get() = File(context.cacheDir, "messages")
 
-    /** Deletes the messages of every account but [keep], for example after logging out. */
+    fun open(account: Account) = SqliteMessageDb(context, File(folder, fileName(account)).path, account.userId)
+
+    /**
+     * Deletes the messages of every account but [keep], for example after logging out, and
+     * those that versions before 0.13 kept with the app's data.
+     */
     fun deleteAllExcept(keep: Account?) {
-        val kept = keep?.let(::fileName)
         for (name in context.databaseList()) {
-            if (name.startsWith(PREFIX) && name.endsWith(".db") && name != kept) context.deleteDatabase(name)
+            if (name.startsWith(PREFIX) && name.endsWith(".db")) context.deleteDatabase(name)
+        }
+        val kept = keep?.let(::fileName)
+        for (file in folder.listFiles().orEmpty()) {
+            if (file.name.startsWith(PREFIX) && file.name.endsWith(".db") && file.name != kept) SQLiteDatabase.deleteDatabase(file)
         }
     }
 
@@ -65,17 +77,23 @@ class MessageDatabases @Inject constructor(@ApplicationContext private val conte
  * tables, so a library would add more than it saves. Android 8 has SQLite 3.18: no UPSERT,
  * no window functions, no DROP or RENAME COLUMN.
  *
- * A database of any other version starts over, which costs one download of the history and
- * counts as a gap, since the saved event queue goes too. Until 1.0 that's simpler than
- * upgrading.
+ * It's a cache: a database of any other version starts over rather than being upgraded,
+ * which costs one download of the history and counts as a gap, since the saved event queue
+ * goes too. So does a file that's gone, because "Clear cache" or Android deleted it while
+ * the app ran, or that's damaged: it's closed, deleted and made anew, and [generation] tells
+ * the store to start over.
+ *
+ * [path] is where the file goes, or null for one in memory.
  */
-class SqliteMessageDb(context: Context, name: String?, private val selfUserId: Int) : MessageDb, Closeable {
-    private val helper = object : SQLiteOpenHelper(context, name, null, VERSION) {
+class SqliteMessageDb(context: Context, private val path: String?, private val selfUserId: Int) : MessageDb, Closeable {
+    // An absolute path works as the name: the context puts the file there instead of in databases/.
+    private val helper = object : SQLiteOpenHelper(context, path, null, VERSION) {
         override fun onConfigure(db: SQLiteDatabase) {
             db.enableWriteAheadLogging()
         }
 
         override fun onCreate(db: SQLiteDatabase) {
+            generation++
             db.execSQL("""CREATE TABLE message (
                 id INTEGER PRIMARY KEY,
                 conversation TEXT NOT NULL,
@@ -140,6 +158,18 @@ class SqliteMessageDb(context: Context, name: String?, private val selfUserId: I
 
     override fun close() = helper.close()
 
+    @Volatile override var generation = 0
+        private set
+
+    /** Whether the file was deleted under the open database, which then writes to nothing. */
+    private fun isGone() = path != null && !File(path).exists()
+
+    /** Closes and deletes the file, so that the next call makes it anew. */
+    private fun startOver() {
+        runCatching { helper.close() }
+        path?.let { SQLiteDatabase.deleteDatabase(File(it)) }
+    }
+
     // region Transactions
 
     /** How deep in [transaction] the writing thread is. Only one thread writes. */
@@ -163,7 +193,13 @@ class SqliteMessageDb(context: Context, name: String?, private val selfUserId: I
                 depth--
             }
         }
-        val db = db
+        if (isGone()) startOver()
+        val db = try {
+            db
+        } catch (e: SQLiteException) {
+            startOver() // can't be opened: made anew next time
+            throw e
+        }
         db.beginTransactionNonExclusive()
         depth = 1
         try {
@@ -174,10 +210,18 @@ class SqliteMessageDb(context: Context, name: String?, private val selfUserId: I
         } catch (e: Throwable) {
             touched.clear()
             changes.clear()
+            // Damaged, deleted, or replaced by an empty file: start over.
+            if (e is SQLiteDatabaseCorruptException || e is SQLiteException && (isGone() || "no such table" in e.message.orEmpty())) {
+                depth = 0
+                runCatching { db.endTransaction() }
+                startOver()
+            }
             throw e
         } finally {
-            depth = 0
-            db.endTransaction()
+            if (depth != 0) {
+                depth = 0
+                db.endTransaction()
+            }
         }
     }
 

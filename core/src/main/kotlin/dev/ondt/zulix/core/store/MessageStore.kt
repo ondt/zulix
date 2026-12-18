@@ -161,8 +161,33 @@ class MessageStore(
     /** Every narrow's spans as of the last commit, by [NarrowKey]. */
     val spans: StateFlow<Map<String, Spans>> = _spans.asStateFlow()
 
+    /** The database's [MessageDb.generation] the store's state is from. */
+    private var generation = 0
+
+    private val wasReset = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /**
+     * Whether the database was made anew since the last call, because its file went, so that
+     * the session starts over: what was saved is gone, the event queue included.
+     */
+    fun takeReset(): Boolean = wasReset.getAndSet(false)
+
+    /** Forgets what the store's thread knew of a database that's gone. */
+    private fun forgetAll() {
+        meta = null
+        spanState = emptyMap()
+        receivedState = emptyMap()
+        changedSpans.clear()
+        isPublished = false
+        wasReset.set(true)
+    }
+
     /** Runs [batch] in one transaction, then tells what changed. On the store's thread. */
     private fun run(batch: List<Op>) {
+        if (db.generation != generation) {
+            generation = db.generation
+            forgetAll()
+        }
         try {
             db.transaction {
                 for (op in batch) {
@@ -181,7 +206,12 @@ class MessageStore(
             receivedState = runCatching { db.receivedFrom() }.getOrDefault(receivedState)
             changedSpans += spanState.keys
         }
-        if (batch.any { it.writes }) commit()
+        if (db.generation != generation) {
+            generation = db.generation
+            forgetAll()
+            runCatching { db.takeChanges() }
+            publish(null)
+        } else if (batch.any { it.writes }) commit()
         batch.forEach { it.done?.invoke() }
     }
 
@@ -846,6 +876,7 @@ class MessageStore(
             meta = meta()
             spanState = spans()
             receivedState = receivedFrom()
+            this@MessageStore.generation = generation
         }
         scope.launch(storeDispatcher.limitedParallelism(1)) {
             for (first in ops) {

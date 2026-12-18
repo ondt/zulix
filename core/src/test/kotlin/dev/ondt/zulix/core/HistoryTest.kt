@@ -63,7 +63,7 @@ class HistoryTest {
         /** What the history asked for, as (anchor, num_before, num_after). */
         val asked get() = server.requests.filter { (path, params) -> path == "GET messages" && "narrow" !in params && "message_ids" !in params }
             .map { Triple(it.second["anchor"], it.second["num_before"]?.toInt(), it.second["num_after"]?.toInt()) }
-        val saved get() = ((store as? CountingDb)?.db ?: store as InMemoryMessageDb).ids()
+        val saved get() = ((store as? CountingDb)?.db ?: (store as? VanishingDb)?.db ?: store as InMemoryMessageDb).ids()
         fun row(id: Long) = store.get(listOf(id)).singleOrNull()
     }
 
@@ -391,6 +391,30 @@ class HistoryTest {
             settle()
             assertEquals(1, counting.transactions - before)
             assertEquals(1, row(16)!!.reactions.size)
+        }
+    }
+
+    /** A database whose file can go, as "Clear cache" does. */
+    private class VanishingDb(val db: InMemoryMessageDb = InMemoryMessageDb()) : MessageDb by db {
+        override var generation = 0
+        fun vanish() {
+            db.clear()
+            generation++
+        }
+    }
+
+    @Test fun aDatabaseThatWentIsFilledAgain() {
+        val vanishing = VanishingDb()
+        test(store = vanishing, prepare = { messages(1L..30) }) {
+            settle()
+            assertEquals((1L..30).toList(), vanishing.db.ids())
+            vanishing.vanish()
+            server.messages(1L..31)
+            server.newMessage(31)
+            settle()
+            assertEquals((1L..31).toList(), vanishing.db.ids())
+            assertEquals(Spans.of(Span(0, LIVE)), allSpan)
+            assertEquals(31L, session.store.newest.value!!.getValue(lunch).id)
         }
     }
 

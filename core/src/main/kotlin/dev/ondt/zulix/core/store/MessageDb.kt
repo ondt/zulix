@@ -141,6 +141,12 @@ data class DbChanges(
  * nothing was there. INSERT OR REPLACE would delete the row first.
  */
 interface MessageDb {
+    /**
+     * Goes up each time the database is made anew, for example after its file was deleted
+     * while it was open, so that the store knows to start over.
+     */
+    val generation: Int get() = 0
+
     /** Runs [block] in one transaction. One inside another joins it. */
     fun <T> transaction(block: () -> T): T
 
