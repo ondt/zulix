@@ -69,7 +69,11 @@ fun RealmState.inbox(): InboxList {
         sections = inSections(inboxChannels) { it.channel })
 }
 
-data class ChannelRow(val channel: Channel, val unread: Int, val hasMention: Boolean)
+/**
+ * [mentionsOnlyMuted]: every unread mention is in a muted topic of a channel that isn't
+ * muted itself, so the web app shows its @ fainter. A muted channel's whole row is faded.
+ */
+data class ChannelRow(val channel: Channel, val unread: Int, val hasMention: Boolean, val mentionsOnlyMuted: Boolean = false)
 
 data class ChannelGroup(val section: ChannelSection, val active: List<ChannelRow>, val inactive: List<ChannelRow>)
 
@@ -79,7 +83,10 @@ fun RealmState.channelGroups(): List<ChannelGroup> {
         val topics = unreadTopics[channel.id].orEmpty()
         // A muted channel counts everything, but quietly. Otherwise muted topics don't count.
         val counted = if (channel.isMuted) topics else topics.filterNot(::isMuted)
-        ChannelRow(channel, counted.sumOf(unreads::count), counted.any(unreads::hasMention))
+        // Mentions count in muted topics too, as in the web app's left sidebar.
+        val mentioned = topics.filter(unreads::hasMention)
+        ChannelRow(channel, counted.sumOf(unreads::count), mentioned.isNotEmpty(),
+            mentionsOnlyMuted = !channel.isMuted && mentioned.isNotEmpty() && mentioned.all(::isMuted))
     }
     val hidesInactive = when (settings.demoteInactiveChannels) {
         1 -> rows.size >= 20 // "automatic", with the web app's threshold

@@ -295,8 +295,7 @@ private fun InboxChannelHeader(item: InboxChannel, modifier: Modifier, onClick: 
     Text(item.channel.name, Modifier.weight(1f).padding(end = 8.dp),
         style = MaterialTheme.typography.titleMedium.copy(lineHeight = MaterialTheme.typography.bodyLarge.lineHeight),
         maxLines = 1, overflow = TextOverflow.Ellipsis)
-    val bar = ZulixTheme.colors.recipientBar(item.channel.color)
-    if (item.hasMention) MentionMarker(bar)
+    if (item.hasMention) MentionMarker()
     UnreadCount(item.unread, ZulixTheme.colors.inboxBadge(item.channel.color, isOnBar = true))
 }
 
@@ -316,10 +315,10 @@ private fun InboxRow(row: ConversationRow, realm: RealmState, modifier: Modifier
     UnreadCount(row.unread, row.channelIn(realm)?.let { colors.inboxBadge(it.color, isOnBar = false) } ?: colors.listBadge)
 }
 
-/** Next to a count that includes a mention of you, in a color worked out for [background]. */
+/** Next to a count that includes a mention of you: the row's text, faded as in the web app. */
 @Composable
-private fun MentionMarker(background: Color) = AppIcon(R.drawable.ic_at_sign, Modifier.padding(horizontal = 4.dp), 16.dp,
-    ZulixTheme.colors.mentionMarker(background), stringResource(R.string.mentioned))
+private fun MentionMarker(onlyMuted: Boolean = false) = AppIcon(R.drawable.ic_at_sign, Modifier.padding(horizontal = 4.dp), 16.dp,
+    ZulixTheme.colors.mentionMarker(onlyMuted), stringResource(R.string.mentioned))
 
 /** The channel a topic is in, or null for a direct conversation. */
 private fun ConversationRow.channelIn(realm: RealmState) =
@@ -336,7 +335,8 @@ private val InboxRowHeight = 48.dp
 
 @Composable
 private fun RowMarks(row: ConversationRow) {
-    if (row.hasMention) MentionMarker(ZulixTheme.colors.row)
+    // A muted conversation's row is drawn at 60%, so its marker's 50% comes out at the web app's 30%.
+    if (row.hasMention) MentionMarker()
     if (row.isFollowed) AppIcon(R.drawable.ic_follow, Modifier.padding(horizontal = 4.dp), 16.dp,
         ZulixTheme.colors.icon, stringResource(R.string.followed))
 }
@@ -500,7 +500,8 @@ private fun ChannelListItem(row: ChannelRow, modifier: Modifier, hasDivider: Boo
         Text(row.channel.name, Modifier.weight(1f).padding(start = 14.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.bodyLarge,
             fontWeight = if (row.unread > 0 && !row.channel.isMuted) FontWeight.SemiBold else FontWeight.Normal)
-        if (row.hasMention) MentionMarker(ZulixTheme.colors.row)
+        // A muted channel's row is drawn at 60%, so its marker's 50% comes out at the web app's 30%.
+        if (row.hasMention) MentionMarker(onlyMuted = row.mentionsOnlyMuted)
         if (row.channel.isMuted) AppIcon(R.drawable.ic_mute, Modifier.padding(horizontal = 4.dp), 16.dp,
             contentDescription = stringResource(R.string.muted))
         UnreadCount(row.unread, if (row.channel.isMuted) ZulixTheme.colors.mutedBadge else ZulixTheme.colors.listBadge)
