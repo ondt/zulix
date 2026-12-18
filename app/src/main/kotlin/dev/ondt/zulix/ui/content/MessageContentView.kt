@@ -348,34 +348,6 @@ private fun MediaRow(media: Block.Media) {
 }
 
 @Composable
-private fun LinkPreview(preview: Block.LinkPreview) {
-    val environment = LocalContentEnvironment.current
-    val bar = ZulixTheme.colors.quoteBar
-    Row(
-        Modifier
-            .drawBehind { drawRect(bar, size = Size(3.dp.toPx(), size.height)) }
-            .clickable { environment.onOpenLink(preview.url) }
-            .padding(start = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        preview.imageUrl?.let {
-            AsyncImage(environment.absolute(it), contentDescription = null, contentScale = ContentScale.Crop,
-                modifier = Modifier.size(64.dp).clip(RoundedCornerShape(4.dp)))
-        }
-        // As in the web app (rendered_markdown.css .message_embed_title and _description):
-        // the title at 1.2em of the message text on its 1.4 line, in the link color at normal
-        // weight, and the description at the message text's size, each at most two lines.
-        val base = LocalTextStyle.current
-        Column(Modifier.heightIn(min = 64.dp)) {
-            Text(preview.title, color = ZulixTheme.colors.link,
-                style = base.copy(fontSize = base.fontSize * 1.2f, lineHeight = base.lineHeight * 1.2f),
-                maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(preview.description, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
-    }
-}
-
-@Composable
 private fun TableView(table: Block.Table) {
     val colors = ZulixTheme.colors
     val rows = listOf(table.header) + table.rows
