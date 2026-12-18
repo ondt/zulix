@@ -60,6 +60,13 @@ data class ReactionChip(
 
 private const val MAX_NAMED = 3
 
+/**
+ * As in the web app, the emoji fills most of the pill's height. The pill is drawn smaller than 48dp,
+ * but Compose still takes a touch within 48dp of it as a tap on it, picking the nearest pill.
+ */
+private val ReactionEmojiSize = 22.dp
+private val ReactionPillHeight = 28.dp
+
 /** Names people while a message has few reactions, the way the web app does. */
 fun Message.reactionChips(realm: RealmState): List<ReactionChip> {
     val showsNames = realm.settings.showReactionNames && reactions.size <= MAX_NAMED
@@ -97,16 +104,17 @@ private fun ReactionChip(chip: ReactionChip, onToggle: () -> Unit, onShowReactor
                 onClick = onToggle,
                 onLongClickLabel = stringResource(R.string.reactions_who),
                 onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onShowReactors() })
-            .heightIn(min = 32.dp).padding(horizontal = 9.dp)
+            .heightIn(min = ReactionPillHeight)
+            .padding(start = if (chip.showsName) 8.dp else 5.dp, end = 8.dp, top = 2.dp, bottom = 2.dp)
             .semantics(mergeDescendants = true) {
                 contentDescription = description
                 if (chip.isYours) stateDescription = yours
             },
-        horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         if (chip.showsName) Text(":${chip.emoji.name}:", Modifier.widthIn(max = 160.dp), maxLines = 1,
             overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = colors.reactionText)
-        else EmojiView(chip.emoji, chip.imageUrls, 18.dp)
+        else EmojiView(chip.emoji, chip.imageUrls, ReactionEmojiSize)
         Text(label, Modifier.widthIn(max = 220.dp).clearAndSetSemantics {}, maxLines = 1, overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.bodySmall, color = colors.reactionText,
             fontWeight = if (chip.isYours) FontWeight.SemiBold else FontWeight.Normal)
