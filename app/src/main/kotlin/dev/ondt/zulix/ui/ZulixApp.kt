@@ -5,6 +5,11 @@ import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
@@ -100,6 +105,9 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
                     backStack = backStack,
                     onBack = ::back,
                     entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator()),
+                    transitionSpec = { screenFade() },
+                    popTransitionSpec = { screenFade() },
+                    predictivePopTransitionSpec = { screenFade() },
                     entryProvider = entryProvider {
                         entry<Screen.Home> { HomeScreen(state.account.serverAddress, ::navigate) }
                         entry<Screen.Feed> { screen ->
@@ -127,6 +135,18 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
         }
     }
 }
+
+/** How long screens take to fade into each other. */
+internal const val SCREEN_FADE_MILLIS = 700
+
+/**
+ * The one way screens change: the new one fades in as the old one fades out, the same as Navigation 3's
+ * default for opening a screen and for the app's back arrow. Android's back button and back gesture use
+ * Navigation 3's predictive back animation instead, which by default shrinks the old screen to 70% without
+ * fading it, so it gets this fade too. A back gesture moves through the fade with the finger.
+ */
+private fun screenFade(): ContentTransform =
+    fadeIn(tween(SCREEN_FADE_MILLIS)) togetherWith fadeOut(tween(SCREEN_FADE_MILLIS))
 
 @Composable
 private fun AskForNotifications() {

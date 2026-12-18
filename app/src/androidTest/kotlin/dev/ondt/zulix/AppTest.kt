@@ -1,6 +1,8 @@
 package dev.ondt.zulix
 
 import android.Manifest
+import androidx.activity.BackEventCompat
+import androidx.activity.OnBackPressedDispatcher
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -39,6 +41,7 @@ import coil3.annotation.DelicateCoilApi
 import dagger.hilt.android.EntryPointAccessors
 import dev.ondt.zulix.core.api.ServerSettings
 import dev.ondt.zulix.data.Account
+import dev.ondt.zulix.ui.SCREEN_FADE_MILLIS
 import dev.ondt.zulix.ui.home.HomeTabs
 import dev.ondt.zulix.ui.home.HomeView
 import kotlinx.coroutines.runBlocking
@@ -262,6 +265,38 @@ class AppTest {
         waitFor("flaky CI")
         tap("Channels"); tap("engineering"); waitFor("Builds, bugs and code review"); shoot("topics")
         compose.onNodeWithContentDescription("Channel feed").performClick(); waitFor("Found it."); shoot("channel_feed")
+    }
+
+    /** Android's back fades like the app's back arrow; its predictive back used to shrink the screen instead. */
+    @Test fun systemBackFadesLikeTheBackArrow() {
+        start()
+        tap("flaky CI"); waitFor("Found it.")
+        compose.waitForIdle()
+        val arrow = hasContentDescription("Back")
+        val before = bounds(arrow)
+        fun dispatcher(action: OnBackPressedDispatcher.() -> Unit) = activity!!.onActivity { it.onBackPressedDispatcher.action() }
+        fun backEvent(progress: Float) = BackEventCompat(0f, 0f, progress, BackEventCompat.EDGE_LEFT)
+        compose.mainClock.autoAdvance = false
+
+        // A gesture halfway across: the conversation is half faded, in place, and comes back when let go early.
+        dispatcher { dispatchOnBackStarted(backEvent(0f)) }
+        compose.mainClock.advanceTimeByFrame()
+        dispatcher { dispatchOnBackProgressed(backEvent(0.5f)) }
+        compose.mainClock.advanceTimeByFrame()
+        assertEquals(before, bounds(arrow))
+        dispatcher { dispatchOnBackCancelled() }
+        compose.mainClock.advanceTimeBy(SCREEN_FADE_MILLIS * 2L)
+        assertEquals(before, bounds(arrow))
+
+        // A tap on the back button, as recent Android versions send it: a back that starts with no progress, then ends.
+        dispatcher { dispatchOnBackStarted(backEvent(0f)) }
+        compose.mainClock.advanceTimeByFrame()
+        dispatcher { onBackPressed() }
+        compose.mainClock.advanceTimeBy(SCREEN_FADE_MILLIS / 2L)
+        assertEquals(before, bounds(arrow)) // fading out where it was, not shrinking toward the middle
+        compose.mainClock.autoAdvance = true
+        waitFor("flaky CI")
+        compose.waitUntil(TIMEOUT) { compose.onAllNodes(arrow).fetchSemanticsNodes().isEmpty() }
     }
 
     @Test fun newConversationPicksPeopleAndChannels() {
