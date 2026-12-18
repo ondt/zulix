@@ -77,6 +77,7 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.ChannelIcon
+import dev.ondt.zulix.ui.components.channelClickable
 import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.WithPresence
@@ -312,7 +313,7 @@ private fun InboxTab(state: HomeUiState, listPadding: PaddingValues, onNavigate:
             for (channel in channels) {
                 val id = channel.channel.id
                 item(key = "channel$id", contentType = "channel") {
-                    InboxChannelHeader(channel, Modifier.animateItem()) { onNavigate(Screen.ChannelTopics(id)) }
+                    InboxChannelHeader(channel, Modifier.animateItem(), onNavigate)
                 }
                 items(channel.topics, key = { "c" + it.conversation.key() }, contentType = { "row" }) { row ->
                     InboxRow(row, state.realm, Modifier.animateItem()) { onNavigate(row.conversation.toScreen()) }
@@ -341,9 +342,9 @@ private fun sectionName(section: ChannelSection) = when (section) {
 
 /** The web app's recipient bar: the channel's color is how you recognize it. */
 @Composable
-private fun InboxChannelHeader(item: InboxChannel, modifier: Modifier, onClick: () -> Unit) = Row(
+private fun InboxChannelHeader(item: InboxChannel, modifier: Modifier, onNavigate: (Screen) -> Unit) = Row(
     modifier.fillMaxWidth().background(ZulixTheme.colors.recipientBar(item.channel.color))
-        .clickable(onClick = onClick).heightIn(min = InboxRowHeight).padding(horizontal = 16.dp, vertical = InboxRowPadding),
+        .channelClickable(item.channel.id, onNavigate).heightIn(min = InboxRowHeight).padding(horizontal = 16.dp, vertical = InboxRowPadding),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     Box(Modifier.width(InboxTextStart - 16.dp)) { ChannelIcon(item.channel) }
@@ -575,7 +576,7 @@ private fun ChannelsTab(groups: List<ChannelGroup>, listPadding: PaddingValues, 
             }
             val shown = if (index in expanded) group.active + group.inactive else group.active
             items(shown, key = { it.channel.id }, contentType = { "channel" }) { row ->
-                ChannelListItem(row, Modifier.animateItem()) { onNavigate(Screen.ChannelTopics(row.channel.id)) }
+                ChannelListItem(row, Modifier.animateItem(), onNavigate)
             }
             if (group.inactive.isNotEmpty() && index !in expanded) {
                 item(key = "inactive$index", contentType = "more") {
@@ -589,8 +590,8 @@ private fun ChannelsTab(groups: List<ChannelGroup>, listPadding: PaddingValues, 
 }
 
 @Composable
-private fun ChannelListItem(row: ChannelRow, modifier: Modifier, onClick: () -> Unit) = Column(
-    modifier.background(ZulixTheme.colors.row).clickable(onClick = onClick)) {
+private fun ChannelListItem(row: ChannelRow, modifier: Modifier, onNavigate: (Screen) -> Unit) = Column(
+    modifier.background(ZulixTheme.colors.row).channelClickable(row.channel.id, onNavigate)) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(horizontal = 16.dp).alpha(if (row.channel.isMuted) 0.6f else 1f),
         verticalAlignment = Alignment.CenterVertically,

@@ -5,6 +5,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -42,6 +44,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
@@ -57,6 +60,8 @@ import coil3.size.Precision
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.model.Channel
+import dev.ondt.zulix.core.model.Narrow
+import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.theme.BadgeColors
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.filledButtonColors
@@ -157,6 +162,22 @@ private val UnreadCountStyle = TextStyle(
 )
 
 /** Hash, lock or globe in the channel's color. */
+/**
+ * What a channel does when you touch it, wherever it stands for the channel: a tap opens its topics,
+ * a long press its feed (all topics together).
+ */
+@Composable
+fun Modifier.channelClickable(channelId: Int, onNavigate: (Screen) -> Unit): Modifier {
+    val haptics = LocalHapticFeedback.current
+    return combinedClickable(
+        onClick = { onNavigate(Screen.ChannelTopics(channelId)) },
+        onLongClickLabel = stringResource(R.string.open_channel_feed),
+        onLongClick = {
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            onNavigate(Screen.Feed(Narrow.InChannel(channelId)))
+        })
+}
+
 @Composable
 fun ChannelIcon(channel: Channel?, modifier: Modifier = Modifier, size: Dp = 18.dp) {
     val colors = ZulixTheme.colors

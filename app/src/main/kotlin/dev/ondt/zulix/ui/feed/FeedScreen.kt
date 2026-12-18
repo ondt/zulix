@@ -77,6 +77,7 @@ import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.EmptyState
+import dev.ondt.zulix.ui.components.channelClickable
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.components.errorMessage
@@ -270,7 +271,7 @@ private fun FeedTitle(narrow: Narrow, realm: RealmState?, onNavigate: (Screen) -
         is Narrow.InConversation -> when (val conversation = narrow.conversation) {
             is Conversation.Direct -> title(realm?.let { conversationName(conversation, it) }.orEmpty())
             is Conversation.Topic -> Column {
-                Box(Modifier.clickable { onNavigate(Screen.ChannelTopics(conversation.channelId)) }) {
+                Box(Modifier.channelClickable(conversation.channelId, onNavigate)) {
                     ChannelLabel(realm?.channels?.get(conversation.channelId))
                 }
                 title(realm?.topicName(conversation.topic) ?: conversation.topic, conversation.nameStyle)

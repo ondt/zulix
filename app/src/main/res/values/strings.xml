@@ -75,6 +75,7 @@
 
     <!-- Channel -->
     <string name="channel_feed">Channel feed</string>
+    <string name="open_channel_feed">Open channel feed</string>
     <string name="new_topic">New topic</string>
     <string name="topics_empty">No topics yet</string>
 
