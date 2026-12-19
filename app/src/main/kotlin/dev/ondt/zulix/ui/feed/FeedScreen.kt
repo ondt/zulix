@@ -92,6 +92,8 @@ import dev.ondt.zulix.ui.home.ChannelLabel
 import dev.ondt.zulix.ui.home.ConnectionBanner
 import dev.ondt.zulix.ui.home.conversationName
 import dev.ondt.zulix.ui.home.nameStyle
+import dev.ondt.zulix.ui.search.SearchMessagesButton
+import dev.ondt.zulix.ui.search.searchScope
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.widget.LocalWidgetHost
 import dev.ondt.zulix.ui.toScreen
@@ -217,7 +219,11 @@ fun FeedContent(
                 navigationIcon = {
                     if (onBack != null) AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack)
                 },
-                actions = { FeedMenu(narrow, actions, onNavigate) },
+                actions = {
+                    // Everything from a feed tab, only this conversation or channel from one of those.
+                    SearchMessagesButton { onNavigate(Screen.Search(narrow.searchScope)) }
+                    FeedMenu(narrow, actions, onNavigate)
+                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = barColor(narrow, state?.realm)))
         },
         snackbarHost = { SnackbarHost(snackbar) },

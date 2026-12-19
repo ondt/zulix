@@ -46,6 +46,7 @@ import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
+import dev.ondt.zulix.ui.search.SearchMessagesButton
 import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
@@ -213,6 +214,7 @@ fun ChannelTopicsContent(
                 },
                 navigationIcon = { AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack) },
                 actions = {
+                    SearchMessagesButton { onNavigate(Screen.Search(Narrow.InChannel(channelId))) }
                     AppIconButton(R.drawable.ic_all_messages, stringResource(R.string.channel_feed),
                         { onNavigate(Screen.Feed(Narrow.InChannel(channelId))) })
                 },
