@@ -62,7 +62,7 @@ class ZulixApplication : Application(), Configuration.Provider, SingletonImageLo
                 add(OkHttpNetworkFetcherFactory(callFactory = { client }))
                 // First frames of videos in messages, read with the same login as images.
                 add(VideoFrameKeyer())
-                add(VideoFrameFetcher.Factory(client, java.io.File(cacheDir, "video_frames")))
+                add(VideoFrameFetcher.Factory(this@ZulixApplication, client, java.io.File(cacheDir, "video_frames")))
                 // With animations turned off on the phone, the ordinary decoder shows the first frame.
                 add(Decoder.Factory { result, options, loader ->
                     if (ValueAnimator.areAnimatorsEnabled()) animated.create(result, options, loader) else null

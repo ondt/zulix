@@ -2,209 +2,71 @@ package dev.ondt.zulix.data
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Matrix
-import android.media.AudioAttributes
-import android.media.AudioFocusRequest
-import android.media.AudioManager
-import android.media.MediaDataSource
-import android.media.MediaMetadataRetriever
-import android.media.MediaPlayer
-import android.os.Build
 import android.util.Log
 import android.util.LruCache
 import androidx.annotation.OptIn
-import androidx.media3.common.AudioAttributes as Media3AudioAttributes
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.MediaItem
+import androidx.media3.common.ParserException
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DataSource as Media3DataSource
+import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.effect.Presentation
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.SeekParameters
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.inspector.MetadataRetriever
+import androidx.media3.inspector.frame.FrameExtractor
 import coil3.ImageLoader
-import coil3.decode.DataSource
+import coil3.decode.DataSource as CoilDataSource
 import coil3.decode.ImageSource
 import coil3.fetch.FetchResult
 import coil3.fetch.Fetcher
 import coil3.fetch.SourceFetchResult
 import coil3.key.Keyer
 import coil3.request.Options
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.MoreExecutors
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import okio.ByteString.Companion.encodeUtf8
 import okio.FileSystem
 import okio.Path.Companion.toOkioPath
 import java.io.File
 import java.io.IOException
-import java.util.concurrent.Executors
-import java.util.concurrent.Future
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
-
-/**
- * A file on the web read in blocks with Range requests, for the phone's media classes, which
- * otherwise fetch on their own. Going through [client] keeps uploads behind the same login as
- * images ([UploadAuthInterceptor]), and no login is ever handed to the media classes.
- * Reads stop with an [IOException] after [maxBytes], so a preview can't download a whole film.
- * For playing, [readAhead] fetches the next block while the player reads the current one.
- */
-class HttpMediaSource(
-    private val client: OkHttpClient,
-    private val url: String,
-    private val maxBytes: Long = Long.MAX_VALUE,
-    private val blockSize: Long = 128 * 1024L,
-    private val keptBlocks: Int = 32,
-    private val readAhead: Boolean = false,
-) : MediaDataSource() {
-    private val blocks = object : LinkedHashMap<Long, ByteArray>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, ByteArray>) = size > keptBlocks
-    }
-    /** -1 while unknown. */
-    private var length = -1L
-    private var lengthKnown = false
-    private var fetched = 0L
-    /** The whole file, when the server ignored the Range header and sent it all. */
-    private var whole: ByteArray? = null
-    private val ahead = if (readAhead) Executors.newSingleThreadExecutor() else null
-    private var next: Pair<Long, Future<ByteArray?>>? = null
-
-    /**
-     * Why reading last failed, if it did. The media classes only see that a read failed, so
-     * this tells a failed download (or [ReadLimitException]) from a file they can't decode.
-     */
-    @Volatile var failure: IOException? = null
-        private set
-
-    @Synchronized
-    override fun getSize(): Long {
-        if (!lengthKnown) block(0)
-        return length
-    }
-
-    @Synchronized
-    override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
-        if (size <= 0) return 0
-        if (getSize() in 0..position) return -1
-        val index = position / blockSize
-        val block = block(index)
-        val within = (position - index * blockSize).toInt()
-        val count = minOf(size, block.size - within)
-        if (count <= 0) return -1
-        System.arraycopy(block, within, buffer, offset, count)
-        return count
-    }
-
-    @Synchronized
-    override fun close() {
-        ahead?.shutdownNow()
-        blocks.clear()
-        whole = null
-    }
-
-    private fun block(index: Long): ByteArray {
-        whole?.let { all ->
-            val start = (index * blockSize).coerceAtMost(all.size.toLong()).toInt()
-            return all.copyOfRange(start, minOf(all.size.toLong(), start + blockSize).toInt())
-        }
-        val block = try {
-            blocks[index] ?: takeNext(index) ?: fetch(index)
-        } catch (e: IOException) {
-            failure = e
-            throw e
-        }
-        fetchNext(index + 1)
-        return block
-    }
-
-    /** The block [fetchNext] has been getting, once it's here. */
-    private fun takeNext(index: Long): ByteArray? {
-        val (nextIndex, future) = next ?: return null
-        if (nextIndex != index) return null
-        next = null
-        val bytes = runCatching { future.get() }.getOrNull() ?: return null
-        count(bytes.size)
-        blocks[index] = bytes
-        return bytes
-    }
-
-    private fun fetchNext(index: Long) {
-        val ahead = ahead ?: return
-        if (!lengthKnown || length < 0 || index * blockSize >= length || blocks.containsKey(index)) return
-        if (next?.first == index) return
-        next?.second?.cancel(true)
-        next = index to ahead.submit<ByteArray?> {
-            client.newCall(rangeRequest(index)).execute().use { if (it.code == 206) it.body.bytes() else null }
-        }
-    }
-
-    private fun rangeRequest(index: Long): Request {
-        val start = index * blockSize
-        return Request.Builder().url(url).header("Range", "bytes=$start-${start + blockSize - 1}").build()
-    }
-
-    private fun fetch(index: Long): ByteArray {
-        val start = index * blockSize
-        client.newCall(rangeRequest(index)).execute().use { response ->
-            val body = response.body
-            when (response.code) {
-                206 -> {
-                    val total = response.header("Content-Range")?.substringAfterLast('/')?.toLongOrNull()
-                    length = total ?: -1L
-                    lengthKnown = true
-                    val bytes = body.bytes()
-                    count(bytes.size)
-                    blocks[index] = bytes
-                    return bytes
-                }
-                200 -> {
-                    // The server sent the whole file instead: keep it all, if it isn't too big.
-                    val declared = body.contentLength()
-                    if (declared > maxBytes) throw ReadLimitException()
-                    val bytes = body.source().use { source ->
-                        source.request(maxBytes.coerceAtMost(Int.MAX_VALUE.toLong()))
-                        source.buffer.readByteArray(source.buffer.size.coerceAtMost(maxBytes))
-                    }
-                    count(bytes.size)
-                    length = bytes.size.toLong()
-                    lengthKnown = true
-                    whole = bytes
-                    blocks.clear()
-                    return block(index)
-                }
-                416 -> {
-                    lengthKnown = true
-                    if (length < 0) length = start
-                    return ByteArray(0)
-                }
-                else -> throw IOException("HTTP ${response.code}")
-            }
-        }
-    }
-
-    private fun count(bytes: Int) {
-        fetched += bytes
-        if (fetched > maxBytes) throw ReadLimitException()
-    }
-}
-
-/** Reading would go past [HttpMediaSource]'s or [Media3.sources]'s limit. */
-class ReadLimitException : IOException("Read too much for a preview")
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /**
  * The pieces of AndroidX Media3 that the players and the frame reader share. Media3 reads files
@@ -224,7 +86,7 @@ object Media3 {
         val http = OkHttpDataSource.Factory(client)
         val data = if (maxBytes == Long.MAX_VALUE) http else {
             val left = AtomicLong(maxBytes)
-            Media3DataSource.Factory { LimitedDataSource(http.createDataSource(), left) }
+            DataSource.Factory { LimitedDataSource(http.createDataSource(), left) }
         }
         // Constant bitrate seeking gives MP3 and AAC files without an index a length and a working bar.
         val extractors = DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true)
@@ -240,7 +102,7 @@ object Media3 {
         ExoPlayer.Builder(context, DefaultRenderersFactory(context).setEnableDecoderFallback(true))
             .setMediaSourceFactory(sources(client))
             .setAudioAttributes(
-                Media3AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(contentType).build(),
+                AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(contentType).build(),
                 /* handleAudioFocus = */ true)
             .setHandleAudioBecomingNoisy(true)
             .build()
@@ -254,7 +116,7 @@ object Media3 {
 
 /** Counts what [source] reads against [left], shared by every read of one file. */
 @OptIn(UnstableApi::class)
-private class LimitedDataSource(private val source: Media3DataSource, private val left: AtomicLong) : Media3DataSource by source {
+private class LimitedDataSource(private val source: DataSource, private val left: AtomicLong) : DataSource by source {
     override fun open(dataSpec: DataSpec): Long {
         if (left.get() <= 0) throw ReadLimitException()
         return source.open(dataSpec)
@@ -269,7 +131,27 @@ private class LimitedDataSource(private val source: Media3DataSource, private va
     }
 }
 
+/** Reading would go past the limit given to [Media3.sources]. */
+class ReadLimitException : IOException("Read too much for a preview")
+
 private fun Throwable.isReadLimit() = generateSequence(this) { it.cause }.any { it is ReadLimitException }
+
+/**
+ * Waits for [this] without cancelling it when the waiting is cancelled. Media3's frame extractor
+ * works through one request at a time, and a request cancelled halfway would hold up the rest.
+ */
+private suspend fun <T> ListenableFuture<T>.awaitDetached(): T = suspendCancellableCoroutine { waiting ->
+    val future = this
+    future.addListener({
+        try {
+            waiting.resume(Futures.getDone(future))
+        } catch (e: ExecutionException) {
+            waiting.resumeWithException(e.cause ?: e)
+        } catch (e: Exception) {
+            waiting.resumeWithException(e)
+        }
+    }, MoreExecutors.directExecutor())
+}
 
 /** The app's HTTP client with the upload login ([UploadAuthInterceptor]), for media read outside Coil. */
 @Singleton
@@ -309,47 +191,70 @@ class VideoFrameKeyer : Keyer<VideoFrame> {
 class UnsupportedVideoException : Exception("Can't decode the video")
 
 /**
- * Takes the first frame with the phone's [MediaMetadataRetriever], reading only the parts of the
- * video it needs through [client], and keeps it as a small JPEG in the cache folder. What it
- * learns about videos without a frame is kept there too, so they aren't read again: a ".unsupported"
- * file for a video the phone can't decode, a ".none" one for a video with no picture or with the
+ * Takes the first frame with Media3, reading only the parts of the video it needs through
+ * [client], and keeps it as a small JPEG in the cache folder. What it learns about videos without
+ * a frame is kept there too, so they aren't read again: a ".undecodable" file for a video Media3
+ * can't read or this phone can't decode, a ".noframe" one for a video with no picture or with the
  * frame too far into the file. A failed download keeps nothing, so it's tried again.
  */
-class VideoFrameFetcher(private val data: VideoFrame, private val client: OkHttpClient, private val folder: File) : Fetcher {
-    override suspend fun fetch(): FetchResult = withContext(Dispatchers.IO) {
+@OptIn(UnstableApi::class)
+class VideoFrameFetcher(
+    private val data: VideoFrame,
+    private val context: Context,
+    private val client: OkHttpClient,
+    private val folder: File,
+    private val legacyMarkersCleared: AtomicBoolean,
+) : Fetcher {
+    override suspend fun fetch(): FetchResult {
         val name = data.url.encodeUtf8().sha256().hex()
         val file = File(folder, "$name.jpg")
-        val unsupported = File(folder, "$name.unsupported")
-        val none = File(folder, "$name.none")
-        if (unsupported.exists()) {
+        val unsupported = File(folder, "$name.undecodable")
+        val none = File(folder, "$name.noframe")
+        val (cached, isUnsupported, isNone) = withContext(Dispatchers.IO) {
+            clearLegacyMarkers()
+            Triple(file.exists(), unsupported.exists(), none.exists())
+        }
+        if (isUnsupported) {
             unsupportedVideos += data.url
             throw UnsupportedVideoException()
         }
-        if (none.exists()) throw IOException("No frame")
-        if (!file.exists()) {
+        if (isNone) throw IOException("No frame")
+        if (!cached) {
             val frame = when (val result = extract()) {
                 is Extracted.Frame -> result.bitmap
                 Extracted.Unsupported -> {
-                    remember(unsupported)
+                    withContext(Dispatchers.IO) { remember(unsupported) }
                     unsupportedVideos += data.url
                     throw UnsupportedVideoException()
                 }
                 Extracted.None -> {
-                    remember(none)
+                    withContext(Dispatchers.IO) { remember(none) }
                     throw IOException("No frame")
                 }
                 is Extracted.Failed -> throw result.error
             }
-            folder.mkdirs()
-            val partial = File(file.path + ".part")
-            partial.outputStream().use { frame.compress(Bitmap.CompressFormat.JPEG, 85, it) }
-            frame.recycle()
-            if (!partial.renameTo(file)) partial.delete()
-            trim()
+            withContext(Dispatchers.IO) {
+                folder.mkdirs()
+                val partial = File(file.path + ".part")
+                partial.outputStream().use { frame.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+                frame.recycle()
+                if (!partial.renameTo(file)) partial.delete()
+                trim()
+            }
         } else {
-            file.setLastModified(System.currentTimeMillis())
+            withContext(Dispatchers.IO) { file.setLastModified(System.currentTimeMillis()) }
         }
-        SourceFetchResult(ImageSource(file.toOkioPath(), FileSystem.SYSTEM), "image/jpeg", DataSource.DISK)
+        return SourceFetchResult(ImageSource(file.toOkioPath(), FileSystem.SYSTEM), "image/jpeg", CoilDataSource.DISK)
+    }
+
+    /**
+     * Until 0.25.5 the phone's own reader decided which videos had no frame, and refused some
+     * that play everywhere else. What it decided is forgotten once; the frames it took are kept.
+     */
+    private fun clearLegacyMarkers() {
+        if (!legacyMarkersCleared.compareAndSet(false, true)) return
+        folder.listFiles { file -> file.name.endsWith(".unsupported") || file.name.endsWith(".none") }
+            ?.forEach { it.delete() }
     }
 
     private fun remember(marker: File) {
@@ -372,34 +277,76 @@ class VideoFrameFetcher(private val data: VideoFrame, private val client: OkHttp
         class Failed(val error: IOException) : Extracted
     }
 
-    private fun extract(): Extracted {
-        val retriever = MediaMetadataRetriever()
-        val source = HttpMediaSource(client, data.url, MAX_BYTES)
-        // A read that failed is the download's fault, whatever the retriever makes of it.
-        fun failedRead(): Extracted? = when (val failure = source.failure) {
-            null -> null
-            is ReadLimitException -> Extracted.None
-            else -> Extracted.Failed(failure)
-        }
-        try {
-            retriever.setDataSource(source)
-            val frame = if (Build.VERSION.SDK_INT >= 27) {
-                retriever.getScaledFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, MAX_SIDE, MAX_SIDE)
-            } else {
-                retriever.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)?.let(::scaledDown)
+    private suspend fun extract(): Extracted {
+        val item = MediaItem.fromUri(data.url)
+        // First the header, to know there's a picture this phone has a decoder for: the frame
+        // extractor would wait forever for a picture it can't decode.
+        val video = try {
+            MetadataRetriever.Builder(context, item).setMediaSourceFactory(Media3.sources(client, MAX_BYTES)).build().use {
+                val groups = it.retrieveTrackGroups().awaitDetached()
+                (0 until groups.length).map(groups::get).firstOrNull { group -> group.type == C.TRACK_TYPE_VIDEO }?.getFormat(0)
             }
-            if (frame != null) return Extracted.Frame(upright(frame, retriever))
-            failedRead()?.let { return it }
-            // Sound only plays in the web app too, as a box with no picture.
-            val hasVideo = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO)
-            return if (hasVideo == "yes") Extracted.Unsupported else Extracted.None
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            // Not the URL: it can carry a token.
-            Log.i(TAG, "No frame: ${e.javaClass.simpleName}")
-            return failedRead() ?: if (e is IOException) Extracted.Failed(e) else Extracted.Unsupported
-        } finally {
-            retriever.release()
-            source.close()
+            return failure(e)
+        }
+        // Sound only plays in the web app too, as a box with no picture.
+        video ?: return Extracted.None
+        if (!hasDecoder(video)) return Extracted.Unsupported
+        return try {
+            FrameExtractor.Builder(context, item)
+                .setMediaSourceFactory(Media3.sources(client, MAX_BYTES))
+                .setSeekParameters(SeekParameters.CLOSEST_SYNC)
+                .setEffects(listOfNotNull(downscaling(video)))
+                .build()
+                .use { extractor -> withTimeout(TIMEOUT_MS) { extractor.getFrame(0).awaitDetached() } }
+                .let { Extracted.Frame(scaledDown(it.bitmap)) }
+        } catch (e: TimeoutCancellationException) {
+            Extracted.Failed(IOException("Took too long"))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            failure(e)
+        }
+    }
+
+    private fun hasDecoder(format: Format): Boolean {
+        if (format.sampleMimeType == null) return false
+        return runCatching {
+            MediaCodecUtil.getDecoderInfosSoftMatch(MediaCodecSelector.DEFAULT, format, false, false).isNotEmpty()
+        }.getOrDefault(true)
+    }
+
+    /** Has the frame made no bigger than [MAX_SIDE] while it's drawn, rather than afterwards. */
+    private fun downscaling(format: Format): Presentation? {
+        val turned = format.rotationDegrees % 180 != 0
+        val width = if (turned) format.height else format.width
+        val height = if (turned) format.width else format.height
+        if (width <= 0 || height <= 0 || maxOf(width, height) <= MAX_SIDE) return null
+        return Presentation.createForHeight((height.toLong() * MAX_SIDE / maxOf(width, height)).toInt().coerceAtLeast(2))
+    }
+
+    /** What a failure says about the video: only a failed download is tried again. */
+    private fun failure(e: Exception): Extracted {
+        // Not the message, nor the URL: either can carry a token.
+        Log.i(TAG, "No frame: ${e.javaClass.simpleName} ${(e as? PlaybackException)?.errorCodeName.orEmpty()}")
+        if (e.isReadLimit()) return Extracted.None
+        return when (e) {
+            is PlaybackException -> when (e.errorCode) {
+                PlaybackException.ERROR_CODE_TIMEOUT,
+                PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+                PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED -> Extracted.Failed(IOException(e.errorCodeName))
+                in 2000..2999 -> Extracted.Failed(IOException(e.errorCodeName))
+                in 3000..4999 -> Extracted.Unsupported
+                else -> Extracted.None
+            }
+            is ParserException -> Extracted.Unsupported
+            is IOException -> Extracted.Failed(e)
+            // The extractor's ways of saying there is no picture to take.
+            is IllegalArgumentException -> Extracted.None
+            else -> if (e.message?.startsWith("Reached end of stream") == true) Extracted.None
+                else Extracted.Failed(IOException(e.javaClass.simpleName))
         }
     }
 
@@ -410,20 +357,11 @@ class VideoFrameFetcher(private val data: VideoFrame, private val client: OkHttp
             .also { if (it !== frame) frame.recycle() }
     }
 
-    /** Some phones hand back a frame of a portrait video lying on its side. */
-    private fun upright(frame: Bitmap, retriever: MediaMetadataRetriever): Bitmap {
-        val rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
-        val width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: return frame
-        val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: return frame
-        if (rotation % 180 == 0 || width == height) return frame
-        // Shown turned, the video's sides swap; a frame that still has the stored shape wasn't turned.
-        if ((frame.width > frame.height) != (width > height)) return frame
-        return Bitmap.createBitmap(frame, 0, 0, frame.width, frame.height, Matrix().apply { postRotate(rotation.toFloat()) }, true)
-            .also { if (it !== frame) frame.recycle() }
-    }
-
-    class Factory(private val client: OkHttpClient, private val folder: File) : Fetcher.Factory<VideoFrame> {
-        override fun create(data: VideoFrame, options: Options, imageLoader: ImageLoader) = VideoFrameFetcher(data, client, folder)
+    class Factory(context: Context, private val client: OkHttpClient, private val folder: File) : Fetcher.Factory<VideoFrame> {
+        private val context = context.applicationContext
+        private val legacyMarkersCleared = AtomicBoolean(false)
+        override fun create(data: VideoFrame, options: Options, imageLoader: ImageLoader) =
+            VideoFrameFetcher(data, context, client, folder, legacyMarkersCleared)
     }
 
     private companion object {
@@ -432,14 +370,17 @@ class VideoFrameFetcher(private val data: VideoFrame, private val client: OkHttp
         const val MAX_FILES = 300
         /** The header and first frame are usually well under this, even with the header at the end. */
         const val MAX_BYTES = 24L * 1024 * 1024
+        const val TIMEOUT_MS = 60_000L
     }
 }
 
 /**
  * Plays the audio files in messages, one at a time, for the player the web app shows for them
- * (templates/markdown_audio.hbs). It reads them through [HttpMediaSource], so uploads keep their
- * login and a long file plays to the end, which a short-lived public link wouldn't allow.
+ * (templates/markdown_audio.hbs). It plays with Media3, reading through the app's own client
+ * ([Media3.sources]), so uploads keep their login and a long file plays to the end, which a
+ * short-lived public link wouldn't allow. Used from the main thread only.
  */
+@OptIn(UnstableApi::class)
 @Singleton
 class AudioPlayback @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -457,18 +398,21 @@ class AudioPlayback @Inject constructor(
     private val client = media.client
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state
-    private var player: MediaPlayer? = null
+    /** Made on the first play, and kept for the next files. */
+    private var player: ExoPlayer? = null
     private val durations = LruCache<String, Int>(200)
-    private val audioManager = context.getSystemService(AudioManager::class.java)
-    private val attributes = AudioAttributes.Builder()
-        .setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
-    private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-        .setAudioAttributes(attributes)
-        .setOnAudioFocusChangeListener { change -> if (change < 0) pause() }
-        .build()
+
+    private val listener = object : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) = sync(player)
+
+        override fun onPlayerError(error: PlaybackException) {
+            Log.i(TAG, "Couldn't play: ${error.errorCodeName}")
+            _state.update { it.copy(isPreparing = false, isPlaying = false, failed = true) }
+        }
+    }
 
     /** Where the playing file is, in milliseconds. */
-    val position: Int get() = runCatching { player?.currentPosition }.getOrNull() ?: 0
+    val position: Int get() = if (_state.value.url == null) 0 else player?.currentPosition?.toInt() ?: 0
 
     fun toggle(url: String) {
         val current = _state.value
@@ -476,8 +420,8 @@ class AudioPlayback @Inject constructor(
         when {
             current.url != url || player == null || current.failed -> play(url)
             current.isPreparing -> Unit
-            player.isPlaying -> pause()
-            else -> start()
+            player.playWhenReady -> player.pause()
+            else -> player.play()
         }
     }
 
@@ -485,80 +429,57 @@ class AudioPlayback @Inject constructor(
         val current = _state.value
         val player = player ?: return
         if (current.url != url || current.isPreparing || current.duration <= 0) return
-        player.seekTo((fraction.coerceIn(0f, 1f) * current.duration).toInt())
+        player.seekTo((fraction.coerceIn(0f, 1f) * current.duration).toLong())
     }
 
     /** How long a file plays, read from its header, without playing it. */
     suspend fun duration(url: String): Int? {
         durations.get(url)?.let { return it }
-        return withContext(Dispatchers.IO) {
-            val retriever = MediaMetadataRetriever()
-            try {
-                retriever.setDataSource(HttpMediaSource(client, url, 4L * 1024 * 1024))
-                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toIntOrNull()
-                    ?.also { durations.put(url, it) }
-            } catch (_: Exception) {
-                null
-            } finally {
-                retriever.release()
-            }
+        return try {
+            MetadataRetriever.Builder(context, MediaItem.fromUri(url))
+                .setMediaSourceFactory(Media3.sources(client, 4L * 1024 * 1024)).build().use { retriever ->
+                    val micros = retriever.retrieveDurationUs().awaitDetached()
+                    if (micros == C.TIME_UNSET || micros <= 0) null
+                    else (micros / 1000).toInt().also { durations.put(url, it) }
+                }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
         }
     }
 
     private fun play(url: String) {
-        release()
+        val player = player ?: Media3.player(context, client, C.AUDIO_CONTENT_TYPE_MUSIC).also {
+            it.addListener(listener)
+            player = it
+        }
         _state.value = State(url = url, isPreparing = true, duration = durations.get(url) ?: 0)
-        val player = MediaPlayer()
-        this.player = player
-        player.setAudioAttributes(attributes)
-        player.setOnPreparedListener {
-            if (this.player !== it) return@setOnPreparedListener
-            durations.put(url, it.duration)
-            _state.update { state -> state.copy(isPreparing = false, duration = it.duration.coerceAtLeast(0)) }
-            start()
-        }
-        player.setOnCompletionListener {
-            if (this.player !== it) return@setOnCompletionListener
-            _state.update { state -> state.copy(isPlaying = false) }
-            it.seekTo(0)
-            audioManager.abandonAudioFocusRequest(focus)
-        }
-        player.setOnErrorListener { failed, _, _ ->
-            if (this.player === failed) {
-                _state.update { state -> state.copy(isPreparing = false, isPlaying = false, failed = true) }
-                release(keepState = true)
-            }
-            true
-        }
-        try {
-            player.setDataSource(HttpMediaSource(client, url))
-            player.prepareAsync()
-        } catch (e: Exception) {
-            _state.update { it.copy(isPreparing = false, failed = true) }
-            release(keepState = true)
-        }
+        player.setMediaItem(MediaItem.fromUri(url))
+        player.playWhenReady = true
+        player.prepare()
     }
 
-    private fun start() {
-        val player = player ?: return
-        if (audioManager.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return
-        player.start()
-        _state.update { it.copy(isPlaying = true) }
-    }
-
-    private fun pause() {
-        val player = player ?: return
-        if (_state.value.isPreparing) return
-        runCatching { player.pause() }
-        _state.update { it.copy(isPlaying = false) }
-        audioManager.abandonAudioFocusRequest(focus)
-    }
-
-    private fun release(keepState: Boolean = false) {
-        player?.release()
-        player = null
-        audioManager.abandonAudioFocusRequest(focus)
-        if (!keepState) _state.value = State()
+    private fun sync(player: Player) {
+        val url = _state.value.url ?: return
+        if (_state.value.failed) return
+        val playbackState = player.playbackState
+        if (playbackState == Player.STATE_ENDED) {
+            // Back to the start, ready to play again.
+            player.pause()
+            player.seekTo(0)
+            return
+        }
+        val duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0 }?.toInt()
+        duration?.let { durations.put(url, it) }
+        _state.update {
+            it.copy(
+                isPreparing = it.isPreparing && playbackState != Player.STATE_READY,
+                isPlaying = player.playWhenReady && player.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE &&
+                    (playbackState == Player.STATE_READY || playbackState == Player.STATE_BUFFERING),
+                duration = duration ?: it.duration,
+            )
+        }
     }
 
     @EntryPoint
@@ -568,6 +489,8 @@ class AudioPlayback @Inject constructor(
     }
 
     companion object {
+        private const val TAG = "AudioPlayback"
+
         fun get(context: Context): AudioPlayback =
             EntryPointAccessors.fromApplication(context.applicationContext, Access::class.java).audioPlayback()
     }

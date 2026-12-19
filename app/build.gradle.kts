@@ -88,6 +88,8 @@ dependencies {
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.datasource.okhttp)
     implementation(libs.media3.ui.compose)
+    implementation(libs.media3.inspector)
+    implementation(libs.media3.inspector.frame)
 
     implementation(libs.firebase.messaging)
     // Both need JNA's Android build. Left alone they'd also pull in its desktop one.
