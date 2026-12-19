@@ -184,6 +184,7 @@ class ReadySetTest {
     }) {
         session.ensureReady(emptyList())
         settle(20.seconds)
+        assertTrue("making ready marks nothing read", server.requests.none { it.first.startsWith("POST messages/flags") })
         fun isReady(topic: String) = open(Narrow.InConversation(Conversation.Topic(7, topic))).first.state.value.isLoaded
         // From the first frame, as what made them ready showed them.
         assertTrue("unread", isReady("unread"))

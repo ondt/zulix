@@ -21,6 +21,7 @@ import dev.ondt.zulix.core.model.frequentEmoji
 import dev.ondt.zulix.core.store.Change
 import dev.ondt.zulix.core.store.HistoryLimits
 import dev.ondt.zulix.core.store.InMemoryMessageDb
+import dev.ondt.zulix.core.store.LIVE
 import dev.ondt.zulix.core.store.MessageCodec
 import dev.ondt.zulix.core.store.MessageDb
 import dev.ondt.zulix.core.store.MessageStore
@@ -903,10 +904,12 @@ class ZulipSession(
     /**
      * A window on [narrow] opening at [anchor], for as long as [scope] lives. One opening at the
      * first unread message shows what the last one showed until it has read the store, which
-     * takes a moment. Opening a conversation counts it among the ones kept ready.
+     * takes a moment, but only while the store vouches for the narrow's newest end: elsewhere the
+     * server's answer could differ from that page and would replace it. Opening a conversation
+     * counts it among the ones kept ready.
      */
     fun openFeed(narrow: Narrow, anchor: Anchor, scope: CoroutineScope): MessageWindow {
-        val page = if (anchor == Anchor.FirstUnread) synchronized(pages) { pages[narrow] } else null
+        val page = if (anchor == Anchor.FirstUnread && isNewestTrusted(narrow)) synchronized(pages) { pages[narrow] } else null
         val window = MessageWindow(this, narrow, anchor, scope, page?.let(::reopened))
         if (narrow is Narrow.InConversation) {
             store.opened(narrow.conversation, now())
@@ -916,6 +919,11 @@ class ZulipSession(
             }
         }
         return window
+    }
+
+    private fun isNewestTrusted(narrow: Narrow): Boolean {
+        val realm = _state.value ?: return false
+        return isStoreCurrent && store.trusted(narrow, realm).find(LIVE) != null
     }
 
     /** A page shown before, opening at the first message unread by now. */
