@@ -63,7 +63,10 @@ fun InlineText(
     val colors = ZulixTheme.colors
     val environment = LocalContentEnvironment.current
     val math = rememberInlineMath(inlines, style)
-    val written = remember(inlines, colors, environment, math) { InlineWriter(colors, environment, math).write(inlines) }
+    val message = LocalMessageContext.current
+    val written = remember(inlines, colors, environment, math, message) {
+        InlineWriter(colors, environment, math, message).write(inlines)
+    }
     val inlineContent = remember(inlines, environment, math) {
         val emoji = if (environment.showsEmojiAsText) emptyMap()
         else inlines.emoji().associate { emoji ->
@@ -166,6 +169,7 @@ private class InlineWriter(
     private val colors: ZulixColors,
     private val environment: ContentEnvironment,
     private val math: InlineMath,
+    private val message: MessageContext,
 ) {
     private val out = AnnotatedString.Builder()
     private val marks = mutableListOf<Mark>()
@@ -229,21 +233,25 @@ private class InlineWriter(
         if (out.length > from) marks += Underline(from, out.length, decoration)
     }
 
-    // The web app's inline code (rendered_markdown.css code): 0.825em, in the link color inside a link.
-    private fun code(text: String) = background(BoxFont.CODE, colors.code, padding = Padding.CODE) {
-        out.withStyle(SpanStyle(fontFamily = SourceCode, fontSize = 0.825.em,
-            color = if (inLink) Color.Unspecified else colors.codeText)) { append(text) }
-    }
+    // The web app's inline code (rendered_markdown.css code): 0.825em, in the link color inside a
+    // link. In a message tinted for a mention, on a little more grey (--color-markdown-code-background-mentions).
+    private fun code(text: String) =
+        background(BoxFont.CODE, if (message.isMentionTinted) colors.codeInMention else colors.code, padding = Padding.CODE) {
+            out.withStyle(SpanStyle(fontFamily = SourceCode, fontSize = 0.825.em,
+                color = if (inLink) Color.Unspecified else colors.codeText)) { append(text) }
+        }
 
     // As the web app colors them (rendered_markdown.css .user-mention and the rest): mentions of
     // people on the direct mention color, of groups and everyone on the group one, and in a color
-    // of their own, semibold, when they're of you. A silent mention of everyone isn't; one of a
-    // group you're in is, silent or not, as rendered_markdown.ts marks it.
+    // of their own, semibold, when they're of you. As rendered_markdown.ts marks them: @all and
+    // the like when the server flagged the message stream_wildcard_mentioned for you, @topic when
+    // topic_wildcard_mentioned, and a group you're in, silent or not.
     private fun mention(mention: Inline.Mention) {
         val isGroup = mention.kind != Inline.MentionKind.USER
         val isYou = when (mention.kind) {
             Inline.MentionKind.USER -> mention.userId == environment.selfUserId
-            Inline.MentionKind.WILDCARD -> !mention.isSilent
+            Inline.MentionKind.WILDCARD ->
+                if (mention.isTopicWildcard) message.isTopicWildcardMentioned else message.isChannelWildcardMentioned
             Inline.MentionKind.GROUP -> mention.groupId in environment.selfGroupIds
         }
         val style = SpanStyle(
@@ -400,8 +408,9 @@ internal class InlineTextForTest(
 @VisibleForTesting
 internal fun inlineTextForTest(
     inlines: List<Inline>, colors: ZulixColors, environment: ContentEnvironment,
+    message: MessageContext = MessageContext(),
 ): InlineTextForTest {
-    val written = InlineWriter(colors, environment, InlineMath.None).write(inlines)
+    val written = InlineWriter(colors, environment, InlineMath.None, message).write(inlines)
     val pills = written.marks.filterIsInstance<Background>().map { it.start until it.end }
     return InlineTextForTest(written.text, emptyList(), pills)
 }

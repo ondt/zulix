@@ -329,9 +329,11 @@ private fun parseMention(element: Element, classes: Set<String>): Inline.Mention
     val userId = element.attr("data-user-id")
     val kind = when {
         "user-group-mention" in classes -> Inline.MentionKind.GROUP
-        "topic-mention" in classes || "channel-wildcard-mention" in classes || userId == "*" -> Inline.MentionKind.WILDCARD
+        "topic-mention" in classes || "channel-wildcard-mention" in classes || userId == "*" ||
+            element.attr("data-user-email") == "*" -> Inline.MentionKind.WILDCARD
         else -> Inline.MentionKind.USER
     }
     return Inline.Mention(element.text(), userId.toIntOrNull(), kind, isSilent = "silent" in classes,
-        groupId = if (kind == Inline.MentionKind.GROUP) element.attr("data-user-group-id").toIntOrNull() else null)
+        groupId = if (kind == Inline.MentionKind.GROUP) element.attr("data-user-group-id").toIntOrNull() else null,
+        isTopicWildcard = "topic-mention" in classes)
 }

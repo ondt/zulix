@@ -56,6 +56,8 @@ import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
+import dev.ondt.zulix.ui.content.LocalMessageContext
+import dev.ondt.zulix.ui.content.MessageContext
 import dev.ondt.zulix.ui.content.MessageContentView
 import dev.ondt.zulix.ui.home.conversationName
 import dev.ondt.zulix.ui.home.nameStyle
@@ -94,20 +96,22 @@ fun MessageRow(
             onClick = {}, onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() },
             indication = null, interactionSource = null)
         .padding(messagePadding(item.isTopEdge, item.isBottomEdge))) {
-        MessageLayout(
-            showSender = item.showSender,
-            name = message.senderName,
-            avatarUrl = message.senderAvatarUrl ?: sender?.avatarUrl,
-            isBot = sender?.isBot == true,
-            time = Times.time(message.sentAt, LocalContentEnvironment.current.use24HourTime),
-            isStarred = message.isStarred,
-            isEdited = message.showsEdited,
-            meMessage = message.content.takeIf { message.isMeMessage },
-        ) {
-            if (!message.isMeMessage) MessageBody(message)
-            // Otherwise it's next to the sender's name.
-            if (message.showsEdited && (!item.showSender || message.isMeMessage)) EditedMarker(Modifier.padding(top = 2.dp))
-            if (item.reactions.isNotEmpty()) ReactionRow(item.reactions, onReact, onShowReactors)
+        CompositionLocalProvider(LocalMessageContext provides MessageContext.of(message.flags, isMentionTinted = item.tint != null)) {
+            MessageLayout(
+                showSender = item.showSender,
+                name = message.senderName,
+                avatarUrl = message.senderAvatarUrl ?: sender?.avatarUrl,
+                isBot = sender?.isBot == true,
+                time = Times.time(message.sentAt, LocalContentEnvironment.current.use24HourTime),
+                isStarred = message.isStarred,
+                isEdited = message.showsEdited,
+                meMessage = message.content.takeIf { message.isMeMessage },
+            ) {
+                if (!message.isMeMessage) MessageBody(message)
+                // Otherwise it's next to the sender's name.
+                if (message.showsEdited && (!item.showSender || message.isMeMessage)) EditedMarker(Modifier.padding(top = 2.dp))
+                if (item.reactions.isNotEmpty()) ReactionRow(item.reactions, onReact, onShowReactors)
+            }
         }
     }
 }
