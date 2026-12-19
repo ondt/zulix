@@ -61,6 +61,11 @@
         <item quantity="one">Catching up on <xliff:g id="count">%s</xliff:g> change</item>
         <item quantity="other">Catching up on <xliff:g id="count">%s</xliff:g> changes</item>
     </plurals>
+    <!-- How many of the changes are applied so far, out of all of them, which picks the plural form. -->
+    <plurals name="task_catching_up_progress">
+        <item quantity="one">Catching up on <xliff:g id="done">%1$s</xliff:g>/<xliff:g id="count">%2$s</xliff:g> change</item>
+        <item quantity="other">Catching up on <xliff:g id="done">%1$s</xliff:g>/<xliff:g id="count">%2$s</xliff:g> changes</item>
+    </plurals>
     <string name="task_loading_recent">Downloading recent messages</string>
     <string name="task_loading_recent_slow">Still downloading recent messages…</string>
     <string name="task_loading_new">Downloading new messages</string>

@@ -119,8 +119,11 @@ private fun taskText(shown: ShownTask, serverAddress: String): String {
         Task.OpeningSaved -> stringResource(if (slow) R.string.task_opening_saved_slow else R.string.task_opening_saved)
         Task.Connecting -> stringResource(if (slow) R.string.task_connecting_slow else R.string.connecting, serverAddress)
         Task.LoadingAccount -> stringResource(if (slow) R.string.task_loading_account_slow else R.string.task_loading_account)
-        is Task.CatchingUp -> task.changes?.let { pluralStringResource(R.plurals.task_catching_up_count, it, formatCount(it)) }
-            ?: stringResource(if (slow) R.string.task_catching_up_slow else R.string.task_catching_up)
+        is Task.CatchingUp -> when (val changes = task.changes) {
+            null -> stringResource(if (slow) R.string.task_catching_up_slow else R.string.task_catching_up)
+            1 -> pluralStringResource(R.plurals.task_catching_up_count, 1, formatCount(1))
+            else -> pluralStringResource(R.plurals.task_catching_up_progress, changes, formatCount(task.applied), formatCount(changes))
+        }
         is Task.LoadingNewMessages -> task.received?.let { pluralStringResource(R.plurals.task_saving_messages, it, formatCount(it)) }
             ?: stringResource(when {
                 task.isFirst -> if (slow) R.string.task_loading_recent_slow else R.string.task_loading_recent

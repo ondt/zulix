@@ -62,6 +62,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
@@ -486,11 +487,17 @@ class ZulipSession(
         val state = _state.value ?: return tasks.end(Task.CatchingUp())
         val changes = drained.sumOf { it.events?.size ?: 0 }
         if (changes > 0) tasks.show(Task.CatchingUp(changes))
+        // Counted as the store takes each in, on its thread, while the next ones are parsed here.
+        val applied = AtomicInteger()
+        val counted = {
+            val count = applied.incrementAndGet()
+            tasks.update(Task.CatchingUp(changes, count)) { it is Task.CatchingUp && it.changes == changes && it.applied < count }
+        }
         for (old in drained) {
             if (old.events == null) store.markGap(inAllAlong(subscribedBefore))
             else for (json in old.events) {
                 val event = Event.parse(ZulipJson, json)
-                store.onDrainedEvent(event, state.selfUserId, _state.value ?: state)
+                store.onDrainedEvent(event, state.selfUserId, _state.value ?: state, applied = counted) ?: counted()
                 store.onChannels(event) { state.channels[it]?.isPrivate == true }
             }
         }

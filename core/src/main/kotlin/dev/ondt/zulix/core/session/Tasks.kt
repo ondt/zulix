@@ -29,9 +29,10 @@ sealed interface Task {
 
     /**
      * Fetching and applying what changed while the app wasn't running, from the event queues of
-     * earlier runs. [changes] is how many events they held, once they're here.
+     * earlier runs. [changes] is how many events they held, once they're here, and [applied]
+     * how many of those the saved messages have taken in so far.
      */
-    data class CatchingUp(val changes: Int? = null) : Task
+    data class CatchingUp(val changes: Int? = null, val applied: Int = 0) : Task
 
     /**
      * Fetching the messages that came since the newest saved one, or with [isFirst], the newest
@@ -56,6 +57,15 @@ class Tasks {
     internal fun show(task: Task) = _running.update { list ->
         val index = list.indexOfFirst { it.key == task.key }
         if (index < 0) list + task else list.toMutableList().also { it[index] = task }
+    }
+
+    /**
+     * Puts [task] in the place of the running task with its key, if there is one and [replaces]
+     * it, which is asked atomically: a task that has ended stays ended.
+     */
+    internal fun update(task: Task, replaces: (Task) -> Boolean = { true }) = _running.update { list ->
+        val index = list.indexOfFirst { it.key == task.key }
+        if (index < 0 || !replaces(list[index])) list else list.toMutableList().also { it[index] = task }
     }
 
     /** Ends the task with [task]'s key, if it's running. */

@@ -347,9 +347,10 @@ class MessageStore(
      * For an event from the queue of an earlier run, drained after this run's register. Its
      * read and starred flags are older than register's, which [reconcile] brought in, so
      * flag events are left out, and a new message takes them from [now]: register's lists
-     * and the live events since. Everything else applies as it would live.
+     * and the live events since. Everything else applies as it would live. [applied] runs on
+     * the store's thread once the op that applies it is done, unless it changes nothing here.
      */
-    fun onDrainedEvent(event: Event, selfUserId: Int, now: RealmState): Long? {
+    fun onDrainedEvent(event: Event, selfUserId: Int, now: RealmState, applied: (() -> Unit)? = null): Long? {
         val historyPublic = { channelId: Int -> now.channels[channelId]?.historyPublicToSubscribers }
         var holes: MoveHoles? = null
         val effect: MessageDb.() -> Unit = when (event) {
@@ -363,14 +364,20 @@ class MessageStore(
             }
             else -> effectOf(event, selfUserId, historyPublic)?.also { holes = it.second }?.first ?: return null
         }
-        return record(effect, holes)
+        return record(effect, holes, applied)
     }
 
-    /** [holes], of a move, is told once the op that applied it is done. */
-    private fun record(effect: MessageDb.() -> Unit, holes: MoveHoles? = null): Long {
+    /** [holes], of a move, is told once the op that applied it is done, and so is [done]. */
+    private fun record(effect: MessageDb.() -> Unit, holes: MoveHoles? = null, done: (() -> Unit)? = null): Long {
         missedByFetch.forEach { it += effect }
         holes?.let { movedIn += it }
-        return send(Op(writes = true, effect, done = holes?.let { { it.applied.complete(Unit) } }))
+        val told: (() -> Unit)? = if (holes == null) done else {
+            {
+                holes.applied.complete(Unit)
+                done?.invoke()
+            }
+        }
+        return send(Op(writes = true, effect, done = told))
     }
 
     /**
