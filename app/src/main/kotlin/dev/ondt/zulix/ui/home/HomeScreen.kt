@@ -792,7 +792,7 @@ private fun LineWithTime(time: String?, content: @Composable (Modifier) -> Unit)
 /**
  * The channel, a chevron and the topic on one line, as in the feed's recipient bar. The channel
  * is muted and at normal weight so the topic stands out. Each is cut short with an ellipsis: the
- * channel gets at most [ChannelShare] of the line, or more when the topic is short enough to
+ * channel gets at most [CHANNEL_SHARE] of the line, or more when the topic is short enough to
  * leave room, and the topic gets the rest.
  */
 @Composable
@@ -824,7 +824,7 @@ private fun ChannelAndTopic(channel: Channel?, modifier: Modifier, topic: @Compo
 ) { (channelPart, topicPart), constraints ->
     val width = constraints.maxWidth
     val topicWants = topicPart.maxIntrinsicWidth(constraints.maxHeight)
-    val channelMax = maxOf((width * ChannelShare).toInt(), width - topicWants)
+    val channelMax = maxOf((width * CHANNEL_SHARE).toInt(), width - topicWants)
     val channelPlaceable = channelPart.measure(constraints.copy(minWidth = 0, maxWidth = channelMax.coerceIn(0, width)))
     val topicPlaceable = topicPart.measure(constraints.copy(minWidth = 0, maxWidth = width - channelPlaceable.width))
     val height = maxOf(channelPlaceable.height, topicPlaceable.height)
@@ -835,7 +835,7 @@ private fun ChannelAndTopic(channel: Channel?, modifier: Modifier, topic: @Compo
 }
 
 /** At 360dp the line is about 230dp beside the time, so the channel gets up to about 90dp. */
-private const val ChannelShare = 0.4f
+private const val CHANNEL_SHARE = 0.4f
 
 @Composable
 internal fun ChannelLabel(channel: Channel?, modifier: Modifier = Modifier) =

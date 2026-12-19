@@ -95,8 +95,13 @@ fun NewConversationContent(initialChannelId: Int?, realm: RealmState, onBack: ()
         topBar = {
             TopAppBar(
                 title = {
+                    val title = if (channel != null) {
+                        stringResource(R.string.new_conversation_topic_in, channel.name)
+                    } else {
+                        stringResource(R.string.new_message)
+                    }
                     Text(
-                        channel?.let { stringResource(R.string.new_conversation_topic_in, it.name) } ?: stringResource(R.string.new_message),
+                        title,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

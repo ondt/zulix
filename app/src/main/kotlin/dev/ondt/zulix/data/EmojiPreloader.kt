@@ -169,7 +169,7 @@ class EmojiPreloader @Inject constructor(
                 val customUrl = urls.singleOrNull()?.takeIf { emoji.type == Emoji.CUSTOM && pixels > EmojiOriginals.SERVER_SIZE }
                 EmojiImages.candidates(context, urls, customUrl, customUrl?.let(originals::record), pixels).firstOrNull()
             }
-            .filterNot { it is OriginalEmoji && it.isAnimated || it is String && it.endsWith(".gif", ignoreCase = true) }
+            .filterNot { (it is OriginalEmoji && it.isAnimated) || (it is String && it.endsWith(".gif", ignoreCase = true)) }
             .map { data -> async { permits.withPermit { loader.execute(EmojiImages.request(context, data, pixels)) } } }
             .awaitAll()
     }

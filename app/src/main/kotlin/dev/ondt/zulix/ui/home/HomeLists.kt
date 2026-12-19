@@ -101,8 +101,11 @@ fun RealmState.channelGroups(): List<ChannelGroup> {
         )
     }
     val hidesInactive = when (settings.demoteInactiveChannels) {
-        1 -> rows.size >= 20 // "automatic", with the web app's threshold
+        // "automatic", with the web app's threshold
+        1 -> rows.size >= 20
+
         2 -> true
+
         else -> false
     }
     return inSections(rows) { it.channel }.map { (section, sectionRows) ->

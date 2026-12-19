@@ -76,12 +76,12 @@ fun feedItems(messages: List<Message>, outgoing: List<OutgoingMessage>, showReci
         val item = items[index] as? FeedItem.Posted ?: continue
         val above = items.getOrNull(index - 1) as? FeedItem.Posted
         val below = items.getOrNull(index + 1)
-        val continuesBelow = below is FeedItem.Posted && !below.showSender || below is FeedItem.Outgoing && !below.showSender
+        val continuesBelow = (below is FeedItem.Posted && !below.showSender) || (below is FeedItem.Outgoing && !below.showSender)
         // A mention's tint has edges of its own, even in the middle of a run.
         val tint = item.tint
         items[index] = item.copy(
-            isTopEdge = item.showSender || tint != null && above?.tint != tint,
-            isBottomEdge = !continuesBelow || tint != null && (below as? FeedItem.Posted)?.tint != tint,
+            isTopEdge = item.showSender || (tint != null && above?.tint != tint),
+            isBottomEdge = !continuesBelow || (tint != null && (below as? FeedItem.Posted)?.tint != tint),
         )
     }
     return items.asReversed()

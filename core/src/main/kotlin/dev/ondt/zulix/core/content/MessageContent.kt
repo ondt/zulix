@@ -66,9 +66,10 @@ sealed interface Block {
      */
     data class ItemList(val start: Int?, val items: List<List<Block>>, val loose: Boolean = false) : Block
     data class Spoiler(val header: List<Block>, val content: List<Block>) : Block
-    /** [katexHtml] is the server's KaTeX layout of it (its .katex-html element), or null if there is none to draw. */
 
     /**
+     * [katexHtml] is the server's KaTeX layout of it (its .katex-html element), or null if there is none to draw.
+     *
      * [firstEquation] is the number of its first automatically numbered equation, if it has any:
      * they count up through the message (see EquationNumbers.kt).
      */

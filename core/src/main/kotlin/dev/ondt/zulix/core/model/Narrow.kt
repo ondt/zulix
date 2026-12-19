@@ -66,7 +66,8 @@ sealed interface Narrow {
 
             is InChannel -> term("channel", JsonPrimitive(narrow.channelId))
 
-            CombinedFeed -> term("in", JsonPrimitive("home")) // leaves out muted conversations
+            // leaves out muted conversations
+            CombinedFeed -> term("in", JsonPrimitive("home"))
 
             Mentions -> term("is", JsonPrimitive("mentioned"))
 

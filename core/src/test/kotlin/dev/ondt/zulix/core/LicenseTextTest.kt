@@ -2,12 +2,12 @@ package dev.ondt.zulix.core
 
 import dev.ondt.zulix.core.content.Block
 import dev.ondt.zulix.core.licenses.LicenseFile
+import dev.ondt.zulix.core.licenses.ZULIX_NOTICE
 import dev.ondt.zulix.core.licenses.formatLicenseFile
 import dev.ondt.zulix.core.licenses.formatNotice
 import dev.ondt.zulix.core.licenses.licenseAsset
 import dev.ondt.zulix.core.licenses.licenseDocuments
 import dev.ondt.zulix.core.licenses.splitOflNotice
-import dev.ondt.zulix.core.licenses.zulixNotice
 import org.jsoup.Jsoup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -115,7 +115,7 @@ class LicenseTextTest {
             "Zulix\nCopyright 2026 Someone\n\nLicensed under the License (see LICENSE).\n\nMore, listed in a/b.md and c.md.",
             formatNotice(text),
         )
-        assertEquals(listOf(LicenseFile.Note(formatNotice(text))), formatLicenseFile(zulixNotice, text))
+        assertEquals(listOf(LicenseFile.Note(formatNotice(text))), formatLicenseFile(ZULIX_NOTICE, text))
         assertEquals("a\nb\n\nc d", formatNotice("a\r\nb\r\n \r\nc\r\nd\r\n"))
     }
 

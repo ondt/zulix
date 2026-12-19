@@ -268,7 +268,7 @@ internal class ContainerTransform {
                 .drawWithContent {
                     val mode = morph.resolve()
                     // A picture's screen moves the picture itself, reading what resolve() found.
-                    if (mode == Mode.STILL || mode == Mode.MORPH && opening.look == null) return@drawWithContent drawContent()
+                    if (mode == Mode.STILL || (mode == Mode.MORPH && opening.look == null)) return@drawWithContent drawContent()
                     content.record { this@drawWithContent.drawContent() }
                     if (mode == Mode.WITHOUT_SPOT) {
                         drawWithoutSpot(content, morph.raw)

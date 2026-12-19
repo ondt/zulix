@@ -640,7 +640,7 @@ private class KatexLayouter(private val measurer: KatexMeasurer, firstEquation: 
             when {
                 child.normalName() == "svg" -> {
                     items += Placed(0f, 0f, null, layoutSvg(child, element, context))
-                    fills = fills || context.container == null && Style(child).em("width") == null
+                    fills = fills || (context.container == null && Style(child).em("width") == null)
                 }
 
                 child.has("vlist-s") -> Unit

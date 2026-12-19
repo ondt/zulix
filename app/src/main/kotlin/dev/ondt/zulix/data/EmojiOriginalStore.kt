@@ -172,7 +172,8 @@ class EmojiOriginalStore @Inject constructor(
         val bytes = runInterruptible(Dispatchers.IO) {
             client.newCall(Request.Builder().url(EmojiOriginals.originalUrl(url)).build()).execute().use { response ->
                 when {
-                    response.code in 400..499 -> null // none: uploaded before servers kept them
+                    // none: uploaded before servers kept them
+                    response.code in 400..499 -> null
 
                     !response.isSuccessful -> throw java.io.IOException("HTTP ${response.code}")
 

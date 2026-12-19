@@ -142,7 +142,7 @@ fun RealmState.shows(row: RecentConversation, filters: RecentFilters, query: Str
             val visibility = row.visibility
             val unmutedOrFollowed = visibility == TopicVisibility.UNMUTED || visibility == TopicVisibility.FOLLOWED
             if (filters.view == RecentView.STANDARD &&
-                (visibility == TopicVisibility.MUTED || channel!!.isMuted && !unmutedOrFollowed)
+                (visibility == TopicVisibility.MUTED || (channel!!.isMuted && !unmutedOrFollowed))
             ) {
                 return false
             }

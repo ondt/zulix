@@ -17,7 +17,7 @@ sealed interface LicenseFile {
 }
 
 /** Zulix's NOTICE, which the app's build copies in from the repository's root (app/build.gradle.kts). */
-const val zulixNotice = "Zulix-NOTICE.txt"
+const val ZULIX_NOTICE = "Zulix-NOTICE.txt"
 
 /** Zulix's own documents in licenses/, which the app has as HTML. The other .md files are license texts. */
 val licenseDocuments = setOf("THIRDPARTY.md", "libraries.md")
@@ -29,7 +29,7 @@ fun licenseAsset(name: String) = if (name in licenseDocuments) "$name.html" else
 fun formatLicenseFile(name: String, text: String): List<LicenseFile> = when {
     name in licenseDocuments -> listOf(LicenseFile.Document(parseMessageContent(text)))
 
-    name == zulixNotice -> listOf(LicenseFile.Note(formatNotice(text)))
+    name == ZULIX_NOTICE -> listOf(LicenseFile.Note(formatNotice(text)))
 
     else -> {
         val lines = text.lines().map { it.trimEnd().replace("\t", "    ").replace("\u000C", "") }.dropLastWhile { it.isEmpty() }

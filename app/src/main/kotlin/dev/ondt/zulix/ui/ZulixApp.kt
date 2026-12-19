@@ -61,7 +61,8 @@ data class LaunchRequest(val conversation: Conversation? = null, val loginRedire
 @Composable
 fun ZulixApp(state: SessionState, request: LaunchRequest?, onRequestHandled: () -> Unit) {
     when (state) {
-        SessionState.Loading -> Box(Modifier) // the splash screen covers this
+        // the splash screen covers this
+        SessionState.Loading -> Box(Modifier)
 
         is SessionState.LoggedOut -> ZulixTheme {
             LoginScreen(state.wasRevoked, request?.loginRedirect, onRequestHandled)

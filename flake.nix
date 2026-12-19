@@ -48,7 +48,7 @@
             BUILD_TOOLS = "${sdkRoot}/build-tools/${buildTools}";
           };
 
-          # nix fmt. Respects .gitignore and .git/info/exclude.
+          # nix fmt, and `treefmt --ci` in the check app. Respects .gitignore and .git/info/exclude.
           treefmt = pkgs.treefmt.withConfig {
             runtimeInputs = [
               pkgs.ktlint
@@ -134,8 +134,9 @@
 
           check =
             script "zulix-check"
-              "Run the install script's test, the core and app JVM tests and Android lint, and build everything"
+              "Check formatting, run the install script's test, the core and app JVM tests and Android lint, and build everything"
               ''
+                treefmt --ci
                 bash ${./nix}/install-and-run-test.sh
                 cd "$root"
                 gradle -q --console=plain :core:test :app:testDebugUnitTest :app:lint :app:assembleRelease \

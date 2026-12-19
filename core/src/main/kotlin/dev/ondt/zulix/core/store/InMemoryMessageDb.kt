@@ -196,7 +196,8 @@ class InMemoryMessageDb : MessageDb {
     @Synchronized override fun idsWithFlags(mask: Int, set: Boolean): List<Long> =
         messages.values.filter { (it.flags and mask != 0) == set }.map { it.id }
 
-    @Synchronized override fun ids(filter: RowFilter, from: Long, to: Long, descending: Boolean, limit: Int, unreadOnly: Boolean): List<Long> {
+    @Synchronized
+    override fun ids(filter: RowFilter, from: Long, to: Long, descending: Boolean, limit: Int, unreadOnly: Boolean): List<Long> {
         if (from > to) return emptyList()
         val range = messages.subMap(from, true, to, true).values
         return (if (descending) range.reversed() else range).asSequence()

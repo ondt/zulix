@@ -224,7 +224,7 @@ class FakeServer(dispatcher: CoroutineDispatcher, timeSource: TimeSource = TimeS
                 val narrow = params["narrow"].orEmpty()
                 val found = ids.sorted().mapNotNull { direct[it] ?: unreceived[it]?.takeIf { channel != null } }
                     .filter { channel == null || "\"stream_id\":$channel," in it }
-                    .filter { "\"reaction\"" !in narrow || "\"sender_id\":5," in it && "\"reactions\":[{" in it }
+                    .filter { "\"reaction\"" !in narrow || ("\"sender_id\":5," in it && "\"reactions\":[{" in it) }
                     .filter { "\"starred\"" !in narrow || "\"starred\"" in it }
                 json("""{"messages":[${found.joinToString()}]}""")
             }

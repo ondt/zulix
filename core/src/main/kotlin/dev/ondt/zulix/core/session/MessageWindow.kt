@@ -593,7 +593,7 @@ class MessageWindow internal constructor(
         pinned += now
         val hasNewest = hi == LIVE && (
             liveProven ||
-                session.store.isCaughtUp && realm != null && session.store.trusted(narrow, realm).find(LIVE) != null
+                (session.store.isCaughtUp && realm != null && session.store.trusted(narrow, realm).find(LIVE) != null)
             )
         _state.update { change(it).copy(messages = messages, hasOldest = lo <= 0 && hi >= lo, hasNewest = hasNewest) }
     }

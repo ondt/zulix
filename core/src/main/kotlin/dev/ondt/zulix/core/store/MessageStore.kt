@@ -250,7 +250,7 @@ class MessageStore(
         publish(changes)
         _spans.value = spanState
         _receivedFrom.value = receivedState
-        if (changes == null || changes.isEmpty() && changedSpans.isEmpty()) return
+        if (changes == null || (changes.isEmpty() && changedSpans.isEmpty())) return
         _changes.tryEmit(Change(++version, changes.inserted, changes.updated, changes.deleted, changes.moved, changedSpans.toSet(), upTo))
         changedSpans.clear()
     }
@@ -399,7 +399,7 @@ class MessageStore(
      */
     fun reconcile(unread: Set<Long>, oldUnreadsMissing: Boolean, starred: Set<Long>, unreadMentions: Set<Long>) = post {
         val lowest = unread.minOrNull()
-        fun isListed(id: Long) = !oldUnreadsMissing || lowest != null && id >= lowest
+        fun isListed(id: Long) = !oldUnreadsMissing || (lowest != null && id >= lowest)
         setFlags(idsWithFlags(MessageFlags.READ, set = false).filter { it !in unread && isListed(it) }, MessageFlags.READ, on = true)
         setFlags(idsWithFlags(MessageFlags.READ, set = true).filter { it in unread }, MessageFlags.READ, on = false)
         setFlags(idsWithFlags(MessageFlags.STARRED, set = true).filter { it !in starred }, MessageFlags.STARRED, on = false)
@@ -517,13 +517,13 @@ class MessageStore(
     /** Whether this start's catch-up is done, so the lists show what the server has. */
     val isCaughtUp get() = caughtUp
 
-    private val _caughtUp = MutableStateFlow(false)
+    private val _caughtUpFlow = MutableStateFlow(false)
 
     /**
      * [isCaughtUp], to follow: until then, spans that reach the newest message only did as of
      * the last time the app was connected.
      */
-    val caughtUpFlow: StateFlow<Boolean> = _caughtUp.asStateFlow()
+    val caughtUpFlow: StateFlow<Boolean> = _caughtUpFlow.asStateFlow()
 
     /**
      * Call when the session registers a new event queue, before applying its events:
@@ -533,7 +533,7 @@ class MessageStore(
         job?.cancel()
         missedByFetch.clear() // of fetches that were cancelled
         caughtUp = false
-        _caughtUp.value = false
+        _caughtUpFlow.value = false
         isPruned = false
         refreshedFrom = null
         // Before any event of the new queue can save a newer message.
@@ -572,7 +572,7 @@ class MessageStore(
             }
         }
         caughtUp = true
-        _caughtUp.value = true
+        _caughtUpFlow.value = true
     }
 
     private suspend fun fetchNewest(api: ZulipApi, selfUserId: Int, older: Stretch?) {
@@ -637,7 +637,7 @@ class MessageStore(
     private suspend fun checkLimits(meta: HistoryMeta): HistoryMeta {
         if (meta.isComplete) return meta
         val (count, oldest) = read { count(meta.from) to oldest(meta.from)?.timestamp }
-        val reached = count >= limits.maximum || count >= limits.minimum && oldest != null && oldest < cutoff()
+        val reached = count >= limits.maximum || (count >= limits.minimum && oldest != null && oldest < cutoff())
         if (!reached) return meta
         // An older stretch beyond the limits would only be pruned.
         write(meta.older?.let { it.first..it.last } ?: LongRange.EMPTY, null, 0) { it.copy(isComplete = true, older = null) }
@@ -984,7 +984,10 @@ class MessageStore(
                             if (private) {
                                 delete(
                                     ids(RowFilter.InChannel(channelId), 0, LIVE, false, Int.MAX_VALUE)
-                                        .chunked(500).flatMap { get(it) }.filter { it.flags and MessageFlags.HISTORICAL != 0 }.map { it.id },
+                                        .chunked(500)
+                                        .flatMap { get(it) }
+                                        .filter { it.flags and MessageFlags.HISTORICAL != 0 }
+                                        .map { it.id },
                                 )
                             }
                         }

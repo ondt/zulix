@@ -81,7 +81,10 @@ object EmojiOriginals {
     /** Whether the upload is worth fetching (again), with copies stored at [cap] px. */
     fun needsFetch(record: OriginalRecord?, cap: Int): Boolean = when (record) {
         null -> true
-        is OriginalRecord.Ready -> !record.isAnimated && record.stored < min(record.side, cap) // the font got larger
+
+        // the font got larger
+        is OriginalRecord.Ready -> !record.isAnimated && record.stored < min(record.side, cap)
+
         OriginalRecord.Absent, is OriginalRecord.Small, is OriginalRecord.Heavy -> false
     }
 
@@ -197,10 +200,11 @@ object ImageFrames {
         }
         while (at < bytes.size && frames < 2) {
             when (bytes.u8(at++)) {
+                // an extension: its label, then its blocks
                 0x21 -> {
                     at++
                     if (!skipBlocks()) break
-                } // an extension: its label, then its blocks
+                }
 
                 0x2C -> {
                     if (at + 9 > bytes.size) break

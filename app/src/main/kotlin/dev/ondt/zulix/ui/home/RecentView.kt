@@ -338,7 +338,15 @@ private fun FolderChip(folder: FolderFilter, realm: RealmState, onChoose: (Folde
         FilterChip(
             active,
             { isOpen = true },
-            { Text(folderName(folder, realm), style = chipLabel, fontStyle = folder.style, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            {
+                Text(
+                    folderName(folder, realm),
+                    style = chipLabel,
+                    fontStyle = folder.style,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
             leadingIcon = {
                 AppIcon(
                     if (active) R.drawable.ic_filter_alt else R.drawable.ic_folder_chevron,
@@ -577,7 +585,7 @@ internal fun relativeTime(time: RelativeTime): String = when (time) {
 // region Row
 
 /** The last message under each row, which desktop doesn't show. One switch, so either can ship. */
-private const val ShowPreview = false
+private const val SHOW_PREVIEW = false
 
 private val AvatarSize = 20.dp
 private val AvatarGap = 2.dp
@@ -586,13 +594,13 @@ private val AvatarGap = 2.dp
 private val TextColumn = 20.dp
 
 /** The channel's name takes at most this share of the line, so the topic keeps the rest. */
-private const val ChannelShare = 0.36f
+private const val CHANNEL_SHARE = 0.36f
 
 /** Desktop's 2px marker, in Zulix's color and a phone's thickness. */
 private val UnreadBarWidth = 3.dp
 
 /**
- * Two lines (three with [ShowPreview]), the same height in every row, with 1dp dividers between
+ * Two lines (three with [SHOW_PREVIEW]), the same height in every row, with 1dp dividers between
  * rows: on this screen only, as rows of one height read as desktop's table. Line 1: where it is
  * (the channel with its privacy icon, or desktop's presence circle, group or bot icon and "DM"),
  * a chevron, the topic or the names with the visibility icon right after them, then @ and the
@@ -677,13 +685,13 @@ private fun RecentRow(
                 color = if (unread) colors.text.copy(alpha = 0.75f) else colors.textMuted,
             )
         }
-        if (ShowPreview) Preview(row, realm)
+        if (SHOW_PREVIEW) Preview(row, realm)
     }
 }
 
 /**
  * The channel's name (or "DM"), muted, a chevron, and the topic (or the names) with the visibility
- * icon right after it. The channel takes at most [ChannelShare] of the line and the topic the rest;
+ * icon right after it. The channel takes at most [CHANNEL_SHARE] of the line and the topic the rest;
  * each is cut short with an ellipsis, and the icon never is.
  */
 @Composable
@@ -716,7 +724,7 @@ private fun WhereAndName(row: RecentConversation, realm: RealmState, unread: Boo
     ) { (channel, chevron, name), constraints ->
         val width = constraints.maxWidth
         val loose = constraints.copy(minWidth = 0)
-        val channelPlaceable = channel.measure(loose.copy(maxWidth = (width * ChannelShare).toInt()))
+        val channelPlaceable = channel.measure(loose.copy(maxWidth = (width * CHANNEL_SHARE).toInt()))
         val chevronPlaceable = chevron.measure(loose)
         val namePlaceable = name.measure(
             loose.copy(

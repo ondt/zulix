@@ -172,8 +172,6 @@ private val UnreadCountStyle = TextStyle(
     lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
 )
 
-/** Hash, lock or globe in the channel's color. */
-
 /**
  * What a channel does when you touch it, wherever it stands for the channel: a tap opens its topics,
  * a long press its feed (all topics together).
@@ -191,6 +189,7 @@ fun Modifier.channelClickable(channelId: Int, onNavigate: (Screen) -> Unit): Mod
     )
 }
 
+/** Hash, lock or globe in the channel's color. */
 @Composable
 fun ChannelIcon(channel: Channel?, modifier: Modifier = Modifier, size: Dp = 18.dp) {
     val colors = ZulixTheme.colors

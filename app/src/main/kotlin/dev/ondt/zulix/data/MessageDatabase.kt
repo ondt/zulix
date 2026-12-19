@@ -219,7 +219,7 @@ class SqliteMessageDb(context: Context, private val path: String?, private val s
             touched.clear()
             changes.clear()
             // Damaged, deleted, or replaced by an empty file: start over.
-            if (e is SQLiteDatabaseCorruptException || e is SQLiteException && (isGone() || "no such table" in e.message.orEmpty())) {
+            if (e is SQLiteDatabaseCorruptException || (e is SQLiteException && (isGone() || "no such table" in e.message.orEmpty()))) {
                 depth = 0
                 runCatching { db.endTransaction() }
                 startOver()
