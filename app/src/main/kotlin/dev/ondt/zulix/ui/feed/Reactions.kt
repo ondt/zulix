@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -47,7 +48,9 @@ import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.Reactor
 import dev.ondt.zulix.core.session.reactionPills
+import dev.ondt.zulix.core.session.reactorsByEmoji
 import dev.ondt.zulix.ui.absoluteUrl
+import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.EmojiImage
 import dev.ondt.zulix.ui.content.InterelementSpace
@@ -191,22 +194,27 @@ fun EmojiView(emoji: Emoji, imageUrls: List<String>, size: Dp, modifier: Modifie
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReactorsSheet(message: Message, realm: RealmState, onDismiss: () -> Unit) {
+    val nameOf = reactorNamer()
     ModalBottomSheet(onDismiss, containerColor = ZulixTheme.colors.navigation) {
         LazyColumn(Modifier.fillMaxWidth()) {
-            message.reactionGroups.forEach { (emoji, userIds) ->
+            // The web app's tooltip order: the pills in order, and in each you first, then the others as they reacted.
+            realm.reactorsByEmoji(message.reactions).forEach { (emoji, reactors) ->
                 item(key = "${emoji.type}${emoji.code}") {
                     Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (!realm.showsEmojiAsText) EmojiView(emoji, realm, 24.dp)
                         Text(":${emoji.name}:", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleSmall)
-                        Text("${userIds.size}", style = MaterialTheme.typography.bodySmall, color = ZulixTheme.colors.textMuted)
+                        Text("${reactors.size}", style = MaterialTheme.typography.bodySmall, color = ZulixTheme.colors.textMuted)
                     }
                 }
-                items(userIds, key = { "${emoji.type}${emoji.code} $it" }) { id ->
+                items(reactors, key = { "${emoji.type}${emoji.code} ${it.userId}" }) { reactor ->
                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 20.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Avatar(realm.users[id]?.avatarUrl?.let { absoluteUrl(it) }, 32.dp)
-                        Text(if (id == realm.selfUserId) stringResource(R.string.you) else realm.userName(id),
+                        // Someone you muted has no picture, as in the recent conversations.
+                        if (reactor.isMuted) Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+                            AppIcon(R.drawable.ic_user, size = 20.dp, tint = ZulixTheme.colors.text.copy(alpha = 0.7f))
+                        } else Avatar(realm.users[reactor.userId]?.avatarUrl?.let { absoluteUrl(it) }, 32.dp)
+                        Text(nameOf(reactor),
                             style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
