@@ -105,6 +105,7 @@ import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.content.InlineText
 import dev.ondt.zulix.ui.feed.FeedScreen
+import dev.ondt.zulix.ui.search.SearchMessagesButton
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.filledButtonColors
 import dev.ondt.zulix.ui.toScreen
@@ -177,7 +178,7 @@ fun HomeContent(
                     viewStates.SaveableStateProvider(tab) {
                         if (tab.narrow != null) feed(tab.narrow)
                         else Column(Modifier.fillMaxSize()) {
-                            HomeTopBar(tab, onBack = null, actions = { ViewActions(tab, state) })
+                            HomeTopBar(tab, onBack = null, onSearch = { onNavigate(Screen.Search()) }, actions = { ViewActions(tab, state) })
                             Column(Modifier.padding(sides).consumeWindowInsets(sides).fillMaxSize()) {
                                 ConnectionBanner(status)
                                 if (tab == HomeView.MORE) MoreTab(state, layout, onOpen = open, onNavigate)
@@ -209,7 +210,7 @@ fun HomeListContent(
     view: HomeView, serverAddress: String, state: HomeUiState?, status: ConnectionStatus, error: Throwable?,
     presence: Flow<Presence?>, onBack: () -> Unit, onNavigate: (Screen) -> Unit,
 ) = Scaffold(
-    topBar = { HomeTopBar(view, onBack, actions = { ViewActions(view, state) }) },
+    topBar = { HomeTopBar(view, onBack, onSearch = { onNavigate(Screen.Search()) }, actions = { ViewActions(view, state) }) },
     floatingActionButton = { if (state != null) NewMessageButton(onNavigate) },
     containerColor = ZulixTheme.colors.background,
 ) { padding ->
@@ -244,15 +245,21 @@ private fun HomeList(
 }
 
 /**
- * The top bar of a list, as a tab or as its own screen. Its end is for [actions] of the view's
+ * The top bar of a list, as a tab or as its own screen. Its end has message search first, in the
+ * same place on every tab (a feed tab's top bar has it there too), then [actions] of the view's
  * own, as a feed's top bar has its menu.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun HomeTopBar(view: HomeView, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}) = TopAppBar(
+private fun HomeTopBar(
+    view: HomeView, onBack: (() -> Unit)?, onSearch: () -> Unit, actions: @Composable RowScope.() -> Unit = {},
+) = TopAppBar(
     title = { Text(stringResource(view.title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
     navigationIcon = { if (onBack != null) AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack) },
-    actions = actions,
+    actions = {
+        SearchMessagesButton(onSearch)
+        actions()
+    },
     colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulixTheme.colors.navigation))
 
 /** A list's own actions at the end of its top bar: the Inbox's filter menu and Recent's sort menu. */
