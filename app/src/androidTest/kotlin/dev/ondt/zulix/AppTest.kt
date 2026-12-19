@@ -15,6 +15,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
@@ -29,6 +30,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -200,6 +202,36 @@ class AppTest {
         waitFor(hasContentDescription("Open in browser"))
         shoot("image_viewer")
         assertTrue(bounds(hasText("inbox.png")).bottom < covered(Type.statusBars()).top.asDp + 48.dp)
+    }
+
+    /** Zoomed in, the picture moves as far as the finger, not that times the zoom. */
+    @Test fun aZoomedImageMovesWithTheFinger() {
+        start()
+        tap("app mockups")
+        waitFor(hasContentDescription("inbox.png"))
+        compose.onNodeWithContentDescription("inbox.png").performClick()
+        waitFor(hasContentDescription("Open in browser"))
+        compose.waitForIdle()
+        val picture = compose.onAllNodes(hasContentDescription("inbox.png")).onLast() // the viewer's, over the message's
+        val fitted = picture.getUnclippedBoundsInRoot()
+        picture.performTouchInput { doubleClick(center) }
+        compose.waitForIdle()
+        val zoomed = picture.getUnclippedBoundsInRoot()
+        assertEquals((fitted.right - fitted.left).value * 2.5f, (zoomed.right - zoomed.left).value, 1f)
+        var slop = 0f
+        picture.performTouchInput {
+            slop = viewConfiguration.touchSlop
+            down(center)
+            repeat(20) {
+                moveBy(Offset(-10f, 0f))
+                advanceEventTime(20)
+            }
+            up()
+        }
+        compose.waitForIdle()
+        shoot("image_zoomed")
+        val moved = with(compose.density) { (zoomed.left - picture.getUnclippedBoundsInRoot().left).toPx() }
+        assertTrue("moved $moved px for 200", moved in 200f - slop - 1f..201f)
     }
 
     @Test fun topicsLineUpWithTheirChannel() {
