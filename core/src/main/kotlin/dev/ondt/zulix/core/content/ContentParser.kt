@@ -19,7 +19,8 @@ fun parseMessageContent(html: String): MessageContent {
     // Kept as written, for math's KaTeX HTML.
     document.outputSettings().prettyPrint(false)
     val body = document.body()
-    return MessageContent(parseBlocks(body.childNodes()), isOnlyEmoji = isOnlyEmoji(body), isRtl = isRtl(body.text()))
+    val blocks = parseBlocks(body.childNodes())
+    return MessageContent(if (EQUATION_NUMBER in html) numberEquations(blocks) else blocks, isOnlyEmoji = isOnlyEmoji(body), isRtl = isRtl(body.text()))
 }
 
 /**

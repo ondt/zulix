@@ -63,7 +63,11 @@ sealed interface Block {
     data class ItemList(val start: Int?, val items: List<List<Block>>, val loose: Boolean = false) : Block
     data class Spoiler(val header: List<Block>, val content: List<Block>) : Block
     /** [katexHtml] is the server's KaTeX layout of it (its .katex-html element), or null if there is none to draw. */
-    data class MathBlock(val tex: String, val katexHtml: String? = null) : Block
+    /**
+     * [firstEquation] is the number of its first automatically numbered equation, if it has any:
+     * they count up through the message (see EquationNumbers.kt).
+     */
+    data class MathBlock(val tex: String, val katexHtml: String? = null, val firstEquation: Int = 1) : Block
     /**
      * A gallery of image and video previews, as the web app groups them (postprocess_content.ts).
      * A gallery the server put inside a paragraph, between lines of its text, has [textBefore] or
@@ -135,7 +139,7 @@ sealed interface Inline {
      * [katexHtml] is the server's KaTeX layout of it (its .katex-html element). When the server
      * couldn't render the TeX, [isError] is set and [tex] is the text it shows instead.
      */
-    data class Math(val tex: String, val katexHtml: String? = null, val isError: Boolean = false) : Inline
+    data class Math(val tex: String, val katexHtml: String? = null, val isError: Boolean = false, val firstEquation: Int = 1) : Inline
     /** An uploaded image written into a line of text, which the web app keeps in the line. */
     data class Picture(val image: Image) : Inline
     data object LineBreak : Inline

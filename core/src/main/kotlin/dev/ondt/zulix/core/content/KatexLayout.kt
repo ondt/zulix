@@ -122,13 +122,14 @@ class KatexLayout(val pieces: List<Piece>, val tag: MathBox?) {
 class UnsupportedKatexException(message: String) : Exception(message)
 
 /**
- * Lays out the server's KaTeX HTML for one formula: [html] is its .katex-html element. Returns null
- * if it uses something not handled here.
+ * Lays out the server's KaTeX HTML for one formula: [html] is its .katex-html element, and
+ * [firstEquation] the number its first automatically numbered equation gets. Returns null if it
+ * uses something not handled here.
  */
-fun layoutKatex(html: String, measurer: KatexMeasurer): KatexLayout? = try {
+fun layoutKatex(html: String, measurer: KatexMeasurer, firstEquation: Int = 1): KatexLayout? = try {
     val root = Jsoup.parseBodyFragment(html).body().children().firstOrNull { it.hasClass("katex-html") }
         ?: throw UnsupportedKatexException("No .katex-html")
-    KatexLayouter(measurer).layoutRoot(root)
+    KatexLayouter(measurer, firstEquation).layoutRoot(root)
 } catch (e: UnsupportedKatexException) {
     null
 } catch (e: NumberFormatException) {
@@ -272,8 +273,8 @@ private val INLINE_BLOCKS = setOf(
 /** Classes that need layout this doesn't do: commutative diagrams. */
 private val UNSUPPORTED = setOf("cd-label-left", "cd-label-right", "cd-vert-arrow")
 
-private class KatexLayouter(private val measurer: KatexMeasurer) {
-    private var equationNumber = 0
+private class KatexLayouter(private val measurer: KatexMeasurer, firstEquation: Int) {
+    private var equationNumber = firstEquation - 1
 
     fun layoutRoot(root: Element): KatexLayout {
         val context = Context()
@@ -503,7 +504,8 @@ private class KatexLayouter(private val measurer: KatexMeasurer) {
             "clap" in classes -> 0
             else -> null
         }
-        if ("eqn-num" in classes) {
+        // katex.css: .eqn-num::before { content: "(" counter(katexEqnNo) ")" }. A \tag is text instead.
+        if (EQUATION_NUMBER in classes) {
             equationNumber++
             return textContent("($equationNumber)", context)
         }

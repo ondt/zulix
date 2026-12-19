@@ -95,12 +95,14 @@ internal class KatexFonts private constructor(private val assets: AssetManager) 
     }
 
     /** Laid out formulas by their KaTeX HTML, null for those that can't be drawn. */
-    private val layouts = LruCache<String, Result>(200)
+    private val layouts = LruCache<Pair<String, Int>, Result>(200)
     private class Result(val layout: KatexLayout?)
 
-    fun layout(html: String): KatexLayout? {
-        layouts.get(html)?.let { return it.layout }
-        return layoutKatex(html, this).also { layouts.put(html, Result(it)) }
+    /** [firstEquation] is the number of its first automatically numbered equation, counted in its message. */
+    fun layout(html: String, firstEquation: Int = 1): KatexLayout? {
+        val key = html to firstEquation
+        layouts.get(key)?.let { return it.layout }
+        return layoutKatex(html, this, firstEquation).also { layouts.put(key, Result(it)) }
     }
 
     /** SVG paths of roots, arrows and big delimiters, parsed once. */
@@ -182,7 +184,7 @@ private fun mathPaint() = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLA
 @Composable
 fun MathBlockView(block: Block.MathBlock, fallback: @Composable () -> Unit) {
     val fonts = katexFonts()
-    val layout = remember(block.katexHtml, fonts) { block.katexHtml?.let(fonts::layout) }
+    val layout = remember(block.katexHtml, block.firstEquation, fonts) { block.katexHtml?.let { fonts.layout(it, block.firstEquation) } }
     if (layout == null) {
         fallback()
         return
@@ -220,7 +222,7 @@ fun MathBlockView(block: Block.MathBlock, fallback: @Composable () -> Unit) {
  * web app) is a placeholder in the text, drawn on the text's baseline.
  */
 internal class InlineMath(
-    private val pieces: Map<Pair<String, Boolean>, List<String?>>,
+    private val pieces: Map<Triple<String, Int, Boolean>, List<String?>>,
     val inlineContent: Map<String, InlineTextContent>,
     /** Some piece is taller than a line, so lines with math must grow as they do in a browser. */
     private val tall: Boolean,
@@ -231,7 +233,7 @@ internal class InlineMath(
             out.withStyle(SpanStyle(color = TexErrorColor)) { append(math.tex) }
             return true
         }
-        val keys = math.katexHtml?.let { pieces[it to inLink] } ?: return false
+        val keys = math.katexHtml?.let { pieces[Triple(it, math.firstEquation, inLink)] } ?: return false
         for (key in keys) {
             // U+FFFC lets a line break before and after each piece, as between KaTeX's inline blocks.
             if (key == null) out.append('\n') else out.appendInlineContent(key, "\uFFFC")
@@ -277,16 +279,17 @@ internal fun rememberInlineMath(inlines: List<Inline>, style: TextStyle): Inline
         val em = fontPx * KATEX_EM
         // How far the text's line reaches below the baseline: its descent and half the leading.
         val lineBelow = metrics.descent + max(0f, lineHeightPx - (metrics.descent - metrics.ascent)) / 2
-        val pieces = HashMap<Pair<String, Boolean>, List<String?>>()
+        val pieces = HashMap<Triple<String, Int, Boolean>, List<String?>>()
         val content = HashMap<String, InlineTextContent>()
         var tall = false
         for ((math, inLink) in found) {
             val html = math.katexHtml ?: continue
-            if (math.isError || (html to inLink) in pieces) continue
-            val layout = fonts.layout(html) ?: continue
+            val pieceKey = Triple(html, math.firstEquation, inLink)
+            if (math.isError || pieceKey in pieces) continue
+            val layout = fonts.layout(html, math.firstEquation) ?: continue
             val color = if (inLink) colors.link else textColor
             val id = pieces.size
-            pieces[html to inLink] = layout.pieces.mapIndexed { index, piece ->
+            pieces[pieceKey] = layout.pieces.mapIndexed { index, piece ->
                 val box = (piece as? KatexLayout.Piece.Box)?.box ?: return@mapIndexed null
                 val above = box.height * em
                 val below = box.depth * em
