@@ -232,6 +232,45 @@ class InMemoryMessageDb : MessageDb {
         opened.entries.sortedByDescending { it.value }.drop(keep).forEach { opened -= it.key }
     }
 
+    /** By channel: its topics by [ListedTopic.key], and whether the list is stale. */
+    private val topics = HashMap<Int, Pair<LinkedHashMap<String, ListedTopic>, Boolean>>()
+
+    @Synchronized override fun topicList(channelId: Int): TopicList? = topics[channelId]?.let { (byKey, stale) ->
+        TopicList(byKey.values.sortedWith(compareByDescending<ListedTopic> { it.maxId }.thenBy { it.key }), stale)
+    }
+
+    @Synchronized override fun setTopicList(channelId: Int, list: TopicList?) {
+        if (list == null) {
+            topics -= channelId
+        } else {
+            topics[channelId] = LinkedHashMap(list.topics.associateBy { it.key }) to list.isStale
+        }
+    }
+
+    @Synchronized override fun setTopicMax(channelId: Int, name: String, maxId: Long, raiseOnly: Boolean) {
+        val (byKey, _) = topics[channelId] ?: return
+        val key = name.lowercase()
+        val old = byKey[key]
+        if (old == null) {
+            byKey[key] = ListedTopic(name, maxId)
+        } else if (!raiseOnly || maxId > old.maxId) {
+            byKey[key] = old.copy(maxId = maxId)
+        }
+    }
+
+    @Synchronized override fun removeTopic(channelId: Int, name: String) {
+        topics[channelId]?.first?.remove(name.lowercase())
+    }
+
+    @Synchronized override fun topicsWithMaxIn(ids: Collection<Long>): List<Pair<Int, ListedTopic>> {
+        val wanted = ids.toHashSet()
+        return topics.flatMap { (channelId, list) -> list.first.values.filter { it.maxId in wanted }.map { channelId to it } }
+    }
+
+    @Synchronized override fun markTopicListsStale(channelIds: Collection<Int>?) {
+        for (channelId in channelIds ?: topics.keys.toList()) topics[channelId]?.let { topics[channelId] = it.first to true }
+    }
+
     @Synchronized override fun spans(): Map<String, Spans> = spans.toMap()
 
     @Synchronized override fun setSpans(narrow: String, spans: Spans) {
@@ -246,6 +285,7 @@ class InMemoryMessageDb : MessageDb {
         spans.clear()
         receivedFrom.clear()
         opened.clear()
+        topics.clear()
         meta = null
         queues = null
     }

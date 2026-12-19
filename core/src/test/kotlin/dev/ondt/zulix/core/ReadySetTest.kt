@@ -22,6 +22,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.time.Duration
@@ -57,10 +58,20 @@ class ReadySetTest {
             scope.runCurrent()
         }
 
-        /** The narrows of feed fetches so far, by a word that names them. */
+        /**
+         * The narrows of feed fetches so far, by a word that names them, but for asking a channel
+         * which of its messages reached you, which [probes] has.
+         */
         fun feedFetches(): List<String> = server.requests
-            .filter { it.first == "GET messages" && "anchor" in it.second && "narrow" in it.second }
-            .map { (_, params) -> words.first { "\"$it\"" in params.getValue("narrow") } }
+            .filter { it.first == "GET messages" && "anchor" in it.second && "narrow" in it.second && !isProbe(it.second) }
+            .map { (_, params) -> words.firstOrNull { "\"$it\"" in params.getValue("narrow") } ?: params.getValue("narrow") }
+
+        private fun isProbe(params: Map<String, String>) = params["anchor"] == "newest" && params["num_before"] == "100" &&
+            params.getValue("narrow").startsWith("""[{"operator":"channel"""") && "topic" !in params.getValue("narrow")
+
+        /** The channels asked which of their messages reached you. */
+        fun probes(): List<String> = server.requests.filter { it.first == "GET messages" && "narrow" in it.second && isProbe(it.second) }
+            .map { Regex("\"operand\":(\\d+)").find(it.second.getValue("narrow"))!!.groupValues[1] }
 
         /** As a screen does: for as long as the returned job lives. */
         fun open(narrow: Narrow): Pair<MessageWindow, Job> {
@@ -149,7 +160,9 @@ class ReadySetTest {
     @Test fun starredMessagesOlderThanTheHistoryAreFetchedById() = test({
         direct[2] = topicMessage(2, flags = "\"starred\",\"read\"")
         history += topicMessage(9)
-        moreState = ""","starred_messages":[2]"""
+        // Protected history: all your messages hold all of the channel's, so it isn't asked about.
+        moreState = ""","starred_messages":[2],"subscriptions":[{"stream_id":7,"name":"design","color":"#76ce90",""" +
+            """"history_public_to_subscribers":false}]"""
     }) {
         session.ensureReady(listOf(Narrow.Starred))
         settle(10.seconds)
@@ -158,6 +171,43 @@ class ReadySetTest {
         val (window, _) = open(Narrow.Starred)
         settle(1.seconds)
         assertEquals(listOf(2L), window.state.value.messages.map { it.id })
+        assertEquals(emptyList<String>(), feedFetches())
+    }
+
+    @Test fun conversationsWithUnreadMessagesAndTheNewestOfRecentAreReadyToo() = test({
+        // Protected history: all your messages hold all of the channel's.
+        moreState = ""","subscriptions":[{"stream_id":7,"name":"design","color":"#76ce90","history_public_to_subscribers":false}]"""
+        history += topicMessage(1, topic = "old", flags = "\"read\"")
+        history += topicMessage(2, topic = "unread")
+        for (i in 0L until 25) history += topicMessage(10 + i, topic = "t$i", flags = "\"read\"")
+        unread = """{"streams":[{"stream_id":7,"topic":"unread","unread_message_ids":[2]}],"mentions":[]}"""
+    }) {
+        session.ensureReady(emptyList())
+        settle(20.seconds)
+        fun isReady(topic: String) = open(Narrow.InConversation(Conversation.Topic(7, topic))).first.state.value.isLoaded
+        // From the first frame, as what made them ready showed them.
+        assertTrue("unread", isReady("unread"))
+        assertTrue("the newest of Recent", isReady("t24"))
+        assertTrue("the 20th newest of Recent", isReady("t5"))
+        assertFalse("not among the 20 newest", isReady("t4"))
+        assertFalse(isReady("old"))
+        assertEquals(emptyList<String>(), feedFetches())
+        assertEquals(emptyList<String>(), probes())
+    }
+
+    @Test fun aChannelWhoseHistoryIsPublicIsAskedOnceWhatReachedYou() = test({
+        history += topicMessage(3)
+        feeds["channel"] = listOf(topicMessage(3))
+    }) {
+        session.ensureReady(emptyList())
+        settle(20.seconds)
+        assertEquals(listOf("7"), probes())
+        assertEquals(mapOf(7 to 0L), session.store.receivedFrom.value)
+        // So that its topics open from the store.
+        assertEquals(emptyList<String>(), feedFetches())
+        val (window, _) = open(Narrow.InConversation(lunch))
+        settle()
+        assertEquals(listOf(3L), window.state.value.messages.map { it.id })
         assertEquals(emptyList<String>(), feedFetches())
     }
 

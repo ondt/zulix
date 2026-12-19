@@ -254,6 +254,32 @@ interface MessageDb {
 
     // endregion
 
+    // region Topic lists
+
+    /** A channel's list of topics, the newest first, or null if none is saved. */
+    fun topicList(channelId: Int): TopicList?
+
+    /** Saves a channel's list of topics, replacing what was saved; null forgets it. */
+    fun setTopicList(channelId: Int, list: TopicList?)
+
+    /**
+     * In a channel whose list is saved, sets the topic's newest message to [maxId], adding the
+     * topic if it isn't listed. With [raiseOnly], only if that's newer than what's listed.
+     * Does nothing for a channel without a saved list.
+     */
+    fun setTopicMax(channelId: Int, name: String, maxId: Long, raiseOnly: Boolean = true)
+
+    /** Takes a topic out of a channel's saved list. */
+    fun removeTopic(channelId: Int, name: String)
+
+    /** The listed topics whose newest message is one of [ids], as channel and topic. */
+    fun topicsWithMaxIn(ids: Collection<Long>): List<Pair<Int, ListedTopic>>
+
+    /** Marks the saved lists of these channels as needing a fetch again, or every list if null. */
+    fun markTopicListsStale(channelIds: Collection<Int>?)
+
+    // endregion
+
     // region Spans
 
     /** Every narrow's spans, by [NarrowKey]. */

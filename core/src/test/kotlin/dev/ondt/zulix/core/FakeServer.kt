@@ -133,6 +133,12 @@ class FakeServer(dispatcher: CoroutineDispatcher, timeSource: TimeSource = TimeS
     fun sentAt(id: Long, timestamp: Long, topic: String = "lunch", sender: Int = 8, reactions: String = "") = """{"id":$id,"type":"stream","stream_id":7,"subject":"$topic","display_recipient":"design","sender_id":$sender,
            "sender_full_name":"Aaron","content":"<p>m$id</p>","timestamp":$timestamp,"flags":[],"reactions":[$reactions]}"""
 
+    /**
+     * The answer to the list of topics of a channel, newest first, by channel. Without one, it's
+     * made from the messages the server has.
+     */
+    val topics = mutableMapOf<Int, List<Pair<String, Long>>>()
+
     /** Answers to fetching a feed, by a word of its narrow like "mentioned" or "reaction". Others get [history]. */
     val feeds = mutableMapOf<String, List<String>>()
 
@@ -294,7 +300,19 @@ class FakeServer(dispatcher: CoroutineDispatcher, timeSource: TimeSource = TimeS
                     feedsInFlight--
                 }
                 val messages = feeds.entries.firstOrNull { "\"${it.key}\"" in narrow }?.value ?: history
-                json("""{"messages":[${messages.joinToString()}],"found_oldest":$feedsReachOldest,"found_newest":true}""")
+                // As the server: nothing after the anchor asked for, nothing promised about it.
+                val newest = params["anchor"] == "newest" || params["num_after"] != "0"
+                json("""{"messages":[${messages.joinToString()}],"found_oldest":$feedsReachOldest,"found_newest":$newest}""")
+            }
+
+            "GET users/me/7/topics", "GET users/me/9/topics" -> {
+                val channel = path.split('/')[2]
+                val listed = topics[channel.toInt()] ?: (history + all.values + pages.values + unreceived.values + direct.values)
+                    .filter { "\"stream_id\":$channel," in it }
+                    .groupBy { Regex("\"subject\":\"([^\"]*)\"").find(it)!!.groupValues[1] }
+                    .mapValues { (_, messages) -> messages.maxOf { Regex("\"id\":(\\d+)").find(it)!!.groupValues[1].toLong() } }
+                    .entries.sortedByDescending { it.value }.map { it.key to it.value }
+                json("""{"topics":[${listed.joinToString { """{"name":"${it.first}","max_id":${it.second}}""" }}]}""")
             }
 
             "GET /static/emoji.json" -> json(

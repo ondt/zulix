@@ -191,6 +191,7 @@
     <string name="open_channel_feed">Open channel feed</string>
     <string name="new_topic">New topic</string>
     <string name="topics_empty">No topics yet</string>
+    <string name="loading_older">Loading older messages…</string>
 
     <!-- Messages -->
     <string name="feed_empty">Nothing here yet</string>

@@ -18,6 +18,7 @@ import dev.ondt.zulix.core.store.ConversationSender
 import dev.ondt.zulix.core.store.DbChanges
 import dev.ondt.zulix.core.store.HistoryMeta
 import dev.ondt.zulix.core.store.LIVE
+import dev.ondt.zulix.core.store.ListedTopic
 import dev.ondt.zulix.core.store.MessageCodec
 import dev.ondt.zulix.core.store.MessageDb
 import dev.ondt.zulix.core.store.MessageFlags
@@ -28,6 +29,7 @@ import dev.ondt.zulix.core.store.SavedQueues
 import dev.ondt.zulix.core.store.Span
 import dev.ondt.zulix.core.store.Spans
 import dev.ondt.zulix.core.store.StoredMessage
+import dev.ondt.zulix.core.store.TopicList
 import kotlinx.serialization.json.Json
 import java.io.Closeable
 import java.io.File
@@ -151,6 +153,18 @@ class SqliteMessageDb(context: Context, private val path: String?, private val s
             db.execSQL("CREATE TABLE channel_received (channel_id INTEGER PRIMARY KEY, received_from INTEGER NOT NULL)")
             // Conversations opened lately, which are kept ready.
             db.execSQL("CREATE TABLE opened (conversation TEXT PRIMARY KEY, opened_at INTEGER NOT NULL)")
+            // Each channel's list of topics as last fetched, kept current by events. A channel
+            // has a list if it has a row in topic_list, even without topics.
+            db.execSQL("CREATE TABLE topic_list (channel_id INTEGER PRIMARY KEY, stale INTEGER NOT NULL)")
+            db.execSQL(
+                """CREATE TABLE topic (
+                channel_id INTEGER NOT NULL,
+                key TEXT NOT NULL,
+                name TEXT NOT NULL,
+                max_id INTEGER NOT NULL,
+                PRIMARY KEY (channel_id, key))""",
+            )
+            db.execSQL("CREATE INDEX topic_max ON topic (max_id)")
         }
 
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = startOver(db)
@@ -576,6 +590,71 @@ class SqliteMessageDb(context: Context, private val path: String?, private val s
 
     // endregion
 
+    // region Topic lists
+
+    override fun topicList(channelId: Int): TopicList? {
+        val stale = longOrNull("SELECT stale FROM topic_list WHERE channel_id = ?", arrayOf("$channelId")) ?: return null
+        val topics = db.rawQuery("SELECT name, max_id FROM topic WHERE channel_id = ? ORDER BY max_id DESC, key", arrayOf("$channelId"))
+            .use { cursor -> buildList { while (cursor.moveToNext()) add(ListedTopic(cursor.getString(0), cursor.getLong(1))) } }
+        return TopicList(topics, stale != 0L)
+    }
+
+    override fun setTopicList(channelId: Int, list: TopicList?) = transaction {
+        db.delete("topic", "channel_id = ?", arrayOf("$channelId"))
+        db.delete("topic_list", "channel_id = ?", arrayOf("$channelId"))
+        if (list == null) return@transaction
+        db.execSQL("INSERT INTO topic_list (channel_id, stale) VALUES (?, ?)", arrayOf<Any>(channelId, if (list.isStale) 1 else 0))
+        db.compileStatement("INSERT OR REPLACE INTO topic (channel_id, key, name, max_id) VALUES (?, ?, ?, ?)").use { insert ->
+            for (topic in list.topics) {
+                insert.clearBindings()
+                insert.bindLong(1, channelId.toLong())
+                insert.bindString(2, topic.key)
+                insert.bindString(3, topic.name)
+                insert.bindLong(4, topic.maxId)
+                insert.executeInsert()
+            }
+        }
+    }
+
+    override fun setTopicMax(channelId: Int, name: String, maxId: Long, raiseOnly: Boolean) = transaction {
+        if (longOrNull("SELECT stale FROM topic_list WHERE channel_id = ?", arrayOf("$channelId")) == null) return@transaction
+        val key = name.lowercase()
+        val old = longOrNull("SELECT max_id FROM topic WHERE channel_id = ? AND key = ?", arrayOf("$channelId", key))
+        when {
+            old == null -> db.execSQL(
+                "INSERT INTO topic (channel_id, key, name, max_id) VALUES (?, ?, ?, ?)",
+                arrayOf<Any>(channelId, key, name, maxId),
+            )
+
+            !raiseOnly || maxId > old -> db.execSQL(
+                "UPDATE topic SET max_id = ? WHERE channel_id = ? AND key = ?",
+                arrayOf<Any>(maxId, channelId, key),
+            )
+        }
+    }
+
+    override fun removeTopic(channelId: Int, name: String) {
+        db.delete("topic", "channel_id = ? AND key = ?", arrayOf("$channelId", name.lowercase()))
+    }
+
+    override fun topicsWithMaxIn(ids: Collection<Long>): List<Pair<Int, ListedTopic>> = ids.distinct().chunked(CHUNK).flatMap { chunk ->
+        db.rawQuery("SELECT channel_id, name, max_id FROM topic WHERE max_id IN (${marks(chunk.size)})", strings(chunk)).use { cursor ->
+            buildList { while (cursor.moveToNext()) add(cursor.getInt(0) to ListedTopic(cursor.getString(1), cursor.getLong(2))) }
+        }
+    }
+
+    override fun markTopicListsStale(channelIds: Collection<Int>?) = transaction {
+        if (channelIds == null) {
+            db.execSQL("UPDATE topic_list SET stale = 1")
+        } else {
+            for (chunk in channelIds.distinct().chunked(CHUNK)) {
+                db.execSQL("UPDATE topic_list SET stale = 1 WHERE channel_id IN (${marks(chunk.size)})", chunk.toTypedArray())
+            }
+        }
+    }
+
+    // endregion
+
     // region Spans
 
     override fun spans(): Map<String, Spans> =
@@ -677,10 +756,10 @@ class SqliteMessageDb(context: Context, private val path: String?, private val s
     private fun strings(ids: List<Long>) = Array(ids.size) { ids[it].toString() }
 
     private companion object {
-        /** 4 added whole messages, 5 dropped rows without them. */
-        const val VERSION = 5
+        /** 4 added whole messages, 5 dropped rows without them, 6 added lists of topics. */
+        const val VERSION = 6
 
-        val TABLES = listOf("message", "meta", "queue", "conversation", "span", "channel_received", "opened")
+        val TABLES = listOf("message", "meta", "queue", "conversation", "span", "channel_received", "opened", "topic_list", "topic")
 
         /** Every column but the ID, in the order rows are bound. */
         const val COLUMNS = "id, conversation, channel_id, topic, direct_users, sender_id, sender_name, timestamp, preview, " +

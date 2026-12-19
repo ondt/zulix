@@ -34,7 +34,6 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulix.R
-import dev.ondt.zulix.core.api.ApiTopic
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Message
@@ -42,6 +41,7 @@ import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.core.store.ListedTopic
 import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.AppIcon
@@ -69,16 +69,19 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.IOException
 
 data class ChannelTopicsUiState(
     val realm: RealmState,
-    /** Null while loading. */
+    /** Null while loading, which is only while none is saved. */
     val topics: List<ConversationRow>?,
+    /** Why the list couldn't be fetched, while none is saved to show. */
     val error: Throwable? = null,
 )
 
@@ -93,14 +96,23 @@ class ChannelTopicsViewModel @AssistedInject constructor(@Assisted private val c
     }
 
     private val session = sessions.requireLogin().session
-    private val fetched = MutableStateFlow<Result<List<ApiTopic>>?>(null)
 
+    /** How the last refresh went, or null while it's under way. */
+    private val refreshed = MutableStateFlow<Result<Unit>?>(null)
+
+    // The saved list shows at once, and is fetched again quietly where events may not have kept it current.
     val uiState: StateFlow<ChannelTopicsUiState?> =
-        combine(session.state.filterNotNull(), session.store.newest, session.topicPreviews, fetched) { realm, saved, previews, fetched ->
+        combine(session.state.filterNotNull(), session.store.newest, session.topicPreviews, session.topicList(channelId), refreshed) {
+                realm,
+                saved,
+                previews,
+                list,
+                refreshed,
+            ->
             ChannelTopicsUiState(
                 realm,
-                topics = fetched?.getOrNull()?.let { realm.topicRows(channelId, it, saved.orEmpty(), previews) },
-                error = fetched?.exceptionOrNull(),
+                topics = list?.let { realm.topicRows(channelId, it.topics, saved.orEmpty(), previews) },
+                error = refreshed?.exceptionOrNull()?.takeIf { list == null },
             )
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -109,6 +121,10 @@ class ChannelTopicsViewModel @AssistedInject constructor(@Assisted private val c
 
     init {
         load()
+        // Something events can't fix happened to it, such as a topic's newest message going: again, quietly.
+        viewModelScope.launch {
+            session.topicList(channelId).map { it?.isStale == true }.distinctUntilChanged().filter { it }.collect { load() }
+        }
         // Topics older than the saved history: fetch their newest messages near what's on screen.
         viewModelScope.launch {
             // Asked again after reconnecting, for what failed before.
@@ -138,10 +154,10 @@ class ChannelTopicsViewModel @AssistedInject constructor(@Assisted private val c
     }
 
     fun load() {
-        fetched.value = null
+        refreshed.value = null
         viewModelScope.launch {
-            fetched.value = try {
-                Result.success(session.api.topics(channelId))
+            refreshed.value = try {
+                Result.success(session.refreshTopicList(channelId))
             } catch (e: IOException) {
                 Result.failure(e)
             } catch (e: ZulipException) {
@@ -152,13 +168,13 @@ class ChannelTopicsViewModel @AssistedInject constructor(@Assisted private val c
 }
 
 /**
- * The server's topic list, brought up to date with live messages, with each topic's newest
- * message from the store. Where that one can't be read, [previews] has the newest one that
- * can. Muted topics go last.
+ * The server's topic list as saved and kept current, brought up to date with what the store
+ * has, with each topic's newest message from the store. Where that one can't be read,
+ * [previews] has the newest one that can. Muted topics go last.
  */
 internal fun RealmState.topicRows(
     channelId: Int,
-    fetched: List<ApiTopic>,
+    fetched: List<ListedTopic>,
     saved: Map<Conversation, Message>,
     previews: Map<Long, Long> = emptyMap(),
 ): List<ConversationRow> {

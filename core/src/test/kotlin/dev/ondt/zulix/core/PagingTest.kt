@@ -142,9 +142,11 @@ class PagingTest {
     @Test fun windowsThatOnlyMakeANarrowReadyStopAtTheirOpeningPage() = test({ lunchOf(300) }) {
         session.ensureReady(listOf(Narrow.InConversation(lunch)))
         settle(10.seconds)
-        assertEquals(listOf("first_unread"), anchors())
+        // Besides asking the channel which of its messages reached you.
+        fun ofLunch() = feedFetches().filter { "lunch" in it.getValue("narrow") }.map { it.getValue("anchor") }
+        assertEquals(listOf("first_unread"), ofLunch())
         settle(10.seconds)
-        assertEquals(listOf("first_unread"), anchors())
+        assertEquals(listOf("first_unread"), ofLunch())
     }
 
     // endregion

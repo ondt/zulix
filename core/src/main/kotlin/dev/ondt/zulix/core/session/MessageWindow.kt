@@ -13,6 +13,7 @@ import dev.ondt.zulix.core.store.RowFilter
 import dev.ondt.zulix.core.store.Span
 import dev.ondt.zulix.core.store.Spans
 import dev.ondt.zulix.core.store.isEventFed
+import dev.ondt.zulix.core.store.opening
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -26,6 +27,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.seconds
 
 data class FeedState(
     /** Oldest first. */
@@ -35,6 +38,12 @@ data class FeedState(
     val hasNewest: Boolean = false,
     val isLoadingOlder: Boolean = false,
     val isLoadingNewer: Boolean = false,
+    /**
+     * Whether the server is asked, quietly, about what's older than what shows: the saved
+     * messages shown at the top may lack some, and older ones come above them. A line says so,
+     * not a spinner.
+     */
+    val isCheckingOlder: Boolean = false,
     /** The message to open at, or null for the newest. */
     val initialAnchor: Long? = null,
     /** Set when the whole conversation was renamed or moved, for example by resolving its topic. */
@@ -47,9 +56,11 @@ data class FeedState(
  * current by it. It opens at [anchor] without asking the server where the store has every
  * message of the narrow around there (see [dev.ondt.zulix.core.store.MessageStore.trusted]),
  * and pages through the store the same way; only beyond that does it fetch, which the store
- * saves, and only then is there a spinner. Where the store has some messages there but
- * can't vouch for them, it shows those while it fetches. Near the edge of what the store
- * has, it fetches the next page ahead, so that paging there rarely waits.
+ * saves. Where the store vouches for the newest end, what it has below shows too while the
+ * server checks it quietly ([FeedState.isCheckingOlder]); elsewhere the server says first,
+ * with a spinner, so that what shows is never replaced by another set: once shown, messages
+ * only come above and below (see [dev.ondt.zulix.core.store.opening]). Near the edge of what
+ * the store has, it fetches the next page ahead, so that paging there rarely waits.
  *
  * It covers a range of IDs, [lo] to [hi], and shows every message of the narrow there. After
  * each commit of the store that touches that range it reads it again. Events show at once,
@@ -96,6 +107,19 @@ class MessageWindow internal constructor(
     private var query: Job? = null
     private var queryAgain = false
 
+    /** The quiet check of what's older, at most one at a time. */
+    private var check: Job? = null
+
+    /**
+     * While messages show below what the store vouches for: where that starts. What's below
+     * it is checked, and only then known complete.
+     */
+    private var uncheckedBelow: Long? = null
+
+    /** Whether this window asked the server anything, for pacing what makes windows ready. */
+    internal var asked = false
+        private set
+
     /** Whether [lo] to [hi] and [ids] are set, which a page shown from before doesn't do. */
     private var opened = false
 
@@ -103,7 +127,7 @@ class MessageWindow internal constructor(
         scope.launch(session.confined) {
             session.windows += this@MessageWindow
             try {
-                launch { session.store.caughtUpFlow.drop(1).collect { publish() } }
+                launch { session.storeCurrent.drop(1).collect { publish() } }
                 open()
                 awaitCancellation()
             } finally {
@@ -111,6 +135,7 @@ class MessageWindow internal constructor(
                 session.windows -= this@MessageWindow
                 fetch?.cancel()
                 prefetch?.cancel()
+                check?.cancel()
                 session.cache.unpin(pinned)
                 pinned.clear()
             }
@@ -127,17 +152,31 @@ class MessageWindow internal constructor(
 
     // region Opening
 
+    /**
+     * Opens at once from the store where it vouches for the messages around where to open,
+     * which for the newest means that events keep the newest end current (see
+     * [dev.ondt.zulix.core.store.opening]). Elsewhere the server says first, with the loading
+     * screen meanwhile, so that what shows is never replaced by another set of messages: from
+     * then on, messages only come above and below. Only if the server can't be reached do saved
+     * messages show that the store can't vouch for.
+     */
     private suspend fun open() {
+        session.state.filterNotNull().first()
+        // Spans that reach the newest message are only as current as the events, and those an
+        // earlier run's queue held come with this run's first answer, which is usually a moment
+        // away. Offline, the server is asked after that, and what's saved shows if it can't be.
+        if (!session.isStoreCurrent) withTimeoutOrNull(CURRENT_WAIT) { session.storeCurrent.first { it } }
         val realm = session.state.filterNotNull().first()
         session.store.awaitLoaded()
         _state.update { it.copy(error = null) }
         val position = position(realm)
-        val span = position?.let { known(realm).find(it) }
-        if (position != null && span != null && showAround(position, span, realm)) return
-        // Not known complete there: what's saved shows meanwhile, and the server says.
-        if (position != null) showSaved(position, realm)
+        if (position != null && showAround(position, realm)) return
+        fallback = position
         fetchServer(Fetch.INITIAL, position?.takeIf { it != LIVE }?.let(Anchor::At) ?: anchor, BEFORE, AFTER, includeAnchor = true)
     }
+
+    /** Where the window opens, while the server is asked about it, for showing what's saved if it can't be reached. */
+    private var fallback: Long? = null
 
     /** Where to open: an ID, [LIVE] for the newest, or null if only the server can tell. */
     private suspend fun position(realm: RealmState): Long? = when (anchor) {
@@ -180,33 +219,39 @@ class MessageWindow internal constructor(
     private fun known(realm: RealmState): Spans = session.store.trusted(narrow, realm).union(proven)
 
     /**
-     * Opens on the store's messages around [position], all of them there for [span]. Where the
-     * page below [position] is short and older messages may be there, it goes on to them, as
-     * paging up would: [span] ends there, so it asks the server.
+     * Opens on the store's messages around [position], where [dev.ondt.zulix.core.store.opening]
+     * says it may. Where the page below [position] reaches below what the store vouches for, or
+     * is short and older messages may be there, the server is asked quietly, as paging up would.
      *
-     * Returns false, having shown nothing, where the store has no message to show there and
-     * can't tell that there's none: older messages may be there, as for a conversation older
-     * than the saved history, whose messages are all below the span of all messages. A
-     * conversation, which a list showed has messages, is only shown empty once the server
-     * said so, whatever the store vouches for.
+     * Returns false, having shown nothing, where it may not, or where the store has no message
+     * to show there and can't tell that there's none: older messages may be there, as for a
+     * conversation older than the saved history, whose messages are all below the span of all
+     * messages. A conversation, which a list showed has messages, is only shown empty once the
+     * server said so, whatever the store vouches for.
      */
-    private suspend fun showAround(position: Long, span: Span, realm: RealmState): Boolean {
-        val below = page(realm, span.first, if (position == LIVE) LIVE else position - 1, descending = true, BEFORE)
-        lo = below.bound ?: span.first
+    private suspend fun showAround(position: Long, realm: RealmState): Boolean {
+        val plan = opening(position, known(realm), session.store.plausible(narrow).union(proven), session.isStoreCurrent)
+            ?: return false
+        val span = plan.trusted
+        val below = page(realm, plan.from, if (position == LIVE) LIVE else position - 1, descending = true, BEFORE)
+        lo = below.bound ?: plan.from
         hi = if (position == LIVE) LIVE else page(realm, position, span.last, descending = false, AFTER).bound ?: span.last
         requery()
-        if (ids.isEmpty() && (span.first > 0 || narrow is Narrow.InConversation)) {
+        if (ids.isEmpty() && (plan.from > 0 || narrow is Narrow.InConversation)) {
             lo = 0
             hi = -1
             return false
         }
         opened = true
-        publish { it.copy(isLoaded = true, initialAnchor = openingAt(position)) }
-        if (below.bound == null && lo > 0 && prefetches) loadOlder() else prefetchNearEdge()
+        // A window that only makes the narrow ready checks only what it shows.
+        val checks = lo < span.first || below.bound == null && lo > 0 && prefetches
+        if (checks) uncheckedBelow = span.first
+        publish { it.copy(isLoaded = true, initialAnchor = openingAt(position), isCheckingOlder = checks) }
+        if (checks) checkOlder() else prefetchNearEdge()
         return true
     }
 
-    /** Shows what the store has around [position] while the server is asked. */
+    /** Shows what the store has around [position], when the server can't be reached. */
     private suspend fun showSaved(position: Long, realm: RealmState) {
         val below = page(realm, 0, if (position == LIVE) LIVE else position - 1, descending = true, BEFORE)
         val above = if (position == LIVE) Page.NONE else page(realm, position, LIVE, descending = false, AFTER)
@@ -234,7 +279,9 @@ class MessageWindow internal constructor(
     fun loadOlder() {
         scope.launch(session.confined) {
             val state = _state.value
-            if (!opened || state.hasOldest || fetch?.isActive == true || lo <= 0) return@launch
+            if (!opened || fetch?.isActive == true || check?.isActive == true) return@launch
+            if (uncheckedBelow != null) return@launch checkOlder()
+            if (state.hasOldest || lo <= 0) return@launch
             val realm = session.state.value ?: return@launch
             var span = known(realm).find(lo - 1)
             // The page may be on its way already.
@@ -280,6 +327,58 @@ class MessageWindow internal constructor(
             _state.update { it.copy(isLoadingNewer = true, error = null) }
             val from = if (hi == LIVE) ids.lastOrNull() ?: lo else hi
             fetchServer(Fetch.NEWER, Anchor.At(from), 0, PAGE, includeAnchor = false)
+        }
+    }
+
+    /**
+     * Asks the server quietly about what's below [uncheckedBelow], a page at a time, until what
+     * it said reaches the oldest message shown: the messages shown there were only the store's,
+     * and it may lack some, which then come in among them. Then it shows the page below too.
+     * Where it fails, it stops, and paging up tries again.
+     */
+    private fun checkOlder() {
+        if (check?.isActive == true) return
+        val from = uncheckedBelow ?: return
+        _state.update { it.copy(isCheckingOlder = true) }
+        asked = true
+        check = scope.launch(session.confined) {
+            val self = coroutineContext.job
+            try {
+                var at = from
+                while (true) {
+                    val realm = session.state.filterNotNull().first()
+                    val shown = ids.count { it < at }
+                    val live = isEventFed(narrow) { realm.channels.containsKey(it) }
+                    val fetched = session.store.fetchNarrow(
+                        session.api,
+                        narrow,
+                        Anchor.At(at),
+                        shown + PAGE,
+                        0,
+                        includeAnchor = false,
+                        realm.selfUserId,
+                        live,
+                    )
+                    val span = fetched.proven ?: if (fetched.result.foundOldest) Span(0, at - 1) else break
+                    proven = proven.add(span)
+                    // An answer that gets no further: what's shown stays, and paging up asks again.
+                    if (span.first >= at) break
+                    if (span.first <= lo || fetched.result.foundOldest) {
+                        lo = minOf(lo, span.first)
+                        break
+                    }
+                    at = span.first
+                }
+                uncheckedBelow = null
+                requery()
+                publish { it.copy(isCheckingOlder = false) }
+                if (check == self) check = null
+                prefetchNearEdge()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(isCheckingOlder = false, error = e) }
+            }
         }
     }
 
@@ -332,7 +431,7 @@ class MessageWindow internal constructor(
      * then newer. What comes is saved and known, but shows only once the window pages there.
      */
     private fun prefetchNearEdge() {
-        if (!prefetches || !opened || prefetch?.isActive == true || fetch?.isActive == true) return
+        if (!prefetches || !opened || prefetch?.isActive == true || fetch?.isActive == true || check?.isActive == true) return
         prefetch = scope.launch(session.confined) {
             val self = coroutineContext.job
             try {
@@ -364,6 +463,7 @@ class MessageWindow internal constructor(
     private val prefetched = HashSet<Long>()
 
     private suspend fun prefetchFrom(at: Anchor, before: Int, after: Int, realm: RealmState) {
+        asked = true
         val live = isEventFed(narrow) { realm.channels.containsKey(it) }
         val fetched = session.store.fetchNarrow(session.api, narrow, at, before, after, includeAnchor = false, realm.selfUserId, live)
         val span = fetched.proven ?: throw IllegalStateException("Nothing proven")
@@ -374,6 +474,7 @@ class MessageWindow internal constructor(
     private enum class Fetch { INITIAL, OLDER, NEWER }
 
     private fun fetchServer(kind: Fetch, at: Anchor, before: Int, after: Int, includeAnchor: Boolean) {
+        asked = true
         fetch = scope.launch(session.confined) {
             val self = coroutineContext.job
             // A screen waits for it only with nothing to show meanwhile. A ready window has no screen.
@@ -416,6 +517,10 @@ class MessageWindow internal constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                // Better than nothing: what's saved, with the error to try again.
+                val position = fallback
+                val realm = session.state.value
+                if (kind == Fetch.INITIAL && !opened && position != null && realm != null) showSaved(position, realm)
                 _state.update { it.copy(error = e, isLoadingOlder = false, isLoadingNewer = false) }
             } finally {
                 task?.let(session.tasks::end)
@@ -564,6 +669,11 @@ class MessageWindow internal constructor(
             scope.launch(session.confined) { open() }
             return
         }
+        // What it showed so far is only known up to now: it goes on from where it started.
+        if (check?.isActive == true) {
+            check?.cancel()
+            checkOlder()
+        }
         if (hi == LIVE && fetch?.isActive != true) {
             val newest = ids.lastOrNull()
             if (newest == null) {
@@ -593,7 +703,7 @@ class MessageWindow internal constructor(
         pinned += now
         val hasNewest = hi == LIVE && (
             liveProven ||
-                (session.store.isCaughtUp && realm != null && session.store.trusted(narrow, realm).find(LIVE) != null)
+                (session.isStoreCurrent && realm != null && session.store.trusted(narrow, realm).find(LIVE) != null)
             )
         _state.update { change(it).copy(messages = messages, hasOldest = lo <= 0 && hi >= lo, hasNewest = hasNewest) }
     }
@@ -605,6 +715,9 @@ class MessageWindow internal constructor(
 
         /** How near the edge of what's known the next page is fetched ahead. */
         const val PREFETCH_MARGIN = 50
+
+        /** How long opening waits for the first events of a run before going by what's saved. */
+        val CURRENT_WAIT = 2.seconds
 
         /** How many rows the combined feed reads at a time, muted ones included. */
         const val COMBINED_BATCH = 200

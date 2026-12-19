@@ -331,7 +331,7 @@ class QueueTest {
 
     private fun Fixture.feedFetches() = requests("GET messages").count { "narrow" in it && "anchor" in it }
 
-    @Test fun afterAGapAFeedShowsWhatsSavedAndVerifiesIt() = test {
+    @Test fun afterAGapAFeedWaitsForTheServerAndShowsNothingThatCouldBeReplaced() = test {
         server.feeds["lunch"] = (1L..20).map { server.all.getValue(it) }
         start()
         open(Narrow.InConversation(Conversation.Topic(7, "lunch")))
@@ -339,17 +339,20 @@ class QueueTest {
         assertEquals(Spans.of(Span(0, LIVE)), session.store.spans.value["t7:lunch"])
         stop()
         server.dropQueue("q1")
+        // Also what makes it ready, as it was opened last.
+        server.holdFeeds = CompletableDeferred()
         start()
         // Whatever events were missed could have changed it.
         assertEquals(listOf(Span(0, 20, checked = false)), session.store.spans.value["t7:lunch"]!!.list)
         val before = feedFetches()
-        server.holdFeeds = CompletableDeferred()
         val window = open(Narrow.InConversation(Conversation.Topic(7, "lunch")))
-        scope.runCurrent()
-        assertEquals("shown while it's verified", (1L..20).toList(), window.state.value.messages.map { it.id })
+        settle(1.seconds)
+        assertFalse("the loading screen while it's asked", window.state.value.isLoaded)
+        assertEquals(emptyList<Long>(), window.state.value.messages.map { it.id })
         assertEquals(before + 1, feedFetches())
         server.holdFeeds!!.complete(Unit)
         settle()
+        assertEquals((1L..20).toList(), window.state.value.messages.map { it.id })
         assertEquals(Spans.of(Span(0, LIVE)), session.store.spans.value["t7:lunch"])
         assertTrue(window.state.value.hasNewest)
     }

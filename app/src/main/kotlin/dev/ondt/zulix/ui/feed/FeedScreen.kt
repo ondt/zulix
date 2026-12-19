@@ -58,6 +58,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -454,7 +455,12 @@ private fun MessageList(
                     )
                 }
             }
-            if (feed.isLoadingOlder) item(key = "older") { EdgeProgress() }
+            if (feed.isLoadingOlder) {
+                item(key = "older") { EdgeProgress() }
+            } // Above the oldest message shown, which stays where it is as older ones come.
+            else if (feed.isCheckingOlder) {
+                item(key = "older") { CheckingOlder() }
+            }
             if (feed.error != null) {
                 item(key = "error") {
                     TextButton({
@@ -480,6 +486,16 @@ private fun MessageList(
         ) { AppIcon(R.drawable.ic_chevron_down, contentDescription = stringResource(R.string.jump_to_newest)) }
     }
 }
+
+/** While the server is asked quietly about what's older than the messages saved on the phone. */
+@Composable
+private fun CheckingOlder() = Text(
+    stringResource(R.string.loading_older),
+    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+    style = MaterialTheme.typography.bodySmall,
+    color = ZulixTheme.colors.textMuted,
+    textAlign = TextAlign.Center,
+)
 
 @Composable
 private fun EdgeProgress() = Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {

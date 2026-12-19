@@ -207,6 +207,8 @@ class MessageStore(
         receivedState = emptyMap()
         changedSpans.clear()
         isPublished = false
+        topicState = emptyMap()
+        changedTopics += loadedTopics
         wasReset.set(true)
     }
 
@@ -239,6 +241,7 @@ class MessageStore(
             forgetAll()
             runCatching { db.takeChanges() }
             publish(null)
+            publishTopics()
         } else if (batch.any { it.writes }) {
             commit(batch.maxOf { it.seq })
         }
@@ -250,6 +253,7 @@ class MessageStore(
         publish(changes)
         _spans.value = spanState
         _receivedFrom.value = receivedState
+        publishTopics()
         if (changes == null || (changes.isEmpty() && changedSpans.isEmpty())) return
         _changes.tryEmit(Change(++version, changes.inserted, changes.updated, changes.deleted, changes.moved, changedSpans.toSet(), upTo))
         changedSpans.clear()
@@ -365,7 +369,12 @@ class MessageStore(
                 val id = row.id
                 val flags = row.flags and (MessageFlags.READ or MessageFlags.STARRED).inv() or
                     (if (id in now.unreads) 0 else MessageFlags.READ) or (if (id in now.starred) MessageFlags.STARRED else 0)
-                ({ upsert(listOf(row.copy(flags = flags))) })
+                (
+                    {
+                        upsert(listOf(row.copy(flags = flags)))
+                        listed(row)
+                    }
+                    )
             }
 
             else -> effectOf(event, selfUserId, historyPublic)?.also { holes = it.second }?.first ?: return null
@@ -453,7 +462,11 @@ class MessageStore(
         if (move == null && edit == null) return null
         val effect: MessageDb.() -> Unit = {
             into?.let { moveIn(it) }
-            move?.let { move(event.messageIds, it) }
+            move?.let { move ->
+                val newest = topicsWithMaxIn(event.messageIds)
+                move(event.messageIds, move)
+                movedInLists(event.messageIds, from, move.to, wholeTopic = event.propagateMode == "change_all", newest)
+            }
             edit?.let { edit(event.messageId, it) }
         }
         return effect to into?.holes
@@ -461,9 +474,20 @@ class MessageStore(
 
     /** What [event] does to the store, or null if nothing, for events other than [Event.UpdateMessage]. */
     private fun effectOf(event: Event, selfUserId: Int): (MessageDb.() -> Unit)? = when (event) {
-        is Event.NewMessage -> StoredMessage.from(event.message, selfUserId, event.flags).let { { upsert(listOf(it)) } }
+        is Event.NewMessage -> StoredMessage.from(event.message, selfUserId, event.flags).let { row ->
+            {
+                upsert(listOf(row))
+                listed(row)
+            }
+        }
 
-        is Event.DeleteMessages -> (event.messageIds + listOfNotNull(event.messageId)).let { ids -> { delete(ids) } }
+        is Event.DeleteMessages -> (event.messageIds + listOfNotNull(event.messageId)).let { ids ->
+            {
+                val newest = topicsWithMaxIn(ids)
+                delete(ids)
+                lostNewest(newest)
+            }
+        }
 
         is Event.Reaction -> {
             {
@@ -726,6 +750,9 @@ class MessageStore(
             }
             // The catch-up doesn't fetch other narrows again: a window verifies its own page when it opens.
             for (narrow in spanState.keys - NarrowKey.ALL) updateSpans(narrow) { it.close(resumed).markUnchecked(0, resumed) }
+            // Events were missed that could have changed any list of topics.
+            markTopicListsStale(null)
+            changedTopics += loadedTopics
             val meta = meta ?: return@post
             val last = minOf(newest, refreshed?.let { it - 1 } ?: newest)
             val first = meta.older?.first ?: meta.from
@@ -892,6 +919,20 @@ class MessageStore(
         return if (checkedOnly) trusted(own, all, received) else own.union(all.intersect(received))
     }
 
+    /**
+     * Where the store's messages of [narrow] are right as far as they go, as of the last commit:
+     * its own checked spans and the checked span of all messages, whether or not every message
+     * of the narrow reached you there. In a channel whose history is public, messages sent while
+     * you weren't in it may be missing. Only for going on below a span [trusted] vouches for,
+     * while a fetch checks them.
+     */
+    fun plausible(narrow: Narrow): Spans {
+        val spans = spans.value
+        val own = spans[NarrowKey.of(narrow)] ?: Spans.EMPTY
+        val all = spans[NarrowKey.ALL] ?: Spans.EMPTY
+        return own.checked().union(all.checked())
+    }
+
     /** Returns once the store has read what it saved, so that [spans] and the like are as saved. */
     suspend fun awaitLoaded() {
         read { }
@@ -944,10 +985,15 @@ class MessageStore(
             upsert(rows)
             // The combined feed leaves out what's muted, so it proves nothing of the store.
             if (span != null && narrow != Narrow.CombinedFeed) updateSpans(key) { it.add(span) }
-            if (narrow is Narrow.InChannel && span != null && result.foundNewest && live &&
-                rows.none { it.flags and MessageFlags.HISTORICAL != 0 }
-            ) {
-                setReceived(narrow.channelId, minOf(span.first, receivedState[narrow.channelId] ?: Long.MAX_VALUE))
+            if (narrow is Narrow.InChannel && span != null && result.foundNewest && live) {
+                // Every message of the channel in the span came, and those that never reached you
+                // say so: every one after the newest of those reached you.
+                val notReceived = rows.filter { it.flags and MessageFlags.HISTORICAL != 0 }.maxOfOrNull { it.id }
+                setReceived(
+                    narrow.channelId,
+                    notReceived?.let { it + 1 }
+                        ?: minOf(span.first, receivedState[narrow.channelId] ?: Long.MAX_VALUE),
+                )
             }
             missed.forEach { it() }
         }
@@ -976,6 +1022,8 @@ class MessageStore(
                 (
                     {
                         val newest = newestId() ?: 0
+                        markTopicListsStale(left.map { it.first })
+                        changedTopics += left.map { it.first }
                         for ((channelId, private) in left) {
                             setReceived(channelId, null)
                             for (key in channelKeys(channelId)) {
@@ -995,6 +1043,17 @@ class MessageStore(
                     )
             }
 
+            is Event.SubscriptionsAdded -> {
+                // Events of its messages came only from now on.
+                val joined = event.subscriptions.map { it.id }
+                (
+                    {
+                        markTopicListsStale(joined)
+                        changedTopics += joined
+                    }
+                    )
+            }
+
             is Event.ChannelChanged -> if (event.property != "history_public_to_subscribers") {
                 return null
             } else {
@@ -1005,6 +1064,8 @@ class MessageStore(
                 {
                     for (channelId in event.channelIds) {
                         setReceived(channelId, null)
+                        setTopicList(channelId, null)
+                        changedTopics += channelId
                         for (key in channelKeys(channelId)) updateSpans(key) { Spans.EMPTY }
                         delete(ids(RowFilter.InChannel(channelId), 0, LIVE, false, Int.MAX_VALUE))
                     }
@@ -1040,6 +1101,104 @@ class MessageStore(
                 }
             }
         }
+    }
+
+    // endregion
+
+    // region Lists of topics
+
+    private val _topicLists = MutableStateFlow<Map<Int, TopicList>>(emptyMap())
+
+    /**
+     * The saved lists of topics of the channels [loadTopicList] asked for, by channel, as of
+     * the last commit. Events keep them current: new messages raise their topics, messages
+     * that moved take theirs along, and a list whose topic lost its newest message is stale.
+     */
+    val topicLists: StateFlow<Map<Int, TopicList>> = _topicLists.asStateFlow()
+
+    /** On the store's thread, like the rest. */
+    private var topicState: Map<Int, TopicList> = emptyMap()
+    private val loadedTopics = HashSet<Int>()
+    private val changedTopics = HashSet<Int>()
+
+    private fun publishTopics() {
+        if (changedTopics.isEmpty()) return
+        for (channelId in changedTopics) {
+            if (channelId !in loadedTopics) continue
+            val list = runCatching { db.topicList(channelId) }.onFailure(onError).getOrNull()
+            topicState = if (list == null) topicState - channelId else topicState + (channelId to list)
+        }
+        changedTopics.clear()
+        _topicLists.value = topicState
+    }
+
+    /** Reads the saved list of the channel's topics into [topicLists], and keeps it there. Returns once it's there. */
+    suspend fun loadTopicList(channelId: Int) = read(writes = true) {
+        if (loadedTopics.add(channelId)) changedTopics += channelId
+    }
+
+    /**
+     * Fetches the channel's list of topics and saves it, with what the events that came
+     * meanwhile did to it. Returns once [topicLists] has it, if loaded. On [confined]. Throws
+     * if the server can't be reached.
+     */
+    suspend fun fetchTopicList(api: ZulipApi, channelId: Int) {
+        val missed = ArrayList<MessageDb.() -> Unit>()
+        missedByFetch += missed
+        val topics = try {
+            api.topics(channelId)
+        } finally {
+            missedByFetch.remove(missed)
+        }
+        read(writes = true) {
+            transaction {
+                setTopicList(channelId, TopicList(topics.map { ListedTopic(it.name, it.maxId) }))
+                changedTopics += channelId
+                missed.forEach { it() }
+            }
+        }
+    }
+
+    /** A new message raises its topic in its channel's list. */
+    private fun MessageDb.listed(row: StoredMessage) {
+        val topic = row.conversation as? Conversation.Topic ?: return
+        setTopicMax(topic.channelId, topic.topic, row.id)
+        changedTopics += topic.channelId
+    }
+
+    /**
+     * After the newest messages of these listed topics went: each falls back to the newest the
+     * store still has of it, if any, and its list is stale, since the store may lack newer ones.
+     */
+    private fun MessageDb.lostNewest(topics: List<Pair<Int, ListedTopic>>) {
+        for ((channelId, topic) in topics) {
+            val left = ids(RowFilter.InConversation(MessageCodec.key(Conversation.Topic(channelId, topic.name))), 0, LIVE, true, 1)
+            left.firstOrNull()?.let { setTopicMax(channelId, topic.name, it, raiseOnly = false) }
+            changedTopics += channelId
+        }
+        markTopicListsStale(topics.map { it.first }.distinct())
+    }
+
+    /**
+     * After messages moved from [from] to [to]: [to] is raised, and a whole topic that moved
+     * leaves its list. Other topics that lost their newest message ([newest], from before the
+     * move) fall back as in [lostNewest].
+     */
+    private fun MessageDb.movedInLists(
+        ids: List<Long>,
+        from: Conversation.Topic?,
+        to: Conversation.Topic,
+        wholeTopic: Boolean,
+        newest: List<Pair<Int, ListedTopic>>,
+    ) {
+        val lost = newest.filter { (channelId, topic) -> Conversation.Topic(channelId, topic.name) != to }
+        if (wholeTopic && from != null && (from.channelId != to.channelId || from.topic != to.topic)) {
+            removeTopic(from.channelId, from.topic)
+            changedTopics += from.channelId
+        }
+        lostNewest(lost.filter { (channelId, topic) -> !wholeTopic || Conversation.Topic(channelId, topic.name) != from })
+        ids.maxOrNull()?.let { setTopicMax(to.channelId, to.topic, it) }
+        changedTopics += to.channelId
     }
 
     // endregion

@@ -26,6 +26,7 @@ import dev.ondt.zulix.core.store.MessageDb
 import dev.ondt.zulix.core.store.MessageStore
 import dev.ondt.zulix.core.store.SavedQueue
 import dev.ondt.zulix.core.store.SavedQueues
+import dev.ondt.zulix.core.store.TopicList
 import dev.ondt.zulix.core.widget.LocalSubmessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -46,6 +47,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -146,6 +148,20 @@ class ZulipSession(
 
     private val _state = MutableStateFlow<RealmState?>(null)
     val state: StateFlow<RealmState?> = _state.asStateFlow()
+
+    private val _isCurrent = MutableStateFlow(false)
+
+    /**
+     * Whether the store is as current as events make it: this run had its first answer on the
+     * event queue, with what the queues of earlier runs held, or its catch-up is done. Until
+     * then, spans that reach the newest message did so as of the last time the app was
+     * connected. Where events were missed, those spans were closed when the queue was made.
+     */
+    internal val isStoreCurrent: Boolean get() = _isCurrent.value || store.isCaughtUp
+
+    /** [isStoreCurrent], to follow. */
+    internal val storeCurrent: Flow<Boolean> = combine(_isCurrent, store.caughtUpFlow) { events, caughtUp -> events || caughtUp }
+        .distinctUntilChanged()
 
     private val _outgoing = MutableStateFlow<List<OutgoingMessage>>(emptyList())
     val outgoing: StateFlow<List<OutgoingMessage>> = _outgoing.asStateFlow()
@@ -316,6 +332,7 @@ class ZulipSession(
                         }
                         if (isClosed) awaitCancellation()
                         for (json in events) apply(Event.parse(ZulipJson, json))
+                        _isCurrent.value = true
                         queue =
                             Queue(
                                 current.id,
@@ -846,6 +863,13 @@ class ZulipSession(
     /** The views you have as tabs, as [ensureReady] last said. Only on [confined]. */
     private var tabs: List<Narrow> = emptyList()
 
+    /**
+     * Whether [ensureReady] was called, as the app does once it shows the tabs: only then are
+     * more than the conversations opened last and the newest direct ones made ready, and the
+     * channels prepared. Only on [confined].
+     */
+    private var wantsReady = false
+
     /** Narrows made ready on this connection. Only on [confined]. */
     private val readied = HashSet<Narrow>()
 
@@ -871,6 +895,7 @@ class ZulipSession(
     fun ensureReady(narrows: List<Narrow>) {
         scope.launch(confined) {
             tabs = narrows.distinct()
+            wantsReady = true
             prepare()
         }
     }
@@ -900,6 +925,7 @@ class ZulipSession(
             initialAnchor = page.messages.firstOrNull { unreads != null && it.id in unreads }?.id,
             isLoadingOlder = false,
             isLoadingNewer = false,
+            isCheckingOlder = false,
             error = null,
             movedTo = null,
         )
@@ -911,17 +937,30 @@ class ZulipSession(
     }
 
     /**
-     * The narrows to keep ready: the tabs, the [OPENED_READY] conversations opened last and the
-     * [DIRECT_READY] direct conversations with the newest messages.
+     * The conversations to keep ready, besides the tabs, in this order: the [OPENED_READY]
+     * opened last, the [DIRECT_READY] direct conversations with the newest messages, the
+     * [UNREAD_READY] with the newest unread messages and the [RECENT_READY] newest of Recent,
+     * leaving out what's muted and channels you aren't in; [READY_CAP] in all.
      */
-    private suspend fun readySet(): List<Narrow> {
-        val realm = _state.value ?: return tabs
-        val saved = store.newest.value.orEmpty().keys.associateBy { MessageCodec.key(it) }
+    private suspend fun readyConversations(): List<Conversation> {
+        val realm = _state.value ?: return emptyList()
+        val saved = store.newest.value.orEmpty()
+        val byKey = saved.keys.associateBy { MessageCodec.key(it) }
         val keys = openedLately ?: store.openedLately(OPENED_READY).also { openedLately = it }
-        val opened = keys.mapNotNull { saved[it] }
+        val opened = keys.mapNotNull { byKey[it] }
+        fun wanted(conversation: Conversation) = !realm.isMuted(conversation) &&
+            (conversation !is Conversation.Topic || conversation.channelId in realm.channels)
         val direct = realm.recentDirect.entries.sortedByDescending { it.value }.take(DIRECT_READY).map { it.key }
-        return (tabs + (opened + direct).map(Narrow::InConversation)).distinct()
+        if (!wantsReady) return (opened + direct).distinct()
+        val unread = realm.unreads.byConversation.entries.filter { wanted(it.key) }
+            .sortedByDescending { it.value.max() }.take(UNREAD_READY).map { it.key }
+        // The newest first, as Recent has them.
+        val recent = saved.keys.filter(::wanted).take(RECENT_READY)
+        return (opened + direct + unread + recent).distinct().take(READY_CAP)
     }
+
+    /** The narrows to keep ready: the tabs, then [readyConversations]. */
+    private suspend fun readySet(): List<Narrow> = (tabs + readyConversations().map(Narrow::InConversation)).distinct()
 
     /**
      * Makes the ready set ready, one narrow at a time, once the session is live, the catch-up
@@ -930,6 +969,12 @@ class ZulipSession(
      * only request), and what it shows is parsed in the cache. Starred messages older than the
      * history are fetched by ID, so the starred view needs no request at all. No window opened
      * here marks anything read: only screens do.
+     *
+     * The tabs come first. Then, for the channels of the conversations in the ready set first,
+     * which messages reached you is learned ([learnWhatReachedYou]), so that the saved history
+     * vouches for their recent messages without a request for each topic. Then the rest of the
+     * ready set, then the lists of topics of the channels you're in ([TOPIC_LISTS_READY] at
+     * most). Requests are [READY_PACE] apart.
      */
     private fun prepare() {
         if (readier?.isActive == true || _status.value != ConnectionStatus.LIVE || !store.isCaughtUp) return
@@ -940,20 +985,96 @@ class ZulipSession(
                 while (true) filling?.takeIf { it.isActive }?.join() ?: break
                 mayPrepare = true
             }
-            while (true) {
-                val narrow = readySet().firstOrNull { it !in readied } ?: break
-                readied += narrow
-                if (narrow == Narrow.Starred) fetchStarred()
-                val job = Job(scope.coroutineContext.job)
+            while (true) makeReady(tabs.firstOrNull { it !in readied } ?: break)
+            if (!wantsReady) {
+                while (true) makeReady(readySet().firstOrNull { it !in readied } ?: break)
+                return@launch
+            }
+            val conversations = readyConversations()
+            val realm = _state.value ?: return@launch
+            val channels = (
+                conversations.mapNotNull { (it as? Conversation.Topic)?.channelId } +
+                    store.newest.value.orEmpty().keys.mapNotNull { (it as? Conversation.Topic)?.channelId } +
+                    realm.channels.keys
+                ).distinct()
+            for (channelId in channels) {
+                if (probed.size >= PROBE_CAP) break
+                if (learnWhatReachedYou(channelId)) delay(READY_PACE)
+            }
+            while (true) makeReady(readySet().firstOrNull { it !in readied } ?: break)
+            for (channelId in channels.filter { it in realm.channels }.take(TOPIC_LISTS_READY)) {
+                // Tried again at the next connection.
+                if (topicListsFailed) break
+                if (channelId in freshTopicLists) continue
                 try {
-                    val window = MessageWindow(this@ZulipSession, narrow, Anchor.FirstUnread, scope + job, prefetches = false)
-                    val state = window.state.first { it.isLoaded || it.error != null }
-                    if (state.error != null) debugLog("Making $narrow ready failed: ${state.error}")
-                } finally {
-                    job.cancel()
+                    refreshTopicList(channelId, learn = false)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    debugLog("Fetching the topics of channel $channelId failed: $e")
+                    topicListsFailed = true
+                    break
                 }
+                delay(READY_PACE)
             }
         }
+    }
+
+    /** Opens a window on [narrow] as a screen would, without showing it, until it has shown and checked its opening page. */
+    private suspend fun makeReady(narrow: Narrow) {
+        readied += narrow
+        if (narrow == Narrow.Starred) fetchStarred()
+        val job = Job(scope.coroutineContext.job)
+        try {
+            val window = MessageWindow(this@ZulipSession, narrow, Anchor.FirstUnread, scope + job, prefetches = false)
+            val state = window.state.first { it.error != null || it.isLoaded && !it.isCheckingOlder }
+            if (state.error != null) {
+                debugLog("Making $narrow ready failed: ${state.error}")
+            } else if (window.asked) {
+                delay(READY_PACE)
+            }
+        } finally {
+            job.cancel()
+        }
+    }
+
+    /** Whether fetching a list of topics ahead failed on this connection. */
+    private var topicListsFailed = false
+
+    /** Channels whose messages that reached you were asked about on this connection. */
+    private val probed = HashSet<Int>()
+
+    /**
+     * In a channel you're in whose history is public, messages sent before you joined never
+     * reached you, so the saved history of all your messages vouches for the channel only from
+     * where every message of it did. Register doesn't say where that is, nor does any other
+     * part of the API short of the messages themselves, so this asks for the channel's newest
+     * [PROBE_SIZE], once per connection and only while the store doesn't know: those that
+     * reached you are marked so, and the store keeps knowing while events come
+     * ([MessageStore.fetchNarrow]). Returns whether it asked. On [confined].
+     */
+    internal suspend fun learnWhatReachedYou(channelId: Int): Boolean {
+        val realm = _state.value ?: return false
+        val channel = realm.channels[channelId] ?: return false
+        if (!channel.historyPublicToSubscribers || channelId in store.receivedFrom.value || !probed.add(channelId)) return false
+        try {
+            store.fetchNarrow(
+                api,
+                Narrow.InChannel(channelId),
+                Anchor.Newest,
+                PROBE_SIZE,
+                0,
+                includeAnchor = true,
+                realm.selfUserId,
+                live = true,
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            probed -= channelId
+            debugLog("Asking which messages of channel $channelId reached you failed: $e")
+        }
+        return true
     }
 
     /** Fetches by ID the starred messages the store lacks, so it has them all. */
@@ -977,10 +1098,62 @@ class ZulipSession(
         readier?.cancel()
         mayPrepare = false
         readied.clear()
+        probed.clear()
+        freshTopicLists.clear()
+        topicListsFailed = false
         lookUps?.cancel()
         toLookUp.clear()
         lookingUp.clear()
         changedWhileLookingUp.clear()
+    }
+
+    // endregion
+
+    // region Lists of topics
+
+    /** Channels whose list of topics was fetched on this connection, which events have kept current since. Only on [confined]. */
+    private val freshTopicLists = HashSet<Int>()
+
+    /** Lists of topics being fetched, by channel, and how it went. Only on [confined]. */
+    private val topicListFetches = HashMap<Int, kotlinx.coroutines.Deferred<Result<Unit>>>()
+
+    /**
+     * The channel's topics as saved, newest first, kept current by events, or null while none
+     * is saved: see [MessageStore.topicLists]. Shows at once; [refreshTopicList] fetches it.
+     */
+    fun topicList(channelId: Int): Flow<TopicList?> = flow {
+        store.loadTopicList(channelId)
+        emitAll(store.topicLists.map { it[channelId] })
+    }.distinctUntilChanged()
+
+    /**
+     * Fetches the channel's list of topics, unless this connection did and events have kept it
+     * current since: in a channel you're in, and as long as nothing made it stale. One fetch at
+     * a time per channel. With [learn], also learns which of the channel's messages reached you,
+     * as its topics are likely opened next. Throws if the server can't be reached.
+     */
+    suspend fun refreshTopicList(channelId: Int, learn: Boolean = true) {
+        val fetch = withContext(confined) {
+            // You're likely to open one of its topics next.
+            if (learn) scope.launch(confined) { learnWhatReachedYou(channelId) }
+            val isFresh = channelId in freshTopicLists && _state.value?.channels?.containsKey(channelId) == true &&
+                store.topicLists.value[channelId]?.isStale != true
+            if (isFresh) return@withContext null
+            topicListFetches[channelId]?.takeIf { it.isActive } ?: scope.async(confined) {
+                try {
+                    store.fetchTopicList(api, channelId)
+                    freshTopicLists += channelId
+                    Result.success(Unit)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Result.failure(e)
+                } finally {
+                    topicListFetches -= channelId
+                }
+            }.also { topicListFetches[channelId] = it }
+        }
+        fetch?.await()?.getOrThrow()
     }
 
     // endregion
@@ -1405,6 +1578,31 @@ class ZulipSession(
 
         /** How many direct conversations with the newest messages are kept ready. */
         const val DIRECT_READY = 5
+
+        /** How many conversations with unread messages are kept ready, the newest first. */
+        const val UNREAD_READY = 30
+
+        /** How many of the newest conversations of Recent are kept ready. */
+        const val RECENT_READY = 20
+
+        /**
+         * How many conversations are kept ready in all. Most cost nothing, as the store vouches
+         * for them; the others one request of a page each, so this keeps a start with many
+         * unread conversations to about a megabyte, on any network.
+         */
+        const val READY_CAP = 50
+
+        /** How far apart the requests of making things ready are, so they don't crowd out what you open. */
+        val READY_PACE = 200.milliseconds
+
+        /** How many channels a connection asks which messages reached you, at most. */
+        const val PROBE_CAP = 20
+
+        /** How many of a channel's newest messages that asks for. */
+        const val PROBE_SIZE = 100
+
+        /** How many channels' lists of topics are fetched ahead, the most active first. */
+        const val TOPIC_LISTS_READY = 30
 
         /** With more starred messages than this, the starred view fetches what it lacks as it goes. */
         const val STARRED_READY = 1000

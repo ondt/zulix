@@ -244,7 +244,33 @@ abstract class MessageDbContract {
         assertTrue(db.takeChanges().isEmpty())
     }
 
+    @Test fun keepsListsOfTopics() {
+        assertNull(db.topicList(7))
+        db.setTopicMax(7, "lunch", 5) // no list saved: nothing to keep current
+        assertNull(db.topicList(7))
+        db.setTopicList(7, TopicList(listOf(ListedTopic("Lunch", 5), ListedTopic("dinner", 9))))
+        db.setTopicList(8, TopicList(emptyList()))
+        assertEquals(TopicList(listOf(ListedTopic("dinner", 9), ListedTopic("Lunch", 5))), db.topicList(7))
+        assertEquals(TopicList(emptyList()), db.topicList(8))
+        // Without case, raising only, unless asked.
+        db.setTopicMax(7, "lunch", 12)
+        db.setTopicMax(7, "dinner", 3)
+        db.setTopicMax(7, "breakfast", 1)
+        assertEquals(listOf(ListedTopic("Lunch", 12), ListedTopic("dinner", 9), ListedTopic("breakfast", 1)), db.topicList(7)!!.topics)
+        db.setTopicMax(7, "dinner", 3, raiseOnly = false)
+        assertEquals(listOf(7 to ListedTopic("dinner", 3)), db.topicsWithMaxIn(listOf(3, 4)))
+        db.removeTopic(7, "LUNCH")
+        assertEquals(listOf(ListedTopic("dinner", 3), ListedTopic("breakfast", 1)), db.topicList(7)!!.topics)
+        db.markTopicListsStale(listOf(7))
+        assertEquals(listOf(true, false), listOf(db.topicList(7)!!.isStale, db.topicList(8)!!.isStale))
+        db.markTopicListsStale(null)
+        assertTrue(db.topicList(8)!!.isStale)
+        db.setTopicList(7, null)
+        assertNull(db.topicList(7))
+    }
+
     @Test fun clearForgetsEverything() {
+        db.setTopicList(7, TopicList(listOf(ListedTopic("lunch", 1))))
         db.upsert(listOf(full(1)))
         db.setMeta(HistoryMeta(from = 1))
         db.setQueues(SavedQueues(517))
@@ -254,5 +280,6 @@ abstract class MessageDbContract {
             listOf(0, null, null, emptyMap<String, Spans>(), emptyList<StoredMessage>()),
             listOf(db.count(0), db.meta(), db.queues(), db.spans(), db.newestByConversation()),
         )
+        assertNull(db.topicList(7))
     }
 }

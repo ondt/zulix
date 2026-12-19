@@ -63,12 +63,12 @@ class StoreFeedTest {
         assertEquals(mapOf(7 to 0L), session.store.receivedFrom.value)
     }
 
-    @Test fun historyFromBeforeYouJoinedProvesNothingAboutWhatYouReceived() = test({
-        feeds["channel"] = listOf(topicMessage(9, flags = "\"read\",\"historical\""), topicMessage(10))
+    @Test fun whatReachedYouStartsAfterTheNewestFromBeforeYouJoined() = test({
+        feeds["channel"] = listOf(topicMessage(8), topicMessage(9, flags = "\"read\",\"historical\""), topicMessage(10))
     }) {
         open(Narrow.InChannel(7))
         settle()
-        assertEquals(emptyMap<Int, Long>(), session.store.receivedFrom.value)
+        assertEquals(mapOf(7 to 10L), session.store.receivedFrom.value)
     }
 
     @Test fun savedMessagesTheFetchLacksAreCheckedById() = test({

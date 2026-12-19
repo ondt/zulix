@@ -261,3 +261,31 @@ fun isEventFed(narrow: Narrow, isSubscribed: (Int) -> Boolean): Boolean = when (
 
 /** What the server answers as the anchor for "newest" when there's nothing to find (LARGER_THAN_MAX_MESSAGE_ID). */
 private const val NO_ANCHOR = 10_000_000_000_000_000L
+
+/**
+ * Where a window opening at [position] shows the store's messages at once, without waiting for
+ * the server: from [from] up, where [trusted] is the span the store vouches for at [position].
+ * Below [trusted], what shows is only what the store has, which a fetch then checks; older
+ * messages come above it, and nothing shown is taken away for another set.
+ */
+data class Opening(val trusted: Span, val from: Long)
+
+/**
+ * How a window opens at [position], an ID or [LIVE] for the newest: from the store, or, if
+ * null, from the server, with the loading screen meanwhile.
+ *
+ * Where a [trusted] span holds [position] the store shows it. A span that reaches the newest
+ * message only does as long as events keep it so, which they do once [isCurrent]: this run
+ * heard from the event queue, with what the queues of earlier runs held, or caught up. Before
+ * that, and where events don't keep the newest end current (a channel you aren't in, or a span
+ * a gap marked unchecked, which is never trusted), the server says. With the newest end
+ * trusted, the store's messages below it show at once as far as they're [plausible], while
+ * the server checks them; a span that doesn't reach the newest shows only what it vouches for.
+ */
+fun opening(position: Long, trusted: Spans, plausible: Spans, isCurrent: Boolean): Opening? {
+    val span = trusted.find(position) ?: return null
+    if (!span.isLive) return Opening(span, span.first)
+    if (!isCurrent) return null
+    val from = plausible.find(span.first)?.first ?: span.first
+    return Opening(span, minOf(from, span.first))
+}
