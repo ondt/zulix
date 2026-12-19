@@ -1,5 +1,6 @@
 package dev.ondt.zulix.ui.home
 
+import android.icu.text.ListFormatter
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -61,6 +62,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -113,12 +115,15 @@ import dev.ondt.zulix.ui.feed.FeedScreen
 import dev.ondt.zulix.ui.search.SearchMessagesButton
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.filledButtonColors
+import dev.ondt.zulix.ui.widget.VoterLabels
+import dev.ondt.zulix.ui.widget.voterName
 import dev.ondt.zulix.ui.toScreen
 import dev.ondt.zulix.ui.use24HourTime
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
+import java.text.Collator
 
 /** [isCurrent]: whether the home screen is the one showing, rather than under another. */
 @Composable
@@ -673,14 +678,52 @@ internal fun conversationName(conversation: Conversation, realm: RealmState): St
 }
 
 /**
- * A conversation's name above its messages, in the top bar and the recipient bar: as
- * [conversationName], but "Messages with yourself" for the conversation with yourself, as the
- * web app's message view header (filter.ts get_title) and recipient bar (recipient_row.hbs).
+ * A conversation's name in the top bar, as the web app's message view header gives it (filter.ts
+ * get_title): the topic, "Messages with yourself" for the conversation with yourself, or the
+ * other people as a list in the phone's language, "Aaron, Bea, and Cleo" in English
+ * (util.format_array_as_list with Intl.ListFormat, long conjunction).
  */
 @Composable
-internal fun conversationTitle(conversation: Conversation, realm: RealmState): String =
-    if (conversation is Conversation.Direct && conversation.otherUserIds.isEmpty()) stringResource(R.string.messages_with_yourself)
-    else conversationName(conversation, realm)
+internal fun conversationTitle(conversation: Conversation, realm: RealmState): String = when {
+    conversation !is Conversation.Direct -> conversationName(conversation, realm)
+    conversation.otherUserIds.isEmpty() -> stringResource(R.string.messages_with_yourself)
+    else -> {
+        val names = directDisplayNames(conversation, realm)
+        remember(names) { ListFormatter.getInstance().format(names) }
+    }
+}
+
+/**
+ * A conversation's name in the feed's recipient bar, as the web app's recipient_row.hbs gives it:
+ * the topic, "Messages with yourself" for the conversation with yourself, or "You and" the other
+ * people joined with commas, "You and Aaron, Bea".
+ */
+@Composable
+internal fun recipientBarName(conversation: Conversation, realm: RealmState): String = when {
+    conversation !is Conversation.Direct -> conversationName(conversation, realm)
+    conversation.otherUserIds.isEmpty() -> stringResource(R.string.messages_with_yourself)
+    else -> stringResource(R.string.recipient_bar_you_and, directDisplayNames(conversation, realm).joinToString(", "))
+}
+
+/**
+ * The other people of a direct conversation as the web app names them above its messages
+ * (filter.ts get_title, message_list_view.ts get_users_for_recipient_row): "Muted user" for
+ * someone you muted, "(guest)" after a guest's name where the organization marks guests, sorted
+ * by name (util.strcmp, the browser's collation).
+ */
+@Composable
+private fun directDisplayNames(conversation: Conversation.Direct, realm: RealmState): List<String> {
+    val resources = LocalResources.current
+    val labels = VoterLabels(
+        muted = stringResource(R.string.widget_muted_user),
+        mutedGuest = stringResource(R.string.widget_muted_guest),
+        unknown = stringResource(R.string.widget_unknown_user),
+        guest = { resources.getString(R.string.mention_guest, it) },
+    )
+    return remember(conversation, realm, resources) {
+        conversation.otherUserIds.map { voterName(it, realm, labels) }.sortedWith(Collator.getInstance())
+    }
+}
 
 /**
  * [conversationName] with each person's status emoji after their name, as the web app's inbox

@@ -111,6 +111,8 @@
     <string name="message_preview"><xliff:g id="sender">%1$s</xliff:g>: <xliff:g id="text">%2$s</xliff:g></string>
     <!-- Above the messages of the conversation with yourself, as the web app's top bar and recipient bar. -->
     <string name="messages_with_yourself">Messages with yourself</string>
+    <!-- Above the messages of a direct conversation, as the web app's recipient bar. The names are joined with commas. -->
+    <string name="recipient_bar_you_and">You and <xliff:g id="names">%s</xliff:g></string>
     <!-- After your name in the Direct tab, as the web app's left sidebar. -->
     <string name="you_marker">(you)</string>
     <string name="unknown_channel">Unknown channel</string>
