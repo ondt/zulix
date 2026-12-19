@@ -1,5 +1,5 @@
 {
-  description = "Zulix development shell and phone install script";
+  description = "Zulix development shell and scripts";
 
   inputs = {
     nixpkgs.url = "https://channels.nixos.org/nixpkgs-unstable/nixexprs.tar.xz";
@@ -57,28 +57,79 @@
             gradle
           ];
 
-          install = pkgs.writeShellApplication {
-            name = "zulix-install";
-            meta.description = "Build the release APK (or take the one given), check its signing key, install it on the phone and start it";
-            runtimeInputs = tools ++ [
-              pkgs.coreutils
-              pkgs.git
-              pkgs.gnugrep
-            ];
-            runtimeEnv = env;
-            text = builtins.readFile ./nix/install.sh;
+          # The scripts work on the checkout they start in, not on the flake's store copy.
+          script =
+            name: description: text:
+            pkgs.writeShellApplication {
+              inherit name;
+              meta.description = description;
+              runtimeInputs = tools ++ [
+                pkgs.coreutils
+                pkgs.gawk
+                pkgs.git
+                pkgs.gnugrep
+                pkgs.gnused
+              ];
+              runtimeEnv = env;
+              text = ''
+                # aapt2 and apksigner, which the SDK package leaves off PATH.
+                export PATH="$BUILD_TOOLS:$PATH"
+                root=$(git rev-parse --show-toplevel 2>/dev/null) || {
+                  echo "Run this from inside the Zulix checkout." >&2
+                  exit 1
+                }
+                installAndRun() {
+                  bash ${./nix}/install-and-run.sh "$@"
+                }
+                ${text}
+              '';
+            };
+
+          release =
+            script "zulix-release"
+              "Build the release APK (or take the APK given), install it on the phone, start it and follow its log"
+              ''
+                if [ $# -ge 1 ]; then
+                  apk=$(realpath "$1")
+                else
+                  cd "$root"
+                  gradle -q --console=plain :app:assembleRelease
+                  apk=$root/app/build/outputs/apk/release/app-release.apk
+                fi
+                installAndRun "$apk"
+              '';
+
+          debug =
+            script "zulix-debug"
+              "Build the debug app (dev.ondt.zulix.debug), install it on the phone, start it and follow its log"
+              ''
+                cd "$root"
+                gradle -q --console=plain :app:assembleDebug
+                installAndRun "$root/app/build/outputs/apk/debug/app-debug.apk"
+              '';
+
+          check =
+            script "zulix-check"
+              "Run the install script's test, the core and app JVM tests, and build everything"
+              ''
+                bash ${./nix}/install-and-run-test.sh
+                cd "$root"
+                gradle -q --console=plain :core:test :app:testDebugUnitTest :app:assembleRelease \
+                  :app:compileDebugAndroidTestKotlin
+              '';
+
+          app = drv: {
+            type = "app";
+            program = lib.getExe drv;
+            inherit (drv) meta;
           };
         in
         {
-          apps.install = {
-            type = "app";
-            program = lib.getExe install;
-            inherit (install) meta;
-          };
-          apps.default = {
-            type = "app";
-            program = lib.getExe install;
-            inherit (install) meta;
+          apps = {
+            default = app release;
+            release = app release;
+            debug = app debug;
+            check = app check;
           };
           devShells.default = pkgs.mkShell {
             packages = tools;
