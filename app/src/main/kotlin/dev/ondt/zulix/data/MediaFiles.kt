@@ -69,6 +69,13 @@ class HttpMediaSource(
     private val ahead = if (readAhead) Executors.newSingleThreadExecutor() else null
     private var next: Pair<Long, Future<ByteArray?>>? = null
 
+    /**
+     * Why reading last failed, if it did. The media classes only see that a read failed, so
+     * this tells a failed download (or [ReadLimitException]) from a file they can't decode.
+     */
+    @Volatile var failure: IOException? = null
+        private set
+
     @Synchronized
     override fun getSize(): Long {
         if (!lengthKnown) block(0)
@@ -100,7 +107,12 @@ class HttpMediaSource(
             val start = (index * blockSize).coerceAtMost(all.size.toLong()).toInt()
             return all.copyOfRange(start, minOf(all.size.toLong(), start + blockSize).toInt())
         }
-        val block = blocks[index] ?: takeNext(index) ?: fetch(index)
+        val block = try {
+            blocks[index] ?: takeNext(index) ?: fetch(index)
+        } catch (e: IOException) {
+            failure = e
+            throw e
+        }
         fetchNext(index + 1)
         return block
     }
@@ -148,7 +160,7 @@ class HttpMediaSource(
                 200 -> {
                     // The server sent the whole file instead: keep it all, if it isn't too big.
                     val declared = body.contentLength()
-                    if (declared > maxBytes) throw IOException("File too large to preview")
+                    if (declared > maxBytes) throw ReadLimitException()
                     val bytes = body.source().use { source ->
                         source.request(maxBytes.coerceAtMost(Int.MAX_VALUE.toLong()))
                         source.buffer.readByteArray(source.buffer.size.coerceAtMost(maxBytes))
@@ -172,9 +184,12 @@ class HttpMediaSource(
 
     private fun count(bytes: Int) {
         fetched += bytes
-        if (fetched > maxBytes) throw IOException("Read too much for a preview")
+        if (fetched > maxBytes) throw ReadLimitException()
     }
 }
+
+/** Reading would go past [HttpMediaSource]'s limit. */
+class ReadLimitException : IOException("Read too much for a preview")
 
 /** The app's HTTP client with the upload login ([UploadAuthInterceptor]), for media read outside Coil. */
 @Singleton
@@ -199,19 +214,52 @@ class MediaClient @Inject constructor(okHttp: OkHttpClient, uploadAuth: UploadAu
  */
 data class VideoFrame(val url: String)
 
+/** Videos this phone can't decode, as learned since the app started; see [UnsupportedVideoException]. */
+val unsupportedVideos: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
 class VideoFrameKeyer : Keyer<VideoFrame> {
     override fun key(data: VideoFrame, options: Options) = "video-frame:${data.url}"
 }
 
 /**
+ * The phone can't decode this video. The web app hides a video its browser can't play
+ * (rendered_markdown.ts adds .video-format-unsupported on the video's error event), and so does
+ * Zulix; the link to it stays in the message's text.
+ */
+class UnsupportedVideoException : Exception("Can't decode the video")
+
+/**
  * Takes the first frame with the phone's [MediaMetadataRetriever], reading only the parts of the
- * video it needs through [client], and keeps it as a small JPEG in the cache folder.
+ * video it needs through [client], and keeps it as a small JPEG in the cache folder. What it
+ * learns about videos without a frame is kept there too, so they aren't read again: a ".unsupported"
+ * file for a video the phone can't decode, a ".none" one for a video with no picture or with the
+ * frame too far into the file. A failed download keeps nothing, so it's tried again.
  */
 class VideoFrameFetcher(private val data: VideoFrame, private val client: OkHttpClient, private val folder: File) : Fetcher {
     override suspend fun fetch(): FetchResult = withContext(Dispatchers.IO) {
-        val file = File(folder, data.url.encodeUtf8().sha256().hex() + ".jpg")
+        val name = data.url.encodeUtf8().sha256().hex()
+        val file = File(folder, "$name.jpg")
+        val unsupported = File(folder, "$name.unsupported")
+        val none = File(folder, "$name.none")
+        if (unsupported.exists()) {
+            unsupportedVideos += data.url
+            throw UnsupportedVideoException()
+        }
+        if (none.exists()) throw IOException("No frame")
         if (!file.exists()) {
-            val frame = extract() ?: throw IOException("No frame")
+            val frame = when (val result = extract()) {
+                is Extracted.Frame -> result.bitmap
+                Extracted.Unsupported -> {
+                    remember(unsupported)
+                    unsupportedVideos += data.url
+                    throw UnsupportedVideoException()
+                }
+                Extracted.None -> {
+                    remember(none)
+                    throw IOException("No frame")
+                }
+                is Extracted.Failed -> throw result.error
+            }
             folder.mkdirs()
             val partial = File(file.path + ".part")
             partial.outputStream().use { frame.compress(Bitmap.CompressFormat.JPEG, 85, it) }
@@ -224,29 +272,54 @@ class VideoFrameFetcher(private val data: VideoFrame, private val client: OkHttp
         SourceFetchResult(ImageSource(file.toOkioPath(), FileSystem.SYSTEM), "image/jpeg", DataSource.DISK)
     }
 
+    private fun remember(marker: File) {
+        folder.mkdirs()
+        runCatching { marker.createNewFile() }
+        trim()
+    }
+
     /** Keeps the folder to the most recently shown frames. */
     private fun trim() {
-        val files = folder.listFiles { file -> file.name.endsWith(".jpg") } ?: return
+        val files = folder.listFiles { file -> !file.name.endsWith(".part") } ?: return
         if (files.size <= MAX_FILES) return
         files.sortedBy { it.lastModified() }.take(files.size - MAX_FILES).forEach { it.delete() }
     }
 
-    private fun extract(): Bitmap? {
+    private sealed interface Extracted {
+        class Frame(val bitmap: Bitmap) : Extracted
+        data object Unsupported : Extracted
+        data object None : Extracted
+        class Failed(val error: IOException) : Extracted
+    }
+
+    private fun extract(): Extracted {
         val retriever = MediaMetadataRetriever()
+        val source = HttpMediaSource(client, data.url, MAX_BYTES)
+        // A read that failed is the download's fault, whatever the retriever makes of it.
+        fun failedRead(): Extracted? = when (val failure = source.failure) {
+            null -> null
+            is ReadLimitException -> Extracted.None
+            else -> Extracted.Failed(failure)
+        }
         try {
-            retriever.setDataSource(HttpMediaSource(client, data.url, MAX_BYTES))
+            retriever.setDataSource(source)
             val frame = if (Build.VERSION.SDK_INT >= 27) {
                 retriever.getScaledFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, MAX_SIDE, MAX_SIDE)
             } else {
                 retriever.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)?.let(::scaledDown)
-            } ?: return null
-            return upright(frame, retriever)
+            }
+            if (frame != null) return Extracted.Frame(upright(frame, retriever))
+            failedRead()?.let { return it }
+            // Sound only plays in the web app too, as a box with no picture.
+            val hasVideo = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO)
+            return if (hasVideo == "yes") Extracted.Unsupported else Extracted.None
         } catch (e: Exception) {
             // Not the URL: it can carry a token.
             Log.i(TAG, "No frame: ${e.javaClass.simpleName}")
-            return null
+            return failedRead() ?: if (e is IOException) Extracted.Failed(e) else Extracted.Unsupported
         } finally {
             retriever.release()
+            source.close()
         }
     }
 

@@ -70,7 +70,9 @@ import dev.ondt.zulix.core.content.Image
 import dev.ondt.zulix.core.content.Inline
 import dev.ondt.zulix.core.content.MediaKind
 import dev.ondt.zulix.data.AudioPlayback
+import dev.ondt.zulix.data.UnsupportedVideoException
 import dev.ondt.zulix.data.VideoFrame
+import dev.ondt.zulix.data.unsupportedVideos
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.theme.ZulixTheme
@@ -161,6 +163,9 @@ private fun MediaPreview(image: Image, limit: Dp, em: Dp) {
     val natural = if (image.kind == MediaKind.VIDEO) DpSize(min(box * 1.5f, inner), box)
         else known?.let { naturalSize(it.width, it.height, box, inner) }
     val outer = natural?.let { DpSize(max(it.width, minSide), max(it.height, minSide)) } ?: DpSize(minSide, minSide)
+    // As the web app hides a video its browser can't play; the link stays in the text.
+    var unsupported by remember(url) { mutableStateOf(image.kind == MediaKind.VIDEO && url in unsupportedVideos) }
+    if (unsupported) return
     val description = image.title.ifEmpty { stringResource(if (image.kind.isVideo) R.string.video else R.string.image) }
     val playLabel = stringResource(R.string.play_video)
     Box(Modifier.background(frameColor()).padding(frame)) {
@@ -179,7 +184,7 @@ private fun MediaPreview(image: Image, limit: Dp, em: Dp) {
         ) {
             when {
                 image.isLoading -> CircularProgressIndicator(Modifier.size(em * 1.5f), color = ZulixTheme.colors.textMuted, strokeWidth = 2.dp)
-                image.kind == MediaKind.VIDEO -> VideoFrameImage(url)
+                image.kind == MediaKind.VIDEO -> VideoFrameImage(url, onUnsupported = { unsupported = true })
                 else -> {
                     val context = LocalPlatformContext.current
                     val density = LocalDensity.current
@@ -212,11 +217,12 @@ private fun MediaPreview(image: Image, limit: Dp, em: Dp) {
 
 /** A video's first frame, letterboxed; dark until there is one, like an empty player. */
 @Composable
-private fun VideoFrameImage(url: String) {
+private fun VideoFrameImage(url: String, onUnsupported: () -> Unit) {
     var hasFrame by remember(url) { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().then(if (hasFrame) Modifier else Modifier.background(Color.Black.copy(alpha = 0.6f)))) {
         AsyncImage(VideoFrame(url), contentDescription = null, contentScale = ContentScale.Fit,
-            modifier = Modifier.fillMaxSize(), onSuccess = { hasFrame = true })
+            modifier = Modifier.fillMaxSize(), onSuccess = { hasFrame = true },
+            onError = { if (it.result.throwable is UnsupportedVideoException) onUnsupported() })
     }
 }
 
