@@ -1,6 +1,9 @@
 package dev.ondt.zulix.ui.home
 
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulix.core.model.HomeLayout
@@ -47,6 +50,10 @@ class HomeViewModel @Inject constructor(
             homeTabs.chosen.filterNotNull().map { it.tabs.mapNotNull(HomeView::narrow) }.distinctUntilChanged()
                 .collect(session::ensureReady)
         }
+        // The lists of the tabs and the screens opened from them, worked out ahead while Zulix is in front.
+        viewModelScope.launch {
+            ProcessLifecycleOwner.get().lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { states.keepWarm(login) }
+        }
     }
     val status: StateFlow<ConnectionStatus> = session.status
     val connectionError: StateFlow<Throwable?> = session.connectionError
@@ -56,12 +63,6 @@ class HomeViewModel @Inject constructor(
 
     /** Null until the first connection. Shared with every screen showing these lists, see [HomeStates]. */
     val uiState: StateFlow<HomeUiState?> = states.home(login)
-
-    /**
-     * Keeps Recent's list worked out while collected: the home screen collects it while it's on
-     * screen, so that Recent, as a tab or opened from More or the Inbox, has its list at once.
-     */
-    val warm: Flow<Any?> = states.recent(login)
 
     /** Shows as soon as it's saved, a moment later. */
     fun setInboxFilter(filter: InboxFilter) = inboxSettings.setFilter(login.account, filter)

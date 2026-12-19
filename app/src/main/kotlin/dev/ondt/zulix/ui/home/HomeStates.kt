@@ -11,16 +11,22 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.data.AppScope
 import dev.ondt.zulix.data.SessionState
+import dev.ondt.zulix.ui.newconversation.PickerChoices
+import dev.ondt.zulix.ui.newconversation.pickerChoices
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -33,9 +39,9 @@ data class RecentBase(val realm: RealmState, val conversations: List<RecentConve
  * their own. A screen opening shows the last of them from its first frame, rather than nothing
  * (or "Connecting") until it has worked them out for itself, and the list then follows along.
  *
- * Each is worked out while some screen shows it and for 5 seconds after; the home screen keeps
- * Recent's going while it's on screen ([HomeViewModel.warm]), so that the tab has its list before
- * it's first opened. Their last value stays for the next screen.
+ * Each is worked out while some screen shows it and for 5 seconds after, and all of them, the
+ * recipient picker's choices too, while Zulix is in front ([keepWarm]), so that a tab or screen
+ * opened for the first time has its list. Their last value stays for the next screen.
  */
 @Singleton
 class HomeStates @Inject constructor(
@@ -46,6 +52,7 @@ class HomeStates @Inject constructor(
     private var home: PerSession<HomeUiState?>? = null
     private var recentBase: PerSession<RecentBase?>? = null
     private var recent: PerSession<RecentUiState?>? = null
+    private var picker: PerSession<PickerChoices?>? = null
 
     private class PerSession<T>(val session: ZulipSession, val state: StateFlow<T>)
 
@@ -112,6 +119,24 @@ class HomeStates @Inject constructor(
             .flowOn(Dispatchers.Default)
             .stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
             .also { recent = PerSession(login.session, it) }
+
+    /** Everyone and every channel New conversation lists, in its order. Null until the first connection. */
+    @Synchronized
+    fun picker(login: SessionState.LoggedIn): StateFlow<PickerChoices?> = picker?.takeIf { it.session === login.session }?.state
+        ?: login.session.state.filterNotNull()
+            .distinctUntilChanged { old, new -> old.users === new.users && old.channels === new.channels }
+            .map { it.pickerChoices() }
+            .conflate()
+            .flowOn(Dispatchers.Default)
+            .stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
+            .also { picker = PerSession(login.session, it) }
+
+    /** Works all of them out as they change, until cancelled. */
+    suspend fun keepWarm(login: SessionState.LoggedIn) {
+        coroutineScope {
+            listOf<Flow<Any?>>(home(login), recent(login), picker(login)).forEach { launch { it.collect {} } }
+        }
+    }
 }
 
 /** The rows for the filter field's [query] and [sort]. */

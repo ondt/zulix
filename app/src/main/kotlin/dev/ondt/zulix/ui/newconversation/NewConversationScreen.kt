@@ -63,15 +63,36 @@ import dev.ondt.zulix.ui.compose.folded
 import dev.ondt.zulix.ui.feed.StatusEmoji
 import dev.ondt.zulix.ui.feed.StatusEmojiView
 import dev.ondt.zulix.ui.feed.statusEmojiOf
+import dev.ondt.zulix.ui.home.HomeStates
 import dev.ondt.zulix.ui.home.SectionTitle
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.filledButtonColors
 import dev.ondt.zulix.ui.theme.textFieldColors
+import kotlinx.coroutines.flow.StateFlow
 import javax.inject.Inject
 
 @HiltViewModel
-class NewConversationViewModel @Inject constructor(sessions: SessionManager) : ViewModel() {
+class NewConversationViewModel @Inject constructor(sessions: SessionManager, states: HomeStates) : ViewModel() {
     val realm = sessions.requireLogin().session.state
+
+    /** Worked out ahead by [HomeStates.keepWarm], so the picker has them from its first frame. */
+    val choices: StateFlow<PickerChoices?> = states.picker(sessions.requireLogin())
+}
+
+/** A channel or person the picker lists, with the name the filter field matches. */
+class Choice<T>(val value: T, val folded: String)
+
+/** Everyone and every channel the recipient picker lists, in its order. */
+class PickerChoices(val channels: List<Choice<Channel>>, val people: List<Choice<User>>)
+
+/** Folding thousands of names and sorting them takes a while, so screens get these from [HomeStates.picker]. */
+fun RealmState.pickerChoices(): PickerChoices {
+    fun <T> choices(values: Collection<T>, name: (T) -> String, sortKey: (T) -> String) =
+        values.map { Choice(it, name(it).folded()) to sortKey(it) }.sortedBy { it.second }.map { it.first }
+    return PickerChoices(
+        channels = choices(channels.values.filter { !it.isArchived }, { it.name }, { it.name.lowercase() }),
+        people = choices(users.values.filter { it.isActive }, { it.name }, { (if (it.isBot) "1" else "0") + it.name.lowercase() }),
+    )
 }
 
 @Composable
@@ -82,13 +103,21 @@ fun NewConversationScreen(
     viewModel: NewConversationViewModel = hiltViewModel(),
 ) {
     val realm by viewModel.realm.collectAsStateWithLifecycle()
-    realm?.let { NewConversationContent(channelId, it, onBack, onStart) }
+    val choices by viewModel.choices.collectAsStateWithLifecycle()
+    realm?.let { NewConversationContent(channelId, it, choices, onBack, onStart) }
 }
 
 /** Pick people to message them, or a channel and then name a topic. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NewConversationContent(initialChannelId: Int?, realm: RealmState, onBack: () -> Unit, onStart: (Conversation) -> Unit) {
+fun NewConversationContent(
+    initialChannelId: Int?,
+    realm: RealmState,
+    /** Null until worked out, and then they're worked out here. */
+    choices: PickerChoices?,
+    onBack: () -> Unit,
+    onStart: (Conversation) -> Unit,
+) {
     var channelId by rememberSaveable { mutableStateOf(initialChannelId) }
     val channel = channelId?.let(realm.channels::get)
     Scaffold(
@@ -124,7 +153,12 @@ fun NewConversationContent(initialChannelId: Int?, realm: RealmState, onBack: ()
             if (channel != null) {
                 TopicForm(channel, realm, onStart)
             } else {
-                RecipientPicker(realm, onPickChannel = { channelId = it.id }, onStart)
+                RecipientPicker(
+                    realm,
+                    choices ?: remember(realm.users, realm.channels) { realm.pickerChoices() },
+                    { channelId = it.id },
+                    onStart,
+                )
             }
         }
     }
@@ -154,18 +188,16 @@ private fun TopicForm(channel: Channel, realm: RealmState, onStart: (Conversatio
 }
 
 @Composable
-private fun RecipientPicker(realm: RealmState, onPickChannel: (Channel) -> Unit, onStart: (Conversation) -> Unit) {
+private fun RecipientPicker(realm: RealmState, choices: PickerChoices, onPickChannel: (Channel) -> Unit, onStart: (Conversation) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     var pickedIds by rememberSaveable { mutableStateOf(emptyList<Int>()) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
 
-    val channels = remember(realm.channels, query) {
-        realm.channels.values.filter { !it.isArchived && it.name.matches(query) }.sortedBy { it.name.lowercase() }
-    }
-    val people = remember(realm.users, query, pickedIds) {
-        realm.users.values.filter { it.isActive && it.id !in pickedIds && it.name.matches(query) }
-            .sortedWith(compareBy<User> { it.isBot }.thenBy { it.name.lowercase() })
+    val words = remember(query) { query.folded().split(' ').filter { it.isNotEmpty() } }
+    val channels = remember(choices, words) { choices.channels.filter { it.matches(words) }.map { it.value } }
+    val people = remember(choices, words, pickedIds) {
+        choices.people.filter { it.value.id !in pickedIds && it.matches(words) }.map { it.value }
     }
 
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -228,10 +260,7 @@ private fun RecipientPicker(realm: RealmState, onPickChannel: (Channel) -> Unit,
     }
 }
 
-private fun String.matches(query: String): Boolean {
-    val name = folded()
-    return query.folded().split(' ').all { it in name }
-}
+private fun Choice<*>.matches(words: List<String>) = words.all { it in folded }
 
 @Composable
 private fun PickerRow(name: String, onClick: () -> Unit, status: StatusEmoji? = null, icon: @Composable () -> Unit) = Row(
