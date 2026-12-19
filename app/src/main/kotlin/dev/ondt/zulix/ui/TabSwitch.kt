@@ -40,7 +40,8 @@ import kotlinx.coroutines.launch
  * plays the same crossfade as tapping the tab: [ScreenBack] passes on only its end.
  *
  * Switching again while a crossfade runs goes on from what shows: back to the tab being left, it
- * fades back; to a third tab, the one of the two that's further along stays under it.
+ * fades back, also with the finger; to a third tab, the one of the two that's further along stays
+ * under it.
  */
 @Stable
 internal class TabSwitch<T : Any>(initial: T, private val scope: CoroutineScope) {
@@ -67,6 +68,7 @@ internal class TabSwitch<T : Any>(initial: T, private val scope: CoroutineScope)
     private var fading: Job? = null
     private var dragging = false
     private var dragFrom = 0f
+    private var dragTo = 0f
 
     /** Fades to [view] when it's a different tab than before. */
     fun follow(view: T) {
@@ -84,7 +86,7 @@ internal class TabSwitch<T : Any>(initial: T, private val scope: CoroutineScope)
         val over = coming
         // To either of the two already showing, the blend stays as it is and goes on from there.
         if (tab != over && tab != shown) {
-            if (over != null) shown = toward
+            if (over != null && level >= 0.5f) shown = over
             coming = tab
             level = 0f
         }
@@ -106,14 +108,15 @@ internal class TabSwitch<T : Any>(initial: T, private val scope: CoroutineScope)
     val handler = object : NavigationEventHandler<NavigationEventInfo>(NavigationEventInfo.None, false) {
         override fun onBackStarted(event: NavigationEvent) {
             aim(backTo)
-            dragging = coming != null && toward == coming
+            dragging = coming != null
             dragFrom = level
+            dragTo = if (toward == coming) 1f else 0f
         }
 
         override fun onBackProgressed(event: NavigationEvent) {
             if (!dragging) return
             val eased = ScreenMotion.GestureEasing.transform(event.progress.coerceIn(0f, 1f))
-            level = dragFrom + (1f - dragFrom) * eased
+            level = dragFrom + (dragTo - dragFrom) * eased
         }
 
         override fun onBackCompleted() {
@@ -125,7 +128,6 @@ internal class TabSwitch<T : Any>(initial: T, private val scope: CoroutineScope)
         }
 
         override fun onBackCancelled() {
-            if (!dragging) return
             dragging = false
             aim(target)
             play()
