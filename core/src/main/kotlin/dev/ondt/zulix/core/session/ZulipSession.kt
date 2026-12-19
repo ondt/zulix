@@ -149,7 +149,7 @@ class ZulipSession(
     private val _state = MutableStateFlow<RealmState?>(null)
     val state: StateFlow<RealmState?> = _state.asStateFlow()
 
-    private val _isCurrent = MutableStateFlow(false)
+    private val queueCurrent = MutableStateFlow(false)
 
     /**
      * Whether the store is as current as events make it: this run had its first answer on the
@@ -157,10 +157,10 @@ class ZulipSession(
      * then, spans that reach the newest message did so as of the last time the app was
      * connected. Where events were missed, those spans were closed when the queue was made.
      */
-    internal val isStoreCurrent: Boolean get() = _isCurrent.value || store.isCaughtUp
+    internal val isStoreCurrent: Boolean get() = queueCurrent.value || store.isCaughtUp
 
     /** [isStoreCurrent], to follow. */
-    internal val storeCurrent: Flow<Boolean> = combine(_isCurrent, store.caughtUpFlow) { events, caughtUp -> events || caughtUp }
+    internal val storeCurrent: Flow<Boolean> = combine(queueCurrent, store.caughtUpFlow) { events, caughtUp -> events || caughtUp }
         .distinctUntilChanged()
 
     private val _outgoing = MutableStateFlow<List<OutgoingMessage>>(emptyList())
@@ -332,7 +332,7 @@ class ZulipSession(
                         }
                         if (isClosed) awaitCancellation()
                         for (json in events) apply(Event.parse(ZulipJson, json))
-                        _isCurrent.value = true
+                        queueCurrent.value = true
                         queue =
                             Queue(
                                 current.id,
@@ -1027,7 +1027,7 @@ class ZulipSession(
         val job = Job(scope.coroutineContext.job)
         try {
             val window = MessageWindow(this@ZulipSession, narrow, Anchor.FirstUnread, scope + job, prefetches = false)
-            val state = window.state.first { it.error != null || it.isLoaded && !it.isCheckingOlder }
+            val state = window.state.first { it.error != null || (it.isLoaded && !it.isCheckingOlder) }
             if (state.error != null) {
                 debugLog("Making $narrow ready failed: ${state.error}")
             } else if (window.asked) {

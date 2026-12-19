@@ -244,7 +244,7 @@ class MessageWindow internal constructor(
         }
         opened = true
         // A window that only makes the narrow ready checks only what it shows.
-        val checks = lo < span.first || below.bound == null && lo > 0 && prefetches
+        val checks = lo < span.first || (below.bound == null && lo > 0 && prefetches)
         if (checks) uncheckedBelow = span.first
         publish { it.copy(isLoaded = true, initialAnchor = openingAt(position), isCheckingOlder = checks) }
         if (checks) checkOlder() else prefetchNearEdge()
