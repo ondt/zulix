@@ -48,15 +48,19 @@
     <string name="connecting">Connecting to <xliff:g id="server">%s</xliff:g></string>
     <string name="reconnecting">Can\'t reach the server. Reconnecting…</string>
     <string name="waiting_for_network">No internet connection. Waiting for network…</string>
-    <!-- What the first screen after a start is waiting for, a line each, under the spinner.
-         The "still" ones replace the others once a step has taken a while. -->
+    <!-- What TalkBack says for a loading spinner and the lines under it, which it doesn't read. -->
+    <string name="loading">Loading</string>
+    <!-- What the first screen after a start is waiting for, a line each, under the spinner. -->
     <string name="task_opening_saved">Opening saved messages</string>
-    <string name="task_opening_saved_slow">Still opening saved messages…</string>
-    <string name="task_connecting_slow">Still connecting to <xliff:g id="server">%s</xliff:g>…</string>
     <string name="task_loading_account">Loading your account</string>
-    <string name="task_loading_account_slow">Still loading your account…</string>
+    <!-- The steps of loading your account: the server makes it, then it's downloaded, then read. -->
+    <string name="task_account_waiting">Waiting for <xliff:g id="server">%s</xliff:g> to prepare your account</string>
+    <!-- How much of it has come so far, such as "1.2 MB". -->
+    <string name="task_account_downloading">Downloading your account, <xliff:g id="size">%s</xliff:g></string>
+    <!-- How much of it has come so far, of how much there is, such as "1.2 MB" of "3.4 MB". -->
+    <string name="task_account_downloading_of">Downloading your account, <xliff:g id="size">%1$s</xliff:g> of <xliff:g id="total">%2$s</xliff:g></string>
+    <string name="task_account_reading">Reading your account</string>
     <string name="task_catching_up">Catching up on what changed while you were away</string>
-    <string name="task_catching_up_slow">Still catching up on what changed…</string>
     <plurals name="task_catching_up_count">
         <item quantity="one">Catching up on <xliff:g id="count">%s</xliff:g> change</item>
         <item quantity="other">Catching up on <xliff:g id="count">%s</xliff:g> changes</item>
@@ -67,15 +71,12 @@
         <item quantity="other">Catching up on <xliff:g id="done">%1$s</xliff:g>/<xliff:g id="count">%2$s</xliff:g> changes</item>
     </plurals>
     <string name="task_loading_recent">Downloading recent messages</string>
-    <string name="task_loading_recent_slow">Still downloading recent messages…</string>
     <string name="task_loading_new">Downloading new messages</string>
-    <string name="task_loading_new_slow">Still downloading new messages…</string>
     <plurals name="task_saving_messages">
         <item quantity="one">Saving <xliff:g id="count">%s</xliff:g> message</item>
         <item quantity="other">Saving <xliff:g id="count">%s</xliff:g> messages</item>
     </plurals>
     <string name="task_loading_feed">Loading messages</string>
-    <string name="task_loading_feed_slow">Still loading messages…</string>
     <!-- The last line when there are more steps than lines. -->
     <plurals name="task_more">
         <item quantity="one">and <xliff:g id="count">%s</xliff:g> more</item>

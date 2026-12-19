@@ -14,11 +14,22 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.http.parseUrlEncodedParameters
+import io.ktor.utils.io.ByteChannel
+import io.ktor.utils.io.writeFully
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeSource
 import kotlinx.coroutines.channels.Channel
 
 /** Just enough of a Zulip server for session tests: user 5 is you, 8 is Aaron, channel 7 is "design". */
-class FakeServer(dispatcher: CoroutineDispatcher) {
+class FakeServer(dispatcher: CoroutineDispatcher, timeSource: TimeSource = TimeSource.Monotonic) {
+    /** Where the server's own work runs, such as sending an answer slowly. */
+    private val serverScope = CoroutineScope(dispatcher)
+
     val requests = mutableListOf<Pair<String, Map<String, String>>>()
     val history = mutableListOf<String>()
     val failures = ArrayDeque<Pair<String, HttpResponseSpec>>()
@@ -68,7 +79,19 @@ class FakeServer(dispatcher: CoroutineDispatcher) {
 
     val api = ZulipApi(
         zulipHttpClient(MockEngine.create { this.dispatcher = dispatcher; addHandler { handle(it) } }, "test"),
-        Credentials("https://chat.example.com", "me@example.com", "key"))
+        Credentials("https://chat.example.com", "me@example.com", "key"), timeSource)
+
+    /**
+     * How the next answers to POST register come, one each, when a test watches them arrive:
+     * after [think], [padding] more bytes than usual in [chunks], one each [every], with a
+     * Content-Length if [statesLength]. With [dropsAfter], the connection drops after that many chunks.
+     */
+    class SlowAnswer(
+        val think: Duration = Duration.ZERO, val chunks: Int = 10, val every: Duration = 50.milliseconds,
+        val padding: Int = 200_000, val statesLength: Boolean = true, val dropsAfter: Int? = null,
+    )
+
+    val slowRegisters = ArrayDeque<SlowAnswer>()
 
     /** Sends [event] to every queue, as the server does. */
     fun push(event: String) {
@@ -154,14 +177,17 @@ class FakeServer(dispatcher: CoroutineDispatcher) {
                 onRegister()
                 val timeout = if (featureLevel < 481) "" else
                     ""","idle_queue_timeout_secs":${params["idle_queue_timeout"]?.toInt()?.coerceAtMost(7 * 24 * 3600) ?: 600}"""
-                json("""{"queue_id":"${queue.id}","last_event_id":-1,"zulip_feature_level":$featureLevel$timeout,
+                val slow = slowRegisters.removeFirstOrNull()
+                val padding = slow?.let { """"padding":"${"x".repeat(it.padding)}",""" }.orEmpty()
+                val body = """{$padding"queue_id":"${queue.id}","last_event_id":-1,"zulip_feature_level":$featureLevel$timeout,
                 "user_id":5,"realm_name":"Example","realm_users":[{"user_id":5,"full_name":"Me"},{"user_id":8,"full_name":"Aaron"}],
                 "subscriptions":[{"stream_id":7,"name":"design","color":"#76ce90","folder_id":null}],"unread_msgs":$unread,
                 "user_settings":{"color_scheme":2,"twenty_four_hour_time":null,"emojiset":"twitter","emojiset_choices":[
                 {"key":"google","text":"Google"},{"key":"twitter","text":"Twitter"},{"key":"text","text":"Plain text"}]},"something_new":{},
                 "server_emoji_data_url":"/static/emoji.json","realm_emoji":{
                 "3":{"id":"3","name":"party","source_url":"/user_avatars/2/emoji/images/3.gif","still_url":"/x.png","deactivated":false,"author_id":5},
-                "4":{"id":"4","name":"old","source_url":"/user_avatars/2/emoji/images/4.png","still_url":null,"deactivated":true,"author_id":5}}$moreState}""")
+                "4":{"id":"4","name":"old","source_url":"/user_avatars/2/emoji/images/4.png","still_url":null,"deactivated":true,"author_id":5}}$moreState}"""
+                if (slow == null) json(body) else slowly(body.toByteArray(), slow)
             }
             "GET server_settings" -> json("""{"zulip_version":"13.5","zulip_feature_level":$featureLevel,"realm_url":"https://chat.example.com"}""")
             "GET events" -> {
@@ -252,6 +278,24 @@ class FakeServer(dispatcher: CoroutineDispatcher) {
             "POST submessage" -> json("{}")
             else -> respondError(HttpStatusCode.NotFound)
         }
+    }
+
+    private suspend fun MockRequestHandleScope.slowly(bytes: ByteArray, slow: SlowAnswer): HttpResponseData {
+        delay(slow.think)
+        val channel = ByteChannel()
+        serverScope.launch {
+            for (i in 0 until slow.chunks) {
+                if (i == slow.dropsAfter) return@launch channel.cancel(java.io.IOException("Connection reset"))
+                channel.writeFully(bytes, bytes.size * i / slow.chunks, bytes.size * (i + 1) / slow.chunks)
+                channel.flush()
+                delay(slow.every)
+            }
+            channel.flushAndClose()
+        }
+        val headers = if (slow.statesLength) {
+            headersOf(HttpHeaders.ContentType to listOf("application/json"), HttpHeaders.ContentLength to listOf("${bytes.size}"))
+        } else headersOf(HttpHeaders.ContentType, "application/json")
+        return respond(channel, HttpStatusCode.OK, headers)
     }
 
     private fun MockRequestHandleScope.badQueue() =

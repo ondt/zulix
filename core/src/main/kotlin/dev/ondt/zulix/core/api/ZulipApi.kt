@@ -14,8 +14,11 @@ import io.ktor.client.request.basicAuth
 import io.ktor.client.request.forms.FormDataContent
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
+import io.ktor.client.request.prepareRequest
 import io.ktor.client.request.request
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
@@ -26,8 +29,11 @@ import io.ktor.http.isSuccess
 import io.ktor.http.takeFrom
 import io.ktor.http.userAgent
 import io.ktor.serialization.kotlinx.json.json
-import kotlinx.serialization.Serializable
+import io.ktor.utils.io.exhausted
+import io.ktor.utils.io.readAvailable
+import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -40,7 +46,9 @@ import kotlinx.serialization.json.put
 import java.io.IOException
 import java.net.URI
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /** An error the server reported. Network failures surface as [IOException] instead. */
 class ZulipException(
@@ -90,34 +98,43 @@ class ZulipPublicApi(private val client: HttpClient) {
 }
 
 /** The REST API as one logged-in user. Every call throws [ZulipException] or [IOException]. */
-class ZulipApi(private val client: HttpClient, val credentials: Credentials) {
+class ZulipApi(
+    private val client: HttpClient,
+    val credentials: Credentials,
+    /** What [Progress] updates are spaced by, and what times the steps of a request for the log. */
+    val timeSource: TimeSource = TimeSource.Monotonic,
+) {
 
     suspend fun ownUser(): OwnUser = call(HttpMethod.Get, "users/me")
 
     /**
      * Fetches the account's state and opens an event queue. With [idleQueueTimeout], in seconds,
      * the server keeps the queue that long while nobody asks for its events (feature level 481).
+     * [onProgress] hears how far the answer has come: when it starts to arrive, as it does, a
+     * few times a second at most, and when it's all here and being read.
      */
-    suspend fun register(idleQueueTimeout: Int? = null): InitialSnapshot = call(HttpMethod.Post, "register") {
-        form(
-            "event_types" to jsonList(EVENT_TYPES),
-            "fetch_event_types" to jsonList(FETCH_TYPES),
-            "client_capabilities" to buildJsonObject {
-                put("notification_settings_null", true)
-                put("bulk_message_deletion", true)
-                put("user_avatar_url_field_optional", false)
-                put("stream_typing_notifications", true)
-                put("user_settings_object", true)
-                put("empty_topic_name", true)
-                // As the web app: old messages still mention deactivated groups.
-                put("include_deactivated_groups", true)
-            }.toString(),
-            "include_subscribers" to "false",
-            "client_gravatar" to "false",
-            "apply_markdown" to "true",
-            "idle_queue_timeout" to idleQueueTimeout?.toString(),
-        )
-    }
+    suspend fun register(idleQueueTimeout: Int? = null, onProgress: (Progress) -> Unit = {}): InitialSnapshot =
+        client.callWithProgress(HttpMethod.Post, credentials.realmUrl, "register", InitialSnapshot.serializer(), onProgress, timeSource) {
+            basicAuth(credentials.email, credentials.apiKey)
+            form(
+                "event_types" to jsonList(EVENT_TYPES),
+                "fetch_event_types" to jsonList(FETCH_TYPES),
+                "client_capabilities" to buildJsonObject {
+                    put("notification_settings_null", true)
+                    put("bulk_message_deletion", true)
+                    put("user_avatar_url_field_optional", false)
+                    put("stream_typing_notifications", true)
+                    put("user_settings_object", true)
+                    put("empty_topic_name", true)
+                    // As the web app: old messages still mention deactivated groups.
+                    put("include_deactivated_groups", true)
+                }.toString(),
+                "include_subscribers" to "false",
+                "client_gravatar" to "false",
+                "apply_markdown" to "true",
+                "idle_queue_timeout" to idleQueueTimeout?.toString(),
+            )
+        }
 
     /** The server's API feature level, from the one endpoint that needs no login. */
     suspend fun featureLevel(): Int {
@@ -397,10 +414,84 @@ private suspend inline fun <reified T> HttpClient.call(
         block()
     }
     if (response.status.isSuccess()) return response.body()
+    throw zulipError(response)
+}
 
+/** How far an answer has come, for the requests that tell. */
+sealed interface Progress {
+    /**
+     * The answer is arriving: [received] bytes so far, of [total] where the server said so and
+     * that's what arrives here. When it's compressed, it's counted as it's uncompressed.
+     */
+    data class Receiving(val received: Long, val total: Long?) : Progress
+
+    /** All [size] bytes are here, and being read. */
+    data class Reading(val size: Long) : Progress
+}
+
+/** Updates of [Progress.Receiving] are at least this far apart, besides the first and the last. */
+private val PROGRESS_INTERVAL = 100.milliseconds
+
+/**
+ * As [call], telling [onProgress] how far the answer has come. The body is read into one
+ * array, sized by its length where that's known, as [call] would buffer it too, and only then
+ * parsed, so that the time each takes can be told apart.
+ */
+private suspend fun <T> HttpClient.callWithProgress(
+    httpMethod: HttpMethod, baseUrl: String, path: String, deserializer: DeserializationStrategy<T>,
+    onProgress: (Progress) -> Unit, timeSource: TimeSource, block: HttpRequestBuilder.() -> Unit,
+): T = prepareRequest {
+    method = httpMethod
+    url.takeFrom(URLBuilder(baseUrl).appendPathSegments("api", "v1").appendPathSegments(path.split('/')))
+    block()
+}.execute { response ->
+    // Here once the headers are: the server has done its part.
+    if (!response.status.isSuccess()) throw zulipError(response)
+    // OkHttp unzips what it asked to be zipped and drops the length then, which would be the
+    // zipped one. One that comes with another encoding isn't the length of what's read here.
+    val encoding = response.headers[HttpHeaders.ContentEncoding]
+    val total = response.headers[HttpHeaders.ContentLength]?.toLongOrNull()
+        ?.takeIf { (encoding == null || encoding.equals("identity", ignoreCase = true)) && it in 0..MAX_PRESIZE }
+    val body = GrowingBuffer(total?.toInt() ?: 256 * 1024)
+    val channel = response.bodyAsChannel()
+    onProgress(Progress.Receiving(0, total))
+    var told = timeSource.markNow()
+    while (true) {
+        // Full, which with the stated length is when it's all here: grown only if more comes.
+        if (body.size == body.array.size) {
+            if (channel.exhausted()) break
+            body.grow()
+        }
+        val read = channel.readAvailable(body.array, body.size, body.array.size - body.size)
+        if (read < 0) break
+        body.size += read
+        if (told.elapsedNow() >= PROGRESS_INTERVAL) {
+            onProgress(Progress.Receiving(body.size.toLong(), total?.takeIf { body.size <= it }))
+            told = timeSource.markNow()
+        }
+    }
+    val size = body.size.toLong()
+    onProgress(Progress.Receiving(size, total?.takeIf { size <= it }))
+    onProgress(Progress.Reading(size))
+    ZulipJson.decodeFromString(deserializer, body.array.decodeToString(0, body.size))
+}
+
+/** The most a body's stated length makes room for up front, against a wrong one. */
+private const val MAX_PRESIZE = 64L * 1024 * 1024
+
+private class GrowingBuffer(capacity: Int) {
+    var array = ByteArray(capacity.coerceAtLeast(1))
+    var size = 0
+
+    fun grow() {
+        array = array.copyOf(array.size * 2)
+    }
+}
+
+private suspend fun zulipError(response: HttpResponse): ZulipException {
     val text = response.bodyAsText()
     val error = runCatching { ZulipJson.parseToJsonElement(text) as JsonObject }.getOrNull()
-    throw ZulipException(
+    return ZulipException(
         code = error?.get("code")?.jsonPrimitive?.contentOrNull ?: "HTTP_${response.status.value}",
         message = error?.get("msg")?.jsonPrimitive?.contentOrNull
             ?: "The server answered with HTTP ${response.status.value}.",

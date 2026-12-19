@@ -24,8 +24,21 @@ sealed interface Task {
     /** Asking the server which version it runs: on the first start, and after the saved messages went. */
     data object Connecting : Task
 
-    /** Fetching the account's state with a new event queue: one request, without a known size. */
-    data object LoadingAccount : Task
+    /**
+     * Fetching the account's state with a new event queue, one request, by its [phase]. Without
+     * one, between tries. While [Phase.Downloading], [received] bytes have come so far, of
+     * [total] where that's known.
+     */
+    data class LoadingAccount(val phase: Phase? = null, val received: Long = 0, val total: Long? = null) : Task {
+        enum class Phase {
+            /** The request is sent, and the server is making the answer. */
+            Waiting,
+            /** The answer is arriving. */
+            Downloading,
+            /** It's all here, and being read into the account's state. */
+            Reading,
+        }
+    }
 
     /**
      * Fetching and applying what changed while the app wasn't running, from the event queues of

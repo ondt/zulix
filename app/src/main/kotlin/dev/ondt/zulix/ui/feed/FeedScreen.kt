@@ -93,6 +93,7 @@ import dev.ondt.zulix.ui.compose.insertBlock
 import dev.ondt.zulix.ui.home.ChannelLabel
 import dev.ondt.zulix.ui.home.ConnectionBanner
 import dev.ondt.zulix.ui.home.StartupTasks
+import dev.ondt.zulix.ui.home.loadingSemantics
 import dev.ondt.zulix.ui.home.composeDirectNames
 import dev.ondt.zulix.ui.home.conversationTitle
 import dev.ondt.zulix.ui.home.nameStyle
@@ -266,7 +267,7 @@ fun FeedContent(
 
 @Composable
 private fun Loading(showsTasks: Boolean) = Column(
-    Modifier.fillMaxSize().padding(32.dp),
+    Modifier.fillMaxSize().padding(32.dp).loadingSemantics(),
     verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
     horizontalAlignment = Alignment.CenterHorizontally,
 ) {

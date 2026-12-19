@@ -354,7 +354,8 @@ private fun FirstConnection(serverAddress: String, error: Throwable?) = Column(
     verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
     horizontalAlignment = Alignment.CenterHorizontally,
 ) {
-    CircularProgressIndicator()
+    // TalkBack says "Loading" for it and the lines, which it doesn't read; the error it does.
+    CircularProgressIndicator(Modifier.loadingSemantics())
     if (error != null) Text(errorMessage(error), color = ZulixTheme.colors.textMuted, textAlign = TextAlign.Center)
     // What it's waiting for, which stays through an error: the next try is the same step.
     StartupTasks(fallback = if (error == null) stringResource(R.string.connecting, serverAddress) else null)

@@ -2,6 +2,7 @@ package dev.ondt.zulix.core.session
 
 import dev.ondt.zulix.core.api.Anchor
 import dev.ondt.zulix.core.api.Event
+import dev.ondt.zulix.core.api.Progress
 import dev.ondt.zulix.core.api.ZulipApi
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.api.ZulipJson
@@ -60,6 +61,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -68,6 +70,8 @@ import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.DurationUnit
+import kotlin.time.TimeSource
 
 /** What the app says about the connection. Brief trouble isn't worth telling, so it shows as [LIVE]. */
 enum class ConnectionStatus {
@@ -361,7 +365,7 @@ class ZulipSession(
             } finally {
                 forgetTrouble()
                 // Those of connecting. The history's go on without, as it does.
-                for (task in listOf(Task.OpeningSaved, Task.Connecting, Task.LoadingAccount, Task.CatchingUp())) tasks.end(task)
+                for (task in listOf(Task.OpeningSaved, Task.Connecting, Task.LoadingAccount(), Task.CatchingUp())) tasks.end(task)
             }
         }
         @Suppress("UNREACHABLE_CODE")
@@ -407,8 +411,24 @@ class ZulipSession(
         }
         val lasting = (featureLevel ?: 0) >= LASTING_QUEUE_FEATURE_LEVEL
         // Not ended by a failure: the tries after it are the same task, which is what the screen waits for.
-        tasks.show(Task.LoadingAccount)
-        val snapshot = api.register(idleQueueTimeout = if (lasting) LASTING_QUEUE.inWholeSeconds.toInt() else null)
+        tasks.show(Task.LoadingAccount(Task.LoadingAccount.Phase.Waiting))
+        val times = RegisterTimes(api.timeSource)
+        val snapshot = try {
+            api.register(idleQueueTimeout = if (lasting) LASTING_QUEUE.inWholeSeconds.toInt() else null) { progress ->
+                times.on(progress)
+                tasks.update(when (progress) {
+                    is Progress.Receiving ->
+                        Task.LoadingAccount(Task.LoadingAccount.Phase.Downloading, progress.received, progress.total)
+                    is Progress.Reading -> Task.LoadingAccount(Task.LoadingAccount.Phase.Reading)
+                })
+            }
+        } catch (e: Throwable) {
+            // Until the next try, the screen waits for the account, not for a step of a try that failed.
+            tasks.update(Task.LoadingAccount())
+            if (e !is CancellationException) debugLog("Register: failed ${times.failed()}")
+            throw e
+        }
+        times.decoded()
         if (isClosed) {
             deleteQueues(listOf(snapshot.queueId))
             awaitCancellation()
@@ -417,7 +437,8 @@ class ZulipSession(
         val before = _state.value?.channels?.keys
         val state = RealmState.from(snapshot)
         _state.value = state
-        tasks.end(Task.LoadingAccount)
+        tasks.end(Task.LoadingAccount())
+        debugLog("Register: ${times.done()}")
         _typing.value = emptyMap()
         _outgoing.update { outgoing -> outgoing.filter { it.sentId == null } }
         forgetFeeds()
@@ -1377,5 +1398,59 @@ class ZulipSession(
 
         /** 1s, 2s, 4s and so on, up to 30s. */
         fun backoff(failures: Int): Duration = (1 shl failures.coerceAtMost(5)).seconds.coerceAtMost(30.seconds)
+    }
+}
+
+/** How long each phase of a register took, for the log. */
+private class RegisterTimes(timeSource: TimeSource) {
+    private val sent = timeSource.markNow()
+    private var answered: Duration? = null
+    private var downloaded: Duration? = null
+    private var decoded: Duration? = null
+    private var bytes = 0L
+
+    fun on(progress: Progress) {
+        val at = sent.elapsedNow()
+        when (progress) {
+            is Progress.Receiving -> {
+                if (answered == null) answered = at
+                bytes = progress.received
+            }
+            is Progress.Reading -> {
+                downloaded = at
+                bytes = progress.size
+            }
+        }
+    }
+
+    fun decoded() {
+        decoded = sent.elapsedNow()
+    }
+
+    /** For example "server 2.8 s, download 0.9 s (3.1 MB), decode 0.4 s, state 0.1 s". */
+    fun done(): String = phases(sent.elapsedNow()).joinToString()
+
+    /** Which phase it failed in, after how long, and the ones before. */
+    fun failed(): String {
+        val phases = phases(sent.elapsedNow())
+        return "while ${listOf("waiting for the server", "downloading", "decoding")[phases.size - 1]}, " +
+            phases.joinToString() + " so far"
+    }
+
+    private fun phases(now: Duration): List<String> {
+        val answered = answered ?: return listOf("server ${seconds(now)}")
+        val downloaded = downloaded
+        val download = "download ${seconds((downloaded ?: now) - answered)} (${formatBytes(bytes)})"
+        if (downloaded == null) return listOf("server ${seconds(answered)}", download)
+        val decoded = decoded ?: return listOf("server ${seconds(answered)}", download, "decode ${seconds(now - downloaded)}")
+        return listOf("server ${seconds(answered)}", download, "decode ${seconds(decoded - downloaded)}", "state ${seconds(now - decoded)}")
+    }
+
+    private fun seconds(duration: Duration) = String.format(Locale.ROOT, "%.2f s", duration.toDouble(DurationUnit.SECONDS))
+
+    private fun formatBytes(bytes: Long) = when {
+        bytes >= 1_000_000 -> String.format(Locale.ROOT, "%.1f MB", bytes / 1e6)
+        bytes >= 1_000 -> String.format(Locale.ROOT, "%.0f kB", bytes / 1e3)
+        else -> "$bytes B"
     }
 }
