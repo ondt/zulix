@@ -32,7 +32,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SecondaryScrollableTabRow
 import androidx.compose.material3.SecondaryTabRow
@@ -77,6 +76,7 @@ import dev.ondt.zulix.core.model.allChoices
 import dev.ondt.zulix.core.model.search
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.EmojiImages
+import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.FastScrollbar
@@ -106,7 +106,7 @@ fun EmojiPickerSheet(
     val scope = rememberCoroutineScope()
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val yours = remember(message) { message.reactions.filter { it.userId == realm.selfUserId }.mapTo(HashSet()) { it.emoji } }
-    ModalBottomSheet(onDismiss, sheetState = sheet, containerColor = ZulixTheme.colors.navigation) {
+    AppBottomSheet(onDismiss, sheet) {
         EmojiPicker(realm, yours, load) { emoji ->
             onPick(emoji)
             scope.launch { sheet.hide(); onDismiss() }

@@ -37,7 +37,6 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -99,6 +98,7 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.absoluteUrl
+import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.Avatar
@@ -381,7 +381,7 @@ private fun TopicSheet(row: RecentConversation, realm: RealmState, viewModel: Re
     val clipboard = LocalClipboard.current
     fun close(then: suspend () -> Unit = {}) { scope.launch { then(); sheet.hide(); onDismiss() } }
     val topic = row.conversation as? Conversation.Topic
-    ModalBottomSheet(onDismiss, sheetState = sheet, containerColor = ZulixTheme.colors.navigation) {
+    AppBottomSheet(onDismiss, sheet) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (topic != null) ChannelIcon(realm.channels[topic.channelId], size = 18.dp)

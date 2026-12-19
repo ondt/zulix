@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -50,6 +49,7 @@ import dev.ondt.zulix.core.session.Reactor
 import dev.ondt.zulix.core.session.reactionPills
 import dev.ondt.zulix.core.session.reactorsByEmoji
 import dev.ondt.zulix.ui.absoluteUrl
+import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.EmojiImage
@@ -195,7 +195,7 @@ fun EmojiView(emoji: Emoji, imageUrls: List<String>, size: Dp, modifier: Modifie
 @Composable
 fun ReactorsSheet(message: Message, realm: RealmState, onDismiss: () -> Unit) {
     val nameOf = reactorNamer()
-    ModalBottomSheet(onDismiss, containerColor = ZulixTheme.colors.navigation) {
+    AppBottomSheet(onDismiss) {
         LazyColumn(Modifier.fillMaxWidth()) {
             // The web app's tooltip order: the pills in order, and in each you first, then the others as they reacted.
             realm.reactorsByEmoji(message.reactions).forEach { (emoji, reactors) ->

@@ -1,8 +1,12 @@
 package dev.ondt.zulix
 
 import android.Manifest
+import android.os.Build
+import android.view.KeyEvent
+import android.view.inspector.WindowInspector
 import androidx.activity.BackEventCompat
 import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.findViewTreeOnBackPressedDispatcherOwner
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -18,7 +22,9 @@ import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.longClick
@@ -447,6 +453,142 @@ class AppTest {
         waitFor("flaky CI")
         compose.waitForIdle()
         compose.onNode(tab("Inbox")).assertIsSelected()
+    }
+
+    /**
+     * The back button of 3-button navigation, or a back key, as Android sends it: to the window
+     * that has the focus, which is a sheet's own while one is open.
+     */
+    private fun backButton() = InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+
+    /** Android's back on the window on top, such as a sheet's, the way [systemBack] sends it to the app's. */
+    private fun topWindowBack(action: OnBackPressedDispatcher.() -> Unit) {
+        assumeTrue("Finding the top window needs Android 10", Build.VERSION.SDK_INT >= 29)
+        if (Build.VERSION.SDK_INT >= 29) InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            WindowInspector.getGlobalWindowViews().asReversed()
+                .firstNotNullOf { it.findViewTreeOnBackPressedDispatcherOwner() }.onBackPressedDispatcher.action()
+        }
+    }
+
+    private fun waitForGone(matcher: SemanticsMatcher) =
+        compose.waitUntil(TIMEOUT) { compose.onAllNodes(matcher).fetchSemanticsNodes().isEmpty() }
+    private fun hold(matcher: SemanticsMatcher) {
+        waitFor(matcher); compose.onAllNodes(matcher).onFirst().performTouchInput { longClick() }
+    }
+    private fun openConversation() { tap("flaky CI"); waitFor("Found it.") }
+    private fun inConversation() = compose.onAllNodes(hasContentDescription("Back")).fetchSemanticsNodes().isNotEmpty()
+    private fun openMessageMenu() {
+        hold(hasText("Found it.", substring = true))
+        waitFor(hasText("Quote and reply") and hasAnyAncestor(isDialog()))
+        compose.waitForIdle()
+    }
+
+    /** Back closes the message menu, the reaction list or the emoji picker first, and only then leaves the conversation. */
+    @Test fun backClosesASheetBeforeTheScreen() {
+        server.react(server.idOf("Found it."), 9, "heart", "2764")
+        start()
+        openConversation()
+
+        openMessageMenu()
+        backButton()
+        waitForGone(isDialog())
+        assertTrue("back should only close the menu", inConversation())
+
+        hold(hasContentDescription("heart, 1 reaction"))
+        waitFor(hasText(":heart:") and hasAnyAncestor(isDialog()))
+        backButton()
+        waitForGone(isDialog())
+        assertTrue("back should only close the reaction list", inConversation())
+
+        openMessageMenu()
+        compose.onNodeWithContentDescription("More emoji").performClick()
+        waitFor(hasContentDescription("Smileys & Emotion") and hasAnyAncestor(isDialog()))
+        compose.waitForIdle()
+        backButton()
+        waitForGone(isDialog())
+        assertTrue("back should only close the emoji picker", inConversation())
+
+        backButton()
+        waitFor("flaky CI")
+        waitForGone(hasContentDescription("Back"))
+    }
+
+    /**
+     * Android 16 starts a back on the press of the button and may send progress for it: a sheet
+     * shows no predictive back for it, closes on its end as on a tap outside, and stays as it was
+     * when a long press is let go without going back.
+     */
+    @Test fun theBackButtonClosesASheetWithoutAPreview() {
+        start()
+        openConversation()
+        openMessageMenu()
+        val item = hasText("Quote and reply") and hasAnyAncestor(isDialog())
+        val before = bounds(item)
+        fun press() {
+            topWindowBack { dispatchOnBackStarted(backEvent(0f, BackEventCompat.EDGE_NONE)) }
+            compose.mainClock.advanceTimeByFrame()
+            topWindowBack { dispatchOnBackProgressed(backEvent(0.5f, BackEventCompat.EDGE_NONE)) }
+            compose.mainClock.advanceTimeByFrame()
+            compose.mainClock.advanceTimeByFrame()
+            assertEquals(before, bounds(item))
+        }
+
+        compose.mainClock.autoAdvance = false
+        press()
+        topWindowBack { dispatchOnBackCancelled() } // a long press let go
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertEquals(before, bounds(item))
+
+        compose.mainClock.autoAdvance = false
+        press()
+        topWindowBack { onBackPressed() }
+        compose.mainClock.autoAdvance = true
+        waitForGone(isDialog())
+        assertTrue("back should only close the menu", inConversation())
+    }
+
+    /** A back gesture still drags a sheet with the finger: let go early it stays, and going through closes it. */
+    @Test fun aBackGestureDragsASheet() {
+        start()
+        openConversation()
+        openMessageMenu()
+        val item = hasText("Quote and reply") and hasAnyAncestor(isDialog())
+        val before = bounds(item)
+        compose.mainClock.autoAdvance = false
+        topWindowBack { dispatchOnBackStarted(backEvent(0f)) }
+        compose.mainClock.advanceTimeByFrame()
+        topWindowBack { dispatchOnBackProgressed(backEvent(0.5f)) }
+        compose.mainClock.advanceTimeByFrame()
+        compose.mainClock.advanceTimeByFrame()
+        assertTrue("the sheet should follow the finger", bounds(item) != before)
+        topWindowBack { dispatchOnBackCancelled() }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertEquals(before, bounds(item))
+
+        topWindowBack { dispatchOnBackStarted(backEvent(0f)) }
+        topWindowBack { dispatchOnBackProgressed(backEvent(0.4f)) }
+        topWindowBack { dispatchOnBackProgressed(backEvent(0.7f)) }
+        topWindowBack { onBackPressed() }
+        waitForGone(isDialog())
+        assertTrue("back should only close the menu", inConversation())
+    }
+
+    /** Back on a tab other than the first closes a topic's menu there, and only then goes to the first tab. */
+    @Test fun backClosesATopicMenuBeforeTheTab() {
+        start()
+        waitFor("flaky CI")
+        fun tab(label: String) = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and hasText(label)
+        compose.onNode(tab("Recent")).performClick(); waitFor("Filter topics")
+        hold(hasText("flaky CI", substring = true))
+        waitFor(isDialog())
+        compose.waitForIdle()
+        backButton()
+        waitForGone(isDialog())
+        compose.onNode(tab("Recent")).assertIsSelected()
+        backButton()
+        compose.waitUntil(TIMEOUT) { compose.onAllNodes(tab("Inbox") and isSelected()).fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test fun newConversationPicksPeopleAndChannels() {

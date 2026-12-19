@@ -133,6 +133,11 @@ internal open class GestureLook(private val scope: CoroutineScope) {
  *
  * While no screen wants back, this doesn't either, so Android can show its own back to the home
  * screen.
+ *
+ * Everything composed on the screens gets this as [LocalNavigationEventDispatcherOwner], also what
+ * opens in a window of its own, but back goes to the window that has the focus: a sheet uses
+ * [dev.ondt.zulix.ui.components.AppBottomSheet], which takes back from its own window, never
+ * ModalBottomSheet directly.
  */
 @Stable
 internal class ScreenBack(scope: CoroutineScope) : GestureLook(scope), NavigationEventDispatcherOwner {

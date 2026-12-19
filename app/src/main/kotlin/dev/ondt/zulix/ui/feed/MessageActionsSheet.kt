@@ -12,7 +12,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -30,6 +29,7 @@ import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.Reaction
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.content.InlineText
@@ -61,7 +61,7 @@ fun MessageActionsSheet(
 
     fun close(then: () -> Unit) { scope.launch { sheet.hide(); onDismiss(); then() } }
 
-    ModalBottomSheet(onDismiss, sheetState = sheet, containerColor = ZulixTheme.colors.navigation) {
+    AppBottomSheet(onDismiss, sheet) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), Arrangement.SpaceBetween) {
             Emoji.popular.forEach { emoji ->
                 val isYours = Reaction(emoji, realm.selfUserId) in message.reactions
