@@ -276,7 +276,8 @@
             default = apk.apk;
           };
           devShells.default = pkgs.mkShell {
-            packages = tools;
+            # zulix-debug is `nix run .#debug` without evaluating the flake again, which costs 1-2 s after every edit.
+            packages = tools ++ [ debug ];
             inherit env;
           };
           formatter = treefmt;
