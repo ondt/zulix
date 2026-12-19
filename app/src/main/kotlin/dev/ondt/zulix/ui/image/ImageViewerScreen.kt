@@ -16,9 +16,11 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,6 +73,11 @@ fun ImageViewerScreen(url: String, title: String, onBack: () -> Unit, onOpenExte
     }
     var state by remember(request) { mutableStateOf<AsyncImagePainter.State>(AsyncImagePainter.State.Empty) }
     val barLayer = rememberGraphicsLayer()
+    // Until the picture's own size is known, the one it grows from, then the whole viewer.
+    val intrinsic = state.painter?.intrinsicSize ?: morph?.aspect?.takeIf { it > 0f }?.let { Size(it, 1f) } ?: Size.Unspecified
+    val pictureSize by rememberUpdatedState(fit(intrinsic, size.toSize()).size)
+    // The limits shrink when the picture's own size arrives after a zoom on the fallback.
+    LaunchedEffect(pictureSize, size) { zoom = zoom.within(size.toSize(), pictureSize) }
 
     Box(Modifier.fillMaxSize().onPlaced { place.coordinates = it }.drawBehind { drawRect(Color.Black, alpha = morph?.progress ?: 1f) }) {
         AsyncImage(
@@ -84,11 +91,11 @@ fun ImageViewerScreen(url: String, title: String, onBack: () -> Unit, onOpenExte
                 // Before the zoom below, so the gestures come in the screen's pixels, as the zoom moves
                 // the picture by: it stays under the fingers.
                 .pointerInput(Unit) {
-                    detectTapGestures(onDoubleTap = { zoom = zoom.toggled(size.toSize(), it) })
+                    detectTapGestures(onDoubleTap = { zoom = zoom.toggled(size.toSize(), pictureSize, it) })
                 }
                 .pointerInput(Unit) {
                     detectTransformGestures { centroid, pan, change, _ ->
-                        zoom = zoom.transformed(size.toSize(), centroid, pan, change)
+                        zoom = zoom.transformed(size.toSize(), pictureSize, centroid, pan, change)
                     }
                 }
                 .drawWithContent {
@@ -103,7 +110,7 @@ fun ImageViewerScreen(url: String, title: String, onBack: () -> Unit, onOpenExte
                     }
                     if (picture == null) return@drawWithContent drawContent()
                     // Where the picture is with the zoom below, and where it's drawn instead.
-                    val fitted = fit(picture.aspect, this.size)
+                    val fitted = fit(Size(picture.aspect, 1f), this.size)
                     val zoomed = Rect(zoom.onScreen(fitted.topLeft, this.size), fitted.size * zoom.scale)
                     val now = lerp(picture.spot, zoomed, picture.progress)
                     val scaleX = now.width / zoomed.width
@@ -165,14 +172,3 @@ private class Place {
 }
 
 private class Morphed(val spot: Rect, val aspect: Float, val progress: Float)
-
-/** Where a picture [aspect] wide for each unit of height shows in [size], fitted and centered. */
-private fun fit(aspect: Float, size: Size): Rect {
-    if (aspect <= 0f || size.height <= 0f) return Rect(Offset.Zero, size)
-    val fitted = if (aspect > size.width / size.height) {
-        Size(size.width, size.width / aspect)
-    } else {
-        Size(size.height * aspect, size.height)
-    }
-    return Rect(Offset((size.width - fitted.width) / 2f, (size.height - fitted.height) / 2f), fitted)
-}
