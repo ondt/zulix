@@ -160,6 +160,27 @@
                 exec ${lib.getExe installAndRun} "$apk"
               '';
 
+          # Signs the sandbox-built unsigned APK with a real key from the environment. The key never enters the store.
+          releaseSigned = pkgs.writeShellApplication {
+            name = "zulix-release-signed";
+            meta.description = "Sign the Nix-built release APK with your own release key: out/zulix-<version>.apk";
+            runtimeInputs = [
+              jdk
+              pkgs.coreutils
+              pkgs.git
+              pkgs.gnugrep
+              pkgs.gnused
+            ];
+            runtimeEnv = {
+              ZULIX_UNSIGNED_APK = "${apk.apk-unsigned}/zulix-unsigned.apk";
+              ZULIX_VERSION = apk.apk-unsigned.version;
+            };
+            text = ''
+              export PATH="${env.BUILD_TOOLS}:$PATH"
+            ''
+            + builtins.readFile ./nix/sign-release.sh;
+          };
+
           # The SDK's apksigner, for signing `nix build .#apk-unsigned` with another key.
           apksigner = pkgs.writeShellApplication {
             name = "apksigner";
@@ -218,10 +239,11 @@
 
           check =
             script "zulix-check"
-              "Check formatting, run the install script's test, the core and app JVM tests and Android lint, and build everything"
+              "Check formatting, run the install and signing scripts' tests, the core and app JVM tests and Android lint, and build everything"
               ''
                 treefmt --ci
                 bash ${./nix}/install-and-run-test.sh
+                bash ${./nix}/sign-release-test.sh "$root/keystore/debug.keystore"
                 cd "$root"
                 gradle -q --console=plain :core:test :app:testDebugUnitTest :app:lint :app:assembleRelease \
                   :app:compileDebugAndroidTestKotlin
@@ -237,6 +259,7 @@
           apps = {
             default = app release;
             release = app release;
+            release-signed = app releaseSigned;
             debug = app debug;
             check = app check;
             update-gradle-deps = app updateGradleDeps;
