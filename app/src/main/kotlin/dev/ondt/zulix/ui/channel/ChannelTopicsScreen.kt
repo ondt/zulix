@@ -3,27 +3,35 @@ package dev.ondt.zulix.ui.channel
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -79,11 +87,16 @@ import java.io.IOException
 
 data class ChannelTopicsUiState(
     val realm: RealmState,
-    /** Null while loading, which is only while none is saved. */
+    /** Null while there's nothing to show: no saved list, and no saved messages in the channel. */
     val topics: List<ConversationRow>?,
-    /** Why the list couldn't be fetched, while none is saved to show. */
+    /** Shown as a thin bar: the server's list is on its way where the shown one is incomplete, or you asked again. */
+    val isFetching: Boolean = false,
+    /** Why the list couldn't be fetched last time. */
     val error: Throwable? = null,
 )
+
+/** How the last refresh went, or null while it's under way, and whether you asked for it. */
+private data class Refresh(val result: Result<Unit>?, val isAsked: Boolean = false)
 
 private const val PAGE = 30
 
@@ -97,22 +110,23 @@ class ChannelTopicsViewModel @AssistedInject constructor(@Assisted private val c
 
     private val session = sessions.requireLogin().session
 
-    /** How the last refresh went, or null while it's under way. */
-    private val refreshed = MutableStateFlow<Result<Unit>?>(null)
+    private val refresh = MutableStateFlow(Refresh(null))
 
     // The saved list shows at once, and is fetched again quietly where events may not have kept it current.
     val uiState: StateFlow<ChannelTopicsUiState?> =
-        combine(session.state.filterNotNull(), session.store.newest, session.topicPreviews, session.topicList(channelId), refreshed) {
+        combine(session.state.filterNotNull(), session.store.newest, session.topicPreviews, session.shownTopics(channelId), refresh) {
                 realm,
                 saved,
                 previews,
-                list,
-                refreshed,
+                shown,
+                refresh,
             ->
             ChannelTopicsUiState(
                 realm,
-                topics = list?.let { realm.topicRows(channelId, it.topics, saved.orEmpty(), previews) },
-                error = refreshed?.exceptionOrNull()?.takeIf { list == null },
+                topics = shown.takeUnless { it.isFromHistory && it.topics.isEmpty() }
+                    ?.let { realm.topicRows(channelId, it.topics, saved.orEmpty(), previews) },
+                isFetching = refresh.result == null && (shown.isFromHistory || refresh.isAsked),
+                error = refresh.result?.exceptionOrNull(),
             )
         }.flowOn(Dispatchers.Default).stateIn(
             viewModelScope,
@@ -158,16 +172,18 @@ class ChannelTopicsViewModel @AssistedInject constructor(@Assisted private val c
         visible.value = rows
     }
 
-    fun load() {
-        refreshed.value = null
+    /** Fetches the list again: quietly, unless you [asked]. */
+    fun load(asked: Boolean = false) {
+        refresh.value = Refresh(null, asked)
         viewModelScope.launch {
-            refreshed.value = try {
+            val result = try {
                 Result.success(session.refreshTopicList(channelId))
             } catch (e: IOException) {
                 Result.failure(e)
             } catch (e: ZulipException) {
                 Result.failure(e)
             }
+            refresh.value = Refresh(result)
         }
     }
 }
@@ -220,7 +236,7 @@ fun ChannelTopicsScreen(
         hiltViewModel<ChannelTopicsViewModel, ChannelTopicsViewModel.Factory>(key = "topics$channelId") { it.create(channelId) },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    ChannelTopicsContent(channelId, state, onBack, onNavigate, viewModel::load, viewModel::onVisible)
+    ChannelTopicsContent(channelId, state, onBack, onNavigate, { viewModel.load(asked = true) }, viewModel::onVisible)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -285,33 +301,84 @@ fun ChannelTopicsContent(
         containerColor = ZulixTheme.colors.background,
     ) { padding ->
         val bars = padding.behindGestureBar()
-        Box(Modifier.padding(bars).fillMaxSize(), contentAlignment = Alignment.Center) {
-            val topics = state?.topics
-            val error = state?.error
-            when {
-                error != null -> EmptyState(
-                    R.drawable.ic_exclamation_circle,
-                    errorMessage(error),
-                    action = stringResource(R.string.retry),
-                    onAction = onRetry,
-                )
+        val topics = state?.topics
+        val error = state?.error
+        Column(Modifier.padding(bars).fillMaxSize()) {
+            // Above the list rather than in it: the list holds its place by key, so a row put above
+            // the first one shown would stay out of view.
+            if (topics != null && error != null) FetchFailed(error, onRetry)
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                ChannelTopicsList(state, listState, padding.bottomBehind(bars), onNavigate, onRetry)
+                if (state?.isFetching == true && topics != null) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
+                }
+            }
+        }
+    }
+}
 
-                topics == null -> CircularProgressIndicator()
+@Composable
+private fun ChannelTopicsList(
+    state: ChannelTopicsUiState?,
+    listState: LazyListState,
+    bottomPadding: Dp,
+    onNavigate: (Screen) -> Unit,
+    onRetry: () -> Unit,
+) {
+    val topics = state?.topics
+    val error = state?.error
+    when {
+        state == null || topics == null -> if (error != null) {
+            EmptyState(R.drawable.ic_exclamation_circle, errorMessage(error), action = stringResource(R.string.retry), onAction = onRetry)
+        } else {
+            CircularProgressIndicator()
+        }
 
-                topics.isEmpty() -> EmptyState(R.drawable.ic_topic_list, stringResource(R.string.topics_empty))
+        topics.isEmpty() -> EmptyState(R.drawable.ic_topic_list, stringResource(R.string.topics_empty))
 
-                else -> LazyColumn(
-                    Modifier.fillMaxSize(),
-                    listState,
-                    contentPadding = PaddingValues(bottom = padding.bottomBehind(bars) + 88.dp),
-                ) {
-                    items(topics, key = { it.conversation.key() }) { row ->
-                        ConversationListItem(row, state.realm, Modifier.animateItem(), showChannel = false) {
-                            onNavigate(row.conversation.toScreen())
-                        }
+        else -> {
+            KeepTopInView(listState, topics.first().conversation.key())
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                listState,
+                contentPadding = PaddingValues(bottom = bottomPadding + 88.dp),
+            ) {
+                items(topics, key = { it.conversation.key() }) { row ->
+                    ConversationListItem(row, state.realm, Modifier.animateItem(), showChannel = false) {
+                        onNavigate(row.conversation.toScreen())
                     }
                 }
             }
         }
+    }
+}
+
+/** The list couldn't be fetched, while topics are shown: they may be out of date. */
+@Composable
+private fun FetchFailed(error: Throwable, onRetry: () -> Unit) = Row(
+    Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Text(
+        errorMessage(error),
+        Modifier.weight(1f),
+        style = MaterialTheme.typography.bodySmall,
+        color = ZulixTheme.colors.textMuted,
+    )
+    TextButton(onRetry) { Text(stringResource(R.string.retry)) }
+}
+
+/**
+ * Scrolled to the very top, the list stays there when another topic comes first, such as when the
+ * server's list replaces the saved history's. Elsewhere it holds its place by key.
+ */
+@Composable
+private fun KeepTopInView(list: LazyListState, firstKey: Any) {
+    val shownFirst = remember { arrayOf(firstKey) }
+    if (shownFirst[0] != firstKey) {
+        shownFirst[0] = firstKey
+        // As of the last layout, which still has the old first row.
+        val wasAtTop = Snapshot.withoutReadObservation { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0 }
+        if (wasAtTop) list.requestScrollToItem(0)
     }
 }
