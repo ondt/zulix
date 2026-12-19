@@ -70,21 +70,30 @@ fun FastScrollbar(state: LazyGridState, label: (firstVisibleIndex: Int) -> Strin
         var dragY by remember { mutableFloatStateOf(0f) }
         var shown by remember { mutableStateOf(false) }
         LaunchedEffect(state.isScrollInProgress, dragging) {
-            if (state.isScrollInProgress || dragging) shown = true
-            else {
+            if (state.isScrollInProgress || dragging) {
+                shown = true
+            } else {
                 delay(1500.milliseconds)
                 shown = false
             }
         }
         val y = if (dragging) dragY else progress * track
 
-        AnimatedVisibility(shown && scrollable, Modifier.offset { IntOffset(0, y.roundToInt()) }.align(Alignment.TopEnd),
-            enter = fadeIn(), exit = fadeOut()) {
+        AnimatedVisibility(
+            shown && scrollable,
+            Modifier.offset { IntOffset(0, y.roundToInt()) }.align(Alignment.TopEnd),
+            enter = fadeIn(),
+            exit = fadeOut(),
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
                 if (dragging) {
                     Surface(shape = RoundedCornerShape(16.dp), color = ZulixTheme.colors.composeArea, shadowElevation = 4.dp) {
-                        Text(label(state.firstVisibleItemIndex), Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                            style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                        Text(
+                            label(state.firstVisibleItemIndex),
+                            Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1,
+                        )
                     }
                 }
                 Box(
@@ -108,8 +117,10 @@ fun FastScrollbar(state: LazyGridState, label: (firstVisibleIndex: Int) -> Strin
                     },
                     contentAlignment = Alignment.CenterEnd,
                 ) {
-                    Box(Modifier.padding(end = 3.dp).size(THUMB_WIDTH, THUMB_HEIGHT).clip(CircleShape)
-                        .background(if (dragging) ZulixTheme.colors.icon else ZulixTheme.colors.textMuted))
+                    Box(
+                        Modifier.padding(end = 3.dp).size(THUMB_WIDTH, THUMB_HEIGHT).clip(CircleShape)
+                            .background(if (dragging) ZulixTheme.colors.icon else ZulixTheme.colors.textMuted),
+                    )
                 }
             }
         }

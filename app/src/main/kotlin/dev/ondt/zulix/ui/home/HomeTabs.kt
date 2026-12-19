@@ -44,7 +44,8 @@ enum class HomeView(
     CHANNELS(R.string.tab_channels, R.string.tab_channels, R.drawable.ic_hash),
 
     /** Always the last tab, so that nothing can become unreachable. */
-    MORE(R.string.tab_more, R.string.tab_more, R.drawable.ic_mobile_menu);
+    MORE(R.string.tab_more, R.string.tab_more, R.drawable.ic_mobile_menu),
+    ;
 
     companion object {
         val choosable = entries - MORE

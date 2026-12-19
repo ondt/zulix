@@ -47,8 +47,11 @@ data class Unreads(
             val left = conversations[conversation]?.removeAll(ids)
             if (left.isNullOrEmpty()) conversations.remove(conversation) else conversations[conversation] = left
         }
-        return Unreads(conversations.build(), mentions.removeAll(known),
-            conversationOf.builder().apply { known.forEach(::remove) }.build())
+        return Unreads(
+            conversations.build(),
+            mentions.removeAll(known),
+            conversationOf.builder().apply { known.forEach(::remove) }.build(),
+        )
     }
 
     fun move(messageIds: Collection<Long>, to: Conversation): Unreads {

@@ -37,11 +37,16 @@ import org.junit.Test
 /** Emoji reactions from tap to server and back, on a phone or emulator, against [DemoServer]. */
 @OptIn(DelicateCoilApi::class)
 class ReactionsTest {
-    @get:Rule(order = 0) val notifications: GrantPermissionRule = GrantPermissionRule.grant(Manifest.permission.POST_NOTIFICATIONS)
-    @get:Rule(order = 1) val compose = createEmptyComposeRule()
+    @get:Rule(order = 0)
+    val notifications: GrantPermissionRule = GrantPermissionRule.grant(Manifest.permission.POST_NOTIFICATIONS)
+
+    @get:Rule(order = 1)
+    val compose = createEmptyComposeRule()
 
     private val graph = EntryPointAccessors.fromApplication(
-        InstrumentationRegistry.getInstrumentation().targetContext.applicationContext, TestGraph::class.java)
+        InstrumentationRegistry.getInstrumentation().targetContext.applicationContext,
+        TestGraph::class.java,
+    )
     private val server = DemoServer()
     private var activity: ActivityScenario<MainActivity>? = null
     private val found by lazy { server.idOf("Found it.") }
@@ -71,60 +76,91 @@ class ReactionsTest {
         val shown = compose.onAllNodes(isRoot()).printToString(maxDepth = 40).lines().filter { "Text = " in it || "Description = " in it }
         throw AssertionError("Never saw ${matcher.description}.\nOn screen: $shown\nServer saw: ${server.requests.map { it.first }}", e)
     }
-    private fun waitForGone(matcher: SemanticsMatcher) =
-        compose.waitUntil(TIMEOUT) { compose.onAllNodes(matcher).fetchSemanticsNodes().isEmpty() }
+    private fun waitForGone(matcher: SemanticsMatcher) = compose.waitUntil(TIMEOUT) { compose.onAllNodes(matcher).fetchSemanticsNodes().isEmpty() }
     private fun waitFor(text: String) = waitFor(hasText(text, substring = true))
-    private fun tap(text: String) { waitFor(text); compose.onAllNodesWithText(text, substring = true).onFirst().performClick() }
-    private fun tap(matcher: SemanticsMatcher) { waitFor(matcher); compose.onAllNodes(matcher).onFirst().performClick() }
-    private fun hold(matcher: SemanticsMatcher) {
-        waitFor(matcher); compose.onAllNodes(matcher).onFirst().performTouchInput { longClick() }
+    private fun tap(text: String) {
+        waitFor(text)
+        compose.onAllNodesWithText(text, substring = true).onFirst().performClick()
     }
-    private fun shoot(name: String) { compose.waitForIdle(); Thread.sleep(700); Device.screenshot("reactions_$name") }
-    private fun openTopic() { start(); tap("flaky CI"); waitFor("Found it.") }
+    private fun tap(matcher: SemanticsMatcher) {
+        waitFor(matcher)
+        compose.onAllNodes(matcher).onFirst().performClick()
+    }
+    private fun hold(matcher: SemanticsMatcher) {
+        waitFor(matcher)
+        compose.onAllNodes(matcher).onFirst().performTouchInput { longClick() }
+    }
+    private fun shoot(name: String) {
+        compose.waitForIdle()
+        Thread.sleep(700)
+        Device.screenshot("reactions_$name")
+    }
+    private fun openTopic() {
+        start()
+        tap("flaky CI")
+        waitFor("Found it.")
+    }
     private fun reactionRequests() = server.requests.filter { it.first.endsWith("/reactions") }
         .map { it.first.substringBefore(' ') to it.second["emoji_name"] }
 
     private fun fillReactions() {
-        server.react(found, 9, "+1", "1f44d"); server.react(found, 5, "+1", "1f44d")
+        server.react(found, 9, "+1", "1f44d")
+        server.react(found, 5, "+1", "1f44d")
         server.react(found, 10, "party_fox", "3", "realm_emoji")
-        server.react(yours, 8, "heart", "2764"); server.react(yours, 9, "heart", "2764")
-        server.react(yours, 10, "heart", "2764"); server.react(yours, 12, "octopus", "1f419")
+        server.react(yours, 8, "heart", "2764")
+        server.react(yours, 9, "heart", "2764")
+        server.react(yours, 10, "heart", "2764")
+        server.react(yours, 12, "octopus", "1f419")
     }
 
     @Test fun showsNamesForAFewAndCountsForMany() {
-        fillReactions(); openTopic()
-        waitFor(hasContentDescription("+1, 2 reactions")); shoot("chips")
+        fillReactions()
+        openTopic()
+        waitFor(hasContentDescription("+1, 2 reactions"))
+        shoot("chips")
         waitFor(hasContentDescription("party_fox, 1 reaction"))
         waitFor(hasContentDescription("heart, 3 reactions"))
         assertEquals(1, compose.onAllNodes(hasStateDescription("Including yours")).fetchSemanticsNodes().size)
     }
 
     @Test fun tappingAReactionAddsAndRemovesYours() {
-        fillReactions(); openTopic()
-        tap(hasContentDescription("octopus, 1 reaction")); waitFor(hasContentDescription("octopus, 2 reactions"))
-        tap(hasContentDescription("octopus, 2 reactions")); waitFor(hasContentDescription("octopus, 1 reaction"))
+        fillReactions()
+        openTopic()
+        tap(hasContentDescription("octopus, 1 reaction"))
+        waitFor(hasContentDescription("octopus, 2 reactions"))
+        tap(hasContentDescription("octopus, 2 reactions"))
+        waitFor(hasContentDescription("octopus, 1 reaction"))
         compose.waitUntil(TIMEOUT) { reactionRequests().size == 2 }
         assertEquals(listOf("POST" to "octopus", "DELETE" to "octopus"), reactionRequests())
     }
 
     @Test fun theMessageMenuReacts() {
         openTopic()
-        hold(hasText("Found it.", substring = true)); waitFor("Quote and reply"); shoot("menu")
+        hold(hasText("Found it.", substring = true))
+        waitFor("Quote and reply")
+        shoot("menu")
         tap(hasContentDescription("tada"))
-        waitFor(hasContentDescription("tada, 1 reaction")); waitForGone(hasText("Quote and reply"))
-        hold(hasText("Found it.", substring = true)); waitFor("Quote and reply")
+        waitFor(hasContentDescription("tada, 1 reaction"))
+        waitForGone(hasText("Quote and reply"))
+        hold(hasText("Found it.", substring = true))
+        waitFor("Quote and reply")
         compose.onNode(hasContentDescription("tada")).assertIsSelected()
     }
 
     @Test fun thePickerFindsAnyEmoji() {
         server.emojiListFails = true
         openTopic()
-        hold(hasText("Found it.", substring = true)); tap(hasContentDescription("More emoji"))
-        waitFor("Retry"); shoot("picker_failed")
-        server.emojiListFails = false; tap("Retry")
-        waitFor(hasContentDescription("party_fox")); shoot("picker")
+        hold(hasText("Found it.", substring = true))
+        tap(hasContentDescription("More emoji"))
+        waitFor("Retry")
+        shoot("picker_failed")
+        server.emojiListFails = false
+        tap("Retry")
+        waitFor(hasContentDescription("party_fox"))
+        shoot("picker")
         compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput("slow")
-        waitForGone(hasContentDescription("party_fox")); shoot("picker_search")
+        waitForGone(hasContentDescription("party_fox"))
+        shoot("picker_search")
         tap(hasContentDescription("snail"))
         waitFor(hasContentDescription("snail, 1 reaction"))
         assertEquals(listOf("POST" to "snail"), reactionRequests())
@@ -132,17 +168,24 @@ class ReactionsTest {
 
     @Test fun thePickerHasTheWebAppsSections() {
         openTopic()
-        hold(hasText("Found it.", substring = true)); tap(hasContentDescription("More emoji"))
+        hold(hasText("Found it.", substring = true))
+        tap(hasContentDescription("More emoji"))
         listOf("Frequently used", "Smileys & Emotion", "People & Body", "Animals & Nature", "Food & Drink", "Objects", "Custom")
             .forEach { waitFor(hasContentDescription(it) and hasAnyAncestor(isDialog())) }
-        waitFor("Frequently used"); shoot("picker_sections")
-        tap(hasContentDescription("Custom")); waitFor(hasText("Custom")); waitFor(hasContentDescription("party_fox"))
-        hold(hasContentDescription("party_fox")); waitFor(":party_fox:"); shoot("picker_name")
+        waitFor("Frequently used")
+        shoot("picker_sections")
+        tap(hasContentDescription("Custom"))
+        waitFor(hasText("Custom"))
+        waitFor(hasContentDescription("party_fox"))
+        hold(hasContentDescription("party_fox"))
+        waitFor(":party_fox:")
+        shoot("picker_name")
         assertEquals(emptyList<Any>(), reactionRequests()) // holding only says its name
     }
 
     @Test fun holdingAReactionShowsWhoReacted() {
-        fillReactions(); openTopic()
+        fillReactions()
+        openTopic()
         hold(hasContentDescription("heart, 3 reactions"))
         listOf(":heart:", "Aaron Novák", "Žofie Malá", ":octopus:", "Iago Verona").forEach { waitFor(hasText(it) and hasAnyAncestor(isDialog())) }
         shoot("who")
@@ -151,23 +194,32 @@ class ReactionsTest {
     @Test fun aRefusedReactionIsTakenBackWithTheReason() {
         server.reactionsFail = true
         openTopic()
-        hold(hasText("Found it.", substring = true)); tap(hasContentDescription("tada"))
-        waitFor("Message is too old to react to."); shoot("refused")
+        hold(hasText("Found it.", substring = true))
+        tap(hasContentDescription("tada"))
+        waitFor("Message is too old to react to.")
+        shoot("refused")
         waitForGone(hasContentDescription("tada, 1 reaction"))
     }
 
     @Test fun reactionsToYouHaveTheirOwnView() {
-        fillReactions(); start()
-        tap("More"); tap("Reactions")
-        waitFor(hasContentDescription("heart, 3 reactions")); shoot("view")
+        fillReactions()
+        start()
+        tap("More")
+        tap("Reactions")
+        waitFor(hasContentDescription("heart, 3 reactions"))
+        shoot("view")
         assertEquals(0, compose.onAllNodesWithText("Found it.", substring = true).fetchSemanticsNodes().size)
     }
 
     @Test fun darkTheme() {
         server.colorScheme = 2
-        fillReactions(); openTopic()
-        waitFor(hasContentDescription("+1, 2 reactions")); shoot("chips_dark")
-        hold(hasText("Found it.", substring = true)); waitFor("Quote and reply"); shoot("menu_dark")
+        fillReactions()
+        openTopic()
+        waitFor(hasContentDescription("+1, 2 reactions"))
+        shoot("chips_dark")
+        hold(hasText("Found it.", substring = true))
+        waitFor("Quote and reply")
+        shoot("menu_dark")
     }
 
     private companion object {

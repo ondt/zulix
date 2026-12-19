@@ -35,14 +35,19 @@ import org.junit.Test
  */
 @OptIn(DelicateCoilApi::class)
 class RealServerTest {
-    @get:Rule(order = 0) val notifications: GrantPermissionRule = GrantPermissionRule.grant(Manifest.permission.POST_NOTIFICATIONS)
-    @get:Rule(order = 1) val compose = createEmptyComposeRule()
+    @get:Rule(order = 0)
+    val notifications: GrantPermissionRule = GrantPermissionRule.grant(Manifest.permission.POST_NOTIFICATIONS)
+
+    @get:Rule(order = 1)
+    val compose = createEmptyComposeRule()
 
     private val site = InstrumentationRegistry.getArguments().getString("zulipSite")
     private val email = InstrumentationRegistry.getArguments().getString("zulipEmail")
     private val apiKey = InstrumentationRegistry.getArguments().getString("zulipApiKey")
     private val graph get() = EntryPointAccessors.fromApplication(
-        InstrumentationRegistry.getInstrumentation().targetContext.applicationContext, TestGraph::class.java)
+        InstrumentationRegistry.getInstrumentation().targetContext.applicationContext,
+        TestGraph::class.java,
+    )
     private var activity: ActivityScenario<MainActivity>? = null
 
     @Before fun setUp() {
@@ -68,32 +73,56 @@ class RealServerTest {
         throw AssertionError("Never saw ${matcher.description}.\nOn screen: $shown", e)
     }
     private fun waitFor(text: String) = waitFor(hasText(text, substring = true))
-    private fun tap(text: String) { waitFor(text); compose.onAllNodesWithText(text, substring = true).onFirst().performClick() }
+    private fun tap(text: String) {
+        waitFor(text)
+        compose.onAllNodesWithText(text, substring = true).onFirst().performClick()
+    }
     private fun back() = compose.onNodeWithContentDescription("Back").performClick()
     private fun shoot(name: String) {
-        compose.waitForIdle(); Thread.sleep(1500)
+        compose.waitForIdle()
+        Thread.sleep(1500)
         Device.screenshot("real_$name")
     }
 
     @Test fun everyScreenOpens() {
-        waitFor(hasContentDescription("New message")); shoot("inbox")
-        tap("Recent"); shoot("recent")
-        tap("More"); tap("Combined feed"); waitFor("LAST printer"); shoot("combined"); back()
-        tap("Mentions"); shoot("mentions"); back()
-        tap("Starred messages"); shoot("starred"); back()
-        tap("Channels"); waitFor("social"); shoot("channels")
-        tap("social"); waitFor(hasContentDescription("Channel feed")); shoot("topics")
-        tap("LAST printer"); waitFor(hasSetTextAction()); shoot("topic")
+        waitFor(hasContentDescription("New message"))
+        shoot("inbox")
+        tap("Recent")
+        shoot("recent")
+        tap("More")
+        tap("Combined feed")
+        waitFor("LAST printer")
+        shoot("combined")
+        back()
+        tap("Mentions")
+        shoot("mentions")
+        back()
+        tap("Starred messages")
+        shoot("starred")
+        back()
+        tap("Channels")
+        waitFor("social")
+        shoot("channels")
+        tap("social")
+        waitFor(hasContentDescription("Channel feed"))
+        shoot("topics")
+        tap("LAST printer")
+        waitFor(hasSetTextAction())
+        shoot("topic")
     }
 
     @Test fun sentMessagesComeBackOnce() {
         waitFor(hasContentDescription("New message"))
-        tap("Channels"); tap("social"); tap("first BOTS"); waitFor(hasSetTextAction())
+        tap("Channels")
+        tap("social")
+        tap("first BOTS")
+        waitFor(hasSetTextAction())
         val text = "Sent by the app at ${System.currentTimeMillis()}"
         compose.onNode(hasSetTextAction()).performTextInput("$text **bold** :tada:")
         compose.onNodeWithContentDescription("Send").performClick()
         waitFor("$text bold") // only the server turns the Markdown into this
-        Thread.sleep(1500); compose.waitForIdle()
+        Thread.sleep(1500)
+        compose.waitForIdle()
         check(compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().size == 1)
         shoot("sent")
     }

@@ -93,13 +93,17 @@ class Spans private constructor(val list: List<Span>) {
      */
     fun close(at: Long): Spans {
         if (list.none { it.isLive }) return this
-        return Spans(normalize(list.mapNotNull { span ->
-            when {
-                !span.isLive -> span
-                span.first > at -> null
-                else -> span.copy(last = at)
-            }
-        }))
+        return Spans(
+            normalize(
+                list.mapNotNull { span ->
+                    when {
+                        !span.isLive -> span
+                        span.first > at -> null
+                        else -> span.copy(last = at)
+                    }
+                },
+            ),
+        )
     }
 
     /** The IDs in both. Checked only where both are. */
@@ -211,8 +215,7 @@ fun received(narrow: Narrow, channel: (Int) -> ChannelHistory?): Spans {
  * asking the server: the narrow's [own] spans, and the [all]-messages spans where those hold
  * the narrow's messages too. Only checked spans count; the others are shown only once verified.
  */
-fun trusted(own: Spans, all: Spans, received: Spans): Spans =
-    own.checked().union(all.checked().intersect(received))
+fun trusted(own: Spans, all: Spans, received: Spans): Spans = own.checked().union(all.checked().intersect(received))
 
 /**
  * The IDs a fetch's answer proves the store has every message of its narrow in, or null if it
@@ -247,10 +250,12 @@ fun proven(anchor: Long?, includeAnchor: Boolean, before: Int, after: Int, resul
  */
 fun isEventFed(narrow: Narrow, isSubscribed: (Int) -> Boolean): Boolean = when (narrow) {
     is Narrow.InChannel -> isSubscribed(narrow.channelId)
+
     is Narrow.InConversation -> when (val conversation = narrow.conversation) {
         is Conversation.Topic -> isSubscribed(conversation.channelId)
         is Conversation.Direct -> true
     }
+
     else -> true
 }
 

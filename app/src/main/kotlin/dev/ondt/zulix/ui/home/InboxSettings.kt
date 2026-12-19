@@ -26,8 +26,7 @@ import javax.inject.Singleton
 class InboxSettings @Inject constructor(@ApplicationContext context: Context, @AppScope private val scope: CoroutineScope) {
     private val store = PreferenceDataStoreFactory.create { context.preferencesDataStoreFile("inbox_view") }
 
-    fun filter(account: Account): Flow<InboxFilter> =
-        store.data.map { InboxFilter.of(it[key(account)]) }.distinctUntilChanged()
+    fun filter(account: Account): Flow<InboxFilter> = store.data.map { InboxFilter.of(it[key(account)]) }.distinctUntilChanged()
 
     fun setFilter(account: Account, filter: InboxFilter) {
         scope.launch { store.edit { it[key(account)] = filter.key } }

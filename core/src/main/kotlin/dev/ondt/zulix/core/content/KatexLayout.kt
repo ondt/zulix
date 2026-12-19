@@ -53,13 +53,22 @@ sealed interface MathOp {
     data class Glyphs(val text: String, val font: KatexFont, val size: Float, val x: Float, val y: Float, val color: Int?) : MathOp
     data class Rect(val x: Float, val y: Float, val width: Float, val height: Float, val color: Int?, val dashed: Boolean = false) : MathOp
     data class Line(val x1: Float, val y1: Float, val x2: Float, val y2: Float, val strokeWidth: Float, val color: Int?) : MathOp
+
     /**
      * SVG path [data], drawn scaled by [scaleX], [scaleY] and then moved by [dx], [dy], and clipped
      * to the rectangle from ([clipLeft], [clipTop]) to ([clipRight], [clipBottom]).
      */
     data class Path(
-        val data: String, val scaleX: Float, val scaleY: Float, val dx: Float, val dy: Float,
-        val clipLeft: Float, val clipTop: Float, val clipRight: Float, val clipBottom: Float, val color: Int?,
+        val data: String,
+        val scaleX: Float,
+        val scaleY: Float,
+        val dx: Float,
+        val dy: Float,
+        val clipLeft: Float,
+        val clipTop: Float,
+        val clipRight: Float,
+        val clipBottom: Float,
+        val color: Int?,
     ) : MathOp
 }
 
@@ -85,9 +94,11 @@ class KatexLayout(val pieces: List<Piece>, val tag: MathBox?) {
             lines += row(current)
             current = mutableListOf()
         }
-        for (piece in pieces) when (piece) {
-            is Piece.Box -> current += piece.box
-            Piece.Break -> endLine()
+        for (piece in pieces) {
+            when (piece) {
+                is Piece.Box -> current += piece.box
+                Piece.Break -> endLine()
+            }
         }
         endLine()
         if (lines.size == 1) return lines[0]
@@ -136,12 +147,25 @@ fun layoutKatex(html: String, measurer: KatexMeasurer, firstEquation: Int = 1): 
     null
 }
 
-private fun MathOp.moved(dx: Float, dy: Float): MathOp = if (dx == 0f && dy == 0f) this else when (this) {
-    is MathOp.Glyphs -> copy(x = x + dx, y = y + dy)
-    is MathOp.Rect -> copy(x = x + dx, y = y + dy)
-    is MathOp.Line -> copy(x1 = x1 + dx, y1 = y1 + dy, x2 = x2 + dx, y2 = y2 + dy)
-    is MathOp.Path -> copy(dx = this.dx + dx, dy = this.dy + dy, clipLeft = clipLeft + dx, clipTop = clipTop + dy,
-        clipRight = clipRight + dx, clipBottom = clipBottom + dy)
+private fun MathOp.moved(dx: Float, dy: Float): MathOp = if (dx == 0f && dy == 0f) {
+    this
+} else {
+    when (this) {
+        is MathOp.Glyphs -> copy(x = x + dx, y = y + dy)
+
+        is MathOp.Rect -> copy(x = x + dx, y = y + dy)
+
+        is MathOp.Line -> copy(x1 = x1 + dx, y1 = y1 + dy, x2 = x2 + dx, y2 = y2 + dy)
+
+        is MathOp.Path -> copy(
+            dx = this.dx + dx,
+            dy = this.dy + dy,
+            clipLeft = clipLeft + dx,
+            clipTop = clipTop + dy,
+            clipRight = clipRight + dx,
+            clipBottom = clipBottom + dy,
+        )
+    }
 }
 
 /** Each element's text gets a line box this many times its font size tall (.katex { line-height: 1.2 }). */
@@ -181,21 +205,32 @@ private data class Context(
             italic -> KatexFont.MAIN_ITALIC
             else -> KatexFont.MAIN_REGULAR
         }
+
         // The Math font has italic faces only, which a browser uses for upright text too.
         Family.MATH -> if (bold) KatexFont.MATH_BOLD_ITALIC else KatexFont.MATH_ITALIC
+
         Family.AMS -> KatexFont.AMS_REGULAR
+
         Family.CALIGRAPHIC -> if (bold) KatexFont.CALIGRAPHIC_BOLD else KatexFont.CALIGRAPHIC_REGULAR
+
         Family.FRAKTUR -> if (bold) KatexFont.FRAKTUR_BOLD else KatexFont.FRAKTUR_REGULAR
+
         Family.SANS_SERIF -> when {
             bold -> KatexFont.SANS_SERIF_BOLD
             italic -> KatexFont.SANS_SERIF_ITALIC
             else -> KatexFont.SANS_SERIF_REGULAR
         }
+
         Family.SCRIPT -> KatexFont.SCRIPT_REGULAR
+
         Family.SIZE1 -> KatexFont.SIZE1_REGULAR
+
         Family.SIZE2 -> KatexFont.SIZE2_REGULAR
+
         Family.SIZE3 -> KatexFont.SIZE3_REGULAR
+
         Family.SIZE4 -> KatexFont.SIZE4_REGULAR
+
         Family.TYPEWRITER -> KatexFont.TYPEWRITER_REGULAR
     }
 }
@@ -206,7 +241,11 @@ private data class Context(
  * waits for its container's width, so it has to be laid out again once that is known.
  */
 private class Built(
-    val width: Float, val height: Float, val depth: Float, val items: List<Placed>, val fills: Boolean,
+    val width: Float,
+    val height: Float,
+    val depth: Float,
+    val items: List<Placed>,
+    val fills: Boolean,
     /** Absolutely placed: it takes no room in the line, and its items are relative to its parent's content top. */
     val absolute: Boolean = false,
 )
@@ -248,7 +287,10 @@ private class Style(element: Element) {
                 4 -> parts
                 else -> throw UnsupportedKatexException("$shorthand: $value")
             }
-            result[0] = top; result[1] = right; result[2] = bottom; result[3] = left
+            result[0] = top
+            result[1] = right
+            result[2] = bottom
+            result[3] = left
         }
         listOf("top", "right", "bottom", "left").forEachIndexed { index, name -> em(side(name))?.let { result[index] = it } }
         return result
@@ -303,21 +345,46 @@ private class KatexLayouter(private val measurer: KatexMeasurer, firstEquation: 
         if (has("textrm")) family = Family.MAIN
         if (has("textsf")) family = Family.SANS_SERIF
         if (has("texttt")) family = Family.TYPEWRITER
-        if (has("mathnormal")) { family = Family.MATH; italic = true }
-        if (has("mathit")) { family = Family.MAIN; italic = true }
+        if (has("mathnormal")) {
+            family = Family.MATH
+            italic = true
+        }
+        if (has("mathit")) {
+            family = Family.MAIN
+            italic = true
+        }
         if (has("mathrm")) italic = false
-        if (has("mathbf")) { family = Family.MAIN; bold = true }
-        if (has("boldsymbol")) { family = Family.MATH; bold = true; italic = true }
+        if (has("mathbf")) {
+            family = Family.MAIN
+            bold = true
+        }
+        if (has("boldsymbol")) {
+            family = Family.MATH
+            bold = true
+            italic = true
+        }
         if (has("amsrm") || has("mathbb") || has("textbb")) family = Family.AMS
         if (has("mathcal")) family = Family.CALIGRAPHIC
         if (has("mathfrak") || has("textfrak")) family = Family.FRAKTUR
-        if (has("mathboldfrak") || has("textboldfrak")) { family = Family.FRAKTUR; bold = true }
+        if (has("mathboldfrak") || has("textboldfrak")) {
+            family = Family.FRAKTUR
+            bold = true
+        }
         if (has("mathtt")) family = Family.TYPEWRITER
         if (has("mathscr") || has("textscr")) family = Family.SCRIPT
         if (has("mathsf") || has("textsf")) family = Family.SANS_SERIF
-        if (has("mathboldsf") || has("textboldsf")) { family = Family.SANS_SERIF; bold = true }
-        if (has("mathsfit") || has("mathitsf") || has("textitsf")) { family = Family.SANS_SERIF; italic = true }
-        if (has("mainrm")) { family = Family.MAIN; italic = false }
+        if (has("mathboldsf") || has("textboldsf")) {
+            family = Family.SANS_SERIF
+            bold = true
+        }
+        if (has("mathsfit") || has("mathitsf") || has("textitsf")) {
+            family = Family.SANS_SERIF
+            italic = true
+        }
+        if (has("mainrm")) {
+            family = Family.MAIN
+            italic = false
+        }
         if (has("delimsizing")) {
             if (has("size1")) family = Family.SIZE1
             if (has("size2")) family = Family.SIZE2
@@ -330,7 +397,8 @@ private class KatexLayouter(private val measurer: KatexMeasurer, firstEquation: 
         }
         var size = parent.size
         if (has("sizing") || has("fontsize-ensurer")) {
-            val reset = classes.firstNotNullOfOrNull { it.removePrefix("reset-size").takeIf { _ -> it.startsWith("reset-size") }?.toIntOrNull() }
+            val reset =
+                classes.firstNotNullOfOrNull { it.removePrefix("reset-size").takeIf { _ -> it.startsWith("reset-size") }?.toIntOrNull() }
             val to = classes.firstNotNullOfOrNull { it.removePrefix("size").takeIf { _ -> it.startsWith("size") }?.toIntOrNull() }
             if (reset != null && to != null && reset in 1..SIZES.size && to in 1..SIZES.size) {
                 size *= SIZES[to - 1] / SIZES[reset - 1]
@@ -339,7 +407,10 @@ private class KatexLayouter(private val measurer: KatexMeasurer, firstEquation: 
         var align = parent.align
         if (has("msupsub") || has("svg-align")) align = Align.LEFT
         if (has("mfrac") || has("op-limits") || has("accent") || has("col-align-c") || has("x-arrow") ||
-            has("mover") || has("munder")) align = Align.CENTER
+            has("mover") || has("munder")
+        ) {
+            align = Align.CENTER
+        }
         if (has("col-align-l")) align = Align.LEFT
         if (has("col-align-r")) align = Align.RIGHT
         val color = Style(element)["color"]?.let { parseCssColor(it) ?: throw UnsupportedKatexException("Color $it") } ?: parent.color
@@ -369,15 +440,36 @@ private class KatexLayouter(private val measurer: KatexMeasurer, firstEquation: 
         // Padding from katex.css classes, then the element's own.
         val padding = style.sides("padding") { "padding-$it" }
         when {
-            "boxpad" in classes -> { padding[1] = 0.3f; padding[3] = 0.3f }
-            "x-arrow-pad" in classes -> { padding[1] = 0.5f; padding[3] = 0.5f }
-            "cancel-pad" in classes -> { padding[1] = 0.2f; padding[3] = 0.2f }
-            "anglpad" in classes -> { padding[1] = 0.03889f; padding[3] = 0.03889f }
+            "boxpad" in classes -> {
+                padding[1] = 0.3f
+                padding[3] = 0.3f
+            }
+
+            "x-arrow-pad" in classes -> {
+                padding[1] = 0.5f
+                padding[3] = 0.5f
+            }
+
+            "cancel-pad" in classes -> {
+                padding[1] = 0.2f
+                padding[3] = 0.2f
+            }
+
+            "anglpad" in classes -> {
+                padding[1] = 0.03889f
+                padding[3] = 0.03889f
+            }
         }
         style.sides("padding") { "padding-$it" }.forEachIndexed { index, value -> if (value != 0f) padding[index] = value }
         val margin = style.sides("margin") { "margin-$it" }
-        if ("cancel-lap" in classes) { margin[1] = -0.2f; margin[3] = -0.2f }
-        if ("root" in classes && element.parent()?.has("sqrt") == true) { margin[3] = 0.2777778f; margin[1] = -0.5555556f }
+        if ("cancel-lap" in classes) {
+            margin[1] = -0.2f
+            margin[3] = -0.2f
+        }
+        if ("root" in classes && element.parent()?.has("sqrt") == true) {
+            margin[3] = 0.2777778f
+            margin[1] = -0.5555556f
+        }
         if ("angl" in classes) margin[1] = 0.03889f
         if ("mtr-glue" in classes) return Built(0f, 0f, 0f, emptyList(), false)
 
@@ -391,10 +483,18 @@ private class KatexLayouter(private val measurer: KatexMeasurer, firstEquation: 
         when {
             "frac-line" in classes || "overline-line" in classes || "underline-line" in classes || "hline" in classes ->
                 cssBorder(2, null, "solid")
+
             "hdashline" in classes -> cssBorder(2, null, "dashed")
+
             "sout" in classes -> cssBorder(2, 0.08f, "solid")
+
             "fbox" in classes || "fcolorbox" in classes -> (0..3).forEach { cssBorder(it, 0.04f, "solid") }
-            "angl" in classes -> { cssBorder(0, 0.049f, "solid"); cssBorder(1, 0.049f, "solid") }
+
+            "angl" in classes -> {
+                cssBorder(0, 0.049f, "solid")
+                cssBorder(1, 0.049f, "solid")
+            }
+
             "rule" in classes -> (0..3).forEach { cssBorder(it, null, "solid") }
         }
         style.sides("border-width") { "border-$it-width" }.forEachIndexed { index, value ->
@@ -411,26 +511,35 @@ private class KatexLayouter(private val measurer: KatexMeasurer, firstEquation: 
             ("accent-body" in classes && "accent-full" !in classes)
         val percent = when {
             style.percent("width") != null -> style.percent("width")
+
             "frac-line" in classes || "overline-line" in classes || "underline-line" in classes || "hline" in classes ||
                 "hdashline" in classes || "stretchy" in classes || "hide-tail" in classes -> 1f
+
             else -> null
         }
         val explicitWidth = (style.em("width") ?: if ("nulldelimiter" in classes) 0.12f else null)?.times(em)
         val minWidth = style.em("min-width")?.times(em) ?: 0f
         val explicitHeight = style.em("height")?.times(em)
 
-        val inner = context.copy(container = when {
-            explicitWidth != null -> explicitWidth
-            percent != null -> context.container?.times(percent)
-            else -> context.container
-        })
+        val inner = context.copy(
+            container = when {
+                explicitWidth != null -> explicitWidth
+                percent != null -> context.container?.times(percent)
+                else -> context.container
+            },
+        )
         val content = layoutContent(element, inner, classes)
         val fills = content.fills || (percent != null && context.container == null)
 
         val contentWidth = when {
             zeroWidth -> 0f
+
             explicitWidth != null -> explicitWidth
-            percent != null && context.container != null -> context.container * percent - (padding[1] + padding[3] + border[1] + border[3]) * em
+
+            percent != null && context.container != null ->
+                context.container * percent -
+                    (padding[1] + padding[3] + border[1] + border[3]) * em
+
             else -> content.width
         }.coerceAtLeast(minWidth)
         val left = (margin[3] + border[3] + padding[3]) * em
@@ -488,7 +597,14 @@ private class KatexLayouter(private val measurer: KatexMeasurer, firstEquation: 
         return Built(boxWidth, above + raise, below - raise, items, fills)
     }
 
-    private class Content(val width: Float, val height: Float, val depth: Float, val items: List<Placed>, val fills: Boolean, val hasText: Boolean)
+    private class Content(
+        val width: Float,
+        val height: Float,
+        val depth: Float,
+        val items: List<Placed>,
+        val fills: Boolean,
+        val hasText: Boolean,
+    )
 
     /** Lays out an element's children side by side on the baseline, as one line. */
     private fun layoutContent(element: Element, context: Context, classes: Set<String>): Content {
@@ -526,19 +642,27 @@ private class KatexLayouter(private val measurer: KatexMeasurer, firstEquation: 
                     items += Placed(0f, 0f, null, layoutSvg(child, element, context))
                     fills = fills || context.container == null && Style(child).em("width") == null
                 }
+
                 child.has("vlist-s") -> Unit
+
                 lap != null && child.has("inner") -> {
                     val inner = layoutElement(child, context)
-                    val dx = when (lap) { -1 -> -inner.width; 0 -> -inner.width / 2; else -> 0f }
+                    val dx = when (lap) {
+                        -1 -> -inner.width
+                        0 -> -inner.width / 2
+                        else -> 0f
+                    }
                     items += Placed(x + dx, 0f, null, inner)
                     fills = fills || inner.fills
                 }
+
                 child.has("halfarrow-left") || child.has("halfarrow-right") ||
                     child.has("brace-left") || child.has("brace-center") || child.has("brace-right") -> {
                     val box = layoutPart(child, context)
                     items += Placed(0f, 0f, null, box)
                     fills = fills || box.fills
                 }
+
                 else -> {
                     val box = layoutElement(child, context)
                     items += Placed(x, 0f, null, box)
@@ -628,17 +752,31 @@ private class KatexLayouter(private val measurer: KatexMeasurer, firstEquation: 
                         align.endsWith("YMax") -> freeY
                         else -> 0f
                     } - minY * scaleY
-                    items += Placed(0f, 0f, MathOp.Path(shape.attr("d"), scaleX, scaleY, dx, dy, 0f, 0f, width, height, context.color), null)
+                    items +=
+                        Placed(0f, 0f, MathOp.Path(shape.attr("d"), scaleX, scaleY, dx, dy, 0f, 0f, width, height, context.color), null)
                 }
+
                 "line" -> {
                     fun coordinate(name: String, extent: Float): Float {
                         val value = shape.attr(name)
                         return if (value.endsWith("%")) value.dropLast(1).toFloat() / 100 * extent else value.toFloat()
                     }
                     val stroke = parseSvgLength(shape.attr("stroke-width").ifEmpty { "0.04em" }, context.size)
-                    items += Placed(0f, 0f, MathOp.Line(coordinate("x1", width), coordinate("y1", height),
-                        coordinate("x2", width), coordinate("y2", height), stroke, context.color), null)
+                    items += Placed(
+                        0f,
+                        0f,
+                        MathOp.Line(
+                            coordinate("x1", width),
+                            coordinate("y1", height),
+                            coordinate("x2", width),
+                            coordinate("y2", height),
+                            stroke,
+                            context.color,
+                        ),
+                        null,
+                    )
                 }
+
                 else -> throw UnsupportedKatexException("<${shape.normalName()}> in an SVG")
             }
         }
@@ -658,12 +796,20 @@ private class KatexLayouter(private val measurer: KatexMeasurer, firstEquation: 
      */
     private fun layoutStack(element: Element, context: Context): Built {
         val rows = element.children().filter { it.has("vlist-r") }
-        val cells = rows.map { row -> row.children().firstOrNull { it.has("vlist") } ?: throw UnsupportedKatexException("Row without a vlist") }
+        val cells =
+            rows.map { row -> row.children().firstOrNull { it.has("vlist") } ?: throw UnsupportedKatexException("Row without a vlist") }
         val first = cells.firstOrNull() ?: throw UnsupportedKatexException("Empty vlist")
         val height = (Style(first).em("height") ?: 0f) * context.size
         val depth = cells.getOrNull(1)?.let { (Style(it).em("height") ?: 0f) * context.size } ?: 0f
 
-        class Entry(val block: Element, val blockContext: Context, val baseline: Float, val marginLeft: Float, val marginRight: Float, var content: Built?)
+        class Entry(
+            val block: Element,
+            val blockContext: Context,
+            val baseline: Float,
+            val marginLeft: Float,
+            val marginRight: Float,
+            var content: Built?,
+        )
         val entries = first.children().map { block ->
             val blockContext = contextOf(block, context)
             val style = Style(block)

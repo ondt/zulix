@@ -80,10 +80,10 @@ import dev.ondt.zulix.data.AudioPlayback
 import dev.ondt.zulix.data.UnsupportedVideoException
 import dev.ondt.zulix.data.VideoFrame
 import dev.ondt.zulix.data.unsupportedVideos
-import dev.ondt.zulix.ui.morphSpot
-import dev.ondt.zulix.ui.rememberMorphSpot
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
+import dev.ondt.zulix.ui.morphSpot
+import dev.ondt.zulix.ui.rememberMorphSpot
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.delay
 
@@ -160,18 +160,24 @@ private fun MediaPreview(image: Image, limit: Dp, em: Dp) {
     // button. The server names its thumbnails by size, with "-anim" for the moving ones.
     val isStill = image.isAnimated && !environment.animatesImagePreviews
     val url = environment.absolute(
-        if (isStill) image.thumbnailUrl.replace(Regex("-anim(\\.[a-z]+)$"), "$1") else image.thumbnailUrl)
+        if (isStill) image.thumbnailUrl.replace(Regex("-anim(\\.[a-z]+)$"), "$1") else image.thumbnailUrl,
+    )
     var loaded by remember(url) { mutableStateOf(loadedSizes.get(url)) }
     val known = when {
         image.width != null && image.height != null -> IntSize(image.width!!, image.height!!)
+
         // YouTube's mqdefault.jpg is always 320x180, and its larger pictures keep that size.
         image.kind == MediaKind.YOUTUBE && (image.youTubeId != null || url.endsWith("/mqdefault.jpg")) ->
             IntSize(YOUTUBE_PREVIEW_WIDTH, YOUTUBE_PREVIEW_HEIGHT)
+
         else -> loaded
     }
     // A video file has no picture to size it by: the web app gives it 1.5 times the height.
-    val natural = if (image.kind == MediaKind.VIDEO) DpSize(min(box * 1.5f, inner), box)
-        else known?.let { naturalSize(it.width, it.height, box, inner) }
+    val natural = if (image.kind == MediaKind.VIDEO) {
+        DpSize(min(box * 1.5f, inner), box)
+    } else {
+        known?.let { naturalSize(it.width, it.height, box, inner) }
+    }
     val outer = natural?.let { DpSize(max(it.width, minSide), max(it.height, minSide)) } ?: DpSize(minSide, minSide)
     // As the web app hides a video its browser can't play; the link stays in the text.
     var unsupported by remember(url) { mutableStateOf(image.kind == MediaKind.VIDEO && url in unsupportedVideos) }
@@ -195,10 +201,19 @@ private fun MediaPreview(image: Image, limit: Dp, em: Dp) {
             contentAlignment = Alignment.Center,
         ) {
             when {
-                image.isLoading -> CircularProgressIndicator(Modifier.size(em * 1.5f), color = ZulixTheme.colors.textMuted, strokeWidth = 2.dp)
+                image.isLoading -> CircularProgressIndicator(
+                    Modifier.size(em * 1.5f),
+                    color = ZulixTheme.colors.textMuted,
+                    strokeWidth = 2.dp,
+                )
+
                 image.kind == MediaKind.VIDEO -> VideoFrameImage(url, onUnsupported = { unsupported = true })
+
                 image.youTubeId != null -> LargerPicture(
-                    remember(image, url) { previewSources(image, url) }, Modifier.size(natural ?: outer))
+                    remember(image, url) { previewSources(image, url) },
+                    Modifier.size(natural ?: outer),
+                )
+
                 else -> {
                     val context = LocalPlatformContext.current
                     val density = LocalDensity.current
@@ -206,14 +221,18 @@ private fun MediaPreview(image: Image, limit: Dp, em: Dp) {
                         ImageRequest.Builder(context).data(url).apply {
                             // Without a size from the message, load it no larger than the space, but
                             // never enlarged, so a small image's own size shows once it's here.
-                            if (known == null) with(density) {
-                                size(inner.roundToPx(), box.roundToPx())
-                                precision(Precision.INEXACT)
+                            if (known == null) {
+                                with(density) {
+                                    size(inner.roundToPx(), box.roundToPx())
+                                    precision(Precision.INEXACT)
+                                }
                             }
                         }.build()
                     }
                     AsyncImage(
-                        request, contentDescription = null, contentScale = ContentScale.Fit,
+                        request,
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
                         modifier = Modifier.size(natural ?: outer).morphSpot(spot),
                         onSuccess = { state ->
                             spot.cacheKey = state.result.memoryCacheKey
@@ -222,7 +241,8 @@ private fun MediaPreview(image: Image, limit: Dp, em: Dp) {
                                 loadedSizes.put(url, size)
                                 loaded = size
                             }
-                        })
+                        },
+                    )
                 }
             }
             if (image.kind.isVideo || isStill) PlayButton(em)
@@ -248,11 +268,19 @@ private fun LargerPicture(sources: List<PreviewSource>, modifier: Modifier) {
     val source = sources[index]
     val server = sources.last()
     Box(modifier) {
-        if (!hasLarger) AsyncImage(server.url, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+        if (!hasLarger) {
+            AsyncImage(
+                server.url,
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
         if (!source.isServers) {
             val request = remember(source) { ImageRequest.Builder(context).data(source.url).crossfade(false).build() }
             AsyncImage(
-                request, contentDescription = null,
+                request,
+                contentDescription = null,
                 // YouTube's 4:3 pictures of 16:9 videos, cropped to the preview's 16:9, lose their black bars.
                 contentScale = if (source.cropsToWide) ContentScale.Crop else ContentScale.Fit,
                 modifier = Modifier.fillMaxSize(),
@@ -260,7 +288,8 @@ private fun LargerPicture(sources: List<PreviewSource>, modifier: Modifier) {
                 onError = { state ->
                     if ((state.result.throwable as? HttpException)?.response?.code == 404) missingPictures.put(source.url, true)
                     index = nextPreviewSource(sources, index) { missingPictures.get(it) != null } ?: sources.lastIndex
-                })
+                },
+            )
         }
     }
 }
@@ -270,9 +299,14 @@ private fun LargerPicture(sources: List<PreviewSource>, modifier: Modifier) {
 private fun VideoFrameImage(url: String, onUnsupported: () -> Unit) {
     var hasFrame by remember(url) { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().then(if (hasFrame) Modifier else Modifier.background(Color.Black.copy(alpha = 0.6f)))) {
-        AsyncImage(VideoFrame(url), contentDescription = null, contentScale = ContentScale.Fit,
-            modifier = Modifier.fillMaxSize(), onSuccess = { hasFrame = true },
-            onError = { if (it.result.throwable is UnsupportedVideoException) onUnsupported() })
+        AsyncImage(
+            VideoFrame(url),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize(),
+            onSuccess = { hasFrame = true },
+            onError = { if (it.result.throwable is UnsupportedVideoException) onUnsupported() },
+        )
     }
 }
 
@@ -281,8 +315,7 @@ private fun VideoFrameImage(url: String, onUnsupported: () -> Unit) {
  * of that until hovered, which a phone can't, so always at 0.8.
  */
 @Composable
-private fun PlayButton(em: Dp) =
-    AppIcon(R.drawable.ic_media_play_button, size = em * (32 * WEB_PX * 0.8f), tint = Color.Unspecified)
+private fun PlayButton(em: Dp) = AppIcon(R.drawable.ic_media_play_button, size = em * (32 * WEB_PX * 0.8f), tint = Color.Unspecified)
 
 /** What the image viewer grows out of: a picture, by its thumbnail's address. */
 private fun pictureSpotKey(thumbnailUrl: String) = "picture $thumbnailUrl"
@@ -315,29 +348,35 @@ internal fun pictureContent(inlines: List<Inline>, style: TextStyle): Map<String
     val box = em * (10f * environment.mediaPreviewSize / 100f)
     // The web app lets these run past the text; here they stop short of the screen's edge.
     val limit = (LocalConfiguration.current.screenWidthDp * 0.75f).dp
-    return remember(found, environment, em, box, limit) { found.associate { picture ->
-        val image = picture.image
-        val size = naturalSize(image.width ?: 1, image.height ?: 1, box, limit)
-        val start = if (inlines.firstOrNull() === picture) 0.dp else em * (2 * WEB_PX)
-        val end = em * (2 * WEB_PX)
-        val vertical = em * (3 * WEB_PX)
-        val placeholder = Placeholder(
-            ((size.width + start + end) / em).em, ((size.height + vertical * 2) / em).em, PlaceholderVerticalAlign.AboveBaseline)
-        picture.key to InlineTextContent(placeholder) {
-            val url = environment.absolute(image.thumbnailUrl)
-            val spot = rememberMorphSpot(pictureSpotKey(url))
-            AsyncImage(
-                url.takeUnless { image.isLoading },
-                contentDescription = image.title.ifEmpty { stringResource(R.string.image) },
-                contentScale = ContentScale.Fit,
-                onSuccess = { spot.cacheKey = it.result.memoryCacheKey },
-                modifier = Modifier
-                    .padding(start = start, end = end, top = vertical, bottom = vertical)
-                    .fillMaxSize()
-                    .morphSpot(spot)
-                    .clickable { spot.open { environment.onOpenImage(image) } })
+    return remember(found, environment, em, box, limit) {
+        found.associate { picture ->
+            val image = picture.image
+            val size = naturalSize(image.width ?: 1, image.height ?: 1, box, limit)
+            val start = if (inlines.firstOrNull() === picture) 0.dp else em * (2 * WEB_PX)
+            val end = em * (2 * WEB_PX)
+            val vertical = em * (3 * WEB_PX)
+            val placeholder = Placeholder(
+                ((size.width + start + end) / em).em,
+                ((size.height + vertical * 2) / em).em,
+                PlaceholderVerticalAlign.AboveBaseline,
+            )
+            picture.key to InlineTextContent(placeholder) {
+                val url = environment.absolute(image.thumbnailUrl)
+                val spot = rememberMorphSpot(pictureSpotKey(url))
+                AsyncImage(
+                    url.takeUnless { image.isLoading },
+                    contentDescription = image.title.ifEmpty { stringResource(R.string.image) },
+                    contentScale = ContentScale.Fit,
+                    onSuccess = { spot.cacheKey = it.result.memoryCacheKey },
+                    modifier = Modifier
+                        .padding(start = start, end = end, top = vertical, bottom = vertical)
+                        .fillMaxSize()
+                        .morphSpot(spot)
+                        .clickable { spot.open { environment.onOpenImage(image) } },
+                )
+            }
         }
-    } }
+    }
 }
 
 /**
@@ -364,8 +403,12 @@ internal fun LinkPreview(preview: Block.LinkPreview) {
         horizontalArrangement = Arrangement.spacedBy(padding),
     ) {
         preview.imageUrl?.let {
-            AsyncImage(environment.absolute(it), contentDescription = null, contentScale = ContentScale.Crop,
-                modifier = Modifier.size(thumbnail))
+            AsyncImage(
+                environment.absolute(it),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(thumbnail),
+            )
         }
         val base = LocalTextStyle.current
         val title = base.copy(fontSize = base.fontSize * 1.2f, lineHeight = base.lineHeight * 1.2f)
@@ -398,17 +441,24 @@ internal fun AudioPlayer(media: Block.Media) {
     LaunchedEffect(url) { headerDuration = playback.duration(url) ?: 0 }
     var position by remember(url) { mutableIntStateOf(0) }
     LaunchedEffect(isThis, state.isPlaying) {
-        if (!isThis) position = 0
-        else while (true) {
-            position = playback.position
-            if (!state.isPlaying) break
-            delay(200)
+        if (!isThis) {
+            position = 0
+        } else {
+            while (true) {
+                position = playback.position
+                if (!state.isPlaying) break
+                delay(200)
+            }
         }
     }
     val duration = if (isThis && state.duration > 0) state.duration else headerDuration
     val fraction = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
-    val small = LocalTextStyle.current.copy(fontSize = 13.sp, lineHeight = 18.sp,
-        fontFeatureSettings = "tnum", color = colors.textMuted)
+    val small = LocalTextStyle.current.copy(
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        fontFeatureSettings = "tnum",
+        color = colors.textMuted,
+    )
     Row(verticalAlignment = Alignment.CenterVertically) {
         Row(
             Modifier
@@ -425,15 +475,23 @@ internal fun AudioPlayer(media: Block.Media) {
                     CircularProgressIndicator(Modifier.size(18.dp), color = colors.icon, strokeWidth = 2.dp)
                 } else {
                     val playing = isThis && state.isPlaying
-                    AppIconButton(if (playing) R.drawable.ic_pause else R.drawable.ic_play,
+                    AppIconButton(
+                        if (playing) R.drawable.ic_pause else R.drawable.ic_play,
                         stringResource(if (playing) R.string.audio_pause else R.string.audio_play),
-                        onClick = { playback.toggle(url) }, tint = colors.icon)
+                        onClick = { playback.toggle(url) },
+                        tint = colors.icon,
+                    )
                 }
             }
             Text(
-                if (isThis && state.failed) stringResource(R.string.audio_failed)
-                else "${time(position)} / ${if (duration > 0) time(duration) else "-:--"}",
-                style = small, maxLines = 1)
+                if (isThis && state.failed) {
+                    stringResource(R.string.audio_failed)
+                } else {
+                    "${time(position)} / ${if (duration > 0) time(duration) else "-:--"}"
+                },
+                style = small,
+                maxLines = 1,
+            )
             Box(
                 Modifier
                     .weight(1f)
@@ -450,15 +508,23 @@ internal fun AudioPlayer(media: Block.Media) {
                         val filled = size.width * fraction
                         val x = if (layoutDirection == LayoutDirection.Ltr) 0f else size.width - filled
                         drawRect(colors.icon, Offset(x, top), Size(filled, height))
-                    })
+                    },
+            )
         }
-        AppIconButton(R.drawable.ic_download, stringResource(R.string.audio_download),
-            onClick = { environment.onOpenLink(media.url) }, tint = colors.icon)
+        AppIconButton(
+            R.drawable.ic_download,
+            stringResource(R.string.audio_download),
+            onClick = { environment.onOpenLink(media.url) },
+            tint = colors.icon,
+        )
     }
 }
 
 private fun time(milliseconds: Int): String {
     val seconds = milliseconds / 1000
-    return if (seconds >= 3600) "%d:%02d:%02d".format(seconds / 3600, seconds / 60 % 60, seconds % 60)
-        else "%d:%02d".format(seconds / 60, seconds % 60)
+    return if (seconds >= 3600) {
+        "%d:%02d:%02d".format(seconds / 3600, seconds / 60 % 60, seconds % 60)
+    } else {
+        "%d:%02d".format(seconds / 60, seconds % 60)
+    }
 }

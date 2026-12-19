@@ -32,8 +32,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Badge
-import androidx.compose.material3.Button
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
@@ -89,27 +89,27 @@ import dev.ondt.zulix.core.session.PresenceStatus
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.ScreenMotion
-import dev.ondt.zulix.ui.feed.directNamesWithStatus
-import dev.ondt.zulix.ui.feed.namesWithStatus
-import dev.ondt.zulix.ui.fabLook
-import dev.ondt.zulix.ui.morphSpot
-import dev.ondt.zulix.ui.rememberMorphSpot
-import dev.ondt.zulix.ui.rememberTabBack
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.ChannelIcon
-import dev.ondt.zulix.ui.components.channelClickable
 import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.WithPresence
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
+import dev.ondt.zulix.ui.components.channelClickable
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.content.InlineText
+import dev.ondt.zulix.ui.fabLook
 import dev.ondt.zulix.ui.feed.FeedScreen
+import dev.ondt.zulix.ui.feed.directNamesWithStatus
+import dev.ondt.zulix.ui.feed.namesWithStatus
+import dev.ondt.zulix.ui.morphSpot
+import dev.ondt.zulix.ui.rememberMorphSpot
+import dev.ondt.zulix.ui.rememberTabBack
 import dev.ondt.zulix.ui.search.SearchMessagesButton
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.filledButtonColors
@@ -123,7 +123,10 @@ import kotlinx.coroutines.flow.map
 /** [isCurrent]: whether the home screen is the one showing, rather than under another. */
 @Composable
 fun HomeScreen(
-    serverAddress: String, onNavigate: (Screen) -> Unit, isCurrent: Boolean = true, viewModel: HomeViewModel = hiltViewModel(),
+    serverAddress: String,
+    onNavigate: (Screen) -> Unit,
+    isCurrent: Boolean = true,
+    viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val layout by viewModel.layout.collectAsStateWithLifecycle()
@@ -145,8 +148,15 @@ fun HomeScreen(
  */
 @Composable
 fun HomeContent(
-    serverAddress: String, state: HomeUiState?, layout: HomeLayout<HomeView>, status: ConnectionStatus, error: Throwable?,
-    presence: Flow<Presence?>, onNavigate: (Screen) -> Unit, backEnabled: Boolean = true, feed: @Composable (Narrow) -> Unit,
+    serverAddress: String,
+    state: HomeUiState?,
+    layout: HomeLayout<HomeView>,
+    status: ConnectionStatus,
+    error: Throwable?,
+    presence: Flow<Presence?>,
+    onNavigate: (Screen) -> Unit,
+    backEnabled: Boolean = true,
+    feed: @Composable (Narrow) -> Unit,
 ) {
     val tabs = layout.tabs
     var chosen by rememberSaveable { mutableStateOf<HomeView?>(null) }
@@ -163,9 +173,11 @@ fun HomeContent(
         bottomBar = { HomeNavigation(tabs, view, state) { tab -> if (tab == view) reselected.tryEmit(tab) else chosen = tab } },
         floatingActionButton = {
             // Only the lists have it: it shrinks away on the others.
-            AnimatedVisibility(state != null && view.narrow == null && view != HomeView.MORE,
+            AnimatedVisibility(
+                state != null && view.narrow == null && view != HomeView.MORE,
                 enter = scaleIn(motion.fastSpatialSpec()) + fadeIn(motion.fastEffectsSpec()),
-                exit = scaleOut(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec())) {
+                exit = scaleOut(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec()),
+            ) {
                 NewMessageButton(onNavigate)
             }
         },
@@ -175,20 +187,43 @@ fun HomeContent(
         val below = PaddingValues(bottom = padding.calculateBottomPadding())
         val direction = LocalLayoutDirection.current
         val sides = PaddingValues(start = padding.calculateStartPadding(direction), end = padding.calculateEndPadding(direction))
-        AnimatedContent(view, Modifier.padding(below).consumeWindowInsets(below),
-            transitionSpec = { ScreenMotion.fadeThrough() using null }, label = "tab") { tab ->
+        AnimatedContent(
+            view,
+            Modifier.padding(below).consumeWindowInsets(below),
+            transitionSpec = { ScreenMotion.fadeThrough() using null },
+            label = "tab",
+        ) { tab ->
             val tabReselected = remember(tab) { reselected.filter { it == tab }.map { } }
             Box(Modifier.fillMaxSize().then(tabBack.layer(tab))) {
                 CompositionLocalProvider(LocalTabReselected provides tabReselected) {
                     viewStates.SaveableStateProvider(tab) {
-                        if (tab.narrow != null) feed(tab.narrow)
-                        else Column(Modifier.fillMaxSize()) {
-                            HomeTopBar(tab, onBack = null, onSearch = { onNavigate(Screen.Search()) }, actions = { ViewActions(tab, state) })
-                            Column(Modifier.padding(sides).consumeWindowInsets(sides).fillMaxSize()) {
-                                ConnectionBanner(status)
-                                if (tab == HomeView.MORE) MoreTab(state, layout, onOpen = open, onNavigate)
-                                else HomeList(tab, serverAddress, state, error, presence, ListPadding, onNavigate,
-                                    onOpenView = { other -> if (other in tabs) chosen = other else open(other) })
+                        if (tab.narrow != null) {
+                            feed(tab.narrow)
+                        } else {
+                            Column(Modifier.fillMaxSize()) {
+                                HomeTopBar(
+                                    tab,
+                                    onBack = null,
+                                    onSearch = { onNavigate(Screen.Search()) },
+                                    actions = { ViewActions(tab, state) },
+                                )
+                                Column(Modifier.padding(sides).consumeWindowInsets(sides).fillMaxSize()) {
+                                    ConnectionBanner(status)
+                                    if (tab == HomeView.MORE) {
+                                        MoreTab(state, layout, onOpen = open, onNavigate)
+                                    } else {
+                                        HomeList(
+                                            tab,
+                                            serverAddress,
+                                            state,
+                                            error,
+                                            presence,
+                                            ListPadding,
+                                            onNavigate,
+                                            onOpenView = { other -> if (other in tabs) chosen = other else open(other) },
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -201,7 +236,10 @@ fun HomeContent(
 /** A list from the home screen that isn't a tab, as its own screen, opened from More. */
 @Composable
 fun HomeListScreen(
-    view: HomeView, serverAddress: String, onBack: () -> Unit, onNavigate: (Screen) -> Unit,
+    view: HomeView,
+    serverAddress: String,
+    onBack: () -> Unit,
+    onNavigate: (Screen) -> Unit,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -212,8 +250,14 @@ fun HomeListScreen(
 
 @Composable
 fun HomeListContent(
-    view: HomeView, serverAddress: String, state: HomeUiState?, status: ConnectionStatus, error: Throwable?,
-    presence: Flow<Presence?>, onBack: () -> Unit, onNavigate: (Screen) -> Unit,
+    view: HomeView,
+    serverAddress: String,
+    state: HomeUiState?,
+    status: ConnectionStatus,
+    error: Throwable?,
+    presence: Flow<Presence?>,
+    onBack: () -> Unit,
+    onNavigate: (Screen) -> Unit,
 ) = Scaffold(
     topBar = { HomeTopBar(view, onBack, onSearch = { onNavigate(Screen.Search()) }, actions = { ViewActions(view, state) }) },
     floatingActionButton = { if (state != null) NewMessageButton(onNavigate) },
@@ -222,7 +266,15 @@ fun HomeListContent(
     val bars = padding.behindGestureBar()
     Column(Modifier.padding(bars).fillMaxSize()) {
         ConnectionBanner(status)
-        HomeList(view, serverAddress, state, error, presence, PaddingValues(bottom = padding.bottomBehind(bars) + ListPadding.calculateBottomPadding()), onNavigate)
+        HomeList(
+            view,
+            serverAddress,
+            state,
+            error,
+            presence,
+            PaddingValues(bottom = padding.bottomBehind(bars) + ListPadding.calculateBottomPadding()),
+            onNavigate,
+        )
     }
 }
 
@@ -241,8 +293,13 @@ private fun NewMessageButton(onNavigate: (Screen) -> Unit) {
 /** The same list as a tab or as its own screen, with [listPadding] under its last row. */
 @Composable
 private fun HomeList(
-    view: HomeView, serverAddress: String, state: HomeUiState?, error: Throwable?, presence: Flow<Presence?>,
-    listPadding: PaddingValues, onNavigate: (Screen) -> Unit,
+    view: HomeView,
+    serverAddress: String,
+    state: HomeUiState?,
+    error: Throwable?,
+    presence: Flow<Presence?>,
+    listPadding: PaddingValues,
+    onNavigate: (Screen) -> Unit,
     /** Another list, as a tab if it is one. */
     onOpenView: (HomeView) -> Unit = { onNavigate(it.toScreen()) },
 ) {
@@ -262,16 +319,16 @@ private fun HomeList(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun HomeTopBar(
-    view: HomeView, onBack: (() -> Unit)?, onSearch: () -> Unit, actions: @Composable RowScope.() -> Unit = {},
-) = TopAppBar(
-    title = { Text(stringResource(view.title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-    navigationIcon = { if (onBack != null) AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack) },
-    actions = {
-        SearchMessagesButton(onSearch)
-        actions()
-    },
-    colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulixTheme.colors.navigation))
+private fun HomeTopBar(view: HomeView, onBack: (() -> Unit)?, onSearch: () -> Unit, actions: @Composable RowScope.() -> Unit = {}) =
+    TopAppBar(
+        title = { Text(stringResource(view.title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        navigationIcon = { if (onBack != null) AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack) },
+        actions = {
+            SearchMessagesButton(onSearch)
+            actions()
+        },
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulixTheme.colors.navigation),
+    )
 
 /** A list's own actions at the end of its top bar: the Inbox's filter menu and Recent's sort menu. */
 @Composable
@@ -299,8 +356,10 @@ private val MaterialBadgeLabel = Typography().labelSmall
 
 @Composable
 private fun CountBadge(count: Int) {
-    if (count > 0) Badge(containerColor = ZulixTheme.colors.tabBadge, contentColor = ZulixTheme.colors.tabBadgeText) {
-        Text(if (count > 999) "999+" else "$count", style = MaterialBadgeLabel)
+    if (count > 0) {
+        Badge(containerColor = ZulixTheme.colors.tabBadge, contentColor = ZulixTheme.colors.tabBadgeText) {
+            Text(if (count > 999) "999+" else "$count", style = MaterialBadgeLabel)
+        }
     }
 }
 
@@ -312,25 +371,25 @@ private fun HomeNavigation(tabs: List<HomeView>, selected: HomeView, state: Home
                 selected = tab == selected,
                 onClick = { onSelect(tab) },
                 icon = { BadgedBox(badge = { CountBadge(state.unreadIn(tab)) }) { AppIcon(tab.icon, size = 22.dp) } },
-                label = { Text(stringResource(tab.label), maxLines = 1, overflow = TextOverflow.Ellipsis) })
+                label = { Text(stringResource(tab.label), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            )
         }
     }
 }
 
 /** The views that aren't tabs, in the desktop app's order. */
 @Composable
-private fun MoreTab(
-    state: HomeUiState?, layout: HomeLayout<HomeView>, onOpen: (HomeView) -> Unit, onNavigate: (Screen) -> Unit,
-) = Column(Modifier.fillMaxSize().verticalScroll(rememberTabScrollState())) {
-    layout.onlyUnderMore(HomeView.choosable).forEach { view ->
-        ViewRow(view, Modifier.clickable { onOpen(view) }) {
-            UnreadCount(state.unreadIn(view), ZulixTheme.colors.listBadge, Modifier.padding(end = 12.dp))
+private fun MoreTab(state: HomeUiState?, layout: HomeLayout<HomeView>, onOpen: (HomeView) -> Unit, onNavigate: (Screen) -> Unit) =
+    Column(Modifier.fillMaxSize().verticalScroll(rememberTabScrollState())) {
+        layout.onlyUnderMore(HomeView.choosable).forEach { view ->
+            ViewRow(view, Modifier.clickable { onOpen(view) }) {
+                UnreadCount(state.unreadIn(view), ZulixTheme.colors.listBadge, Modifier.padding(end = 12.dp))
+            }
         }
+        Spacer(Modifier.height(18.dp))
+        MenuRow(R.drawable.ic_edit, stringResource(R.string.customize_tabs), Modifier.clickable { onNavigate(Screen.CustomizeTabs) })
+        MenuRow(R.drawable.ic_gear, stringResource(R.string.settings), Modifier.clickable { onNavigate(Screen.Settings) })
     }
-    Spacer(Modifier.height(18.dp))
-    MenuRow(R.drawable.ic_edit, stringResource(R.string.customize_tabs), Modifier.clickable { onNavigate(Screen.CustomizeTabs) })
-    MenuRow(R.drawable.ic_gear, stringResource(R.string.settings), Modifier.clickable { onNavigate(Screen.Settings) })
-}
 
 @Composable
 fun ConnectionBanner(status: ConnectionStatus) {
@@ -341,7 +400,8 @@ fun ConnectionBanner(status: ConnectionStatus) {
     }
     Row(
         Modifier.fillMaxWidth().background(ZulixTheme.colors.composeArea).padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
         Text(stringResource(text), style = MaterialTheme.typography.bodySmall)
@@ -407,12 +467,23 @@ private fun InboxEmpty(filter: InboxFilter, onOpenView: (HomeView) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
     ) {
         AppIcon(R.drawable.ic_inbox, size = 40.dp, tint = ZulixTheme.colors.icon)
-        Text(stringResource(R.string.inbox_empty_title), style = MaterialTheme.typography.titleMedium,
-            textAlign = TextAlign.Center)
-        Text(stringResource(if (followed) R.string.inbox_empty_followed_text else R.string.inbox_empty_text),
-            color = ZulixTheme.colors.textMuted, textAlign = TextAlign.Center)
-        if (followed) Button({ viewModel.setInboxFilter(InboxFilter.DEFAULT) }, Modifier.padding(top = 8.dp),
-            colors = filledButtonColors()) { Text(stringResource(R.string.inbox_include_unfollowed)) }
+        Text(
+            stringResource(R.string.inbox_empty_title),
+            style = MaterialTheme.typography.titleMedium,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            stringResource(if (followed) R.string.inbox_empty_followed_text else R.string.inbox_empty_text),
+            color = ZulixTheme.colors.textMuted,
+            textAlign = TextAlign.Center,
+        )
+        if (followed) {
+            Button(
+                { viewModel.setInboxFilter(InboxFilter.DEFAULT) },
+                Modifier.padding(top = 8.dp),
+                colors = filledButtonColors(),
+            ) { Text(stringResource(R.string.inbox_include_unfollowed)) }
+        }
         TextButton({ onOpenView(HomeView.RECENT) }) { Text(stringResource(R.string.inbox_view_recent)) }
     }
 }
@@ -424,8 +495,11 @@ internal fun Conversation.key() = when (this) {
 
 @Composable
 internal fun SectionTitle(text: String) = Text(
-    text, Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 6.dp).semantics { heading() },
-    style = MaterialTheme.typography.titleSmall, color = ZulixTheme.colors.sectionHeading)
+    text,
+    Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 6.dp).semantics { heading() },
+    style = MaterialTheme.typography.titleSmall,
+    color = ZulixTheme.colors.sectionHeading,
+)
 
 @Composable
 private fun sectionName(section: ChannelSection) = when (section) {
@@ -438,22 +512,37 @@ private fun sectionName(section: ChannelSection) = when (section) {
 @Composable
 private fun InboxChannelHeader(item: InboxChannel, modifier: Modifier, onNavigate: (Screen) -> Unit) = Row(
     modifier.fillMaxWidth().background(ZulixTheme.colors.recipientBar(item.channel.color))
-        .channelClickable(item.channel.id, onNavigate).heightIn(min = InboxRowHeight).padding(horizontal = 16.dp, vertical = InboxRowPadding),
+        .channelClickable(item.channel.id, onNavigate).heightIn(min = InboxRowHeight).padding(
+            horizontal = 16.dp,
+            vertical = InboxRowPadding,
+        ),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     Box(Modifier.width(InboxTextStart - 16.dp)) { ChannelIcon(item.channel) }
     // The topics' size and line height, as in the web app's Inbox (inbox.css .inbox-header-name-text),
     // so a bar is exactly as tall as a one-line row at any text size.
-    Text(item.channel.name, Modifier.weight(1f).padding(end = 8.dp),
-        style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold,
-        maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(
+        item.channel.name,
+        Modifier.weight(1f).padding(end = 8.dp),
+        style = MaterialTheme.typography.bodyLarge,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
     if (item.hasMention) MentionMarker()
     // The web app marks a muted channel's bar (inbox_stream_header_row.hbs). Under the standard
     // view only its unmuted and followed topics are listed, under "All topics" every one.
     // TODO: Make the mark tappable, opening the channel's mute setting as on desktop. Parked until
     // muting and following are worked on as a feature.
-    if (item.channel.isMuted) AppIcon(R.drawable.ic_mute, Modifier.padding(horizontal = 4.dp), 16.dp,
-        ZulixTheme.colors.visibilityMarker(), stringResource(R.string.muted))
+    if (item.channel.isMuted) {
+        AppIcon(
+            R.drawable.ic_mute,
+            Modifier.padding(horizontal = 4.dp),
+            16.dp,
+            ZulixTheme.colors.visibilityMarker(),
+            stringResource(R.string.muted),
+        )
+    }
     UnreadCount(item.unread, ZulixTheme.colors.inboxBadge(item.channel.color))
 }
 
@@ -464,11 +553,25 @@ private fun InboxRow(row: ConversationRow, realm: RealmState, modifier: Modifier
     verticalAlignment = Alignment.CenterVertically,
 ) {
     Box(Modifier.width(InboxTextStart - 16.dp)) {
-        if (row.conversation is Conversation.Direct) DirectAvatar(row.conversation, realm, 28, groupIcon = ZulixTheme.colors.text.copy(alpha = 0.7f))
+        if (row.conversation is Conversation.Direct) {
+            DirectAvatar(
+                row.conversation,
+                realm,
+                28,
+                groupIcon = ZulixTheme.colors.text.copy(alpha = 0.7f),
+            )
+        }
     }
     val (name, statusEmoji) = conversationNameWithStatus(row.conversation, realm)
-    Text(name, Modifier.weight(1f).padding(end = 8.dp), maxLines = 2, overflow = TextOverflow.Ellipsis,
-        style = MaterialTheme.typography.bodyLarge, fontStyle = row.conversation.nameStyle, inlineContent = statusEmoji)
+    Text(
+        name,
+        Modifier.weight(1f).padding(end = 8.dp),
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        style = MaterialTheme.typography.bodyLarge,
+        fontStyle = row.conversation.nameStyle,
+        inlineContent = statusEmoji,
+    )
     if (row.hasMention) MentionMarker()
     VisibilityMark(row.visibility)
     val colors = ZulixTheme.colors
@@ -477,12 +580,16 @@ private fun InboxRow(row: ConversationRow, realm: RealmState, modifier: Modifier
 
 /** Next to a count that includes a mention of you: the row's text, faded as in the web app. */
 @Composable
-private fun MentionMarker(onlyMuted: Boolean = false) = AppIcon(R.drawable.ic_at_sign, Modifier.padding(horizontal = 4.dp), 16.dp,
-    ZulixTheme.colors.mentionMarker(onlyMuted), stringResource(R.string.mentioned))
+private fun MentionMarker(onlyMuted: Boolean = false) = AppIcon(
+    R.drawable.ic_at_sign,
+    Modifier.padding(horizontal = 4.dp),
+    16.dp,
+    ZulixTheme.colors.mentionMarker(onlyMuted),
+    stringResource(R.string.mentioned),
+)
 
 /** The channel a topic is in, or null for a direct conversation. */
-private fun ConversationRow.channelIn(realm: RealmState) =
-    (conversation as? Conversation.Topic)?.let { realm.channels[it.channelId] }
+private fun ConversationRow.channelIn(realm: RealmState) = (conversation as? Conversation.Topic)?.let { realm.channels[it.channelId] }
 
 /**
  * Where the names of channels, topics and people all start: after the 16dp margin,
@@ -511,12 +618,19 @@ private val InboxRowPadding = 5.dp
 @Composable
 private fun VisibilityMark(visibility: TopicVisibility) {
     if (visibility == TopicVisibility.INHERIT) return
-    AppIcon(visibility.icon, Modifier.padding(horizontal = 4.dp), 16.dp, ZulixTheme.colors.visibilityMarker(),
-        stringResource(when (visibility) {
-            TopicVisibility.FOLLOWED -> R.string.topic_followed
-            TopicVisibility.UNMUTED -> R.string.topic_unmuted
-            else -> R.string.topic_muted
-        }))
+    AppIcon(
+        visibility.icon,
+        Modifier.padding(horizontal = 4.dp),
+        16.dp,
+        ZulixTheme.colors.visibilityMarker(),
+        stringResource(
+            when (visibility) {
+                TopicVisibility.FOLLOWED -> R.string.topic_followed
+                TopicVisibility.UNMUTED -> R.string.topic_unmuted
+                else -> R.string.topic_muted
+            },
+        ),
+    )
 }
 
 /** The Direct tab and a channel's topics: only the follow mark, the row's text at 50%, as in the web app's left sidebar. */
@@ -524,8 +638,15 @@ private fun VisibilityMark(visibility: TopicVisibility) {
 private fun RowMarks(row: ConversationRow, followTint: Color) {
     // A muted conversation's row is drawn at 60%, so its marker's 50% comes out at the web app's 30%.
     if (row.hasMention) MentionMarker()
-    if (row.isFollowed) AppIcon(R.drawable.ic_follow, Modifier.padding(horizontal = 4.dp), 16.dp,
-        followTint, stringResource(R.string.followed))
+    if (row.isFollowed) {
+        AppIcon(
+            R.drawable.ic_follow,
+            Modifier.padding(horizontal = 4.dp),
+            16.dp,
+            followTint,
+            stringResource(R.string.followed),
+        )
+    }
 }
 
 // endregion
@@ -536,20 +657,37 @@ private fun RowMarks(row: ConversationRow, followTint: Color) {
 @Composable
 private fun DirectTab(state: HomeUiState, presence: Flow<Presence?>, listPadding: PaddingValues, onNavigate: (Screen) -> Unit) {
     val current = presence.collectAsStateWithLifecycle(null)
-    ConversationList(state.direct, state.realm, R.string.direct_empty, listPadding, onNavigate,
-        presenceOf = remember(current) { { current.value?.of(it) } }, groupIcon = ZulixTheme.colors.dmPartnersIcon)
+    ConversationList(
+        state.direct,
+        state.realm,
+        R.string.direct_empty,
+        listPadding,
+        onNavigate,
+        presenceOf = remember(current) { { current.value?.of(it) } },
+        groupIcon = ZulixTheme.colors.dmPartnersIcon,
+    )
 }
 
 @Composable
 private fun ConversationList(
-    rows: List<ConversationRow>, realm: RealmState, @StringRes emptyText: Int, listPadding: PaddingValues, onNavigate: (Screen) -> Unit,
-    presenceOf: ((User) -> PresenceStatus?)? = null, groupIcon: Color,
+    rows: List<ConversationRow>,
+    realm: RealmState,
+    @StringRes emptyText: Int,
+    listPadding: PaddingValues,
+    onNavigate: (Screen) -> Unit,
+    presenceOf: ((User) -> PresenceStatus?)? = null,
+    groupIcon: Color,
 ) {
     if (rows.isEmpty()) return EmptyState(R.drawable.ic_recent, stringResource(emptyText))
     LazyColumn(Modifier.fillMaxSize(), rememberTabListState(), listPadding) {
         items(rows, key = { it.conversation.key() }) { row ->
-            ConversationListItem(row, realm, Modifier.animateItem(),
-                presenceOf = presenceOf, groupIcon = groupIcon) {
+            ConversationListItem(
+                row,
+                realm,
+                Modifier.animateItem(),
+                presenceOf = presenceOf,
+                groupIcon = groupIcon,
+            ) {
                 onNavigate(row.conversation.toScreen())
             }
         }
@@ -558,46 +696,77 @@ private fun ConversationList(
 
 @Composable
 internal fun ConversationListItem(
-    row: ConversationRow, realm: RealmState, modifier: Modifier = Modifier,
-    showChannel: Boolean = true, presenceOf: ((User) -> PresenceStatus?)? = null,
+    row: ConversationRow,
+    realm: RealmState,
+    modifier: Modifier = Modifier,
+    showChannel: Boolean = true,
+    presenceOf: ((User) -> PresenceStatus?)? = null,
     /** Recent's faded text by default; the Direct tab passes the violet dmPartnersIcon. */
-    groupIcon: Color = ZulixTheme.colors.text.copy(alpha = 0.6f), onClick: () -> Unit,
+    groupIcon: Color = ZulixTheme.colors.text.copy(alpha = 0.6f),
+    onClick: () -> Unit,
 ) {
     val colors = ZulixTheme.colors
     val conversation = row.conversation
     Column(modifier.background(colors.row).clickable(onClick = onClick)) {
         // Two lines, 44.5dp, next to the 40dp avatar: centered, as Material centers a two-line item's leading content.
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).alpha(if (row.isMuted) 0.6f else 1f),
-            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).alpha(if (row.isMuted) 0.6f else 1f),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             when (conversation) {
                 is Conversation.Direct -> DirectAvatar(conversation, realm, 40, presenceOf, groupIcon)
+
                 is Conversation.Topic -> {
                     val message = row.lastMessage
                     // While it's fetched, or if it can't be, the same space stays empty.
-                    if (message == null) Spacer(Modifier.size(40.dp))
-                    else Avatar(message.senderAvatarUrl?.let { absoluteUrl(it) }, 40.dp)
+                    if (message == null) {
+                        Spacer(Modifier.size(40.dp))
+                    } else {
+                        Avatar(message.senderAvatarUrl?.let { absoluteUrl(it) }, 40.dp)
+                    }
                 }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 val time = row.lastMessageAt?.let { Times.listStamp(it, use24HourTime(realm.settings)) }
                 val name = @Composable { modifier: Modifier ->
                     val (text, statusEmoji) = conversationNameWithStatus(conversation, realm, oneToOneOnly = true)
-                    Text(text, modifier, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodyLarge, fontStyle = conversation.nameStyle,
-                        fontWeight = if (row.unread > 0) FontWeight.SemiBold else FontWeight.Normal, inlineContent = statusEmoji)
+                    Text(
+                        text,
+                        modifier,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontStyle = conversation.nameStyle,
+                        fontWeight = if (row.unread > 0) FontWeight.SemiBold else FontWeight.Normal,
+                        inlineContent = statusEmoji,
+                    )
                 }
-                if (conversation is Conversation.Topic && showChannel) LineWithTime(time) { modifier ->
-                    ChannelAndTopic(realm.channels[conversation.channelId], modifier) { name(Modifier.weight(1f, fill = false)) }
-                } else LineWithTime(time) { name(it) }
+                if (conversation is Conversation.Topic && showChannel) {
+                    LineWithTime(time) { modifier ->
+                        ChannelAndTopic(realm.channels[conversation.channelId], modifier) { name(Modifier.weight(1f, fill = false)) }
+                    }
+                } else {
+                    LineWithTime(time) { name(it) }
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    InlineText(row.lastMessage?.let { message ->
-                        // In a one-to-one conversation the row's name already says who wrote it, unless it was you.
-                        val fromOtherPerson = conversation is Conversation.Direct && conversation.otherUserIds == listOf(message.senderId)
-                        val sender = if (message.senderId == realm.selfUserId) stringResource(R.string.you) else message.senderName
-                        if (fromOtherPerson) message.content.preview
-                        else listOf(Inline.Text(stringResource(R.string.message_preview, sender, ""))) + message.content.preview
-                    }.orEmpty(), Modifier.weight(1f).padding(end = if (row.unread > 0) 8.dp else 0.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodyMedium.copy(color = colors.textMuted))
+                    InlineText(
+                        row.lastMessage?.let { message ->
+                            // In a one-to-one conversation the row's name already says who wrote it, unless it was you.
+                            val fromOtherPerson =
+                                conversation is Conversation.Direct && conversation.otherUserIds == listOf(message.senderId)
+                            val sender = if (message.senderId == realm.selfUserId) stringResource(R.string.you) else message.senderName
+                            if (fromOtherPerson) {
+                                message.content.preview
+                            } else {
+                                listOf(Inline.Text(stringResource(R.string.message_preview, sender, ""))) + message.content.preview
+                            }
+                        }.orEmpty(),
+                        Modifier.weight(1f).padding(end = if (row.unread > 0) 8.dp else 0.dp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodyMedium.copy(color = colors.textMuted),
+                    )
                     RowMarks(row, colors.followMarker)
                     // 18.5sp, inside the preview's 20sp line, so it doesn't make the row taller.
                     UnreadCount(row.unread, if (row.isMuted) colors.mutedBadge else colors.listBadge)
@@ -610,8 +779,14 @@ internal fun ConversationListItem(
 @Composable
 private fun LineWithTime(time: String?, content: @Composable (Modifier) -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
     content(Modifier.weight(1f))
-    if (time != null) Text(time, Modifier.padding(start = 8.dp),
-        style = MaterialTheme.typography.bodySmall, color = ZulixTheme.colors.textMuted)
+    if (time != null) {
+        Text(
+            time,
+            Modifier.padding(start = 8.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = ZulixTheme.colors.textMuted,
+        )
+    }
 }
 
 /**
@@ -626,12 +801,22 @@ private fun ChannelAndTopic(channel: Channel?, modifier: Modifier, topic: @Compo
         Row(verticalAlignment = Alignment.CenterVertically) {
             // 17dp for the 16sp text, as the recipient bar's 18dp is for its 17sp.
             ChannelIcon(channel, size = 17.dp)
-            Text(channel?.name ?: stringResource(R.string.unknown_channel), Modifier.padding(start = 4.dp).weight(1f, fill = false),
-                maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge,
-                color = ZulixTheme.colors.textMuted)
+            Text(
+                channel?.name ?: stringResource(R.string.unknown_channel),
+                Modifier.padding(start = 4.dp).weight(1f, fill = false),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodyLarge,
+                color = ZulixTheme.colors.textMuted,
+            )
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            AppIcon(R.drawable.ic_chevron_right, Modifier.padding(horizontal = 4.dp), size = 14.dp, tint = ZulixTheme.colors.recipientBarChevron)
+            AppIcon(
+                R.drawable.ic_chevron_right,
+                Modifier.padding(horizontal = 4.dp),
+                size = 14.dp,
+                tint = ZulixTheme.colors.recipientBarChevron,
+            )
             topic()
         }
     },
@@ -653,11 +838,18 @@ private fun ChannelAndTopic(channel: Channel?, modifier: Modifier, topic: @Compo
 private const val ChannelShare = 0.4f
 
 @Composable
-internal fun ChannelLabel(channel: Channel?, modifier: Modifier = Modifier) = Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-    ChannelIcon(channel, size = 14.dp)
-    Text(channel?.name ?: stringResource(R.string.unknown_channel), Modifier.padding(start = 4.dp), maxLines = 1,
-        overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = ZulixTheme.colors.textMuted)
-}
+internal fun ChannelLabel(channel: Channel?, modifier: Modifier = Modifier) =
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        ChannelIcon(channel, size = 14.dp)
+        Text(
+            channel?.name ?: stringResource(R.string.unknown_channel),
+            Modifier.padding(start = 4.dp),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.bodySmall,
+            color = ZulixTheme.colors.textMuted,
+        )
+    }
 
 /** Italic for the empty topic, whose name is only a stand-in. A topic really named that stays upright. */
 internal val Conversation.nameStyle: FontStyle?
@@ -682,7 +874,9 @@ internal fun conversationName(conversation: Conversation, realm: RealmState): St
  */
 @Composable
 internal fun conversationNameWithStatus(
-    conversation: Conversation, realm: RealmState, oneToOneOnly: Boolean = false,
+    conversation: Conversation,
+    realm: RealmState,
+    oneToOneOnly: Boolean = false,
 ): Pair<AnnotatedString, Map<String, InlineTextContent>> {
     val direct = conversation as? Conversation.Direct
     val withSelf = direct != null && direct.otherUserIds.isEmpty()
@@ -700,7 +894,10 @@ internal fun conversationNameWithStatus(
 
 @Composable
 internal fun DirectAvatar(
-    conversation: Conversation.Direct, realm: RealmState, size: Int, presenceOf: ((User) -> PresenceStatus?)? = null,
+    conversation: Conversation.Direct,
+    realm: RealmState,
+    size: Int,
+    presenceOf: ((User) -> PresenceStatus?)? = null,
     /**
      * The color of the group icon, as the web app draws it in each list: violet in the left
      * sidebar's direct messages (--color-left-sidebar-dm-partners-icon, left_sidebar.css),
@@ -716,8 +913,11 @@ internal fun DirectAvatar(
     } else {
         val user = realm.users[conversation.otherUserIds.firstOrNull() ?: realm.selfUserId]
         val picture = @Composable { Avatar(user?.avatarUrl?.let { absoluteUrl(it) }, size.dp) }
-        if (user == null || presenceOf == null) picture()
-        else WithPresence(remember(presenceOf, user) { { presenceOf(user) } }, ZulixTheme.colors.row, picture)
+        if (user == null || presenceOf == null) {
+            picture()
+        } else {
+            WithPresence(remember(presenceOf, user) { { presenceOf(user) } }, ZulixTheme.colors.row, picture)
+        }
     }
 }
 
@@ -740,9 +940,15 @@ private fun ChannelsTab(groups: List<ChannelGroup>, listPadding: PaddingValues, 
             }
             if (group.inactive.isNotEmpty() && index !in expanded) {
                 item(key = "inactive$index", contentType = "more") {
-                    Text(pluralStringResource(R.plurals.inactive_channels, group.inactive.size, group.inactive.size),
-                        Modifier.fillMaxWidth().clickable { expanded = expanded + index }.padding(start = 50.dp, top = 12.dp, bottom = 12.dp),
-                        color = ZulixTheme.colors.icon)
+                    Text(
+                        pluralStringResource(R.plurals.inactive_channels, group.inactive.size, group.inactive.size),
+                        Modifier.fillMaxWidth().clickable { expanded = expanded + index }.padding(
+                            start = 50.dp,
+                            top = 12.dp,
+                            bottom = 12.dp,
+                        ),
+                        color = ZulixTheme.colors.icon,
+                    )
                 }
             }
         }
@@ -751,20 +957,33 @@ private fun ChannelsTab(groups: List<ChannelGroup>, listPadding: PaddingValues, 
 
 @Composable
 private fun ChannelListItem(row: ChannelRow, modifier: Modifier, onNavigate: (Screen) -> Unit) = Column(
-    modifier.background(ZulixTheme.colors.row).channelClickable(row.channel.id, onNavigate)) {
+    modifier.background(ZulixTheme.colors.row).channelClickable(row.channel.id, onNavigate),
+) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(horizontal = 16.dp).alpha(if (row.channel.isMuted) 0.6f else 1f),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ChannelIcon(row.channel, size = 20.dp)
-        Text(row.channel.name, Modifier.weight(1f).padding(start = 14.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
+        Text(
+            row.channel.name,
+            Modifier.weight(1f).padding(start = 14.dp),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.bodyLarge,
-            fontWeight = if (row.unread > 0 && !row.channel.isMuted) FontWeight.SemiBold else FontWeight.Normal)
+            fontWeight = if (row.unread > 0 && !row.channel.isMuted) FontWeight.SemiBold else FontWeight.Normal,
+        )
         // A muted channel's row is drawn at 60%, so its marker's 50% comes out at the web app's 30%.
         if (row.hasMention) MentionMarker(onlyMuted = row.mentionsOnlyMuted)
         // The web app's mark for a muted channel in the Inbox: 45% in the end, inside this row's 60%.
-        if (row.channel.isMuted) AppIcon(R.drawable.ic_mute, Modifier.padding(horizontal = 4.dp), 16.dp,
-            ZulixTheme.colors.visibilityMarker(rowAlpha = 0.6f), stringResource(R.string.muted))
+        if (row.channel.isMuted) {
+            AppIcon(
+                R.drawable.ic_mute,
+                Modifier.padding(horizontal = 4.dp),
+                16.dp,
+                ZulixTheme.colors.visibilityMarker(rowAlpha = 0.6f),
+                stringResource(R.string.muted),
+            )
+        }
         UnreadCount(row.unread, if (row.channel.isMuted) ZulixTheme.colors.mutedBadge else ZulixTheme.colors.listBadge)
     }
 }

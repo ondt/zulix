@@ -72,10 +72,13 @@ internal fun PollView(poll: Poll, names: (List<Int>) -> String, send: ((JsonObje
                 draft = TextFieldValue(poll.question, TextRange(poll.question.length))
                 editing = true
             },
-            onCancel = { editing = false }, onSave = ::save, focus = focus)
+            onCancel = { editing = false }, onSave = ::save, focus = focus,
+        )
         if (poll.isWaitingForQuestion) Text(stringResource(R.string.poll_please_wait), color = ZulixTheme.colors.textMuted)
-        if (poll.options.isNotEmpty()) Column {
-            poll.options.forEach { option -> OptionRow(option, names, send?.let { { it(poll.voteEvent(option.key)) } }) }
+        if (poll.options.isNotEmpty()) {
+            Column {
+                poll.options.forEach { option -> OptionRow(option, names, send?.let { { it(poll.voteEvent(option.key)) } }) }
+            }
         }
         if (send != null) NewOption(poll, send)
     }
@@ -96,8 +99,10 @@ private fun OptionRow(option: PollOption, names: (List<Int>) -> String, onVote: 
         // Who voted follows the option and wraps under it, where the web app gives it a column.
         val text = buildAnnotatedString {
             withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = ZulixTheme.colors.textStrong)) { append(option.text) }
-            if (option.voterIds.isNotEmpty()) withStyle(SpanStyle(color = colors.names)) {
-                append("  (${names(option.voterIds)})")
+            if (option.voterIds.isNotEmpty()) {
+                withStyle(SpanStyle(color = colors.names)) {
+                    append("  (${names(option.voterIds)})")
+                }
             }
         }
         Text(text, Modifier.weight(1f).alignByBaseline())
@@ -123,8 +128,11 @@ private fun VoteCount(count: Int, isYours: Boolean, modifier: Modifier) {
         contentAlignment = Alignment.Center,
     ) {
         val base = LocalTextStyle.current
-        Text(count.toString(), color = colors.vote,
-            style = base.copy(fontSize = base.fontSize * 0.9285f, lineHeight = base.lineHeight * 0.9285f, fontWeight = FontWeight.SemiBold))
+        Text(
+            count.toString(),
+            color = colors.vote,
+            style = base.copy(fontSize = base.fontSize * 0.9285f, lineHeight = base.lineHeight * 0.9285f, fontWeight = FontWeight.SemiBold),
+        )
     }
 }
 
@@ -141,10 +149,19 @@ private fun NewOption(poll: Poll, send: (JsonObject) -> Unit) {
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(WidgetGap), verticalArrangement = Arrangement.spacedBy(WidgetGap),
-            itemVerticalAlignment = Alignment.CenterVertically) {
-            WidgetField(option, { option = it }, stringResource(R.string.poll_new_option),
-                Modifier.weight(1f).widthIn(min = 160.dp), ImeAction.Done, ::add)
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(WidgetGap),
+            verticalArrangement = Arrangement.spacedBy(WidgetGap),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            WidgetField(
+                option,
+                { option = it },
+                stringResource(R.string.poll_new_option),
+                Modifier.weight(1f).widthIn(min = 160.dp),
+                ImeAction.Done,
+                ::add,
+            )
             // Unlike "Add task", the web app leaves this on for an empty field, where it does nothing.
             AddButton(stringResource(R.string.poll_add_option), enabled = !isPresent, ::add)
         }

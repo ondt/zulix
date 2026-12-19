@@ -18,12 +18,12 @@ import io.ktor.utils.io.ByteChannel
 import io.ktor.utils.io.writeFully
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeSource
-import kotlinx.coroutines.channels.Channel
 
 /** Just enough of a Zulip server for session tests: user 5 is you, 8 is Aaron, channel 7 is "design". */
 class FakeServer(dispatcher: CoroutineDispatcher, timeSource: TimeSource = TimeSource.Monotonic) {
@@ -59,8 +59,10 @@ class FakeServer(dispatcher: CoroutineDispatcher, timeSource: TimeSource = TimeS
 
     /** As the server's garbage collection does after the queue's timeout. */
     fun dropQueue(id: String) = queues.remove(id)
+
     /** Entries of the answer to GET realm/presence. */
     var presences = ""
+
     /** More fields for the answer to POST register. Later ones win. */
     var moreState = ""
     var serverSeconds: () -> Long = { 0 }
@@ -78,8 +80,16 @@ class FakeServer(dispatcher: CoroutineDispatcher, timeSource: TimeSource = TimeS
     var onEvents: suspend () -> Unit = {}
 
     val api = ZulipApi(
-        zulipHttpClient(MockEngine.create { this.dispatcher = dispatcher; addHandler { handle(it) } }, "test"),
-        Credentials("https://chat.example.com", "me@example.com", "key"), timeSource)
+        zulipHttpClient(
+            MockEngine.create {
+                this.dispatcher = dispatcher
+                addHandler { handle(it) }
+            },
+            "test",
+        ),
+        Credentials("https://chat.example.com", "me@example.com", "key"),
+        timeSource,
+    )
 
     /**
      * How the next answers to POST register come, one each, when a test watches them arrive:
@@ -87,8 +97,12 @@ class FakeServer(dispatcher: CoroutineDispatcher, timeSource: TimeSource = TimeS
      * Content-Length if [statesLength]. With [dropsAfter], the connection drops after that many chunks.
      */
     class SlowAnswer(
-        val think: Duration = Duration.ZERO, val chunks: Int = 10, val every: Duration = 50.milliseconds,
-        val padding: Int = 200_000, val statesLength: Boolean = true, val dropsAfter: Int? = null,
+        val think: Duration = Duration.ZERO,
+        val chunks: Int = 10,
+        val every: Duration = 50.milliseconds,
+        val padding: Int = 200_000,
+        val statesLength: Boolean = true,
+        val dropsAfter: Int? = null,
     )
 
     val slowRegisters = ArrayDeque<SlowAnswer>()
@@ -98,15 +112,12 @@ class FakeServer(dispatcher: CoroutineDispatcher, timeSource: TimeSource = TimeS
         if (queues.isEmpty()) backlog += event else queues.values.forEach { it.add(event) }
     }
 
-    fun topicMessage(id: Long, topic: String = "lunch", flags: String = "", sender: Int = 8, text: String = "m$id") =
-        """{"id":$id,"type":"stream","stream_id":7,"subject":"$topic","display_recipient":"design","sender_id":$sender,
+    fun topicMessage(id: Long, topic: String = "lunch", flags: String = "", sender: Int = 8, text: String = "m$id") = """{"id":$id,"type":"stream","stream_id":7,"subject":"$topic","display_recipient":"design","sender_id":$sender,
            "sender_full_name":"Aaron","avatar_url":null,"content":"<p>$text</p>","timestamp":${1_700_000_000 + id},"flags":[$flags]}"""
 
-    fun newMessage(id: Long, topic: String = "lunch", localId: String? = null, flags: String = "") =
-        push("""{"type":"message","message":${topicMessage(id, topic)},"flags":[$flags]${localId?.let { ""","local_message_id":"$it"""" }.orEmpty()}}""")
+    fun newMessage(id: Long, topic: String = "lunch", localId: String? = null, flags: String = "") = push("""{"type":"message","message":${topicMessage(id, topic)},"flags":[$flags]${localId?.let { ""","local_message_id":"$it"""" }.orEmpty()}}""")
 
-    fun directMessage(id: Long, from: Int = 8, text: String = "m$id") =
-        """{"id":$id,"type":"private","display_recipient":[{"id":5},{"id":$from}],"sender_id":$from,"sender_full_name":"Aaron",
+    fun directMessage(id: Long, from: Int = 8, text: String = "m$id") = """{"id":$id,"type":"private","display_recipient":[{"id":5},{"id":$from}],"sender_id":$from,"sender_full_name":"Aaron",
            "content":"<p>$text</p>","timestamp":${1_700_000_000 + id},"flags":["read"]}"""
 
     /**
@@ -119,8 +130,7 @@ class FakeServer(dispatcher: CoroutineDispatcher, timeSource: TimeSource = TimeS
     var holdHistory: kotlinx.coroutines.CompletableDeferred<Unit>? = null
 
     /** A message in channel 7 sent at [timestamp], for [all]. */
-    fun sentAt(id: Long, timestamp: Long, topic: String = "lunch", sender: Int = 8, reactions: String = "") =
-        """{"id":$id,"type":"stream","stream_id":7,"subject":"$topic","display_recipient":"design","sender_id":$sender,
+    fun sentAt(id: Long, timestamp: Long, topic: String = "lunch", sender: Int = 8, reactions: String = "") = """{"id":$id,"type":"stream","stream_id":7,"subject":"$topic","display_recipient":"design","sender_id":$sender,
            "sender_full_name":"Aaron","content":"<p>m$id</p>","timestamp":$timestamp,"flags":[],"reactions":[$reactions]}"""
 
     /** Answers to fetching a feed, by a word of its narrow like "mentioned" or "reaction". Others get [history]. */
@@ -175,8 +185,11 @@ class FakeServer(dispatcher: CoroutineDispatcher, timeSource: TimeSource = TimeS
                 backlog.forEach(queue::add)
                 backlog.clear()
                 onRegister()
-                val timeout = if (featureLevel < 481) "" else
+                val timeout = if (featureLevel < 481) {
+                    ""
+                } else {
                     ""","idle_queue_timeout_secs":${params["idle_queue_timeout"]?.toInt()?.coerceAtMost(7 * 24 * 3600) ?: 600}"""
+                }
                 val slow = slowRegisters.removeFirstOrNull()
                 val padding = slow?.let { """"padding":"${"x".repeat(it.padding)}",""" }.orEmpty()
                 val body = """{$padding"queue_id":"${queue.id}","last_event_id":-1,"zulip_feature_level":$featureLevel$timeout,
@@ -189,7 +202,9 @@ class FakeServer(dispatcher: CoroutineDispatcher, timeSource: TimeSource = TimeS
                 "4":{"id":"4","name":"old","source_url":"/user_avatars/2/emoji/images/4.png","still_url":null,"deactivated":true,"author_id":5}}$moreState}"""
                 if (slow == null) json(body) else slowly(body.toByteArray(), slow)
             }
+
             "GET server_settings" -> json("""{"zulip_version":"13.5","zulip_feature_level":$featureLevel,"realm_url":"https://chat.example.com"}""")
+
             "GET events" -> {
                 onEvents()
                 val queue = queues[params["queue_id"]] ?: return badQueue()
@@ -198,7 +213,9 @@ class FakeServer(dispatcher: CoroutineDispatcher, timeSource: TimeSource = TimeS
                 if (params["dont_block"] != "true") while (queue.events.isEmpty()) queue.wake.receive()
                 json("""{"events":[${queue.events.joinToString { it.second }}]}""")
             }
+
             "DELETE events" -> if (queues.remove(params["queue_id"]) == null) badQueue() else json("{}")
+
             "GET messages" if "message_ids" in params -> {
                 check(params.keys.none { it == "anchor" || it.startsWith("num_") }) { "The server refuses this" }
                 holdIds?.await()
@@ -211,6 +228,7 @@ class FakeServer(dispatcher: CoroutineDispatcher, timeSource: TimeSource = TimeS
                     .filter { "\"starred\"" !in narrow || "\"starred\"" in it }
                 json("""{"messages":[${found.joinToString()}]}""")
             }
+
             // The newest message of a topic.
             "GET messages" if topicOf(params["narrow"]) != null && params["anchor"] == "newest" && params["num_before"] == "1" -> {
                 val channel = channelOf(params["narrow"])
@@ -220,11 +238,13 @@ class FakeServer(dispatcher: CoroutineDispatcher, timeSource: TimeSource = TimeS
                     .maxByOrNull { it.key }?.value
                 json("""{"messages":[${newest.orEmpty()}],"found_oldest":true,"found_newest":true}""")
             }
+
             "GET messages" if "\"dm\"" in params["narrow"].orEmpty() && "message_ids" !in params && direct.isNotEmpty() -> {
                 val other = Regex("\\d+").findAll(params.getValue("narrow")).map { it.value }.first { it != "5" }
                 val newest = direct.entries.filter { "\"sender_id\":$other," in it.value }.maxByOrNull { it.key }?.value
                 json("""{"messages":[${newest.orEmpty()}],"found_oldest":true,"found_newest":true}""")
             }
+
             "GET messages" if "narrow" !in params && all.isNotEmpty() -> {
                 holdHistory?.await()
                 val anchor = params.getValue("anchor").let { if (it == "newest") Long.MAX_VALUE else it.toLong() }
@@ -233,13 +253,17 @@ class FakeServer(dispatcher: CoroutineDispatcher, timeSource: TimeSource = TimeS
                 val newer = all.tailMap(anchor, false).values.toList()
                 val before = older.takeLast(params.getValue("num_before").toInt())
                 val after = newer.take(params.getValue("num_after").toInt())
-                json("""{"messages":[${(before + after).joinToString()}],"found_oldest":${before.size == older.size},
-                    "found_newest":${after.size == newer.size}}""")
+                json(
+                    """{"messages":[${(before + after).joinToString()}],"found_oldest":${before.size == older.size},
+                    "found_newest":${after.size == newer.size}}""",
+                )
             }
+
             "GET messages" if "narrow" !in params -> {
                 holdHistory?.await()
                 json("""{"messages":[${history.joinToString()}],"found_oldest":true,"found_newest":true}""")
             }
+
             "GET messages" if pages.isNotEmpty() && "narrow" in params -> {
                 feedsInFlight++
                 mostFeedsInFlight = maxOf(mostFeedsInFlight, feedsInFlight)
@@ -254,9 +278,12 @@ class FakeServer(dispatcher: CoroutineDispatcher, timeSource: TimeSource = TimeS
                 val newer = pages.tailMap(anchor, false).values.toList()
                 val before = older.takeLast(params.getValue("num_before").toInt())
                 val after = newer.take(params.getValue("num_after").toInt())
-                json("""{"messages":[${(before + after).joinToString()}],"found_oldest":${before.size == older.size},
-                    "found_newest":${after.size == newer.size}}""")
+                json(
+                    """{"messages":[${(before + after).joinToString()}],"found_oldest":${before.size == older.size},
+                    "found_newest":${after.size == newer.size}}""",
+                )
             }
+
             "GET messages" -> {
                 val narrow = params["narrow"].orEmpty()
                 feedsInFlight++
@@ -269,13 +296,22 @@ class FakeServer(dispatcher: CoroutineDispatcher, timeSource: TimeSource = TimeS
                 val messages = feeds.entries.firstOrNull { "\"${it.key}\"" in narrow }?.value ?: history
                 json("""{"messages":[${messages.joinToString()}],"found_oldest":$feedsReachOldest,"found_newest":true}""")
             }
-            "GET /static/emoji.json" -> json("""{"code_to_names":{"1f44d":["+1","thumbs_up_sign"],"1f493":["heartbeat"],
-                "1f49a":["green_heart"],"2764":["heart","love"]}}""")
+
+            "GET /static/emoji.json" -> json(
+                """{"code_to_names":{"1f44d":["+1","thumbs_up_sign"],"1f493":["heartbeat"],
+                "1f49a":["green_heart"],"2764":["heart","love"]}}""",
+            )
+
             "GET realm/presence" -> json("""{"presences":{$presences},"server_timestamp":${serverSeconds()}.5}""")
+
             "POST messages" -> json("""{"id":500}""")
+
             "POST messages/flags/narrow" -> json("""{"processed_count":1,"updated_count":1,"first_processed_id":1,"last_processed_id":3,"found_oldest":true,"found_newest":true}""")
+
             "POST messages/flags", "PATCH settings", "POST users/me/presence", "POST users/me/user_topics", "POST messages/10/reactions", "DELETE messages/10/reactions",
-            "POST submessage" -> json("{}")
+            "POST submessage",
+            -> json("{}")
+
             else -> respondError(HttpStatusCode.NotFound)
         }
     }
@@ -294,13 +330,13 @@ class FakeServer(dispatcher: CoroutineDispatcher, timeSource: TimeSource = TimeS
         }
         val headers = if (slow.statesLength) {
             headersOf(HttpHeaders.ContentType to listOf("application/json"), HttpHeaders.ContentLength to listOf("${bytes.size}"))
-        } else headersOf(HttpHeaders.ContentType, "application/json")
+        } else {
+            headersOf(HttpHeaders.ContentType, "application/json")
+        }
         return respond(channel, HttpStatusCode.OK, headers)
     }
 
-    private fun MockRequestHandleScope.badQueue() =
-        json("""{"result":"error","msg":"Bad event queue ID","code":"BAD_EVENT_QUEUE_ID"}""", HttpStatusCode.BadRequest)
+    private fun MockRequestHandleScope.badQueue() = json("""{"result":"error","msg":"Bad event queue ID","code":"BAD_EVENT_QUEUE_ID"}""", HttpStatusCode.BadRequest)
 
-    private fun MockRequestHandleScope.json(body: String, status: HttpStatusCode = HttpStatusCode.OK) =
-        respond(body, status, headersOf(HttpHeaders.ContentType, "application/json"))
+    private fun MockRequestHandleScope.json(body: String, status: HttpStatusCode = HttpStatusCode.OK) = respond(body, status, headersOf(HttpHeaders.ContentType, "application/json"))
 }

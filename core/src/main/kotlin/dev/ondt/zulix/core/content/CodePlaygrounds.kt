@@ -37,25 +37,30 @@ class CodePlaygrounds(playgrounds: List<CodePlayground>) {
  *   for a string. A variable without a value is left out, with its prefix where none is left.
  * Anything else, including text that isn't a valid expression, stays as it is.
  */
-fun expandUriTemplate(template: String, values: Map<String, String>): String =
-    EXPRESSION.replace(template) { match ->
-        val op = match.groupValues[1]
-        val sep = when (op) { "", "+", "#" -> ","; "?" -> "&"; else -> op }
-        val named = sep == ";" || sep == "&"
-        val encode: (String) -> String = if (op.isNotEmpty() && sep == ",") ::encodeUri else ::encodeUriComponentStrict
-        val parts = match.groupValues[2].split(",").filter { it.isNotEmpty() }.mapNotNull { spec ->
-            val modifier = spec.split('*', ':')
-            val name = modifier[0]
-            val value = values[name] ?: return@mapNotNull null
-            val prefix = modifier.getOrNull(1)?.takeIf { it.isNotEmpty() }?.toIntOrNull()
-            val encoded = encode(if (prefix != null) value.take(prefix) else value)
-            if (named) name + (if (encoded.isNotEmpty() || sep == "&") "=$encoded" else encoded) else encoded
-        }
-        if (parts.isEmpty()) "" else {
-            val out = parts.joinToString(sep)
-            if (op != "+") op + out else out
-        }
+fun expandUriTemplate(template: String, values: Map<String, String>): String = EXPRESSION.replace(template) { match ->
+    val op = match.groupValues[1]
+    val sep = when (op) {
+        "", "+", "#" -> ","
+        "?" -> "&"
+        else -> op
     }
+    val named = sep == ";" || sep == "&"
+    val encode: (String) -> String = if (op.isNotEmpty() && sep == ",") ::encodeUri else ::encodeUriComponentStrict
+    val parts = match.groupValues[2].split(",").filter { it.isNotEmpty() }.mapNotNull { spec ->
+        val modifier = spec.split('*', ':')
+        val name = modifier[0]
+        val value = values[name] ?: return@mapNotNull null
+        val prefix = modifier.getOrNull(1)?.takeIf { it.isNotEmpty() }?.toIntOrNull()
+        val encoded = encode(if (prefix != null) value.take(prefix) else value)
+        if (named) name + (if (encoded.isNotEmpty() || sep == "&") "=$encoded" else encoded) else encoded
+    }
+    if (parts.isEmpty()) {
+        ""
+    } else {
+        val out = parts.joinToString(sep)
+        if (op != "+") op + out else out
+    }
+}
 
 // uri-template-lite's expandRe.
 private val EXPRESSION = Regex("""\{([#&+./;?]?)((?:[-\w%.]+(?:\*|:\d+)?(?:,|(?=\})))+)\}""")
@@ -70,8 +75,11 @@ private fun encodeUri(value: String) = percentEncode(value, URI_KEPT)
 private fun percentEncode(value: String, kept: String): String = buildString {
     for (byte in value.toByteArray(Charsets.UTF_8)) {
         val char = (byte.toInt() and 0xFF).toChar()
-        if (char in 'A'..'Z' || char in 'a'..'z' || char in '0'..'9' || (char.code < 0x80 && char in kept)) append(char)
-        else append('%').append(HEX[char.code shr 4]).append(HEX[char.code and 0xF])
+        if (char in 'A'..'Z' || char in 'a'..'z' || char in '0'..'9' || (char.code < 0x80 && char in kept)) {
+            append(char)
+        } else {
+            append('%').append(HEX[char.code shr 4]).append(HEX[char.code and 0xF])
+        }
     }
 }
 

@@ -44,13 +44,12 @@ abstract class AppModule {
 
         @Provides
         @Singleton
-        fun accountDataStore(
-            @ApplicationContext context: Context, cipher: ByteCipher,
-        ): DataStore<StoredState> = DataStoreFactory.create(
+        fun accountDataStore(@ApplicationContext context: Context, cipher: ByteCipher): DataStore<StoredState> = DataStoreFactory.create(
             serializer = StoredStateSerializer(cipher),
             // Unreadable means logged out, which beats crashing at every start.
             corruptionHandler = ReplaceFileCorruptionHandler { StoredState() },
-            produceFile = { context.dataStoreFile("account.bin") })
+            produceFile = { context.dataStoreFile("account.bin") },
+        )
 
         @Provides
         @Singleton
@@ -63,7 +62,8 @@ abstract class AppModule {
             // request, the history, topic previews and the feeds loading in the background. Then
             // a feed you open would wait for one of them.
             OkHttp.create { preconfigured = okHttp.newBuilder().dispatcher(Dispatcher().apply { maxRequestsPerHost = 12 }).build() },
-            userAgent = "Zulix/${BuildConfig.VERSION_NAME} (Android ${Build.VERSION.RELEASE})")
+            userAgent = "Zulix/${BuildConfig.VERSION_NAME} (Android ${Build.VERSION.RELEASE})",
+        )
 
         @Provides
         fun publicApi(client: HttpClient) = ZulipPublicApi(client)

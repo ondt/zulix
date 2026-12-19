@@ -35,8 +35,7 @@ class StatusEmoji(val emoji: dev.ondt.zulix.core.model.Emoji, val imageUrls: Lis
     override fun hashCode() = emoji.hashCode()
 }
 
-fun RealmState.statusEmojiOf(userId: Int): StatusEmoji? =
-    statusEmoji(userId)?.let { StatusEmoji(it, emojiUrls(it), showsEmojiAsText) }
+fun RealmState.statusEmojiOf(userId: Int): StatusEmoji? = statusEmoji(userId)?.let { StatusEmoji(it, emojiUrls(it), showsEmojiAsText) }
 
 /**
  * The web app's status emoji is 16 px after a 14 px name (zulip.css .status-emoji), so 1.1429 times
@@ -74,7 +73,8 @@ data class NameWithStatus(val name: String, val status: StatusEmoji?, val note: 
  */
 @Composable
 fun namesWithStatus(
-    names: List<NameWithStatus>, noteStyle: SpanStyle = SpanStyle(),
+    names: List<NameWithStatus>,
+    noteStyle: SpanStyle = SpanStyle(),
 ): Pair<AnnotatedString, Map<String, InlineTextContent>> = remember(names, noteStyle) {
     val emoji = HashMap<String, InlineTextContent>()
     val text = buildAnnotatedString {
@@ -87,7 +87,9 @@ fun namesWithStatus(
             }
             when {
                 status == null -> Unit
+
                 status.asText -> append(" :${status.emoji.name}:")
+
                 else -> {
                     val id = "status$index"
                     appendInlineContent(id, ":${status.emoji.name}:")
@@ -113,6 +115,7 @@ private fun InlineStatusEmoji(status: StatusEmoji) = BoxWithConstraints(Modifier
  * yourself, sorted by name, each with their status emoji.
  */
 fun RealmState.directNamesWithStatus(
-    conversation: Conversation.Direct, order: Comparator<in String> = Collator.getInstance(),
+    conversation: Conversation.Direct,
+    order: Comparator<in String> = Collator.getInstance(),
 ): List<NameWithStatus> =
     conversation.recipientIds(selfUserId).map { NameWithStatus(userName(it), statusEmojiOf(it)) }.sortedWith(compareBy(order) { it.name })

@@ -16,30 +16,39 @@ class BlockSpacingTest {
         return blocks.zipWithNext { above, below -> spacingBetween(above, below) }
     }
 
-    @Test fun paragraphsHaveTwiceTheSpaceBetweenThem() =
-        assertEquals(listOf(Spacing(2f)), gaps("<p>one</p>\n<p>two</p>"))
+    @Test fun paragraphsHaveTwiceTheSpaceBetweenThem() = assertEquals(listOf(Spacing(2f)), gaps("<p>one</p>\n<p>two</p>"))
 
-    @Test fun aParagraphHasHalfTheSpaceBeforeAList() =
-        assertEquals(listOf(Spacing(0.5f), Spacing(1f)), gaps("<p>one</p>\n<ul>\n<li>a</li>\n</ul>\n<p>two</p>"))
+    @Test fun aParagraphHasHalfTheSpaceBeforeAList() = assertEquals(listOf(Spacing(0.5f), Spacing(1f)), gaps("<p>one</p>\n<ul>\n<li>a</li>\n</ul>\n<p>two</p>"))
 
-    @Test fun headingsHaveFifteenPixelsAbove() =
-        assertEquals(listOf(Spacing(1f, px = 15f), Spacing(1f)), gaps("<p>one</p>\n<h1>Title</h1>\n<p>two</p>"))
+    @Test fun headingsHaveFifteenPixelsAbove() = assertEquals(listOf(Spacing(1f, px = 15f), Spacing(1f)), gaps("<p>one</p>\n<h1>Title</h1>\n<p>two</p>"))
 
-    @Test fun rulesHaveTwoSpacesOnBothSides() =
-        assertEquals(listOf(Spacing(2f), Spacing(2f)), gaps("<p>one</p>\n<hr>\n<p>two</p>"))
+    @Test fun rulesHaveTwoSpacesOnBothSides() = assertEquals(listOf(Spacing(2f), Spacing(2f)), gaps("<p>one</p>\n<hr>\n<p>two</p>"))
 
-    @Test fun spoilersHaveTwoSpacesBelow() = assertEquals(listOf(Spacing(1f), Spacing(2f)), gaps(
-        """<p>one</p>
+    @Test fun spoilersHaveTwoSpacesBelow() = assertEquals(
+        listOf(Spacing(1f), Spacing(2f)),
+        gaps(
+            """<p>one</p>
         |<div class="spoiler-block"><div class="spoiler-header"></div><div class="spoiler-content" aria-hidden="true">
         |<p>hidden</p>
         |</div></div>
-        |<p>two</p>""".trimMargin()))
+        |<p>two</p>
+            """.trimMargin(),
+        ),
+    )
 
-    @Test fun quotesAndCodeHaveOneSpaceAround() = assertEquals(listOf(Spacing(1f), Spacing(1f), Spacing(1f)), gaps(
-        "<p>one</p>\n<blockquote>\n<p>quoted</p>\n</blockquote>\n<div class=\"codehilite\"><pre><span></span><code>x\n</code></pre></div>\n<p>two</p>"))
+    @Test fun quotesAndCodeHaveOneSpaceAround() = assertEquals(
+        listOf(Spacing(1f), Spacing(1f), Spacing(1f)),
+        gaps(
+            "<p>one</p>\n<blockquote>\n<p>quoted</p>\n</blockquote>\n<div class=\"codehilite\"><pre><span></span><code>x\n</code></pre></div>\n<p>two</p>",
+        ),
+    )
 
-    @Test fun aRuleEndingAQuoteGivesItsMarginToTheQuote() = assertEquals(listOf(Spacing(2f)), gaps(
-        "<blockquote>\n<p>quoted</p>\n<hr>\n</blockquote>\n<p>two</p>"))
+    @Test fun aRuleEndingAQuoteGivesItsMarginToTheQuote() = assertEquals(
+        listOf(Spacing(2f)),
+        gaps(
+            "<blockquote>\n<p>quoted</p>\n<hr>\n</blockquote>\n<p>two</p>",
+        ),
+    )
 
     @Test fun tightItemsFollowEachOtherDirectly() {
         val list = parseMessageContent("<ul>\n<li>a<ul>\n<li>b</li>\n</ul>\n</li>\n<li>c</li>\n<li>d</li>\n</ul>").blocks.single() as Block.ItemList

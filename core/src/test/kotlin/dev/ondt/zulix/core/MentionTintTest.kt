@@ -23,10 +23,11 @@ class MentionTintTest {
     private val ofAll = """<span class="user-mention channel-wildcard-mention" data-user-id="*">@all</span>"""
     private val ofTopic = """<span class="topic-mention">@topic</span>"""
 
-    private fun tint(html: String, vararg flags: String, conversation: Conversation = subscribed) =
-        Message(1, conversation, 8, "Aaron", null, html, parseMessageContent(html), Instant.EPOCH, flags.toSet(),
-            isMeMessage = false, isEdited = false)
-            .mentionTint(me) { it == subscribed.channelId }
+    private fun tint(html: String, vararg flags: String, conversation: Conversation = subscribed) = Message(
+        1, conversation, 8, "Aaron", null, html, parseMessageContent(html), Instant.EPOCH, flags.toSet(),
+        isMeMessage = false, isEdited = false,
+    )
+        .mentionTint(me) { it == subscribed.channelId }
 
     @Test fun noMentionFlagNoTint() {
         assertEquals(null, tint("<p>hi $ofMe</p>"))
@@ -37,14 +38,24 @@ class MentionTintTest {
         assertEquals(MentionTint.YOU, tint("<p>hi $ofMe</p>", "mentioned"))
         assertEquals(MentionTint.YOU, tint("<p>hi $ofMe</p>", "mentioned", conversation = direct))
         // Anywhere in the message, and it wins over the others.
-        assertEquals(MentionTint.YOU, tint("<blockquote><ul><li><p><strong>$ofMe</strong> $ofGroup $ofAll</p></li></ul></blockquote>",
-            "mentioned", "stream_wildcard_mentioned"))
-        assertEquals(MentionTint.YOU, tint("<table><thead><tr><th>a</th></tr></thead><tbody><tr><td>$ofMe</td></tr></tbody></table>",
-            "mentioned"))
+        assertEquals(
+            MentionTint.YOU,
+            tint(
+                "<blockquote><ul><li><p><strong>$ofMe</strong> $ofGroup $ofAll</p></li></ul></blockquote>",
+                "mentioned",
+                "stream_wildcard_mentioned",
+            ),
+        )
+        assertEquals(
+            MentionTint.YOU,
+            tint(
+                "<table><thead><tr><th>a</th></tr></thead><tbody><tr><td>$ofMe</td></tr></tbody></table>",
+                "mentioned",
+            ),
+        )
     }
 
-    @Test fun inAChannelYoureNotSubscribedToADirectMentionHasNoTint() =
-        assertEquals(null, tint("<p>hi $ofMe</p>", "mentioned", conversation = unsubscribed))
+    @Test fun inAChannelYoureNotSubscribedToADirectMentionHasNoTint() = assertEquals(null, tint("<p>hi $ofMe</p>", "mentioned", conversation = unsubscribed))
 
     @Test fun aGroupYoureInIsAGroupMention() {
         // The server flags a mention of your group "mentioned" too.
@@ -54,8 +65,7 @@ class MentionTintTest {
         assertEquals(MentionTint.GROUP, tint("<p>hi $ofGroup</p>", "mentioned", conversation = unsubscribed))
     }
 
-    @Test fun aSilentMentionOfYouDoesntMakeItDirect() =
-        assertEquals(MentionTint.GROUP, tint("<p>$ofMeSilent $ofGroup</p>", "mentioned"))
+    @Test fun aSilentMentionOfYouDoesntMakeItDirect() = assertEquals(MentionTint.GROUP, tint("<p>$ofMeSilent $ofGroup</p>", "mentioned"))
 
     @Test fun wildcardsAreGroupMentions() {
         assertEquals(MentionTint.GROUP, tint("<p>$ofAll</p>", "stream_wildcard_mentioned"))

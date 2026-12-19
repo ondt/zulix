@@ -54,8 +54,12 @@ import kotlin.time.Duration.Companion.milliseconds
  */
 @Composable
 fun EmojiImage(
-    urls: List<String>, modifier: Modifier = Modifier, fallback: String? = null, contentDescription: String? = null,
-    isCustom: Boolean = false, isInMessage: Boolean = false,
+    urls: List<String>,
+    modifier: Modifier = Modifier,
+    fallback: String? = null,
+    contentDescription: String? = null,
+    isCustom: Boolean = false,
+    isInMessage: Boolean = false,
 ) = BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
     val context = LocalContext.current
     val pixels = minOf(constraints.maxWidth, constraints.maxHeight).takeIf { it in 1 until Constraints.Infinity } ?: 0
@@ -79,10 +83,17 @@ fun EmojiImage(
         request != null -> {
             if (isLoading && fallback == null) {
                 var isSlow by remember(request) { mutableStateOf(false) }
-                LaunchedEffect(request) { delay(PLACEHOLDER_AFTER); isSlow = true }
+                LaunchedEffect(request) {
+                    delay(PLACEHOLDER_AFTER)
+                    isSlow = true
+                }
                 if (isSlow) Box(Modifier.fillMaxSize().padding(2.dp).background(ZulixTheme.colors.countBadge, RoundedCornerShape(30)))
             }
-            AsyncImage(request, contentDescription, EmojiImages.loader(context), Modifier.fillMaxSize(),
+            AsyncImage(
+                request,
+                contentDescription,
+                EmojiImages.loader(context),
+                Modifier.fillMaxSize(),
                 onSuccess = { success ->
                     isLoading = false
                     // For checking with "adb logcat -s EmojiImage" where slow pictures come from.
@@ -95,12 +106,15 @@ fun EmojiImage(
                     when {
                         data is OriginalEmoji && original != null ->
                             if (throwable is OriginalEmoji.Gone) originals.lost(data.url, original) else originals.unreadable(data.url)
+
                         // A server without this picture says so; anything else may work next time.
                         (throwable as? HttpException)?.response?.code in 400..499 -> missing += data as String
                     }
                     index++
-                })
+                },
+            )
         }
+
         fallback != null -> FontEmoji(fallback)
     }
 }
@@ -115,8 +129,15 @@ private const val TAG = "EmojiImage"
 private fun FontEmoji(text: String) = BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
     val density = LocalDensity.current
     // Sized like the pictures, so it doesn't follow the font size setting.
-    Text(text, Modifier.clearAndSetSemantics {}, maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
-        fontSize = with(density) { (maxHeight * 0.86f).toSp() }, lineHeight = with(density) { (maxHeight * 1.15f).toSp() })
+    Text(
+        text,
+        Modifier.clearAndSetSemantics {},
+        maxLines = 1,
+        softWrap = false,
+        textAlign = TextAlign.Center,
+        fontSize = with(density) { (maxHeight * 0.86f).toSp() },
+        lineHeight = with(density) { (maxHeight * 1.15f).toSp() },
+    )
 }
 
 /** Pictures the server doesn't have, such as Twitter's for emoji newer than that set, so they're not asked for again. */

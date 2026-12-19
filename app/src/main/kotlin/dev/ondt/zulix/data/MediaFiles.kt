@@ -30,7 +30,6 @@ import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.inspector.MetadataRetriever
 import androidx.media3.inspector.frame.FrameExtractor
 import coil3.ImageLoader
-import coil3.decode.DataSource as CoilDataSource
 import coil3.decode.ImageSource
 import coil3.fetch.FetchResult
 import coil3.fetch.Fetcher
@@ -67,6 +66,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import coil3.decode.DataSource as CoilDataSource
 
 /**
  * The pieces of AndroidX Media3 that the players and the frame reader share. Media3 reads files
@@ -84,7 +84,9 @@ object Media3 {
      */
     fun sources(client: OkHttpClient, maxBytes: Long = Long.MAX_VALUE): MediaSource.Factory {
         val http = OkHttpDataSource.Factory(client)
-        val data = if (maxBytes == Long.MAX_VALUE) http else {
+        val data = if (maxBytes == Long.MAX_VALUE) {
+            http
+        } else {
             val left = AtomicLong(maxBytes)
             DataSource.Factory { LimitedDataSource(http.createDataSource(), left) }
         }
@@ -103,7 +105,9 @@ object Media3 {
             .setMediaSourceFactory(sources(client))
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(contentType).build(),
-                /* handleAudioFocus = */ true)
+                /* handleAudioFocus = */
+                true,
+            )
             .setHandleAudioBecomingNoisy(true)
             .build()
 
@@ -222,15 +226,18 @@ class VideoFrameFetcher(
         if (!cached) {
             val frame = when (val result = extract()) {
                 is Extracted.Frame -> result.bitmap
+
                 Extracted.Unsupported -> {
                     withContext(Dispatchers.IO) { remember(unsupported) }
                     unsupportedVideos += data.url
                     throw UnsupportedVideoException()
                 }
+
                 Extracted.None -> {
                     withContext(Dispatchers.IO) { remember(none) }
                     throw IOException("No frame")
                 }
+
                 is Extracted.Failed -> throw result.error
             }
             withContext(Dispatchers.IO) {
@@ -336,24 +343,40 @@ class VideoFrameFetcher(
             is PlaybackException -> when (e.errorCode) {
                 PlaybackException.ERROR_CODE_TIMEOUT,
                 PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
-                PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED -> Extracted.Failed(IOException(e.errorCodeName))
+                PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED,
+                -> Extracted.Failed(IOException(e.errorCodeName))
+
                 in 2000..2999 -> Extracted.Failed(IOException(e.errorCodeName))
+
                 in 3000..4999 -> Extracted.Unsupported
+
                 else -> Extracted.None
             }
+
             is ParserException -> Extracted.Unsupported
+
             is IOException -> Extracted.Failed(e)
+
             // The extractor's ways of saying there is no picture to take.
             is IllegalArgumentException -> Extracted.None
-            else -> if (e.message?.startsWith("Reached end of stream") == true) Extracted.None
-                else Extracted.Failed(IOException(e.javaClass.simpleName))
+
+            else -> if (e.message?.startsWith("Reached end of stream") == true) {
+                Extracted.None
+            } else {
+                Extracted.Failed(IOException(e.javaClass.simpleName))
+            }
         }
     }
 
     private fun scaledDown(frame: Bitmap): Bitmap {
         val scale = MAX_SIDE.toFloat() / maxOf(frame.width, frame.height)
         if (scale >= 1f) return frame
-        return Bitmap.createScaledBitmap(frame, (frame.width * scale).toInt().coerceAtLeast(1), (frame.height * scale).toInt().coerceAtLeast(1), true)
+        return Bitmap.createScaledBitmap(
+            frame,
+            (frame.width * scale).toInt().coerceAtLeast(1),
+            (frame.height * scale).toInt().coerceAtLeast(1),
+            true,
+        )
             .also { if (it !== frame) frame.recycle() }
     }
 
@@ -368,6 +391,7 @@ class VideoFrameFetcher(
         const val TAG = "VideoFrame"
         const val MAX_SIDE = 720
         const val MAX_FILES = 300
+
         /** The header and first frame are usually well under this, even with the header at the end. */
         const val MAX_BYTES = 24L * 1024 * 1024
         const val TIMEOUT_MS = 60_000L
@@ -382,10 +406,7 @@ class VideoFrameFetcher(
  */
 @OptIn(UnstableApi::class)
 @Singleton
-class AudioPlayback @Inject constructor(
-    @ApplicationContext private val context: Context,
-    media: MediaClient,
-) {
+class AudioPlayback @Inject constructor(@ApplicationContext private val context: Context, media: MediaClient) {
     data class State(
         val url: String? = null,
         val isPreparing: Boolean = false,
@@ -398,6 +419,7 @@ class AudioPlayback @Inject constructor(
     private val client = media.client
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state
+
     /** Made on the first play, and kept for the next files. */
     private var player: ExoPlayer? = null
     private val durations = LruCache<String, Int>(200)
@@ -439,8 +461,11 @@ class AudioPlayback @Inject constructor(
             MetadataRetriever.Builder(context, MediaItem.fromUri(url))
                 .setMediaSourceFactory(Media3.sources(client, 4L * 1024 * 1024)).build().use { retriever ->
                     val micros = retriever.retrieveDurationUs().awaitDetached()
-                    if (micros == C.TIME_UNSET || micros <= 0) null
-                    else (micros / 1000).toInt().also { durations.put(url, it) }
+                    if (micros == C.TIME_UNSET || micros <= 0) {
+                        null
+                    } else {
+                        (micros / 1000).toInt().also { durations.put(url, it) }
+                    }
                 }
         } catch (e: CancellationException) {
             throw e

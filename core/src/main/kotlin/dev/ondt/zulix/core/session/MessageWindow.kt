@@ -76,16 +76,21 @@ class MessageWindow internal constructor(
     // Everything below is only touched on session.confined.
     private var lo = 0L
     private var hi = -1L
+
     /** What's shown, by ID. */
     private var ids: List<Long> = emptyList()
     private val pinned = HashSet<Long>()
+
     /** Ranges this window's own fetches showed complete since the event queue was made. */
     private var proven = Spans.EMPTY
+
     /** Whether one of them reached the newest message, so events keep this window current. */
     private var liveProven = false
+
     /** Messages events brought before the store had them, with the op that saves them. */
     private val arrived = HashMap<Long, Long>()
     private var fetch: Job? = null
+
     /** The next page fetched ahead, at most one at a time. */
     private var prefetch: Job? = null
     private var query: Job? = null
@@ -151,10 +156,15 @@ class MessageWindow internal constructor(
         val unreads = realm.unreads
         val found = when (val narrow = narrow) {
             is Narrow.InConversation -> unreads.ids(narrow.conversation).minOrNull()
-            is Narrow.InChannel -> unreads.byConversation
-                .filterKeys { (it as? Conversation.Topic)?.channelId == narrow.channelId }.values.flatten().minOrNull()
+
+            is Narrow.InChannel ->
+                unreads.byConversation
+                    .filterKeys { (it as? Conversation.Topic)?.channelId == narrow.channelId }.values.flatten().minOrNull()
+
             Narrow.Mentions -> unreads.mentions.minOrNull()
+
             Narrow.CombinedFeed -> unreads.byConversation.filterKeys { !realm.isMuted(it) }.values.flatten().minOrNull()
+
             Narrow.Starred, Narrow.Reactions -> {
                 val filter = RowFilter.of(narrow, realm.selfUserId)
                 val spans = known(realm).list
@@ -274,7 +284,11 @@ class MessageWindow internal constructor(
     }
 
     /** What [page] read: the IDs the window shows, and how far it read. */
-    private class Page(val ids: List<Long>, /** The last ID read, or null if it read all there was. */ val bound: Long?) {
+    private class Page(
+        val ids: List<Long>,
+        /** The last ID read, or null if it read all there was. */
+        val bound: Long?,
+    ) {
         companion object {
             val NONE = Page(emptyList(), null)
         }
@@ -382,7 +396,9 @@ class MessageWindow internal constructor(
                         lo = span.first
                         hi = span.last
                     }
+
                     Fetch.OLDER -> lo = span?.first ?: if (result.foundOldest) 0 else lo
+
                     Fetch.NEWER -> hi = span?.last ?: hi
                 }
                 requery()
@@ -462,23 +478,35 @@ class MessageWindow internal constructor(
                 if (message.id !in ids) ids = (ids + message.id).sorted()
                 publish()
             }
+
             is Event.UpdateMessage -> {
                 movedIn(event)
                 movedAway(event)
                 publish()
             }
+
             is Event.Submessage -> publish()
+
             is Event.DeleteMessages, is Event.Reaction, is Event.UpdateFlags -> {
                 publish()
                 val joining = when (event) {
                     is Event.Reaction -> if (narrow == Narrow.Reactions && event.op == "add") listOf(event.messageId) else emptyList()
+
                     is Event.UpdateFlags ->
-                        if (narrow == Narrow.Starred && event.flag == MessageFlag.STARRED && event.op == "add") event.messages else emptyList()
+                        if (narrow == Narrow.Starred && event.flag == MessageFlag.STARRED &&
+                            event.op == "add"
+                        ) {
+                            event.messages
+                        } else {
+                            emptyList()
+                        }
+
                     else -> emptyList()
                 }
                 // One the store doesn't have is fetched; the store tells about the rest.
                 for (id in joining) if (id in lo..hi && id !in session.cache) session.lookUp(narrow, id)
             }
+
             else -> Unit
         }
     }
@@ -538,8 +566,11 @@ class MessageWindow internal constructor(
         }
         if (hi == LIVE && fetch?.isActive != true) {
             val newest = ids.lastOrNull()
-            if (newest == null) fetchServer(Fetch.INITIAL, Anchor.Newest, BEFORE, 0, includeAnchor = true)
-            else fetchServer(Fetch.NEWER, Anchor.At(newest), 0, PAGE, includeAnchor = false)
+            if (newest == null) {
+                fetchServer(Fetch.INITIAL, Anchor.Newest, BEFORE, 0, includeAnchor = true)
+            } else {
+                fetchServer(Fetch.NEWER, Anchor.At(newest), 0, PAGE, includeAnchor = false)
+            }
         }
         publish()
     }
@@ -560,8 +591,10 @@ class MessageWindow internal constructor(
         session.cache.unpin(pinned - now)
         pinned.clear()
         pinned += now
-        val hasNewest = hi == LIVE && (liveProven ||
-            session.store.isCaughtUp && realm != null && session.store.trusted(narrow, realm).find(LIVE) != null)
+        val hasNewest = hi == LIVE && (
+            liveProven ||
+                session.store.isCaughtUp && realm != null && session.store.trusted(narrow, realm).find(LIVE) != null
+            )
         _state.update { change(it).copy(messages = messages, hasOldest = lo <= 0 && hi >= lo, hasNewest = hasNewest) }
     }
 
@@ -569,8 +602,10 @@ class MessageWindow internal constructor(
         const val BEFORE = 50
         const val AFTER = 100
         const val PAGE = 100
+
         /** How near the edge of what's known the next page is fetched ahead. */
         const val PREFETCH_MARGIN = 50
+
         /** How many rows the combined feed reads at a time, muted ones included. */
         const val COMBINED_BATCH = 200
     }

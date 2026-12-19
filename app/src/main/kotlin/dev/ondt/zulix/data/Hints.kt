@@ -19,7 +19,9 @@ class Hints @Inject constructor(@ApplicationContext context: Context) {
     /** The one about "Send mobile notifications even if I'm online" being off. */
     val isPushesWhileOnlineDismissed: Flow<Boolean> = store.data.map { it[PUSHES_WHILE_ONLINE] == true }
 
-    suspend fun dismissPushesWhileOnline() { store.edit { it[PUSHES_WHILE_ONLINE] = true } }
+    suspend fun dismissPushesWhileOnline() {
+        store.edit { it[PUSHES_WHILE_ONLINE] = true }
+    }
 
     private companion object {
         val PUSHES_WHILE_ONLINE = booleanPreferencesKey("pushes_while_online")

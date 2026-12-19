@@ -18,8 +18,8 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -44,20 +44,20 @@ import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.ui.Screen
-import dev.ondt.zulix.ui.fabLook
-import dev.ondt.zulix.ui.morphSpot
-import dev.ondt.zulix.ui.rememberMorphSpot
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
-import dev.ondt.zulix.ui.search.SearchMessagesButton
 import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.components.errorMessage
+import dev.ondt.zulix.ui.fabLook
 import dev.ondt.zulix.ui.home.ConversationListItem
 import dev.ondt.zulix.ui.home.ConversationRow
 import dev.ondt.zulix.ui.home.key
 import dev.ondt.zulix.ui.home.withAvatar
+import dev.ondt.zulix.ui.morphSpot
+import dev.ondt.zulix.ui.rememberMorphSpot
+import dev.ondt.zulix.ui.search.SearchMessagesButton
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.toScreen
 import kotlinx.coroutines.Dispatchers
@@ -86,9 +86,7 @@ private const val PAGE = 30
 
 @OptIn(FlowPreview::class)
 @HiltViewModel(assistedFactory = ChannelTopicsViewModel.Factory::class)
-class ChannelTopicsViewModel @AssistedInject constructor(
-    @Assisted private val channelId: Int, sessions: SessionManager,
-) : ViewModel() {
+class ChannelTopicsViewModel @AssistedInject constructor(@Assisted private val channelId: Int, sessions: SessionManager) : ViewModel() {
     @AssistedFactory
     interface Factory {
         fun create(channelId: Int): ChannelTopicsViewModel
@@ -98,11 +96,12 @@ class ChannelTopicsViewModel @AssistedInject constructor(
     private val fetched = MutableStateFlow<Result<List<ApiTopic>>?>(null)
 
     val uiState: StateFlow<ChannelTopicsUiState?> =
-        combine(session.state.filterNotNull(), session.store.newest, session.topicPreviews, fetched) {
-                realm, saved, previews, fetched ->
-            ChannelTopicsUiState(realm,
+        combine(session.state.filterNotNull(), session.store.newest, session.topicPreviews, fetched) { realm, saved, previews, fetched ->
+            ChannelTopicsUiState(
+                realm,
                 topics = fetched?.getOrNull()?.let { realm.topicRows(channelId, it, saved.orEmpty(), previews) },
-                error = fetched?.exceptionOrNull())
+                error = fetched?.exceptionOrNull(),
+            )
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** The rows on screen. */
@@ -122,11 +121,13 @@ class ChannelTopicsViewModel @AssistedInject constructor(
                     if (row.lastMessage == null && topic != null && row.newestId != null) topic to row.newestId else null
                 }.toMap()
             }.distinctUntilChanged().debounce(200).collectLatest { missing ->
-                if (missing.isNotEmpty()) try {
-                    session.fetchTopicPreviews(missing)
-                } catch (_: IOException) {
-                    // The session logs and asks again next time.
-                } catch (_: ZulipException) {
+                if (missing.isNotEmpty()) {
+                    try {
+                        session.fetchTopicPreviews(missing)
+                    } catch (_: IOException) {
+                        // The session logs and asks again next time.
+                    } catch (_: ZulipException) {
+                    }
                 }
             }
         }
@@ -156,7 +157,10 @@ class ChannelTopicsViewModel @AssistedInject constructor(
  * can. Muted topics go last.
  */
 internal fun RealmState.topicRows(
-    channelId: Int, fetched: List<ApiTopic>, saved: Map<Conversation, Message>, previews: Map<Long, Long> = emptyMap(),
+    channelId: Int,
+    fetched: List<ApiTopic>,
+    saved: Map<Conversation, Message>,
+    previews: Map<Long, Long> = emptyMap(),
 ): List<ConversationRow> {
     val newest = LinkedHashMap<Conversation.Topic, Long>()
     for (topic in fetched) newest[Conversation.Topic(channelId, topic.name)] = topic.maxId
@@ -166,24 +170,33 @@ internal fun RealmState.topicRows(
     }
     saved.values.forEach(::bump)
     return newest.entries
-        .sortedWith(compareBy<Map.Entry<Conversation.Topic, Long>> { visibility(it.key) == TopicVisibility.MUTED }
-            .thenByDescending { it.value })
+        .sortedWith(
+            compareBy<Map.Entry<Conversation.Topic, Long>> { visibility(it.key) == TopicVisibility.MUTED }
+                .thenByDescending { it.value },
+        )
         .map { (topic, newestId) ->
             // Only a message still in this topic: one moved away since the list was fetched is another's.
             fun known(id: Long) = saved[topic]?.takeIf { it.id >= id }
-            ConversationRow(topic, unreads.count(topic), unreads.hasMention(topic),
+            ConversationRow(
+                topic,
+                unreads.count(topic),
+                unreads.hasMention(topic),
                 isMuted = visibility(topic) == TopicVisibility.MUTED,
                 visibility = visibility(topic),
                 lastMessage = withAvatar(known(newestId) ?: previews[newestId]?.let(::known)),
-                newestId = newestId)
+                newestId = newestId,
+            )
         }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChannelTopicsScreen(
-    channelId: Int, onBack: () -> Unit, onNavigate: (Screen) -> Unit,
-    viewModel: ChannelTopicsViewModel = hiltViewModel<ChannelTopicsViewModel, ChannelTopicsViewModel.Factory>(key = "topics$channelId") { it.create(channelId) },
+    channelId: Int,
+    onBack: () -> Unit,
+    onNavigate: (Screen) -> Unit,
+    viewModel: ChannelTopicsViewModel =
+        hiltViewModel<ChannelTopicsViewModel, ChannelTopicsViewModel.Factory>(key = "topics$channelId") { it.create(channelId) },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     ChannelTopicsContent(channelId, state, onBack, onNavigate, viewModel::load, viewModel::onVisible)
@@ -192,7 +205,11 @@ fun ChannelTopicsScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChannelTopicsContent(
-    channelId: Int, state: ChannelTopicsUiState?, onBack: () -> Unit, onNavigate: (Screen) -> Unit, onRetry: () -> Unit,
+    channelId: Int,
+    state: ChannelTopicsUiState?,
+    onBack: () -> Unit,
+    onNavigate: (Screen) -> Unit,
+    onRetry: () -> Unit,
     onVisible: (IntRange) -> Unit = {},
 ) {
     val listState = rememberLazyListState()
@@ -210,18 +227,27 @@ fun ChannelTopicsContent(
                     Column {
                         Text(channel?.name.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (!channel?.description.isNullOrBlank()) {
-                            Text(channel.description, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.bodySmall, color = ZulixTheme.colors.textMuted)
+                            Text(
+                                channel.description,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = ZulixTheme.colors.textMuted,
+                            )
                         }
                     }
                 },
                 navigationIcon = { AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack) },
                 actions = {
                     SearchMessagesButton { onNavigate(Screen.Search(Narrow.InChannel(channelId))) }
-                    AppIconButton(R.drawable.ic_all_messages, stringResource(R.string.channel_feed),
-                        { onNavigate(Screen.Feed(Narrow.InChannel(channelId))) })
+                    AppIconButton(
+                        R.drawable.ic_all_messages,
+                        stringResource(R.string.channel_feed),
+                        { onNavigate(Screen.Feed(Narrow.InChannel(channelId))) },
+                    )
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulixTheme.colors.recipientBar(channel?.color.orEmpty())))
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulixTheme.colors.recipientBar(channel?.color.orEmpty())),
+            )
         },
         floatingActionButton = {
             // The new topic grows out of it (a container transform).
@@ -231,7 +257,8 @@ fun ChannelTopicsContent(
                     text = { Text(stringResource(R.string.new_topic)) },
                     icon = { AppIcon(R.drawable.ic_edit) },
                     onClick = { spot.open { onNavigate(Screen.NewConversation(channelId)) } },
-                    modifier = Modifier.morphSpot(spot))
+                    modifier = Modifier.morphSpot(spot),
+                )
             }
         },
         containerColor = ZulixTheme.colors.background,
@@ -241,12 +268,22 @@ fun ChannelTopicsContent(
             val topics = state?.topics
             val error = state?.error
             when {
-                error != null -> EmptyState(R.drawable.ic_exclamation_circle, errorMessage(error),
-                    action = stringResource(R.string.retry), onAction = onRetry)
+                error != null -> EmptyState(
+                    R.drawable.ic_exclamation_circle,
+                    errorMessage(error),
+                    action = stringResource(R.string.retry),
+                    onAction = onRetry,
+                )
+
                 topics == null -> CircularProgressIndicator()
+
                 topics.isEmpty() -> EmptyState(R.drawable.ic_topic_list, stringResource(R.string.topics_empty))
-                else -> LazyColumn(Modifier.fillMaxSize(), listState,
-                    contentPadding = PaddingValues(bottom = padding.bottomBehind(bars) + 88.dp)) {
+
+                else -> LazyColumn(
+                    Modifier.fillMaxSize(),
+                    listState,
+                    contentPadding = PaddingValues(bottom = padding.bottomBehind(bars) + 88.dp),
+                ) {
                     items(topics, key = { it.conversation.key() }) { row ->
                         ConversationListItem(row, state.realm, Modifier.animateItem(), showChannel = false) {
                             onNavigate(row.conversation.toScreen())

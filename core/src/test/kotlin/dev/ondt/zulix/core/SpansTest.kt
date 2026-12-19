@@ -122,8 +122,10 @@ class SpansTest {
         assertEquals("t7:lunch", NarrowKey.of(Narrow.InConversation(Conversation.Topic(7, "Lunch"))))
         assertEquals("d8,9", NarrowKey.of(Narrow.InConversation(Conversation.Direct.of(listOf(9, 8, 5), 5))))
         assertEquals("c7", NarrowKey.of(channel))
-        assertEquals(listOf("all", "mentions", "starred", "reactions"),
-            listOf(Narrow.CombinedFeed, Narrow.Mentions, Narrow.Starred, Narrow.Reactions).map(NarrowKey::of))
+        assertEquals(
+            listOf("all", "mentions", "starred", "reactions"),
+            listOf(Narrow.CombinedFeed, Narrow.Mentions, Narrow.Starred, Narrow.Reactions).map(NarrowKey::of),
+        )
     }
 
     @Test fun eventsFeedChannelsOnlyWhileSubscribed() {
@@ -137,8 +139,7 @@ class SpansTest {
 
     // region What a fetch proves
 
-    private fun result(vararg ids: Long, oldest: Boolean = false, newest: Boolean = false, anchor: Long? = null) =
-        MessagesResult(ids.map(::message), anchor, oldest, newest)
+    private fun result(vararg ids: Long, oldest: Boolean = false, newest: Boolean = false, anchor: Long? = null) = MessagesResult(ids.map(::message), anchor, oldest, newest)
 
     private fun message(id: Long) = ApiMessage(id, "stream", 7, "lunch", JsonPrimitive("design"), 8, "Aaron", null, "", 0)
 
@@ -161,8 +162,17 @@ class SpansTest {
     @Test fun newestAndFirstUnreadUseTheAnswersAnchor() {
         assertEquals(s(10, LIVE), proven(null, true, 50, 0, result(10, 20, newest = true, anchor = 20), live = true))
         // Nothing found: the server answers with an anchor beyond every ID.
-        assertEquals(s(0, LIVE), proven(null, true, 50, 0,
-            result(oldest = true, newest = true, anchor = 10_000_000_000_000_000), live = true))
+        assertEquals(
+            s(0, LIVE),
+            proven(
+                null,
+                true,
+                50,
+                0,
+                result(oldest = true, newest = true, anchor = 10_000_000_000_000_000),
+                live = true,
+            ),
+        )
         assertNull(proven(null, true, 50, 0, result(newest = true, anchor = 10_000_000_000_000_000), live = false))
     }
 

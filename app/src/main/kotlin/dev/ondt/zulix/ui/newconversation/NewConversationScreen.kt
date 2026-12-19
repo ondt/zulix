@@ -76,7 +76,9 @@ class NewConversationViewModel @Inject constructor(sessions: SessionManager) : V
 
 @Composable
 fun NewConversationScreen(
-    channelId: Int?, onBack: () -> Unit, onStart: (Conversation) -> Unit,
+    channelId: Int?,
+    onBack: () -> Unit,
+    onStart: (Conversation) -> Unit,
     viewModel: NewConversationViewModel = hiltViewModel(),
 ) {
     val realm by viewModel.realm.collectAsStateWithLifecycle()
@@ -93,21 +95,32 @@ fun NewConversationContent(initialChannelId: Int?, realm: RealmState, onBack: ()
         topBar = {
             TopAppBar(
                 title = {
-                    Text(channel?.let { stringResource(R.string.new_conversation_topic_in, it.name) } ?: stringResource(R.string.new_message),
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        channel?.let { stringResource(R.string.new_conversation_topic_in, it.name) } ?: stringResource(R.string.new_message),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 },
                 navigationIcon = {
-                    AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back),
-                        { if (channelId != null && initialChannelId == null) channelId = null else onBack() })
+                    AppIconButton(
+                        R.drawable.ic_arrow_left,
+                        stringResource(R.string.back),
+                        { if (channelId != null && initialChannelId == null) channelId = null else onBack() },
+                    )
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = channel?.let { ZulixTheme.colors.recipientBar(it.color) } ?: ZulixTheme.colors.navigation))
+                    containerColor = channel?.let { ZulixTheme.colors.recipientBar(it.color) } ?: ZulixTheme.colors.navigation,
+                ),
+            )
         },
         containerColor = ZulixTheme.colors.background,
     ) { padding ->
         Column(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize().imePadding()) {
-            if (channel != null) TopicForm(channel, realm, onStart)
-            else RecipientPicker(realm, onPickChannel = { channelId = it.id }, onStart)
+            if (channel != null) {
+                TopicForm(channel, realm, onStart)
+            } else {
+                RecipientPicker(realm, onPickChannel = { channelId = it.id }, onStart)
+            }
         }
     }
 }
@@ -118,7 +131,9 @@ private fun TopicForm(channel: Channel, realm: RealmState, onStart: (Conversatio
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     val canStart = topic.isNotBlank() || !realm.mandatoryTopics
-    fun start() { if (canStart) onStart(Conversation.Topic(channel.id, topic.trim())) }
+    fun start() {
+        if (canStart) onStart(Conversation.Topic(channel.id, topic.trim()))
+    }
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedTextField(
             topic, { if (it.codePointCount(0, it.length) <= realm.maxTopicLength) topic = it },
@@ -127,7 +142,8 @@ private fun TopicForm(channel: Channel, realm: RealmState, onStart: (Conversatio
             placeholder = { if (!realm.mandatoryTopics) Text(realm.emptyTopicName, fontStyle = FontStyle.Italic) },
             singleLine = true, colors = textFieldColors(),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Go),
-            keyboardActions = KeyboardActions(onGo = { start() }))
+            keyboardActions = KeyboardActions(onGo = { start() }),
+        )
         Button(::start, enabled = canStart, colors = filledButtonColors()) { Text(stringResource(R.string.new_conversation_start)) }
     }
 }
@@ -148,21 +164,33 @@ private fun RecipientPicker(realm: RealmState, onPickChannel: (Channel) -> Unit,
     }
 
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().focusRequester(focus),
+        OutlinedTextField(
+            query,
+            { query = it },
+            Modifier.fillMaxWidth().focusRequester(focus),
             placeholder = { Text(stringResource(R.string.new_conversation_filter)) },
-            leadingIcon = { AppIcon(R.drawable.ic_filter_alt) }, singleLine = true, colors = textFieldColors())
+            leadingIcon = { AppIcon(R.drawable.ic_filter_alt) },
+            singleLine = true,
+            colors = textFieldColors(),
+        )
         if (pickedIds.isNotEmpty()) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 pickedIds.forEach { id ->
                     val name = realm.userName(id)
                     // As the web app's input_pill.hbs, with the status emoji after the name.
-                    InputChip(selected = true, onClick = { pickedIds = pickedIds - id }, label = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(name)
-                            realm.statusEmojiOf(id)?.let { StatusEmojiView(it) }
-                        }
-                    },
-                        trailingIcon = { AppIcon(R.drawable.ic_close, size = 14.dp, contentDescription = stringResource(R.string.remove_person, name)) })
+                    InputChip(
+                        selected = true,
+                        onClick = { pickedIds = pickedIds - id },
+                        label = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(name)
+                                realm.statusEmojiOf(id)?.let { StatusEmojiView(it) }
+                            }
+                        },
+                        trailingIcon = {
+                            AppIcon(R.drawable.ic_close, size = 14.dp, contentDescription = stringResource(R.string.remove_person, name))
+                        },
+                    )
                 }
                 TextButton({ onStart(Conversation.Direct.of(pickedIds, realm.selfUserId)) }) {
                     Text(stringResource(R.string.new_conversation_start))
@@ -181,7 +209,10 @@ private fun RecipientPicker(realm: RealmState, onPickChannel: (Channel) -> Unit,
         if (people.isNotEmpty()) {
             item(key = "people") { SectionTitle(stringResource(R.string.new_conversation_people)) }
             items(people, key = { "u${it.id}" }) { user ->
-                PickerRow(user.name, { pickedIds = pickedIds + user.id; query = "" }, realm.statusEmojiOf(user.id)) {
+                PickerRow(user.name, {
+                    pickedIds = pickedIds + user.id
+                    query = ""
+                }, realm.statusEmojiOf(user.id)) {
                     Avatar(user.avatarUrl?.let { absoluteUrl(it) }, 28.dp)
                 }
             }
@@ -200,11 +231,18 @@ private fun String.matches(query: String): Boolean {
 @Composable
 private fun PickerRow(name: String, onClick: () -> Unit, status: StatusEmoji? = null, icon: @Composable () -> Unit) = Row(
     Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 16.dp),
-    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+    verticalAlignment = Alignment.CenterVertically,
 ) {
     icon()
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            name,
+            Modifier.weight(1f, fill = false),
+            style = MaterialTheme.typography.bodyLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
         // As in the web app's typeahead_list_item.hbs.
         if (status != null) CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.bodyLarge) { StatusEmojiView(status) }
     }

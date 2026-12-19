@@ -22,7 +22,8 @@ enum class RecentView(val key: String) {
     STANDARD("unmuted_topics"),
 
     /** Includes muted channels and topics. */
-    ALL_TOPICS("all_topics");
+    ALL_TOPICS("all_topics"),
+    ;
 
     companion object {
         fun of(key: String?) = entries.find { it.key == key } ?: STANDARD
@@ -33,9 +34,15 @@ enum class RecentView(val key: String) {
 sealed interface FolderFilter {
     val value: Int
 
-    data object Any : FolderFilter { override val value = -102 }
-    data object Uncategorized : FolderFilter { override val value = -101 }
-    data class Folder(val id: Int) : FolderFilter { override val value get() = id }
+    data object Any : FolderFilter {
+        override val value = -102
+    }
+    data object Uncategorized : FolderFilter {
+        override val value = -101
+    }
+    data class Folder(val id: Int) : FolderFilter {
+        override val value get() = id
+    }
 
     companion object {
         /** A folder that no longer exists means any folder, as when the web app loads its saved filter. */
@@ -66,9 +73,11 @@ enum class RecentSortBy { TIME, CHANNEL, CONVERSATION, UNREAD }
 data class RecentSort(val by: RecentSortBy = RecentSortBy.TIME, val descending: Set<RecentSortBy> = setOf(RecentSortBy.TIME)) {
     val isDescending get() = by in descending
 
-    fun choose(column: RecentSortBy): RecentSort =
-        if (column != by) copy(by = column)
-        else copy(descending = if (column in descending) descending - column else descending + column)
+    fun choose(column: RecentSortBy): RecentSort = if (column != by) {
+        copy(by = column)
+    } else {
+        copy(descending = if (column in descending) descending - column else descending + column)
+    }
 }
 
 /** A row of the list, before filtering. */
@@ -95,7 +104,9 @@ data class RecentConversation(
  * of that time is missing here.
  */
 fun RealmState.recentConversations(
-    newest: Collection<Message>, senders: Map<Conversation, List<Int>>, from: Long,
+    newest: Collection<Message>,
+    senders: Map<Conversation, List<Int>>,
+    from: Long,
 ): List<RecentConversation> = newest.filter { it.id >= from }.sortedByDescending { it.id }.map { message ->
     val conversation = message.conversation
     val who = senders[conversation] ?: listOf(message.senderId)
@@ -118,8 +129,10 @@ fun RealmState.shows(row: RecentConversation, filters: RecentFilters, query: Str
     if (conversation is Conversation.Topic && channel == null) return false
     when (val folder = filters.folder) {
         FolderFilter.Any -> Unit
+
         // A folder filter hides every direct message.
         FolderFilter.Uncategorized -> if (channel == null || channel.folderId != null) return false
+
         is FolderFilter.Folder -> if (channel == null || channel.folderId != folder.id) return false
     }
     if (filters.unread && row.unread == 0) return false
@@ -129,10 +142,14 @@ fun RealmState.shows(row: RecentConversation, filters: RecentFilters, query: Str
             val visibility = row.visibility
             val unmutedOrFollowed = visibility == TopicVisibility.UNMUTED || visibility == TopicVisibility.FOLLOWED
             if (filters.view == RecentView.STANDARD &&
-                (visibility == TopicVisibility.MUTED || channel!!.isMuted && !unmutedOrFollowed)) return false
+                (visibility == TopicVisibility.MUTED || channel!!.isMuted && !unmutedOrFollowed)
+            ) {
+                return false
+            }
             if (filters.view == RecentView.FOLLOWED_TOPICS && visibility != TopicVisibility.FOLLOWED) return false
             return topicMatches(query, channel!!.name, topicName(conversation.topic))
         }
+
         is Conversation.Direct -> {
             if (!filters.includeDms) return false
             // Hidden when everyone else in it is muted.
@@ -145,7 +162,10 @@ fun RealmState.shows(row: RecentConversation, filters: RecentFilters, query: Str
 
 /** The rows to show, in order. */
 fun RealmState.recentRows(
-    all: List<RecentConversation>, filters: RecentFilters, query: String, sort: RecentSort,
+    all: List<RecentConversation>,
+    filters: RecentFilters,
+    query: String,
+    sort: RecentSort,
 ): List<RecentConversation> = all.filter { shows(it, filters, query) }.sortedWith(recentComparator(sort))
 
 // region Sorting
@@ -160,12 +180,15 @@ fun RealmState.recentComparator(sort: RecentSort): Comparator<RecentConversation
     fun Comparator<RecentConversation>.directed() = if (down) reversed() else this
     return when (sort.by) {
         RecentSortBy.TIME -> compareBy<RecentConversation> { it.lastId }.directed()
+
         // Recency stays newest first within a channel, whichever way the channels go.
         RecentSortBy.CHANNEL -> compareBy<RecentConversation> { it.typeKey }.thenBy { channelSortName(it) }.directed()
             .then(newestFirst)
+
         RecentSortBy.CONVERSATION -> compareBy<RecentConversation> { it.typeKey }.thenBy { channelSortName(it) }
             .thenBy { (it.conversation as? Conversation.Topic)?.topic?.lowercase() ?: "" }.directed()
             .then(newestFirst)
+
         // Conversations with unread messages come first either way.
         RecentSortBy.UNREAD -> compareBy<RecentConversation> { it.unread == 0 }
             .then(compareBy<RecentConversation> { it.unread }.thenBy { it.lastId }.directed())

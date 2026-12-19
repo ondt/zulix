@@ -85,7 +85,8 @@ class ReadySetTest {
     }
 
     @Test fun whatTheStoreCoversNeedsNoRequestAndOpensAtOnce() = test({
-        history += topicMessage(3, flags = "\"mentioned\",\"read\""); history += topicMessage(4, flags = "\"mentioned\"")
+        history += topicMessage(3, flags = "\"mentioned\",\"read\"")
+        history += topicMessage(4, flags = "\"mentioned\"")
         unread = """{"streams":[{"stream_id":7,"topic":"lunch","unread_message_ids":[4]}],"mentions":[4]}"""
     }) {
         session.ensureReady(listOf(Narrow.Mentions, Narrow.Reactions, Narrow.CombinedFeed))

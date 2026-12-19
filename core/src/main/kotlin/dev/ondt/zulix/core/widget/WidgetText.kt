@@ -9,13 +9,19 @@ package dev.ondt.zulix.core.widget
  * voters' names as the web app does (people.get_full_names_for_poll_option).
  */
 fun Widget.plainText(names: (List<Int>) -> String, defaultTitle: String = TodoList.DEFAULT_TITLE): String = when (this) {
-    is Poll -> (listOfNotNull(question.trim().ifEmpty { null }) + options.map { option ->
-        val voters = if (option.voterIds.isEmpty()) "" else " (${names(option.voterIds)})"
-        "${option.voterIds.size} ${option.text}$voters"
-    }).joinToString("\n")
-    is TodoList -> (listOf(title ?: defaultTitle) + tasks.map { task ->
-        val box = if (task.isDone) "☑" else "☐"
-        "$box ${task.name}" + if (task.description.isEmpty()) "" else ": ${task.description}"
-    }).joinToString("\n")
+    is Poll -> (
+        listOfNotNull(question.trim().ifEmpty { null }) + options.map { option ->
+            val voters = if (option.voterIds.isEmpty()) "" else " (${names(option.voterIds)})"
+            "${option.voterIds.size} ${option.text}$voters"
+        }
+        ).joinToString("\n")
+
+    is TodoList -> (
+        listOf(title ?: defaultTitle) + tasks.map { task ->
+            val box = if (task.isDone) "☑" else "☐"
+            "$box ${task.name}" + if (task.description.isEmpty()) "" else ": ${task.description}"
+        }
+        ).joinToString("\n")
+
     is ChoiceForm -> (listOfNotNull(heading.ifEmpty { null }) + choices.map { "${it.shortName} ${it.longName}" }).joinToString("\n")
 }

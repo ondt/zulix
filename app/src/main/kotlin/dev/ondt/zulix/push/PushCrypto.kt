@@ -16,15 +16,13 @@ object PushCrypto {
     private val sodium by lazy { LazySodiumAndroid(SodiumAndroid()) }
 
     /** One prefix byte followed by a random 32-byte key. */
-    fun newPushKey(): ByteArray =
-        byteArrayOf(SECRETBOX_PREFIX) + ByteArray(32).also { SecureRandom().nextBytes(it) }
+    fun newPushKey(): ByteArray = byteArrayOf(SECRETBOX_PREFIX) + ByteArray(32).also { SecureRandom().nextBytes(it) }
 
     /** Random unsigned 32-bit ID the server echoes back with every push. */
     fun newPushKeyId(): Long = SecureRandom().nextInt().toLong() and 0xFFFFFFFFL
 
     /** First 8 bytes of SHA-256(token). */
-    fun tokenId(token: String): ByteArray =
-        MessageDigest.getInstance("SHA-256").digest(token.toByteArray()).copyOf(8)
+    fun tokenId(token: String): ByteArray = MessageDigest.getInstance("SHA-256").digest(token.toByteArray()).copyOf(8)
 
     /** crypto_box_seal: only the holder of the bouncer's private key can open this. */
     fun sealToBouncer(bouncerPublicKey: ByteArray, plaintext: ByteArray): ByteArray {
@@ -43,8 +41,15 @@ object PushCrypto {
         val nonce = encrypted.copyOfRange(0, NONCE_BYTES)
         val box = encrypted.copyOfRange(NONCE_BYTES, encrypted.size)
         val out = ByteArray(box.size - MAC_BYTES)
-        check(sodium.cryptoSecretBoxOpenEasy(
-            out, box, box.size.toLong(), nonce, pushKey.copyOfRange(1, 33))) {
+        check(
+            sodium.cryptoSecretBoxOpenEasy(
+                out,
+                box,
+                box.size.toLong(),
+                nonce,
+                pushKey.copyOfRange(1, 33),
+            ),
+        ) {
             "Decryption failed: wrong key or corrupted data"
         }
         return out

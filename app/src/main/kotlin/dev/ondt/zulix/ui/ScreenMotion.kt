@@ -52,31 +52,33 @@ internal object ScreenMotion {
     private val SharedAxisFade = tween<Float>(durationMillis = 90, delayMillis = 50, easing = LinearEasing)
 
     /** Opening a screen: the new one comes in from the right, over the old one going left. */
-    fun forward(): ContentTransform =
-        (slideInHorizontally { (it * SLIDE_FRACTION).toInt() } + fadeIn(SharedAxisFade)) togetherWith
-            (slideOutHorizontally { (-it * SLIDE_FRACTION).toInt() } + fadeOut(SharedAxisFade))
+    fun forward(): ContentTransform = (slideInHorizontally { (it * SLIDE_FRACTION).toInt() } + fadeIn(SharedAxisFade)) togetherWith
+        (slideOutHorizontally { (-it * SLIDE_FRACTION).toInt() } + fadeOut(SharedAxisFade))
 
     /** The back arrow and a tap on Android's back: the reverse, with the old screen still on top. */
-    fun backward(): ContentTransform =
-        ((slideInHorizontally { (-it * SLIDE_FRACTION).toInt() } + fadeIn(SharedAxisFade)) togetherWith
-            (slideOutHorizontally { (it * SLIDE_FRACTION).toInt() } + fadeOut(SharedAxisFade)))
-            .apply { targetContentZIndex = BELOW }
+    fun backward(): ContentTransform = (
+        (slideInHorizontally { (-it * SLIDE_FRACTION).toInt() } + fadeIn(SharedAxisFade)) togetherWith
+            (slideOutHorizontally { (it * SLIDE_FRACTION).toInt() } + fadeOut(SharedAxisFade))
+        )
+        .apply { targetContentZIndex = BELOW }
 
     /**
      * The end of a back gesture that went through. The screen below already shows (see
      * [ScreenBack]), so it only slides into place, as Material's backward transform catches up
      * from the gesture.
      */
-    fun backwardAfterGesture(): ContentTransform =
-        (slideInHorizontally { (-it * SLIDE_FRACTION).toInt() } togetherWith
-            (slideOutHorizontally { (it * SLIDE_FRACTION).toInt() } + fadeOut(SharedAxisFade)))
-            .apply { targetContentZIndex = BELOW }
+    fun backwardAfterGesture(): ContentTransform = (
+        slideInHorizontally { (-it * SLIDE_FRACTION).toInt() } togetherWith
+            (slideOutHorizontally { (it * SLIDE_FRACTION).toInt() } + fadeOut(SharedAxisFade))
+        )
+        .apply { targetContentZIndex = BELOW }
 
     /** Between the tabs of the navigation bar. */
-    fun fadeThrough(): ContentTransform =
-        (fadeIn(tween(FADE_THROUGH_IN_MILLIS, delayMillis = FADE_THROUGH_OUT_MILLIS, easing = LinearEasing)) +
-            scaleIn(initialScale = FADE_THROUGH_INITIAL_SCALE)) togetherWith
-            (fadeOut(tween(FADE_THROUGH_OUT_MILLIS, easing = LinearEasing)) + scaleOut(targetScale = FADE_THROUGH_TARGET_SCALE))
+    fun fadeThrough(): ContentTransform = (
+        fadeIn(tween(FADE_THROUGH_IN_MILLIS, delayMillis = FADE_THROUGH_OUT_MILLIS, easing = LinearEasing)) +
+            scaleIn(initialScale = FADE_THROUGH_INITIAL_SCALE)
+        ) togetherWith
+        (fadeOut(tween(FADE_THROUGH_OUT_MILLIS, easing = LinearEasing)) + scaleOut(targetScale = FADE_THROUGH_TARGET_SCALE))
 
     const val FADE_THROUGH_OUT_MILLIS = 90
     const val FADE_THROUGH_IN_MILLIS = 210
@@ -97,8 +99,7 @@ internal object ScreenMotion {
     fun containerOpen(): ContentTransform = EnterTransition.None togetherWith ExitTransition.None
 
     /** Going back to the spot: the same, with the screen being left on top. */
-    fun containerClose(): ContentTransform =
-        (EnterTransition.None togetherWith ExitTransition.None).apply { targetContentZIndex = BELOW }
+    fun containerClose(): ContentTransform = (EnterTransition.None togetherWith ExitTransition.None).apply { targetContentZIndex = BELOW }
 
     const val CONTAINER_OPEN_MILLIS = 500
     const val CONTAINER_CLOSE_MILLIS = 400
@@ -107,12 +108,15 @@ internal object ScreenMotion {
      * Material 3's emphasized easing, m3_sys_motion_easing_emphasized_path_data: two cubic curves,
      * quick to start and long to settle.
      */
-    val EmphasizedEasing by lazy { // lazily, as a Path needs Android
-        PathEasing(Path().apply {
-            moveTo(0f, 0f)
-            cubicTo(0.05f, 0f, 0.133333f, 0.06f, 0.166666f, 0.4f)
-            cubicTo(0.208333f, 0.82f, 0.25f, 1f, 1f, 1f)
-        })
+    val EmphasizedEasing by lazy {
+        // lazily, as a Path needs Android
+        PathEasing(
+            Path().apply {
+                moveTo(0f, 0f)
+                cubicTo(0.05f, 0f, 0.133333f, 0.06f, 0.166666f, 0.4f)
+                cubicTo(0.208333f, 0.82f, 0.25f, 1f, 1f, 1f)
+            },
+        )
     }
 
     fun containerSpec(opening: Boolean): FiniteAnimationSpec<Float> =

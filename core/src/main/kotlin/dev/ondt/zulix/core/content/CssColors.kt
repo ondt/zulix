@@ -14,8 +14,11 @@ fun parseCssColor(value: String): Int? {
             else -> return null
         }
         val number = full.toLongOrNull(16) ?: return null
-        return if (full.length == 6) (0xFF000000 or number).toInt()
-        else ((number and 0xFF) shl 24 or (number shr 8)).toInt()
+        return if (full.length == 6) {
+            (0xFF000000 or number).toInt()
+        } else {
+            ((number and 0xFF) shl 24 or (number shr 8)).toInt()
+        }
     }
     RGB.matchEntire(text)?.let { match ->
         val parts = match.groupValues[1].split(',').map { it.trim() }

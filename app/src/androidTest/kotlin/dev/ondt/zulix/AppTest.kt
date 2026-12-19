@@ -25,7 +25,6 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.isSelected
-import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
@@ -36,6 +35,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.printToString
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
@@ -70,11 +70,16 @@ class AppTest {
         const val TIMEOUT = 90_000L
     }
 
-    @get:Rule(order = 0) val notifications: GrantPermissionRule = GrantPermissionRule.grant(Manifest.permission.POST_NOTIFICATIONS)
-    @get:Rule(order = 1) val compose = createEmptyComposeRule()
+    @get:Rule(order = 0)
+    val notifications: GrantPermissionRule = GrantPermissionRule.grant(Manifest.permission.POST_NOTIFICATIONS)
+
+    @get:Rule(order = 1)
+    val compose = createEmptyComposeRule()
 
     private val graph = EntryPointAccessors.fromApplication(
-        InstrumentationRegistry.getInstrumentation().targetContext.applicationContext, TestGraph::class.java)
+        InstrumentationRegistry.getInstrumentation().targetContext.applicationContext,
+        TestGraph::class.java,
+    )
     private val accounts = graph.accounts()
     private val server = DemoServer()
     private var activity: ActivityScenario<MainActivity>? = null
@@ -94,8 +99,13 @@ class AppTest {
     /** Stores the account directly: a full login would also register with Google for push. */
     private fun start(loggedIn: Boolean = true) {
         runBlocking {
-            accounts.setAccount(if (!loggedIn) null else
-                Account(server.url, DemoServer.EMAIL, DemoServer.API_KEY, userId = 5))
+            accounts.setAccount(
+                if (!loggedIn) {
+                    null
+                } else {
+                    Account(server.url, DemoServer.EMAIL, DemoServer.API_KEY, userId = 5)
+                },
+            )
         }
         activity = ActivityScenario.launch(MainActivity::class.java)
     }
@@ -107,7 +117,10 @@ class AppTest {
         throw AssertionError("Never saw ${matcher.description}.\nOn screen: $shown\nServer saw: ${server.requests.map { it.first }}", e)
     }
     private fun waitFor(text: String) = waitFor(hasText(text, substring = true))
-    private fun tap(text: String) { waitFor(text); compose.onAllNodesWithText(text, substring = true).onFirst().performClick() }
+    private fun tap(text: String) {
+        waitFor(text)
+        compose.onAllNodesWithText(text, substring = true).onFirst().performClick()
+    }
     private fun shoot(name: String) {
         compose.waitForIdle()
         Thread.sleep(500) // images fade in
@@ -132,17 +145,25 @@ class AppTest {
 
     @Test fun theTextBoxStaysAboveTheNavigationBarAndKeyboard() {
         start()
-        tap("flaky CI"); waitFor("Found it."); shoot("conversation")
+        tap("flaky CI")
+        waitFor("Found it.")
+        shoot("conversation")
         assertEquals(8f, (screen.bottom - navigationBar - bounds(hasSetTextAction()).bottom).value, 1f) // its own padding
         compose.onNode(hasSetTextAction()).performClick()
-        val keyboard = waitForKeyboard(); shoot("conversation_keyboard")
+        val keyboard = waitForKeyboard()
+        shoot("conversation_keyboard")
         assertEquals(8f, (screen.bottom - keyboard - bounds(hasSetTextAction()).bottom).value, 1f)
     }
 
     @Test fun feedsEndAboveTheNavigationBar() {
         start()
-        tap("Channels"); tap("engineering"); waitFor("Builds, bugs and code review"); shoot("topics")
-        compose.onNodeWithContentDescription("Channel feed").performClick(); waitFor("Found it."); shoot("channel_feed")
+        tap("Channels")
+        tap("engineering")
+        waitFor("Builds, bugs and code review")
+        shoot("topics")
+        compose.onNodeWithContentDescription("Channel feed").performClick()
+        waitFor("Found it.")
+        shoot("channel_feed")
         val lowest = compose.onAllNodes(hasAnyAncestor(hasScrollAction())).let { nodes ->
             nodes.fetchSemanticsNodes().indices.maxOf { nodes[it].getUnclippedBoundsInRoot().bottom }
         }
@@ -152,8 +173,11 @@ class AppTest {
     /** Only buttons need this: the gesture bar is thin enough to scroll behind. */
     @Test fun feedsStopAboveNavigationButtons() {
         start()
-        tap("Channels"); tap("engineering"); waitFor("Builds, bugs and code review")
-        compose.onNodeWithContentDescription("Channel feed").performClick(); waitFor("Found it.")
+        tap("Channels")
+        tap("engineering")
+        waitFor("Builds, bugs and code review")
+        compose.onNodeWithContentDescription("Channel feed").performClick()
+        waitFor("Found it.")
         assumeTrue(covered(Type.tappableElement()).bottom > 0)
         assertEquals((screen.bottom - navigationBar).value, bounds(hasScrollAction()).bottom.value, 1f)
     }
@@ -161,22 +185,27 @@ class AppTest {
     @Test fun theRecipientListReachesTheKeyboard() {
         start()
         waitFor("flaky CI")
-        compose.onNodeWithContentDescription("New message").performClick(); waitFor("Filter people and channels")
-        val keyboard = waitForKeyboard(); shoot("new_conversation")
+        compose.onNodeWithContentDescription("New message").performClick()
+        waitFor("Filter people and channels")
+        val keyboard = waitForKeyboard()
+        shoot("new_conversation")
         assertEquals((screen.bottom - keyboard).value, bounds(hasScrollToIndexAction()).bottom.value, 1f)
     }
 
     @Test fun theImageViewerHasOneTitleBar() {
         start()
         tap("app mockups")
-        waitFor(hasContentDescription("inbox.png")); compose.onNodeWithContentDescription("inbox.png").performClick()
-        waitFor(hasContentDescription("Open in browser")); shoot("image_viewer")
+        waitFor(hasContentDescription("inbox.png"))
+        compose.onNodeWithContentDescription("inbox.png").performClick()
+        waitFor(hasContentDescription("Open in browser"))
+        shoot("image_viewer")
         assertTrue(bounds(hasText("inbox.png")).bottom < covered(Type.statusBars()).top.asDp + 48.dp)
     }
 
     @Test fun topicsLineUpWithTheirChannel() {
         start()
-        waitFor("flaky CI"); shoot("inbox")
+        waitFor("flaky CI")
+        shoot("inbox")
         compose.onNodeWithText("production").assertDoesNotExist() // muted channel
         // The text itself: in the merged tree these would be whole rows, which all start at the edge.
         fun start(name: String) = compose.onAllNodesWithText(name, useUnmergedTree = true).onFirst().getUnclippedBoundsInRoot().left.value
@@ -187,9 +216,16 @@ class AppTest {
     @Test fun everyTabOpens() {
         start()
         waitFor("flaky CI")
-        tap("Recent"); waitFor("Filter topics"); waitFor("flaky CI"); shoot("recent")
-        tap("Channels"); waitFor("deploys"); shoot("channels")
-        tap("Direct"); waitFor("Aaron Novák, Cordelia Lear"); shoot("direct")
+        tap("Recent")
+        waitFor("Filter topics")
+        waitFor("flaky CI")
+        shoot("recent")
+        tap("Channels")
+        waitFor("deploys")
+        shoot("channels")
+        tap("Direct")
+        waitFor("Aaron Novák, Cordelia Lear")
+        shoot("direct")
     }
 
     @Test fun readingMarksMessagesReadOnTheServer() {
@@ -204,7 +240,8 @@ class AppTest {
 
     @Test fun liveMessagesAppearAndCanBeAnswered() {
         start()
-        tap("flaky CI"); waitFor("Found it.")
+        tap("flaky CI")
+        waitFor("Found it.")
         server.deliver(server.post(8, 2, "flaky CI", "<p>Merged, thanks all!</p>", 0, isUnread = true))
         waitFor("Merged, thanks all!")
         compose.onNode(hasSetTextAction()).performTextInput("Nice work & thank you")
@@ -233,7 +270,8 @@ class AppTest {
     @Test fun aRefusedMessageStaysWithTheReason() {
         server.sendFails = true
         start()
-        tap("lunch"); waitFor("Pizza today?")
+        tap("lunch")
+        waitFor("Pizza today?")
         compose.onNode(hasSetTextAction()).performTextInput("Yes please")
         compose.onNodeWithContentDescription("Send").performClick()
         waitFor("You do not have permission to post in this channel.")
@@ -242,7 +280,8 @@ class AppTest {
 
     @Test fun mentionsAutocomplete() {
         start()
-        tap("flaky CI"); waitFor("Found it.")
+        tap("flaky CI")
+        waitFor("Found it.")
         compose.onNode(hasSetTextAction()).performTextInput("Thanks @zof")
         waitFor("Žofie Malá")
         shoot("autocomplete")
@@ -254,7 +293,8 @@ class AppTest {
 
     @Test fun uploadedImagesLoadWithTheLogin() {
         start()
-        tap("app mockups"); waitFor("First pass")
+        tap("app mockups")
+        waitFor("First pass")
         compose.waitUntil(TIMEOUT) { server.imageAuthorizations.isNotEmpty() }
         assertTrue(server.imageAuthorizations.all { it != null && it.startsWith("Basic ") })
         shoot("image")
@@ -262,17 +302,24 @@ class AppTest {
 
     @Test fun messageActionsOpen() {
         start()
-        tap("flaky CI"); waitFor("Found it.")
+        tap("flaky CI")
+        waitFor("Found it.")
         compose.onAllNodesWithText("Found it.", substring = true).onFirst().performTouchInput { longClick() }
         waitFor("Quote and reply")
-        Thread.sleep(300); compose.waitForIdle()
+        Thread.sleep(300)
+        compose.waitForIdle()
     }
 
     @Test fun channelTopicsAndFeeds() {
         start()
         waitFor("flaky CI")
-        tap("Channels"); tap("engineering"); waitFor("Builds, bugs and code review"); shoot("topics")
-        compose.onNodeWithContentDescription("Channel feed").performClick(); waitFor("Found it."); shoot("channel_feed")
+        tap("Channels")
+        tap("engineering")
+        waitFor("Builds, bugs and code review")
+        shoot("topics")
+        compose.onNodeWithContentDescription("Channel feed").performClick()
+        waitFor("Found it.")
+        shoot("channel_feed")
     }
 
     private fun systemBack(action: OnBackPressedDispatcher.() -> Unit) = activity!!.onActivity { it.onBackPressedDispatcher.action() }
@@ -280,7 +327,8 @@ class AppTest {
 
     /** Where the conversation's back arrow is, a little while into going back. */
     private fun arrowWhileGoingBack(goBack: () -> Unit): DpRect {
-        tap("flaky CI"); waitFor("Found it.")
+        tap("flaky CI")
+        waitFor("Found it.")
         compose.waitForIdle()
         compose.mainClock.autoAdvance = false
         goBack()
@@ -316,7 +364,8 @@ class AppTest {
     /** Holding the back button down shows no preview, and let go without going back, nothing moved. */
     @Test fun aLongPressOfTheBackButtonShowsNoPreview() {
         start()
-        tap("flaky CI"); waitFor("Found it.")
+        tap("flaky CI")
+        waitFor("Found it.")
         compose.waitForIdle()
         val arrow = hasContentDescription("Back")
         val before = bounds(arrow)
@@ -337,7 +386,8 @@ class AppTest {
     /** A back gesture shrinks the screen with the finger; let go early, the screen stays. */
     @Test fun aCancelledBackGestureKeepsTheScreen() {
         start()
-        tap("flaky CI"); waitFor("Found it.")
+        tap("flaky CI")
+        waitFor("Found it.")
         compose.waitForIdle()
         val arrow = hasContentDescription("Back")
         val before = bounds(arrow)
@@ -358,7 +408,8 @@ class AppTest {
     /** A back gesture that goes through ends on the previous screen. */
     @Test fun aBackGestureGoesBack() {
         start()
-        tap("flaky CI"); waitFor("Found it.")
+        tap("flaky CI")
+        waitFor("Found it.")
         compose.waitForIdle()
         systemBack { dispatchOnBackStarted(backEvent(0f)) }
         systemBack { dispatchOnBackProgressed(backEvent(0.4f)) }
@@ -402,11 +453,19 @@ class AppTest {
             compose.waitUntil(TIMEOUT) { compose.onAllNodes(recipients).fetchSemanticsNodes().isEmpty() }
             compose.onNodeWithText("flaky CI").assertExists()
         }
-        open(); press("Back"); backOnHome()
-        open(); systemBack { onBackPressed() }; backOnHome()
-        open(); backGesture(); backOnHome()
+        open()
+        press("Back")
+        backOnHome()
+        open()
+        systemBack { onBackPressed() }
+        backOnHome()
+        open()
+        backGesture()
+        backOnHome()
         // And it opens again from there.
-        open(); press("Back"); backOnHome()
+        open()
+        press("Back")
+        backOnHome()
     }
 
     /**
@@ -435,9 +494,15 @@ class AppTest {
             waitFor(preview)
             waitFor("First pass")
         }
-        open(); press("Back"); backInConversation()
-        open(); systemBack { onBackPressed() }; backInConversation()
-        open(); backGesture(); backInConversation()
+        open()
+        press("Back")
+        backInConversation()
+        open()
+        systemBack { onBackPressed() }
+        backInConversation()
+        open()
+        backGesture()
+        backInConversation()
     }
 
     /** Back from another tab goes to the first one; tapping a tab again keeps you on it. */
@@ -445,7 +510,8 @@ class AppTest {
         start()
         waitFor("flaky CI")
         fun tab(label: String) = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and hasText(label)
-        compose.onNode(tab("Channels")).performClick(); waitFor("deploys")
+        compose.onNode(tab("Channels")).performClick()
+        waitFor("deploys")
         compose.onNode(tab("Channels")).performClick() // again: it stays, back at the top
         compose.waitForIdle()
         compose.onNode(tab("Channels")).assertIsSelected()
@@ -464,18 +530,23 @@ class AppTest {
     /** Android's back on the window on top, such as a sheet's, the way [systemBack] sends it to the app's. */
     private fun topWindowBack(action: OnBackPressedDispatcher.() -> Unit) {
         assumeTrue("Finding the top window needs Android 10", Build.VERSION.SDK_INT >= 29)
-        if (Build.VERSION.SDK_INT >= 29) InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            WindowInspector.getGlobalWindowViews().asReversed()
-                .firstNotNullOf { it.findViewTreeOnBackPressedDispatcherOwner() }.onBackPressedDispatcher.action()
+        if (Build.VERSION.SDK_INT >= 29) {
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                WindowInspector.getGlobalWindowViews().asReversed()
+                    .firstNotNullOf { it.findViewTreeOnBackPressedDispatcherOwner() }.onBackPressedDispatcher.action()
+            }
         }
     }
 
-    private fun waitForGone(matcher: SemanticsMatcher) =
-        compose.waitUntil(TIMEOUT) { compose.onAllNodes(matcher).fetchSemanticsNodes().isEmpty() }
+    private fun waitForGone(matcher: SemanticsMatcher) = compose.waitUntil(TIMEOUT) { compose.onAllNodes(matcher).fetchSemanticsNodes().isEmpty() }
     private fun hold(matcher: SemanticsMatcher) {
-        waitFor(matcher); compose.onAllNodes(matcher).onFirst().performTouchInput { longClick() }
+        waitFor(matcher)
+        compose.onAllNodes(matcher).onFirst().performTouchInput { longClick() }
     }
-    private fun openConversation() { tap("flaky CI"); waitFor("Found it.") }
+    private fun openConversation() {
+        tap("flaky CI")
+        waitFor("Found it.")
+    }
     private fun inConversation() = compose.onAllNodes(hasContentDescription("Back")).fetchSemanticsNodes().isNotEmpty()
     private fun openMessageMenu() {
         hold(hasText("Found it.", substring = true))
@@ -580,7 +651,8 @@ class AppTest {
         start()
         waitFor("flaky CI")
         fun tab(label: String) = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and hasText(label)
-        compose.onNode(tab("Recent")).performClick(); waitFor("Filter topics")
+        compose.onNode(tab("Recent")).performClick()
+        waitFor("Filter topics")
         hold(hasText("flaky CI", substring = true))
         waitFor(isDialog())
         compose.waitForIdle()
@@ -595,41 +667,65 @@ class AppTest {
         start()
         waitFor("flaky CI")
         compose.onNodeWithContentDescription("New message").performClick()
-        waitFor("Filter people and channels"); shoot("new_conversation")
-        tap("Iago Verona"); tap("Start"); waitFor(hasContentDescription("Message Iago Verona"))
+        waitFor("Filter people and channels")
+        shoot("new_conversation")
+        tap("Iago Verona")
+        tap("Start")
+        waitFor(hasContentDescription("Message Iago Verona"))
     }
 
     @Test fun darkTheme() {
         server.colorScheme = 2
         start()
-        waitFor("flaky CI"); shoot("inbox_dark")
-        tap("flaky CI"); waitFor("Found it."); shoot("conversation_dark")
+        waitFor("flaky CI")
+        shoot("inbox_dark")
+        tap("flaky CI")
+        waitFor("Found it.")
+        shoot("conversation_dark")
     }
 
     @Test fun settingsShowTheAccount() {
         start()
         waitFor("flaky CI")
-        tap("More"); tap("Settings"); waitFor(DemoServer.EMAIL); shoot("settings")
-        fun open(page: String) { compose.onAllNodesWithText(page).onFirst().performClick() }
+        tap("More")
+        tap("Settings")
+        waitFor(DemoServer.EMAIL)
+        shoot("settings")
+        fun open(page: String) {
+            compose.onAllNodesWithText(page).onFirst().performClick()
+        }
         fun back() = activity!!.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-        open("Zulip account"); waitFor("Emoji theme"); shoot("settings_account"); back()
-        open("This app"); waitFor("Automatically mark messages as read"); shoot("settings_app"); back()
+        open("Zulip account")
+        waitFor("Emoji theme")
+        shoot("settings_account")
+        back()
+        open("This app")
+        waitFor("Automatically mark messages as read")
+        shoot("settings_app")
+        back()
         open("Notifications")
         waitFor(hasText("Send a test notification") or hasText("Retry") or hasText("Open Android settings"))
-        shoot("settings_notifications"); back()
-        open("About Zulix"); waitFor("Credits and licenses"); shoot("settings_about"); back()
+        shoot("settings_notifications")
+        back()
+        open("About Zulix")
+        waitFor("Credits and licenses")
+        shoot("settings_about")
+        back()
         waitFor(DemoServer.EMAIL)
     }
 
     @Test fun mentionsLeaveMessagesUnreadByDefault() {
         start()
         waitFor("flaky CI")
-        tap("More"); tap("Mentions"); waitFor("can you take a look?")
+        tap("More")
+        tap("Mentions")
+        waitFor("can you take a look?")
         Thread.sleep(3_000) // longer than reads wait to be sent
         assertTrue(server.requests.none { it.first.startsWith("POST messages/flags") })
     }
 
     private fun press(description: String) = compose.onNodeWithContentDescription(description).performClick()
+
     /** From left to right. */
     private fun tabs() = compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).fetchSemanticsNodes()
         .sortedBy { it.positionInRoot.x }.map { it.config[SemanticsProperties.Text].last().text }
@@ -638,13 +734,20 @@ class AppTest {
         start()
         waitFor("flaky CI")
         assertEquals(listOf("Inbox", "Recent", "Channels", "Direct", "More"), tabs())
-        tap("More"); waitFor("Starred messages"); shoot("more")
-        tap("Combined feed"); waitFor("Pizza today?"); shoot("more_combined")
+        tap("More")
+        waitFor("Starred messages")
+        shoot("more")
+        tap("Combined feed")
+        waitFor("Pizza today?")
+        shoot("more_combined")
         assertEquals(emptyList<String>(), tabs()) // a screen of its own, without the tabs
         activity!!.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         waitFor("Customize tabs")
-        tap("Mentions"); press("Back"); waitFor("Customize tabs")
-        tap("Inbox"); waitFor("flaky CI")
+        tap("Mentions")
+        press("Back")
+        waitFor("Customize tabs")
+        tap("Inbox")
+        waitFor("flaky CI")
         compose.onNodeWithContentDescription("Mentions").assertDoesNotExist() // only under More, not in the top bar
         assertEquals(listOf("Inbox", "Recent", "Channels", "Direct", "More"), tabs())
     }
@@ -652,26 +755,42 @@ class AppTest {
     @Test fun tabsCanBeChosenAndReordered() {
         start()
         waitFor("flaky CI")
-        tap("More"); tap("Customize tabs"); waitFor("Only under More"); shoot("customize")
+        tap("More")
+        tap("Customize tabs")
+        waitFor("Only under More")
+        shoot("customize")
         compose.onNodeWithContentDescription("Add Starred messages").assertIsNotEnabled() // four is the limit
-        press("Remove Recent conversations"); press("Remove Direct messages")
-        press("Add Mentions"); press("Add Combined feed")
+        press("Remove Recent conversations")
+        press("Remove Direct messages")
+        press("Add Mentions")
+        press("Add Combined feed")
         val handle = bounds(hasContentDescription("Drag to move Combined feed"))
         val first = bounds(hasContentDescription("Drag to move Inbox"))
         compose.onNodeWithContentDescription("Drag to move Combined feed").performTouchInput {
             down(center)
-            repeat(20) { moveBy(Offset(0f, (first.top - handle.top).toPx() * 1.1f / 20)); advanceEventTime(20) }
+            repeat(20) {
+                moveBy(Offset(0f, (first.top - handle.top).toPx() * 1.1f / 20))
+                advanceEventTime(20)
+            }
             up()
         }
-        compose.waitForIdle(); shoot("customized")
-        press("Back"); waitFor("Starred messages")
+        compose.waitForIdle()
+        shoot("customized")
+        press("Back")
+        waitFor("Starred messages")
         assertEquals(listOf("Combined", "Inbox", "Channels", "Mentions", "More"), tabs())
         compose.onNodeWithText("Direct messages").assertExists()
-        tap("Starred messages"); compose.onNodeWithContentDescription("Back").assertExists()
-        assertEquals(emptyList<String>(), tabs()); press("Back")
-        tap("Direct messages"); compose.onNodeWithContentDescription("New message").assertExists() // the list a tab shows
-        assertEquals(emptyList<String>(), tabs()); press("Back")
-        tap("Combined"); waitFor("Pizza today?"); shoot("combined_tab")
+        tap("Starred messages")
+        compose.onNodeWithContentDescription("Back").assertExists()
+        assertEquals(emptyList<String>(), tabs())
+        press("Back")
+        tap("Direct messages")
+        compose.onNodeWithContentDescription("New message").assertExists() // the list a tab shows
+        assertEquals(emptyList<String>(), tabs())
+        press("Back")
+        tap("Combined")
+        waitFor("Pizza today?")
+        shoot("combined_tab")
         compose.onNodeWithContentDescription("Back").assertDoesNotExist() // it's a tab now
 
         activity!!.recreate()
@@ -684,30 +803,42 @@ class AppTest {
     @Test fun searchOpensFromInboxAndAConversation() {
         start()
         waitFor("flaky CI")
-        press("Search messages"); waitFor("Searches all channels and direct messages you can see")
-        waitFor("Message search is coming soon"); shoot("search")
+        press("Search messages")
+        waitFor("Searches all channels and direct messages you can see")
+        waitFor("Message search is coming soon")
+        shoot("search")
         compose.onNode(hasSetTextAction()).assertIsFocused().performTextInput("release notes")
         waitFor("release notes") // kept, though nothing is searched yet
-        press("Back"); waitFor("flaky CI")
+        press("Back")
+        waitFor("flaky CI")
         compose.onNodeWithText("Message search is coming soon").assertDoesNotExist()
 
-        tap("flaky CI"); waitFor("Found it.")
-        press("Search messages"); waitFor("Only this topic."); shoot("search_topic")
+        tap("flaky CI")
+        waitFor("Found it.")
+        press("Search messages")
+        waitFor("Only this topic.")
+        shoot("search_topic")
         compose.onNodeWithText("Searches all channels", substring = true).assertDoesNotExist()
         press("Search all messages instead") // the chip's cross
         waitFor("Searches all channels and direct messages you can see")
         compose.onNodeWithContentDescription("Search all messages instead").assertDoesNotExist()
-        press("Back"); waitFor("Found it.")
+        press("Back")
+        waitFor("Found it.")
     }
 
     @Test fun aFeedTabHasOnlyItsOwnActions() {
         start()
         waitFor("flaky CI")
-        tap("More"); tap("Customize tabs"); waitFor("Only under More")
-        press("Remove Recent conversations"); press("Add Combined feed")
-        press("Back"); waitFor("Customize tabs")
+        tap("More")
+        tap("Customize tabs")
+        waitFor("Only under More")
+        press("Remove Recent conversations")
+        press("Add Combined feed")
+        press("Back")
+        waitFor("Customize tabs")
         compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and hasText("Combined")).performClick()
-        waitFor("Pizza today?"); shoot("combined_tab_actions")
+        waitFor("Pizza today?")
+        shoot("combined_tab_actions")
         compose.onNodeWithContentDescription("Back").assertDoesNotExist()
         compose.onNodeWithContentDescription("Mentions").assertDoesNotExist()
         compose.onNodeWithContentDescription("More options").assertExists() // the feed's menu
@@ -724,9 +855,11 @@ class AppTest {
 
     @Test fun startsAtLoginWhenLoggedOut() {
         start(loggedIn = false)
-        waitFor("Log in to your Zulip server"); shoot("login")
+        waitFor("Log in to your Zulip server")
+        shoot("login")
         compose.onNode(hasSetTextAction()).performTextInput("http://insecure.example.com")
-        tap("Continue"); waitFor("must use https")
+        tap("Continue")
+        waitFor("must use https")
     }
 
     /** Stops short of storing the account, which would also register with Google for push. */

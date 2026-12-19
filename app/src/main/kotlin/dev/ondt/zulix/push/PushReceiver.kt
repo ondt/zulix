@@ -4,9 +4,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import dev.ondt.zulix.core.api.ZulipJson
 import dev.ondt.zulix.core.content.isSameOrigin
+import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.data.AccountStore
 import kotlinx.coroutines.flow.MutableStateFlow
-import dev.ondt.zulix.core.model.Conversation
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.io.encoding.Base64

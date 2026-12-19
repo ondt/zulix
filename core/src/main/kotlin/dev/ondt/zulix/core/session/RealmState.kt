@@ -25,8 +25,8 @@ import kotlinx.collections.immutable.PersistentMap
 import kotlinx.collections.immutable.PersistentSet
 import kotlinx.collections.immutable.persistentHashMapOf
 import kotlinx.collections.immutable.persistentHashSetOf
-import kotlinx.collections.immutable.toPersistentHashSet
 import kotlinx.collections.immutable.toPersistentHashMap
+import kotlinx.collections.immutable.toPersistentHashSet
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -116,17 +116,17 @@ data class RealmState(
             TopicVisibility.UNMUTED, TopicVisibility.FOLLOWED -> false
             TopicVisibility.INHERIT -> channels[conversation.channelId]?.isMuted ?: true
         }
+
         is Conversation.Direct ->
             conversation.otherUserIds.isNotEmpty() && conversation.otherUserIds.all { it in mutedUserIds }
     }
 
     /** Whether a live message should appear in a feed. */
-    fun shows(message: Message, narrow: Narrow): Boolean =
-        narrow.contains(message) && when (narrow) {
-            Narrow.CombinedFeed -> !isMuted(message.conversation)
-            Narrow.Reactions -> message.senderId == selfUserId
-            else -> true
-        }
+    fun shows(message: Message, narrow: Narrow): Boolean = narrow.contains(message) && when (narrow) {
+        Narrow.CombinedFeed -> !isMuted(message.conversation)
+        Narrow.Reactions -> message.senderId == selfUserId
+        else -> true
+    }
 
     /** Your set of emoji pictures, or the first the server offers if it no longer has yours. */
     val emojiset: Emojiset
@@ -156,9 +156,11 @@ data class RealmState(
 
     fun userName(id: Int) = users[id]?.name ?: "Unknown user"
 
-    fun directName(conversation: Conversation.Direct): String =
-        if (conversation.otherUserIds.isEmpty()) userName(selfUserId)
-        else conversation.otherUserIds.map(::userName).sortedWith(String.CASE_INSENSITIVE_ORDER).joinToString(", ")
+    fun directName(conversation: Conversation.Direct): String = if (conversation.otherUserIds.isEmpty()) {
+        userName(selfUserId)
+    } else {
+        conversation.otherUserIds.map(::userName).sortedWith(String.CASE_INSENSITIVE_ORDER).joinToString(", ")
+    }
 
     companion object {
         fun from(snapshot: InitialSnapshot): RealmState = with(snapshot) {
@@ -205,18 +207,23 @@ data class RealmState(
     }
 }
 
-private fun ApiUserTopic.toEntry() =
-    Conversation.Topic(channelId, topic) to TopicVisibility.of(visibilityPolicy)
+private fun ApiUserTopic.toEntry() = Conversation.Topic(channelId, topic) to TopicVisibility.of(visibilityPolicy)
 
 fun RealmState.reduce(event: Event): RealmState = when (event) {
     is Event.NewMessage -> {
         val message = event.message.toMessage(selfUserId, event.flags)
         val conversation = message.conversation
         copy(
-            unreads = if (message.isRead) unreads
-                else unreads.add(listOf(message.id), conversation, isUnreadMention(event.flags, conversation)),
-            recentDirect = if (conversation is Conversation.Direct) recentDirect.put(conversation, message.id)
-                else recentDirect,
+            unreads = if (message.isRead) {
+                unreads
+            } else {
+                unreads.add(listOf(message.id), conversation, isUnreadMention(event.flags, conversation))
+            },
+            recentDirect = if (conversation is Conversation.Direct) {
+                recentDirect.put(conversation, message.id)
+            } else {
+                recentDirect
+            },
         )
     }
 
@@ -225,16 +232,21 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
     is Event.UpdateFlags -> when {
         event.flag == MessageFlag.STARRED ->
             copy(starred = if (event.op == "add") starred.addAll(event.messages) else starred.removeAll(event.messages))
+
         event.flag != MessageFlag.READ -> this
+
         event.op == "add" -> copy(unreads = if (event.all) Unreads() else unreads.remove(event.messages))
-        else -> copy(unreads = event.details.entries.fold(unreads) { unreads, (id, detail) ->
-            val conversation = if (detail.type == "stream" || detail.type == "channel") {
-                Conversation.Topic(detail.channelId ?: return@fold unreads, detail.topic)
-            } else {
-                Conversation.Direct.of(detail.userIds, selfUserId)
-            }
-            unreads.add(listOf(id), conversation, detail.mentioned)
-        })
+
+        else -> copy(
+            unreads = event.details.entries.fold(unreads) { unreads, (id, detail) ->
+                val conversation = if (detail.type == "stream" || detail.type == "channel") {
+                    Conversation.Topic(detail.channelId ?: return@fold unreads, detail.topic)
+                } else {
+                    Conversation.Direct.of(detail.userIds, selfUserId)
+                }
+                unreads.add(listOf(id), conversation, detail.mentioned)
+            },
+        )
     }
 
     is Event.DeleteMessages -> (event.messageIds + listOfNotNull(event.messageId)).let { ids ->
@@ -244,26 +256,41 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
     is Event.UserTopic -> {
         val topic = Conversation.Topic(event.channelId, event.topic)
         val visibility = TopicVisibility.of(event.visibilityPolicy)
-        copy(topicVisibility = if (visibility == TopicVisibility.INHERIT) topicVisibility.remove(topic)
-            else topicVisibility.put(topic, visibility))
+        copy(
+            topicVisibility = if (visibility == TopicVisibility.INHERIT) {
+                topicVisibility.remove(topic)
+            } else {
+                topicVisibility.put(topic, visibility)
+            },
+        )
     }
 
     is Event.SubscriptionsAdded -> event.subscriptions.map { it.toChannel() }.let { added ->
-        copy(channels = channels.putAll(added.associateBy { it.id }),
-            otherChannels = added.fold(otherChannels) { others, it -> others.remove(it.id) })
+        copy(
+            channels = channels.putAll(added.associateBy { it.id }),
+            otherChannels = added.fold(otherChannels) { others, it -> others.remove(it.id) },
+        )
     }
+
     // You can still see a channel you left.
     is Event.SubscriptionsRemoved -> copy(
         channels = event.subscriptions.fold(channels) { channels, it -> channels.remove(it.id) },
         otherChannels = event.subscriptions.fold(otherChannels) { others, it ->
             channels[it.id]?.let { left -> others.put(left.id, left) } ?: others
-        })
-    is Event.ChannelsCreated -> copy(otherChannels = event.streams.fold(otherChannels) { others, it ->
-        if (it.id in channels) others else others.put(it.id, it.toChannel())
-    })
+        },
+    )
+
+    is Event.ChannelsCreated -> copy(
+        otherChannels = event.streams.fold(otherChannels) { others, it ->
+            if (it.id in channels) others else others.put(it.id, it.toChannel())
+        },
+    )
+
     is Event.ChannelsDeleted -> copy(
         channels = event.channelIds.fold(channels) { channels, id -> channels.remove(id) },
-        otherChannels = event.channelIds.fold(otherChannels) { others, id -> others.remove(id) })
+        otherChannels = event.channelIds.fold(otherChannels) { others, id -> others.remove(id) },
+    )
+
     is Event.ChannelChanged -> channels[event.channelId]?.let {
         copy(channels = channels.put(it.id, it.with(event.property, event.value)))
     } ?: otherChannels[event.channelId]?.let {
@@ -271,59 +298,110 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
     } ?: this
 
     is Event.ChannelFolderAdded -> copy(folders = folders.put(event.folder.id, event.folder.toFolder()))
+
     is Event.ChannelFolderUpdated -> folders[event.id]?.let {
-        copy(folders = folders.put(it.id, it.copy(
-            name = event.data["name"].string ?: it.name,
-            isArchived = event.data["is_archived"].boolean ?: it.isArchived)))
+        copy(
+            folders = folders.put(
+                it.id,
+                it.copy(
+                    name = event.data["name"].string ?: it.name,
+                    isArchived = event.data["is_archived"].boolean ?: it.isArchived,
+                ),
+            ),
+        )
     } ?: this
-    is Event.ChannelFoldersReordered -> copy(folders = event.order.foldIndexed(folders) { index, folders, id ->
-        folders[id]?.let { folders.put(id, it.copy(order = index)) } ?: folders
-    })
+
+    is Event.ChannelFoldersReordered -> copy(
+        folders = event.order.foldIndexed(folders) { index, folders, id ->
+            folders[id]?.let { folders.put(id, it.copy(order = index)) } ?: folders
+        },
+    )
 
     is Event.UserAdded -> copy(users = users.put(event.person.id, event.person.toUser()))
-    is Event.UserUpdated -> (users[event.person.id]?.let {
-        copy(users = users.put(it.id, it.copy(
-            name = event.person.fullName ?: it.name,
-            avatarUrl = event.person.avatarUrl ?: it.avatarUrl,
-            isActive = event.person.isActive ?: it.isActive,
-            email = event.person.newEmail ?: it.email,
-            role = event.person.role ?: it.role)))
-    } ?: this).let { state ->
+
+    is Event.UserUpdated -> (
+        users[event.person.id]?.let {
+            copy(
+                users = users.put(
+                    it.id,
+                    it.copy(
+                        name = event.person.fullName ?: it.name,
+                        avatarUrl = event.person.avatarUrl ?: it.avatarUrl,
+                        isActive = event.person.isActive ?: it.isActive,
+                        email = event.person.newEmail ?: it.email,
+                        role = event.person.role ?: it.role,
+                    ),
+                ),
+            )
+        } ?: this
+        ).let { state ->
         // As the web app does (user_group_edit.ts remove_deactivated_user_from_all_groups).
-        if (event.person.isActive != false) state
-        else state.withUserGroups(userGroups.mapGroups { it.withMembers(it.members - event.person.id) })
+        if (event.person.isActive != false) {
+            state
+        } else {
+            state.withUserGroups(userGroups.mapGroups { it.withMembers(it.members - event.person.id) })
+        }
     }
+
     is Event.UserStatus -> {
         val status = (userStatus[event.userId] ?: UserStatus())
             .with(event.away, event.statusText, event.emojiName, event.emojiCode, event.reactionType)
         copy(userStatus = if (status.isEmpty) userStatus.remove(event.userId) else userStatus.put(event.userId, status))
     }
+
     is Event.MutedUsers -> copy(mutedUserIds = event.users.mapTo(HashSet()) { it.id })
+
     is Event.UserSettingUpdated -> copy(settings = settings.with(event.property, event.value))
 
     is Event.UserGroupAdded -> withUserGroups(userGroups.put(event.group.id, event.group.toUserGroup()))
+
     is Event.UserGroupUpdated -> userGroups[event.groupId]?.let {
-        withUserGroups(userGroups.put(it.id, it.copy(
-            name = event.data["name"].string ?: it.name,
-            isDeactivated = event.data["deactivated"].boolean ?: it.isDeactivated)))
+        withUserGroups(
+            userGroups.put(
+                it.id,
+                it.copy(
+                    name = event.data["name"].string ?: it.name,
+                    isDeactivated = event.data["deactivated"].boolean ?: it.isDeactivated,
+                ),
+            ),
+        )
     } ?: this
+
     is Event.UserGroupMembers -> userGroups[event.groupId]?.let {
-        withUserGroups(userGroups.put(it.id,
-            it.withMembers(if (event.isAdded) it.members + event.userIds else it.members - event.userIds.toSet())))
+        withUserGroups(
+            userGroups.put(
+                it.id,
+                it.withMembers(if (event.isAdded) it.members + event.userIds else it.members - event.userIds.toSet()),
+            ),
+        )
     } ?: this
+
     is Event.UserGroupSubgroups -> userGroups[event.groupId]?.let {
-        withUserGroups(userGroups.put(it.id, it.copy(directSubgroupIds =
-            if (event.isAdded) it.directSubgroupIds + event.subgroupIds else it.directSubgroupIds - event.subgroupIds.toSet())))
+        withUserGroups(
+            userGroups.put(
+                it.id,
+                it.copy(
+                    directSubgroupIds =
+                    if (event.isAdded) it.directSubgroupIds + event.subgroupIds else it.directSubgroupIds - event.subgroupIds.toSet(),
+                ),
+            ),
+        )
     } ?: this
+
     is Event.UserGroupRemoved -> withUserGroups(userGroups.remove(event.groupId))
 
     is Event.CustomEmojiChanged -> copy(customEmoji = event.emoji.mapValues { it.value.toCustomEmoji() })
 
     is Event.AlertWords -> copy(alertWords = sortedAlertWords(event.words))
+
     is Event.RealmPlaygrounds -> copy(codePlaygrounds = event.playgrounds.map { it.toCodePlayground() })
+
     is Event.RealmUpdated -> {
-        val changes = if (event.property.isNotEmpty() && event.property != "default") mapOf(event.property to event.value)
-            else event.data
+        val changes = if (event.property.isNotEmpty() && event.property != "default") {
+            mapOf(event.property to event.value)
+        } else {
+            event.data
+        }
         changes.entries.fold(this) { state, (name, value) -> state.withRealmSetting(name, value) }
     }
 
@@ -344,8 +422,13 @@ private fun RealmState.reduceUnreads(event: Event.UpdateMessage): Unreads {
     // An edit can add or remove a mention of you.
     val conversation = moved.conversationOf(event.messageId) ?: return moved
     val mentioned = isUnreadMention(event.flags, conversation)
-    return moved.copy(mentions = if (mentioned) moved.mentions.add(event.messageId)
-        else moved.mentions.remove(event.messageId))
+    return moved.copy(
+        mentions = if (mentioned) {
+            moved.mentions.add(event.messageId)
+        } else {
+            moved.mentions.remove(event.messageId)
+        },
+    )
 }
 
 /**
@@ -389,20 +472,34 @@ private fun RealmState.withRealmSetting(name: String, value: JsonElement): Realm
 
 private fun UserSettings.with(name: String, value: JsonElement): UserSettings = when (name) {
     "color_scheme" -> copy(colorScheme = ColorScheme.entries.find { it.apiValue == value.int } ?: colorScheme)
+
     "twenty_four_hour_time" -> copy(use24HourTime = value.boolean)
+
     "web_home_view" -> copy(homeView = value.string ?: homeView)
+
     "web_mark_read_on_scroll_policy" -> copy(desktopMarkReadOnScroll = MarkReadOnScroll.ofDesktop(value.int))
+
     "demote_inactive_streams" -> copy(demoteInactiveChannels = value.int ?: demoteInactiveChannels)
+
     "presence_enabled" -> copy(isPresenceShared = value.boolean ?: isPresenceShared)
+
     "enable_online_push_notifications" -> copy(pushesWhileOnline = value.boolean ?: pushesWhileOnline)
+
     "display_emoji_reaction_users" -> copy(showReactionNames = value.boolean ?: showReactionNames)
+
     "web_left_sidebar_show_channel_folders" -> copy(showChannelFolders = value.boolean ?: showChannelFolders)
+
     "emojiset" -> copy(emojiset = value.string ?: emojiset)
+
     "web_animate_image_previews" -> copy(animateImagePreviews = value.string ?: animateImagePreviews)
-    "emojiset_choices" -> copy(emojisetChoices = (value as? JsonArray)?.mapNotNull { choice ->
-        val fields = choice as? JsonObject ?: return@mapNotNull null
-        Emojiset(fields["key"].string ?: return@mapNotNull null, fields["text"].string ?: return@mapNotNull null)
-    } ?: emojisetChoices)
+
+    "emojiset_choices" -> copy(
+        emojisetChoices = (value as? JsonArray)?.mapNotNull { choice ->
+            val fields = choice as? JsonObject ?: return@mapNotNull null
+            Emojiset(fields["key"].string ?: return@mapNotNull null, fields["text"].string ?: return@mapNotNull null)
+        } ?: emojisetChoices,
+    )
+
     else -> this
 }
 

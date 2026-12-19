@@ -139,12 +139,13 @@ class ZulipSession(
     val running: StateFlow<List<Task>> get() = tasks.running
 
     /** The saved messages, for the lists of conversations and the emoji you use. */
-    val store = MessageStore(messageDb, scope, confined, storeDispatcher, dispatcher, now, historyLimits, onHistoryError,
-        connectivity.isUnmetered, pendingRead = { pendingRead }, tasks = tasks)
+    val store = MessageStore(
+        messageDb, scope, confined, storeDispatcher, dispatcher, now, historyLimits, onHistoryError,
+        connectivity.isUnmetered, pendingRead = { pendingRead }, tasks = tasks,
+    )
 
     private val _state = MutableStateFlow<RealmState?>(null)
     val state: StateFlow<RealmState?> = _state.asStateFlow()
-
 
     private val _outgoing = MutableStateFlow<List<OutgoingMessage>>(emptyList())
     val outgoing: StateFlow<List<OutgoingMessage>> = _outgoing.asStateFlow()
@@ -256,12 +257,16 @@ class ZulipSession(
             }
             var failures = 0
             var resuming = true
+
             /** When the first of the failures in a row happened, by [now]. */
             var troubleSince: Long? = null
+
             /** Tells about the trouble once [TROUBLE_GRACE] is over. */
             var telling: Job? = null
+
             /** Counts the tries that failed. */
             val failed = MutableStateFlow(0)
+
             /** Counts the times the app came back on screen. */
             val returns = MutableStateFlow(0)
 
@@ -276,7 +281,9 @@ class ZulipSession(
             forgetTrouble()
             launch {
                 for (unit in cameBack) {
-                    debugLog("Connection: back on screen${if (troubleSince != null) " after $failures failures, trying again at once" else ""}")
+                    debugLog(
+                        "Connection: back on screen${if (troubleSince != null) " after $failures failures, trying again at once" else ""}",
+                    )
                     failures = 0
                     forgetTrouble()
                     returns.value++
@@ -293,18 +300,29 @@ class ZulipSession(
                         // Right after (re)connecting, ask for an immediate answer to learn that we're live.
                         val events = coroutineScope {
                             // Fetched side by side, so catching up costs no extra time.
-                            val drained = if (draining.isEmpty()) null else async {
-                                // Until it's done, even across failures: what's being waited for.
-                                if (tasks.running.value.none { it is Task.CatchingUp }) tasks.show(Task.CatchingUp())
-                                fetchDrained(draining)
+                            val drained = if (draining.isEmpty()) {
+                                null
+                            } else {
+                                async {
+                                    // Until it's done, even across failures: what's being waited for.
+                                    if (tasks.running.value.none { it is Task.CatchingUp }) tasks.show(Task.CatchingUp())
+                                    fetchDrained(draining)
+                                }
                             }
-                            val events = api.events(current.id, current.lastEventId, dontBlock = resuming || drained != null, current.longPoll)
+                            val events =
+                                api.events(current.id, current.lastEventId, dontBlock = resuming || drained != null, current.longPoll)
                             drained?.await()?.let { applyDrained(it) }
                             events
                         }
                         if (isClosed) awaitCancellation()
                         for (json in events) apply(Event.parse(ZulipJson, json))
-                        queue = Queue(current.id, events.maxOfOrNull(Event::id) ?: current.lastEventId, current.longPoll, current.timeoutSeconds)
+                        queue =
+                            Queue(
+                                current.id,
+                                events.maxOfOrNull(Event::id) ?: current.lastEventId,
+                                current.longPoll,
+                                current.timeoutSeconds,
+                            )
                         // Before the next request tells the server these events can go.
                         saveQueues()
                         troubleSince?.let { debugLog("Connection: live again, ${now() - it} ms after the first of $failures failures") }
@@ -329,37 +347,44 @@ class ZulipSession(
                         }
                         failures++
                         val since = troubleSince ?: now().also { troubleSince = it }
-                        if (telling == null) telling = launch {
-                            delay(TROUBLE_GRACE)
-                            // The try under way, or one about to start, may yet work: rather than
-                            // flash the bar, it gets a moment. Success cancels this.
-                            val before = failed.value
-                            withTimeoutOrNull(ATTEMPT_PATIENCE) { failed.first { it > before } }
-                            debugLog("Connection: still down after ${now() - since} ms, telling")
-                            combine(online, _state) { isOnline, state ->
-                                when {
-                                    state == null -> ConnectionStatus.CONNECTING
-                                    !isOnline -> ConnectionStatus.WAITING_FOR_NETWORK
-                                    else -> ConnectionStatus.RECONNECTING
+                        if (telling == null) {
+                            telling = launch {
+                                delay(TROUBLE_GRACE)
+                                // The try under way, or one about to start, may yet work: rather than
+                                // flash the bar, it gets a moment. Success cancels this.
+                                val before = failed.value
+                                withTimeoutOrNull(ATTEMPT_PATIENCE) { failed.first { it > before } }
+                                debugLog("Connection: still down after ${now() - since} ms, telling")
+                                combine(online, _state) { isOnline, state ->
+                                    when {
+                                        state == null -> ConnectionStatus.CONNECTING
+                                        !isOnline -> ConnectionStatus.WAITING_FOR_NETWORK
+                                        else -> ConnectionStatus.RECONNECTING
+                                    }
+                                }.collectLatest {
+                                    // A network is back: the try it starts likely works, so the bar
+                                    // doesn't switch to "Reconnecting" for that moment.
+                                    if (it == ConnectionStatus.RECONNECTING && _status.value == ConnectionStatus.WAITING_FOR_NETWORK) {
+                                        delay(ATTEMPT_PATIENCE)
+                                    }
+                                    _status.value = it
                                 }
-                            }.collectLatest {
-                                // A network is back: the try it starts likely works, so the bar
-                                // doesn't switch to "Reconnecting" for that moment.
-                                if (it == ConnectionStatus.RECONNECTING && _status.value == ConnectionStatus.WAITING_FOR_NETWORK) {
-                                    delay(ATTEMPT_PATIENCE)
-                                }
-                                _status.value = it
                             }
                         }
                         _connectionError.value = e
                         val retryAfter = (e as? ZulipException)?.retryAfter
                         val wait = retryAfter ?: retryDelay(failures)
-                        debugLog("Connection: $step failed after ${now() - startedAt} ms, failure $failures, " +
-                            "${now() - since} ms into the trouble, ${if (online.value) "online" else "offline"}, " +
-                            "trying again in $wait: ${e.javaClass.name}: ${e.message}")
+                        debugLog(
+                            "Connection: $step failed after ${now() - startedAt} ms, failure $failures, " +
+                                "${now() - since} ms into the trouble, ${if (online.value) "online" else "offline"}, " +
+                                "trying again in $wait: ${e.javaClass.name}: ${e.message}",
+                        )
                         // The server asked for that long, so neither a network nor coming back cuts it short.
-                        if (retryAfter != null) delay(retryAfter)
-                        else if (pause(wait, online, returns)) failures = 0 // a new network: quick tries again
+                        if (retryAfter != null) {
+                            delay(retryAfter)
+                        } else if (pause(wait, online, returns)) {
+                            failures = 0 // a new network: quick tries again
+                        }
                     }
                 }
             } finally {
@@ -416,11 +441,14 @@ class ZulipSession(
         val snapshot = try {
             api.register(idleQueueTimeout = if (lasting) LASTING_QUEUE.inWholeSeconds.toInt() else null) { progress ->
                 times.on(progress)
-                tasks.update(when (progress) {
-                    is Progress.Receiving ->
-                        Task.LoadingAccount(Task.LoadingAccount.Phase.Downloading, progress.received, progress.total)
-                    is Progress.Reading -> Task.LoadingAccount(Task.LoadingAccount.Phase.Reading)
-                })
+                tasks.update(
+                    when (progress) {
+                        is Progress.Receiving ->
+                            Task.LoadingAccount(Task.LoadingAccount.Phase.Downloading, progress.received, progress.total)
+
+                        is Progress.Reading -> Task.LoadingAccount(Task.LoadingAccount.Phase.Reading)
+                    },
+                )
             }
         } catch (e: Throwable) {
             // Until the next try, the screen waits for the account, not for a step of a try that failed.
@@ -515,11 +543,14 @@ class ZulipSession(
             tasks.update(Task.CatchingUp(changes, count)) { it is Task.CatchingUp && it.changes == changes && it.applied < count }
         }
         for (old in drained) {
-            if (old.events == null) store.markGap(inAllAlong(subscribedBefore))
-            else for (json in old.events) {
-                val event = Event.parse(ZulipJson, json)
-                store.onDrainedEvent(event, state.selfUserId, _state.value ?: state, applied = counted) ?: counted()
-                store.onChannels(event) { state.channels[it]?.isPrivate == true }
+            if (old.events == null) {
+                store.markGap(inAllAlong(subscribedBefore))
+            } else {
+                for (json in old.events) {
+                    val event = Event.parse(ZulipJson, json)
+                    store.onDrainedEvent(event, state.selfUserId, _state.value ?: state, applied = counted) ?: counted()
+                    store.onChannels(event) { state.channels[it]?.isPrivate == true }
+                }
             }
         }
         draining = emptyList()
@@ -661,14 +692,18 @@ class ZulipSession(
             val missing = topics.filter { (topic, id) ->
                 (saved[topic]?.id ?: -1) < id && askedPreviews.add(id)
             }
-            if (missing.isEmpty()) null else scope.async(confined) {
-                try {
-                    fetchPreviews(missing, self)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    debugLog("Topic previews: failed: $e")
-                    askedPreviews -= missing.values.toSet()
+            if (missing.isEmpty()) {
+                null
+            } else {
+                scope.async(confined) {
+                    try {
+                        fetchPreviews(missing, self)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        debugLog("Topic previews: failed: $e")
+                        askedPreviews -= missing.values.toSet()
+                    }
                 }
             }
         }
@@ -744,7 +779,9 @@ class ZulipSession(
             // A known ID is either an older message or one that arrived just now.
             val known = state?.recentDirect?.get(conversation)?.takeIf { it in cache || it == saved }
             val id = listOfNotNull(known, newest?.id).maxOrNull()
-            state?.copy(recentDirect = if (id == null) state.recentDirect.remove(conversation) else state.recentDirect.put(conversation, id))
+            state?.copy(
+                recentDirect = if (id == null) state.recentDirect.remove(conversation) else state.recentDirect.put(conversation, id),
+            )
         }
     }
 
@@ -760,11 +797,13 @@ class ZulipSession(
             store.awaitLoaded()
             val saved = store.newest.value.orEmpty()
             _state.update { state ->
-                state?.copy(recentDirect = affected.fold(state.recentDirect) { recent, conversation ->
-                    val id = recent[conversation]
-                    val fallback = saved[conversation]?.id
-                    if (id in deleted && fallback != null && fallback < id!!) recent.put(conversation, fallback) else recent
-                })
+                state?.copy(
+                    recentDirect = affected.fold(state.recentDirect) { recent, conversation ->
+                        val id = recent[conversation]
+                        val fallback = saved[conversation]?.id
+                        if (id in deleted && fallback != null && fallback < id!!) recent.put(conversation, fallback) else recent
+                    },
+                )
             }
         }
     }
@@ -781,16 +820,22 @@ class ZulipSession(
         if (lookingUp.isNotEmpty()) changedWhileLookingUp += event.messageIds().filter { it in lookingUp }
         when (event) {
             is Event.Typing -> applyTyping(event, after)
+
             is Event.NewMessage -> {
                 stopTyping(event.message.conversation(after.selfUserId), event.message.senderId)
                 if (event.localId != null) {
                     _outgoing.update { outgoing -> outgoing.filterNot { it.localId == event.localId } }
                 }
             }
+
             is Event.DeleteMessages -> replaceDeletedNewest((event.messageIds + listOfNotNull(event.messageId)).toSet())
+
             is Event.UpdateMessage -> store.fetchMovedIn(api, after.selfUserId)
+
             is Event.Submessage -> onSubmessage(event, after.selfUserId)
+
             is Event.Ignored -> if (event.error != null) onUnparseableEvent(event)
+
             else -> Unit
         }
         windows.toList().forEach { it.onEvent(event, seq) }
@@ -851,8 +896,13 @@ class ZulipSession(
     /** A page shown before, opening at the first message unread by now. */
     private fun reopened(page: FeedState): FeedState {
         val unreads = _state.value?.unreads
-        return page.copy(initialAnchor = page.messages.firstOrNull { unreads != null && it.id in unreads }?.id,
-            isLoadingOlder = false, isLoadingNewer = false, error = null, movedTo = null)
+        return page.copy(
+            initialAnchor = page.messages.firstOrNull { unreads != null && it.id in unreads }?.id,
+            isLoadingOlder = false,
+            isLoadingNewer = false,
+            error = null,
+            movedTo = null,
+        )
     }
 
     /** What a window opening at the first unread message showed, as it closes. */
@@ -1046,8 +1096,7 @@ class ZulipSession(
         deliver(message)
     }
 
-    fun discardOutgoing(localId: String) =
-        _outgoing.update { outgoing -> outgoing.filterNot { it.localId == localId } }
+    fun discardOutgoing(localId: String) = _outgoing.update { outgoing -> outgoing.filterNot { it.localId == localId } }
 
     private fun deliver(message: OutgoingMessage) = scope.launch(confined) {
         val self = _state.value?.selfUserId ?: return@launch
@@ -1078,7 +1127,9 @@ class ZulipSession(
     /** This phone's "Automatically mark messages as read" for the account. The app keeps it and sets it. */
     val markReadOnScroll: StateFlow<MarkReadOnScroll> = _markReadOnScroll.asStateFlow()
 
-    fun setMarkReadOnScroll(policy: MarkReadOnScroll) { _markReadOnScroll.value = policy }
+    fun setMarkReadOnScroll(policy: MarkReadOnScroll) {
+        _markReadOnScroll.value = policy
+    }
 
     /**
      * Messages a feed of [narrow] showed on screen. They become read only where [markReadOnScroll]
@@ -1148,13 +1199,14 @@ class ZulipSession(
     suspend fun markAllRead(narrow: Narrow) {
         val self = _state.value?.selfUserId ?: return
         var anchor: Long? = null
-        do { anchor = api.markNarrowRead(narrow, self, anchor) } while (anchor != null)
+        do {
+            anchor = api.markNarrowRead(narrow, self, anchor)
+        } while (anchor != null)
     }
 
     suspend fun markUnread(messageIds: Collection<Long>) = api.updateFlag(messageIds, MessageFlag.READ, add = false)
 
-    suspend fun setStarred(messageId: Long, starred: Boolean) =
-        api.updateFlag(listOf(messageId), MessageFlag.STARRED, starred)
+    suspend fun setStarred(messageId: Long, starred: Boolean) = api.updateFlag(listOf(messageId), MessageFlag.STARRED, starred)
 
     // endregion
 
@@ -1217,7 +1269,8 @@ class ZulipSession(
         if (!pendingReactions.add(messageId to emoji)) return@withContext // a double tap
         val isAdding = Reaction(emoji, self) !in message.reactions
         fun show(isAdded: Boolean) = apply(
-            Event.Reaction(if (isAdded) "add" else "remove", messageId, emoji.name, emoji.code, emoji.type, self))
+            Event.Reaction(if (isAdded) "add" else "remove", messageId, emoji.name, emoji.code, emoji.type, self),
+        )
         show(isAdding)
         try {
             api.setReaction(messageId, emoji, isAdding)
@@ -1252,19 +1305,18 @@ class ZulipSession(
      * Mutes, unmutes or follows a topic, or sets it back to its channel's default, on every device of
      * yours. Shows at once, and undoes that if the server refuses.
      */
-    suspend fun setTopicVisibility(topic: Conversation.Topic, visibility: TopicVisibility) =
-        withContext(confined + NonCancellable) {
-            val previous = _state.value?.visibility(topic) ?: return@withContext
-            if (previous == visibility) return@withContext
-            fun show(value: TopicVisibility) = apply(Event.UserTopic(topic.channelId, topic.topic, value.apiValue))
-            show(visibility)
-            try {
-                api.setTopicVisibility(topic.channelId, topic.topic, visibility.apiValue)
-            } catch (e: Exception) {
-                if (_state.value?.visibility(topic) == visibility) show(previous)
-                throw e
-            }
+    suspend fun setTopicVisibility(topic: Conversation.Topic, visibility: TopicVisibility) = withContext(confined + NonCancellable) {
+        val previous = _state.value?.visibility(topic) ?: return@withContext
+        if (previous == visibility) return@withContext
+        fun show(value: TopicVisibility) = apply(Event.UserTopic(topic.channelId, topic.topic, value.apiValue))
+        show(visibility)
+        try {
+            api.setTopicVisibility(topic.channelId, topic.topic, visibility.apiValue)
+        } catch (e: Exception) {
+            if (_state.value?.visibility(topic) == visibility) show(previous)
+            throw e
         }
+    }
 
     private suspend fun changeSetting(name: String, value: JsonPrimitive, current: (UserSettings) -> JsonPrimitive) =
         withContext(confined + NonCancellable) {
@@ -1310,8 +1362,7 @@ class ZulipSession(
     val emojiPicks: StateFlow<List<EmojiPick>> = _emojiPicks.asStateFlow()
 
     /** Brings back [emojiPicks] kept from an earlier run. Ones made since stay the newest. */
-    fun restoreEmojiPicks(saved: List<EmojiPick>) =
-        _emojiPicks.update { picks -> (saved - picks.toSet() + picks).takeLast(MAX_PICKS) }
+    fun restoreEmojiPicks(saved: List<EmojiPick>) = _emojiPicks.update { picks -> (saved - picks.toSet() + picks).takeLast(MAX_PICKS) }
 
     /**
      * The reactions to count, by message, like the web app: over the saved history, which
@@ -1327,8 +1378,11 @@ class ZulipSession(
             if (realm.isMuted(message.conversation)) muted += message.id else counted[message.id] = message.reactions
         }
         for (id in pickedSaved) if (id !in muted) counted.putIfAbsent(id, emptyList())
-        return if (realm.mutedUserIds.isEmpty()) counted
-        else counted.mapValues { (_, reactions) -> reactions.filterNot { it.userId in realm.mutedUserIds } }
+        return if (realm.mutedUserIds.isEmpty()) {
+            counted
+        } else {
+            counted.mapValues { (_, reactions) -> reactions.filterNot { it.userId in realm.mutedUserIds } }
+        }
     }
 
     // endregion
@@ -1354,7 +1408,6 @@ class ZulipSession(
 
         /** With more starred messages than this, the starred view fetches what it lacks as it goes. */
         const val STARRED_READY = 1000
-
 
         /** For gathering the reactions of a burst into one request. */
         val LOOK_UP_DELAY = 1.seconds
@@ -1416,6 +1469,7 @@ private class RegisterTimes(timeSource: TimeSource) {
                 if (answered == null) answered = at
                 bytes = progress.received
             }
+
             is Progress.Reading -> {
                 downloaded = at
                 bytes = progress.size

@@ -28,7 +28,10 @@ plugins {
  * them as it draws messages. The license texts themselves aren't touched: the app shows them as written.
  */
 abstract class LicenseDocuments : DefaultTask() {
-    @get:InputFiles @get:PathSensitive(PathSensitivity.NAME_ONLY) abstract val documents: ConfigurableFileCollection
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val documents: ConfigurableFileCollection
+
     @get:OutputDirectory abstract val output: DirectoryProperty
 
     @TaskAction fun write() {

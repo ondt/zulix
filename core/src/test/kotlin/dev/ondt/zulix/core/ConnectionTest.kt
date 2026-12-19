@@ -38,11 +38,15 @@ class ConnectionTest {
         val dispatcher = StandardTestDispatcher(scope.testScheduler)
         val server = FakeServer(dispatcher)
         val online = MutableStateFlow(true)
-        val session = ZulipSession(server.api, scope.backgroundScope, dispatcher,
+        val session = ZulipSession(
+            server.api,
+            scope.backgroundScope,
+            dispatcher,
             connectivity = object : Connectivity {
                 override val isUnmetered = flowOf(true)
                 override val isOnline = online
-            })
+            },
+        )
 
         /** Every status the session went through. */
         val seen = mutableListOf<ConnectionStatus>()

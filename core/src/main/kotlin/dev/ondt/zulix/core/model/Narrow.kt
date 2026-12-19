@@ -57,16 +57,24 @@ sealed interface Narrow {
                     term("channel", JsonPrimitive(conversation.channelId))
                     term("topic", JsonPrimitive(conversation.topic))
                 }
-                is Conversation.Direct -> term("dm",
-                    JsonArray(conversation.recipientIds(selfUserId).map(::JsonPrimitive)))
+
+                is Conversation.Direct -> term(
+                    "dm",
+                    JsonArray(conversation.recipientIds(selfUserId).map(::JsonPrimitive)),
+                )
             }
+
             is InChannel -> term("channel", JsonPrimitive(narrow.channelId))
+
             CombinedFeed -> term("in", JsonPrimitive("home")) // leaves out muted conversations
+
             Mentions -> term("is", JsonPrimitive("mentioned"))
+
             Reactions -> {
                 term("has", JsonPrimitive("reaction"))
                 term("sender", JsonPrimitive(selfUserId))
             }
+
             Starred -> term("is", JsonPrimitive("starred"))
         }
     }

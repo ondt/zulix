@@ -74,9 +74,12 @@ internal fun TodoView(list: TodoList, send: ((JsonObject) -> Unit)?) {
                 list.titleEvent(draft.text)?.let { send?.invoke(it) }
                 editing = false
             },
-            focus = focus)
-        if (list.tasks.isNotEmpty()) Column {
-            list.tasks.forEach { task -> TaskRow(task, send?.let { { it(list.strikeEvent(task.key)) } }) }
+            focus = focus,
+        )
+        if (list.tasks.isNotEmpty()) {
+            Column {
+                list.tasks.forEach { task -> TaskRow(task, send?.let { { it(list.strikeEvent(task.key)) } }) }
+            }
         }
         if (send != null) NewTask(list, send)
     }
@@ -91,19 +94,34 @@ private fun TaskRow(task: Task, onToggle: (() -> Unit)?) {
     Row(
         Modifier
             .fillMaxWidth()
-            .then(if (onToggle == null) Modifier else Modifier
-                .widgetClickable(null, Role.Checkbox, onToggle)
-                .semantics { toggleableState = ToggleableState(task.isDone) })
+            .then(
+                if (onToggle == null) {
+                    Modifier
+                } else {
+                    Modifier
+                        .widgetClickable(null, Role.Checkbox, onToggle)
+                        .semantics { toggleableState = ToggleableState(task.isDone) }
+                },
+            )
             .padding(vertical = 3.dp),
         horizontalArrangement = Arrangement.spacedBy(WidgetGap),
         verticalAlignment = Alignment.Top,
     ) {
         // The whole row is the target, as the web app's label is, so the box itself can be small.
         CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
-            Checkbox(task.isDone, onCheckedChange = null, Modifier.padding(top = boxTop), enabled = onToggle != null,
+            Checkbox(
+                task.isDone,
+                onCheckedChange = null,
+                Modifier.padding(top = boxTop),
+                enabled = onToggle != null,
                 colors = CheckboxDefaults.colors(
-                    checkedColor = colors.checkboxChecked, uncheckedColor = colors.checkboxBorder, checkmarkColor = Color.White,
-                    disabledCheckedColor = colors.checkboxChecked, disabledUncheckedColor = colors.checkboxBorder))
+                    checkedColor = colors.checkboxChecked,
+                    uncheckedColor = colors.checkboxBorder,
+                    checkmarkColor = Color.White,
+                    disabledCheckedColor = colors.checkboxChecked,
+                    disabledUncheckedColor = colors.checkboxBorder,
+                ),
+            )
         }
         val text = buildAnnotatedString {
             withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = ZulixTheme.colors.textStrong)) { append(task.name) }
@@ -134,12 +152,26 @@ private fun NewTask(list: TodoList, send: (JsonObject) -> Unit) {
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(WidgetGap), verticalArrangement = Arrangement.spacedBy(WidgetGap),
-            itemVerticalAlignment = Alignment.CenterVertically) {
-            WidgetField(name, { name = it }, stringResource(R.string.todo_new_task),
-                Modifier.weight(1f).widthIn(min = 130.dp).focusRequester(nameFocus), ImeAction.Next) { descriptionFocus.requestFocus() }
-            WidgetField(description, { description = it }, stringResource(R.string.todo_description),
-                Modifier.weight(1f).widthIn(min = 130.dp).focusRequester(descriptionFocus), ImeAction.Done, ::add)
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(WidgetGap),
+            verticalArrangement = Arrangement.spacedBy(WidgetGap),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            WidgetField(
+                name,
+                { name = it },
+                stringResource(R.string.todo_new_task),
+                Modifier.weight(1f).widthIn(min = 130.dp).focusRequester(nameFocus),
+                ImeAction.Next,
+            ) { descriptionFocus.requestFocus() }
+            WidgetField(
+                description,
+                { description = it },
+                stringResource(R.string.todo_description),
+                Modifier.weight(1f).widthIn(min = 130.dp).focusRequester(descriptionFocus),
+                ImeAction.Done,
+                ::add,
+            )
             AddButton(stringResource(R.string.todo_add_task), enabled = task.isNotEmpty() && !isDuplicate, ::add)
         }
         if (isDuplicate) Hint(stringResource(R.string.todo_duplicate_task))

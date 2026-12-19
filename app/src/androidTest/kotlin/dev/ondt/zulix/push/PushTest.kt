@@ -67,17 +67,21 @@ class PushTest {
     }
     private fun StatusBarNotification.texts() = NotificationCompat.MessagingStyle
         .extractMessagingStyleFromNotification(notification)?.messages?.map { it.text.toString() }
-    private fun assertStaysEmpty() { Thread.sleep(1500); assertEquals(emptyList<Any>(), shown) }
+    private fun assertStaysEmpty() {
+        Thread.sleep(1500)
+        assertEquals(emptyList<Any>(), shown)
+    }
 
     private class MemoryStore : DataStore<StoredState> {
         override val data = MutableStateFlow(StoredState())
-        override suspend fun updateData(transform: suspend (StoredState) -> StoredState) =
-            transform(data.value).also { data.value = it }
+        override suspend fun updateData(transform: suspend (StoredState) -> StoredState) = transform(data.value).also { data.value = it }
     }
 
     private class FakeTokens(var token: String) : PushTokenSource {
         override suspend fun token() = token
-        override suspend fun delete() { token = "" }
+        override suspend fun delete() {
+            token = ""
+        }
     }
 
     /** The server's record of this phone. */
@@ -85,24 +89,33 @@ class PushTest {
     private var registered: Map<String, String>? = null
     private var confirms = true
 
-    private val client = zulipHttpClient(MockEngine { request ->
-        val params = request.body.toByteArray().decodeToString().parseUrlEncodedParameters()
-            .entries().associate { it.key to it.value.first() }
-        val body = when (request.url.encodedPath.removePrefix("/api/v1/")) {
-            "register_client_device" -> """{"device_id":${++deviceCount}}"""
-            "mobile_push/register" -> { registered = params; "{}" }
-            "register" -> registered.let { r ->
-                val status = when {
-                    r == null -> """{"push_token_id":null,"pending_push_token_id":null}"""
-                    confirms -> """{"push_token_id":"${r["token_id"]}","pending_push_token_id":null,"push_registration_error_code":null}"""
-                    else -> """{"push_token_id":null,"pending_push_token_id":"${r["token_id"]}","push_registration_error_code":"INVALID_BOUNCER_PUBLIC_KEY"}"""
+    private val client = zulipHttpClient(
+        MockEngine { request ->
+            val params = request.body.toByteArray().decodeToString().parseUrlEncodedParameters()
+                .entries().associate { it.key to it.value.first() }
+            val body = when (request.url.encodedPath.removePrefix("/api/v1/")) {
+                "register_client_device" -> """{"device_id":${++deviceCount}}"""
+
+                "mobile_push/register" -> {
+                    registered = params
+                    "{}"
                 }
-                """{"queue_id":"q","devices":{"1":$status}}"""
+
+                "register" -> registered.let { r ->
+                    val status = when {
+                        r == null -> """{"push_token_id":null,"pending_push_token_id":null}"""
+                        confirms -> """{"push_token_id":"${r["token_id"]}","pending_push_token_id":null,"push_registration_error_code":null}"""
+                        else -> """{"push_token_id":null,"pending_push_token_id":"${r["token_id"]}","push_registration_error_code":"INVALID_BOUNCER_PUBLIC_KEY"}"""
+                    }
+                    """{"queue_id":"q","devices":{"1":$status}}"""
+                }
+
+                else -> "{}"
             }
-            else -> "{}"
-        }
-        respond(body, headers = headersOf(HttpHeaders.ContentType, "application/json"))
-    }, "test")
+            respond(body, headers = headersOf(HttpHeaders.ContentType, "application/json"))
+        },
+        "test",
+    )
 
     @Before fun setUp() {
         sodium.cryptoBoxKeypair(bouncerPublic, bouncerSecret)
@@ -134,9 +147,13 @@ class PushTest {
 
     private suspend fun message(id: Long, text: String, topic: String = "lunch") = push(
         """{"type":"message","message_id":$id,"time":1700000000,"content":"$text","sender_id":8,"sender_full_name":"Aaron",
-        "recipient_type":"channel","channel_id":7,"channel_name":"design","topic":"$topic"}""")
+        "recipient_type":"channel","channel_id":7,"channel_name":"design","topic":"$topic"}""",
+    )
 
-    private suspend fun registeredReceiver() { logIn(); registrar(FakeTokens("token-1")).register() }
+    private suspend fun registeredReceiver() {
+        logIn()
+        registrar(FakeTokens("token-1")).register()
+    }
 
     @Test fun registersATokenOnlyTheBouncerCanRead() = runTest {
         logIn()
@@ -199,7 +216,8 @@ class PushTest {
         receiver.receive(push(direct(1, "5,8")))
         assertNull(waitForShown { size == 1 }.single().largeIconColor()) // a person, here without a picture
         receiver.receive(push(direct(2, "5,8,9")))
-        receiver.receive(message(3, "one")); receiver.receive(message(4, "two"))
+        receiver.receive(message(3, "one"))
+        receiver.receive(message(4, "two"))
         val shown = waitForShown { size == 3 && any { it.texts() == listOf("one", "two") } }
         assertEquals(symbol, shown.single { it.tag == "dm:8,9" }.largeIconColor())
         assertEquals(symbol, shown.single { it.tag == "topic:7:lunch" }.largeIconColor())
@@ -210,7 +228,8 @@ class PushTest {
 
     @Test fun clearsWhatYouReadElsewhere() = runTest {
         registeredReceiver()
-        receiver.receive(message(1, "one")); receiver.receive(message(2, "two"))
+        receiver.receive(message(1, "one"))
+        receiver.receive(message(2, "two"))
         waitForShown { singleOrNull()?.texts() == listOf("one", "two") }
         receiver.receive(push("""{"type":"remove","message_ids":[1]}"""))
         waitForShown { singleOrNull()?.texts() == listOf("two") }
@@ -221,8 +240,12 @@ class PushTest {
     /** Really taps it, and reads the intent the app's activity got. */
     @Test fun tappingOpensTheConversation() = runTest {
         registeredReceiver()
-        receiver.receive(push("""{"type":"message","message_id":4,"time":1,"content":"hi","sender_id":8,"sender_full_name":"Aaron",
-            "recipient_type":"direct","recipient_user_ids":[5,8]}"""))
+        receiver.receive(
+            push(
+                """{"type":"message","message_id":4,"time":1,"content":"hi","sender_id":8,"sender_full_name":"Aaron",
+            "recipient_type":"direct","recipient_user_ids":[5,8]}""",
+            ),
+        )
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val monitor = instrumentation.addMonitor(MainActivity::class.java.name, null, false)
         val notification = waitForShown { size == 1 }.single().notification

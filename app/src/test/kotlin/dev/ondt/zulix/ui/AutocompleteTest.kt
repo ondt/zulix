@@ -10,13 +10,24 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class AutocompleteTest {
-    private val realm = RealmState.from(InitialSnapshot("q", 0, userId = 1, users = listOf(
-        ApiUser(1, "Žofie Malá"), ApiUser(2, "Adam Zof"), ApiUser(3, "Sam"), ApiUser(4, "Sam"), ApiUser(5, "Zoe", isActive = false))))
+    private val realm = RealmState.from(
+        InitialSnapshot(
+            "q",
+            0,
+            userId = 1,
+            users = listOf(
+                ApiUser(1, "Žofie Malá"),
+                ApiUser(2, "Adam Zof"),
+                ApiUser(3, "Sam"),
+                ApiUser(4, "Sam"),
+                ApiUser(5, "Zoe", isActive = false),
+            ),
+        ),
+    )
 
     private fun insertions(text: String) = realm.suggest(findQuery(text, text.length)!!).map { it.insertion }
 
-    @Test fun ignoresAccentsAndRanksFirstNamesFirst() =
-        assertEquals(listOf("@**Žofie Malá** ", "@**Adam Zof** "), insertions("hi @zo"))
+    @Test fun ignoresAccentsAndRanksFirstNamesFirst() = assertEquals(listOf("@**Žofie Malá** ", "@**Adam Zof** "), insertions("hi @zo"))
 
     @Test fun tellsNamesakesApart() = assertEquals(listOf("@**Sam|3** ", "@**Sam|4** "), insertions("@sam"))
 

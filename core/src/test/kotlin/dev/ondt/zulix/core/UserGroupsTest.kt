@@ -18,8 +18,13 @@ import org.junit.Test
 class UserGroupsTest {
     private val me = 5
 
-    private fun group(id: Int, members: Set<Int> = emptySet(), subgroups: Set<Int> = emptySet(), deactivated: Boolean = false,
-        system: Boolean = false) = UserGroup(id, "g$id", members, subgroups, deactivated, system)
+    private fun group(
+        id: Int,
+        members: Set<Int> = emptySet(),
+        subgroups: Set<Int> = emptySet(),
+        deactivated: Boolean = false,
+        system: Boolean = false,
+    ) = UserGroup(id, "g$id", members, subgroups, deactivated, system)
 
     private fun groups(vararg groups: UserGroup) = groups.associateBy { it.id }
 
@@ -105,7 +110,10 @@ class UserGroupsTest {
 
     private class Fixture(val server: FakeServer, val session: ZulipSession, val settle: () -> Unit) {
         val state get() = session.state.value!!
-        fun push(event: String) { server.push(event); settle() }
+        fun push(event: String) {
+            server.push(event)
+            settle()
+        }
     }
 
     private val registered = ""","realm_user_groups":[
@@ -124,19 +132,25 @@ class UserGroupsTest {
         assertTrue("\"user_group\"" in register.getValue("event_types"))
         assertTrue("\"include_deactivated_groups\":true" in register.getValue("client_capabilities"))
         assertEquals(setOf(10, 11, 12, 13), state.userGroups.keys)
-        assertEquals(UserGroup(10, "role:members", setOf(5, 8), emptySet(), isDeactivated = false, isSystemGroup = true),
-            state.userGroups[10])
-        assertEquals(UserGroup(11, "backend", setOf(8), setOf(12), isDeactivated = false, isSystemGroup = false),
-            state.userGroups[11])
+        assertEquals(
+            UserGroup(10, "role:members", setOf(5, 8), emptySet(), isDeactivated = false, isSystemGroup = true),
+            state.userGroups[10],
+        )
+        assertEquals(
+            UserGroup(11, "backend", setOf(8), setOf(12), isDeactivated = false, isSystemGroup = false),
+            state.userGroups[11],
+        )
         assertEquals(UserGroup(12, "db", setOf(5), emptySet(), isDeactivated = true, isSystemGroup = false), state.userGroups[12])
         // You're in db, deactivated or not, so in backend through it.
         assertEquals(setOf(10, 11, 12), state.selfGroupIds)
     }
 
     @Test fun groupsComeAndGo() = test(registered) {
-        push("""{"type":"user_group","op":"add","group":{"name":"ops","members":[5],"direct_subgroup_ids":[],"id":14,
+        push(
+            """{"type":"user_group","op":"add","group":{"name":"ops","members":[5],"direct_subgroup_ids":[],"id":14,
             "is_system_group":false,"description":"","creator_id":9,"date_created":1717484476,"can_add_members_group":16,
-            "can_join_group":16,"can_leave_group":15,"can_manage_group":16,"can_mention_group":11,"can_remove_members_group":16}}""")
+            "can_join_group":16,"can_leave_group":15,"can_manage_group":16,"can_mention_group":11,"can_remove_members_group":16}}""",
+        )
         assertEquals("ops", state.userGroups.getValue(14).name)
         assertTrue(14 in state.selfGroupIds)
         push("""{"type":"user_group","op":"remove","group_id":14}""")

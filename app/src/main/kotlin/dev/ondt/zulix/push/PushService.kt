@@ -11,6 +11,7 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class PushService : FirebaseMessagingService() {
     @Inject lateinit var registrar: PushRegistrar
+
     @Inject lateinit var receiver: PushReceiver
 
     @Deprecated("Zulip's bouncer still needs registration tokens")

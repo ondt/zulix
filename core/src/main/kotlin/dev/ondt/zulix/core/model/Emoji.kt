@@ -22,8 +22,14 @@ class Emoji(val type: String, val code: String, val name: String) {
         val zulip = Emoji(EXTRA, "zulip", "zulip")
 
         /** The web app's short list. */
-        val popular = listOf("1f44d" to "+1", "1f389" to "tada", "1f642" to "slight_smile",
-            "2764" to "heart", "1f6e0" to "working_on_it", "1f419" to "octopus")
+        val popular = listOf(
+            "1f44d" to "+1",
+            "1f389" to "tada",
+            "1f642" to "slight_smile",
+            "2764" to "heart",
+            "1f6e0" to "working_on_it",
+            "1f419" to "octopus",
+        )
             .map { (code, name) -> Emoji(UNICODE, code, name) }
     }
 }
@@ -72,11 +78,14 @@ data class Emojiset(val key: String, val name: String) {
          * for the codes [bundled] has under that picture's set. Those are the same pictures at
          * higher resolution. The server's stays next in line, in case the copy can't be read.
          */
-        fun bundledFirst(urls: List<String>, bundled: Map<String, Set<String>>, bundledUrl: (set: String, code: String) -> String): List<String> =
-            urls.flatMap { url ->
-                val (set, code) = SET_PICTURE.find(url)?.destructured ?: return@flatMap listOf(url)
-                if (code != OCTOPUS && code in bundled[set].orEmpty()) listOf(bundledUrl(set, code), url) else listOf(url)
-            }.distinct()
+        fun bundledFirst(
+            urls: List<String>,
+            bundled: Map<String, Set<String>>,
+            bundledUrl: (set: String, code: String) -> String,
+        ): List<String> = urls.flatMap { url ->
+            val (set, code) = SET_PICTURE.find(url)?.destructured ?: return@flatMap listOf(url)
+            if (code != OCTOPUS && code in bundled[set].orEmpty()) listOf(bundledUrl(set, code), url) else listOf(url)
+        }.distinct()
 
         private val SET_PICTURE = Regex("/static/generated/emoji/images-([a-z]+)-64/([0-9a-f-]+)\\.png$")
 

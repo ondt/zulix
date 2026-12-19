@@ -24,11 +24,24 @@ class LoginContentTest {
     /** A server like one that only allows Google through SAML. */
     private fun show(canBrowsePrivately: Boolean) = compose.setContent {
         ZulixTheme {
-            LoginContent(LoginUiState(ServerSettings("13.5", 517, "https://chat.example.com", "Example Org",
-                externalMethods = listOf(ExternalAuthMethod("saml:google", "Google", loginUrl = "/accounts/login/social/saml/google")))),
-                wasRevoked = false, canBrowsePrivately, onFindServer = {},
+            LoginContent(
+                LoginUiState(
+                    ServerSettings(
+                        "13.5",
+                        517,
+                        "https://chat.example.com",
+                        "Example Org",
+                        externalMethods = listOf(ExternalAuthMethod("saml:google", "Google", loginUrl = "/accounts/login/social/saml/google")),
+                    ),
+                ),
+                wasRevoked = false,
+                canBrowsePrivately,
+                onFindServer = {},
                 onBrowser = { method, isPrivate -> calls += "${method.displayName} private=$isPrivate" },
-                onPassword = { _, _ -> calls += "password" }, onApiKey = { email, key -> calls += "$email $key" }, onChangeServer = {})
+                onPassword = { _, _ -> calls += "password" },
+                onApiKey = { email, key -> calls += "$email $key" },
+                onChangeServer = {},
+            )
         }
     }
 
@@ -36,7 +49,8 @@ class LoginContentTest {
         show(canBrowsePrivately = true)
         compose.onNodeWithText("Log in with Google").performClick()
         compose.onNodeWithText("Choose the account myself").performClick()
-        compose.waitForIdle(); Device.screenshot("login_methods")
+        compose.waitForIdle()
+        Device.screenshot("login_methods")
         compose.onNodeWithText("Log in with Google").performClick()
         assertEquals(listOf("Google private=false", "Google private=true"), calls)
     }
@@ -51,7 +65,8 @@ class LoginContentTest {
         compose.onNodeWithText("Log in with an API key").performClick()
         compose.onNode(hasSetTextAction() and hasText("Email")).performTextInput("me@example.com")
         compose.onNode(hasSetTextAction() and hasText("API key")).performTextInput("secret")
-        compose.waitForIdle(); Device.screenshot("login_api_key")
+        compose.waitForIdle()
+        Device.screenshot("login_api_key")
         compose.onNodeWithText("Log in").performClick()
         assertEquals(listOf("me@example.com secret"), calls)
     }

@@ -32,30 +32,46 @@ import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PresenceTest {
-    private companion object { const val START = 1_700_000_000L }
+    private companion object {
+        const val START = 1_700_000_000L
+    }
 
     private class Fixture(val server: FakeServer, val session: ZulipSession, val scope: TestScope) {
         var shown: Presence? = null
         private var looking: Job? = null
 
-        fun look() { looking = scope.backgroundScope.launch { session.presence.collect { shown = it } }; scope.runCurrent() }
-        fun lookAway() { looking?.cancel(); scope.runCurrent() }
-        fun wait(time: Duration) { scope.advanceTimeBy(time); scope.runCurrent() }
+        fun look() {
+            looking = scope.backgroundScope.launch { session.presence.collect { shown = it } }
+            scope.runCurrent()
+        }
+        fun lookAway() {
+            looking?.cancel()
+            scope.runCurrent()
+        }
+        fun wait(time: Duration) {
+            scope.advanceTimeBy(time)
+            scope.runCurrent()
+        }
         fun status(userId: Int): PresenceStatus? = shown?.of(session.state.value!!.users.getValue(userId))
         val asked get() = server.requests.count { it.first == "GET realm/presence" }
 
         val onScreen = MutableStateFlow(false)
         val hadUserInput = AtomicBoolean(false)
-        fun startReporting() { scope.backgroundScope.launch { session.reportPresence(onScreen, hadUserInput) }; scope.runCurrent() }
-        fun show(isOnScreen: Boolean) { onScreen.value = isOnScreen; scope.runCurrent() }
+        fun startReporting() {
+            scope.backgroundScope.launch { session.reportPresence(onScreen, hadUserInput) }
+            scope.runCurrent()
+        }
+        fun show(isOnScreen: Boolean) {
+            onScreen.value = isOnScreen
+            scope.runCurrent()
+        }
         val reports get() = server.requests.filter { it.first == "POST users/me/presence" }.map { it.second }
     }
 
     private val users = """"realm_users":[{"user_id":5,"full_name":"Me","email":"me@x"},{"user_id":8,"full_name":"Aaron","email":"a@x"},
         {"user_id":9,"full_name":"Bot","email":"bot@x","is_bot":true}],"realm_non_active_users":[{"user_id":10,"full_name":"Left","email":"left@x"}]"""
 
-    private fun seen(email: String, status: String, secondsAgo: Int, at: Long = START) =
-        """"$email":{"aggregated":{"client":"website","status":"$status","timestamp":${at - secondsAgo}},
+    private fun seen(email: String, status: String, secondsAgo: Int, at: Long = START) = """"$email":{"aggregated":{"client":"website","status":"$status","timestamp":${at - secondsAgo}},
            "website":{"client":"website","status":"$status","timestamp":${at - secondsAgo},"pushable":false}}"""
 
     private fun test(more: String = "", body: suspend Fixture.() -> Unit) = runTest {
@@ -107,7 +123,8 @@ class PresenceTest {
     }
 
     @Test fun asksNothingWhereTheOrganizationTurnedPresenceOff() = test(""","realm_presence_disabled":true""") {
-        look(); wait(10.minutes)
+        look()
+        wait(10.minutes)
         assertNull(shown)
         assertEquals(0, asked)
     }
@@ -121,9 +138,13 @@ class PresenceTest {
         assertEquals(1, asked)
         wait(2.seconds)
         assertEquals(2, asked)
-        repeat(5) { lookAway(); look() } // switching tabs back and forth
+        repeat(5) {
+            lookAway()
+            look()
+        } // switching tabs back and forth
         assertEquals(2, asked)
-        lookAway(); wait(10.minutes)
+        lookAway()
+        wait(10.minutes)
         assertEquals(2, asked)
         look()
         assertEquals(3, asked)
@@ -175,15 +196,19 @@ class PresenceTest {
     }
 
     @Test fun reportsAtTheServersInterval() = test(""","server_presence_ping_interval_seconds":30""") {
-        startReporting(); show(true)
+        startReporting()
+        show(true)
         wait(95.seconds)
         assertEquals(4, reports.size) // at 0, 30, 60 and 90 seconds
     }
 
     @Test fun comingBackSoonDoesNotReportAgainAtOnce() = test {
-        startReporting(); show(true)
-        wait(10.seconds); show(false)
-        wait(10.seconds); show(true)
+        startReporting()
+        show(true)
+        wait(10.seconds)
+        show(false)
+        wait(10.seconds)
+        show(true)
         assertEquals(1, reports.size)
         wait(41.seconds)
         assertEquals(2, reports.size)
@@ -191,7 +216,8 @@ class PresenceTest {
 
     @Test fun saysWhetherYouTouchedTheAppSinceTheLastReport() = test {
         hadUserInput.set(true)
-        startReporting(); show(true)
+        startReporting()
+        show(true)
         assertEquals("true", reports.last()["new_user_input"])
         assertFalse(hadUserInput.get())
         wait(60.seconds)
@@ -207,7 +233,8 @@ class PresenceTest {
 
     @Test fun aFailedReportWaitsForTheNextOne() = test {
         server.failures += "POST users/me/presence" to FakeServer.HttpResponseSpec(502, "down")
-        startReporting(); show(true)
+        startReporting()
+        show(true)
         assertEquals(1, reports.size)
         wait(30.seconds)
         assertEquals(1, reports.size)
@@ -216,13 +243,15 @@ class PresenceTest {
     }
 
     @Test fun reportsNothingWhereTheOrganizationTurnedPresenceOff() = test(""","realm_presence_disabled":true""") {
-        startReporting(); show(true)
+        startReporting()
+        show(true)
         wait(10.minutes)
         assertEquals(0, reports.size)
     }
 
     @Test fun reportsNothingInInvisibleMode() = test(""","user_settings":{"presence_enabled":false}""") {
-        startReporting(); show(true)
+        startReporting()
+        show(true)
         wait(10.minutes)
         assertEquals(0, reports.size)
         server.push("""{"type":"user_settings","op":"update","property":"presence_enabled","value":true}""")

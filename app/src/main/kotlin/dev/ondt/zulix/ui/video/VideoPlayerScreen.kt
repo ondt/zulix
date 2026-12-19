@@ -89,9 +89,7 @@ import kotlin.math.roundToInt
  * the screen sideways for a wide video, as a browser's full screen does on a phone.
  */
 @Composable
-fun VideoPlayerScreen(
-    url: String, title: String, onBack: () -> Unit, onOpenExternally: () -> Unit, onDownload: () -> Unit,
-) {
+fun VideoPlayerScreen(url: String, title: String, onBack: () -> Unit, onOpenExternally: () -> Unit, onDownload: () -> Unit) {
     val context = LocalContext.current
     val client = remember { MediaClient.get(context).client }
     val model = viewModel { VideoPlayerModel(context.applicationContext, client, url) }
@@ -126,39 +124,63 @@ fun VideoPlayerScreen(
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         VideoSurface(model)
-        Box(Modifier.fillMaxSize().pointerInput(Unit) {
-            detectTapGestures(
-                onTap = { controlsShown = !controlsShown; touched++ },
-                onDoubleTap = { model.fills = !model.fills })
-        })
+        Box(
+            Modifier.fillMaxSize().pointerInput(Unit) {
+                detectTapGestures(
+                    onTap = {
+                        controlsShown = !controlsShown
+                        touched++
+                    },
+                    onDoubleTap = { model.fills = !model.fills },
+                )
+            },
+        )
         when {
             model.failed -> Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(stringResource(R.string.video_failed), color = Color.White)
                 TextButton(onOpenExternally) { Text(stringResource(R.string.open_in_other_app), color = Color.White) }
             }
+
             !model.isPrepared || model.isBuffering ->
                 CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
         }
         AnimatedVisibility(controlsShown, Modifier.fillMaxSize(), enter = fadeIn(), exit = fadeOut()) {
             Box(Modifier.fillMaxSize()) {
-                Row(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.5f))
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)),
-                    verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.5f))
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack, tint = Color.White)
-                    Text(title, Modifier.weight(1f).padding(horizontal = 8.dp), color = Color.White, maxLines = 1,
-                        overflow = TextOverflow.Ellipsis)
+                    Text(
+                        title,
+                        Modifier.weight(1f).padding(horizontal = 8.dp),
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                     AppIconButton(R.drawable.ic_download, stringResource(R.string.audio_download), onDownload, tint = Color.White)
-                    AppIconButton(R.drawable.ic_external_link, stringResource(R.string.open_in_other_app), onOpenExternally,
-                        tint = Color.White)
+                    AppIconButton(
+                        R.drawable.ic_external_link,
+                        stringResource(R.string.open_in_other_app),
+                        onOpenExternally,
+                        tint = Color.White,
+                    )
                 }
                 if (model.isPrepared && !model.isBuffering && !model.failed) {
                     IconButton(
-                        onClick = { model.toggle(); touched++ },
+                        onClick = {
+                            model.toggle()
+                            touched++
+                        },
                         Modifier.align(Alignment.Center).size(64.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.5f)),
                     ) {
-                        AppIcon(if (model.isPlaying) R.drawable.ic_pause else R.drawable.ic_play,
-                            size = 36.dp, tint = Color.White,
-                            contentDescription = stringResource(if (model.isPlaying) R.string.audio_pause else R.string.audio_play))
+                        AppIcon(
+                            if (model.isPlaying) R.drawable.ic_pause else R.drawable.ic_play,
+                            size = 36.dp,
+                            tint = Color.White,
+                            contentDescription = stringResource(if (model.isPlaying) R.string.audio_pause else R.string.audio_play),
+                        )
                     }
                 }
                 Row(
@@ -174,18 +196,31 @@ fun VideoPlayerScreen(
                         value = dragging ?: if (duration > 0) shown.toFloat() / duration else 0f,
                         onValueChange = { dragging = it },
                         onValueChangeFinished = {
-                            dragging?.let { model.seekTo((it * duration).toInt()); position = (it * duration).toInt() }
+                            dragging?.let {
+                                model.seekTo((it * duration).toInt())
+                                position = (it * duration).toInt()
+                            }
                             dragging = null
                             touched++
                         },
                         enabled = model.isPrepared && duration > 0,
-                        colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White,
-                            inactiveTrackColor = Color.White.copy(alpha = 0.3f)),
+                        colors = SliderDefaults.colors(
+                            thumbColor = Color.White,
+                            activeTrackColor = Color.White,
+                            inactiveTrackColor = Color.White.copy(alpha = 0.3f),
+                        ),
                         modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
                     )
                     Text(if (duration > 0) time(duration) else "-:--", color = Color.White, fontSize = 13.sp)
-                    AppIconButton(R.drawable.ic_screen_rotation, stringResource(R.string.rotate_video),
-                        onClick = { model.landscape = !model.landscape; touched++ }, tint = Color.White)
+                    AppIconButton(
+                        R.drawable.ic_screen_rotation,
+                        stringResource(R.string.rotate_video),
+                        onClick = {
+                            model.landscape = !model.landscape
+                            touched++
+                        },
+                        tint = Color.White,
+                    )
                 }
             }
         }
@@ -197,7 +232,9 @@ fun VideoPlayerScreen(
 private fun VideoSurface(model: VideoPlayerModel) {
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         val video = model.videoSize
-        val size: Pair<Dp, Dp> = if (video.width <= 0 || video.height <= 0) maxWidth to maxHeight else {
+        val size: Pair<Dp, Dp> = if (video.width <= 0 || video.height <= 0) {
+            maxWidth to maxHeight
+        } else {
             val scaleX = maxWidth / video.width.toFloat()
             val scaleY = maxHeight / video.height.toFloat()
             val scale = if (model.fills) maxOf(scaleX.value, scaleY.value) else minOf(scaleX.value, scaleY.value)
@@ -222,8 +259,11 @@ private fun FullScreen(activity: Activity?, showsBars: Boolean, landscape: Boole
     val controller = remember(window, view) { WindowCompat.getInsetsController(window, view) }
     LaunchedEffect(showsBars) {
         controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        if (showsBars) controller.show(WindowInsetsCompat.Type.systemBars())
-        else controller.hide(WindowInsetsCompat.Type.systemBars())
+        if (showsBars) {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        }
     }
     LaunchedEffect(landscape) {
         activity.requestedOrientation =
@@ -246,14 +286,22 @@ private fun FullScreen(activity: Activity?, showsBars: Boolean, landscape: Boole
 class VideoPlayerModel(context: Context, client: OkHttpClient, url: String) : ViewModel() {
     val player = Media3.player(context, client, C.AUDIO_CONTENT_TYPE_MOVIE)
 
-    var isPrepared by mutableStateOf(false); private set
+    var isPrepared by mutableStateOf(false)
+        private set
+
     /** Playing or about to, once it has what it needs. */
-    var isPlaying by mutableStateOf(false); private set
-    var isBuffering by mutableStateOf(false); private set
-    var failed by mutableStateOf(false); private set
+    var isPlaying by mutableStateOf(false)
+        private set
+    var isBuffering by mutableStateOf(false)
+        private set
+    var failed by mutableStateOf(false)
+        private set
+
     /** In milliseconds. */
-    var duration by mutableIntStateOf(0); private set
-    var videoSize by mutableStateOf(IntSize.Zero); private set
+    var duration by mutableIntStateOf(0)
+        private set
+    var videoSize by mutableStateOf(IntSize.Zero)
+        private set
     var fills by mutableStateOf(false)
     var landscape by mutableStateOf(false)
 
@@ -313,6 +361,9 @@ class VideoPlayerModel(context: Context, client: OkHttpClient, url: String) : Vi
 
 private fun time(milliseconds: Int): String {
     val seconds = milliseconds / 1000
-    return if (seconds >= 3600) "%d:%02d:%02d".format(seconds / 3600, seconds / 60 % 60, seconds % 60)
-        else "%d:%02d".format(seconds / 60, seconds % 60)
+    return if (seconds >= 3600) {
+        "%d:%02d:%02d".format(seconds / 3600, seconds / 60 % 60, seconds % 60)
+    } else {
+        "%d:%02d".format(seconds / 60, seconds % 60)
+    }
 }

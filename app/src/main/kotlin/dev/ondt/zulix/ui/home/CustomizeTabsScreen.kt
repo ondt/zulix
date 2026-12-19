@@ -1,7 +1,6 @@
 package dev.ondt.zulix.ui.home
 
 import androidx.compose.foundation.background
-import dev.ondt.zulix.core.model.HomeLayout
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -33,6 +32,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulix.R
+import dev.ondt.zulix.core.model.HomeLayout
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.theme.ZulixTheme
@@ -57,28 +57,38 @@ fun CustomizeTabsScreen(onBack: () -> Unit, viewModel: CustomizeTabsViewModel = 
 fun CustomizeTabsContent(layout: HomeLayout<HomeView>, onBack: () -> Unit, onChoose: (HomeLayout<HomeView>) -> Unit) {
     Scaffold(
         topBar = {
-            TopAppBar(title = { Text(stringResource(R.string.customize_tabs)) },
+            TopAppBar(
+                title = { Text(stringResource(R.string.customize_tabs)) },
                 navigationIcon = { AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack) },
                 actions = {
                     TextButton({ onChoose(HomeView.defaultLayout) }, enabled = layout != HomeView.defaultLayout) {
                         Text(stringResource(R.string.reset))
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulixTheme.colors.navigation))
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulixTheme.colors.navigation),
+            )
         },
         containerColor = ZulixTheme.colors.background,
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState())) {
             SectionTitle(stringResource(R.string.customize_tabs_bar))
-            ReorderableViews(layout.tabs, canRemove = layout.tabs.size > 1,
-                onReorder = { onChoose(layout.withTabs(it)) }, onRemove = { onChoose(layout.remove(it)) })
+            ReorderableViews(
+                layout.tabs,
+                canRemove = layout.tabs.size > 1,
+                onReorder = { onChoose(layout.withTabs(it)) },
+                onRemove = { onChoose(layout.remove(it)) },
+            )
             Help(stringResource(R.string.customize_tabs_help, HomeLayout.MAX_TABS))
 
             SectionTitle(stringResource(R.string.customize_tabs_more))
             layout.onlyUnderMore(HomeView.choosable).forEach { view ->
                 ViewRow(view) {
-                    AppIconButton(R.drawable.ic_plus, stringResource(R.string.add_tab, stringResource(view.title)),
-                        { onChoose(layout.addTab(view)) }, enabled = layout.canAddTab)
+                    AppIconButton(
+                        R.drawable.ic_plus,
+                        stringResource(R.string.add_tab, stringResource(view.title)),
+                        { onChoose(layout.addTab(view)) },
+                        enabled = layout.canAddTab,
+                    )
                 }
             }
         }
@@ -88,30 +98,55 @@ fun CustomizeTabsContent(layout: HomeLayout<HomeView>, onBack: () -> Unit, onCho
 /** Drag handles to reorder, with the same moves as actions for a screen reader, where dragging doesn't work. */
 @Composable
 private fun ReorderableViews(
-    views: List<HomeView>, canRemove: Boolean, onReorder: (List<HomeView>) -> Unit, onRemove: (HomeView) -> Unit,
+    views: List<HomeView>,
+    canRemove: Boolean,
+    onReorder: (List<HomeView>) -> Unit,
+    onRemove: (HomeView) -> Unit,
 ) = ReorderableColumn(views, onSettle = { from, to -> onReorder(views.moved(from, to)) }) { index, view, isDragging ->
     val moveUp = stringResource(R.string.move_up)
     val moveDown = stringResource(R.string.move_down)
     ReorderableItem {
         Surface(shadowElevation = if (isDragging) 6.dp else 0.dp) {
-            ViewRow(view, Modifier.semantics {
-                customActions = listOfNotNull(
-                    CustomAccessibilityAction(moveUp) { onReorder(views.moved(index, index - 1)); true }.takeIf { index > 0 },
-                    CustomAccessibilityAction(moveDown) { onReorder(views.moved(index, index + 1)); true }
-                        .takeIf { index < views.lastIndex })
-            }) {
-                AppIconButton(R.drawable.ic_minus, stringResource(R.string.remove_tab, stringResource(view.title)),
-                    { onRemove(view) }, enabled = canRemove)
-                AppIconButton(R.drawable.ic_grip_vertical, stringResource(R.string.move_tab, stringResource(view.title)),
-                    onClick = {}, modifier = Modifier.draggableHandle())
+            ViewRow(
+                view,
+                Modifier.semantics {
+                    customActions = listOfNotNull(
+                        CustomAccessibilityAction(moveUp) {
+                            onReorder(views.moved(index, index - 1))
+                            true
+                        }.takeIf { index > 0 },
+                        CustomAccessibilityAction(moveDown) {
+                            onReorder(views.moved(index, index + 1))
+                            true
+                        }
+                            .takeIf { index < views.lastIndex },
+                    )
+                },
+            ) {
+                AppIconButton(
+                    R.drawable.ic_minus,
+                    stringResource(R.string.remove_tab, stringResource(view.title)),
+                    { onRemove(view) },
+                    enabled = canRemove,
+                )
+                AppIconButton(
+                    R.drawable.ic_grip_vertical,
+                    stringResource(R.string.move_tab, stringResource(view.title)),
+                    onClick = {},
+                    modifier = Modifier.draggableHandle(),
+                )
             }
         }
     }
 }
 
 @Composable
-private fun Help(text: String) = Text(text, Modifier.padding(16.dp),
-    style = MaterialTheme.typography.bodySmall, color = ZulixTheme.colors.textMuted)
+private fun Help(text: String) = Text(
+    text,
+    Modifier.padding(16.dp),
+    style = MaterialTheme.typography.bodySmall,
+    color = ZulixTheme.colors.textMuted,
+)
 
 private fun <T> List<T>.moved(from: Int, to: Int) = toMutableList().apply { add(to, removeAt(from)) }
 

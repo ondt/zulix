@@ -45,15 +45,20 @@ import kotlin.time.Duration.Companion.seconds
 /** The recent conversations view, by the web app's rules (recent_view_ui.ts and friends). */
 class RecentTest {
     private val me = 1
-    private fun user(id: Int, name: String, email: String = "${name.lowercase().replace(' ', '.')}@example.com") =
-        User(id, name, null, isBot = false, email = email)
+    private fun user(id: Int, name: String, email: String = "${name.lowercase().replace(' ', '.')}@example.com") = User(id, name, null, isBot = false, email = email)
 
-    private val users = listOf(user(me, "Sam Lee"), user(2, "Alma Arbour"), user(3, "Tom Arbour"), user(4, "Zoë Ørsted"),
-        user(5, "Glen Brice"))
+    private val users = listOf(
+        user(me, "Sam Lee"),
+        user(2, "Alma Arbour"),
+        user(3, "Tom Arbour"),
+        user(4, "Zoë Ørsted"),
+        user(5, "Glen Brice"),
+    )
 
-    private fun channel(id: Int, name: String, muted: Boolean = false, folder: Int? = null) =
-        Channel(id, name, "", "#76ce90", isPrivate = false, isWebPublic = false, isMuted = muted, isPinned = false,
-            isArchived = false, isRecentlyActive = true, folderId = folder)
+    private fun channel(id: Int, name: String, muted: Boolean = false, folder: Int? = null) = Channel(
+        id, name, "", "#76ce90", isPrivate = false, isWebPublic = false, isMuted = muted, isPinned = false,
+        isArchived = false, isRecentlyActive = true, folderId = folder,
+    )
 
     private val design = channel(10, "design", folder = 100)
     private val social = channel(11, "social", muted = true)
@@ -68,8 +73,11 @@ class RecentTest {
         maxMessageLength = 10000, maxTopicLength = 60,
         users = users.associateBy { it.id }.toPersistentHashMap(),
         channels = listOf(design, social, backend).associateBy { it.id }.toPersistentHashMap(),
-        folders = listOf(ChannelFolder(100, "Product", 1, false), ChannelFolder(101, "Engineering", 0, false),
-            ChannelFolder(102, "Empty", 2, false)).associateBy { it.id }.toPersistentHashMap(),
+        folders = listOf(
+            ChannelFolder(100, "Product", 1, false),
+            ChannelFolder(101, "Engineering", 0, false),
+            ChannelFolder(102, "Empty", 2, false),
+        ).associateBy { it.id }.toPersistentHashMap(),
         topicVisibility = visibility.toPersistentHashMap(), mutedUserIds = mutedUsers, unreads = unreads,
         recentDirect = persistentHashMapOf(), settings = UserSettings(), customEmoji = emptyMap(), emojiDataUrl = "",
         isPresenceOff = false, presenceInterval = 60.seconds, presenceOfflineAfter = 140.seconds,
@@ -77,7 +85,8 @@ class RecentTest {
 
     private fun message(id: Long, conversation: Conversation, sender: Int = 2) = Message(
         id, conversation, sender, "", null, "", MessageContent(emptyList()), Instant.ofEpochSecond(1_700_000_000 + id),
-        emptySet(), isMeMessage = false, isEdited = false)
+        emptySet(), isMeMessage = false, isEdited = false,
+    )
 
     private val lunch = Conversation.Topic(10, "lunch")
     private val party = Conversation.Topic(11, "party")
@@ -89,13 +98,18 @@ class RecentTest {
     private val unsubscribed = Conversation.Topic(99, "elsewhere")
 
     private val newest = listOf(
-        message(90, lunch), message(80, alma), message(70, party), message(60, release, sender = me),
-        message(50, group, sender = 4), message(40, ignored), message(30, self, sender = me), message(20, unsubscribed),
+        message(90, lunch),
+        message(80, alma),
+        message(70, party),
+        message(60, release, sender = me),
+        message(50, group, sender = 4),
+        message(40, ignored),
+        message(30, self, sender = me),
+        message(20, unsubscribed),
     )
     private val senders = mapOf(lunch to listOf(2, me), release to listOf(me, 3), alma to listOf(2, me), group to listOf(4, 3))
 
-    private fun RealmState.rows(filters: RecentFilters = RecentFilters(), query: String = "", sort: RecentSort = RecentSort()) =
-        recentRows(recentConversations(newest, senders, from = 0), filters, query, sort).map { it.conversation }
+    private fun RealmState.rows(filters: RecentFilters = RecentFilters(), query: String = "", sort: RecentSort = RecentSort()) = recentRows(recentConversations(newest, senders, from = 0), filters, query, sort).map { it.conversation }
 
     // region Views and filters
 
@@ -116,8 +130,10 @@ class RecentTest {
     @Test fun followedTopicsKeepsDirectMessagesWhenIncluded() {
         val realm = realm(mapOf(release to TopicVisibility.FOLLOWED))
         assertEquals(listOf(release), realm.rows(RecentFilters(view = RecentView.FOLLOWED_TOPICS)))
-        assertEquals(listOf(alma, release, group, self),
-            realm.rows(RecentFilters(view = RecentView.FOLLOWED_TOPICS, includeDms = true)))
+        assertEquals(
+            listOf(alma, release, group, self),
+            realm.rows(RecentFilters(view = RecentView.FOLLOWED_TOPICS, includeDms = true)),
+        )
     }
 
     @Test fun directMessagesOnlyWhenIncludedAndNotWithOnlyMutedPeople() {
@@ -140,21 +156,36 @@ class RecentTest {
     @Test fun folderFilterHidesDirectMessages() {
         val realm = realm()
         assertEquals(listOf(lunch, ignored), realm.rows(RecentFilters(includeDms = true, folder = FolderFilter.Folder(100))))
-        assertEquals(listOf(party), realm.rows(RecentFilters(includeDms = true, view = RecentView.ALL_TOPICS,
-            folder = FolderFilter.Uncategorized)))
+        assertEquals(
+            listOf(party),
+            realm.rows(
+                RecentFilters(
+                    includeDms = true,
+                    view = RecentView.ALL_TOPICS,
+                    folder = FolderFilter.Uncategorized,
+                ),
+            ),
+        )
         assertTrue(realm.hasFolders)
         // Any, Uncategorized, then folders with channels in their order; "Empty" has none.
-        assertEquals(listOf(FolderFilter.Any, FolderFilter.Uncategorized, FolderFilter.Folder(101), FolderFilter.Folder(100)),
-            realm.folderChoices())
+        assertEquals(
+            listOf(FolderFilter.Any, FolderFilter.Uncategorized, FolderFilter.Folder(101), FolderFilter.Folder(100)),
+            realm.folderChoices(),
+        )
         assertEquals(FolderFilter.Any, FolderFilter.of(555, realm.folders))
         assertEquals(FolderFilter.Uncategorized, FolderFilter.of(-101, realm.folders))
         assertEquals(FolderFilter.Folder(100), FolderFilter.of(100, realm.folders))
     }
 
-    @Test fun conversationsFromBeforeTheHistoryAreLeftOut() =
-        assertEquals(listOf(lunch, alma), realm().recentRows(
-            realm().recentConversations(newest, senders, from = 75), RecentFilters(includeDms = true), "", RecentSort(),
-        ).map { it.conversation })
+    @Test fun conversationsFromBeforeTheHistoryAreLeftOut() = assertEquals(
+        listOf(lunch, alma),
+        realm().recentRows(
+            realm().recentConversations(newest, senders, from = 75),
+            RecentFilters(includeDms = true),
+            "",
+            RecentSort(),
+        ).map { it.conversation },
+    )
 
     // endregion
 
@@ -177,8 +208,12 @@ class RecentTest {
         assertEquals(listOf(release), realm.rows(query = "back rel"))
         // The empty topic matches by the name it's shown with.
         val general = Conversation.Topic(10, "")
-        val rows = realm.recentRows(realm.recentConversations(listOf(message(1, general)), emptyMap(), 0),
-            RecentFilters(), "general ch", RecentSort())
+        val rows = realm.recentRows(
+            realm.recentConversations(listOf(message(1, general)), emptyMap(), 0),
+            RecentFilters(),
+            "general ch",
+            RecentSort(),
+        )
         assertEquals(listOf(general), rows.map { it.conversation })
         // Direct messages by the names of the people in them, you included.
         assertEquals(listOf(group), realm.rows(RecentFilters(includeDms = true), query = "zoe"))
@@ -210,9 +245,12 @@ class RecentTest {
 
     @Test fun sendersFromTheSavedHistoryMostRecentFirst() {
         val store = InMemoryMessageDb()
-        fun save(id: Long, conversation: Conversation, sender: Int) =
-            store.upsert(listOf(StoredMessage(id, conversation, sender, "", 1_700_000_000 + id, emptyList(), emptyList())))
-        save(1, lunch, 2); save(2, lunch, 3); save(3, Conversation.Topic(10, "LUNCH"), 2); save(4, alma, me); save(5, alma, 2)
+        fun save(id: Long, conversation: Conversation, sender: Int) = store.upsert(listOf(StoredMessage(id, conversation, sender, "", 1_700_000_000 + id, emptyList(), emptyList())))
+        save(1, lunch, 2)
+        save(2, lunch, 3)
+        save(3, Conversation.Topic(10, "LUNCH"), 2)
+        save(4, alma, me)
+        save(5, alma, 2)
         save(6, release, 3)
         val bySender = store.senders().groupBy { it.conversation }
             .mapValues { (_, people) -> people.sortedByDescending { it.newestId }.map { it.senderId } }
@@ -234,8 +272,7 @@ class RecentTest {
 
     // region Sorting
 
-    private fun row(id: Long, conversation: Conversation, unread: Int = 0) =
-        RecentConversation(conversation, message(id, conversation), unread, false, TopicVisibility.INHERIT, emptyList(), false)
+    private fun row(id: Long, conversation: Conversation, unread: Int = 0) = RecentConversation(conversation, message(id, conversation), unread, false, TopicVisibility.INHERIT, emptyList(), false)
 
     @Test fun sortsLikeTheTableHeaders() {
         val realm = realm()
@@ -244,8 +281,12 @@ class RecentTest {
         val c = row(3, Conversation.Topic(10, "a topic"), unread = 5)
         val d = row(2, alma, unread = 2)
         val e = row(1, group)
-        fun sorted(sort: RecentSort) = realm.recentRows(listOf(a, b, c, d, e),
-            RecentFilters(includeDms = true), "", sort).map { it.lastId }
+        fun sorted(sort: RecentSort) = realm.recentRows(
+            listOf(a, b, c, d, e),
+            RecentFilters(includeDms = true),
+            "",
+            sort,
+        ).map { it.lastId }
         assertEquals(listOf(5L, 4, 3, 2, 1), sorted(RecentSort()))
         val oldest = RecentSort().choose(RecentSortBy.TIME)
         assertEquals(listOf(1L, 2, 3, 4, 5), sorted(oldest))
@@ -270,8 +311,7 @@ class RecentTest {
     private val zone = ZoneId.of("Europe/Berlin")
     private val now = ZonedDateTime.of(2026, 12, 18, 15, 0, 0, 0, zone).toInstant()
     private fun ago(minutes: Long) = RelativeTime.of(now.minusSeconds(minutes * 60), now, zone)
-    private fun on(year: Int, month: Int, day: Int, hour: Int = 12) =
-        RelativeTime.of(ZonedDateTime.of(year, month, day, hour, 0, 0, 0, zone).toInstant(), now, zone)
+    private fun on(year: Int, month: Int, day: Int, hour: Int = 12) = RelativeTime.of(ZonedDateTime.of(year, month, day, hour, 0, 0, 0, zone).toInstant(), now, zone)
 
     @Test fun relativeTimesAsTheWebAppWritesThem() {
         assertEquals(RelativeTime.JustNow, ago(0))
@@ -295,12 +335,18 @@ class RecentTest {
     // endregion
 
     @Test fun topicLinksAsTheWebAppMakesThem() {
-        assertEquals("https://chat.example.com/#narrow/channel/10-design/topic/lunch.20plans/with/90",
-            topicLink("https://chat.example.com/", 10, "design", "lunch plans", 90))
-        assertEquals("https://chat.example.com/#narrow/channel/12-Backend-team/topic/v1.2E0.20.28beta.29.21/with/5",
-            topicLink("https://chat.example.com", 12, "Backend team", "v1.0 (beta)!", 5))
+        assertEquals(
+            "https://chat.example.com/#narrow/channel/10-design/topic/lunch.20plans/with/90",
+            topicLink("https://chat.example.com/", 10, "design", "lunch plans", 90),
+        )
+        assertEquals(
+            "https://chat.example.com/#narrow/channel/12-Backend-team/topic/v1.2E0.20.28beta.29.21/with/5",
+            topicLink("https://chat.example.com", 12, "Backend team", "v1.0 (beta)!", 5),
+        )
         // A name that encodes much longer leaves only the ID.
-        assertEquals("https://chat.example.com/#narrow/channel/7/topic/.E2.9C.94.20done/with/1",
-            topicLink("https://chat.example.com", 7, "дизайн", "✔ done", 1))
+        assertEquals(
+            "https://chat.example.com/#narrow/channel/7/topic/.E2.9C.94.20done/with/1",
+            topicLink("https://chat.example.com", 7, "дизайн", "✔ done", 1),
+        )
     }
 }

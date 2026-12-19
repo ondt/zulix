@@ -35,8 +35,11 @@ class KatexLayoutTest {
         val json = javaClass.getResource("/katex_corpus.json")!!.readText()
         Json.parseToJsonElement(json).jsonArray.map {
             val case = it.jsonObject
-            Case(case.getValue("tex").jsonPrimitive.content, case.getValue("display").jsonPrimitive.boolean,
-                case.getValue("html").jsonPrimitive.content)
+            Case(
+                case.getValue("tex").jsonPrimitive.content,
+                case.getValue("display").jsonPrimitive.boolean,
+                case.getValue("html").jsonPrimitive.content,
+            )
         }
     }
 
@@ -181,15 +184,19 @@ class KatexLayoutTest {
     }
 
     /** The corpus leaves out KaTeX's MathML; this puts back the part with the TeX. */
-    private fun withSource(case: Case) = case.html.replaceFirst("<span class=\"katex\">",
+    private fun withSource(case: Case) = case.html.replaceFirst(
+        "<span class=\"katex\">",
         "<span class=\"katex\"><span class=\"katex-mathml\"><math><semantics><mrow></mrow>" +
-            "<annotation encoding=\"application/x-tex\">${case.tex}</annotation></semantics></math></span>")
+            "<annotation encoding=\"application/x-tex\">${case.tex}</annotation></semantics></math></span>",
+    )
 
     @Test fun readsMathFromMessages() {
         val inline = withSource(corpus.first { it.tex == "\\sqrt{x}" && !it.display })
         val display = withSource(corpus.first { it.tex == "\\sqrt{x}" && it.display })
-        val blocks = parseMessageContent("<p>root $inline.</p><p>$display</p>" +
-            "<p><span class=\"tex-error\">$$\\error{a}$$</span></p>").blocks
+        val blocks = parseMessageContent(
+            "<p>root $inline.</p><p>$display</p>" +
+                "<p><span class=\"tex-error\">$$\\error{a}$$</span></p>",
+        ).blocks
         val math = (blocks[0] as Block.Paragraph).inlines[1] as Inline.Math
         assertEquals("\\sqrt{x}", math.tex)
         assertNotNull(layoutKatex(math.katexHtml!!, measurer))
@@ -198,8 +205,12 @@ class KatexLayoutTest {
         assertNotNull(layoutKatex(block.katexHtml!!, measurer))
         assertEquals(Inline.Math("$$\\error{a}$$", isError = true), (blocks[2] as Block.Paragraph).inlines.single())
         // Copying gives the TeX.
-        assertEquals("root \\sqrt{x}.\n\\sqrt{x}\n$$\\error{a}$$", parseMessageContent(
-            "<p>root $inline.</p><p>$display</p><p><span class=\"tex-error\">$$\\error{a}$$</span></p>").plainText)
+        assertEquals(
+            "root \\sqrt{x}.\n\\sqrt{x}\n$$\\error{a}$$",
+            parseMessageContent(
+                "<p>root $inline.</p><p>$display</p><p><span class=\"tex-error\">$$\\error{a}$$</span></p>",
+            ).plainText,
+        )
     }
 
     @Test fun readsEveryServerFixtureWithMath() {
@@ -232,8 +243,10 @@ class KatexLayoutTest {
 
     /** KaTeX 0.18, on newer servers, prefixes 20 of its classes with "katex-"; both spellings must draw the same. */
     @Test fun readsKatex18ClassNames() {
-        val renamed = listOf("accent", "base", "fix", "hdashline", "hline", "inner", "newline", "overlay", "overline", "root",
-            "rule", "sizing", "smash", "sout", "stretchy", "strut", "tag", "thinbox", "underline", "vbox")
+        val renamed = listOf(
+            "accent", "base", "fix", "hdashline", "hline", "inner", "newline", "overlay", "overline", "root",
+            "rule", "sizing", "smash", "sout", "stretchy", "strut", "tag", "thinbox", "underline", "vbox",
+        )
         for (case in corpus.filter { it.tex.startsWith("\\sqrt[3]") || it.tex.startsWith("\\not=") || it.tex.startsWith("\\hat{x}") }) {
             val old = katexHtml(case.html)
             val new = Regex("class=\"([^\"]*)\"").replace(old) { match ->

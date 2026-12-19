@@ -36,8 +36,10 @@ data class Presence(
 ) {
     fun of(user: User): PresenceStatus = when {
         !user.isActive -> PresenceStatus.DEACTIVATED
+
         // You always see yourself as active, unless you hide your presence from everyone.
         user.id == selfUserId -> if (isSelfShared) PresenceStatus.ACTIVE else PresenceStatus.OFFLINE
+
         else -> present[user.id] ?: PresenceStatus.OFFLINE // bots too: they have no presence
     }
 }
@@ -54,8 +56,12 @@ internal class PresenceWatcher(private val session: ZulipSession, private val no
     private class Answer(val byEmail: Map<String, Seen>, val serverSeconds: Double, val receivedAt: Long)
 
     private data class Rules(
-        val users: Map<Int, User>, val selfUserId: Int, val isSelfShared: Boolean, val isOff: Boolean,
-        val interval: Duration, val offlineAfter: Duration,
+        val users: Map<Int, User>,
+        val selfUserId: Int,
+        val isSelfShared: Boolean,
+        val isOff: Boolean,
+        val interval: Duration,
+        val offlineAfter: Duration,
     )
 
     private val rules = session.state.filterNotNull().map {
@@ -69,7 +75,12 @@ internal class PresenceWatcher(private val session: ZulipSession, private val no
     /** Asks the server only while collected. Null while there's nothing recent enough to show. */
     val presence: Flow<Presence?> = channelFlow {
         launch { refresh() }
-        val clock = flow { while (true) { emit(Unit); delay(CLOCK_STEP) } }
+        val clock = flow {
+            while (true) {
+                emit(Unit)
+                delay(CLOCK_STEP)
+            }
+        }
         combine(answer, rules, clock) { answer, rules, _ -> evaluate(answer, rules) }
             .distinctUntilChanged().collect(::send)
     }.flowOn(session.confined)
@@ -92,12 +103,19 @@ internal class PresenceWatcher(private val session: ZulipSession, private val no
 
     private fun read(result: PresenceResult): Answer {
         val before = answer.value?.byEmail.orEmpty()
-        return Answer(result.presences.mapValues { (email, it) ->
-            // Someone who went idle moments ago still counts as active for a while. The server
-            // then only says when they were connected, so remember what it said before.
-            if (it.latest.status == ApiPresence.ACTIVE) Seen(it.latest.timestamp, it.latest.timestamp)
-            else Seen(before[email]?.activeAt ?: 0, it.latest.timestamp)
-        }, result.serverTimestamp, now())
+        return Answer(
+            result.presences.mapValues { (email, it) ->
+                // Someone who went idle moments ago still counts as active for a while. The server
+                // then only says when they were connected, so remember what it said before.
+                if (it.latest.status == ApiPresence.ACTIVE) {
+                    Seen(it.latest.timestamp, it.latest.timestamp)
+                } else {
+                    Seen(before[email]?.activeAt ?: 0, it.latest.timestamp)
+                }
+            },
+            result.serverTimestamp,
+            now(),
+        )
     }
 
     private fun evaluate(answer: Answer?, rules: Rules): Presence? {

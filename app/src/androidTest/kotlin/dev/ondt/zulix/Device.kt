@@ -9,9 +9,8 @@ import java.io.File
 object Device {
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
 
-    fun shell(command: String): String =
-        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command))
-            .use { it.readBytes().decodeToString() }
+    fun shell(command: String): String = ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command))
+        .use { it.readBytes().decodeToString() }
 
     /** The whole screen, with Android's own bars and keyboard. Read it from the app's external files. */
     fun screenshot(name: String) {

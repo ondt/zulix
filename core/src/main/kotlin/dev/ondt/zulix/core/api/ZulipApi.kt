@@ -51,12 +51,8 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 /** An error the server reported. Network failures surface as [IOException] instead. */
-class ZulipException(
-    val code: String,
-    override val message: String,
-    val httpStatus: Int,
-    val retryAfter: Duration? = null,
-) : Exception(message)
+class ZulipException(val code: String, override val message: String, val httpStatus: Int, val retryAfter: Duration? = null) :
+    Exception(message)
 
 val ZulipJson = Json {
     ignoreUnknownKeys = true
@@ -88,8 +84,7 @@ sealed interface Anchor {
 
 /** Endpoints that need no account. */
 class ZulipPublicApi(private val client: HttpClient) {
-    suspend fun serverSettings(baseUrl: String): ServerSettings =
-        client.call(HttpMethod.Get, baseUrl, "server_settings")
+    suspend fun serverSettings(baseUrl: String): ServerSettings = client.call(HttpMethod.Get, baseUrl, "server_settings")
 
     suspend fun fetchApiKey(realmUrl: String, username: String, password: String): FetchApiKeyResult =
         client.call(HttpMethod.Post, realmUrl, "fetch_api_key") {
@@ -145,7 +140,11 @@ class ZulipApi(
 
     /** With [dontBlock], the server answers at once, waiting up to [answerWithin] for that. */
     suspend fun events(
-        queueId: String, lastEventId: Long, dontBlock: Boolean, longPoll: Duration, answerWithin: Duration = 15.seconds,
+        queueId: String,
+        lastEventId: Long,
+        dontBlock: Boolean,
+        longPoll: Duration,
+        answerWithin: Duration = 15.seconds,
     ): List<JsonObject> {
         @Serializable
         class Result(val events: List<JsonObject>)
@@ -168,14 +167,22 @@ class ZulipApi(
 
     /** A null [narrow] means every message, muted ones included. */
     suspend fun messages(
-        narrow: Narrow?, selfUserId: Int, anchor: Anchor, before: Int, after: Int, includeAnchor: Boolean = true,
+        narrow: Narrow?,
+        selfUserId: Int,
+        anchor: Anchor,
+        before: Int,
+        after: Int,
+        includeAnchor: Boolean = true,
     ): MessagesResult = call(HttpMethod.Get, "messages") {
         narrow?.let { parameter("narrow", it.toApi(selfUserId)) }
-        parameter("anchor", when (anchor) {
-            Anchor.Newest -> "newest"
-            Anchor.FirstUnread -> "first_unread"
-            is Anchor.At -> anchor.messageId
-        })
+        parameter(
+            "anchor",
+            when (anchor) {
+                Anchor.Newest -> "newest"
+                Anchor.FirstUnread -> "first_unread"
+                is Anchor.At -> anchor.messageId
+            },
+        )
         parameter("include_anchor", includeAnchor)
         parameter("num_before", before)
         parameter("num_after", after)
@@ -190,11 +197,14 @@ class ZulipApi(
      */
     suspend fun history(anchor: Anchor, before: Int, after: Int, includeAnchor: Boolean): MessagesResult =
         call(HttpMethod.Get, "messages") {
-            parameter("anchor", when (anchor) {
-                Anchor.Newest -> "newest"
-                Anchor.FirstUnread -> "first_unread"
-                is Anchor.At -> anchor.messageId
-            })
+            parameter(
+                "anchor",
+                when (anchor) {
+                    Anchor.Newest -> "newest"
+                    Anchor.FirstUnread -> "first_unread"
+                    is Anchor.At -> anchor.messageId
+                },
+            )
             parameter("include_anchor", includeAnchor)
             parameter("num_before", before)
             parameter("num_after", after)
@@ -219,12 +229,10 @@ class ZulipApi(
         }.messages
 
     /** The Markdown a message was written in, for quoting. */
-    suspend fun messageSource(messageId: Long): String {
-        return call<SourceResult>(HttpMethod.Get, "messages/$messageId") {
-            parameter("apply_markdown", false)
-            parameter("allow_empty_topic_name", true)
-        }.message.content
-    }
+    suspend fun messageSource(messageId: Long): String = call<SourceResult>(HttpMethod.Get, "messages/$messageId") {
+        parameter("apply_markdown", false)
+        parameter("allow_empty_topic_name", true)
+    }.message.content
 
     @Serializable
     private class SourceResult(val message: Source)
@@ -232,27 +240,39 @@ class ZulipApi(
     @Serializable
     private class Source(val content: String)
 
-    suspend fun sendMessage(
-        to: Conversation, content: String, selfUserId: Int, queueId: String? = null, localId: String? = null,
-    ): Long {
+    suspend fun sendMessage(to: Conversation, content: String, selfUserId: Int, queueId: String? = null, localId: String? = null): Long {
         @Serializable
         class Result(val id: Long)
         return call<Result>(HttpMethod.Post, "messages") {
             val recipient = when (to) {
                 is Conversation.Topic -> arrayOf(
-                    "type" to "channel", "to" to "${to.channelId}", "topic" to to.topic)
+                    "type" to "channel",
+                    "to" to "${to.channelId}",
+                    "topic" to to.topic,
+                )
+
                 is Conversation.Direct -> arrayOf(
-                    "type" to "direct", "to" to to.recipientIds(selfUserId).joinToString(",", "[", "]"))
+                    "type" to "direct",
+                    "to" to to.recipientIds(selfUserId).joinToString(",", "[", "]"),
+                )
             }
-            form(*recipient, "content" to content, "queue_id" to queueId, "local_id" to localId,
-                "read_by_sender" to "true")
+            form(
+                *recipient,
+                "content" to content,
+                "queue_id" to queueId,
+                "local_id" to localId,
+                "read_by_sender" to "true",
+            )
         }.id
     }
 
     suspend fun updateFlag(messageIds: Collection<Long>, flag: String, add: Boolean) {
         call<JsonObject>(HttpMethod.Post, "messages/flags") {
-            form("messages" to messageIds.joinToString(",", "[", "]"),
-                "op" to if (add) "add" else "remove", "flag" to flag)
+            form(
+                "messages" to messageIds.joinToString(",", "[", "]"),
+                "op" to if (add) "add" else "remove",
+                "flag" to flag,
+            )
         }
     }
 
@@ -309,9 +329,15 @@ class ZulipApi(
     /** Marks up to 1000 messages after [anchor] as read. Returns where to continue, or null when done. */
     suspend fun markNarrowRead(narrow: Narrow, selfUserId: Int, anchor: Long?): Long? {
         val result = call<NarrowFlagsResult>(HttpMethod.Post, "messages/flags/narrow") {
-            form("narrow" to narrow.toApi(selfUserId).toString(), "anchor" to (anchor?.toString() ?: "oldest"),
-                "include_anchor" to "false", "num_before" to "0", "num_after" to "1000",
-                "op" to "add", "flag" to "read")
+            form(
+                "narrow" to narrow.toApi(selfUserId).toString(),
+                "anchor" to (anchor?.toString() ?: "oldest"),
+                "include_anchor" to "false",
+                "num_before" to "0",
+                "num_after" to "1000",
+                "op" to "add",
+                "flag" to "read",
+            )
         }
         return result.lastProcessedId.takeIf { !result.foundNewest }
     }
@@ -349,23 +375,30 @@ class ZulipApi(
     }
 
     suspend fun registerPushDevice(
-        deviceId: Int, pushKeyId: Long, pushKey: String, tokenId: String,
-        bouncerPublicKey: String, encryptedRegistration: String,
+        deviceId: Int,
+        pushKeyId: Long,
+        pushKey: String,
+        tokenId: String,
+        bouncerPublicKey: String,
+        encryptedRegistration: String,
     ) {
         call<JsonObject>(HttpMethod.Post, "mobile_push/register") {
-            form("device_id" to "$deviceId", "push_key_id" to "$pushKeyId", "push_key" to pushKey,
-                "token_kind" to "fcm", "token_id" to tokenId, "bouncer_public_key" to bouncerPublicKey,
-                "encrypted_push_registration" to encryptedRegistration)
+            form(
+                "device_id" to "$deviceId",
+                "push_key_id" to "$pushKeyId",
+                "push_key" to pushKey,
+                "token_kind" to "fcm",
+                "token_id" to tokenId,
+                "bouncer_public_key" to bouncerPublicKey,
+                "encrypted_push_registration" to encryptedRegistration,
+            )
         }
     }
 
     /** This device's push registration, or null if the server doesn't know the device. */
     suspend fun pushDeviceStatus(deviceId: Int): PushDeviceStatus? {
         @Serializable
-        class Result(
-            @SerialName("queue_id") val queueId: String? = null,
-            val devices: Map<Int, PushDeviceStatus> = emptyMap(),
-        )
+        class Result(@SerialName("queue_id") val queueId: String? = null, val devices: Map<Int, PushDeviceStatus> = emptyMap())
         val result = call<Result>(HttpMethod.Post, "register") {
             form("event_types" to jsonList(listOf("device")), "fetch_event_types" to jsonList(listOf("device")))
         }
@@ -379,7 +412,9 @@ class ZulipApi(
     }
 
     private suspend inline fun <reified T> call(
-        method: HttpMethod, path: String, crossinline block: HttpRequestBuilder.() -> Unit = {},
+        method: HttpMethod,
+        path: String,
+        crossinline block: HttpRequestBuilder.() -> Unit = {},
     ): T = client.call(method, credentials.realmUrl, path) {
         basicAuth(credentials.email, credentials.apiKey)
         block()
@@ -388,25 +423,36 @@ class ZulipApi(
     companion object {
         private fun jsonList(values: List<String>) = JsonArray(values.map(::JsonPrimitive)).toString()
 
-        private val EVENT_TYPES = listOf("message", "update_message", "update_message_flags", "delete_message",
+        private val EVENT_TYPES = listOf(
+            "message", "update_message", "update_message_flags", "delete_message",
             "subscription", "stream", "channel_folder", "realm_user", "user_topic", "muted_users",
             "user_settings", "typing", "reaction", "realm_emoji", "user_group", "submessage", "alert_words", "realm",
-            "user_status", "realm_playgrounds")
-        private val FETCH_TYPES = listOf("message", "update_message_flags", "subscription", "channel_folders",
+            "user_status", "realm_playgrounds",
+        )
+        private val FETCH_TYPES = listOf(
+            "message", "update_message_flags", "subscription", "channel_folders",
             "realm", "realm_user", "user_topic", "muted_users", "user_settings", "recent_private_conversations",
             "realm_emoji", "starred_messages", "realm_user_groups", "alert_words",
-            "user_status", "realm_playgrounds")
+            "user_status", "realm_playgrounds",
+        )
     }
 }
 
 private fun HttpRequestBuilder.form(vararg fields: Pair<String, String?>) {
-    setBody(FormDataContent(Parameters.build {
-        for ((name, value) in fields) if (value != null) append(name, value)
-    }))
+    setBody(
+        FormDataContent(
+            Parameters.build {
+                for ((name, value) in fields) if (value != null) append(name, value)
+            },
+        ),
+    )
 }
 
 private suspend inline fun <reified T> HttpClient.call(
-    httpMethod: HttpMethod, baseUrl: String, path: String, crossinline block: HttpRequestBuilder.() -> Unit = {},
+    httpMethod: HttpMethod,
+    baseUrl: String,
+    path: String,
+    crossinline block: HttpRequestBuilder.() -> Unit = {},
 ): T {
     val response = request {
         method = httpMethod
@@ -438,8 +484,13 @@ private val PROGRESS_INTERVAL = 100.milliseconds
  * parsed, so that the time each takes can be told apart.
  */
 private suspend fun <T> HttpClient.callWithProgress(
-    httpMethod: HttpMethod, baseUrl: String, path: String, deserializer: DeserializationStrategy<T>,
-    onProgress: (Progress) -> Unit, timeSource: TimeSource, block: HttpRequestBuilder.() -> Unit,
+    httpMethod: HttpMethod,
+    baseUrl: String,
+    path: String,
+    deserializer: DeserializationStrategy<T>,
+    onProgress: (Progress) -> Unit,
+    timeSource: TimeSource,
+    block: HttpRequestBuilder.() -> Unit,
 ): T = prepareRequest {
     method = httpMethod
     url.takeFrom(URLBuilder(baseUrl).appendPathSegments("api", "v1").appendPathSegments(path.split('/')))

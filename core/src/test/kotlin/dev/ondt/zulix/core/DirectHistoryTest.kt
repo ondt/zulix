@@ -30,8 +30,8 @@ class DirectHistoryTest {
         }?.content?.plainText
     }
 
-    private fun recent(vararg newest: Pair<Int, Long>) = newest.joinToString(",", ""","recent_private_conversations":[""", "]") {
-        (user, id) -> """{"user_ids":[$user],"max_message_id":$id}"""
+    private fun recent(vararg newest: Pair<Int, Long>) = newest.joinToString(",", ""","recent_private_conversations":[""", "]") { (user, id) ->
+        """{"user_ids":[$user],"max_message_id":$id}"""
     }
 
     private fun test(prepare: FakeServer.() -> Unit, body: suspend Fixture.() -> Unit) = runTest {
@@ -45,17 +45,20 @@ class DirectHistoryTest {
 
     private fun FakeServer.twoOldConversations() {
         moreState = recent(8 to 20, 9 to 10)
-        direct[20] = directMessage(20); direct[10] = directMessage(10, from = 9)
+        direct[20] = directMessage(20)
+        direct[10] = directMessage(10, from = 9)
         history += topicMessage(100)
     }
 
     @Test fun fetchesOnlyWhatRecentHistoryLacks() = test({
         twoOldConversations()
-        history += directMessage(120); moreState = recent(8 to 120, 9 to 10)
+        history += directMessage(120)
+        moreState = recent(8 to 120, 9 to 10)
     }) {
         assertEquals(listOf("[10]"), byId)
         assertEquals(listOf("m120", "m10"), listOf(preview(aaron), preview(zoe)))
-        server.newMessage(130); scope.runCurrent()
+        server.newMessage(130)
+        scope.runCurrent()
         assertEquals(1, byId.size) // and never again
     }
 
@@ -88,19 +91,26 @@ class DirectHistoryTest {
         repeat(2) { failures += "GET messages" to FakeServer.HttpResponseSpec(500, "<html>") }
     }) {
         // The first try, and the one after the first answer on the event queue.
-        while (preview(aaron) == null && server.requests.size < 50) { server.newMessage(200L + server.requests.size); scope.runCurrent() }
+        while (preview(aaron) == null && server.requests.size < 50) {
+            server.newMessage(200L + server.requests.size)
+            scope.runCurrent()
+        }
         assertEquals(listOf("m20", "m10"), listOf(preview(aaron), preview(zoe)))
     }
 
     @Test fun startsOverAfterAFullReconnect() = test({ twoOldConversations() }) {
         server.failures += "GET events" to FakeServer.HttpResponseSpec(400, """{"result":"error","msg":"x","code":"BAD_EVENT_QUEUE_ID"}""")
-        server.newMessage(130); scope.runCurrent()
+        server.newMessage(130)
+        scope.runCurrent()
         assertEquals(2, server.queueNumber)
         assertEquals("m20", preview(aaron))
         assertEquals(2, byId.size)
     }
 
-    @Test fun deletingTheNewestMessageShowsTheOneBefore() = test({ twoOldConversations(); direct[19] = directMessage(19) }) {
+    @Test fun deletingTheNewestMessageShowsTheOneBefore() = test({
+        twoOldConversations()
+        direct[19] = directMessage(19)
+    }) {
         server.direct.remove(20)
         server.push("""{"type":"delete_message","message_type":"private","message_ids":[20]}""")
         scope.runCurrent()
@@ -116,7 +126,11 @@ class DirectHistoryTest {
         assertEquals("m10", preview(zoe))
     }
 
-    @Test fun aMessageTheServerWontGiveIsReplaced() = test({ twoOldConversations(); direct.remove(20); direct[18] = directMessage(18) }) {
+    @Test fun aMessageTheServerWontGiveIsReplaced() = test({
+        twoOldConversations()
+        direct.remove(20)
+        direct[18] = directMessage(18)
+    }) {
         assertEquals("m18", preview(aaron))
         assertEquals(1, byId.size)
     }

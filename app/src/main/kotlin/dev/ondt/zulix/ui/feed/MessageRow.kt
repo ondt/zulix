@@ -64,8 +64,8 @@ import dev.ondt.zulix.ui.content.LocalMessageContext
 import dev.ondt.zulix.ui.content.LongMessage
 import dev.ondt.zulix.ui.content.MessageContentView
 import dev.ondt.zulix.ui.content.MessageContext
-import dev.ondt.zulix.ui.home.recipientBarName
 import dev.ondt.zulix.ui.home.nameStyle
+import dev.ondt.zulix.ui.home.recipientBarName
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.widget.MessageBody
 import java.time.LocalDate
@@ -81,8 +81,11 @@ private val Gutter = 12.dp
  * message of several paragraphs.
  */
 private fun messagePadding(isTopEdge: Boolean, isBottomEdge: Boolean) = PaddingValues(
-    start = Gutter, end = Gutter, top = if (isTopEdge) 8.dp else InterelementSpace,
-    bottom = if (isBottomEdge) 8.dp else InterelementSpace)
+    start = Gutter,
+    end = Gutter,
+    top = if (isTopEdge) 8.dp else InterelementSpace,
+    bottom = if (isBottomEdge) 8.dp else InterelementSpace,
+)
 
 /**
  * Under the sender's line the web app has s/2 more than between two lines of text: its sender line
@@ -93,8 +96,13 @@ private val SenderToContent = InterelementSpace / 2
 
 @Composable
 fun MessageRow(
-    item: FeedItem.Posted, sender: User?, onLongPress: () -> Unit,
-    onReact: (Emoji) -> Unit, onShowReactors: () -> Unit, modifier: Modifier = Modifier, statusEmoji: StatusEmoji? = null,
+    item: FeedItem.Posted,
+    sender: User?,
+    onLongPress: () -> Unit,
+    onReact: (Emoji) -> Unit,
+    onShowReactors: () -> Unit,
+    modifier: Modifier = Modifier,
+    statusEmoji: StatusEmoji? = null,
 ) {
     val message = item.message
     val colors = ZulixTheme.colors
@@ -106,15 +114,29 @@ fun MessageRow(
     }
     // The web app's blue strip, fading once a message counts as read.
     val marker by animateColorAsState(
-        if (message.isRead) Color.Transparent else colors.unreadMarker, tween(durationMillis = 800), label = "unread")
-    Row(modifier
-        .fillMaxWidth()
-        .background(background)
-        .drawWithContent { drawContent(); drawRect(marker, size = Size(3.dp.toPx(), size.height)) }
-        .combinedClickable(
-            onClick = {}, onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() },
-            indication = null, interactionSource = null)
-        .padding(messagePadding(item.isTopEdge, item.isBottomEdge))) {
+        if (message.isRead) Color.Transparent else colors.unreadMarker,
+        tween(durationMillis = 800),
+        label = "unread",
+    )
+    Row(
+        modifier
+            .fillMaxWidth()
+            .background(background)
+            .drawWithContent {
+                drawContent()
+                drawRect(marker, size = Size(3.dp.toPx(), size.height))
+            }
+            .combinedClickable(
+                onClick = {},
+                onLongClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onLongPress()
+                },
+                indication = null,
+                interactionSource = null,
+            )
+            .padding(messagePadding(item.isTopEdge, item.isBottomEdge)),
+    ) {
         CompositionLocalProvider(LocalMessageContext provides MessageContext.of(message.flags, isMentionTinted = item.tint != null)) {
             MessageLayout(
                 showSender = item.showSender,
@@ -127,9 +149,13 @@ fun MessageRow(
                 meMessage = message.content.takeIf { message.isMeMessage },
                 statusEmoji = statusEmoji,
             ) {
-                if (!message.isMeMessage) LongMessage(isUnread = !message.isRead,
-                    if (item.showSender) Modifier.padding(top = SenderToContent) else Modifier) {
-                    MessageBody(message, onLongPress)
+                if (!message.isMeMessage) {
+                    LongMessage(
+                        isUnread = !message.isRead,
+                        if (item.showSender) Modifier.padding(top = SenderToContent) else Modifier,
+                    ) {
+                        MessageBody(message, onLongPress)
+                    }
                 }
                 if (item.reactions.isNotEmpty()) ReactionRow(item.reactions, onReact, onShowReactors)
             }
@@ -142,9 +168,15 @@ fun MessageRow(
  * half opacity, on one line, cut short with an ellipsis where there's no room.
  */
 @Composable
-private fun EditedMarker(modifier: Modifier) = Text(stringResource(R.string.edited), modifier, maxLines = 1,
-    overflow = TextOverflow.Ellipsis, softWrap = false,
-    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.4.sp), color = ZulixTheme.colors.text.copy(alpha = 0.5f))
+private fun EditedMarker(modifier: Modifier) = Text(
+    stringResource(R.string.edited),
+    modifier,
+    maxLines = 1,
+    overflow = TextOverflow.Ellipsis,
+    softWrap = false,
+    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.4.sp),
+    color = ZulixTheme.colors.text.copy(alpha = 0.5f),
+)
 
 /**
  * The time is at the right edge of the sender's line, with a star to its left, as in
@@ -157,8 +189,16 @@ private fun EditedMarker(modifier: Modifier) = Text(stringResource(R.string.edit
  */
 @Composable
 private fun MessageLayout(
-    showSender: Boolean, name: String, avatarUrl: String?, isBot: Boolean, time: String, isStarred: Boolean,
-    isEdited: Boolean, meMessage: MessageContent?, meAlpha: Float = 1f, statusEmoji: StatusEmoji? = null,
+    showSender: Boolean,
+    name: String,
+    avatarUrl: String?,
+    isBot: Boolean,
+    time: String,
+    isStarred: Boolean,
+    isEdited: Boolean,
+    meMessage: MessageContent?,
+    meAlpha: Float = 1f,
+    statusEmoji: StatusEmoji? = null,
     content: @Composable () -> Unit,
 ) {
     val colors = ZulixTheme.colors
@@ -175,30 +215,63 @@ private fun MessageLayout(
         }
         CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.bodyLarge.copy(color = colors.text)) {
             Column(Modifier.weight(1f)) {
-                if (showSender || meMessage != null) Row(if (meMessage != null) Modifier.padding(top = meMessageTop()) else Modifier) {
-                    if (meMessage != null) {
-                        Row(Modifier.weight(1f).alignByBaseline()) {
-                            Box(Modifier.weight(1f, fill = false).alignByBaseline().alpha(meAlpha)) {
-                                MessageContentView(meMessage.withoutMeCommand(name))
+                if (showSender || meMessage != null) {
+                    Row(if (meMessage != null) Modifier.padding(top = meMessageTop()) else Modifier) {
+                        if (meMessage != null) {
+                            Row(Modifier.weight(1f).alignByBaseline()) {
+                                Box(Modifier.weight(1f, fill = false).alignByBaseline().alpha(meAlpha)) {
+                                    MessageContentView(meMessage.withoutMeCommand(name))
+                                }
+                                if (isEdited) EditedMarker(Modifier.padding(start = 4.dp).alignByBaseline())
                             }
-                            if (isEdited) EditedMarker(Modifier.padding(start = 4.dp).alignByBaseline())
+                        } else {
+                            Row(Modifier.weight(1f).alignByBaseline()) {
+                                Text(
+                                    name,
+                                    Modifier.weight(1f, fill = false).alignByBaseline(),
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.textStrong,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (statusEmoji != null) StatusEmojiView(statusEmoji, Modifier.align(Alignment.CenterVertically))
+                                if (isBot) {
+                                    AppIcon(
+                                        R.drawable.ic_bot,
+                                        Modifier.align(Alignment.CenterVertically).padding(start = 4.dp),
+                                        15.dp,
+                                        colors.botIcon,
+                                    )
+                                }
+                                if (isEdited) EditedMarker(Modifier.padding(start = 6.dp).alignByBaseline())
+                            }
                         }
-                    } else Row(Modifier.weight(1f).alignByBaseline()) {
-                        Text(name, Modifier.weight(1f, fill = false).alignByBaseline(), fontWeight = FontWeight.SemiBold,
-                            color = colors.textStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (statusEmoji != null) StatusEmojiView(statusEmoji, Modifier.align(Alignment.CenterVertically))
-                        if (isBot) AppIcon(R.drawable.ic_bot, Modifier.align(Alignment.CenterVertically).padding(start = 4.dp), 15.dp, colors.botIcon)
-                        if (isEdited) EditedMarker(Modifier.padding(start = 6.dp).alignByBaseline())
+                        if (isStarred) {
+                            AppIcon(
+                                R.drawable.ic_star_filled,
+                                Modifier.padding(start = 8.dp, top = 5.dp),
+                                13.dp,
+                                colors.star,
+                                stringResource(R.string.starred),
+                            )
+                        }
+                        Text(
+                            time,
+                            Modifier.padding(start = 8.dp).alignByBaseline(),
+                            maxLines = 1,
+                            style = MessageTimeStyle,
+                            color = colors.textMuted,
+                        )
                     }
-                    if (isStarred) AppIcon(R.drawable.ic_star_filled, Modifier.padding(start = 8.dp, top = 5.dp), 13.dp, colors.star,
-                        stringResource(R.string.starred))
-                    Text(time, Modifier.padding(start = 8.dp).alignByBaseline(), maxLines = 1,
-                        style = MessageTimeStyle, color = colors.textMuted)
                 }
                 content()
             }
         }
-        if (!showSender && meMessage == null && isStarred) AppIcon(R.drawable.ic_star_filled, Modifier.padding(start = 6.dp, top = 4.dp), 13.dp, colors.star)
+        if (!showSender && meMessage == null &&
+            isStarred
+        ) {
+            AppIcon(R.drawable.ic_star_filled, Modifier.padding(start = 6.dp, top = 4.dp), 13.dp, colors.star)
+        }
     }
 }
 
@@ -224,23 +297,34 @@ private fun MessageContent.withoutMeCommand(name: String): MessageContent {
 
 @Composable
 fun OutgoingRow(
-    item: FeedItem.Outgoing, self: User?, onRetry: () -> Unit, onDiscard: () -> Unit, modifier: Modifier = Modifier,
+    item: FeedItem.Outgoing,
+    self: User?,
+    onRetry: () -> Unit,
+    onDiscard: () -> Unit,
+    modifier: Modifier = Modifier,
     statusEmoji: StatusEmoji? = null,
 ) {
     val message: OutgoingMessage = item.message
     val colors = ZulixTheme.colors
     val error = message.error
     val isDirect = message.conversation is Conversation.Direct
-    Row(modifier.fillMaxWidth().background(if (isDirect) colors.directMessageBackground else colors.messageBackground)
-        .padding(messagePadding(item.showSender, item.isBottomEdge))) {
+    Row(
+        modifier.fillMaxWidth().background(if (isDirect) colors.directMessageBackground else colors.messageBackground)
+            .padding(messagePadding(item.showSender, item.isBottomEdge)),
+    ) {
         val alpha = if (error == null) 0.55f else 1f
         val meMessage = if (message.isMeMessage) MessageContent(listOf(Block.Paragraph(listOf(Inline.Text(message.content))))) else null
-        MessageLayout(item.showSender, self?.name.orEmpty(), self?.avatarUrl, isBot = false, time = "", isStarred = false,
-            isEdited = false, meMessage, alpha, statusEmoji) {
+        MessageLayout(
+            item.showSender, self?.name.orEmpty(), self?.avatarUrl, isBot = false, time = "", isStarred = false,
+            isEdited = false, meMessage, alpha, statusEmoji,
+        ) {
             if (meMessage == null) Text(message.content, Modifier.alpha(alpha))
             if (error != null) {
-                Text(stringResource(R.string.send_failed, errorMessage(error)),
-                    style = MaterialTheme.typography.bodySmall, color = colors.error)
+                Text(
+                    stringResource(R.string.send_failed, errorMessage(error)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.error,
+                )
                 Row {
                     TextButton(onRetry) { Text(stringResource(R.string.retry)) }
                     TextButton(onDiscard) { Text(stringResource(R.string.discard)) }
@@ -253,8 +337,12 @@ fun OutgoingRow(
 /** Names the conversation below it, in the channel's color. Tap to open it. */
 @Composable
 fun RecipientHeader(
-    conversation: Conversation, date: LocalDate, realm: RealmState, showChannel: Boolean,
-    onClick: () -> Unit, modifier: Modifier = Modifier,
+    conversation: Conversation,
+    date: LocalDate,
+    realm: RealmState,
+    showChannel: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = ZulixTheme.colors
     val channel: Channel? = (conversation as? Conversation.Topic)?.let { realm.channels[it.channelId] }
@@ -265,7 +353,8 @@ fun RecipientHeader(
     Row(
         modifier.padding(top = 10.dp).fillMaxWidth().background(background).clickable(onClick = onClick)
             .heightIn(min = 38.dp).padding(horizontal = Gutter),
-        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(Modifier.weight(1f), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             if (conversation is Conversation.Direct) {
@@ -273,13 +362,25 @@ fun RecipientHeader(
                 AppIcon(R.drawable.ic_user, size = 17.dp, tint = colors.text)
             } else if (showChannel) {
                 ChannelIcon(channel)
-                Text(channel?.name ?: stringResource(R.string.unknown_channel), Modifier.widthIn(max = 130.dp),
-                    style = RecipientBarText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    channel?.name ?: stringResource(R.string.unknown_channel),
+                    Modifier.widthIn(max = 130.dp),
+                    style = RecipientBarText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 AppIcon(R.drawable.ic_chevron_right, size = 14.dp, tint = colors.recipientBarChevron)
             }
             val (name, icons) = recipientBarName(conversation, realm)
-            Text(name, Modifier.weight(1f, fill = false), style = RecipientBarText,
-                fontStyle = conversation.nameStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, inlineContent = icons)
+            Text(
+                name,
+                Modifier.weight(1f, fill = false),
+                style = RecipientBarText,
+                fontStyle = conversation.nameStyle,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                inlineContent = icons,
+            )
         }
         Text(dayName(date), style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
     }
@@ -295,7 +396,8 @@ private val RecipientBarText
 @Composable
 fun DateDivider(date: LocalDate, background: Color, modifier: Modifier = Modifier) = Row(
     modifier.fillMaxWidth().background(background).padding(horizontal = Gutter, vertical = 10.dp),
-    horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(10.dp),
+    verticalAlignment = Alignment.CenterVertically,
 ) {
     HorizontalDivider(Modifier.weight(1f), color = ZulixTheme.colors.divider)
     Text(dayName(date), style = MaterialTheme.typography.labelMedium, color = ZulixTheme.colors.textMuted)

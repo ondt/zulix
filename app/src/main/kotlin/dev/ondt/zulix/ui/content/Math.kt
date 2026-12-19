@@ -47,9 +47,9 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import dev.ondt.zulix.core.content.Block
@@ -108,15 +108,14 @@ internal class KatexFonts private constructor(private val assets: AssetManager) 
     /** SVG paths of roots, arrows and big delimiters, parsed once. */
     private val paths = LruCache<String, Path>(64)
 
-    fun path(data: String): Path =
-        paths.get(data) ?: PathParser().parsePathString(data).toPath().also { paths.put(data, it) }
+    fun path(data: String): Path = paths.get(data) ?: PathParser().parsePathString(data).toPath().also { paths.put(data, it) }
 
     companion object {
         private const val MEASURE_SIZE = 256f
+
         @Volatile private var instance: KatexFonts? = null
 
-        fun get(assets: AssetManager): KatexFonts =
-            instance ?: synchronized(this) { instance ?: KatexFonts(assets).also { instance = it } }
+        fun get(assets: AssetManager): KatexFonts = instance ?: synchronized(this) { instance ?: KatexFonts(assets).also { instance = it } }
     }
 }
 
@@ -144,6 +143,7 @@ private fun DrawScope.drawMath(box: MathBox, left: Float, baseline: Float, em: F
                 paint.color = opColor.toArgb()
                 drawContext.canvas.nativeCanvas.drawText(op.text, left + op.x * em, baseline + op.y * em, paint)
             }
+
             is MathOp.Rect -> {
                 // As in a browser, a rule never gets thinner than a pixel; it keeps its bottom edge.
                 val width = max(op.width * em, onePixel)
@@ -154,14 +154,23 @@ private fun DrawScope.drawMath(box: MathBox, left: Float, baseline: Float, em: F
                     val horizontal = width >= height
                     val thickness = if (horizontal) height else width
                     val dash = PathEffect.dashPathEffect(floatArrayOf(3 * thickness, 3 * thickness))
-                    if (horizontal) drawLine(opColor, Offset(x, y + height / 2), Offset(x + width, y + height / 2), thickness, pathEffect = dash)
-                    else drawLine(opColor, Offset(x + width / 2, y), Offset(x + width / 2, y + height), thickness, pathEffect = dash)
+                    if (horizontal) {
+                        drawLine(opColor, Offset(x, y + height / 2), Offset(x + width, y + height / 2), thickness, pathEffect = dash)
+                    } else {
+                        drawLine(opColor, Offset(x + width / 2, y), Offset(x + width / 2, y + height), thickness, pathEffect = dash)
+                    }
                 } else {
                     drawRect(opColor, Offset(x, y), Size(width, height))
                 }
             }
-            is MathOp.Line -> drawLine(opColor, Offset(left + op.x1 * em, baseline + op.y1 * em),
-                Offset(left + op.x2 * em, baseline + op.y2 * em), max(op.strokeWidth * em, onePixel))
+
+            is MathOp.Line -> drawLine(
+                opColor,
+                Offset(left + op.x1 * em, baseline + op.y1 * em),
+                Offset(left + op.x2 * em, baseline + op.y2 * em),
+                max(op.strokeWidth * em, onePixel),
+            )
+
             is MathOp.Path -> {
                 val path = fonts.path(op.data)
                 clipRect(left + op.clipLeft * em, baseline + op.clipTop * em, left + op.clipRight * em, baseline + op.clipBottom * em) {
@@ -196,25 +205,28 @@ fun MathBlockView(block: Block.MathBlock, fallback: @Composable () -> Unit) {
     val em = with(LocalDensity.current) { (if (style.fontSize.isSpecified) style.fontSize else 16.sp).toPx() } * KATEX_EM
     val paint = remember { mathPaint() }
     // Math reads left to right in any language, and scrolls from its left edge.
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { Spacer(
-        Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .layout { measurable, constraints ->
-                // At least as wide as the message, which the scrolling leaves as the minimum.
-                val tagWidth = tag?.width ?: 0f
-                val needed = ceil((box.width + 2 * tagWidth) * em).toInt()
-                val height = ceil((max(box.height, tag?.height ?: 0f) + max(box.depth, tag?.depth ?: 0f)) * em).toInt()
-                val width = max(needed, constraints.minWidth)
-                val placeable = measurable.measure(Constraints.fixed(width, height))
-                layout(width, height) { placeable.place(0, 0) }
-            }
-            .semantics { contentDescription = block.tex }
-            .drawBehind {
-                val baseline = max(box.height, tag?.height ?: 0f) * em
-                drawMath(box, (size.width - box.width * em) / 2, baseline, em, color, fonts, paint)
-                if (tag != null) drawMath(tag, size.width - tag.width * em, baseline, em, color, fonts, paint)
-            }) }
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Spacer(
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .layout { measurable, constraints ->
+                    // At least as wide as the message, which the scrolling leaves as the minimum.
+                    val tagWidth = tag?.width ?: 0f
+                    val needed = ceil((box.width + 2 * tagWidth) * em).toInt()
+                    val height = ceil((max(box.height, tag?.height ?: 0f) + max(box.depth, tag?.depth ?: 0f)) * em).toInt()
+                    val width = max(needed, constraints.minWidth)
+                    val placeable = measurable.measure(Constraints.fixed(width, height))
+                    layout(width, height) { placeable.place(0, 0) }
+                }
+                .semantics { contentDescription = block.tex }
+                .drawBehind {
+                    val baseline = max(box.height, tag?.height ?: 0f) * em
+                    drawMath(box, (size.width - box.width * em) / 2, baseline, em, color, fonts, paint)
+                    if (tag != null) drawMath(tag, size.width - tag.width * em, baseline, em, color, fonts, paint)
+                },
+        )
+    }
 }
 
 /**
@@ -245,9 +257,11 @@ internal class InlineMath(
      * Lines that hold math taller than the line grow to fit it, as a browser's would, instead of
      * keeping the text's fixed line height and overlapping their neighbors.
      */
-    fun lineStyle(style: TextStyle): TextStyle =
-        if (!tall) style
-        else style.copy(lineHeightStyle = (style.lineHeightStyle ?: LineHeightStyle.Default).copy(mode = LineHeightStyle.Mode.PerLine))
+    fun lineStyle(style: TextStyle): TextStyle = if (!tall) {
+        style
+    } else {
+        style.copy(lineHeightStyle = (style.lineHeightStyle ?: LineHeightStyle.Default).copy(mode = LineHeightStyle.Mode.PerLine))
+    }
 
     companion object {
         val None = InlineMath(emptyMap(), emptyMap(), false)
@@ -275,7 +289,10 @@ internal fun rememberInlineMath(inlines: List<Inline>, style: TextStyle): Inline
     val lineHeightPx = with(density) { if (style.lineHeight.isSpecified) style.lineHeight.toPx() else fontPx * 1.4f }
     return remember(found, fonts, fontPx, typeface, textColor, colors.link, lineHeightPx) {
         // The text's ascent and descent as Compose's placeholder span reads them, from the same paint.
-        val metrics = Paint().apply { this.typeface = typeface; textSize = fontPx }.fontMetricsInt
+        val metrics = Paint().apply {
+            this.typeface = typeface
+            textSize = fontPx
+        }.fontMetricsInt
         val em = fontPx * KATEX_EM
         // How far the text's line reaches below the baseline: its descent and half the leading.
         val lineBelow = metrics.descent + max(0f, lineHeightPx - (metrics.descent - metrics.ascent)) / 2
@@ -307,7 +324,8 @@ internal fun rememberInlineMath(inlines: List<Inline>, style: TextStyle): Inline
                     // baseline + (ascent + descent - height) / 2, in whole pixels), tall enough to
                     // reach the formula's top and bottom, so the line grows both ways.
                     align = PlaceholderVerticalAlign.TextCenter
-                    heightPx = ceil(max(2 * above + metrics.ascent + metrics.descent, 2 * below - metrics.ascent - metrics.descent)).toInt() + 2
+                    heightPx =
+                        ceil(max(2 * above + metrics.ascent + metrics.descent, 2 * below - metrics.ascent - metrics.descent)).toInt() + 2
                     baseline = -((metrics.ascent + metrics.descent - heightPx) / 2).toFloat()
                 }
                 if (heightPx > lineHeightPx) tall = true
@@ -324,10 +342,12 @@ internal fun rememberInlineMath(inlines: List<Inline>, style: TextStyle): Inline
 }
 
 private fun List<Inline>.collectMath(inLink: Boolean, out: MutableList<Pair<Inline.Math, Boolean>>) {
-    for (inline in this) when (inline) {
-        is Inline.Math -> out += inline to inLink
-        is Inline.Styled -> inline.children.collectMath(inLink, out)
-        is Inline.Link -> inline.children.collectMath(true, out)
-        else -> Unit
+    for (inline in this) {
+        when (inline) {
+            is Inline.Math -> out += inline to inLink
+            is Inline.Styled -> inline.children.collectMath(inLink, out)
+            is Inline.Link -> inline.children.collectMath(true, out)
+            else -> Unit
+        }
     }
 }

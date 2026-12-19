@@ -14,6 +14,7 @@ import java.time.Instant
 sealed interface ChannelSection {
     data object Pinned : ChannelSection
     data class Folder(val id: Int, val name: String) : ChannelSection
+
     /** Titled "Other" when there are sections above it. */
     data class Rest(val hasOthers: Boolean) : ChannelSection
 }
@@ -38,10 +39,7 @@ data class InboxChannel(val channel: Channel, val unread: Int, val topics: List<
     val hasMention get() = topics.any { it.hasMention }
 }
 
-data class InboxList(
-    val direct: List<ConversationRow>,
-    val sections: List<Pair<ChannelSection, List<InboxChannel>>>,
-) {
+data class InboxList(val direct: List<ConversationRow>, val sections: List<Pair<ChannelSection, List<InboxChannel>>>) {
     val isEmpty get() = direct.isEmpty() && sections.isEmpty()
     val unread get() = direct.sumOf { it.unread } + sections.sumOf { (_, channels) -> channels.sumOf { it.unread } }
 }
@@ -52,12 +50,15 @@ private fun RealmState.row(conversation: Conversation, lastMessage: Message? = n
     hasMention = unreads.hasMention(conversation),
     isMuted = isMuted(conversation),
     visibility = if (conversation is Conversation.Topic) visibility(conversation) else TopicVisibility.INHERIT,
-    lastMessage = withAvatar(lastMessage))
+    lastMessage = withAvatar(lastMessage),
+)
 
 /** Saved messages leave out the sender's avatar, which the lists take from the sender's current one. */
-internal fun RealmState.withAvatar(message: Message?): Message? =
-    if (message == null || message.senderAvatarUrl != null) message
-    else users[message.senderId]?.avatarUrl?.let { message.copy(senderAvatarUrl = it) } ?: message
+internal fun RealmState.withAvatar(message: Message?): Message? = if (message == null || message.senderAvatarUrl != null) {
+    message
+} else {
+    users[message.senderId]?.avatarUrl?.let { message.copy(senderAvatarUrl = it) } ?: message
+}
 
 /**
  * Unread conversations that [filter] lets through. A channel's count is only of the topics
@@ -72,7 +73,8 @@ fun RealmState.inbox(filter: InboxFilter = InboxFilter.DEFAULT): InboxList {
     }
     return InboxList(
         direct = visible.filterIsInstance<Conversation.Direct>().map { row(it) },
-        sections = inSections(inboxChannels) { it.channel })
+        sections = inSections(inboxChannels) { it.channel },
+    )
 }
 
 /**
@@ -91,8 +93,12 @@ fun RealmState.channelGroups(): List<ChannelGroup> {
         val counted = if (channel.isMuted) topics else topics.filterNot(::isMuted)
         // Mentions count in muted topics too, as in the web app's left sidebar.
         val mentioned = topics.filter(unreads::hasMention)
-        ChannelRow(channel, counted.sumOf(unreads::count), mentioned.isNotEmpty(),
-            mentionsOnlyMuted = !channel.isMuted && mentioned.isNotEmpty() && mentioned.all(::isMuted))
+        ChannelRow(
+            channel,
+            counted.sumOf(unreads::count),
+            mentioned.isNotEmpty(),
+            mentionsOnlyMuted = !channel.isMuted && mentioned.isNotEmpty() && mentioned.all(::isMuted),
+        )
     }
     val hidesInactive = when (settings.demoteInactiveChannels) {
         1 -> rows.size >= 20 // "automatic", with the web app's threshold
@@ -127,7 +133,8 @@ private fun <T> RealmState.inSections(items: List<T>, channelOf: (T) -> Channel)
     }.thenBy { (it as? ChannelSection.Folder)?.let { folder -> folders[folder.id]?.order } ?: 0 }
     return groups.toSortedMap(order.thenBy { (it as? ChannelSection.Folder)?.id ?: 0 }).map { (section, members) ->
         val sorted = members.sortedWith(
-            compareBy<T> { channelOf(it).isMuted }.thenBy(String.CASE_INSENSITIVE_ORDER) { channelOf(it).name })
+            compareBy<T> { channelOf(it).isMuted }.thenBy(String.CASE_INSENSITIVE_ORDER) { channelOf(it).name },
+        )
         (if (section is ChannelSection.Rest) ChannelSection.Rest(groups.size > 1) else section) to sorted
     }
 }

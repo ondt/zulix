@@ -98,11 +98,7 @@ sealed interface Event {
 
     /** A personal channel setting (color, mute, pin) or a property of the channel itself. */
     @Serializable
-    data class ChannelChanged(
-        @SerialName("stream_id") val channelId: Int,
-        val property: String,
-        val value: JsonElement = JsonNull,
-    ) : Event
+    data class ChannelChanged(@SerialName("stream_id") val channelId: Int, val property: String, val value: JsonElement = JsonNull) : Event
 
     /** Channels that you can now see, whether or not you're subscribed. */
     @Serializable
@@ -115,10 +111,7 @@ sealed interface Event {
     data class ChannelFolderAdded(@SerialName("channel_folder") val folder: ApiChannelFolder) : Event
 
     @Serializable
-    data class ChannelFolderUpdated(
-        @SerialName("channel_folder_id") val id: Int,
-        val data: JsonObject,
-    ) : Event
+    data class ChannelFolderUpdated(@SerialName("channel_folder_id") val id: Int, val data: JsonObject) : Event
 
     @Serializable
     data class ChannelFoldersReordered(val order: List<Int>) : Event
@@ -148,11 +141,8 @@ sealed interface Event {
 
     /** People joined ([isAdded]) or left the group directly. */
     @Serializable
-    data class UserGroupMembers(
-        val op: String,
-        @SerialName("group_id") val groupId: Int,
-        @SerialName("user_ids") val userIds: List<Int>,
-    ) : Event {
+    data class UserGroupMembers(val op: String, @SerialName("group_id") val groupId: Int, @SerialName("user_ids") val userIds: List<Int>) :
+        Event {
         val isAdded get() = op == "add_members"
     }
 
@@ -189,11 +179,8 @@ sealed interface Event {
      * at once in [data] ("update_dict").
      */
     @Serializable
-    data class RealmUpdated(
-        val property: String = "",
-        val value: JsonElement = JsonNull,
-        val data: JsonObject = JsonObject(emptyMap()),
-    ) : Event
+    data class RealmUpdated(val property: String = "", val value: JsonElement = JsonNull, val data: JsonObject = JsonObject(emptyMap())) :
+        Event
 
     @Serializable
     data class MutedUsers(@SerialName("muted_users") val users: List<ApiMutedUser>) : Event

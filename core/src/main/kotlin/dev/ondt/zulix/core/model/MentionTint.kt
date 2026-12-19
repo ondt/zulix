@@ -18,7 +18,9 @@ enum class MentionTint { YOU, GROUP }
  */
 fun Message.mentionTint(selfUserId: Int, isSubscribed: (channelId: Int) -> Boolean): MentionTint? = when {
     !isMentioned -> null
+
     "mentioned" !in flags || !content.mentionsByName(selfUserId) -> MentionTint.GROUP
+
     else -> when (val conversation = conversation) {
         is Conversation.Direct -> MentionTint.YOU
         is Conversation.Topic -> if (isSubscribed(conversation.channelId)) MentionTint.YOU else null

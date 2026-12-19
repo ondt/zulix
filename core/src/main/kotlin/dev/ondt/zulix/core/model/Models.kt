@@ -31,6 +31,7 @@ data class Message(
     val isRead get() = MessageFlag.READ in flags
     val isStarred get() = MessageFlag.STARRED in flags
     val isMentioned get() = flags.any { it in MessageFlag.MENTIONS }
+
     /** One per emoji, in the web app's order, see [reactionGroups]. */
     val reactionGroups get() = reactions.reactionGroups()
 
@@ -86,7 +87,11 @@ data class Channel(
 data class ChannelFolder(val id: Int, val name: String, val order: Int, val isArchived: Boolean)
 
 enum class TopicVisibility(val apiValue: Int) {
-    INHERIT(0), MUTED(1), UNMUTED(2), FOLLOWED(3);
+    INHERIT(0),
+    MUTED(1),
+    UNMUTED(2),
+    FOLLOWED(3),
+    ;
 
     companion object {
         fun of(apiValue: Int) = entries.find { it.apiValue == apiValue } ?: INHERIT
@@ -143,7 +148,8 @@ enum class MarkReadOnScroll {
      * Whatever the account's web_mark_read_on_scroll_policy says, which the web app and the
      * desktop app follow. It changes as soon as the account's setting does.
      */
-    SAME_AS_DESKTOP;
+    SAME_AS_DESKTOP,
+    ;
 
     /**
      * Whether messages seen in a feed of [narrow] become read. [desktop] is the account's own

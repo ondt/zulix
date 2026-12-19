@@ -49,13 +49,15 @@ data class Submessage(val id: Long, val senderId: Int, val msgType: String, val 
         fun appended(raw: String?, messageId: Long, submessage: Submessage): String? {
             val array = raw?.let { runCatching { Json.parseToJsonElement(it) as? JsonArray }.getOrNull() } ?: JsonArray(emptyList())
             if (listOf(array).any { it.id == submessage.id }) return null
-            return JsonArray(array + buildJsonObject {
-                put("id", submessage.id)
-                put("message_id", messageId)
-                put("sender_id", submessage.senderId)
-                put("msg_type", submessage.msgType)
-                put("content", submessage.content)
-            }).toString()
+            return JsonArray(
+                array + buildJsonObject {
+                    put("id", submessage.id)
+                    put("message_id", messageId)
+                    put("sender_id", submessage.senderId)
+                    put("msg_type", submessage.msgType)
+                    put("content", submessage.content)
+                },
+            ).toString()
         }
     }
 }
@@ -294,11 +296,13 @@ object Widgets {
                     val text = event["option"].string() ?: break
                     newOption(sender.toString(), sender == me, idx, text)
                 }
+
                 "question" -> {
                     val text = event["question"].string() ?: break
                     // Only the poll's author may change its question.
                     if (sender == owner) currentQuestion = text
                 }
+
                 "vote" -> {
                     val key = event["key"].string() ?: break
                     val vote = event["vote"].number() ?: break
@@ -308,6 +312,7 @@ object Widgets {
                         -1.0 -> option.votes -= sender
                     }
                 }
+
                 else -> Unit // unknown, skipped
             }
         }
@@ -361,6 +366,7 @@ object Widgets {
                     // Only the list's author may change its title.
                     if (sender == owner) currentTitle = text
                 }
+
                 "new_task" -> {
                     val idx = event["key"].number()?.takeIf { it == Math.floor(it) && it >= 0 && it <= MAX_IDX } ?: continue
                     val name = event["task"].string() ?: continue
@@ -368,11 +374,13 @@ object Widgets {
                     val isDone = (event["completed"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull ?: continue
                     newTask(sender.toString(), sender == me, idx.toLong(), name, description, isDone)
                 }
+
                 "strike" -> {
                     val key = event["key"].string() ?: continue
                     // Anyone may check or uncheck a task.
                     tasks[key]?.let { it.isDone = !it.isDone }
                 }
+
                 else -> Unit // anything else is skipped
             }
         }
@@ -422,5 +430,6 @@ object Widgets {
     private fun JsonElement?.number(): Double? = (this as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull
 
     /** As JavaScript writes a number in a string: 2, not 2.0. */
-    private fun jsNumber(value: Double): String = if (value == Math.floor(value) && Math.abs(value) < 1e15) value.toLong().toString() else value.toString()
+    private fun jsNumber(value: Double): String =
+        if (value == Math.floor(value) && Math.abs(value) < 1e15) value.toLong().toString() else value.toString()
 }

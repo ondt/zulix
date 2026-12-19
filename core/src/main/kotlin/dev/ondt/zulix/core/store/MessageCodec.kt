@@ -20,21 +20,24 @@ object MessageCodec {
     }
 
     /** The other people in a direct conversation, as text, or null for a topic. */
-    fun directUsers(conversation: Conversation): String? =
-        (conversation as? Conversation.Direct)?.otherUserIds?.joinToString(",")
+    fun directUsers(conversation: Conversation): String? = (conversation as? Conversation.Direct)?.otherUserIds?.joinToString(",")
 
-    fun conversation(channelId: Int?, topic: String?, directUsers: String?, selfUserId: Int): Conversation =
-        if (channelId != null) Conversation.Topic(channelId, topic.orEmpty())
-        else Conversation.Direct.of(directUsers.orEmpty().split(',').mapNotNull { it.toIntOrNull() }, selfUserId)
+    fun conversation(channelId: Int?, topic: String?, directUsers: String?, selfUserId: Int): Conversation = if (channelId != null) {
+        Conversation.Topic(channelId, topic.orEmpty())
+    } else {
+        Conversation.Direct.of(directUsers.orEmpty().split(',').mapNotNull { it.toIntOrNull() }, selfUserId)
+    }
 
-    fun encodePreview(preview: List<Inline>): String = JsonArray(preview.mapNotNull { piece ->
-        when (piece) {
-            is Inline.Text -> JsonPrimitive(piece.text)
-            is Inline.Emoji -> strings("e", piece.text, piece.name, piece.code)
-            is Inline.CustomEmoji -> strings("c", piece.imageUrl, piece.name)
-            else -> null // a preview holds nothing else
-        }
-    }).toString()
+    fun encodePreview(preview: List<Inline>): String = JsonArray(
+        preview.mapNotNull { piece ->
+            when (piece) {
+                is Inline.Text -> JsonPrimitive(piece.text)
+                is Inline.Emoji -> strings("e", piece.text, piece.name, piece.code)
+                is Inline.CustomEmoji -> strings("c", piece.imageUrl, piece.name)
+                else -> null // a preview holds nothing else
+            }
+        },
+    ).toString()
 
     fun decodePreview(text: String): List<Inline> = runCatching {
         Json.parseToJsonElement(text).jsonArray.mapNotNull { piece ->
@@ -49,17 +52,36 @@ object MessageCodec {
     }.getOrDefault(emptyList())
 
     /** Null when there are none, so a database can find the messages with reactions quickly. */
-    fun encodeReactions(reactions: List<Reaction>): String? = if (reactions.isEmpty()) null else JsonArray(reactions.map {
-        JsonArray(listOf(JsonPrimitive(it.emoji.type), JsonPrimitive(it.emoji.code), JsonPrimitive(it.emoji.name), JsonPrimitive(it.userId)))
-    }).toString()
+    fun encodeReactions(reactions: List<Reaction>): String? = if (reactions.isEmpty()) {
+        null
+    } else {
+        JsonArray(
+            reactions.map {
+                JsonArray(
+                    listOf(
+                        JsonPrimitive(it.emoji.type),
+                        JsonPrimitive(it.emoji.code),
+                        JsonPrimitive(it.emoji.name),
+                        JsonPrimitive(it.userId),
+                    ),
+                )
+            },
+        ).toString()
+    }
 
-    fun decodeReactions(text: String?): List<Reaction> = if (text == null) emptyList() else runCatching {
-        Json.parseToJsonElement(text).jsonArray.map { reaction ->
-            val parts = reaction.jsonArray
-            Reaction(Emoji(parts[0].jsonPrimitive.content, parts[1].jsonPrimitive.content, parts[2].jsonPrimitive.content),
-                parts[3].jsonPrimitive.int)
-        }
-    }.getOrDefault(emptyList())
+    fun decodeReactions(text: String?): List<Reaction> = if (text == null) {
+        emptyList()
+    } else {
+        runCatching {
+            Json.parseToJsonElement(text).jsonArray.map { reaction ->
+                val parts = reaction.jsonArray
+                Reaction(
+                    Emoji(parts[0].jsonPrimitive.content, parts[1].jsonPrimitive.content, parts[2].jsonPrimitive.content),
+                    parts[3].jsonPrimitive.int,
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
 
     /** Raw JSON as the server sent it, or null for an empty list, which is most messages. */
     fun encodeRaw(array: JsonArray): String? = if (array.isEmpty()) null else array.toString()

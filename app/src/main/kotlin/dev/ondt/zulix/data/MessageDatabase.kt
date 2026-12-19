@@ -85,7 +85,9 @@ class MessageDatabases @Inject constructor(@ApplicationContext private val conte
  *
  * [path] is where the file goes, or null for one in memory.
  */
-class SqliteMessageDb(context: Context, private val path: String?, private val selfUserId: Int) : MessageDb, Closeable {
+class SqliteMessageDb(context: Context, private val path: String?, private val selfUserId: Int) :
+    MessageDb,
+    Closeable {
     // An absolute path works as the name: the context puts the file there instead of in databases/.
     private val helper = object : SQLiteOpenHelper(context, path, null, VERSION) {
         override fun onConfigure(db: SQLiteDatabase) {
@@ -94,7 +96,8 @@ class SqliteMessageDb(context: Context, private val path: String?, private val s
 
         override fun onCreate(db: SQLiteDatabase) {
             generation++
-            db.execSQL("""CREATE TABLE message (
+            db.execSQL(
+                """CREATE TABLE message (
                 id INTEGER PRIMARY KEY,
                 conversation TEXT NOT NULL,
                 channel_id INTEGER,
@@ -112,7 +115,8 @@ class SqliteMessageDb(context: Context, private val path: String?, private val s
                 moved_at INTEGER,
                 avatar_url TEXT,
                 submessages TEXT,
-                topic_links TEXT)""")
+                topic_links TEXT)""",
+            )
             db.execSQL("CREATE INDEX message_conversation ON message (conversation, id)")
             db.execSQL("CREATE INDEX message_sender ON message (conversation, sender_id, id)")
             // A query must repeat these WHERE clauses exactly, with the numbers written out, to use them.
@@ -124,21 +128,25 @@ class SqliteMessageDb(context: Context, private val path: String?, private val s
             db.execSQL("CREATE TABLE meta (id INTEGER PRIMARY KEY CHECK (id = 0), json TEXT NOT NULL)")
             db.execSQL("CREATE TABLE queue (id INTEGER PRIMARY KEY CHECK (id = 0), json TEXT NOT NULL)")
             // The newest message of each conversation, kept in the same transactions as the messages.
-            db.execSQL("""CREATE TABLE conversation (
+            db.execSQL(
+                """CREATE TABLE conversation (
                 conversation TEXT PRIMARY KEY,
                 channel_id INTEGER,
                 topic TEXT,
                 direct_users TEXT,
                 newest_id INTEGER NOT NULL,
-                newest_ts INTEGER NOT NULL)""")
+                newest_ts INTEGER NOT NULL)""",
+            )
             db.execSQL("CREATE INDEX conversation_newest ON conversation (newest_id)")
             // Ranges where every message of a narrow is here. A null last is "up to now".
-            db.execSQL("""CREATE TABLE span (
+            db.execSQL(
+                """CREATE TABLE span (
                 narrow TEXT NOT NULL,
                 first INTEGER NOT NULL,
                 last INTEGER,
                 checked INTEGER NOT NULL DEFAULT 1,
-                PRIMARY KEY (narrow, first))""")
+                PRIMARY KEY (narrow, first))""",
+            )
             // Every message of the channel from received_from on reached you.
             db.execSQL("CREATE TABLE channel_received (channel_id INTEGER PRIMARY KEY, received_from INTEGER NOT NULL)")
             // Conversations opened lately, which are kept ready.
@@ -232,8 +240,10 @@ class SqliteMessageDb(context: Context, private val path: String?, private val s
         for (key in touched) {
             changes.conversationTouched(key)
             val old = longOrNull("SELECT newest_id FROM conversation WHERE conversation = ?", arrayOf(key))
-            db.rawQuery("SELECT id, timestamp, channel_id, topic, direct_users FROM message WHERE conversation = ? ORDER BY id DESC LIMIT 1",
-                arrayOf(key)).use { cursor ->
+            db.rawQuery(
+                "SELECT id, timestamp, channel_id, topic, direct_users FROM message WHERE conversation = ? ORDER BY id DESC LIMIT 1",
+                arrayOf(key),
+            ).use { cursor ->
                 if (!cursor.moveToFirst()) {
                     if (old != null) db.delete("conversation", "conversation = ?", arrayOf(key))
                 } else {
@@ -259,21 +269,30 @@ class SqliteMessageDb(context: Context, private val path: String?, private val s
     // endregion
 
     override fun meta(): HistoryMeta? = db.rawQuery("SELECT json FROM meta WHERE id = 0", null).use { cursor ->
-        if (!cursor.moveToFirst()) null
-        else runCatching { json.decodeFromString<HistoryMeta>(cursor.getString(0)) }.getOrNull()
+        if (!cursor.moveToFirst()) {
+            null
+        } else {
+            runCatching { json.decodeFromString<HistoryMeta>(cursor.getString(0)) }.getOrNull()
+        }
     }
 
     override fun setMeta(meta: HistoryMeta) =
         db.execSQL("INSERT OR REPLACE INTO meta (id, json) VALUES (0, ?)", arrayOf<Any>(json.encodeToString(meta)))
 
     override fun queues(): SavedQueues? = db.rawQuery("SELECT json FROM queue WHERE id = 0", null).use { cursor ->
-        if (!cursor.moveToFirst()) null
-        else runCatching { json.decodeFromString<SavedQueues>(cursor.getString(0)) }.getOrNull()
+        if (!cursor.moveToFirst()) {
+            null
+        } else {
+            runCatching { json.decodeFromString<SavedQueues>(cursor.getString(0)) }.getOrNull()
+        }
     }
 
     override fun setQueues(queues: SavedQueues?) {
-        if (queues == null) db.execSQL("DELETE FROM queue")
-        else db.execSQL("INSERT OR REPLACE INTO queue (id, json) VALUES (0, ?)", arrayOf<Any>(json.encodeToString(queues)))
+        if (queues == null) {
+            db.execSQL("DELETE FROM queue")
+        } else {
+            db.execSQL("INSERT OR REPLACE INTO queue (id, json) VALUES (0, ?)", arrayOf<Any>(json.encodeToString(queues)))
+        }
     }
 
     // region Writing messages
@@ -338,8 +357,11 @@ class SqliteMessageDb(context: Context, private val path: String?, private val s
     override fun replace(range: LongRange, messages: Collection<StoredMessage>) = transaction {
         if (!range.isEmpty()) {
             val returned = messages.mapTo(HashSet()) { it.id }
-            val gone = rows("SELECT id, conversation FROM message WHERE id BETWEEN ? AND ? " +
-                "AND flags & ${MessageFlags.HISTORICAL} = 0", arrayOf("${range.first}", "${range.last}"))
+            val gone = rows(
+                "SELECT id, conversation FROM message WHERE id BETWEEN ? AND ? " +
+                    "AND flags & ${MessageFlags.HISTORICAL} = 0",
+                arrayOf("${range.first}", "${range.last}"),
+            )
                 .filterKeys { it !in returned }
             deleteRows(gone)
         }
@@ -376,8 +398,10 @@ class SqliteMessageDb(context: Context, private val path: String?, private val s
         for (chunk in existing.keys.chunked(CHUNK)) {
             val args = listOf<Any?>(key, move.to.channelId, move.to.topic, move.movedAt) +
                 (if (move.replacesTopicLinks) listOf(move.topicLinks) else emptyList()) + chunk
-            db.compileStatement("UPDATE message SET conversation = ?, channel_id = ?, topic = ?, direct_users = NULL, " +
-                "moved_at = COALESCE(?, moved_at)$links WHERE id IN (${marks(chunk.size)})").use { statement ->
+            db.compileStatement(
+                "UPDATE message SET conversation = ?, channel_id = ?, topic = ?, direct_users = NULL, " +
+                    "moved_at = COALESCE(?, moved_at)$links WHERE id IN (${marks(chunk.size)})",
+            ).use { statement ->
                 args.forEachIndexed { index, value -> statement.bind(index + 1, value) }
                 statement.executeUpdateDelete()
             }
@@ -459,11 +483,19 @@ class SqliteMessageDb(context: Context, private val path: String?, private val s
     }
 
     override fun reacted(from: Long): List<ReactedMessage> = db.rawQuery(
-        "SELECT id, channel_id, topic, direct_users, reactions FROM message WHERE reactions IS NOT NULL AND id >= ?", arrayOf("$from"),
+        "SELECT id, channel_id, topic, direct_users, reactions FROM message WHERE reactions IS NOT NULL AND id >= ?",
+        arrayOf("$from"),
     ).use { cursor ->
         buildList {
-            while (cursor.moveToNext()) add(ReactedMessage(cursor.getLong(0), cursor.conversation(1),
-                MessageCodec.decodeReactions(cursor.getString(4))))
+            while (cursor.moveToNext()) {
+                add(
+                    ReactedMessage(
+                        cursor.getLong(0),
+                        cursor.conversation(1),
+                        MessageCodec.decodeReactions(cursor.getString(4)),
+                    ),
+                )
+            }
         }
     }
 
@@ -484,21 +516,25 @@ class SqliteMessageDb(context: Context, private val path: String?, private val s
     override fun idsWithFlags(mask: Int, set: Boolean): List<Long> =
         ids("SELECT id FROM message WHERE flags & $mask ${if (set) "!=" else "="} 0 ORDER BY id", emptyArray())
 
-    override fun ids(
-        filter: RowFilter, from: Long, to: Long, descending: Boolean, limit: Int, unreadOnly: Boolean,
-    ): List<Long> {
+    override fun ids(filter: RowFilter, from: Long, to: Long, descending: Boolean, limit: Int, unreadOnly: Boolean): List<Long> {
         if (from > to) return emptyList()
         val (where, args) = filter.where()
         val unread = if (unreadOnly) " AND flags & 1 = 0" else ""
-        return ids("SELECT id FROM message WHERE $where AND id BETWEEN ? AND ?$unread " +
-            "ORDER BY id ${if (descending) "DESC" else "ASC"} LIMIT $limit", args + arrayOf("$from", "$to"))
+        return ids(
+            "SELECT id FROM message WHERE $where AND id BETWEEN ? AND ?$unread " +
+                "ORDER BY id ${if (descending) "DESC" else "ASC"} LIMIT $limit",
+            args + arrayOf("$from", "$to"),
+        )
     }
 
     override fun count(filter: RowFilter, from: Long, to: Long): Int {
         if (from > to) return 0
         val (where, args) = filter.where()
-        return DatabaseUtils.longForQuery(db, "SELECT COUNT(*) FROM message WHERE $where AND id BETWEEN ? AND ?",
-            args + arrayOf("$from", "$to")).toInt()
+        return DatabaseUtils.longForQuery(
+            db,
+            "SELECT COUNT(*) FROM message WHERE $where AND id BETWEEN ? AND ?",
+            args + arrayOf("$from", "$to"),
+        ).toInt()
     }
 
     /** As the indexes have it, so that the queries use them. */
@@ -521,8 +557,11 @@ class SqliteMessageDb(context: Context, private val path: String?, private val s
         }
 
     override fun setReceivedFrom(channelId: Int, from: Long?) {
-        if (from == null) db.delete("channel_received", "channel_id = ?", arrayOf("$channelId"))
-        else db.execSQL("INSERT OR REPLACE INTO channel_received (channel_id, received_from) VALUES (?, ?)", arrayOf<Any>(channelId, from))
+        if (from == null) {
+            db.delete("channel_received", "channel_id = ?", arrayOf("$channelId"))
+        } else {
+            db.execSQL("INSERT OR REPLACE INTO channel_received (channel_id, received_from) VALUES (?, ?)", arrayOf<Any>(channelId, from))
+        }
     }
 
     override fun opened(limit: Int): List<String> =
@@ -552,12 +591,16 @@ class SqliteMessageDb(context: Context, private val path: String?, private val s
     override fun setSpans(narrow: String, spans: Spans) = transaction {
         db.delete("span", "narrow = ?", arrayOf(narrow))
         for (span in spans.list) {
-            db.insertOrThrow("span", null, ContentValues().apply {
-                put("narrow", narrow)
-                put("first", span.first)
-                if (span.isLive) putNull("last") else put("last", span.last)
-                put("checked", if (span.checked) 1 else 0)
-            })
+            db.insertOrThrow(
+                "span",
+                null,
+                ContentValues().apply {
+                    put("narrow", narrow)
+                    put("first", span.first)
+                    if (span.isLive) putNull("last") else put("last", span.last)
+                    put("checked", if (span.checked) 1 else 0)
+                },
+            )
         }
     }
 
@@ -585,29 +628,37 @@ class SqliteMessageDb(context: Context, private val path: String?, private val s
 
     private fun read(sql: String, args: Array<String>): List<StoredMessage> = db.rawQuery(sql, args).use { cursor ->
         buildList {
-            while (cursor.moveToNext()) add(StoredMessage(
-                id = cursor.getLong(0),
-                conversation = cursor.conversation(1),
-                senderId = cursor.getInt(4),
-                senderName = cursor.getString(5),
-                timestamp = cursor.getLong(6),
-                preview = MessageCodec.decodePreview(cursor.getString(7)),
-                reactions = MessageCodec.decodeReactions(cursor.getString(8)),
-                content = cursor.getString(9).orEmpty(),
-                flags = cursor.getInt(10),
-                isMeMessage = cursor.getInt(11) != 0,
-                editedAt = cursor.longOrNull(12),
-                movedAt = cursor.longOrNull(13),
-                avatarUrl = cursor.getString(14),
-                submessages = cursor.getString(15),
-                topicLinks = cursor.getString(16),
-            ))
+            while (cursor.moveToNext()) {
+                add(
+                    StoredMessage(
+                        id = cursor.getLong(0),
+                        conversation = cursor.conversation(1),
+                        senderId = cursor.getInt(4),
+                        senderName = cursor.getString(5),
+                        timestamp = cursor.getLong(6),
+                        preview = MessageCodec.decodePreview(cursor.getString(7)),
+                        reactions = MessageCodec.decodeReactions(cursor.getString(8)),
+                        content = cursor.getString(9).orEmpty(),
+                        flags = cursor.getInt(10),
+                        isMeMessage = cursor.getInt(11) != 0,
+                        editedAt = cursor.longOrNull(12),
+                        movedAt = cursor.longOrNull(13),
+                        avatarUrl = cursor.getString(14),
+                        submessages = cursor.getString(15),
+                        topicLinks = cursor.getString(16),
+                    ),
+                )
+            }
         }
     }
 
     /** Reads channel_id, topic and direct_users, from column [first] on. */
     private fun Cursor.conversation(first: Int) = MessageCodec.conversation(
-        if (isNull(first)) null else getInt(first), getString(first + 1), getString(first + 2), selfUserId)
+        if (isNull(first)) null else getInt(first),
+        getString(first + 1),
+        getString(first + 2),
+        selfUserId,
+    )
 
     private fun Cursor.longOrNull(index: Int): Long? = if (isNull(index)) null else getLong(index)
 

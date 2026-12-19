@@ -44,7 +44,8 @@ class WidgetsTest {
     }
 
     @Test fun aPollCountsVotesAsTheWebAppDoes() {
-        val poll = poll(8,
+        val poll = poll(
+            8,
             sub(8, pollWidget),
             sub(5, vote("canned,0")),
             sub(9, vote("canned,0")),
@@ -58,19 +59,26 @@ class WidgetsTest {
             sub(8, vote("canned,1", 2)), // not a vote
         )
         assertEquals("What is your favorite color?", poll.question)
-        assertEquals(listOf(
-            PollOption("canned,0", "Red", listOf(5, 9), isYourVote = true),
-            PollOption("canned,1", "Green", emptyList(), isYourVote = false),
-            PollOption("canned,2", "Blue", listOf(8), isYourVote = false),
-            PollOption("9,1", "Yellow", listOf(5), isYourVote = true),
-        ), poll.options)
+        assertEquals(
+            listOf(
+                PollOption("canned,0", "Red", listOf(5, 9), isYourVote = true),
+                PollOption("canned,1", "Green", emptyList(), isYourVote = false),
+                PollOption("canned,2", "Blue", listOf(8), isYourVote = false),
+                PollOption("9,1", "Yellow", listOf(5), isYourVote = true),
+            ),
+            poll.options,
+        )
         assertFalse(poll.isYours)
         assertFalse(poll.isWaitingForQuestion)
     }
 
     @Test fun onlyTheAuthorChangesTheQuestion() {
-        val poll = poll(8, sub(8, pollWidget), sub(9, """{"type":"question","question":"Hijacked"}"""),
-            sub(8, """{"type":"question","question":"Favorite fruit?"}"""))
+        val poll = poll(
+            8,
+            sub(8, pollWidget),
+            sub(9, """{"type":"question","question":"Hijacked"}"""),
+            sub(8, """{"type":"question","question":"Favorite fruit?"}"""),
+        )
         assertEquals("Favorite fruit?", poll.question)
         assertNull(poll.questionEvent("Mine now"))
         val mine = poll(5, sub(5, pollWidget))
@@ -89,8 +97,13 @@ class WidgetsTest {
     }
 
     @Test fun duplicateOptionsAreLeftOut() {
-        val poll = poll(8, sub(8, """{"widget_type": "poll", "extra_data": {"question": "Q", "options": ["A", "A", "B"]}}"""),
-            sub(9, option(1, "B")), sub(9, option(2, "C")), sub(9, option(1001, "Too far")))
+        val poll = poll(
+            8,
+            sub(8, """{"widget_type": "poll", "extra_data": {"question": "Q", "options": ["A", "A", "B"]}}"""),
+            sub(9, option(1, "B")),
+            sub(9, option(2, "C")),
+            sub(9, option(1001, "Too far")),
+        )
         assertEquals(listOf("canned,0" to "A", "canned,2" to "B", "9,2" to "C"), poll.options.map { it.key to it.text })
         assertTrue(poll.hasOption("C"))
         assertNull(poll.newOptionEvent(" C "))
@@ -113,8 +126,14 @@ class WidgetsTest {
     }
 
     @Test fun aPollEventTheWebAppCantParseStopsTheRest() {
-        val poll = poll(8, sub(8, pollWidget), sub(9, vote("canned,0")), sub(9, """{"type":"vote","key":"canned,1"}"""),
-            sub(5, vote("canned,2")), sub(9, """{"type":"dance"}"""))
+        val poll = poll(
+            8,
+            sub(8, pollWidget),
+            sub(9, vote("canned,0")),
+            sub(9, """{"type":"vote","key":"canned,1"}"""),
+            sub(5, vote("canned,2")),
+            sub(9, """{"type":"dance"}"""),
+        )
         assertEquals(listOf(listOf(9), emptyList(), emptyList()), poll.options.map { it.voterIds })
     }
 
@@ -135,8 +154,11 @@ class WidgetsTest {
     }
 
     @Test fun submessagesCountInTheOrderTheServerMadeThem() {
-        val subs = listOf(Submessage(7, 5, "widget", vote("canned,0", -1)), Submessage(3, 8, "widget", pollWidget),
-            Submessage(5, 5, "widget", vote("canned,0")))
+        val subs = listOf(
+            Submessage(7, 5, "widget", vote("canned,0", -1)),
+            Submessage(3, 8, "widget", pollWidget),
+            Submessage(5, 5, "widget", vote("canned,0")),
+        )
         assertEquals(emptyList<Int>(), (Widgets.of(8, subs, 5) as Poll).options[0].voterIds)
     }
 
@@ -147,7 +169,8 @@ class WidgetsTest {
     private fun todo(sender: Int, vararg subs: Submessage) = Widgets.of(sender, subs.toList(), 5) as TodoList
 
     @Test fun aTodoListAsTheWebAppKeepsIt() {
-        val list = todo(8,
+        val list = todo(
+            8,
             sub(8, todoWidget),
             sub(9, task(2, "Test", "on phones")),
             sub(5, strike("0,canned")),
@@ -158,11 +181,14 @@ class WidgetsTest {
             sub(9, """{"type":"new_task_list_title","title":"Hijacked"}"""),
         )
         assertEquals("Launch", list.title)
-        assertEquals(listOf(
-            Task("0,canned", "Write docs", "user guide", isDone = true),
-            Task("1,canned", "Ship", "", isDone = false),
-            Task("2,9", "Test", "on phones", isDone = false),
-        ), list.tasks)
+        assertEquals(
+            listOf(
+                Task("0,canned", "Write docs", "user guide", isDone = true),
+                Task("1,canned", "Ship", "", isDone = false),
+                Task("2,9", "Test", "on phones", isDone = false),
+            ),
+            list.tasks,
+        )
         assertFalse(list.isYours)
     }
 
@@ -172,18 +198,24 @@ class WidgetsTest {
         assertEquals("Task list\n", list.plainText({ "" }) + "\n")
         assertNull(todo(8, sub(8, """{"widget_type": "todo", "extra_data": null}""")).title)
         // The author renames it.
-        val renamed = todo(8, sub(8, """{"widget_type": "todo", "extra_data": null}"""),
-            sub(8, """{"type":"new_task_list_title","title":"Chores"}"""))
+        val renamed = todo(
+            8,
+            sub(8, """{"widget_type": "todo", "extra_data": null}"""),
+            sub(8, """{"type":"new_task_list_title","title":"Chores"}"""),
+        )
         assertEquals("Chores", renamed.title)
     }
 
     @Test fun aTaskTheWebAppCantParseIsSkipped() {
-        val list = todo(8, sub(8, todoWidget),
+        val list = todo(
+            8,
+            sub(8, todoWidget),
             sub(9, """{"type":"new_task","key":3,"task":"No flag","desc":""}"""),
             sub(9, """{"type":"new_task","key":1001,"task":"Too far","desc":"","completed":false}"""),
             sub(9, """{"type":"new_task","key":1.5,"task":"Half","desc":"","completed":false}"""),
             sub(9, """{"type":"new_task","key":5,"task":"Done already","desc":"","completed":true}"""),
-            sub(9, """{"type":"something_else"}"""))
+            sub(9, """{"type":"something_else"}"""),
+        )
         assertEquals(listOf("0,canned", "1,canned", "5,9"), list.tasks.map { it.key })
         assertTrue(list.tasks.last().isDone)
     }
@@ -191,8 +223,10 @@ class WidgetsTest {
     @Test fun yourNewTasks() {
         val fresh = todo(8, sub(8, todoWidget))
         // The web app adds one to my_idx before it uses it, so your first task is 2.
-        assertEquals("""{"type":"new_task","key":2,"task":"Celebrate","desc":"with cake","completed":false}""",
-            fresh.newTaskEvent(" Celebrate ", " with cake ").toString())
+        assertEquals(
+            """{"type":"new_task","key":2,"task":"Celebrate","desc":"with cake","completed":false}""",
+            fresh.newTaskEvent(" Celebrate ", " with cake ").toString(),
+        )
         assertNull(fresh.newTaskEvent("Ship", ""))
         assertNull(fresh.newTaskEvent(" ", "x"))
         val later = todo(8, sub(8, todoWidget), sub(5, task(2, "Celebrate")), sub(9, task(9, "Other")))
@@ -208,7 +242,8 @@ class WidgetsTest {
         val widget = sub(8, pollWidget)
         val local = listOf(
             LocalSubmessage(10, vote("canned,0"), after = widget.id, localId = 0),
-            LocalSubmessage(10, option(1, "Pink"), after = widget.id, localId = 1))
+            LocalSubmessage(10, option(1, "Pink"), after = widget.id, localId = 1),
+        )
         val shown = Widgets.of(8, listOf(widget), 5, local) as Poll
         assertEquals(listOf(5), shown.options[0].voterIds)
         assertEquals("5,1", shown.options.last().key)
@@ -216,10 +251,15 @@ class WidgetsTest {
         val echo = sub(5, vote("canned,0"))
         assertEquals(listOf(local[1]), Widgets.notYetIn(listOf(widget, echo), local, 5))
         // An older one of the same content is not the copy.
-        val toggles = listOf(LocalSubmessage(10, strike("0,canned"), after = 2, localId = 2),
-            LocalSubmessage(10, strike("0,canned"), after = 2, localId = 3))
-        val subs = listOf(Submessage(1, 8, "widget", todoWidget), Submessage(2, 5, "widget", strike("0,canned")),
-            Submessage(3, 5, "widget", strike("0,canned")))
+        val toggles = listOf(
+            LocalSubmessage(10, strike("0,canned"), after = 2, localId = 2),
+            LocalSubmessage(10, strike("0,canned"), after = 2, localId = 3),
+        )
+        val subs = listOf(
+            Submessage(1, 8, "widget", todoWidget),
+            Submessage(2, 5, "widget", strike("0,canned")),
+            Submessage(3, 5, "widget", strike("0,canned")),
+        )
         assertEquals(listOf(toggles[1]), Widgets.notYetIn(subs, toggles, 5))
         assertTrue((Widgets.of(8, subs, 5, toggles) as TodoList).tasks[0].isDone)
     }
@@ -235,8 +275,10 @@ class WidgetsTest {
     @Test fun asText() {
         val poll = poll(8, sub(8, pollWidget), sub(5, vote("canned,0")), sub(9, vote("canned,0")))
         val names = mapOf(5 to "Me", 9 to "Cordelia")
-        assertEquals("What is your favorite color?\n2 Red (Me, Cordelia)\n0 Green\n0 Blue",
-            poll.plainText({ ids -> ids.joinToString(", ") { names.getValue(it) } }))
+        assertEquals(
+            "What is your favorite color?\n2 Red (Me, Cordelia)\n0 Green\n0 Blue",
+            poll.plainText({ ids -> ids.joinToString(", ") { names.getValue(it) } }),
+        )
         val list = todo(8, sub(8, todoWidget), sub(5, strike("1,canned")))
         assertEquals("Launch\n☐ Write docs: user guide\n☑ Ship", list.plainText({ "" }))
     }
@@ -270,8 +312,12 @@ class WidgetsTest {
         assertNull(widget("""{"widget_type": "zform", "extra_data": {"type": "quiz", "heading": "Q", "choices": []}}"""))
         assertNull(widget("""{"widget_type": "zform", "extra_data": {"type": "choices", "choices": []}}"""))
         // The server lets a choice leave out its type, but the web app doesn't draw that form.
-        assertNull(widget("""{"widget_type": "zform", "extra_data": {"type": "choices", "heading": "Q",
-            "choices": [{"reply": "r", "long_name": "l", "short_name": "s"}]}}"""))
+        assertNull(
+            widget(
+                """{"widget_type": "zform", "extra_data": {"type": "choices", "heading": "Q",
+            "choices": [{"reply": "r", "long_name": "l", "short_name": "s"}]}}""",
+            ),
+        )
     }
 
     @Test fun aChoiceRepliesAsTheWebAppDoes() {

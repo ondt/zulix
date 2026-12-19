@@ -12,8 +12,7 @@ import dev.ondt.zulix.ui.content.LocalContentEnvironment
 
 /** Your Zulip setting, or the phone's when that's left automatic. */
 @Composable
-fun use24HourTime(settings: UserSettings?): Boolean =
-    settings?.use24HourTime ?: DateFormat.is24HourFormat(LocalContext.current)
+fun use24HourTime(settings: UserSettings?): Boolean = settings?.use24HourTime ?: DateFormat.is24HourFormat(LocalContext.current)
 
 @Composable
 fun absoluteUrl(url: String): String = LocalContentEnvironment.current.absolute(url)

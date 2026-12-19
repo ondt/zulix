@@ -26,8 +26,12 @@ class WidgetSessionTest {
     private val lunch = Conversation.Topic(7, "lunch")
 
     private class Fixture(val server: FakeServer, val session: ZulipSession, val db: InMemoryMessageDb, val scope: TestScope) {
-        fun feed() = MessageWindow(session, Narrow.InConversation(Conversation.Topic(7, "lunch")), Anchor.FirstUnread,
-            scope.backgroundScope).also { scope.runCurrent() }
+        fun feed() = MessageWindow(
+            session,
+            Narrow.InConversation(Conversation.Topic(7, "lunch")),
+            Anchor.FirstUnread,
+            scope.backgroundScope,
+        ).also { scope.runCurrent() }
         fun settle() = scope.runCurrent()
     }
 
@@ -54,8 +58,7 @@ class WidgetSessionTest {
         "submessages":[{"msg_type":"widget","content":"{\"widget_type\": \"todo\", \"extra_data\": {\"task_list_title\": \"Chores\", \"tasks\": []}}",
         "message_id":11,"sender_id":5,"id":40}]}"""
 
-    private fun submessageEvent(messageId: Long, id: Long, sender: Int, content: String) =
-        """{"type":"submessage","msg_type":"widget","message_id":$messageId,"submessage_id":$id,"sender_id":$sender,
+    private fun submessageEvent(messageId: Long, id: Long, sender: Int, content: String) = """{"type":"submessage","msg_type":"widget","message_id":$messageId,"submessage_id":$id,"sender_id":$sender,
             "content":"${content.replace("\"", "\\\"")}"}"""
 
     private fun Fixture.widget(id: Long) = feed().state.value.messages.first { it.id == id }.let { message ->
@@ -90,8 +93,10 @@ class WidgetSessionTest {
         val event = (widget(10) as Poll).voteEvent("canned,0")
         session.sendWidgetEvent(10, event)
         settle()
-        assertEquals(mapOf("message_id" to "10", "msg_type" to "widget", "content" to """{"type":"vote","key":"canned,0","vote":1}"""),
-            server.requests.last { it.first == "POST submessage" }.second)
+        assertEquals(
+            mapOf("message_id" to "10", "msg_type" to "widget", "content" to """{"type":"vote","key":"canned,0","vote":1}"""),
+            server.requests.last { it.first == "POST submessage" }.second,
+        )
         assertEquals(listOf(5), (widget(10) as Poll).options[0].voterIds)
         // The server sends it back.
         server.push(submessageEvent(10, 50, 5, """{"type":"vote","key":"canned,0","vote":1}"""))

@@ -63,11 +63,23 @@ kotlin { jvmToolchain(21) }
  * written once under all their names.
  */
 abstract class LicenseAssets : DefaultTask() {
-    @get:InputDirectory @get:PathSensitive(PathSensitivity.RELATIVE) abstract val licenses: DirectoryProperty
-    @get:InputFile @get:PathSensitive(PathSensitivity.NAME_ONLY) abstract val notice: RegularFileProperty
-    @get:InputFiles @get:PathSensitive(PathSensitivity.NAME_ONLY) abstract val aars: ConfigurableFileCollection
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val licenses: DirectoryProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val notice: RegularFileProperty
+
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val aars: ConfigurableFileCollection
+
     /** Zulix's own documents as HTML, from the root project's licenseDocuments. */
-    @get:InputFiles @get:PathSensitive(PathSensitivity.NAME_ONLY) abstract val documents: ConfigurableFileCollection
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val documents: ConfigurableFileCollection
+
     @get:OutputDirectory abstract val output: DirectoryProperty
 
     @TaskAction fun write() {
@@ -79,21 +91,25 @@ abstract class LicenseAssets : DefaultTask() {
         documents.asFileTree.forEach { it.copyTo(folder.resolve(it.name)) }
 
         val notices = sortedMapOf<String, String>(String.CASE_INSENSITIVE_ORDER)
-        for (aar in aars.files.sorted()) ZipFile(aar).use { zip ->
-            val index = zip.getEntry("third_party_licenses.json") ?: return@use
-            val text = zip.getInputStream(zip.getEntry("third_party_licenses.txt")).readBytes()
-            @Suppress("UNCHECKED_CAST")
-            val entries = JsonSlurper().parse(zip.getInputStream(index)) as Map<String, Map<String, Number>>
-            for ((name, at) in entries) {
-                val start = at.getValue("start").toInt()
-                val notice = text.copyOfRange(start, start + at.getValue("length").toInt()).decodeToString().trim()
-                if (notice.length > (notices[name]?.length ?: -1)) notices[name] = notice
+        for (aar in aars.files.sorted()) {
+            ZipFile(aar).use { zip ->
+                val index = zip.getEntry("third_party_licenses.json") ?: return@use
+                val text = zip.getInputStream(zip.getEntry("third_party_licenses.txt")).readBytes()
+
+                @Suppress("UNCHECKED_CAST")
+                val entries = JsonSlurper().parse(zip.getInputStream(index)) as Map<String, Map<String, Number>>
+                for ((name, at) in entries) {
+                    val start = at.getValue("start").toInt()
+                    val notice = text.copyOfRange(start, start + at.getValue("length").toInt()).decodeToString().trim()
+                    if (notice.length > (notices[name]?.length ?: -1)) notices[name] = notice
+                }
             }
         }
         val names = notices.entries.groupBy({ it.value }, { it.key })
         // Only the notices: licenses/index.txt says what they are.
         folder.resolve("google-play-services-notices.txt").writeText(
-            names.entries.joinToString("\n\n") { (notice, of) -> "${of.joinToString(", ")}:\n\n$notice" } + "\n")
+            names.entries.joinToString("\n\n") { (notice, of) -> "${of.joinToString(", ")}:\n\n$notice" } + "\n",
+        )
     }
 }
 
@@ -107,10 +123,12 @@ androidComponents {
             licenses.set(rootProject.layout.projectDirectory.dir("licenses"))
             notice.set(rootProject.layout.projectDirectory.file("NOTICE"))
             documents.from(rootProject.tasks.named("licenseDocuments"))
-            aars.from(variant.runtimeConfiguration.incoming.artifactView {
-                lenient(true)
-                attributes { attribute(Attribute.of("artifactType", String::class.java), "aar") }
-            }.files)
+            aars.from(
+                variant.runtimeConfiguration.incoming.artifactView {
+                    lenient(true)
+                    attributes { attribute(Attribute.of("artifactType", String::class.java), "aar") }
+                }.files,
+            )
         }
         variant.sources.assets?.addGeneratedSourceDirectory(task, LicenseAssets::output)
     }
@@ -168,7 +186,10 @@ dependencies {
 
     implementation(libs.firebase.messaging)
     // Both need JNA's Android build. Left alone they'd also pull in its desktop one.
-    implementation(libs.lazysodium.android) { artifact { type = "aar" }; isTransitive = false }
+    implementation(libs.lazysodium.android) {
+        artifact { type = "aar" }
+        isTransitive = false
+    }
     implementation(libs.jna) { artifact { type = "aar" } }
 
     testImplementation(libs.junit)

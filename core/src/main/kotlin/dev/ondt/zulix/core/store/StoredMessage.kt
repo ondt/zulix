@@ -20,14 +20,17 @@ object MessageFlags {
     const val MENTIONED = 4
     const val STREAM_WILDCARD_MENTIONED = 8
     const val TOPIC_WILDCARD_MENTIONED = 16
+
     /** Sent together with one of the two above, for older clients. */
     const val WILDCARD_MENTIONED = 32
+
     /**
      * Kept, but not counted as a mention, like the web app (message_store.ts): the server marks
      * a mention of one of your groups with [MENTIONED], and up to 13.5 never sets this one.
      */
     const val GROUP_MENTIONED = 64
     const val HAS_ALERT_WORD = 128
+
     /** A message you didn't receive when it was sent, such as one fetched from a channel's earlier history. */
     const val HISTORICAL = 256
 

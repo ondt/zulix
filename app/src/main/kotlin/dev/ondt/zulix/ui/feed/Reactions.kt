@@ -44,8 +44,8 @@ import androidx.compose.ui.unit.sp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.Message
-import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.Reactor
+import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.reactionPills
 import dev.ondt.zulix.core.session.reactorsByEmoji
 import dev.ondt.zulix.ui.absoluteUrl
@@ -75,22 +75,30 @@ data class ReactionChip(
  * a dp. The pill is drawn smaller than 48dp, but Compose still takes a touch within 48dp of it as a tap
  * on it, picking the nearest pill.
  */
+
 /** 17px in the web app. */
 private val ReactionEmojiSize = 19.5.dp
+
 /** 24px: the emoji, its 1px margins and the pill's 2.5px padding above and below. */
 private val ReactionPillHeight = 27.5.dp
+
 /** 44px. */
 private val ReactionPillMinWidth = 50.5.dp
+
 /** The pill's padding: 4px before the emoji, 5px after the count and 2.5px above and below. */
 private val ReactionPadding = PaddingValues(start = 4.5.dp, end = 5.5.dp, top = 3.dp, bottom = 3.dp)
+
 /** 3px either side of the emoji, the :name: and the count, and 1px above and below the emoji. */
 private val ReactionItemMargin = 3.5.dp
 private val ReactionEmojiMarginVertical = 1.dp
+
 /** 12.6px count on a 13px line. */
 private val ReactionCountSize = 14.5.sp
 private val ReactionCountLine = 15.sp
+
 /** 0.8em of the 14px text: 11.2px. */
 private val ReactionNameSize = 13.sp
+
 /** 4px between pills, across and down. */
 private val ReactionGap = 4.5.dp
 
@@ -124,7 +132,8 @@ fun ReactionRow(chips: List<ReactionChip>, onToggle: (Emoji) -> Unit, onShowReac
     // As in the web app, the content's last margin s above them, and s below (reactions.css), which
     // is the message's bottom padding here.
     Modifier.padding(top = InterelementSpace),
-    horizontalArrangement = Arrangement.spacedBy(ReactionGap), verticalArrangement = Arrangement.spacedBy(ReactionGap),
+    horizontalArrangement = Arrangement.spacedBy(ReactionGap),
+    verticalArrangement = Arrangement.spacedBy(ReactionGap),
 ) {
     chips.forEach { chip -> ReactionChip(chip, { onToggle(chip.emoji) }, onShowReactors) }
 }
@@ -148,7 +157,11 @@ private fun ReactionChip(chip: ReactionChip, onToggle: () -> Unit, onShowReactor
                 onClickLabel = stringResource(if (chip.isYours) R.string.reaction_remove else R.string.reaction_add),
                 onClick = onToggle,
                 onLongClickLabel = stringResource(R.string.reactions_who),
-                onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onShowReactors() })
+                onLongClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onShowReactors()
+                },
+            )
             .sizeIn(minWidth = ReactionPillMinWidth, minHeight = ReactionPillHeight)
             .padding(ReactionPadding)
             .semantics(mergeDescendants = true) {
@@ -158,16 +171,34 @@ private fun ReactionChip(chip: ReactionChip, onToggle: () -> Unit, onShowReactor
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val text = MaterialTheme.typography.bodySmall
-        if (chip.showsName) Text(":${chip.emoji.name}:", Modifier.padding(horizontal = ReactionItemMargin).widthIn(max = 160.dp),
-            maxLines = 1, overflow = TextOverflow.Ellipsis, style = text.copy(fontSize = ReactionNameSize), color = colors.reactionText)
-        else EmojiView(chip.emoji, chip.imageUrls, ReactionEmojiSize,
-            Modifier.padding(horizontal = ReactionItemMargin, vertical = ReactionEmojiMarginVertical))
+        if (chip.showsName) {
+            Text(
+                ":${chip.emoji.name}:",
+                Modifier.padding(horizontal = ReactionItemMargin).widthIn(max = 160.dp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = text.copy(fontSize = ReactionNameSize),
+                color = colors.reactionText,
+            )
+        } else {
+            EmojiView(
+                chip.emoji,
+                chip.imageUrls,
+                ReactionEmojiSize,
+                Modifier.padding(horizontal = ReactionItemMargin, vertical = ReactionEmojiMarginVertical),
+            )
+        }
         // Names as wide as the screen allows: a pill that doesn't fit beside others goes to the next
         // line, and only one wider than a whole line is cut short.
-        Text(label, Modifier.padding(horizontal = ReactionItemMargin).clearAndSetSemantics {},
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
-            style = text.copy(fontSize = ReactionCountSize, lineHeight = ReactionCountLine), color = colors.reactionText,
-            fontWeight = if (chip.isYours) FontWeight.SemiBold else FontWeight.Normal)
+        Text(
+            label,
+            Modifier.padding(horizontal = ReactionItemMargin).clearAndSetSemantics {},
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = text.copy(fontSize = ReactionCountSize, lineHeight = ReactionCountLine),
+            color = colors.reactionText,
+            fontWeight = if (chip.isYours) FontWeight.SemiBold else FontWeight.Normal,
+        )
     }
 }
 
@@ -186,8 +217,12 @@ fun EmojiView(emoji: Emoji, imageUrls: List<String>, size: Dp, modifier: Modifie
         Text(":${emoji.name}:", modifier.clearAndSetSemantics {}, maxLines = 1, style = MaterialTheme.typography.bodySmall)
     } else {
         // A custom emoji drawn above 64 px uses the copy made from its upload, once it's been fetched.
-        EmojiImage(imageUrls.map { absoluteUrl(it) }, modifier.size(size).clearAndSetSemantics {}, fallback = text,
-            isCustom = emoji.type == Emoji.CUSTOM)
+        EmojiImage(
+            imageUrls.map { absoluteUrl(it) },
+            modifier.size(size).clearAndSetSemantics {},
+            fallback = text,
+            isCustom = emoji.type == Emoji.CUSTOM,
+        )
     }
 }
 
@@ -200,22 +235,36 @@ fun ReactorsSheet(message: Message, realm: RealmState, onDismiss: () -> Unit) {
             // The web app's tooltip order: the pills in order, and in each you first, then the others as they reacted.
             realm.reactorsByEmoji(message.reactions).forEach { (emoji, reactors) ->
                 item(key = "${emoji.type}${emoji.code}") {
-                    Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         if (!realm.showsEmojiAsText) EmojiView(emoji, realm, 24.dp)
                         Text(":${emoji.name}:", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleSmall)
                         Text("${reactors.size}", style = MaterialTheme.typography.bodySmall, color = ZulixTheme.colors.textMuted)
                     }
                 }
                 items(reactors, key = { "${emoji.type}${emoji.code} ${it.userId}" }) { reactor ->
-                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 20.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 20.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         // Someone you muted has no picture, as in the recent conversations.
-                        if (reactor.isMuted) Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
-                            AppIcon(R.drawable.ic_user, size = 20.dp, tint = ZulixTheme.colors.text.copy(alpha = 0.7f))
-                        } else Avatar(realm.users[reactor.userId]?.avatarUrl?.let { absoluteUrl(it) }, 32.dp)
-                        Text(nameOf(reactor),
-                            style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (reactor.isMuted) {
+                            Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+                                AppIcon(R.drawable.ic_user, size = 20.dp, tint = ZulixTheme.colors.text.copy(alpha = 0.7f))
+                            }
+                        } else {
+                            Avatar(realm.users[reactor.userId]?.avatarUrl?.let { absoluteUrl(it) }, 32.dp)
+                        }
+                        Text(
+                            nameOf(reactor),
+                            style = MaterialTheme.typography.bodyLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
             }

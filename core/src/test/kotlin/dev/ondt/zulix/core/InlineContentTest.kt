@@ -21,8 +21,7 @@ import org.junit.Test
 class InlineContentTest {
     private fun inlines(html: String) = (parseMessageContent(html).blocks.single() as Block.Paragraph).inlines
 
-    private fun highlighted(words: List<String>, text: String) =
-        AlertWords(words).find(text).map { text.substring(it) }
+    private fun highlighted(words: List<String>, text: String) = AlertWords(words).find(text).map { text.substring(it) }
 
     @Test fun tellsTopicWildcardsFromChannelOnes() {
         val parsed = inlines("""<p><span class="topic-mention">@topic</span> <span class="user-mention channel-wildcard-mention" data-user-id="*">@all</span> <span class="user-mention" data-user-email="*">@everyone</span></p>""")
@@ -32,18 +31,23 @@ class InlineContentTest {
     }
 
     @Test fun readsLinksToChannelsTopicsAndMessages() {
-        val links = inlines("""<p><a class="stream" data-stream-id="7" href="/#narrow/channel/7-design">#design</a> """ +
-            """<a class="stream-topic" data-stream-id="7" href="/#narrow/channel/7-design/topic/lunch.20plans">#design &gt; lunch plans</a> """ +
-            """<a class="message-link" href="/#narrow/channel/7-design/topic/lunch/near/123">#design &gt; lunch @ 💬</a> """ +
-            """<a class="stream-topic" data-stream-id="7" href="/#narrow/channel/7-design/topic/"><em>general chat</em></a> """ +
-            """<a href="https://example.com/">plain</a></p>""").filterIsInstance<Inline.Link>()
-        assertEquals(listOf(
-            Inline.ChannelLink(7, null),
-            Inline.ChannelLink(7, "lunch plans"),
-            Inline.ChannelLink(7, "lunch", isMessage = true),
-            Inline.ChannelLink(7, ""),
-            null,
-        ), links.map { it.channel })
+        val links = inlines(
+            """<p><a class="stream" data-stream-id="7" href="/#narrow/channel/7-design">#design</a> """ +
+                """<a class="stream-topic" data-stream-id="7" href="/#narrow/channel/7-design/topic/lunch.20plans">#design &gt; lunch plans</a> """ +
+                """<a class="message-link" href="/#narrow/channel/7-design/topic/lunch/near/123">#design &gt; lunch @ 💬</a> """ +
+                """<a class="stream-topic" data-stream-id="7" href="/#narrow/channel/7-design/topic/"><em>general chat</em></a> """ +
+                """<a href="https://example.com/">plain</a></p>""",
+        ).filterIsInstance<Inline.Link>()
+        assertEquals(
+            listOf(
+                Inline.ChannelLink(7, null),
+                Inline.ChannelLink(7, "lunch plans"),
+                Inline.ChannelLink(7, "lunch", isMessage = true),
+                Inline.ChannelLink(7, ""),
+                null,
+            ),
+            links.map { it.channel },
+        )
         // The server's text stays, for a channel this app doesn't know.
         assertEquals("#design > lunch plans", listOf<Inline>(links[1]).plainText())
     }
@@ -71,17 +75,18 @@ class InlineContentTest {
         assertEquals(emptyList<String>(), highlighted(listOf(""), "anything"))
     }
 
-    private fun realm(json: String) =
-        RealmState.from(Json { ignoreUnknownKeys = true }.decodeFromString(InitialSnapshot.serializer(), json))
+    private fun realm(json: String) = RealmState.from(Json { ignoreUnknownKeys = true }.decodeFromString(InitialSnapshot.serializer(), json))
 
     @Test fun keepsAlertWordsGuestsAndChannelsYouCanSee() {
-        var state = realm("""{"queue_id":"q","last_event_id":0,"user_id":1,
+        var state = realm(
+            """{"queue_id":"q","last_event_id":0,"user_id":1,
             "alert_words":["ab","abcd","abc"],
             "realm_enable_guest_user_indicator":true,
             "realm_users":[{"user_id":2,"full_name":"Gus","role":600},{"user_id":3,"full_name":"Mia"}],
             "subscriptions":[{"stream_id":7,"name":"design"}],
             "unsubscribed":[{"stream_id":8,"name":"old","invite_only":true}],
-            "never_subscribed":[{"stream_id":9,"name":"web","is_web_public":true}]}""")
+            "never_subscribed":[{"stream_id":9,"name":"web","is_web_public":true}]}""",
+        )
         assertEquals(listOf("abcd", "abc", "ab"), state.alertWords)
         assertTrue(state.users.getValue(2).isGuest)
         assertFalse(state.users.getValue(3).isGuest)

@@ -23,6 +23,9 @@ data class PushPayload(
     @SerialName("recipient_user_ids") val recipientUserIds: List<Int> = emptyList(),
 ) {
     val conversation: Conversation
-        get() = if (channelId != null) Conversation.Topic(channelId, topic.orEmpty())
-        else Conversation.Direct.of(recipientUserIds, userId)
+        get() = if (channelId != null) {
+            Conversation.Topic(channelId, topic.orEmpty())
+        } else {
+            Conversation.Direct.of(recipientUserIds, userId)
+        }
 }

@@ -27,8 +27,8 @@ import androidx.navigation3.ui.NavDisplay
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import dev.ondt.zulix.core.content.AlertWords
 import dev.ondt.zulix.core.content.CodePlaygrounds
-import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.ColorScheme
+import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emojiset
 import dev.ondt.zulix.data.SessionState
 import dev.ondt.zulix.ui.channel.ChannelTopicsScreen
@@ -42,7 +42,6 @@ import dev.ondt.zulix.ui.home.HomeScreen
 import dev.ondt.zulix.ui.home.LocalStartup
 import dev.ondt.zulix.ui.home.StartupInfo
 import dev.ondt.zulix.ui.image.ImageViewerScreen
-import dev.ondt.zulix.ui.video.VideoPlayerScreen
 import dev.ondt.zulix.ui.login.LoginScreen
 import dev.ondt.zulix.ui.newconversation.NewConversationScreen
 import dev.ondt.zulix.ui.search.SearchScreen
@@ -54,6 +53,7 @@ import dev.ondt.zulix.ui.settings.LicensesScreen
 import dev.ondt.zulix.ui.settings.NotificationStatusScreen
 import dev.ondt.zulix.ui.settings.SettingsScreen
 import dev.ondt.zulix.ui.theme.ZulixTheme
+import dev.ondt.zulix.ui.video.VideoPlayerScreen
 
 /** What the activity was asked to show, until it has been shown. */
 data class LaunchRequest(val conversation: Conversation? = null, val loginRedirect: Uri? = null)
@@ -62,9 +62,11 @@ data class LaunchRequest(val conversation: Conversation? = null, val loginRedire
 fun ZulixApp(state: SessionState, request: LaunchRequest?, onRequestHandled: () -> Unit) {
     when (state) {
         SessionState.Loading -> Box(Modifier) // the splash screen covers this
+
         is SessionState.LoggedOut -> ZulixTheme {
             LoginScreen(state.wasRevoked, request?.loginRedirect, onRequestHandled)
         }
+
         // A new login starts with fresh navigation and screens.
         is SessionState.LoggedIn -> key(state.account.credentials) { LoggedInApp(state, request, onRequestHandled) }
     }
@@ -82,15 +84,20 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
         transforms.willNavigate(screen, backStack)
         backStack.add(screen)
     }
-    fun back() { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
+    fun back() {
+        if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+    }
 
     AskForNotifications()
     LaunchedEffect(request, realm == null) {
         val conversation = request?.conversation ?: return@LaunchedEffect
         // Pushes spell out the display name of the empty topic, so this needs the server's settings first.
         val emptyName = realm?.emptyTopicName ?: return@LaunchedEffect
-        val target = if (conversation is Conversation.Topic && conversation.topic.equals(emptyName, ignoreCase = true))
-            Conversation.Topic(conversation.channelId, "") else conversation
+        val target = if (conversation is Conversation.Topic && conversation.topic.equals(emptyName, ignoreCase = true)) {
+            Conversation.Topic(conversation.channelId, "")
+        } else {
+            conversation
+        }
         while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
         navigate(target.toScreen())
         onRequestHandled()
@@ -117,14 +124,18 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
             onOpenLink = links::open,
             onOpenVideo = links::openVideo,
             onPlayVideo = { navigate(Screen.VideoPlayer(it.originalUrl, it.title)) },
-            onOpenImage = { navigate(Screen.ImageViewer(it.originalUrl, it.title)) })
+            onOpenImage = { navigate(Screen.ImageViewer(it.originalUrl, it.title)) },
+        )
     }
 
     ZulixTheme(realm?.settings?.colorScheme ?: ColorScheme.AUTOMATIC) {
         SystemBarIcons(isDarkTheme = ZulixTheme.colors.isDark)
         val startup = remember(state) { StartupInfo(state.session.running, state.account.serverAddress) }
-        CompositionLocalProvider(LocalContentEnvironment provides environment, LocalContainerTransform provides transforms,
-            LocalStartup provides startup) {
+        CompositionLocalProvider(
+            LocalContentEnvironment provides environment,
+            LocalContainerTransform provides transforms,
+            LocalStartup provides startup,
+        ) {
             Surface(Modifier.fillMaxSize(), color = ZulixTheme.colors.background) {
                 val systemBack = rememberScreenBack(backStack)
                 val gestures = remember(systemBack) { systemBack.decorator<NavKey>() }
@@ -134,7 +145,12 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
                     NavDisplay(
                         backStack = backStack,
                         onBack = ::back,
-                        entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator(), gestures, morphs),
+                        entryDecorators = listOf(
+                            rememberSaveableStateHolderNavEntryDecorator(),
+                            rememberViewModelStoreNavEntryDecorator(),
+                            gestures,
+                            morphs,
+                        ),
                         // A screen opened from a spot grows out of it and shrinks back into it.
                         transitionSpec = {
                             if (transforms.opens(targetState)) ScreenMotion.containerOpen() else ScreenMotion.forward()
@@ -156,14 +172,22 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
                             entry<Screen.HomeList> { HomeListScreen(it.view, state.account.serverAddress, ::back, ::navigate) }
                             entry<Screen.ChannelTopics> { ChannelTopicsScreen(it.channelId, ::back, ::navigate) }
                             entry<Screen.NewConversation>(metadata = { ContainerTransform.metadata(it) }) { screen ->
-                                NewConversationScreen(screen.channelId, ::back, onStart = { back(); navigate(it.toScreen()) })
+                                NewConversationScreen(screen.channelId, ::back, onStart = {
+                                    back()
+                                    navigate(it.toScreen())
+                                })
                             }
                             entry<Screen.ImageViewer>(metadata = { ContainerTransform.metadata(it) }) {
                                 ImageViewerScreen(environment.absolute(it.url), it.title, ::back) { links.open(it.url) }
                             }
                             entry<Screen.VideoPlayer> {
-                                VideoPlayerScreen(environment.absolute(it.url), it.title, ::back,
-                                    onOpenExternally = { links.openVideo(it.url, isFile = true) }, onDownload = { links.open(it.url) })
+                                VideoPlayerScreen(
+                                    environment.absolute(it.url),
+                                    it.title,
+                                    ::back,
+                                    onOpenExternally = { links.openVideo(it.url, isFile = true) },
+                                    onDownload = { links.open(it.url) },
+                                )
                             }
                             entry<Screen.Search> { SearchScreen(it.scope, ::back) }
                             entry<Screen.Settings> { SettingsScreen(::back, ::navigate) }
@@ -174,7 +198,8 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
                             entry<Screen.Licenses> { LicensesScreen(::back) { navigate(Screen.LicenseText(it)) } }
                             entry<Screen.LicenseText> { LicenseTextScreen(it.name, ::back) }
                             entry<Screen.CustomizeTabs> { CustomizeTabsScreen(::back) }
-                        })
+                        },
+                    )
                 }
             }
         }

@@ -13,9 +13,9 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -36,19 +36,18 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
-import dev.ondt.zulix.ui.theme.SourceSans
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -63,20 +62,28 @@ import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.theme.BadgeColors
+import dev.ondt.zulix.ui.theme.SourceSans
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.filledButtonColors
 import java.io.IOException
 
 @Composable
 fun AppIcon(
-    @DrawableRes id: Int, modifier: Modifier = Modifier, size: Dp = 20.dp,
-    tint: Color = LocalContentColor.current, contentDescription: String? = null,
+    @DrawableRes id: Int,
+    modifier: Modifier = Modifier,
+    size: Dp = 20.dp,
+    tint: Color = LocalContentColor.current,
+    contentDescription: String? = null,
 ) = Icon(painterResource(id), contentDescription, modifier.size(size), tint)
 
 @Composable
 fun AppIconButton(
-    @DrawableRes id: Int, contentDescription: String, onClick: () -> Unit,
-    modifier: Modifier = Modifier, enabled: Boolean = true, tint: Color = LocalContentColor.current,
+    @DrawableRes id: Int,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    tint: Color = LocalContentColor.current,
 ) = IconButton(onClick, modifier, enabled) {
     AppIcon(id, contentDescription = contentDescription, tint = if (enabled) tint else tint.copy(alpha = 0.38f))
 }
@@ -119,7 +126,8 @@ fun Avatar(url: String?, size: Dp, modifier: Modifier = Modifier) {
                 cover = 1f
                 fading = false
             }
-        })
+        },
+    )
 }
 
 /** Coil's crossfade, which every picture but one from memory gets. */
@@ -157,11 +165,15 @@ fun UnreadCount(count: Int, colors: BadgeColors, modifier: Modifier = Modifier) 
 }
 
 private val UnreadCountStyle = TextStyle(
-    fontFamily = SourceSans, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 18.5.sp,
+    fontFamily = SourceSans,
+    fontWeight = FontWeight.Normal,
+    fontSize = 14.sp,
+    lineHeight = 18.5.sp,
     lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
 )
 
 /** Hash, lock or globe in the channel's color. */
+
 /**
  * What a channel does when you touch it, wherever it stands for the channel: a tap opens its topics,
  * a long press its feed (all topics together).
@@ -175,7 +187,8 @@ fun Modifier.channelClickable(channelId: Int, onNavigate: (Screen) -> Unit): Mod
         onLongClick = {
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
             onNavigate(Screen.Feed(Narrow.InChannel(channelId)))
-        })
+        },
+    )
 }
 
 @Composable
@@ -189,13 +202,18 @@ fun ChannelIcon(channel: Channel?, modifier: Modifier = Modifier, size: Dp = 18.
         },
         modifier = modifier,
         size = size,
-        tint = if (channel == null) colors.textMuted else colors.channelIcon(channel.color))
+        tint = if (channel == null) colors.textMuted else colors.channelIcon(channel.color),
+    )
 }
 
 @Composable
 fun EmptyState(
-    @DrawableRes icon: Int, title: String, modifier: Modifier = Modifier,
-    text: String? = null, action: String? = null, onAction: () -> Unit = {},
+    @DrawableRes icon: Int,
+    title: String,
+    modifier: Modifier = Modifier,
+    text: String? = null,
+    action: String? = null,
+    onAction: () -> Unit = {},
 ) {
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp),

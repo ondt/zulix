@@ -75,13 +75,16 @@ class SessionManager @Inject constructor(
                 }
                 val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
                 val messageDb = databases.open(account)
-                val session = ZulipSession(ZulipApi(httpClient, account.credentials), scope,
+                val session = ZulipSession(
+                    ZulipApi(httpClient, account.credentials),
+                    scope,
                     onUnparseableEvent = { Log.w(TAG, "Couldn't read a '${it.type}' event", it.error) },
                     messageDb = messageDb,
                     storeDispatcher = Dispatchers.IO,
                     onHistoryError = { Log.w(TAG, "The saved history failed", it) },
                     connectivity = connectivity,
-                    debugLog = { Log.d(TAG, it) })
+                    debugLog = { Log.d(TAG, it) },
+                )
                 markReads.restore(session, account)
                 _state.value = SessionState.LoggedIn(account, session).also { latestLogin = it }
                 scope.launch { markReads.keep(session, account) }
@@ -141,20 +144,18 @@ class SessionManager @Inject constructor(
     }
 
     /** True while the app is visible, without [isOnScreen]'s linger. */
-    private fun isVisible(): Flow<Boolean> =
-        ProcessLifecycleOwner.get().lifecycle.currentStateFlow
-            .map { it.isAtLeast(Lifecycle.State.STARTED) }
-            .distinctUntilChanged()
+    private fun isVisible(): Flow<Boolean> = ProcessLifecycleOwner.get().lifecycle.currentStateFlow
+        .map { it.isAtLeast(Lifecycle.State.STARTED) }
+        .distinctUntilChanged()
 
     /** True while visible, and for a little after, so switching apps briefly doesn't reconnect. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    private fun isOnScreen(): Flow<Boolean> =
-        isVisible()
-            .transformLatest { isVisible ->
-                if (!isVisible) delay(LINGER)
-                emit(isVisible)
-            }
-            .distinctUntilChanged()
+    private fun isOnScreen(): Flow<Boolean> = isVisible()
+        .transformLatest { isVisible ->
+            if (!isVisible) delay(LINGER)
+            emit(isVisible)
+        }
+        .distinctUntilChanged()
 
     /**
      * The login a screen belongs to. A logout can land between showing a screen

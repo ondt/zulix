@@ -107,21 +107,33 @@ fun LongMessage(isUnread: Boolean, modifier: Modifier = Modifier, content: @Comp
     val inFeed = LocalMessageInFeed.current
     val scope = rememberCoroutineScope()
     Layout({
-        Box(Modifier
-            .graphicsLayer {
-                compositingStrategy = if (shown.intValue >= 0) CompositingStrategy.Offscreen else CompositingStrategy.Auto
-            }
-            .drawWithContent {
-                val visible = shown.intValue
-                if (visible < 0) drawContent()
-                else clipRect(bottom = visible.toFloat()) {
-                    this@drawWithContent.drawContent()
-                    // Full when condensed, gone when whole.
-                    val edge = Color.Black.copy(alpha = opened.value.coerceIn(0f, 1f))
-                    drawRect(Brush.verticalGradient(0f to Color.Black, 1f to edge,
-                        startY = visible - fade, endY = visible.toFloat()), blendMode = BlendMode.DstIn)
+        Box(
+            Modifier
+                .graphicsLayer {
+                    compositingStrategy = if (shown.intValue >= 0) CompositingStrategy.Offscreen else CompositingStrategy.Auto
                 }
-            }) {
+                .drawWithContent {
+                    val visible = shown.intValue
+                    if (visible < 0) {
+                        drawContent()
+                    } else {
+                        clipRect(bottom = visible.toFloat()) {
+                            this@drawWithContent.drawContent()
+                            // Full when condensed, gone when whole.
+                            val edge = Color.Black.copy(alpha = opened.value.coerceIn(0f, 1f))
+                            drawRect(
+                                Brush.verticalGradient(
+                                    0f to Color.Black,
+                                    1f to edge,
+                                    startY = visible - fade,
+                                    endY = visible.toFloat(),
+                                ),
+                                blendMode = BlendMode.DstIn,
+                            )
+                        }
+                    }
+                },
+        ) {
             content()
         }
         LengthToggle(isCondensed) {
@@ -129,7 +141,10 @@ fun LongMessage(isUnread: Boolean, modifier: Modifier = Modifier, content: @Comp
             isCondensed = condensing
             val target = if (condensing) 0f else 1f
             val isChanging = { opened.isRunning }
-            val onScrolled = { scope.launch { opened.snapTo(target) }; Unit }
+            val onScrolled = {
+                scope.launch { opened.snapTo(target) }
+                Unit
+            }
             if (condensing) inFeed?.keepBottom(isChanging, onScrolled) else inFeed?.keepTop(isChanging, onScrolled)
             // Started here, so it's running from the first frame the hold looks at.
             scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -183,9 +198,12 @@ private fun LengthToggle(isCondensed: Boolean, onClick: () -> Unit) {
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(stringResource(if (isCondensed) R.string.show_more else R.string.show_less),
+        Text(
+            stringResource(if (isCondensed) R.string.show_more else R.string.show_less),
             style = style.copy(fontFeatureSettings = "c2sc, smcp", textAlign = TextAlign.Center),
             color = if (dark) Color.hsl(240f, 0.30f, 0.65f) else Color.hsl(240f, 0.52f, 0.53f),
-            maxLines = 1, overflow = TextOverflow.Ellipsis)
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }

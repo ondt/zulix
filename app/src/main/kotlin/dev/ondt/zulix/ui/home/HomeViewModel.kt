@@ -36,9 +36,8 @@ data class HomeUiState(
 )
 
 @HiltViewModel
-class HomeViewModel @Inject constructor(
-    sessions: SessionManager, homeTabs: HomeTabs, private val inboxSettings: InboxSettings,
-) : ViewModel() {
+class HomeViewModel @Inject constructor(sessions: SessionManager, homeTabs: HomeTabs, private val inboxSettings: InboxSettings) :
+    ViewModel() {
     private val login = sessions.requireLogin()
     private val session = login.session
 
@@ -69,7 +68,8 @@ class HomeViewModel @Inject constructor(
                 inboxUnread = if (filter == InboxFilter.DEFAULT) inbox.unread else realm.inbox().unread,
                 channels = realm.channelGroups(),
                 direct = realm.directConversations(newest),
-                mentions = realm.unreads.mentions.size)
+                mentions = realm.unreads.mentions.size,
+            )
         }
             .conflate() // during a burst of events, only the last result matters
             .flowOn(Dispatchers.Default)

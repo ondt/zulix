@@ -51,11 +51,17 @@ internal class MessageCache(private val maxSize: Int = 1500) {
                 trim()
                 return listOf(message.id)
             }
+
             is Event.UpdateMessage -> event.messageIds + event.messageId
+
             is Event.UpdateFlags -> if (event.all) entries.keys.toList() else event.messages
+
             is Event.Reaction -> listOf(event.messageId)
+
             is Event.Submessage -> listOf(event.messageId)
+
             is Event.DeleteMessages -> event.messageIds + listOfNotNull(event.messageId)
+
             else -> return emptyList()
         }
         val changed = ArrayList<Long>()
@@ -66,7 +72,9 @@ internal class MessageCache(private val maxSize: Int = 1500) {
                 continue
             }
             val next = entry.message.reduce(event)
-            if (next == null) entries.remove(id) else {
+            if (next == null) {
+                entries.remove(id)
+            } else {
                 entry.message = next
                 entry.seq = seq
             }
@@ -159,28 +167,42 @@ internal fun Message.reduce(event: Event): Message? = when (event) {
         if (id == event.messageId) {
             val html = event.renderedContent
             if (html != null) {
-                updated = updated.copy(html = html, content = parseMessageContent(html),
-                    isMeMessage = event.isMeMessage ?: isMeMessage, isEdited = isEdited || !event.renderingOnly)
+                updated = updated.copy(
+                    html = html,
+                    content = parseMessageContent(html),
+                    isMeMessage = event.isMeMessage ?: isMeMessage,
+                    isEdited = isEdited || !event.renderingOnly,
+                )
             }
             if (!event.renderingOnly && html != null) {
                 // An edit changes the mentions; read and starred stay as they are.
                 val kept = flags.filter { MessageFlags.bit(it)?.let { bit -> bit and MessageFlags.FROM_CONTENT == 0 } ?: true }
-                updated = updated.copy(flags = kept.toSet() + event.flags.filter {
-                    MessageFlags.bit(it)?.let { bit -> bit and MessageFlags.FROM_CONTENT != 0 } == true
-                })
+                updated = updated.copy(
+                    flags = kept.toSet() + event.flags.filter {
+                        MessageFlags.bit(it)?.let { bit -> bit and MessageFlags.FROM_CONTENT != 0 } == true
+                    },
+                )
             }
         }
         updated
     }
+
     is Event.UpdateFlags -> copy(flags = if (event.op == "add") flags + event.flag else flags - event.flag)
+
     is Event.Reaction -> {
         val reaction = Reaction(Emoji(event.type, event.code, event.name), event.userId)
         // An add that's there already is yours, shown before the server confirmed it.
         val changed = if (event.op == "remove") reactions.withoutReaction(reaction) else reactions.withReaction(reaction)
         if (changed === reactions) this else copy(reactions = changed)
     }
-    is Event.Submessage -> if (submessages.any { it.id == event.submessageId }) this
-        else copy(submessages = submessages + event.submessage)
+
+    is Event.Submessage -> if (submessages.any { it.id == event.submessageId }) {
+        this
+    } else {
+        copy(submessages = submessages + event.submessage)
+    }
+
     is Event.DeleteMessages -> null
+
     else -> this
 }

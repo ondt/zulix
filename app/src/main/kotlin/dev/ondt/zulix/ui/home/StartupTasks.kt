@@ -45,15 +45,23 @@ fun StartupTasks(fallback: String? = null, modifier: Modifier = Modifier) {
     val lines = if (running.size > MAX_LINES) {
         running.take(MAX_LINES - 1).map { taskText(it, info!!.serverAddress) } +
             pluralStringResource(R.plurals.task_more, running.size - MAX_LINES + 1, formatCount(running.size - MAX_LINES + 1))
-    } else running.map { taskText(it, info!!.serverAddress) }.ifEmpty { listOfNotNull(fallback) }
+    } else {
+        running.map { taskText(it, info!!.serverAddress) }.ifEmpty { listOfNotNull(fallback) }
+    }
     Column(
         modifier.clearAndSetSemantics {},
         verticalArrangement = Arrangement.spacedBy(4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         for (line in lines) {
-            Text(line, color = ZulixTheme.colors.textMuted, style = MaterialTheme.typography.bodyMedium,
-                textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                line,
+                color = ZulixTheme.colors.textMuted,
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -68,25 +76,33 @@ fun Modifier.loadingSemantics(): Modifier {
 @Composable
 private fun taskText(task: Task, serverAddress: String): String = when (task) {
     Task.OpeningSaved -> stringResource(R.string.task_opening_saved)
+
     Task.Connecting -> stringResource(R.string.connecting, serverAddress)
+
     is Task.LoadingAccount -> when (task.phase) {
         null -> stringResource(R.string.task_loading_account)
+
         Task.LoadingAccount.Phase.Waiting -> stringResource(R.string.task_account_waiting, serverAddress)
+
         Task.LoadingAccount.Phase.Downloading -> {
             val context = LocalContext.current
             val received = Formatter.formatShortFileSize(context, task.received)
             task.total?.let { stringResource(R.string.task_account_downloading_of, received, Formatter.formatShortFileSize(context, it)) }
                 ?: stringResource(R.string.task_account_downloading, received)
         }
+
         Task.LoadingAccount.Phase.Reading -> stringResource(R.string.task_account_reading)
     }
+
     is Task.CatchingUp -> when (val changes = task.changes) {
         null -> stringResource(R.string.task_catching_up)
         1 -> pluralStringResource(R.plurals.task_catching_up_count, 1, formatCount(1))
         else -> pluralStringResource(R.plurals.task_catching_up_progress, changes, formatCount(task.applied), formatCount(changes))
     }
+
     is Task.LoadingNewMessages -> task.received?.let { pluralStringResource(R.plurals.task_saving_messages, it, formatCount(it)) }
         ?: stringResource(if (task.isFirst) R.string.task_loading_recent else R.string.task_loading_new)
+
     is Task.LoadingFeed -> stringResource(R.string.task_loading_feed)
 }
 

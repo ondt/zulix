@@ -13,6 +13,7 @@ import java.util.TreeSet
 class InMemoryMessageDb : MessageDb {
     private val messages = TreeMap<Long, StoredMessage>()
     private val byConversation = HashMap<String, TreeSet<Long>>()
+
     /** The newest message of each conversation, as the database's conversation table. */
     private val newest = HashMap<String, Long>()
     private val spans = HashMap<String, Spans>()
@@ -47,9 +48,16 @@ class InMemoryMessageDb : MessageDb {
     }
 
     @Synchronized override fun meta() = meta
-    @Synchronized override fun setMeta(meta: HistoryMeta) { this.meta = meta }
+
+    @Synchronized override fun setMeta(meta: HistoryMeta) {
+        this.meta = meta
+    }
+
     @Synchronized override fun queues() = queues
-    @Synchronized override fun setQueues(queues: SavedQueues?) { this.queues = queues }
+
+    @Synchronized override fun setQueues(queues: SavedQueues?) {
+        this.queues = queues
+    }
 
     // region Writing messages
 
@@ -110,9 +118,14 @@ class InMemoryMessageDb : MessageDb {
     @Synchronized override fun delete(ids: Collection<Long>) = transaction { ids.forEach(::remove) }
 
     @Synchronized override fun move(ids: Collection<Long>, move: Move) = transaction {
-        for (id in ids) change(id) {
-            it.copy(conversation = move.to, movedAt = move.movedAt ?: it.movedAt,
-                topicLinks = if (move.replacesTopicLinks) move.topicLinks else it.topicLinks)
+        for (id in ids) {
+            change(id) {
+                it.copy(
+                    conversation = move.to,
+                    movedAt = move.movedAt ?: it.movedAt,
+                    topicLinks = if (move.replacesTopicLinks) move.topicLinks else it.topicLinks,
+                )
+            }
         }
     }
 
@@ -123,8 +136,11 @@ class InMemoryMessageDb : MessageDb {
                 preview = edit.preview,
                 isMeMessage = edit.isMeMessage ?: it.isMeMessage,
                 editedAt = edit.editedAt ?: it.editedAt,
-                flags = if (edit.contentFlags == null) it.flags
-                    else it.flags and MessageFlags.FROM_CONTENT.inv() or (edit.contentFlags and MessageFlags.FROM_CONTENT),
+                flags = if (edit.contentFlags == null) {
+                    it.flags
+                } else {
+                    it.flags and MessageFlags.FROM_CONTENT.inv() or (edit.contentFlags and MessageFlags.FROM_CONTENT)
+                },
             )
         }
     }
@@ -138,8 +154,10 @@ class InMemoryMessageDb : MessageDb {
     }
 
     @Synchronized override fun setFlags(ids: Collection<Long>?, mask: Int, on: Boolean) = transaction {
-        for (id in ids ?: messages.keys.toList()) change(id) {
-            it.copy(flags = if (on) it.flags or mask else it.flags and mask.inv())
+        for (id in ids ?: messages.keys.toList()) {
+            change(id) {
+                it.copy(flags = if (on) it.flags or mask else it.flags and mask.inv())
+            }
         }
     }
 
@@ -148,12 +166,14 @@ class InMemoryMessageDb : MessageDb {
     // region Reading
 
     @Synchronized override fun get(ids: Collection<Long>) = ids.toSortedSet().mapNotNull(messages::get)
+
     @Synchronized override fun count(from: Long) = messages.tailMap(from, true).size
+
     @Synchronized override fun newestId(): Long? = messages.lastEntry()?.key
+
     @Synchronized override fun oldest(from: Long): StoredMessage? = messages.ceilingEntry(from)?.value
 
-    @Synchronized override fun nthNewestId(n: Int): Long? =
-        messages.descendingKeySet().asSequence().drop(n).firstOrNull()
+    @Synchronized override fun nthNewestId(n: Int): Long? = messages.descendingKeySet().asSequence().drop(n).firstOrNull()
 
     @Synchronized override fun firstIdSince(from: Long, timestamp: Long): Long? =
         messages.tailMap(from, true).values.firstOrNull { it.timestamp >= timestamp }?.id
@@ -163,8 +183,9 @@ class InMemoryMessageDb : MessageDb {
             .map { messages.getValue(it).copy(content = "", submessages = null) }
             .sortedByDescending { it.id }
 
-    @Synchronized override fun reacted(from: Long) =
-        messages.tailMap(from, true).values.filter { it.reactions.isNotEmpty() }.map { ReactedMessage(it.id, it.conversation, it.reactions) }
+    @Synchronized override fun reacted(from: Long) = messages.tailMap(from, true).values.filter { it.reactions.isNotEmpty() }.map {
+        ReactedMessage(it.id, it.conversation, it.reactions)
+    }
 
     @Synchronized override fun senders(keys: Collection<String>?): List<ConversationSender> =
         (if (keys == null) byConversation.values else keys.mapNotNull(byConversation::get))
@@ -175,9 +196,7 @@ class InMemoryMessageDb : MessageDb {
     @Synchronized override fun idsWithFlags(mask: Int, set: Boolean): List<Long> =
         messages.values.filter { (it.flags and mask != 0) == set }.map { it.id }
 
-    @Synchronized override fun ids(
-        filter: RowFilter, from: Long, to: Long, descending: Boolean, limit: Int, unreadOnly: Boolean,
-    ): List<Long> {
+    @Synchronized override fun ids(filter: RowFilter, from: Long, to: Long, descending: Boolean, limit: Int, unreadOnly: Boolean): List<Long> {
         if (from > to) return emptyList()
         val range = messages.subMap(from, true, to, true).values
         return (if (descending) range.reversed() else range).asSequence()
@@ -205,8 +224,7 @@ class InMemoryMessageDb : MessageDb {
         if (from == null) receivedFrom -= channelId else receivedFrom[channelId] = from
     }
 
-    @Synchronized override fun opened(limit: Int): List<String> =
-        opened.entries.sortedByDescending { it.value }.take(limit).map { it.key }
+    @Synchronized override fun opened(limit: Int): List<String> = opened.entries.sortedByDescending { it.value }.take(limit).map { it.key }
 
     @Synchronized override fun touch(key: String, at: Long, keep: Int) {
         opened[key] = at

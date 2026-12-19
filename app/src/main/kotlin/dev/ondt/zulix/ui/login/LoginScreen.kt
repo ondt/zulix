@@ -2,9 +2,9 @@ package dev.ondt.zulix.ui.login
 
 import android.content.ActivityNotFoundException
 import android.net.Uri
-import androidx.annotation.StringRes
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.annotation.StringRes
 import androidx.browser.auth.AuthTabIntent
 import androidx.browser.customtabs.CustomTabsClient
 import androidx.compose.foundation.layout.Arrangement
@@ -121,7 +121,9 @@ class LoginViewModel @Inject constructor(private val logins: LoginRepository) : 
 
     fun onNoBrowser(message: String) = _uiState.update { it.copy(error = LoginException(message)) }
 
-    fun changeServer() { _uiState.value = LoginUiState() }
+    fun changeServer() {
+        _uiState.value = LoginUiState()
+    }
 
     private fun attempt(action: suspend () -> Unit) {
         if (_uiState.value.isBusy) return
@@ -160,26 +162,50 @@ fun LoginScreen(wasRevoked: Boolean, redirect: Uri?, onRedirectHandled: () -> Un
             }
         }
     }
-    LaunchedEffect(redirect) { if (redirect != null) { viewModel.onBrowserResult(redirect); onRedirectHandled() } }
+    LaunchedEffect(redirect) {
+        if (redirect != null) {
+            viewModel.onBrowserResult(redirect)
+            onRedirectHandled()
+        }
+    }
     val context = LocalContext.current
     val canBrowsePrivately = remember(context) {
         CustomTabsClient.getPackageName(context, null)?.let { CustomTabsClient.isEphemeralBrowsingSupported(context, it) } == true
     }
-    LoginContent(state, wasRevoked, canBrowsePrivately, viewModel::findServer, viewModel::logInWithBrowser,
-        viewModel::logInWithPassword, viewModel::logInWithApiKey, viewModel::changeServer)
+    LoginContent(
+        state,
+        wasRevoked,
+        canBrowsePrivately,
+        viewModel::findServer,
+        viewModel::logInWithBrowser,
+        viewModel::logInWithPassword,
+        viewModel::logInWithApiKey,
+        viewModel::changeServer,
+    )
 }
 
 @Composable
 fun LoginContent(
-    state: LoginUiState, wasRevoked: Boolean, canBrowsePrivately: Boolean, onFindServer: (String) -> Unit,
-    onBrowser: (ExternalAuthMethod, isPrivate: Boolean) -> Unit, onPassword: (String, String) -> Unit,
-    onApiKey: (String, String) -> Unit, onChangeServer: () -> Unit,
+    state: LoginUiState,
+    wasRevoked: Boolean,
+    canBrowsePrivately: Boolean,
+    onFindServer: (String) -> Unit,
+    onBrowser: (ExternalAuthMethod, isPrivate: Boolean) -> Unit,
+    onPassword: (String, String) -> Unit,
+    onApiKey: (String, String) -> Unit,
+    onChangeServer: () -> Unit,
 ) = Surface(color = ZulixTheme.colors.background) {
-    Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+    Column(
+        Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
         Column(Modifier.widthIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            if (state.server == null) ServerStep(state, wasRevoked, onFindServer)
-            else MethodStep(state, state.server, canBrowsePrivately, onBrowser, onPassword, onApiKey, onChangeServer)
+            if (state.server == null) {
+                ServerStep(state, wasRevoked, onFindServer)
+            } else {
+                MethodStep(state, state.server, canBrowsePrivately, onBrowser, onPassword, onApiKey, onChangeServer)
+            }
         }
     }
 }
@@ -192,27 +218,42 @@ private fun Problem(state: LoginUiState) {
 @Composable
 private fun ServerStep(state: LoginUiState, wasRevoked: Boolean, onFindServer: (String) -> Unit) {
     var address by rememberSaveable { mutableStateOf("") }
-    fun submit() { if (address.isNotBlank()) onFindServer(address) }
+    fun submit() {
+        if (address.isNotBlank()) onFindServer(address)
+    }
     Text(stringResource(R.string.login_title), style = MaterialTheme.typography.headlineMedium)
     if (wasRevoked && state.error == null) Text(stringResource(R.string.login_revoked))
-    OutlinedTextField(address, { address = it }, Modifier.fillMaxWidth(),
+    OutlinedTextField(
+        address, { address = it }, Modifier.fillMaxWidth(),
         label = { Text(stringResource(R.string.login_server)) }, placeholder = { Text(stringResource(R.string.login_server_hint)) },
         singleLine = true, isError = state.error != null, colors = textFieldColors(),
         keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, KeyboardType.Uri, ImeAction.Go),
-        keyboardActions = KeyboardActions(onGo = { submit() }))
+        keyboardActions = KeyboardActions(onGo = { submit() }),
+    )
     Problem(state)
-    Button(::submit, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = address.isNotBlank() && !state.isBusy,
-        colors = filledButtonColors()) {
-        if (state.isBusy) CircularProgressIndicator(Modifier.size(20.dp), LocalContentColor.current, strokeWidth = 2.dp)
-        else Text(stringResource(R.string.login_continue))
+    Button(
+        ::submit,
+        Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        enabled = address.isNotBlank() && !state.isBusy,
+        colors = filledButtonColors(),
+    ) {
+        if (state.isBusy) {
+            CircularProgressIndicator(Modifier.size(20.dp), LocalContentColor.current, strokeWidth = 2.dp)
+        } else {
+            Text(stringResource(R.string.login_continue))
+        }
     }
 }
 
 @Composable
 private fun MethodStep(
-    state: LoginUiState, server: ServerSettings, canBrowsePrivately: Boolean,
-    onBrowser: (ExternalAuthMethod, Boolean) -> Unit, onPassword: (String, String) -> Unit,
-    onApiKey: (String, String) -> Unit, onChangeServer: () -> Unit,
+    state: LoginUiState,
+    server: ServerSettings,
+    canBrowsePrivately: Boolean,
+    onBrowser: (ExternalAuthMethod, Boolean) -> Unit,
+    onPassword: (String, String) -> Unit,
+    onApiKey: (String, String) -> Unit,
+    onChangeServer: () -> Unit,
 ) {
     var usesApiKey by rememberSaveable { mutableStateOf(false) }
     BackHandler { if (usesApiKey) usesApiKey = false else onChangeServer() }
@@ -241,8 +282,12 @@ private fun MethodStep(
                 HorizontalDivider(Modifier.weight(1f))
             }
         }
-        CredentialsForm(state, if (server.requireEmailFormatUsernames) R.string.login_email else R.string.login_username,
-            R.string.login_password, onPassword)
+        CredentialsForm(
+            state,
+            if (server.requireEmailFormatUsernames) R.string.login_email else R.string.login_username,
+            R.string.login_password,
+            onPassword,
+        )
     }
     Column {
         TextButton({ usesApiKey = true }) { Text(stringResource(R.string.login_with_api_key)) }
@@ -256,52 +301,82 @@ private fun MethodStep(
  */
 @Composable
 private fun BrowserMethods(
-    state: LoginUiState, methods: List<ExternalAuthMethod>, canBrowsePrivately: Boolean,
+    state: LoginUiState,
+    methods: List<ExternalAuthMethod>,
+    canBrowsePrivately: Boolean,
     onBrowser: (ExternalAuthMethod, Boolean) -> Unit,
 ) {
     var isPrivate by rememberSaveable { mutableStateOf(false) }
     methods.forEach { method ->
-        Button({ onBrowser(method, isPrivate) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !state.isBusy,
-            colors = filledButtonColors()) {
+        Button(
+            { onBrowser(method, isPrivate) },
+            Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            enabled = !state.isBusy,
+            colors = filledButtonColors(),
+        ) {
             Text(stringResource(R.string.login_with, method.displayName))
         }
     }
-    if (canBrowsePrivately) Row(
-        Modifier.fillMaxWidth().toggleable(isPrivate, role = Role.Switch) { isPrivate = it },
-        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.login_private))
-            Text(stringResource(R.string.login_private_help), style = MaterialTheme.typography.bodySmall, color = ZulixTheme.colors.textMuted)
+    if (canBrowsePrivately) {
+        Row(
+            Modifier.fillMaxWidth().toggleable(isPrivate, role = Role.Switch) { isPrivate = it },
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.login_private))
+                Text(
+                    stringResource(R.string.login_private_help),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = ZulixTheme.colors.textMuted,
+                )
+            }
+            Switch(isPrivate, onCheckedChange = null)
         }
-        Switch(isPrivate, onCheckedChange = null)
     }
 }
 
 @Composable
 private fun CredentialsForm(
-    state: LoginUiState, @StringRes nameLabel: Int, @StringRes secretLabel: Int,
+    state: LoginUiState,
+    @StringRes nameLabel: Int,
+    @StringRes secretLabel: Int,
     onSubmit: (String, String) -> Unit,
 ) {
     var name by rememberSaveable { mutableStateOf("") }
     val secret = rememberTextFieldState()
-    fun submit() { if (name.isNotBlank() && secret.text.isNotBlank()) onSubmit(name, secret.text.toString()) }
-    OutlinedTextField(name, { name = it },
+    fun submit() {
+        if (name.isNotBlank() && secret.text.isNotBlank()) onSubmit(name, secret.text.toString())
+    }
+    OutlinedTextField(
+        name,
+        { name = it },
         Modifier.fillMaxWidth().semantics { contentType = ContentType.Username + ContentType.EmailAddress },
-        label = { Text(stringResource(nameLabel)) }, singleLine = true, colors = textFieldColors(),
-        keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, KeyboardType.Email, ImeAction.Next))
-    OutlinedSecureTextField(secret, Modifier.fillMaxWidth().semantics { contentType = ContentType.Password },
-        label = { Text(stringResource(secretLabel)) }, colors = textFieldColors(),
+        label = { Text(stringResource(nameLabel)) },
+        singleLine = true,
+        colors = textFieldColors(),
+        keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, KeyboardType.Email, ImeAction.Next),
+    )
+    OutlinedSecureTextField(
+        secret,
+        Modifier.fillMaxWidth().semantics { contentType = ContentType.Password },
+        label = { Text(stringResource(secretLabel)) },
+        colors = textFieldColors(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
-        onKeyboardAction = { submit() })
+        onKeyboardAction = { submit() },
+    )
     OutlinedButton(::submit, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !state.isBusy) {
-        if (state.isBusy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-        else Text(stringResource(R.string.login_submit))
+        if (state.isBusy) {
+            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+        } else {
+            Text(stringResource(R.string.login_submit))
+        }
     }
 }
 
 /** Some organizations have a name made only of spaces or characters that draw nothing. */
-private fun String.isVisible() = any { !it.isWhitespace() && !it.isISOControl() && it.category != CharCategory.FORMAT && it !in BLANK_LETTERS }
+private fun String.isVisible() =
+    any { !it.isWhitespace() && !it.isISOControl() && it.category != CharCategory.FORMAT && it !in BLANK_LETTERS }
 
 /** Hangul fillers and the empty braille pattern count as letters and symbols, but look like nothing. */
 private const val BLANK_LETTERS = "\u115F\u1160\u2800\u3164\uFFA0"

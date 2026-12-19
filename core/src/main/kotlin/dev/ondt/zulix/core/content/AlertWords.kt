@@ -57,8 +57,10 @@ class AlertWords(words: List<String>) {
             val clean = buildString {
                 for (char in word) append(REPLACEMENTS[char] ?: java.util.regex.Pattern.quote(char.toString()))
             }
-            return java.util.regex.Pattern.compile("($BEFORE)($clean)($AFTER)",
-                java.util.regex.Pattern.CASE_INSENSITIVE or java.util.regex.Pattern.UNICODE_CASE)
+            return java.util.regex.Pattern.compile(
+                "($BEFORE)($clean)($AFTER)",
+                java.util.regex.Pattern.CASE_INSENSITIVE or java.util.regex.Pattern.UNICODE_CASE,
+            )
         }
 
         /** The text as the server's HTML writes it, and for each of its characters the one of [text] it stands for. */

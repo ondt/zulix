@@ -31,9 +31,13 @@ class MarkReadPolicyTest {
     private val withMyself = Conversation.Direct.of(emptyList(), selfUserId = 5)
 
     private val conversationViews = listOf(
-        Narrow.InConversation(lunch), Narrow.InConversation(withAaron), Narrow.InConversation(group),
-        Narrow.InConversation(withMyself))
+        Narrow.InConversation(lunch),
+        Narrow.InConversation(withAaron),
+        Narrow.InConversation(group),
+        Narrow.InConversation(withMyself),
+    )
     private val mixedFeeds = listOf(Narrow.InChannel(7), Narrow.CombinedFeed, Narrow.Mentions, Narrow.Reactions, Narrow.Starred)
+
     /** What the account's web_mark_read_on_scroll_policy can be, as Zulix reads it. */
     private val desktopValues = listOf(MarkReadOnScroll.ALWAYS, MarkReadOnScroll.CONVERSATIONS_ONLY, MarkReadOnScroll.NEVER)
 
@@ -43,6 +47,7 @@ class MarkReadPolicyTest {
             if (time > Duration.ZERO) scope.advanceTimeBy(time)
             scope.runCurrent()
         }
+
         /** The message IDs of every "mark as read" request so far, each request's IDs as the server got them. */
         fun readRequests() = server.requests.filter { it.first == "POST messages/flags" && it.second["flag"] == "read" }
             .map { it.second.getValue("messages") }
@@ -79,9 +84,11 @@ class MarkReadPolicyTest {
     }
 
     @Test fun alwaysMarksInEveryFeedAndNeverInNone() {
-        for (narrow in conversationViews + mixedFeeds) for (desktop in desktopValues) {
-            assertTrue("$narrow", MarkReadOnScroll.ALWAYS.marksSeen(narrow, desktop))
-            assertFalse("$narrow", MarkReadOnScroll.NEVER.marksSeen(narrow, desktop))
+        for (narrow in conversationViews + mixedFeeds) {
+            for (desktop in desktopValues) {
+                assertTrue("$narrow", MarkReadOnScroll.ALWAYS.marksSeen(narrow, desktop))
+                assertFalse("$narrow", MarkReadOnScroll.NEVER.marksSeen(narrow, desktop))
+            }
         }
     }
 
@@ -179,8 +186,7 @@ class MarkReadPolicyTest {
 
     @Test fun preloadedFeedsNeverMarkAnythingRead() = preloadedFeedsMarkNothing(MarkReadOnScroll.ALWAYS)
 
-    @Test fun preloadedFeedsNeverMarkAnythingReadWhenDesktopAlwaysDoes() =
-        preloadedFeedsMarkNothing(MarkReadOnScroll.SAME_AS_DESKTOP, desktopPolicy = 1)
+    @Test fun preloadedFeedsNeverMarkAnythingReadWhenDesktopAlwaysDoes() = preloadedFeedsMarkNothing(MarkReadOnScroll.SAME_AS_DESKTOP, desktopPolicy = 1)
 
     private fun preloadedFeedsMarkNothing(policy: MarkReadOnScroll, desktopPolicy: Int? = null) = test({
         val unreadMention = topicMessage(2, flags = "\"mentioned\"")
@@ -213,8 +219,7 @@ class MarkReadPolicyTest {
     /** The account's web_mark_read_on_scroll_policy, as register's user_settings has it. */
     private fun desktop(policy: Int) = ""","user_settings":{"web_mark_read_on_scroll_policy":$policy}"""
 
-    private fun desktopChanges(policy: Int) =
-        """{"type":"user_settings","op":"update","property":"web_mark_read_on_scroll_policy","value":$policy}"""
+    private fun desktopChanges(policy: Int) = """{"type":"user_settings","op":"update","property":"web_mark_read_on_scroll_policy","value":$policy}"""
 
     /** Sees 2 in Mentions, then 1 in its topic, and gives the read requests after each. */
     private suspend fun Fixture.seeInMentionsThenInTheTopic(): Pair<List<String>, List<String>> {
@@ -227,8 +232,7 @@ class MarkReadPolicyTest {
     }
 
     /** Zulix only ever reads the account's setting. */
-    private fun Fixture.assertDesktopSettingUntouched() =
-        assertTrue(server.requests.none { it.first.startsWith("PATCH settings") })
+    private fun Fixture.assertDesktopSettingUntouched() = assertTrue(server.requests.none { it.first.startsWith("PATCH settings") })
 
     @Test fun sameAsDesktopWhenDesktopSaysAlways() = test({ moreState = desktop(1) }) {
         session.setMarkReadOnScroll(MarkReadOnScroll.SAME_AS_DESKTOP)
@@ -341,7 +345,8 @@ class MarkReadPolicyTest {
     @Test fun theListShowsSameAsDesktopLast() {
         assertEquals(
             listOf(MarkReadOnScroll.ALWAYS, MarkReadOnScroll.CONVERSATIONS_ONLY, MarkReadOnScroll.NEVER, MarkReadOnScroll.SAME_AS_DESKTOP),
-            MarkReadOnScroll.entries)
+            MarkReadOnScroll.entries,
+        )
     }
 
     // endregion

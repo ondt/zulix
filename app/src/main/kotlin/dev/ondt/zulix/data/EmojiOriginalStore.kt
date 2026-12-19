@@ -64,8 +64,10 @@ class EmojiOriginalStore @Inject constructor(
     private val client = okHttpClient.newBuilder().build()
     private val states = ConcurrentHashMap<String, MutableState<OriginalRecord?>>()
     private val opening = Mutex()
+
     /** What's known of the organization's emoji, in the cache with the copies it describes. */
     @Volatile private var prefs: CacheFile? = null
+
     @Volatile private var prefsName: String? = null
     private val inFlight: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val fetching = Semaphore(PARALLEL)
@@ -171,8 +173,11 @@ class EmojiOriginalStore @Inject constructor(
             client.newCall(Request.Builder().url(EmojiOriginals.originalUrl(url)).build()).execute().use { response ->
                 when {
                     response.code in 400..499 -> null // none: uploaded before servers kept them
+
                     !response.isSuccessful -> throw java.io.IOException("HTTP ${response.code}")
+
                     response.body.contentLength() > EmojiOriginals.MAX_DOWNLOAD_BYTES -> ByteArray(0)
+
                     else -> response.body.source().let { source ->
                         if (source.request(EmojiOriginals.MAX_DOWNLOAD_BYTES + 1)) ByteArray(0) else source.buffer.readByteArray()
                     }
@@ -199,11 +204,14 @@ class EmojiOriginalStore @Inject constructor(
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return OriginalRecord.Absent
             return when (val decision = EmojiOriginals.decide(bounds.outWidth, bounds.outHeight, true, bytes.size.toLong(), cap)) {
                 is OriginalDecision.Small -> OriginalRecord.Small(decision.side)
+
                 is OriginalDecision.Heavy -> OriginalRecord.Heavy(decision.side)
+
                 is OriginalDecision.KeepAsIs -> {
                     write(url, decision.side, bytes)
                     OriginalRecord.Ready(decision.side, decision.side, isAnimated = true)
                 }
+
                 is OriginalDecision.Derive -> error("Animated")
             }
         }
@@ -221,13 +229,20 @@ class EmojiOriginalStore @Inject constructor(
                 val square = resizeBicubic(bitmap ?: return OriginalRecord.Absent, decided.stored, crop = true)
                 val encoded = java.io.ByteArrayOutputStream().also {
                     @Suppress("DEPRECATION")
-                    square.compress(if (Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSLESS else Bitmap.CompressFormat.PNG, 100, it)
+                    square.compress(
+                        if (Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSLESS else Bitmap.CompressFormat.PNG,
+                        100,
+                        it,
+                    )
                 }.toByteArray()
                 write(url, decided.stored, encoded)
                 OriginalRecord.Ready(decided.side, decided.stored, isAnimated = false)
             }
+
             is OriginalDecision.Small -> OriginalRecord.Small(decided.side)
+
             is OriginalDecision.Heavy -> OriginalRecord.Heavy(decided.side)
+
             else -> OriginalRecord.Absent
         }
     }
@@ -253,10 +268,15 @@ class EmojiOriginalStore @Inject constructor(
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw java.io.IOException("Unreadable")
         val decision = decide(bounds.outWidth, bounds.outHeight)
         if (decision !is OriginalDecision.Derive) return null
-        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply {
-            inSampleSize = decision.sampleSize
-            inPreferredConfig = Bitmap.Config.ARGB_8888
-        }) ?: throw java.io.IOException("Unreadable")
+        return BitmapFactory.decodeByteArray(
+            bytes,
+            0,
+            bytes.size,
+            BitmapFactory.Options().apply {
+                inSampleSize = decision.sampleSize
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            },
+        ) ?: throw java.io.IOException("Unreadable")
     }
 
     private class NoCopy : RuntimeException()

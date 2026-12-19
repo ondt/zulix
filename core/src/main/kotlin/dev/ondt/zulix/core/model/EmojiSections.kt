@@ -40,22 +40,29 @@ fun emojiSections(names: Map<String, List<String>>, custom: List<Emoji>, frequen
     val known = emojiCatalog.values.flatMapTo(HashSet()) { it }
     val customChoices = custom.map { EmojiChoice(it, listOf(it.name)) }
     return EmojiCategory.entries.map { category ->
-        EmojiSection(category, when (category) {
-            EmojiCategory.FREQUENT -> frequent.mapNotNull { emoji ->
-                if (emoji.type == Emoji.UNICODE) choice(emoji.code) else customChoices.find { it.emoji == emoji }
-            }
-            EmojiCategory.CUSTOM -> customChoices
-            // A newer server can have emoji this catalog has never heard of. They still need a place.
-            EmojiCategory.SYMBOLS -> (emojiCatalog.getValue(category) + (names.keys - known)).mapNotNull(::choice)
-            else -> emojiCatalog.getValue(category).mapNotNull(::choice)
-        })
+        EmojiSection(
+            category,
+            when (category) {
+                EmojiCategory.FREQUENT -> frequent.mapNotNull { emoji ->
+                    if (emoji.type == Emoji.UNICODE) choice(emoji.code) else customChoices.find { it.emoji == emoji }
+                }
+
+                EmojiCategory.CUSTOM -> customChoices
+
+                // A newer server can have emoji this catalog has never heard of. They still need a place.
+                EmojiCategory.SYMBOLS -> (emojiCatalog.getValue(category) + (names.keys - known)).mapNotNull(::choice)
+
+                else -> emojiCatalog.getValue(category).mapNotNull(::choice)
+            },
+        )
     }.filter { it.choices.isNotEmpty() }
 }
 
 /** Every emoji once, your organization's own first, because they win in a search. */
-fun List<EmojiSection>.allChoices(): List<EmojiChoice> =
-    (filter { it.category == EmojiCategory.CUSTOM } +
-        filter { it.category != EmojiCategory.CUSTOM && it.category != EmojiCategory.FREQUENT }).flatMap { it.choices }
+fun List<EmojiSection>.allChoices(): List<EmojiChoice> = (
+    filter { it.category == EmojiCategory.CUSTOM } +
+        filter { it.category != EmojiCategory.CUSTOM && it.category != EmojiCategory.FREQUENT }
+    ).flatMap { it.choices }
 
 /** One emoji you reacted with from this app, kept beyond the messages the app has loaded. */
 @Serializable
@@ -88,10 +95,12 @@ fun frequentEmoji(reactions: Map<Long, List<Reaction>>, selfUserId: Int, picks: 
     class Usage(val messages: MutableSet<Long> = HashSet(), val yours: MutableSet<Long> = HashSet())
     val usage = LinkedHashMap<Emoji, Usage>()
     Emoji.popular.forEach { usage[it] = Usage() }
-    for ((messageId, onMessage) in reactions) for (reaction in onMessage) {
-        val used = usage.getOrPut(reaction.emoji, ::Usage)
-        used.messages += messageId
-        if (reaction.userId == selfUserId) used.yours += messageId
+    for ((messageId, onMessage) in reactions) {
+        for (reaction in onMessage) {
+            val used = usage.getOrPut(reaction.emoji, ::Usage)
+            used.messages += messageId
+            if (reaction.userId == selfUserId) used.yours += messageId
+        }
     }
     for (pick in picks) {
         if (pick.messageId in reactions) continue

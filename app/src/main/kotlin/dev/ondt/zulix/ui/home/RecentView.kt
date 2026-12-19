@@ -128,11 +128,17 @@ fun RecentSortMenu(viewModel: RecentViewModel = hiltViewModel()) {
     Box {
         AppIconButton(R.drawable.ic_more_vertical, stringResource(R.string.more_options), { isOpen = true })
         DropdownMenu(isOpen, { isOpen = false }) {
-            Text(stringResource(R.string.recent_sort_by), Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                style = MaterialTheme.typography.titleSmall, color = ZulixTheme.colors.sectionHeading)
+            Text(
+                stringResource(R.string.recent_sort_by),
+                Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                style = MaterialTheme.typography.titleSmall,
+                color = ZulixTheme.colors.sectionHeading,
+            )
             for ((column, label) in listOf(
-                RecentSortBy.TIME to R.string.recent_sort_time, RecentSortBy.CHANNEL to R.string.recent_sort_channel,
-                RecentSortBy.CONVERSATION to R.string.recent_sort_conversation, RecentSortBy.UNREAD to R.string.recent_sort_unread,
+                RecentSortBy.TIME to R.string.recent_sort_time,
+                RecentSortBy.CHANNEL to R.string.recent_sort_channel,
+                RecentSortBy.CONVERSATION to R.string.recent_sort_conversation,
+                RecentSortBy.UNREAD to R.string.recent_sort_unread,
             )) {
                 val isCurrent = sort.by == column
                 // The arrow shows the direction it sorts in now, or will when chosen, as the web app's headers do.
@@ -143,11 +149,16 @@ fun RecentSortMenu(viewModel: RecentViewModel = hiltViewModel()) {
                         Box(Modifier.size(20.dp)) { if (isCurrent) AppIcon(R.drawable.ic_check, size = 20.dp) }
                     },
                     trailingIcon = {
-                        AppIcon(R.drawable.ic_sort_arrow_down, if (down) Modifier else Modifier.rotate(180f), 18.dp,
+                        AppIcon(
+                            R.drawable.ic_sort_arrow_down,
+                            if (down) Modifier else Modifier.rotate(180f),
+                            18.dp,
                             ZulixTheme.colors.textMuted.copy(alpha = if (isCurrent) 1f else 0.5f),
-                            stringResource(if (down) R.string.recent_sort_descending else R.string.recent_sort_ascending))
+                            stringResource(if (down) R.string.recent_sort_descending else R.string.recent_sort_ascending),
+                        )
                     },
-                    onClick = { viewModel.chooseSort(column) })
+                    onClick = { viewModel.chooseSort(column) },
+                )
             }
         }
     }
@@ -175,21 +186,28 @@ fun RecentList(listPadding: PaddingValues, onNavigate: (Screen) -> Unit, viewMod
     val zone = remember { ZoneId.systemDefault() }
     LazyColumn(Modifier.fillMaxSize(), rememberTabListState(), listPadding) {
         item(key = "controls", contentType = "controls") { Controls(ui, query, viewModel) }
-        if (ui.rows.isEmpty()) item(key = "empty", contentType = "empty") {
-            // Not EmptyState, which scrolls by itself: the list scrolls here.
-            Column(Modifier.fillMaxWidth().padding(32.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
-                AppIcon(R.drawable.ic_recent, size = 40.dp, tint = ZulixTheme.colors.icon)
-                Text(stringResource(if (ui.hasAny) R.string.recent_no_matches else R.string.recent_empty),
-                    style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+        if (ui.rows.isEmpty()) {
+            item(key = "empty", contentType = "empty") {
+                // Not EmptyState, which scrolls by itself: the list scrolls here.
+                Column(Modifier.fillMaxWidth().padding(32.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+                    AppIcon(R.drawable.ic_recent, size = 40.dp, tint = ZulixTheme.colors.icon)
+                    Text(
+                        stringResource(if (ui.hasAny) R.string.recent_no_matches else R.string.recent_empty),
+                        style = MaterialTheme.typography.titleMedium,
+                        textAlign = TextAlign.Center,
+                    )
+                }
             }
         }
         itemsIndexed(ui.rows, key = { _, row -> "c" + row.conversation.key() }, contentType = { _, _ -> "row" }) { index, row ->
-            RecentRow(row, ui.realm, RelativeTime.of(row.lastMessage.sentAt, now, zone),
+            RecentRow(
+                row, ui.realm, RelativeTime.of(row.lastMessage.sentAt, now, zone),
                 showUnreadBar = !ui.filters.unread, divider = index > 0, Modifier.animateItem(),
                 presenceOf = { presence?.of(it) },
                 onClick = { onNavigate(row.conversation.toScreen()) },
                 onMarkRead = { viewModel.markRead(row.conversation) },
-                onMenu = { menuFor = row.conversation })
+                onMenu = { menuFor = row.conversation },
+            )
         }
     }
     val menuRow = ui.rows.find { it.conversation == menuFor }
@@ -229,44 +247,69 @@ private val ControlsGap = 12.dp
 @Composable
 private fun ChipRow(content: @Composable RowScope.() -> Unit) = Row(
     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = content)
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    content = content,
+)
 
 /** Material's 14sp chip label, in Zulix's SemiBold: the three filters fit a 360dp screen at the normal font size. */
 private val chipLabel @Composable get() = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp)
 
 @Composable
 private fun Toggle(label: Int, selected: Boolean, onChange: (Boolean) -> Unit) = FilterChip(
-    selected, { onChange(!selected) }, { Text(stringResource(label), style = chipLabel) },
+    selected,
+    { onChange(!selected) },
+    { Text(stringResource(label), style = chipLabel) },
     leadingIcon = if (selected) {
         { AppIcon(R.drawable.ic_check, size = FilterChipDefaults.IconSize) }
-    } else null,
-    colors = chipColors())
+    } else {
+        null
+    },
+    colors = chipColors(),
+)
 
 /** Selected, a filter is in the web app's selected filter colors, brand text on a subtle brand fill. */
 @Composable
 private fun chipColors() = FilterChipDefaults.filterChipColors(
     selectedContainerColor = ZulixTheme.colors.brandSubtle,
-    labelColor = ZulixTheme.colors.textMuted, selectedLabelColor = ZulixTheme.colors.brandSubtleText,
-    iconColor = ZulixTheme.colors.textMuted, selectedLeadingIconColor = ZulixTheme.colors.brandSubtleText,
-    selectedTrailingIconColor = ZulixTheme.colors.brandSubtleText)
+    labelColor = ZulixTheme.colors.textMuted,
+    selectedLabelColor = ZulixTheme.colors.brandSubtleText,
+    iconColor = ZulixTheme.colors.textMuted,
+    selectedLeadingIconColor = ZulixTheme.colors.brandSubtleText,
+    selectedTrailingIconColor = ZulixTheme.colors.brandSubtleText,
+)
 
 @Composable
 private fun ViewChip(view: RecentView, onChoose: (RecentView) -> Unit) {
     var isOpen by remember { mutableStateOf(false) }
     Box {
-        FilterChip(false, { isOpen = true }, { Text(stringResource(view.label), style = chipLabel) },
-            trailingIcon = { AppIcon(R.drawable.ic_chevron_down, size = FilterChipDefaults.IconSize) }, colors = chipColors())
+        FilterChip(
+            false,
+            { isOpen = true },
+            { Text(stringResource(view.label), style = chipLabel) },
+            trailingIcon = { AppIcon(R.drawable.ic_chevron_down, size = FilterChipDefaults.IconSize) },
+            colors = chipColors(),
+        )
         DropdownMenu(isOpen, { isOpen = false }) {
             // In the web app's order, the current one in bold.
-            for (option in RecentView.entries) DropdownMenuItem(
-                text = {
-                    Column {
-                        Text(stringResource(option.label), fontWeight = if (option == view) FontWeight.SemiBold else null)
-                        Text(stringResource(option.description), style = MaterialTheme.typography.bodySmall,
-                            color = ZulixTheme.colors.textMuted)
-                    }
-                },
-                onClick = { isOpen = false; onChoose(option) })
+            for (option in RecentView.entries) {
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(stringResource(option.label), fontWeight = if (option == view) FontWeight.SemiBold else null)
+                            Text(
+                                stringResource(option.description),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = ZulixTheme.colors.textMuted,
+                            )
+                        }
+                    },
+                    onClick = {
+                        isOpen = false
+                        onChoose(option)
+                    },
+                )
+            }
         }
     }
 }
@@ -292,20 +335,36 @@ private fun FolderChip(folder: FolderFilter, realm: RealmState, onChoose: (Folde
     var isOpen by remember { mutableStateOf(false) }
     val active = folder != FolderFilter.Any
     Box {
-        FilterChip(active, { isOpen = true },
+        FilterChip(
+            active,
+            { isOpen = true },
             { Text(folderName(folder, realm), style = chipLabel, fontStyle = folder.style, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             leadingIcon = {
-                AppIcon(if (active) R.drawable.ic_filter_alt else R.drawable.ic_folder_chevron, size = FilterChipDefaults.IconSize,
-                    contentDescription = stringResource(R.string.recent_filter_by_folder))
+                AppIcon(
+                    if (active) R.drawable.ic_filter_alt else R.drawable.ic_folder_chevron,
+                    size = FilterChipDefaults.IconSize,
+                    contentDescription = stringResource(R.string.recent_filter_by_folder),
+                )
             },
-            trailingIcon = { AppIcon(R.drawable.ic_chevron_down, size = FilterChipDefaults.IconSize) }, colors = chipColors())
+            trailingIcon = { AppIcon(R.drawable.ic_chevron_down, size = FilterChipDefaults.IconSize) },
+            colors = chipColors(),
+        )
         DropdownMenu(isOpen, { isOpen = false }) {
-            for (option in realm.folderChoices()) DropdownMenuItem(
-                text = {
-                    Text(folderName(option, realm), fontStyle = option.style,
-                        fontWeight = if (option == folder) FontWeight.SemiBold else null)
-                },
-                onClick = { isOpen = false; onChoose(option) })
+            for (option in realm.folderChoices()) {
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            folderName(option, realm),
+                            fontStyle = option.style,
+                            fontWeight = if (option == folder) FontWeight.SemiBold else null,
+                        )
+                    },
+                    onClick = {
+                        isOpen = false
+                        onChoose(option)
+                    },
+                )
+            }
         }
     }
 }
@@ -332,7 +391,8 @@ private fun FilterField(query: String, onChange: (String) -> Unit, modifier: Mod
     var focused by remember { mutableStateOf(false) }
     val style = MaterialTheme.typography.bodyLarge.copy(color = colors.text)
     val shape = RoundedCornerShape(8.dp)
-    BasicTextField(query, onChange,
+    BasicTextField(
+        query, onChange,
         modifier.fillMaxWidth().height(40.dp).onFocusChanged { focused = it.isFocused },
         textStyle = style, singleLine = true, cursorBrush = SolidColor(colors.text),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -345,16 +405,33 @@ private fun FilterField(query: String, onChange: (String) -> Unit, modifier: Mod
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AppIcon(R.drawable.ic_filter_alt, size = 18.dp, tint = colors.textMuted)
-                Box(Modifier.weight(1f).padding(start = 10.dp, end = if (query.isEmpty()) 12.dp else 0.dp),
-                    contentAlignment = Alignment.CenterStart) {
-                    if (query.isEmpty()) Text(stringResource(R.string.recent_filter_topics), style = style,
-                        color = colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Box(
+                    Modifier.weight(1f).padding(start = 10.dp, end = if (query.isEmpty()) 12.dp else 0.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    if (query.isEmpty()) {
+                        Text(
+                            stringResource(R.string.recent_filter_topics),
+                            style = style,
+                            color = colors.textMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     field()
                 }
-                if (query.isNotEmpty()) AppIconButton(R.drawable.ic_close, stringResource(R.string.recent_clear_filter),
-                    { onChange("") }, Modifier.size(40.dp), tint = colors.textMuted)
+                if (query.isNotEmpty()) {
+                    AppIconButton(
+                        R.drawable.ic_close,
+                        stringResource(R.string.recent_clear_filter),
+                        { onChange("") },
+                        Modifier.size(40.dp),
+                        tint = colors.textMuted,
+                    )
+                }
             }
-        })
+        },
+    )
 }
 
 /** Inside the field: darker than the screen on dark, white on light, as the web app's inputs. */
@@ -379,39 +456,63 @@ private fun TopicSheet(row: RecentConversation, realm: RealmState, viewModel: Re
     val scope = rememberCoroutineScope()
     val sheet = rememberModalBottomSheetState()
     val clipboard = LocalClipboard.current
-    fun close(then: suspend () -> Unit = {}) { scope.launch { then(); sheet.hide(); onDismiss() } }
+    fun close(then: suspend () -> Unit = {}) {
+        scope.launch {
+            then()
+            sheet.hide()
+            onDismiss()
+        }
+    }
     val topic = row.conversation as? Conversation.Topic
     AppBottomSheet(onDismiss, sheet) {
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             if (topic != null) ChannelIcon(realm.channels[topic.channelId], size = 18.dp)
-            Text(recentName(row, realm), Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.titleMedium, fontStyle = row.conversation.nameStyle)
+            Text(
+                recentName(row, realm),
+                Modifier.weight(1f),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.titleMedium,
+                fontStyle = row.conversation.nameStyle,
+            )
         }
         val channel = topic?.let { realm.channels[it.channelId] }
         // The web app's switcher; Unmute only where it means something, as there. Since Zulip 7.0.
         if (topic != null && channel != null && !channel.isArchived && realm.featureLevel >= 170) {
             val choices = listOfNotNull(
-                TopicVisibility.MUTED, TopicVisibility.INHERIT,
+                TopicVisibility.MUTED,
+                TopicVisibility.INHERIT,
                 TopicVisibility.UNMUTED.takeIf { channel.isMuted || row.visibility == TopicVisibility.UNMUTED },
-                TopicVisibility.FOLLOWED)
+                TopicVisibility.FOLLOWED,
+            )
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
                 choices.forEachIndexed { index, choice ->
-                    SegmentedButton(row.visibility == choice, { viewModel.setVisibility(topic, choice) },
+                    SegmentedButton(
+                        row.visibility == choice,
+                        { viewModel.setVisibility(topic, choice) },
                         SegmentedButtonDefaults.itemShape(index, choices.size),
                         // The web app's visibility picker draws these in --color-icon-purple (app_components.css).
                         icon = { AppIcon(choice.icon, size = 18.dp, tint = ZulixTheme.colors.menuIcon) },
-                        label = { Text(stringResource(choice.label), maxLines = 1) })
+                        label = { Text(stringResource(choice.label), maxLines = 1) },
+                    )
                 }
             }
         }
         HorizontalDivider(Modifier.padding(top = 12.dp), color = ZulixTheme.colors.divider)
-        if (row.unread > 0) SheetAction(R.string.recent_mark_read, R.drawable.ic_mark_as_read) {
-            close { viewModel.markRead(row.conversation) }
+        if (row.unread > 0) {
+            SheetAction(R.string.recent_mark_read, R.drawable.ic_mark_as_read) {
+                close { viewModel.markRead(row.conversation) }
+            }
         }
         val link = viewModel.link(row)
-        if (link != null) SheetAction(R.string.copy_link_to_topic, R.drawable.ic_link_alt) {
-            close { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, link))) }
+        if (link != null) {
+            SheetAction(R.string.copy_link_to_topic, R.drawable.ic_link_alt) {
+                close { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, link))) }
+            }
         }
     }
 }
@@ -419,7 +520,8 @@ private fun TopicSheet(row: RecentConversation, realm: RealmState, viewModel: Re
 @Composable
 private fun SheetAction(text: Int, icon: Int, onClick: () -> Unit) = Row(
     Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 14.dp),
-    horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(16.dp),
+    verticalAlignment = Alignment.CenterVertically,
 ) {
     AppIcon(icon, tint = ZulixTheme.colors.menuIcon)
     Text(stringResource(text), style = MaterialTheme.typography.bodyLarge)
@@ -500,9 +602,16 @@ private val UnreadBarWidth = 3.dp
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun RecentRow(
-    row: RecentConversation, realm: RealmState, time: RelativeTime, showUnreadBar: Boolean, divider: Boolean,
-    modifier: Modifier, presenceOf: (User) -> PresenceStatus?,
-    onClick: () -> Unit, onMarkRead: () -> Unit, onMenu: () -> Unit,
+    row: RecentConversation,
+    realm: RealmState,
+    time: RelativeTime,
+    showUnreadBar: Boolean,
+    divider: Boolean,
+    modifier: Modifier,
+    presenceOf: (User) -> PresenceStatus?,
+    onClick: () -> Unit,
+    onMarkRead: () -> Unit,
+    onMenu: () -> Unit,
 ) = Column(modifier.fillMaxWidth().background(ZulixTheme.colors.row)) {
     val colors = ZulixTheme.colors
     val conversation = row.conversation
@@ -513,10 +622,18 @@ private fun RecentRow(
     Column(
         Modifier.fillMaxWidth()
             .drawBehind { if (unread && showUnreadBar) drawRect(colors.unreadMarker, size = Size(UnreadBarWidth.toPx(), size.height)) }
-            .combinedClickable(onClick = onClick, onLongClickLabel = stringResource(R.string.recent_topic_menu),
+            .combinedClickable(
+                onClick = onClick,
+                onLongClickLabel = stringResource(R.string.recent_topic_menu),
                 onLongClick = if (hasMenu) {
-                    { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onMenu() }
-                } else null)
+                    {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onMenu()
+                    }
+                } else {
+                    null
+                },
+            )
             .padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -524,19 +641,41 @@ private fun RecentRow(
                 Box(Modifier.size(15.dp), contentAlignment = Alignment.Center) { Where(conversation, realm, presenceOf) }
             }
             WhereAndName(row, realm, unread, onMenu, Modifier.weight(1f).padding(end = 8.dp))
-            if (row.hasMention) AppIcon(R.drawable.ic_at_sign, Modifier.padding(end = 4.dp), 16.dp, colors.mentionMarker(),
-                stringResource(R.string.mentioned))
+            if (row.hasMention) {
+                AppIcon(
+                    R.drawable.ic_at_sign,
+                    Modifier.padding(end = 4.dp),
+                    16.dp,
+                    colors.mentionMarker(),
+                    stringResource(R.string.mentioned),
+                )
+            }
             // 18.5sp, inside the name's 22.5sp line. Compose widens its touch target to 48dp.
-            if (unread) UnreadCount(row.unread, colors.listBadge, Modifier.clickable(
-                onClickLabel = stringResource(R.string.recent_mark_read), role = Role.Button, onClick = onMarkRead))
+            if (unread) {
+                UnreadCount(
+                    row.unread,
+                    colors.listBadge,
+                    Modifier.clickable(
+                        onClickLabel = stringResource(R.string.recent_mark_read),
+                        role = Role.Button,
+                        onClick = onMarkRead,
+                    ),
+                )
+            }
         }
         Spacer(Modifier.height(4.dp))
-        Row(Modifier.fillMaxWidth().heightIn(min = AvatarSize).padding(start = TextColumn),
-            verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = AvatarSize).padding(start = TextColumn),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Participants(row.senders, realm, Modifier.weight(1f).padding(end = 12.dp))
             // Unread rows' times are a little brighter, as on desktop.
-            Text(relativeTime(time), maxLines = 1, style = MaterialTheme.typography.bodySmall,
-                color = if (unread) colors.text.copy(alpha = 0.75f) else colors.textMuted)
+            Text(
+                relativeTime(time),
+                maxLines = 1,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (unread) colors.text.copy(alpha = 0.75f) else colors.textMuted,
+            )
         }
         if (ShowPreview) Preview(row, realm)
     }
@@ -554,16 +693,22 @@ private fun WhereAndName(row: RecentConversation, realm: RealmState, unread: Boo
     val style = MaterialTheme.typography.bodyLarge
     Layout(
         content = {
-            val where = if (conversation is Conversation.Topic) realm.channels[conversation.channelId]?.name
-                ?: stringResource(R.string.unknown_channel) else stringResource(R.string.recent_dm)
+            val where = if (conversation is Conversation.Topic) {
+                realm.channels[conversation.channelId]?.name
+                    ?: stringResource(R.string.unknown_channel)
+            } else {
+                stringResource(R.string.recent_dm)
+            }
             Text(where, maxLines = 1, overflow = TextOverflow.Ellipsis, style = style, color = colors.textMuted)
             AppIcon(R.drawable.ic_chevron_right, Modifier.padding(horizontal = 2.dp), size = 14.dp, tint = colors.recentChevron)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val (name, statusEmoji) = recentNameWithStatus(row, realm)
-                Text(name, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                Text(
+                    name, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis,
                     style = style, fontStyle = conversation.nameStyle,
                     fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (unread) colors.text else colors.text.copy(alpha = 0.8f), inlineContent = statusEmoji)
+                    color = if (unread) colors.text else colors.text.copy(alpha = 0.8f), inlineContent = statusEmoji,
+                )
                 VisibilityIcon(row, onMenu)
             }
         },
@@ -573,8 +718,11 @@ private fun WhereAndName(row: RecentConversation, realm: RealmState, unread: Boo
         val loose = constraints.copy(minWidth = 0)
         val channelPlaceable = channel.measure(loose.copy(maxWidth = (width * ChannelShare).toInt()))
         val chevronPlaceable = chevron.measure(loose)
-        val namePlaceable = name.measure(loose.copy(
-            maxWidth = (width - channelPlaceable.width - chevronPlaceable.width).coerceAtLeast(0)))
+        val namePlaceable = name.measure(
+            loose.copy(
+                maxWidth = (width - channelPlaceable.width - chevronPlaceable.width).coerceAtLeast(0),
+            ),
+        )
         val height = maxOf(channelPlaceable.height, chevronPlaceable.height, namePlaceable.height)
         layout(width, height) {
             var x = 0
@@ -591,13 +739,18 @@ private fun Where(conversation: Conversation, realm: RealmState, presenceOf: (Us
     val colors = ZulixTheme.colors
     when (conversation) {
         is Conversation.Topic -> ChannelIcon(realm.channels[conversation.channelId], size = 15.dp)
+
         is Conversation.Direct -> when {
             // As in the web app's recent view: the text color at 60%.
             conversation.otherUserIds.size > 1 -> AppIcon(R.drawable.ic_dm_groups_3, size = 15.dp, tint = colors.text.copy(alpha = 0.6f))
+
             else -> {
                 val user = realm.users[conversation.otherUserIds.firstOrNull() ?: realm.selfUserId]
-                if (user?.isBot == true) AppIcon(R.drawable.ic_bot, size = 15.dp, tint = colors.botIcon.copy(alpha = 0.6f))
-                else if (user != null) PresenceDot(remember(presenceOf, user) { { presenceOf(user) } }, colors.row, size = 9.dp)
+                if (user?.isBot == true) {
+                    AppIcon(R.drawable.ic_bot, size = 15.dp, tint = colors.botIcon.copy(alpha = 0.6f))
+                } else if (user != null) {
+                    PresenceDot(remember(presenceOf, user) { { presenceOf(user) } }, colors.row, size = 9.dp)
+                }
             }
         }
     }
@@ -607,17 +760,22 @@ private fun Where(conversation: Conversation, realm: RealmState, presenceOf: (Us
 @Composable
 private fun VisibilityIcon(row: RecentConversation, onMenu: () -> Unit) {
     if (row.conversation !is Conversation.Topic || row.visibility == TopicVisibility.INHERIT) return
-    val description = stringResource(when (row.visibility) {
-        TopicVisibility.FOLLOWED -> R.string.topic_followed
-        TopicVisibility.UNMUTED -> R.string.topic_unmuted
-        else -> R.string.topic_muted
-    })
+    val description = stringResource(
+        when (row.visibility) {
+            TopicVisibility.FOLLOWED -> R.string.topic_followed
+            TopicVisibility.UNMUTED -> R.string.topic_unmuted
+            else -> R.string.topic_muted
+        },
+    )
     // 0.45, as desktop: the lowest that still has 3:1 contrast on both themes. Compose widens its touch target to 48dp.
-    AppIcon(row.visibility.icon,
+    AppIcon(
+        row.visibility.icon,
         Modifier.padding(start = 6.dp)
             .clickable(onClickLabel = stringResource(R.string.recent_topic_menu), role = Role.Button, onClick = onMenu)
             .semantics { contentDescription = description },
-        16.dp, ZulixTheme.colors.visibilityMarker())
+        16.dp,
+        ZulixTheme.colors.visibilityMarker(),
+    )
 }
 
 /**
@@ -629,16 +787,30 @@ private fun Participants(senders: List<Int>, realm: RealmState, modifier: Modifi
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(AvatarGap), verticalAlignment = Alignment.CenterVertically) {
         val (shown, more) = participants(senders)
         val faded = ZulixTheme.colors.text.copy(alpha = 0.7f)
-        if (shown.isEmpty()) Box(Modifier.size(AvatarSize), contentAlignment = Alignment.Center) {
-            AppIcon(R.drawable.ic_users, size = 16.dp, tint = faded)
+        if (shown.isEmpty()) {
+            Box(Modifier.size(AvatarSize), contentAlignment = Alignment.Center) {
+                AppIcon(R.drawable.ic_users, size = 16.dp, tint = faded)
+            }
         }
         for (id in shown) {
-            if (id in realm.mutedUserIds) Box(Modifier.size(AvatarSize), contentAlignment = Alignment.Center) {
-                AppIcon(R.drawable.ic_user, size = 16.dp, tint = faded, contentDescription = stringResource(R.string.recent_muted_user))
-            } else Avatar(realm.users[id]?.avatarUrl?.let { absoluteUrl(it) }, AvatarSize)
+            if (id in realm.mutedUserIds) {
+                Box(Modifier.size(AvatarSize), contentAlignment = Alignment.Center) {
+                    AppIcon(R.drawable.ic_user, size = 16.dp, tint = faded, contentDescription = stringResource(R.string.recent_muted_user))
+                }
+            } else {
+                Avatar(realm.users[id]?.avatarUrl?.let { absoluteUrl(it) }, AvatarSize)
+            }
         }
-        if (more > 0) Text(stringResource(R.string.recent_more_participants, more), Modifier.padding(start = 2.dp), maxLines = 1,
-            style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = ZulixTheme.colors.textMuted)
+        if (more > 0) {
+            Text(
+                stringResource(R.string.recent_more_participants, more),
+                Modifier.padding(start = 2.dp),
+                maxLines = 1,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+                color = ZulixTheme.colors.textMuted,
+            )
+        }
     }
 
 /** "Sender: text", without the name in a one-to-one conversation when the other person wrote last. */
@@ -648,10 +820,17 @@ private fun Preview(row: RecentConversation, realm: RealmState) {
     val conversation = row.conversation
     val fromOtherPerson = conversation is Conversation.Direct && conversation.otherUserIds == listOf(message.senderId)
     val sender = if (message.senderId == realm.selfUserId) stringResource(R.string.you) else message.senderName
-    InlineText(if (fromOtherPerson) message.content.preview
-        else listOf(Inline.Text(stringResource(R.string.message_preview, sender, ""))) + message.content.preview,
-        Modifier.padding(top = 2.dp, start = TextColumn), maxLines = 1, overflow = TextOverflow.Ellipsis,
-        style = MaterialTheme.typography.bodyMedium.copy(color = ZulixTheme.colors.textMuted))
+    InlineText(
+        if (fromOtherPerson) {
+            message.content.preview
+        } else {
+            listOf(Inline.Text(stringResource(R.string.message_preview, sender, ""))) + message.content.preview
+        },
+        Modifier.padding(top = 2.dp, start = TextColumn),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        style = MaterialTheme.typography.bodyMedium.copy(color = ZulixTheme.colors.textMuted),
+    )
 }
 
 // endregion

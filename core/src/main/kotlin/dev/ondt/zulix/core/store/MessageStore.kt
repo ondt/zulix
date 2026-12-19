@@ -14,11 +14,11 @@ import dev.ondt.zulix.core.model.RESOLVED_TOPIC_PREFIX
 import dev.ondt.zulix.core.model.Reaction
 import dev.ondt.zulix.core.model.withReaction
 import dev.ondt.zulix.core.model.withoutReaction
-import dev.ondt.zulix.core.widget.Submessage
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.Task
 import dev.ondt.zulix.core.session.Tasks
 import dev.ondt.zulix.core.session.movedTo
+import dev.ondt.zulix.core.widget.Submessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -239,7 +239,9 @@ class MessageStore(
             forgetAll()
             runCatching { db.takeChanges() }
             publish(null)
-        } else if (batch.any { it.writes }) commit(batch.maxOf { it.seq })
+        } else if (batch.any { it.writes }) {
+            commit(batch.maxOf { it.seq })
+        }
         batch.forEach { it.done?.invoke() }
     }
 
@@ -298,8 +300,10 @@ class MessageStore(
     private fun setNewest(keys: Set<String>, rows: List<StoredMessage>) {
         val old = keys.mapNotNull { newestByKey.remove(it) }.associateBy { it.first.id }
         // Keep the same objects for what didn't change, so screens can skip them.
-        for (row in rows) newestByKey[MessageCodec.key(row.conversation)] =
-            old[row.id]?.takeIf { it.first == row } ?: (row to row.toMessage())
+        for (row in rows) {
+            newestByKey[MessageCodec.key(row.conversation)] =
+                old[row.id]?.takeIf { it.first == row } ?: (row to row.toMessage())
+        }
     }
 
     private fun setSenders(keys: Set<String>, senders: List<ConversationSender>) {
@@ -355,6 +359,7 @@ class MessageStore(
         var holes: MoveHoles? = null
         val effect: MessageDb.() -> Unit = when (event) {
             is Event.UpdateFlags -> return null
+
             is Event.NewMessage -> {
                 val row = StoredMessage.from(event.message, selfUserId, event.flags)
                 val id = row.id
@@ -362,6 +367,7 @@ class MessageStore(
                     (if (id in now.unreads) 0 else MessageFlags.READ) or (if (id in now.starred) MessageFlags.STARRED else 0)
                 ({ upsert(listOf(row.copy(flags = flags))) })
             }
+
             else -> effectOf(event, selfUserId, historyPublic)?.also { holes = it.second }?.first ?: return null
         }
         return record(effect, holes, applied)
@@ -371,7 +377,9 @@ class MessageStore(
     private fun record(effect: MessageDb.() -> Unit, holes: MoveHoles? = null, done: (() -> Unit)? = null): Long {
         missedByFetch.forEach { it += effect }
         holes?.let { movedIn += it }
-        val told: (() -> Unit)? = if (holes == null) done else {
+        val told: (() -> Unit)? = if (holes == null) {
+            done
+        } else {
             {
                 holes.applied.complete(Unit)
                 done?.invoke()
@@ -414,19 +422,33 @@ class MessageStore(
     /** What an edit or a move does, and for a move, what it cut out of the spans of where it went. */
     private fun effectOfUpdate(event: Event.UpdateMessage, historyPublic: (Int) -> Boolean?): Pair<MessageDb.() -> Unit, MoveHoles?>? {
         val move = event.movedTo()?.let { to ->
-            Move(to, movedAt = event.editTimestamp.takeUnless { event.isResolvingOnly(to) },
-                topicLinks = event.topicLinks?.let(MessageCodec::encodeRaw), replacesTopicLinks = event.topicLinks != null)
+            Move(
+                to,
+                movedAt = event.editTimestamp.takeUnless { event.isResolvingOnly(to) },
+                topicLinks = event.topicLinks?.let(MessageCodec::encodeRaw),
+                replacesTopicLinks = event.topicLinks != null,
+            )
         }
         val from = event.channelId?.let { channelId -> event.origTopic?.let { Conversation.Topic(channelId, it) } }
         val into = move?.let { move ->
-            MovingIn(event.messageIds, from, move.to, wholeTopic = event.propagateMode == "change_all",
-                fromPublic = from?.let { historyPublic(it.channelId) }, toPublic = historyPublic(move.to.channelId),
-                holes = MoveHoles(move.to.channelId))
+            MovingIn(
+                event.messageIds,
+                from,
+                move.to,
+                wholeTopic = event.propagateMode == "change_all",
+                fromPublic = from?.let { historyPublic(it.channelId) },
+                toPublic = historyPublic(move.to.channelId),
+                holes = MoveHoles(move.to.channelId),
+            )
         }
         val edit = event.renderedContent?.let { html ->
-            ContentEdit(html, StoredMessage.previewOf(html), event.isMeMessage,
+            ContentEdit(
+                html,
+                StoredMessage.previewOf(html),
+                event.isMeMessage,
                 editedAt = event.editTimestamp.takeUnless { event.renderingOnly },
-                contentFlags = if (event.renderingOnly) null else MessageFlags.of(event.flags))
+                contentFlags = if (event.renderingOnly) null else MessageFlags.of(event.flags),
+            )
         }
         if (move == null && edit == null) return null
         val effect: MessageDb.() -> Unit = {
@@ -440,17 +462,23 @@ class MessageStore(
     /** What [event] does to the store, or null if nothing, for events other than [Event.UpdateMessage]. */
     private fun effectOf(event: Event, selfUserId: Int): (MessageDb.() -> Unit)? = when (event) {
         is Event.NewMessage -> StoredMessage.from(event.message, selfUserId, event.flags).let { { upsert(listOf(it)) } }
+
         is Event.DeleteMessages -> (event.messageIds + listOfNotNull(event.messageId)).let { ids -> { delete(ids) } }
+
         is Event.Reaction -> {
             {
                 get(listOf(event.messageId)).firstOrNull()?.let { message ->
                     val reaction = Reaction(Emoji(event.type, event.code, event.name), event.userId)
-                    val reactions = if (event.op == "remove") message.reactions.withoutReaction(reaction)
-                        else message.reactions.withReaction(reaction)
+                    val reactions = if (event.op == "remove") {
+                        message.reactions.withoutReaction(reaction)
+                    } else {
+                        message.reactions.withReaction(reaction)
+                    }
                     if (reactions !== message.reactions) setReactions(message.id, reactions)
                 }
             }
         }
+
         is Event.Submessage -> {
             {
                 get(listOf(event.messageId)).firstOrNull()?.let { message ->
@@ -458,12 +486,14 @@ class MessageStore(
                 }
             }
         }
+
         is Event.UpdateFlags -> MessageFlags.bit(event.flag)?.let { bit ->
             val on = event.op == "add"
             // "All" only ever marks everything read.
             val ids = if (event.all) null else event.messages
             ({ setFlags(ids, bit, on) })
         }
+
         else -> null
     }
 
@@ -514,27 +544,31 @@ class MessageStore(
     suspend fun catchUp(api: ZulipApi, selfUserId: Int) {
         if (caughtUp) return
         val (meta, newest) = read { meta to resumeFrom }
-        if (meta == null || newest == null) tasks.during(Task.LoadingNewMessages(isFirst = true)) {
-            fetchNewest(api, selfUserId, older = null)
-        } else tasks.during(Task.LoadingNewMessages(isFirst = false)) {
-            val result = fetch(api, Anchor.At(newest), limits.refresh, limits.catchUp, includeAnchor = true)
-            tasks.show(Task.LoadingNewMessages(isFirst = false, received = result.messages.messages.size))
-            val low = result.low ?: newest
-            refreshedFrom = low
-            if (result.messages.foundNewest) {
-                write(low..Long.MAX_VALUE, result, selfUserId) { it.copy(from = minOf(it.from, low)).bridged() }
-            } else {
-                // More came while the app was away than one request brings. Start again from
-                // the newest, and fill the gap going back until it reaches what's saved.
-                val high = result.messages.messages.maxOfOrNull { it.id } ?: newest
-                // Nothing that came after the newest saved message was received.
-                post { for (narrow in spanState.keys) updateSpans(narrow) { it.close(newest) } }
-                write(low..high, result, selfUserId) { it.copy(from = minOf(it.from, low)).bridged() }
-                val saved = read { this@MessageStore.meta }!!
-                refreshedFrom = null // what's current starts at the newest batch instead
-                saved.older?.let { older -> write(older.first..older.last, null, selfUserId) { it.copy(older = null) } }
-                tasks.show(Task.LoadingNewMessages(isFirst = false))
-                fetchNewest(api, selfUserId, Stretch(saved.from, high, saved.isComplete))
+        if (meta == null || newest == null) {
+            tasks.during(Task.LoadingNewMessages(isFirst = true)) {
+                fetchNewest(api, selfUserId, older = null)
+            }
+        } else {
+            tasks.during(Task.LoadingNewMessages(isFirst = false)) {
+                val result = fetch(api, Anchor.At(newest), limits.refresh, limits.catchUp, includeAnchor = true)
+                tasks.show(Task.LoadingNewMessages(isFirst = false, received = result.messages.messages.size))
+                val low = result.low ?: newest
+                refreshedFrom = low
+                if (result.messages.foundNewest) {
+                    write(low..Long.MAX_VALUE, result, selfUserId) { it.copy(from = minOf(it.from, low)).bridged() }
+                } else {
+                    // More came while the app was away than one request brings. Start again from
+                    // the newest, and fill the gap going back until it reaches what's saved.
+                    val high = result.messages.messages.maxOfOrNull { it.id } ?: newest
+                    // Nothing that came after the newest saved message was received.
+                    post { for (narrow in spanState.keys) updateSpans(narrow) { it.close(newest) } }
+                    write(low..high, result, selfUserId) { it.copy(from = minOf(it.from, low)).bridged() }
+                    val saved = read { this@MessageStore.meta }!!
+                    refreshedFrom = null // what's current starts at the newest batch instead
+                    saved.older?.let { older -> write(older.first..older.last, null, selfUserId) { it.copy(older = null) } }
+                    tasks.show(Task.LoadingNewMessages(isFirst = false))
+                    fetchNewest(api, selfUserId, Stretch(saved.from, high, saved.isComplete))
+                }
             }
         }
         caughtUp = true
@@ -717,7 +751,8 @@ class MessageStore(
             if (!meta.isComplete || meta.older != null) return // fetching older history comes first
             val result = fetch(api, Anchor.At(span.last), limits.batch, 0, includeAnchor = true)
             val start = maxOf(result.low ?: span.first, span.first)
-            val kept = result.copy(messages = result.messages.copy(messages = result.messages.messages.filter { it.id in start..span.last }))
+            val kept =
+                result.copy(messages = result.messages.copy(messages = result.messages.messages.filter { it.id in start..span.last }))
             write(start..span.last, kept, selfUserId) { it }
         }
     }
@@ -785,7 +820,10 @@ class MessageStore(
      * before the fetch.
      */
     private suspend fun write(
-        range: LongRange, fetched: Fetched?, selfUserId: Int, proven: LongRange? = range.takeIf { fetched != null },
+        range: LongRange,
+        fetched: Fetched?,
+        selfUserId: Int,
+        proven: LongRange? = range.takeIf { fetched != null },
         change: (HistoryMeta) -> HistoryMeta,
     ) {
         val parsed = try {
@@ -889,8 +927,14 @@ class MessageStore(
      * ID: gone ones go, moved ones move. Returns once that's all saved. On [confined].
      */
     suspend fun fetchNarrow(
-        api: ZulipApi, narrow: Narrow, anchor: Anchor, before: Int, after: Int, includeAnchor: Boolean,
-        selfUserId: Int, live: Boolean,
+        api: ZulipApi,
+        narrow: Narrow,
+        anchor: Anchor,
+        before: Int,
+        after: Int,
+        includeAnchor: Boolean,
+        selfUserId: Int,
+        live: Boolean,
     ): NarrowFetch {
         val fetched = tracked { api.messages(narrow, selfUserId, anchor, before, after, includeAnchor) }
         val result = fetched.messages
@@ -901,7 +945,8 @@ class MessageStore(
             // The combined feed leaves out what's muted, so it proves nothing of the store.
             if (span != null && narrow != Narrow.CombinedFeed) updateSpans(key) { it.add(span) }
             if (narrow is Narrow.InChannel && span != null && result.foundNewest && live &&
-                rows.none { it.flags and MessageFlags.HISTORICAL != 0 }) {
+                rows.none { it.flags and MessageFlags.HISTORICAL != 0 }
+            ) {
                 setReceived(narrow.channelId, minOf(span.first, receivedState[narrow.channelId] ?: Long.MAX_VALUE))
             }
             missed.forEach { it() }
@@ -928,20 +973,31 @@ class MessageStore(
         val effect: MessageDb.() -> Unit = when (event) {
             is Event.SubscriptionsRemoved -> {
                 val left = event.subscriptions.map { it.id to isPrivate(it.id) }
-                ({
-                    val newest = newestId() ?: 0
-                    for ((channelId, private) in left) {
-                        setReceived(channelId, null)
-                        for (key in channelKeys(channelId)) {
-                            if (private) updateSpans(key) { Spans.EMPTY } else updateSpans(key) { it.close(newest) }
+                (
+                    {
+                        val newest = newestId() ?: 0
+                        for ((channelId, private) in left) {
+                            setReceived(channelId, null)
+                            for (key in channelKeys(channelId)) {
+                                if (private) updateSpans(key) { Spans.EMPTY } else updateSpans(key) { it.close(newest) }
+                            }
+                            if (private) {
+                                delete(
+                                    ids(RowFilter.InChannel(channelId), 0, LIVE, false, Int.MAX_VALUE)
+                                        .chunked(500).flatMap { get(it) }.filter { it.flags and MessageFlags.HISTORICAL != 0 }.map { it.id },
+                                )
+                            }
                         }
-                        if (private) delete(ids(RowFilter.InChannel(channelId), 0, LIVE, false, Int.MAX_VALUE)
-                            .chunked(500).flatMap { get(it) }.filter { it.flags and MessageFlags.HISTORICAL != 0 }.map { it.id })
                     }
-                })
+                    )
             }
-            is Event.ChannelChanged -> if (event.property != "history_public_to_subscribers") return null
-                else ({ setReceived(event.channelId, null) })
+
+            is Event.ChannelChanged -> if (event.property != "history_public_to_subscribers") {
+                return null
+            } else {
+                ({ setReceived(event.channelId, null) })
+            }
+
             is Event.ChannelsDeleted -> {
                 {
                     for (channelId in event.channelIds) {
@@ -951,6 +1007,7 @@ class MessageStore(
                     }
                 }
             }
+
             else -> return null
         }
         return record(effect)
@@ -1008,10 +1065,13 @@ class MessageStore(
      */
     private class MoveHoles(val channelId: Int) {
         val applied = CompletableDeferred<Unit>()
+
         /** The moved messages the store lacked. */
         val missing = LinkedHashSet<Long>()
+
         /** Of those, the ones cut out of each narrow's spans, by [NarrowKey]. */
         val cut = HashMap<String, MutableSet<Long>>()
+
         /** The channel's [receivedFrom] before the move raised it, and what to. */
         var receivedBefore: Long? = null
         var receivedRaisedTo: Long? = null
@@ -1059,6 +1119,7 @@ class MessageStore(
             cut(NarrowKey.channel(to.channelId))
             when (move.toPublic) {
                 false -> cut(NarrowKey.ALL)
+
                 true -> {
                     val mark = receivedState[to.channelId] ?: return
                     val all = spanState[NarrowKey.ALL] ?: return
@@ -1068,6 +1129,7 @@ class MessageStore(
                     holes.receivedRaisedTo = vouched.max() + 1
                     setReceived(to.channelId, vouched.max() + 1)
                 }
+
                 null -> Unit
             }
         }
@@ -1130,8 +1192,10 @@ class MessageStore(
         }
         // Every message the mark vouched for is saved now, or isn't one you can read.
         val (before, raised) = synchronized(holes) { holes.receivedBefore to holes.receivedRaisedTo }
-        if (raised != null) read(writes = true) {
-            if (receivedState[holes.channelId] == raised) setReceived(holes.channelId, before)
+        if (raised != null) {
+            read(writes = true) {
+                if (receivedState[holes.channelId] == raised) setReceived(holes.channelId, before)
+            }
         }
     }
 
@@ -1239,6 +1303,9 @@ private fun HistoryMeta.checked(range: LongRange): HistoryMeta {
 private fun HistoryMeta.bridged(): HistoryMeta {
     val older = older ?: return this
     if (from > older.last) return this
-    return if (from <= older.first) copy(older = null) // went past it all
-    else copy(from = older.first, isComplete = older.isComplete, older = null)
+    return if (from <= older.first) {
+        copy(older = null) // went past it all
+    } else {
+        copy(from = older.first, isComplete = older.isComplete, older = null)
+    }
 }

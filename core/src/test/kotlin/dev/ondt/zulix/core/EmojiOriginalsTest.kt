@@ -86,8 +86,13 @@ class EmojiOriginalsTest {
     }
 
     @Test fun recordsSurviveARestart() {
-        listOf(OriginalRecord.Absent, OriginalRecord.Small(64), OriginalRecord.Heavy(800), ready,
-            OriginalRecord.Ready(300, 300, isAnimated = true)).forEach {
+        listOf(
+            OriginalRecord.Absent,
+            OriginalRecord.Small(64),
+            OriginalRecord.Heavy(800),
+            ready,
+            OriginalRecord.Ready(300, 300, isAnimated = true),
+        ).forEach {
             assertEquals(it, OriginalRecord.decode(it.encode()))
         }
         assertNull(OriginalRecord.decode("ready 1 2"))
@@ -126,7 +131,9 @@ class EmojiOriginalsTest {
         write(byteArrayOf(2, 0, 2, 0, if (colorTable) 0x80.toByte() else 0, 0, 0))
         if (colorTable) write(ByteArray(6))
         // Netscape looping extension.
-        write(byteArrayOf(0x21, 0xFF.toByte(), 11)); write("NETSCAPE2.0".toByteArray()); write(byteArrayOf(3, 1, 0, 0, 0))
+        write(byteArrayOf(0x21, 0xFF.toByte(), 11))
+        write("NETSCAPE2.0".toByteArray())
+        write(byteArrayOf(3, 1, 0, 0, 0))
         repeat(frames) {
             write(byteArrayOf(0x21, 0xF9.toByte(), 4, 0, 10, 0, 0, 0))
             write(byteArrayOf(0x2C, 0, 0, 0, 0, 2, 0, 2, 0, 0x80.toByte()))
@@ -137,7 +144,9 @@ class EmojiOriginalsTest {
     }.toByteArray()
 
     private fun webp(vararg chunks: String) = ByteArrayOutputStream().apply {
-        write("RIFF".toByteArray()); write(ByteArray(4)); write("WEBP".toByteArray())
+        write("RIFF".toByteArray())
+        write(ByteArray(4))
+        write("WEBP".toByteArray())
         chunks.forEach { type ->
             write(type.toByteArray())
             write(byteArrayOf(5, 0, 0, 0)) // an odd length, padded

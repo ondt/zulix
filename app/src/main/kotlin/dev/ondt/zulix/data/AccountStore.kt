@@ -7,6 +7,7 @@ import dev.ondt.zulix.core.api.Credentials
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import java.io.InputStream
@@ -14,22 +15,12 @@ import java.io.OutputStream
 import java.security.GeneralSecurityException
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.serialization.Serializable
 
 @Serializable
-data class StoredState(
-    val account: Account? = null,
-    val pendingLogin: PendingLogin? = null,
-)
+data class StoredState(val account: Account? = null, val pendingLogin: PendingLogin? = null)
 
 @Serializable
-data class Account(
-    val realmUrl: String,
-    val email: String,
-    val apiKey: String,
-    val userId: Int,
-    val push: PushRegistration? = null,
-) {
+data class Account(val realmUrl: String, val email: String, val apiKey: String, val userId: Int, val push: PushRegistration? = null) {
     val credentials get() = Credentials(realmUrl, email, apiKey)
 
     /** What to call the server on screen. Not the organization's name, because that can be blank. */
@@ -63,17 +54,24 @@ class AccountStore @Inject constructor(private val store: DataStore<StoredState>
     val account: Flow<Account?> = store.data.map { it.account }
 
     suspend fun account(): Account? = store.data.first().account
-    suspend fun setAccount(account: Account?) { store.updateData { StoredState(account) } }
+    suspend fun setAccount(account: Account?) {
+        store.updateData { StoredState(account) }
+    }
 
     suspend fun pendingLogin(): PendingLogin? = store.data.first().pendingLogin
-    suspend fun setPendingLogin(login: PendingLogin?) { store.updateData { it.copy(pendingLogin = login) } }
+    suspend fun setPendingLogin(login: PendingLogin?) {
+        store.updateData { it.copy(pendingLogin = login) }
+    }
 
     /** Does nothing if you logged out or switched account in the meantime. */
     suspend fun updatePush(of: Account, change: (PushRegistration?) -> PushRegistration?) {
         store.updateData { state ->
             val account = state.account
-            if (account == null || account.credentials != of.credentials) state
-            else state.copy(account = account.copy(push = change(account.push)))
+            if (account == null || account.credentials != of.credentials) {
+                state
+            } else {
+                state.copy(account = account.copy(push = change(account.push)))
+            }
         }
     }
 }

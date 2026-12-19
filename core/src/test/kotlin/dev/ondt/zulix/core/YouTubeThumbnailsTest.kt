@@ -21,12 +21,10 @@ class YouTubeThumbnailsTest {
     private val mq = "https://i.ytimg.com/vi/$id/mqdefault.jpg"
 
     /** As zerver/lib/camo.py writes it; the digest is the server's secret's, any hex here. */
-    private fun camo(url: String, base: String = "/external_content/") =
-        base + "0123456789abcdef0123456789abcdef01234567/" + url.toByteArray().joinToString("") { "%02x".format(it) }
+    private fun camo(url: String, base: String = "/external_content/") = base + "0123456789abcdef0123456789abcdef01234567/" + url.toByteArray().joinToString("") { "%02x".format(it) }
 
-    private fun preview(src: String, dataId: String? = id, kind: String = "youtube-video") =
-        parseMessageContent("""<div class="$kind message_inline_image"><a ${dataId?.let { "data-id=\"$it\"" }.orEmpty()} href="https://www.youtube.com/watch?v=$id"><img src="$src"></a></div>""")
-            .blocks.filterIsInstance<Block.Images>().single().images.single()
+    private fun preview(src: String, dataId: String? = id, kind: String = "youtube-video") = parseMessageContent("""<div class="$kind message_inline_image"><a ${dataId?.let { "data-id=\"$it\"" }.orEmpty()} href="https://www.youtube.com/watch?v=$id"><img src="$src"></a></div>""")
+        .blocks.filterIsInstance<Block.Images>().single().images.single()
 
     @Test fun readsTheIdFromTheProxiedAddress() {
         assertEquals(mq, proxiedOriginal(camo(mq)))
@@ -69,11 +67,14 @@ class YouTubeThumbnailsTest {
     @Test fun triesYouTubesLargerPicturesThenTheServers() {
         val server = "https://chat.example.com" + camo(mq)
         val sources = previewSources(preview(camo(mq)), server)
-        assertEquals(listOf(
-            PreviewSource("https://i.ytimg.com/vi/$id/maxresdefault.jpg"),
-            PreviewSource("https://i.ytimg.com/vi/$id/hqdefault.jpg", cropsToWide = true),
-            PreviewSource(server, isServers = true),
-        ), sources)
+        assertEquals(
+            listOf(
+                PreviewSource("https://i.ytimg.com/vi/$id/maxresdefault.jpg"),
+                PreviewSource("https://i.ytimg.com/vi/$id/hqdefault.jpg", cropsToWide = true),
+                PreviewSource(server, isServers = true),
+            ),
+            sources,
+        )
         assertEquals(0, nextPreviewSource(sources, -1) { false })
         assertEquals(1, nextPreviewSource(sources, 0) { false })
         assertEquals(2, nextPreviewSource(sources, 1) { false })
@@ -85,8 +86,10 @@ class YouTubeThumbnailsTest {
 
     @Test fun otherPicturesHaveOnlyTheServers() {
         val image = Image("/user_uploads/thumbnail/1/a.png/840x560.webp", "/user_uploads/1/a.png", "", 10, 10, false)
-        assertEquals(listOf(PreviewSource("https://chat.example.com/x", isServers = true)),
-            previewSources(image, "https://chat.example.com/x"))
+        assertEquals(
+            listOf(PreviewSource("https://chat.example.com/x", isServers = true)),
+            previewSources(image, "https://chat.example.com/x"),
+        )
         // An ID on anything but a YouTube preview is ignored.
         assertEquals(1, previewSources(image.copy(kind = MediaKind.EMBED_VIDEO, youTubeId = id), "x").size)
     }

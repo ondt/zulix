@@ -8,17 +8,17 @@ import javax.inject.Inject
 import javax.inject.Provider
 
 /** Uploaded images need a login. Sends it to your own server only, never to other hosts. */
-class UploadAuthInterceptor @Inject constructor(
-    private val sessions: Provider<SessionManager>,
-) : Interceptor {
+class UploadAuthInterceptor @Inject constructor(private val sessions: Provider<SessionManager>) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         val account = (sessions.get().state.value as? SessionState.LoggedIn)?.account
         if (account == null || !sendsLoginTo(request.url.toString(), account.realmUrl)) {
             return chain.proceed(request)
         }
-        return chain.proceed(request.newBuilder()
-            .header("Authorization", Credentials.basic(account.email, account.apiKey))
-            .build())
+        return chain.proceed(
+            request.newBuilder()
+                .header("Authorization", Credentials.basic(account.email, account.apiKey))
+                .build(),
+        )
     }
 }

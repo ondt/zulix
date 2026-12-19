@@ -101,7 +101,11 @@ private class Picker(val realm: RealmState, val yours: Set<Emoji>, val onPick: (
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EmojiPickerSheet(
-    message: Message, realm: RealmState, load: suspend () -> List<EmojiSection>, onPick: (Emoji) -> Unit, onDismiss: () -> Unit,
+    message: Message,
+    realm: RealmState,
+    load: suspend () -> List<EmojiSection>,
+    onPick: (Emoji) -> Unit,
+    onDismiss: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -109,7 +113,10 @@ fun EmojiPickerSheet(
     AppBottomSheet(onDismiss, sheet) {
         EmojiPicker(realm, yours, load) { emoji ->
             onPick(emoji)
-            scope.launch { sheet.hide(); onDismiss() }
+            scope.launch {
+                sheet.hide()
+                onDismiss()
+            }
         }
     }
 }
@@ -133,15 +140,29 @@ private fun EmojiPicker(realm: RealmState, yours: Set<Emoji>, load: suspend () -
     val grid = rememberLazyGridState() // kept here, so clearing a search returns to where you were
     Column(Modifier.fillMaxWidth().fillMaxHeight(0.8f)) {
         val filterLabel = stringResource(R.string.emoji_filter_label)
-        OutlinedTextField(query, { query = it; named = null },
+        OutlinedTextField(
+            query,
+            {
+                query = it
+                named = null
+            },
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).semantics { contentDescription = filterLabel },
             placeholder = { Text(stringResource(R.string.emoji_filter)) },
-            leadingIcon = { AppIcon(R.drawable.ic_filter_alt) }, singleLine = true, colors = textFieldColors())
+            leadingIcon = { AppIcon(R.drawable.ic_filter_alt) },
+            singleLine = true,
+            colors = textFieldColors(),
+        )
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             when (val current = sections) {
                 Sections.Loading -> CircularProgressIndicator()
-                is Sections.Failed -> EmptyState(R.drawable.ic_exclamation_circle, errorMessage(current.error),
-                    action = stringResource(R.string.retry), onAction = { attempt++ })
+
+                is Sections.Failed -> EmptyState(
+                    R.drawable.ic_exclamation_circle,
+                    errorMessage(current.error),
+                    action = stringResource(R.string.retry),
+                    onAction = { attempt++ },
+                )
+
                 is Sections.Loaded ->
                     if (query.isBlank()) EmojiCatalog(current.all, grid, picker) else SearchResults(current.all, query, picker)
             }
@@ -158,8 +179,11 @@ private fun EmojiCatalog(sections: List<EmojiSection>, grid: LazyGridState, pick
     val selected by remember(starts) {
         derivedStateOf {
             // The last sections are too short to reach the top.
-            if (grid.canScrollBackward && !grid.canScrollForward) starts.lastIndex
-            else starts.indexOfLast { it <= grid.firstVisibleItemIndex }.coerceAtLeast(0)
+            if (grid.canScrollBackward && !grid.canScrollForward) {
+                starts.lastIndex
+            } else {
+                starts.indexOfLast { it <= grid.firstVisibleItemIndex }.coerceAtLeast(0)
+            }
         }
     }
     val titles = sections.map { stringResource(it.category.title) }
@@ -184,24 +208,44 @@ private fun EmojiCatalog(sections: List<EmojiSection>, grid: LazyGridState, pick
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun EmojiTabs(categories: List<EmojiCategory>, selected: Int, onSelect: (Int) -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
-    val fits = maxWidth / categories.size >= MIN_TAB_WIDTH * LocalDensity.current.fontScale.coerceAtLeast(1f)
-    val divider = @Composable { HorizontalDivider(color = ZulixTheme.colors.divider) }
-    val tabs = @Composable {
-        categories.forEachIndexed { index, category ->
-            val title = stringResource(category.title)
-            Tab(index == selected, { onSelect(index) },
-                (if (fits) Modifier.height(48.dp) else Modifier.size(48.dp)).semantics { contentDescription = title },
-                selectedContentColor = ZulixTheme.colors.text, unselectedContentColor = ZulixTheme.colors.textMuted) {
-                AppIcon(category.icon, size = 22.dp)
+private fun EmojiTabs(categories: List<EmojiCategory>, selected: Int, onSelect: (Int) -> Unit) =
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val fits = maxWidth / categories.size >= MIN_TAB_WIDTH * LocalDensity.current.fontScale.coerceAtLeast(1f)
+        val divider = @Composable { HorizontalDivider(color = ZulixTheme.colors.divider) }
+        val tabs = @Composable {
+            categories.forEachIndexed { index, category ->
+                val title = stringResource(category.title)
+                Tab(
+                    index == selected,
+                    { onSelect(index) },
+                    (if (fits) Modifier.height(48.dp) else Modifier.size(48.dp)).semantics { contentDescription = title },
+                    selectedContentColor = ZulixTheme.colors.text,
+                    unselectedContentColor = ZulixTheme.colors.textMuted,
+                ) {
+                    AppIcon(category.icon, size = 22.dp)
+                }
             }
         }
+        if (fits) {
+            SecondaryTabRow(
+                selected,
+                containerColor = Color.Transparent,
+                contentColor = ZulixTheme.colors.text,
+                divider = divider,
+                tabs = tabs,
+            )
+        } else {
+            SecondaryScrollableTabRow(
+                selected,
+                containerColor = Color.Transparent,
+                contentColor = ZulixTheme.colors.text,
+                edgePadding = 8.dp,
+                minTabWidth = 48.dp,
+                divider = divider,
+                tabs = tabs,
+            )
+        }
     }
-    if (fits) SecondaryTabRow(selected, containerColor = Color.Transparent, contentColor = ZulixTheme.colors.text,
-        divider = divider, tabs = tabs)
-    else SecondaryScrollableTabRow(selected, containerColor = Color.Transparent, contentColor = ZulixTheme.colors.text,
-        edgePadding = 8.dp, minTabWidth = 48.dp, divider = divider, tabs = tabs)
-}
 
 /** Narrower than this, an icon tab is hard to hit. Grows with the text size. */
 private val MIN_TAB_WIDTH = 32.dp
@@ -217,29 +261,48 @@ private fun SearchResults(sections: List<EmojiSection>, query: String, picker: P
     // Like the web app, the heading stays even when nothing matches.
     EmojiGrid(grid) {
         heading(R.string.emoji_results)
-        if (found.isEmpty()) item(key = "none", span = { GridItemSpan(maxLineSpan) }) {
-            Text(stringResource(R.string.no_matches), Modifier.padding(horizontal = 8.dp, vertical = 8.dp), color = ZulixTheme.colors.textMuted)
+        if (found.isEmpty()) {
+            item(key = "none", span = { GridItemSpan(maxLineSpan) }) {
+                Text(
+                    stringResource(R.string.no_matches),
+                    Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                    color = ZulixTheme.colors.textMuted,
+                )
+            }
         }
         emoji(found, null, picker)
     }
 }
 
 @Composable
-private fun EmojiGrid(state: LazyGridState, content: LazyGridScope.() -> Unit) =
-    LazyVerticalGrid(GridCells.Adaptive(48.dp), Modifier.fillMaxSize(), state,
-        PaddingValues(start = 12.dp, end = 12.dp, bottom = 8.dp), content = content)
+private fun EmojiGrid(state: LazyGridState, content: LazyGridScope.() -> Unit) = LazyVerticalGrid(
+    GridCells.Adaptive(48.dp),
+    Modifier.fillMaxSize(),
+    state,
+    PaddingValues(start = 12.dp, end = 12.dp, bottom = 8.dp),
+    content = content,
+)
 
 private fun LazyGridScope.heading(@StringRes title: Int) =
     item(key = title, span = { GridItemSpan(maxLineSpan) }, contentType = "heading") {
-        Text(stringResource(title), Modifier.padding(start = 8.dp, end = 8.dp, top = 14.dp, bottom = 4.dp).semantics { heading() },
-            style = MaterialTheme.typography.titleSmall, color = ZulixTheme.colors.sectionHeading)
+        Text(
+            stringResource(title),
+            Modifier.padding(start = 8.dp, end = 8.dp, top = 14.dp, bottom = 4.dp).semantics { heading() },
+            style = MaterialTheme.typography.titleSmall,
+            color = ZulixTheme.colors.sectionHeading,
+        )
     }
 
 /** The same emoji can be in two sections, so [section] is part of the key. */
 private fun LazyGridScope.emoji(choices: List<EmojiChoice>, section: EmojiCategory?, picker: Picker) =
     items(choices, key = { "$section ${it.emoji.type} ${it.emoji.code}" }, contentType = { it.emoji.type }) { (emoji) ->
-        EmojiButton(emoji, picker.realm, isYours = emoji in picker.yours,
-            onClick = { picker.onPick(emoji) }, onLongClick = { picker.onShowName(emoji) })
+        EmojiButton(
+            emoji,
+            picker.realm,
+            isYours = emoji in picker.yours,
+            onClick = { picker.onPick(emoji) },
+            onLongClick = { picker.onShowName(emoji) },
+        )
     }
 
 /** Says what an emoji is called, like the bottom of the web app's picker does for the one you point at. */
@@ -255,8 +318,11 @@ private fun EmojiName(emoji: Emoji?, realm: RealmState, modifier: Modifier, onDo
     AnimatedVisibility(emoji != null, modifier.fillMaxWidth(), enter = fadeIn(), exit = fadeOut()) {
         val shown = emoji ?: last ?: return@AnimatedVisibility
         Surface(color = ZulixTheme.colors.composeArea, shadowElevation = 4.dp) {
-            Row(Modifier.heightIn(min = 56.dp).padding(horizontal = 20.dp, vertical = 10.dp),
-                Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+            Row(
+                Modifier.heightIn(min = 56.dp).padding(horizontal = 20.dp, vertical = 10.dp),
+                Arrangement.spacedBy(14.dp),
+                Alignment.CenterVertically,
+            ) {
                 EmojiView(shown, realm, EmojiImages.NAME_POPUP_DP.dp)
                 Text(":${shown.name}:", style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -266,7 +332,12 @@ private fun EmojiName(emoji: Emoji?, realm: RealmState, modifier: Modifier, onDo
 
 @Composable
 fun EmojiButton(
-    emoji: Emoji, realm: RealmState, isYours: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, onLongClick: (() -> Unit)? = null,
+    emoji: Emoji,
+    realm: RealmState,
+    isYours: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val haptics = LocalHapticFeedback.current
     Box(
@@ -275,9 +346,18 @@ fun EmojiButton(
             .combinedClickable(
                 role = Role.Button,
                 onLongClickLabel = stringResource(R.string.emoji_show_name).takeIf { onLongClick != null },
-                onLongClick = onLongClick?.let { { haptics.performHapticFeedback(HapticFeedbackType.LongPress); it() } },
-                onClick = onClick)
-            .semantics { contentDescription = emoji.name; selected = isYours },
+                onLongClick = onLongClick?.let {
+                    {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        it()
+                    }
+                },
+                onClick = onClick,
+            )
+            .semantics {
+                contentDescription = emoji.name
+                selected = isYours
+            },
         contentAlignment = Alignment.Center,
     ) { EmojiView(emoji, realm, EmojiImages.PICKER_DP.dp) }
 }

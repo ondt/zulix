@@ -60,10 +60,14 @@ private fun Block.isParagraph() = this is Block.Paragraph || this is Block.MathB
 /** In s. Headings are handled by [spacingBetween], as theirs is in px; one opening a block has none. */
 private fun topMargin(block: Block, previous: Block?, bareText: Boolean): Float = when (block) {
     is Block.Paragraph, is Block.MathBlock -> if (!bareText && previous != null && previous.isParagraph()) 2f else 0f
+
     Block.Rule -> 2f
+
     // Nothing holds a first child's margin inside a quote or a list, so it's theirs.
     is Block.Quote -> block.blocks.firstOrNull()?.let { topMargin(it, null, false) } ?: 0f
+
     is Block.ItemList -> block.items.firstOrNull()?.firstOrNull()?.let { topMargin(it, null, !block.loose) } ?: 0f
+
     else -> 0f
 }
 
@@ -74,8 +78,12 @@ private fun bottomMargin(block: Block, next: Block?, bareText: Boolean): Float =
         next is Block.ItemList -> 0.5f
         else -> 1f
     }
+
     Block.Rule, is Block.Spoiler -> 2f
+
     is Block.Quote -> maxOf(1f, trailingSpaces(block.blocks))
+
     is Block.ItemList -> maxOf(1f, trailingSpaces(block.items.lastOrNull().orEmpty(), !block.loose))
+
     else -> 1f
 }

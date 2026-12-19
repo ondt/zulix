@@ -30,8 +30,11 @@ class ContentParserTest {
                 select("span.emoji").forEach { it.text("") }
             }.text()
             val actual = parseMessageContent(html).allText()
-            if (expected.squashed() == actual.squashed()) null
-            else "${case.jsonObject["name"]}:\n  expected ${expected.squashed()}\n  but was  ${actual.squashed()}"
+            if (expected.squashed() == actual.squashed()) {
+                null
+            } else {
+                "${case.jsonObject["name"]}:\n  expected ${expected.squashed()}\n  but was  ${actual.squashed()}"
+            }
         }
         assertEquals(problems.joinToString("\n"), 0, problems.size)
         assertTrue(cases.size > 200)
@@ -56,52 +59,80 @@ class ContentParserTest {
     }
     private fun Block.allText(): String = when (this) {
         is Block.Paragraph -> inlines.allText()
+
         is Block.Heading -> inlines.allText()
+
         is Block.Code -> text
+
         is Block.Quote -> blocks.joinToString(" ") { it.allText() }
+
         is Block.ItemList -> items.flatten().joinToString(" ") { it.allText() }
+
         is Block.Spoiler -> (header + content).joinToString(" ") { it.allText() }
+
         is Block.MathBlock -> tex
+
         is Block.Table -> (header + rows.flatten()).joinToString(" ") { it.inlines.allText() }
+
         // These show attributes, not text.
         is Block.Media, is Block.Images, is Block.LinkPreview, Block.Rule -> ""
     }
 
     @Test fun collapsesWhitespaceAroundLineBreaks() = assertEquals(
         listOf(Block.Paragraph(listOf(Inline.Text("one two"), Inline.LineBreak, Inline.Text("three")))),
-        parse("<p>one\ntwo <br>\n three </p>"))
+        parse("<p>one\ntwo <br>\n three </p>"),
+    )
 
     @Test fun keepsSpacesBetweenStyledWords() = assertEquals(
-        "a bold word", parseMessageContent("<p>a <strong>bold</strong> word</p>").plainText)
+        "a bold word",
+        parseMessageContent("<p>a <strong>bold</strong> word</p>").plainText,
+    )
 
     @Test fun readsCodeWithLanguageAndTokens() = assertEquals(
         listOf(Block.Code("Python", listOf(CodeToken("x", "n"), CodeToken(" ", null), CodeToken("=", "o")))),
-        parse("""<div class="codehilite" data-code-language="Python"><pre><span></span><code><span class="n">x</span> <span class="o">=</span>
-</code></pre></div>"""))
+        parse(
+            """<div class="codehilite" data-code-language="Python"><pre><span></span><code><span class="n">x</span> <span class="o">=</span>
+</code></pre></div>""",
+        ),
+    )
 
     @Test fun readsMentions() {
-        val inlines = (parse("""<p><span class="user-mention" data-user-id="31">@Cordelia</span>
-            <span class="user-mention silent" data-user-id="*">all</span></p>""").single() as Block.Paragraph).inlines
+        val inlines = (
+            parse(
+                """<p><span class="user-mention" data-user-id="31">@Cordelia</span>
+            <span class="user-mention silent" data-user-id="*">all</span></p>""",
+            ).single() as Block.Paragraph
+            ).inlines
         assertEquals(Inline.Mention("@Cordelia", 31, Inline.MentionKind.USER, isSilent = false), inlines[0])
         assertEquals(Inline.Mention("all", null, Inline.MentionKind.WILDCARD, isSilent = true), inlines[2])
     }
 
     @Test fun readsGroupMentionsWithTheirGroup() {
-        val inlines = (parse("""<p><span class="user-group-mention" data-user-group-id="12">@backend</span>
-            <span class="user-group-mention silent" data-user-group-id="13">frontend</span></p>""").single() as Block.Paragraph).inlines
+        val inlines = (
+            parse(
+                """<p><span class="user-group-mention" data-user-group-id="12">@backend</span>
+            <span class="user-group-mention silent" data-user-group-id="13">frontend</span></p>""",
+            ).single() as Block.Paragraph
+            ).inlines
         assertEquals(Inline.Mention("@backend", null, Inline.MentionKind.GROUP, isSilent = false, groupId = 12), inlines[0])
         assertEquals(Inline.Mention("frontend", null, Inline.MentionKind.GROUP, isSilent = true, groupId = 13), inlines[2])
     }
 
     @Test fun readsEmojiSequences() {
-        val inlines = (parse("""<p><span aria-label="x" class="emoji emoji-1f1e8-1f1ff" role="img" title="czechia">:czechia:</span><span class="emoji emoji-2764" title="heart">:heart:</span></p>""")
-            .single() as Block.Paragraph).inlines
+        val inlines = (
+            parse("""<p><span aria-label="x" class="emoji emoji-1f1e8-1f1ff" role="img" title="czechia">:czechia:</span><span class="emoji emoji-2764" title="heart">:heart:</span></p>""")
+                .single() as Block.Paragraph
+            ).inlines
         assertEquals(listOf(Inline.Emoji("🇨🇿", "czechia", "1f1e8-1f1ff"), Inline.Emoji("❤️", "heart", "2764")), inlines)
     }
 
     @Test fun previewsKeepEmojiOnOneLine() {
-        val content = MessageContent(parse("""<p>Hi <strong>you</strong> <span class="emoji emoji-1f44d" title="thumbs up">:+1:</span></p>
-            <ul><li>next</li></ul>"""))
+        val content = MessageContent(
+            parse(
+                """<p>Hi <strong>you</strong> <span class="emoji emoji-1f44d" title="thumbs up">:+1:</span></p>
+            <ul><li>next</li></ul>""",
+            ),
+        )
         assertEquals(listOf(Inline.Text("Hi you "), Inline.Emoji("👍", "thumbs up", "1f44d"), Inline.Text(" • next")), content.preview)
     }
 
@@ -150,10 +181,10 @@ class ContentParserTest {
 
     @Test fun readsAudioAsAPlayer() = assertEquals(
         listOf(Block.Media("https://external-content.zulipcdn.net/external_content/57cf/6874", "Audio link")),
-        parse("""<p><audio controls data-original-url="http://example.com/audio.mp3" preload="metadata" src="https://external-content.zulipcdn.net/external_content/57cf/6874" title="Audio link"></audio></p>"""))
+        parse("""<p><audio controls data-original-url="http://example.com/audio.mp3" preload="metadata" src="https://external-content.zulipcdn.net/external_content/57cf/6874" title="Audio link"></audio></p>"""),
+    )
 
-    private fun inlineImage(name: String) =
-        """<img alt="$name" class="inline-image" data-original-content-type="image/png" data-original-dimensions="128x128" data-original-src="/user_uploads/2/ab/$name.png" src="/user_uploads/thumbnail/2/ab/$name.png/840x560.webp">"""
+    private fun inlineImage(name: String) = """<img alt="$name" class="inline-image" data-original-content-type="image/png" data-original-dimensions="128x128" data-original-src="/user_uploads/2/ab/$name.png" src="/user_uploads/thumbnail/2/ab/$name.png/840x560.webp">"""
 
     @Test fun makesAGalleryOfAnImageAloneInItsParagraph() {
         val images = parse("<p>${inlineImage("a")}</p>").single() as Block.Images

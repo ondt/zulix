@@ -56,8 +56,17 @@ class QueueTest {
         fun start() {
             val scope = CoroutineScope(this.scope.backgroundScope.coroutineContext + Job(this.scope.backgroundScope.coroutineContext[Job]))
             running = scope
-            session = ZulipSession(server.api, scope, dispatcher, now = { now }, messageDb = store, historyLimits = small,
-                connectivity = object : Connectivity { override val isUnmetered = unmetered })
+            session = ZulipSession(
+                server.api,
+                scope,
+                dispatcher,
+                now = { now },
+                messageDb = store,
+                historyLimits = small,
+                connectivity = object : Connectivity {
+                    override val isUnmetered = unmetered
+                },
+            )
             scope.launch { session.run() }
             settle()
         }
@@ -81,11 +90,9 @@ class QueueTest {
     private fun reaction(op: String, messageId: Long, userId: Int) = """{"type":"reaction","op":"$op","message_id":$messageId,
         "emoji_name":"party","emoji_code":"3","reaction_type":"realm_emoji","user_id":$userId}"""
 
-    private fun edit(id: Long, text: String) =
-        """{"type":"update_message","message_id":$id,"message_ids":[$id],"rendered_content":"<p>$text</p>","flags":[]}"""
+    private fun edit(id: Long, text: String) = """{"type":"update_message","message_id":$id,"message_ids":[$id],"rendered_content":"<p>$text</p>","flags":[]}"""
 
-    private fun move(id: Long, topic: String) =
-        """{"type":"update_message","message_id":$id,"message_ids":[$id],"stream_id":7,"orig_subject":"lunch","subject":"$topic","flags":[]}"""
+    private fun move(id: Long, topic: String) = """{"type":"update_message","message_id":$id,"message_ids":[$id],"stream_id":7,"orig_subject":"lunch","subject":"$topic","flags":[]}"""
 
     private fun delete(id: Long) = """{"type":"delete_message","message_ids":[$id],"message_type":"stream","stream_id":7,"topic":"lunch"}"""
 
@@ -239,8 +246,7 @@ class QueueTest {
 
     // region Flags
 
-    private fun unread(vararg ids: Long, missing: Boolean = false) =
-        """{"streams":[{"stream_id":7,"topic":"lunch","unread_message_ids":[${ids.joinToString()}]}],"old_unreads_missing":$missing}"""
+    private fun unread(vararg ids: Long, missing: Boolean = false) = """{"streams":[{"stream_id":7,"topic":"lunch","unread_message_ids":[${ids.joinToString()}]}],"old_unreads_missing":$missing}"""
 
     private fun Fixture.flags(id: Long) = row(id)!!.flags
 
@@ -285,8 +291,10 @@ class QueueTest {
         server.push("""{"type":"message","message":${server.all[30]},"flags":[]}""")
         server.push("""{"type":"update_message_flags","op":"add","flag":"read","messages":[30],"all":false}""")
         server.push("""{"type":"update_message_flags","op":"add","flag":"starred","messages":[30],"all":false}""")
-        server.push("""{"type":"update_message_flags","op":"remove","flag":"read","messages":[4],"all":false,
-            "message_details":{"4":{"type":"stream","stream_id":7,"topic":"lunch"}}}""")
+        server.push(
+            """{"type":"update_message_flags","op":"remove","flag":"read","messages":[4],"all":false,
+            "message_details":{"4":{"type":"stream","stream_id":7,"topic":"lunch"}}}""",
+        )
         server.push(edit(3, "edited"))
         server.unread = unread()
         server.moreState = ""","starred_messages":[30]"""

@@ -109,7 +109,8 @@ class PushRegistrar @Inject constructor(
             push = PushRegistration(
                 deviceId = api.registerClientDevice(),
                 keyId = PushCrypto.newPushKeyId(),
-                key = Base64.encode(PushCrypto.newPushKey()))
+                key = Base64.encode(PushCrypto.newPushKey()),
+            )
             accounts.updatePush(account) { push }
             status = null
         }
@@ -126,7 +127,9 @@ class PushRegistrar @Inject constructor(
                     put("timestamp", Clock.System.now().epochSeconds)
                 }
                 val sealed = PushCrypto.sealToBouncer(
-                    Base64.decode(bouncerPublicKey), registration.toString().encodeToByteArray())
+                    Base64.decode(bouncerPublicKey),
+                    registration.toString().encodeToByteArray(),
+                )
                 api.registerPushDevice(push.deviceId, push.keyId, push.key, tokenId, bouncerPublicKey, Base64.encode(sealed))
             }
             awaitConfirmation(api, push.deviceId, tokenId)
@@ -141,8 +144,11 @@ class PushRegistrar @Inject constructor(
             val status = api.pushDeviceStatus(deviceId) ?: throw IOException("The server lost this device's registration.")
             when {
                 status.errorCode == "INVALID_BOUNCER_PUBLIC_KEY" -> throw PushUnavailableException(
-                    "Zulip changed its push service key. The app needs an update.")
+                    "Zulip changed its push service key. The app needs an update.",
+                )
+
                 status.errorCode != null -> throw IOException("Zulip's push service refused: ${status.errorCode}")
+
                 status.tokenId == tokenId -> return
             }
         }
@@ -156,7 +162,10 @@ class PushRegistrar @Inject constructor(
     }
 
     suspend fun unregister(account: Account) {
-        WorkManager.getInstance(context).apply { cancelUniqueWork(WORK_NOW); cancelUniqueWork(WORK_WEEKLY) }
+        WorkManager.getInstance(context).apply {
+            cancelUniqueWork(WORK_NOW)
+            cancelUniqueWork(WORK_WEEKLY)
+        }
         for (step in listOf<suspend () -> Unit>(
             { account.push?.let { ZulipApi(httpClient, account.credentials).removeClientDevice(it.deviceId) } },
             { tokens.delete() },
@@ -178,6 +187,7 @@ class PushRegistrar @Inject constructor(
         const val WORK_NOW = "push"
         const val WORK_WEEKLY = "push-weekly"
         const val CONFIRMATION_CHECKS = 15
+
         /** Google asks apps to confirm their token at least monthly. */
         val REFRESH_AFTER = 30.days
     }

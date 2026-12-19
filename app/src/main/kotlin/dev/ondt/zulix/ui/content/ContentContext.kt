@@ -70,7 +70,8 @@ fun rememberContentDirectory(realm: RealmState?): ContentDirectory {
                 "role:administrators" to R.string.group_role_administrators,
                 "role:owners" to R.string.group_role_owners,
                 "role:nobody" to R.string.group_role_nobody,
-            ).mapValues { resources.getString(it.value) })
+            ).mapValues { resources.getString(it.value) },
+        )
     }
 }
 
@@ -92,7 +93,8 @@ data class MessageContext(
             isChannelWildcardMentioned = "stream_wildcard_mentioned" in flags || "wildcard_mentioned" in flags,
             isTopicWildcardMentioned = "topic_wildcard_mentioned" in flags,
             hasAlertWord = "has_alert_word" in flags,
-            isMentionTinted = isMentionTinted)
+            isMentionTinted = isMentionTinted,
+        )
     }
 }
 

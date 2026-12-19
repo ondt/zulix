@@ -17,7 +17,11 @@ fun parseLicenseIndex(text: String): List<LicensedComponent> = text.lineSequence
     .map { line ->
         val fields = line.split("|", limit = 4).map { it.trim() }
         require(fields.size >= 3 && fields.take(3).all { it.isNotEmpty() }) { "Bad line in the license index: $line" }
-        LicensedComponent(fields[0], fields[1], fields[2].split(",").map { it.trim() },
-            fields.getOrNull(3)?.takeIf { it.isNotEmpty() }?.replace("\\n", "\n"))
+        LicensedComponent(
+            fields[0],
+            fields[1],
+            fields[2].split(",").map { it.trim() },
+            fields.getOrNull(3)?.takeIf { it.isNotEmpty() }?.replace("\\n", "\n"),
+        )
     }
     .toList()

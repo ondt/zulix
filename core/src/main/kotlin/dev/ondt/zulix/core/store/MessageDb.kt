@@ -76,6 +76,7 @@ sealed interface RowFilter {
     data class InChannel(val channelId: Int) : RowFilter
     data object Mentions : RowFilter
     data object Starred : RowFilter
+
     /** Messages of [senderId] with reactions. */
     data class Reactions(val senderId: Int) : RowFilter
     data object All : RowFilter

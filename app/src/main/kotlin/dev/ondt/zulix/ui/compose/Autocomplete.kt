@@ -25,6 +25,7 @@ fun findQuery(text: CharSequence, cursor: Int): Query? {
     for (index in cursor - 1 downTo (cursor - MAX_QUERY).coerceAtLeast(0)) {
         when (val char = text[index]) {
             '\n', '*' -> return null
+
             '@', '#' -> {
                 // "me@example.com" isn't a mention.
                 if (index > 0 && (text[index - 1].isLetterOrDigit() || text[index - 1] == char)) return null

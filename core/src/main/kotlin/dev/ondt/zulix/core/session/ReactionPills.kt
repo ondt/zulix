@@ -25,8 +25,13 @@ data class ReactionPill(
 
 fun RealmState.reactor(id: Int): Reactor {
     val user = users[id]
-    return Reactor(id, isYou = id == selfUserId, name = user?.name, isMuted = id != selfUserId && id in mutedUserIds,
-        isGuest = guestIndicator && user?.isGuest == true)
+    return Reactor(
+        id,
+        isYou = id == selfUserId,
+        name = user?.name,
+        isMuted = id != selfUserId && id in mutedUserIds,
+        isGuest = guestIndicator && user?.isGuest == true,
+    )
 }
 
 /** The pills for [reactions], in the web app's order, naming people while the web app would. */
@@ -34,8 +39,12 @@ fun RealmState.reactionPills(reactions: List<Reaction>): List<ReactionPill> {
     val groups = reactions.reactionGroups()
     val showsNames = showsReactorNames(groups, settings.showReactionNames)
     return groups.map { group ->
-        ReactionPill(group.emoji, group.userIds.size, selfUserId in group.userIds,
-            if (showsNames) group.userIds.map(::reactor) else null)
+        ReactionPill(
+            group.emoji,
+            group.userIds.size,
+            selfUserId in group.userIds,
+            if (showsNames) group.userIds.map(::reactor) else null,
+        )
     }
 }
 

@@ -4,20 +4,6 @@ import android.content.ClipData
 import android.os.Build
 import android.widget.Toast
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.indication
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.material3.ripple
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.platform.ClipEntry
-import androidx.compose.ui.platform.LocalClipboard
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.text.style.TextDirection
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -25,16 +11,12 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -50,31 +32,47 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.layout.AlignmentLine
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -95,6 +93,8 @@ import dev.ondt.zulix.data.EmojiImages
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.theme.SourceCode
 import dev.ondt.zulix.ui.theme.ZulixTheme
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.net.URI
 
 /** What drawing a message needs to know about its surroundings. */
@@ -218,15 +218,24 @@ private fun BlockView(block: Block) {
  * which the dark theme draws at 20% opacity (dark_theme.css hr).
  */
 @Composable
-private fun Rule() = Box(Modifier.fillMaxWidth().height(2.dp)
-    .background(RuleColor.copy(alpha = if (ZulixTheme.colors.isDark) 0.2f else 1f)))
+private fun Rule() = Box(
+    Modifier.fillMaxWidth().height(2.dp)
+        .background(RuleColor.copy(alpha = if (ZulixTheme.colors.isDark) 0.2f else 1f)),
+)
 
 private val RuleColor = Color.hsl(0f, 0f, 0.87f)
 
 @Composable
 private fun headingStyle(level: Int): TextStyle {
     // The web app's (rendered_markdown.css h1 to h6).
-    val size = when (level) { 1 -> 1.4f; 2 -> 1.3f; 3 -> 1.2f; 4 -> 1.1f; 5 -> 1.05f; else -> 1f }
+    val size = when (level) {
+        1 -> 1.4f
+        2 -> 1.3f
+        3 -> 1.2f
+        4 -> 1.1f
+        5 -> 1.05f
+        else -> 1f
+    }
     val base = LocalTextStyle.current
     return base.copy(fontSize = base.fontSize * size, lineHeight = base.lineHeight * size, fontWeight = FontWeight.SemiBold)
 }
@@ -285,8 +294,13 @@ private fun Modifier.codeBlock(): Modifier {
 private fun codeStyle(): TextStyle {
     val base = LocalTextStyle.current
     val size = (if (base.fontSize.isSp) base.fontSize else 16.sp) * 0.825f
-    return base.copy(fontFamily = SourceCode, fontSize = size, lineHeight = size * 1.4f,
-        color = ZulixTheme.colors.codeText, textDirection = TextDirection.Ltr)
+    return base.copy(
+        fontFamily = SourceCode,
+        fontSize = size,
+        lineHeight = size * 1.4f,
+        color = ZulixTheme.colors.codeText,
+        textDirection = TextDirection.Ltr,
+    )
 }
 
 /**
@@ -304,7 +318,10 @@ private fun CopyCodeButton(code: String, isLast: Boolean) {
     val copiedText = stringResource(R.string.copied)
     var copied by remember { mutableStateOf(false) }
     LaunchedEffect(copied) {
-        if (copied) { delay(1000); copied = false }
+        if (copied) {
+            delay(1000)
+            copied = false
+        }
     }
     val dark = ZulixTheme.colors.isDark
     val label = stringResource(R.string.copy_code)
@@ -315,7 +332,8 @@ private fun CopyCodeButton(code: String, isLast: Boolean) {
             dark -> CopyIconDark
             else -> CopyIconLight
         },
-        label = label, isLast = isLast,
+        label = label,
+        isLast = isLast,
     ) {
         scope.launch {
             clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(label, code)))
@@ -344,8 +362,11 @@ private fun PlaygroundButton(code: String, playgrounds: List<CodePlayground>) {
         CodeButton(
             icon = R.drawable.ic_external_link,
             tint = if (ZulixTheme.colors.isDark) CopyIconDark else CopyIconLight,
-            label = if (single != null) stringResource(R.string.view_in_playground_named, single.name)
-                else stringResource(R.string.view_in_playground),
+            label = if (single != null) {
+                stringResource(R.string.view_in_playground_named, single.name)
+            } else {
+                stringResource(R.string.view_in_playground)
+            },
             isLast = true,
         ) {
             if (single != null) environment.onOpenLink(single.url(code)) else isOpen = true
@@ -354,7 +375,11 @@ private fun PlaygroundButton(code: String, playgrounds: List<CodePlayground>) {
             for (playground in playgrounds) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.view_in_playground_named, playground.name)) },
-                    onClick = { isOpen = false; environment.onOpenLink(playground.url(code)) })
+                    onClick = {
+                        isOpen = false
+                        environment.onOpenLink(playground.url(code))
+                    },
+                )
             }
         }
     }
@@ -416,9 +441,12 @@ private val CopiedDark = Color(0xFF57C273)
  */
 @Composable
 private fun QuoteBlock(block: Block.Quote) {
-    Blocks(block.blocks, Modifier
-        .quoteBar(ZulixTheme.colors.quoteBar, quoteBarInset(), quoteBarWidth())
-        .padding(start = listTextStart(BULLET_TEXT_START_EM)))
+    Blocks(
+        block.blocks,
+        Modifier
+            .quoteBar(ZulixTheme.colors.quoteBar, quoteBarInset(), quoteBarWidth())
+            .padding(start = listTextStart(BULLET_TEXT_START_EM)),
+    )
 }
 
 /** How far in the quote bar is (rendered_markdown.css blockquote, .message_embed): 0.2188em. */
@@ -489,7 +517,11 @@ private fun ItemList(list: Block.ItemList) {
     }
     val markerEnd = listTextStart(markerEndEm)
     val textStart = listTextStart(textStartEm)
-    val bullet = when (bulletDepth) { 1 -> "•"; 2 -> "◦"; else -> "▪\uFE0E" }
+    val bullet = when (bulletDepth) {
+        1 -> "•"
+        2 -> "◦"
+        else -> "▪\uFE0E"
+    }
     Column {
         list.items.forEachIndexed { index, item ->
             if (index > 0) Spacer(Modifier.height(spacingBeforeItem(list, index).toDp()))
@@ -519,8 +551,11 @@ private fun ListItem(marker: String, markerStyle: TextStyle, markerEnd: Dp, text
         val mark = measurables[0].measure(Constraints())
         val bodyBaseline = body[FirstBaseline]
         val markBaseline = mark[FirstBaseline]
-        val y = if (bodyBaseline == AlignmentLine.Unspecified || markBaseline == AlignmentLine.Unspecified) 0
-            else bodyBaseline - markBaseline
+        val y = if (bodyBaseline == AlignmentLine.Unspecified || markBaseline == AlignmentLine.Unspecified) {
+            0
+        } else {
+            bodyBaseline - markBaseline
+        }
         val width = if (constraints.hasBoundedWidth) constraints.maxWidth else indent + body.width
         layout(width.coerceAtLeast(constraints.minWidth), body.height.coerceAtLeast(constraints.minHeight)) {
             mark.placeRelative(markerEnd.roundToPx() - mark.width, y)
@@ -543,17 +578,20 @@ private fun SpoilerBlock(block: Block.Spoiler) {
     val inFeed = LocalMessageInFeed.current
     val px = webPx()
     val shape = RoundedCornerShape(px * 10)
-    Column(Modifier
-        .fillMaxWidth()
-        .clip(shape)
-        .border(1.dp, SpoilerBorder, shape)
-        .padding(start = px * 10, end = px * 8, top = px * 2, bottom = px * 2)) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .border(1.dp, SpoilerBorder, shape)
+            .padding(start = px * 10, end = px * 8, top = px * 2, bottom = px * 2),
+    ) {
         Row(
             Modifier
                 .fillMaxWidth()
                 .clickable(
                     onClickLabel = stringResource(if (isOpen) R.string.spoiler_hide else R.string.spoiler_show),
-                    role = Role.Button) {
+                    role = Role.Button,
+                ) {
                     // It opens downwards, pushing what's below down, as in the web app.
                     val until = System.nanoTime() + SPOILER_MILLIS * 1_000_000L
                     inFeed?.keepTop(isChanging = { System.nanoTime() < until })
@@ -563,14 +601,19 @@ private fun SpoilerBlock(block: Block.Spoiler) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             CompositionLocalProvider(LocalTextStyle provides LocalTextStyle.current.copy(fontWeight = FontWeight.Bold)) {
-                if (block.header.isEmpty()) Text(stringResource(R.string.spoiler), Modifier.weight(1f))
-                else Blocks(block.header, Modifier.weight(1f))
+                if (block.header.isEmpty()) {
+                    Text(stringResource(R.string.spoiler), Modifier.weight(1f))
+                } else {
+                    Blocks(block.header, Modifier.weight(1f))
+                }
             }
             SpoilerArrow(isOpen)
         }
-        AnimatedVisibility(isOpen,
+        AnimatedVisibility(
+            isOpen,
             enter = expandVertically(SpoilerMotion, expandFrom = Alignment.Top),
-            exit = shrinkVertically(SpoilerMotion, shrinkTowards = Alignment.Top)) {
+            exit = shrinkVertically(SpoilerMotion, shrinkTowards = Alignment.Top),
+        ) {
             Column(Modifier.fillMaxWidth()) {
                 HorizontalDivider(color = SpoilerBorder)
                 Column(Modifier.padding(px * 5)) {
@@ -595,8 +638,11 @@ private val SpoilerMotion = tween<IntSize>(durationMillis = SPOILER_MILLIS, easi
  */
 @Composable
 private fun SpoilerArrow(isOpen: Boolean) {
-    val turn by animateFloatAsState(if (isOpen) 180f else 0f,
-        tween(durationMillis = 400, easing = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)), label = "spoiler arrow")
+    val turn by animateFloatAsState(
+        if (isOpen) 180f else 0f,
+        tween(durationMillis = 400, easing = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)),
+        label = "spoiler arrow",
+    )
     val px = webPx()
     Canvas(Modifier.padding(start = px * 3).size(px * 18, px * 12)) {
         val unit = px.toPx()
@@ -642,8 +688,12 @@ private fun TableView(table: Block.Table) {
                                 .drawBehind {
                                     // Its border, in the room the layout leaves around it, the same line as its neighbours'.
                                     val width = TableBorder.roundToPx().toFloat()
-                                    drawRect(colors.tableBorder, Offset(-width / 2, -width / 2),
-                                        Size(size.width + width, size.height + width), style = Stroke(width))
+                                    drawRect(
+                                        colors.tableBorder,
+                                        Offset(-width / 2, -width / 2),
+                                        Size(size.width + width, size.height + width),
+                                        style = Stroke(width),
+                                    )
                                 }
                                 .then(if (index == 0) Modifier.background(colors.tableHeader) else Modifier)
                                 .padding(px * 4),
@@ -653,8 +703,12 @@ private fun TableView(table: Block.Table) {
                                 else -> Alignment.TopStart
                             },
                         ) {
-                            InlineText(cell?.inlines.orEmpty(), style = LocalTextStyle.current.copy(
-                                fontWeight = if (index == 0) FontWeight.Bold else null))
+                            InlineText(
+                                cell?.inlines.orEmpty(),
+                                style = LocalTextStyle.current.copy(
+                                    fontWeight = if (index == 0) FontWeight.Bold else null,
+                                ),
+                            )
                         }
                     }
                 }
@@ -681,7 +735,9 @@ private fun TableLayout(columns: Int, available: Dp, modifier: Modifier, content
         val room = available.roundToPx() - border * (columns + 1)
         val widths = when {
             most.sum() <= room -> most
+
             least.sum() >= room -> least
+
             else -> {
                 val extra = room - least.sum()
                 val wanted = most.sum() - least.sum()
@@ -698,7 +754,10 @@ private fun TableLayout(columns: Int, available: Dp, modifier: Modifier, content
             var top = border
             placeables.forEachIndexed { y, row ->
                 var left = border
-                row.forEachIndexed { x, cell -> cell.placeRelative(left, top); left += widths[x] + border }
+                row.forEachIndexed { x, cell ->
+                    cell.placeRelative(left, top)
+                    left += widths[x] + border
+                }
                 top += heights[y] + border
             }
         }

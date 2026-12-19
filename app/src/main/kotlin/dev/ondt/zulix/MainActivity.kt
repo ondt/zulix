@@ -23,6 +23,7 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     @Inject lateinit var sessions: SessionManager
+
     @Inject lateinit var userInput: UserInput
 
     private var request by mutableStateOf<LaunchRequest?>(null)

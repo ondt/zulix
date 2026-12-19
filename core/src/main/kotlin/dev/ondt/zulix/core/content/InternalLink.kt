@@ -24,14 +24,20 @@ fun parseInternalLink(url: String, realmUrl: String, selfUserId: Int): InternalL
     for ((operator, operand) in parts.chunked(2).filter { it.size == 2 }.map { it[0] to it[1] }) {
         when (operator) {
             "channel", "stream" -> channelId = operand.substringBefore('-').toIntOrNull() ?: return null
+
             "topic", "subject" -> topic = decodeOperand(operand) ?: return null
+
             "dm", "pm-with" -> {
                 val ids = operand.substringBefore('-').split(',').map { it.toIntOrNull() ?: return null }
                 direct = Conversation.Direct.of(ids, selfUserId)
             }
+
             "near" -> messageId = operand.toLongOrNull()
+
             "with" -> messageId = operand.toLongOrNull()
+
             "is" -> flag = operand
+
             else -> return null // a search this app can't show yet
         }
     }
@@ -91,5 +97,15 @@ fun isSameOrigin(a: String, b: String): Boolean = runCatching { origin(a) == ori
 
 private fun origin(url: String): Triple<String, String, Int> = URI(url).let {
     val scheme = it.scheme.lowercase()
-    Triple(scheme, it.host.lowercase(), if (it.port != -1) it.port else if (scheme == "https") 443 else 80)
+    Triple(
+        scheme,
+        it.host.lowercase(),
+        if (it.port != -1) {
+            it.port
+        } else if (scheme == "https") {
+            443
+        } else {
+            80
+        },
+    )
 }

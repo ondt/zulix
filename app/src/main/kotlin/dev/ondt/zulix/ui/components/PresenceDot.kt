@@ -47,12 +47,14 @@ fun PresenceDot(status: () -> PresenceStatus?, background: Color, modifier: Modi
     val current by remember(status) { derivedStateOf(status) }
     val shown = current ?: return
     val colors = ZulixTheme.colors
-    val description = stringResource(when (shown) {
-        PresenceStatus.ACTIVE -> R.string.presence_active
-        PresenceStatus.IDLE -> R.string.presence_idle
-        PresenceStatus.OFFLINE -> R.string.presence_offline
-        PresenceStatus.DEACTIVATED -> R.string.presence_deactivated
-    })
+    val description = stringResource(
+        when (shown) {
+            PresenceStatus.ACTIVE -> R.string.presence_active
+            PresenceStatus.IDLE -> R.string.presence_idle
+            PresenceStatus.OFFLINE -> R.string.presence_offline
+            PresenceStatus.DEACTIVATED -> R.string.presence_deactivated
+        },
+    )
     Canvas(modifier.size(size + RingWidth * 2).semantics { contentDescription = description }) {
         drawCircle(background)
         drawPresence(shown, colors, background, radius = size.toPx() / 2)
@@ -64,13 +66,21 @@ private fun DrawScope.drawPresence(status: PresenceStatus, colors: ZulixColors, 
     fun ring(color: Color, width: Float) = drawCircle(color, radius - width / 2, style = Stroke(width))
     when (status) {
         PresenceStatus.ACTIVE -> drawCircle(colors.presenceActive, radius)
+
         // Fades out to the right, so it looks half full.
-        PresenceStatus.IDLE -> drawCircle(Brush.horizontalGradient(
-            0.05f to colors.presenceIdle,
-            0.25f to if (colors.isDark) colors.presenceIdle else colors.presenceIdle.copy(alpha = 0.789f).compositeOver(background),
-            1f to background,
-            startX = center.x - radius, endX = center.x + radius), radius)
+        PresenceStatus.IDLE -> drawCircle(
+            Brush.horizontalGradient(
+                0.05f to colors.presenceIdle,
+                0.25f to if (colors.isDark) colors.presenceIdle else colors.presenceIdle.copy(alpha = 0.789f).compositeOver(background),
+                1f to background,
+                startX = center.x - radius,
+                endX = center.x + radius,
+            ),
+            radius,
+        )
+
         PresenceStatus.OFFLINE -> ring(colors.presenceOffline, radius * 0.15f)
+
         PresenceStatus.DEACTIVATED -> {
             val width = radius * 0.227f
             ring(colors.presenceDeactivated, width)

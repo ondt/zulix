@@ -52,8 +52,11 @@ object EmojiOriginals {
         val side = detailSide(width, height, isAnimated)
         return when {
             side <= SERVER_SIZE -> OriginalDecision.Small(side)
+
             isAnimated && (bytes > ANIMATED_KEEP_BYTES || side > ANIMATED_KEEP_SIDE) -> OriginalDecision.Heavy(side)
+
             isAnimated -> OriginalDecision.KeepAsIs(side)
+
             else -> {
                 val stored = min(side, cap)
                 OriginalDecision.Derive(side, stored, sampleSize(side, stored))
@@ -132,10 +135,17 @@ sealed interface OriginalRecord {
             val numbers = parts.drop(1).mapNotNull { it.toIntOrNull() }
             return when (parts[0]) {
                 "absent" -> Absent
+
                 "small" -> numbers.singleOrNull()?.let(::Small)
+
                 "heavy" -> numbers.singleOrNull()?.let(::Heavy)
-                "ready" -> if (parts.size == 4 && numbers.size == 2 && parts[3] in setOf("animated", "still"))
-                    Ready(numbers[0], numbers[1], parts[3] == "animated") else null
+
+                "ready" -> if (parts.size == 4 && numbers.size == 2 && parts[3] in setOf("animated", "still")) {
+                    Ready(numbers[0], numbers[1], parts[3] == "animated")
+                } else {
+                    null
+                }
+
                 else -> null
             }
         }
@@ -166,8 +176,7 @@ object ImageFrames {
 
     fun isAnimated(bytes: ByteArray) = count(bytes) > 1
 
-    private fun ByteArray.startsWith(text: String) =
-        size >= text.length && text.indices.all { this[it] == text[it].code.toByte() }
+    private fun ByteArray.startsWith(text: String) = size >= text.length && text.indices.all { this[it] == text[it].code.toByte() }
 
     private fun ByteArray.u8(at: Int) = this[at].toInt() and 0xFF
 
@@ -188,7 +197,11 @@ object ImageFrames {
         }
         while (at < bytes.size && frames < 2) {
             when (bytes.u8(at++)) {
-                0x21 -> { at++; if (!skipBlocks()) break } // an extension: its label, then its blocks
+                0x21 -> {
+                    at++
+                    if (!skipBlocks()) break
+                } // an extension: its label, then its blocks
+
                 0x2C -> {
                     if (at + 9 > bytes.size) break
                     val local = bytes.u8(at + 8)
@@ -198,6 +211,7 @@ object ImageFrames {
                     frames++
                     if (!skipBlocks()) break
                 }
+
                 else -> break // 0x3B ends it; anything else is damage
             }
         }

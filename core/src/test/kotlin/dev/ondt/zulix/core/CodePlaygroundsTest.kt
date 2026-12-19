@@ -19,8 +19,10 @@ class CodePlaygroundsTest {
 
     @Test fun expandsTemplatesAsTheWebAppDoes() {
         // Simple expansion: encodeURIComponent, with ! ' ( ) escaped as well.
-        assertEquals("https://play.example/?code=print%28%22hi%21%22%29%0A",
-            expand("https://play.example/?code={code}", "print(\"hi!\")\n"))
+        assertEquals(
+            "https://play.example/?code=print%28%22hi%21%22%29%0A",
+            expand("https://play.example/?code={code}", "print(\"hi!\")\n"),
+        )
         assertEquals("https://play.example/a%20b%2Fc*-_.~%27", expand("https://play.example/{code}", "a b/c*-_.~'"))
         assertEquals("https://play.example/%C3%A9%F0%9F%98%80", expand("https://play.example/{code}", "é😀"))
         // Query and fragment forms.
@@ -54,15 +56,28 @@ class CodePlaygroundsTest {
     }
 
     @Test fun keepsThemFromRegisterAndEvents() {
-        var state = RealmState.from(Json { ignoreUnknownKeys = true }.decodeFromString(InitialSnapshot.serializer(),
-            """{"queue_id":"q","last_event_id":0,"user_id":1,
-            "realm_playgrounds":[{"id":1,"name":"Python playground","pygments_language":"Python","url_template":"https://python.example.com?code={code}"}]}"""))
-        assertEquals(listOf(CodePlayground(1, "Python playground", "Python", "https://python.example.com?code={code}")),
-            state.codePlaygrounds)
+        var state = RealmState.from(
+            Json { ignoreUnknownKeys = true }.decodeFromString(
+                InitialSnapshot.serializer(),
+                """{"queue_id":"q","last_event_id":0,"user_id":1,
+            "realm_playgrounds":[{"id":1,"name":"Python playground","pygments_language":"Python","url_template":"https://python.example.com?code={code}"}]}""",
+            ),
+        )
+        assertEquals(
+            listOf(CodePlayground(1, "Python playground", "Python", "https://python.example.com?code={code}")),
+            state.codePlaygrounds,
+        )
         // The event's shape from the API documentation (zerver/openapi/zulip.yaml at 13.5).
-        state = state.reduce(Event.parse(ZulipJson, Json.parseToJsonElement("""{"type": "realm_playgrounds", "realm_playgrounds":
+        state = state.reduce(
+            Event.parse(
+                ZulipJson,
+                Json.parseToJsonElement(
+                    """{"type": "realm_playgrounds", "realm_playgrounds":
             [{"id": 2, "name": "Rust playground", "pygments_language": "Rust", "url_template": "https://play.rust-lang.org/?code={code}"}],
-            "id": 0}""").jsonObject))
+            "id": 0}""",
+                ).jsonObject,
+            ),
+        )
         assertEquals(listOf("Rust playground"), state.codePlaygrounds.map { it.name })
     }
 }

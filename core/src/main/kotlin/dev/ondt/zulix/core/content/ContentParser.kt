@@ -20,7 +20,11 @@ fun parseMessageContent(html: String): MessageContent {
     document.outputSettings().prettyPrint(false)
     val body = document.body()
     val blocks = parseBlocks(body.childNodes())
-    return MessageContent(if (EQUATION_NUMBER in html) numberEquations(blocks) else blocks, isOnlyEmoji = isOnlyEmoji(body), isRtl = isRtl(body.text()))
+    return MessageContent(
+        if (EQUATION_NUMBER in html) numberEquations(blocks) else blocks,
+        isOnlyEmoji = isOnlyEmoji(body),
+        isRtl = isRtl(body.text()),
+    )
 }
 
 /**
@@ -36,10 +40,14 @@ internal fun isRtl(text: String): Boolean {
         index += Character.charCount(char)
         when (char) {
             0x2066, 0x2067, 0x2068 -> isolates++
+
             0x2069 -> if (isolates > 0) isolates--
-            else -> if (isolates == 0) when (Character.getDirectionality(char)) {
-                Character.DIRECTIONALITY_RIGHT_TO_LEFT, Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC -> return true
-                Character.DIRECTIONALITY_LEFT_TO_RIGHT -> return false
+
+            else -> if (isolates == 0) {
+                when (Character.getDirectionality(char)) {
+                    Character.DIRECTIONALITY_RIGHT_TO_LEFT, Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC -> return true
+                    Character.DIRECTIONALITY_LEFT_TO_RIGHT -> return false
+                }
             }
         }
     }
@@ -84,6 +92,7 @@ private fun parseBlocks(nodes: List<Node>): List<Block> {
     for (node in nodes) {
         when (node) {
             is TextNode -> if (!node.isBlank || loose.isNotEmpty()) loose.add(node)
+
             is Element -> {
                 if (node.normalName() in INLINE_TAGS) {
                     loose.add(node)
@@ -92,6 +101,7 @@ private fun parseBlocks(nodes: List<Node>): List<Block> {
                     parseBlock(node).forEach(::add)
                 }
             }
+
             else -> Unit
         }
     }
@@ -101,30 +111,51 @@ private fun parseBlocks(nodes: List<Node>): List<Block> {
 
 private fun parseBlock(element: Element): List<Block> = when (element.normalName()) {
     "p" -> parseParagraph(element.childNodes(), isParagraph = true, Block::Paragraph)
+
     "h1", "h2", "h3", "h4", "h5", "h6" -> {
         val level = element.normalName().drop(1).toInt()
         parseParagraph(element.childNodes(), isParagraph = false) { Block.Heading(level, it) }
     }
+
     "ul" -> listOf(Block.ItemList(start = null, parseItems(element), isLoose(element)))
+
     "ol" -> listOf(Block.ItemList(start = element.attr("start").toIntOrNull() ?: 1, parseItems(element), isLoose(element)))
+
     "blockquote" -> listOf(Block.Quote(parseBlocks(element.childNodes())))
+
     "hr" -> listOf(Block.Rule)
+
     "table" -> listOf(parseTable(element))
+
     "pre" -> listOf(Block.Code(language = null, parseCode(element)))
+
     "audio" -> listOf(Block.Media(element.attr("src"), element.attr("title")))
+
     "div" -> when {
-        element.hasClass("codehilite") -> listOf(Block.Code(
-            language = element.attr("data-code-language").ifEmpty { null },
-            tokens = parseCode(element)))
-        element.hasClass("spoiler-block") -> listOf(Block.Spoiler(
-            header = element.child("spoiler-header")?.let { parseBlocks(it.childNodes()) }.orEmpty(),
-            content = element.child("spoiler-content")?.let { parseBlocks(it.childNodes()) }.orEmpty()))
+        element.hasClass("codehilite") -> listOf(
+            Block.Code(
+                language = element.attr("data-code-language").ifEmpty { null },
+                tokens = parseCode(element),
+            ),
+        )
+
+        element.hasClass("spoiler-block") -> listOf(
+            Block.Spoiler(
+                header = element.child("spoiler-header")?.let { parseBlocks(it.childNodes()) }.orEmpty(),
+                content = element.child("spoiler-content")?.let { parseBlocks(it.childNodes()) }.orEmpty(),
+            ),
+        )
+
         element.hasClass("message_inline_video") -> listOfNotNull(parseVideo(element)?.let { Block.Images(listOf(it)) })
+
         element.hasClass("message_inline_image") || element.hasClass("message_inline_ref") ->
             listOfNotNull(parseImagePreview(element)?.let { Block.Images(listOf(it)) })
+
         element.hasClass("message_embed") -> listOfNotNull(parseEmbed(element))
+
         else -> parseBlocks(element.childNodes())
     }
+
     else -> parseBlocks(element.childNodes())
 }
 
@@ -163,12 +194,11 @@ private fun parseTable(table: Element): Block.Table {
     }
     return Block.Table(
         header = table.selectFirst("thead tr")?.let(::cells).orEmpty(),
-        rows = table.select("tbody tr").map(::cells))
+        rows = table.select("tbody tr").map(::cells),
+    )
 }
 
-private fun parseImage(
-    img: Element, link: String?, title: String, kind: MediaKind = MediaKind.IMAGE, dataId: String? = null,
-): Image {
+private fun parseImage(img: Element, link: String?, title: String, kind: MediaKind = MediaKind.IMAGE, dataId: String? = null): Image {
     val size = img.attr("data-original-dimensions").split('x').mapNotNull { it.toIntOrNull() }
     var src = img.attr("src")
     // As the web app does (postprocess_content.ts): older messages have YouTube's 120x90 picture,
@@ -183,7 +213,8 @@ private fun parseImage(
         isLoading = img.hasClass("image-loading-placeholder"),
         kind = kind,
         isAnimated = img.attr("data-animated") == "true",
-        youTubeId = if (kind == MediaKind.YOUTUBE) youTubeVideoId(src, dataId) else null)
+        youTubeId = if (kind == MediaKind.YOUTUBE) youTubeVideoId(src, dataId) else null,
+    )
 }
 
 private val YOUTUBE_SMALL = Regex("/default\\.jpg$")
@@ -200,8 +231,13 @@ private fun parseImagePreview(element: Element): Image? {
         element.hasClass("embed-video") || element.hasClass("vimeo-video") -> MediaKind.EMBED_VIDEO
         else -> MediaKind.IMAGE
     }
-    return parseImage(img, link?.attr("href")?.ifEmpty { null }, link?.attr("title").orEmpty(), kind,
-        dataId = link?.attr("data-id")?.ifEmpty { null })
+    return parseImage(
+        img,
+        link?.attr("href")?.ifEmpty { null },
+        link?.attr("title").orEmpty(),
+        kind,
+        dataId = link?.attr("data-id")?.ifEmpty { null },
+    )
 }
 
 /** An uploaded or linked video file. The preview shows the video from its src; a tap opens the link. */
@@ -210,9 +246,15 @@ private fun parseVideo(element: Element): Image? {
     val video = element.selectFirst("video")
     val href = link?.attr("href")?.ifEmpty { null }
     val src = video?.attr("src")?.ifEmpty { null } ?: href ?: return null
-    return Image(thumbnailUrl = src, originalUrl = href ?: src,
+    return Image(
+        thumbnailUrl = src,
+        originalUrl = href ?: src,
         title = link?.attr("title").orEmpty().ifEmpty { fileName(href ?: src).orEmpty() },
-        width = null, height = null, isLoading = false, kind = MediaKind.VIDEO)
+        width = null,
+        height = null,
+        isLoading = false,
+        kind = MediaKind.VIDEO,
+    )
 }
 
 private fun fileName(url: String) = url.substringBefore('?').substringAfterLast('/').takeIf { '.' in it }
@@ -226,7 +268,8 @@ private fun parseEmbed(element: Element): Block? {
         title = element.selectFirst(".message_embed_title")?.text().orEmpty(),
         description = element.selectFirst(".message_embed_description")?.text().orEmpty(),
         imageUrl = element.selectFirst(".message_embed_image")?.attr("style")
-            ?.let { CSS_URL.find(it)?.groupValues?.get(1) })
+            ?.let { CSS_URL.find(it)?.groupValues?.get(1) },
+    )
 }
 
 /**
@@ -248,9 +291,12 @@ private fun parseParagraph(nodes: List<Node>, isParagraph: Boolean, makeBlock: (
         val standalone = (node as? Element)?.let { element ->
             when {
                 element.hasClass("katex-display") -> Block.MathBlock(element.tex(), element.katexHtml())
+
                 element.hasClass("inline-image") && isParagraph && !element.isRunInlineWithText() ->
                     Block.Images(listOf(parseImage(element, link = null, title = element.attr("alt"))))
+
                 element.normalName() == "audio" -> parseBlock(element).single()
+
                 else -> null
             }
         }
@@ -268,9 +314,14 @@ private fun parseParagraph(nodes: List<Node>, isParagraph: Boolean, makeBlock: (
     }
     flush()
     return blocks.mapIndexed { index, block ->
-        if (block !is Block.Images) block
-        else block.copy(textBefore = blocks.getOrNull(index - 1) is Block.Paragraph,
-            textAfter = blocks.getOrNull(index + 1) is Block.Paragraph)
+        if (block !is Block.Images) {
+            block
+        } else {
+            block.copy(
+                textBefore = blocks.getOrNull(index - 1) is Block.Paragraph,
+                textAfter = blocks.getOrNull(index + 1) is Block.Paragraph,
+            )
+        }
     }
 }
 
@@ -322,12 +373,19 @@ private fun parseInline(node: Node): List<Inline> {
     fun children() = parseNested(element.childNodes())
     return when (element.normalName()) {
         "strong", "b" -> listOf(Inline.Styled(Inline.Style.BOLD, children()))
+
         "em", "i" -> listOf(Inline.Styled(Inline.Style.ITALIC, children()))
+
         "del", "s" -> listOf(Inline.Styled(Inline.Style.STRIKETHROUGH, children()))
+
         "code" -> listOf(Inline.Code(element.wholeText()))
+
         "br" -> listOf(Inline.LineBreak)
+
         "a" -> listOf(Inline.Link(element.attr("href"), children(), channelLink(element)))
+
         "time" -> listOf(parseTime(element))
+
         "img" -> if (element.hasClass("emoji")) {
             listOf(Inline.CustomEmoji(element.attr("src"), element.attr("alt").trim(':')))
         } else if (element.hasClass("inline-image")) {
@@ -336,7 +394,9 @@ private fun parseInline(node: Node): List<Inline> {
             val url = element.attr("data-original-src").ifEmpty { element.attr("src") }
             listOf(Inline.Link(url, listOf(Inline.Text(element.attr("alt").ifEmpty { "image" }))))
         }
+
         "span" -> parseSpan(element) ?: children()
+
         else -> children()
     }
 }
@@ -373,11 +433,15 @@ private fun parseSpan(element: Element): List<Inline>? {
     val classes = element.classNames()
     return when {
         "katex" in classes || "katex-display" in classes -> listOf(Inline.Math(element.tex(), element.katexHtml()))
+
         // As the web app shows it: the text the server put there, in grey.
         "tex-error" in classes -> listOf(Inline.Math(element.wholeText(), isError = true))
+
         "emoji" in classes -> listOf(parseEmoji(element, classes))
+
         "user-mention" in classes || "user-group-mention" in classes || "topic-mention" in classes ->
             listOf(parseMention(element, classes))
+
         else -> null
     }
 }
@@ -392,11 +456,18 @@ private fun parseMention(element: Element, classes: Set<String>): Inline.Mention
     val userId = element.attr("data-user-id")
     val kind = when {
         "user-group-mention" in classes -> Inline.MentionKind.GROUP
+
         "topic-mention" in classes || "channel-wildcard-mention" in classes || userId == "*" ||
             element.attr("data-user-email") == "*" -> Inline.MentionKind.WILDCARD
+
         else -> Inline.MentionKind.USER
     }
-    return Inline.Mention(element.text(), userId.toIntOrNull(), kind, isSilent = "silent" in classes,
+    return Inline.Mention(
+        element.text(),
+        userId.toIntOrNull(),
+        kind,
+        isSilent = "silent" in classes,
         groupId = if (kind == Inline.MentionKind.GROUP) element.attr("data-user-group-id").toIntOrNull() else null,
-        isTopicWildcard = "topic-mention" in classes)
+        isTopicWildcard = "topic-mention" in classes,
+    )
 }

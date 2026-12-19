@@ -33,8 +33,10 @@ sealed interface Task {
         enum class Phase {
             /** The request is sent, and the server is making the answer. */
             Waiting,
+
             /** The answer is arriving. */
             Downloading,
+
             /** It's all here, and being read into the account's state. */
             Reading,
         }

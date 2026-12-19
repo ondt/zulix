@@ -31,7 +31,10 @@ class UserStatusTest {
 
     private class Fixture(val server: FakeServer, val session: ZulipSession, val settle: () -> Unit) {
         val state get() = session.state.value!!
-        fun push(event: String) { server.push(event); settle() }
+        fun push(event: String) {
+            server.push(event)
+            settle()
+        }
     }
 
     // As get_all_users_status_dict sends them: by user ID as a string, each field only when set.
@@ -70,8 +73,10 @@ class UserStatusTest {
         push("""{"type":"user_status","user_id":8,"emoji_name":"party","emoji_code":"3","reaction_type":"realm_emoji"}""")
         assertEquals(Emoji(Emoji.CUSTOM, "3", "party"), state.statusEmoji(8))
         // A new status for someone who had none.
-        push("""{"type":"user_status","user_id":12,"status_text":"Vacationing","emoji_name":"palm_tree","emoji_code":"1f334",
-            "reaction_type":"unicode_emoji"}""")
+        push(
+            """{"type":"user_status","user_id":12,"status_text":"Vacationing","emoji_name":"palm_tree","emoji_code":"1f334",
+            "reaction_type":"unicode_emoji"}""",
+        )
         assertEquals(UserStatus("Vacationing", Emoji(Emoji.UNICODE, "1f334", "palm_tree")), state.userStatus[12])
         // Clearing the status sends empty fields, and with nothing left the user has none, as the server keeps it.
         push("""{"type":"user_status","user_id":8,"status_text":"","emoji_name":"","emoji_code":"","reaction_type":"unicode_emoji"}""")
@@ -96,15 +101,17 @@ class UserStatusTest {
         ""","realm_users":[{"user_id":5,"full_name":"Me","is_bot":false},{"user_id":8,"full_name":"Aaron","is_bot":false},
             {"user_id":20,"full_name":"Me","is_bot":true,"bot_type":1,"bot_owner_id":5}],
            "realm_non_active_users":[{"user_id":21,"full_name":"Old bot","is_bot":true,"bot_type":1,"bot_owner_id":5}],
-           "cross_realm_bots":[{"user_id":1,"full_name":"Notification Bot","is_bot":true,"is_system_bot":true}]"""
+           "cross_realm_bots":[{"user_id":1,"full_name":"Notification Bot","is_bot":true,"is_system_bot":true}]""",
     ) {
         assertTrue(state.users.getValue(20).isBot)
         assertFalse(state.users.getValue(5).isBot)
         assertTrue(state.users.getValue(21).isBot)
         assertFalse(state.users.getValue(21).isActive)
         assertTrue(state.users.getValue(1).isBot)
-        push("""{"type":"realm_user","op":"add","person":{"user_id":22,"full_name":"New bot","is_bot":true,"bot_type":1,
-            "bot_owner_id":5,"avatar_url":"/avatar/22","email":"new-bot@example.com","role":400}}""")
+        push(
+            """{"type":"realm_user","op":"add","person":{"user_id":22,"full_name":"New bot","is_bot":true,"bot_type":1,
+            "bot_owner_id":5,"avatar_url":"/avatar/22","email":"new-bot@example.com","role":400}}""",
+        )
         assertTrue(state.users.getValue(22).isBot)
     }
 }

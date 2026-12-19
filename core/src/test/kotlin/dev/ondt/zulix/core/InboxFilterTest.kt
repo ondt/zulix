@@ -22,9 +22,10 @@ import kotlin.time.Duration.Companion.seconds
 class InboxFilterTest {
     private val me = 1
 
-    private fun channel(id: Int, name: String, muted: Boolean = false, archived: Boolean = false) =
-        Channel(id, name, "", "#76ce90", isPrivate = false, isWebPublic = false, isMuted = muted, isPinned = false,
-            isArchived = archived, isRecentlyActive = true, folderId = null)
+    private fun channel(id: Int, name: String, muted: Boolean = false, archived: Boolean = false) = Channel(
+        id, name, "", "#76ce90", isPrivate = false, isWebPublic = false, isMuted = muted, isPinned = false,
+        isArchived = archived, isRecentlyActive = true, folderId = null,
+    )
 
     private val design = channel(10, "design")
     private val social = channel(11, "social", muted = true)
@@ -47,8 +48,12 @@ class InboxFilterTest {
     private val glen = Conversation.Direct.of(listOf(3), me)
 
     private val visibility = mapOf(
-        muted to TopicVisibility.MUTED, unmuted to TopicVisibility.UNMUTED, followed to TopicVisibility.FOLLOWED,
-        loud to TopicVisibility.UNMUTED, tracked to TopicVisibility.FOLLOWED)
+        muted to TopicVisibility.MUTED,
+        unmuted to TopicVisibility.UNMUTED,
+        followed to TopicVisibility.FOLLOWED,
+        loud to TopicVisibility.UNMUTED,
+        tracked to TopicVisibility.FOLLOWED,
+    )
 
     // Message IDs set the order, newest first: the higher, the newer.
     private val unreads = listOf(plain, muted, unmuted, followed, quiet, loud, tracked, archived, unsubscribed, alma, glen)
@@ -57,9 +62,11 @@ class InboxFilterTest {
     private val realm = RealmState(
         selfUserId = me, realmIconUrl = null, featureLevel = 400, emptyTopicName = "general chat", mandatoryTopics = false,
         maxMessageLength = 10000, maxTopicLength = 60,
-        users = listOf(User(me, "Sam Lee", null, isBot = false, email = "sam@example.com"),
+        users = listOf(
+            User(me, "Sam Lee", null, isBot = false, email = "sam@example.com"),
             User(2, "Alma Arbour", null, isBot = false, email = "alma@example.com"),
-            User(3, "Glen Brice", null, isBot = false, email = "glen@example.com")).associateBy { it.id }.toPersistentHashMap(),
+            User(3, "Glen Brice", null, isBot = false, email = "glen@example.com"),
+        ).associateBy { it.id }.toPersistentHashMap(),
         channels = listOf(design, social, old).associateBy { it.id }.toPersistentHashMap(),
         folders = persistentHashMapOf(),
         topicVisibility = visibility.toPersistentHashMap(), mutedUserIds = setOf(3), unreads = unreads,

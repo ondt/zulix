@@ -187,8 +187,10 @@ class EmojiPreloader @Inject constructor(
             async {
                 permits.withPermit {
                     // To disk only: a failure just means it's fetched when it's first shown.
-                    val result = loader.execute(ImageRequest.Builder(context).data(url)
-                        .memoryCachePolicy(CachePolicy.DISABLED).decoderFactory(BlackholeDecoder.Factory()).build())
+                    val result = loader.execute(
+                        ImageRequest.Builder(context).data(url)
+                            .memoryCachePolicy(CachePolicy.DISABLED).decoderFactory(BlackholeDecoder.Factory()).build(),
+                    )
                     result !is ErrorResult || (result.throwable as? HttpException)?.response?.code in 400..499
                 }
             }

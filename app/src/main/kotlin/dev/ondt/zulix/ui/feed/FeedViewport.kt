@@ -16,10 +16,8 @@ internal class FeedViewport(private val list: LazyListState, private val scope: 
 
     /** The message whose row has [key]. */
     fun message(key: Any) = object : MessageInFeed {
-        override fun keepTop(isChanging: () -> Boolean, onScrolled: () -> Unit) =
-            hold(key, PinnedEdge.TOP, isChanging, onScrolled)
-        override fun keepBottom(isChanging: () -> Boolean, onScrolled: () -> Unit) =
-            hold(key, PinnedEdge.BOTTOM, isChanging, onScrolled)
+        override fun keepTop(isChanging: () -> Boolean, onScrolled: () -> Unit) = hold(key, PinnedEdge.TOP, isChanging, onScrolled)
+        override fun keepBottom(isChanging: () -> Boolean, onScrolled: () -> Unit) = hold(key, PinnedEdge.BOTTOM, isChanging, onScrolled)
     }
 
     /**
@@ -61,7 +59,12 @@ internal class FeedViewport(private val list: LazyListState, private val scope: 
                         break
                     }
                     val now = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }?.size ?: break
-                    if (now != size) { size = now; unchangedFrames = 0 } else unchangedFrames++
+                    if (now != size) {
+                        size = now
+                        unchangedFrames = 0
+                    } else {
+                        unchangedFrames++
+                    }
                     if (!isChanging() && unchangedFrames >= 2) break
                 }
             } finally {

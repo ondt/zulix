@@ -32,11 +32,14 @@ data class MessageContent(val blocks: List<Block>, val isOnlyEmoji: Boolean = fa
 
 private fun Block.preview(): List<Inline> = when (this) {
     is Block.Paragraph -> inlines.preview()
+
     is Block.Heading -> inlines.preview()
+
     is Block.Table -> (listOf(header) + rows).flatMapIndexed { index, row ->
         listOfNotNull(Inline.Text(" ").takeIf { index > 0 }) +
             row.flatMapIndexed { column, cell -> listOfNotNull(Inline.Text(" | ").takeIf { column > 0 }) + cell.inlines.preview() }
     }
+
     else -> listOf(Inline.Text(plainText()))
 }
 
@@ -56,6 +59,7 @@ sealed interface Block {
         val text get() = tokens.joinToString("") { it.text }
     }
     data class Quote(val blocks: List<Block>) : Block
+
     /**
      * [start] is null for bullet lists. A list is [loose] when the server wrapped its items' text in
      * paragraphs, as it does for items written with blank lines between them; those get more room.
@@ -63,17 +67,20 @@ sealed interface Block {
     data class ItemList(val start: Int?, val items: List<List<Block>>, val loose: Boolean = false) : Block
     data class Spoiler(val header: List<Block>, val content: List<Block>) : Block
     /** [katexHtml] is the server's KaTeX layout of it (its .katex-html element), or null if there is none to draw. */
+
     /**
      * [firstEquation] is the number of its first automatically numbered equation, if it has any:
      * they count up through the message (see EquationNumbers.kt).
      */
     data class MathBlock(val tex: String, val katexHtml: String? = null, val firstEquation: Int = 1) : Block
+
     /**
      * A gallery of image and video previews, as the web app groups them (postprocess_content.ts).
      * A gallery the server put inside a paragraph, between lines of its text, has [textBefore] or
      * [textAfter]: the web app gives it half the usual room from that text.
      */
     data class Images(val images: List<Image>, val textBefore: Boolean = false, val textAfter: Boolean = false) : Block
+
     /** An audio file, which the web app draws as a player. */
     data class Media(val url: String, val title: String) : Block
     data class Table(val header: List<Cell>, val rows: List<List<Cell>>) : Block
@@ -112,11 +119,14 @@ data class Image(
 
 enum class MediaKind {
     IMAGE,
+
     /** An uploaded or linked video file. */
     VIDEO,
     YOUTUBE,
+
     /** Another site's video the server found with oEmbed, such as Vimeo. */
-    EMBED_VIDEO;
+    EMBED_VIDEO,
+    ;
 
     val isVideo get() = this != IMAGE
 }
@@ -125,26 +135,35 @@ sealed interface Inline {
     data class Text(val text: String) : Inline
     data class Styled(val style: Style, val children: List<Inline>) : Inline
     data class Code(val text: String) : Inline
+
     /** [channel] says where a link the server wrote to a channel, topic or message goes. */
     data class Link(val url: String, val children: List<Inline>, val channel: ChannelLink? = null) : Inline
+
     /**
      * [userId] is the person's, null for groups and wildcards such as @all; [groupId] is the
      * group's, for a mention of a group. [isTopicWildcard] tells @topic from the wildcards
      * for everyone in the channel.
      */
     data class Mention(
-        val text: String, val userId: Int?, val kind: MentionKind, val isSilent: Boolean, val groupId: Int? = null,
+        val text: String,
+        val userId: Int?,
+        val kind: MentionKind,
+        val isSilent: Boolean,
+        val groupId: Int? = null,
         val isTopicWildcard: Boolean = false,
     ) : Inline
+
     /** A standard emoji: [text] is its characters, [code] says which picture to draw for it. */
     data class Emoji(val text: String, val name: String, val code: String) : Inline
     data class CustomEmoji(val imageUrl: String, val name: String) : Inline
     data class Time(val instant: Instant) : Inline
+
     /**
      * [katexHtml] is the server's KaTeX layout of it (its .katex-html element). When the server
      * couldn't render the TeX, [isError] is set and [tex] is the text it shows instead.
      */
     data class Math(val tex: String, val katexHtml: String? = null, val isError: Boolean = false, val firstEquation: Int = 1) : Inline
+
     /** An uploaded image written into a line of text, which the web app keeps in the line. */
     data class Picture(val image: Image) : Inline
     data object LineBreak : Inline
@@ -161,21 +180,32 @@ sealed interface Inline {
 
 fun Block.plainText(): String = when (this) {
     is Block.Paragraph -> inlines.plainText()
+
     is Block.Heading -> inlines.plainText()
+
     is Block.Code -> text.trimEnd()
+
     is Block.Quote -> blocks.joinToString("\n") { it.plainText() }.prependIndent("> ")
+
     is Block.ItemList -> items.mapIndexed { index, item ->
         val marker = if (start == null) "• " else "${start + index}. "
         marker + item.joinToString("\n") { it.plainText() }
     }.joinToString("\n")
+
     is Block.Spoiler -> header.joinToString("\n") { it.plainText() }.ifEmpty { "Spoiler" }
+
     is Block.MathBlock -> tex
+
     is Block.Images -> images.joinToString(" ") { it.title.ifEmpty { "[image]" } }
+
     is Block.Media -> title
+
     is Block.Table -> (listOf(header) + rows).joinToString("\n") { row ->
         row.joinToString(" | ") { it.inlines.plainText() }
     }
+
     is Block.LinkPreview -> ""
+
     Block.Rule -> "---"
 }
 

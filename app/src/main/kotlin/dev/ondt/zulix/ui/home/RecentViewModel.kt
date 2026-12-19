@@ -61,22 +61,34 @@ class RecentViewModel @Inject constructor(sessions: SessionManager, private val 
     val presence: Flow<Presence?> = session.presence
 
     private val all = combine(session.state.filterNotNull(), session.store.newest, session.store.senders, session.store.from) {
-        realm, newest, senders, from -> realm to realm.recentConversations(newest.orEmpty().values, senders, from ?: 0)
+            realm,
+            newest,
+            senders,
+            from,
+        ->
+        realm to realm.recentConversations(newest.orEmpty().values, senders, from ?: 0)
     }
 
     private val choices = combine(settings.filters.filterNotNull(), _query, _sort, ::Triple)
 
     /** Null until the first connection. */
     val state: StateFlow<RecentUiState?> = combine(all, choices) { (realm, conversations), (saved, query, sort) ->
-        val filters = RecentFilters(saved.view, saved.includeDms, saved.unread, saved.participated,
-            FolderFilter.of(saved.folder, realm.folders))
+        val filters = RecentFilters(
+            saved.view,
+            saved.includeDms,
+            saved.unread,
+            saved.participated,
+            FolderFilter.of(saved.folder, realm.folders),
+        )
         RecentUiState(realm, realm.recentRows(conversations, filters, query, sort), filters, conversations.isNotEmpty())
     }
         .conflate()
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    fun setQuery(query: String) { _query.value = query }
+    fun setQuery(query: String) {
+        _query.value = query
+    }
 
     fun chooseSort(column: RecentSortBy) = _sort.update { it.choose(column) }
 

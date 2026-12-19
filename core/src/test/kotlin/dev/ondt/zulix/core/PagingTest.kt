@@ -106,7 +106,10 @@ class PagingTest {
         assertEquals("nothing more to fetch", listOf("100", "51", "200"), anchors())
     }
 
-    @Test fun pagingWhileThePageAheadIsOnItsWayWaitsForIt() = test({ lunchOf(300); holdPages = CompletableDeferred() }) {
+    @Test fun pagingWhileThePageAheadIsOnItsWayWaitsForIt() = test({
+        lunchOf(300)
+        holdPages = CompletableDeferred()
+    }) {
         val (window, _) = open(Narrow.InConversation(lunch))
         settle()
         assertEquals(listOf("newest", "251"), anchors())
@@ -122,7 +125,10 @@ class PagingTest {
         assertEquals("then the next page ahead", listOf("newest", "251", "151"), anchors())
     }
 
-    @Test fun closingTheWindowCancelsThePageAhead() = test({ lunchOf(300); holdPages = CompletableDeferred() }) {
+    @Test fun closingTheWindowCancelsThePageAhead() = test({
+        lunchOf(300)
+        holdPages = CompletableDeferred()
+    }) {
         val (_, job) = open(Narrow.InConversation(lunch))
         settle()
         assertEquals(listOf("newest", "251"), anchors())

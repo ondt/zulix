@@ -16,7 +16,8 @@ enum class InboxFilter(val key: String) {
     STANDARD("unmuted_topics"),
 
     /** "All topics": includes muted channels and topics. */
-    ALL("all_topics");
+    ALL("all_topics"),
+    ;
 
     companion object {
         val DEFAULT = STANDARD
@@ -37,9 +38,11 @@ fun RealmState.inboxShows(topic: Conversation.Topic, filter: InboxFilter): Boole
     if (channel.isArchived) return false
     return when (filter) {
         InboxFilter.FOLLOWED -> visibility(topic) == TopicVisibility.FOLLOWED
+
         // Hidden when the topic is muted, or its channel is and the topic isn't unmuted or
         // followed: exactly when isMuted says so.
         InboxFilter.STANDARD -> !isMuted(topic)
+
         InboxFilter.ALL -> true
     }
 }

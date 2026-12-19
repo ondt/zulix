@@ -28,18 +28,18 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.ondt.zulix.R
@@ -99,9 +99,12 @@ fun LicenseTextScreen(name: String, onBack: () -> Unit) {
         value = withContext(Dispatchers.IO) {
             try {
                 val component = assets.licenseIndex().first { it.name == name }
-                LicenseTexts(component.note, component.files.flatMap { file ->
-                    formatLicenseFile(file, assets.open("$FOLDER/${licenseAsset(file)}").bufferedReader().use { it.readText() })
-                })
+                LicenseTexts(
+                    component.note,
+                    component.files.flatMap { file ->
+                        formatLicenseFile(file, assets.open("$FOLDER/${licenseAsset(file)}").bufferedReader().use { it.readText() })
+                    },
+                )
             } catch (e: Exception) {
                 Log.e("Licenses", "Couldn't show $name", e)
                 LicenseTexts(e.toString(), emptyList())
@@ -119,14 +122,20 @@ fun LicenseTextScreen(name: String, onBack: () -> Unit) {
         texts?.files.orEmpty().forEach { file ->
             when (file) {
                 is LicenseFile.Note -> item { Note(file.text) }
+
                 is LicenseFile.Document -> item {
                     CompositionLocalProvider(LocalTextStyle provides messageStyle) {
                         MessageContentView(file.content, Modifier.fillMaxWidth().padding(horizontal = Margin, vertical = 8.dp))
                     }
                 }
+
                 // A character or two to spare, for any wider than the rest.
-                is LicenseFile.Verbatim -> verbatim(file,
-                    charWidth * ((file.lines.maxOfOrNull { it.length } ?: 0) + 2) + 2 * margin, mono, sideways)
+                is LicenseFile.Verbatim -> verbatim(
+                    file,
+                    charWidth * ((file.lines.maxOfOrNull { it.length } ?: 0) + 2) + 2 * margin,
+                    mono,
+                    sideways,
+                )
             }
         }
     }
@@ -146,6 +155,7 @@ private class LicenseTexts(val note: String?, val files: List<LicenseFile>)
 private class Sideways {
     var offset by mutableFloatStateOf(0f)
     var viewport by mutableIntStateOf(0)
+
     /** The widest text's width, in pixels, with its margins. */
     var widest by mutableFloatStateOf(0f)
     val scrollable = ScrollableState { delta ->
@@ -169,7 +179,8 @@ private fun LazyListScope.verbatim(file: LicenseFile.Verbatim, width: Float, sty
         Box(Modifier.padding(top = 6.dp))
     }
     items(file.lines.size) { index ->
-        Text(file.lines[index],
+        Text(
+            file.lines[index],
             Modifier.fillMaxWidth().clipToBounds().layout { measurable, constraints ->
                 // The line at its own width, never wrapped, moved left by the shared offset.
                 val placeable = measurable.measure(Constraints(minHeight = constraints.minHeight, maxHeight = constraints.maxHeight))
@@ -178,7 +189,10 @@ private fun LazyListScope.verbatim(file: LicenseFile.Verbatim, width: Float, sty
                     placeable.placeRelative(-shift.roundToInt(), 0)
                 }
             }.padding(horizontal = Margin),
-            style = style, softWrap = false, maxLines = 1)
+            style = style,
+            softWrap = false,
+            maxLines = 1,
+        )
     }
     item { Box(Modifier.padding(bottom = 6.dp)) }
 }
@@ -186,14 +200,14 @@ private fun LazyListScope.verbatim(file: LicenseFile.Verbatim, width: Float, sty
 /** A top bar with a back arrow, like Settings' pages, over a list that scrolls by itself. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun LicensePage(
-    title: String, onBack: () -> Unit, modifier: Modifier = Modifier, content: LazyListScope.() -> Unit,
-) {
+private fun LicensePage(title: String, onBack: () -> Unit, modifier: Modifier = Modifier, content: LazyListScope.() -> Unit) {
     Scaffold(
         topBar = {
-            TopAppBar(title = { Text(title) },
+            TopAppBar(
+                title = { Text(title) },
                 navigationIcon = { AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack) },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulixTheme.colors.navigation))
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulixTheme.colors.navigation),
+            )
         },
         containerColor = ZulixTheme.colors.background,
     ) { padding ->

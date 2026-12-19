@@ -22,28 +22,32 @@ fun resizePremultiplied(pixels: ByteArray, sourceWidth: Int, sourceHeight: Int, 
 
     // Across each row first, into floats, then down each column.
     val rows = FloatArray(width * sourceHeight * 4)
-    for (y in 0 until sourceHeight) for (x in 0 until width) {
-        val out = (y * width + x) * 4
-        for (tap in across.taps(x)) {
-            val weight = across.weights[tap]
-            val from = (y * sourceWidth + across.sources[tap]) * 4
-            for (channel in 0 until 4) rows[out + channel] += weight * (pixels[from + channel].toInt() and 0xFF)
+    for (y in 0 until sourceHeight) {
+        for (x in 0 until width) {
+            val out = (y * width + x) * 4
+            for (tap in across.taps(x)) {
+                val weight = across.weights[tap]
+                val from = (y * sourceWidth + across.sources[tap]) * 4
+                for (channel in 0 until 4) rows[out + channel] += weight * (pixels[from + channel].toInt() and 0xFF)
+            }
         }
     }
     val result = ByteArray(width * height * 4)
     val sum = FloatArray(4)
-    for (y in 0 until height) for (x in 0 until width) {
-        sum.fill(0f)
-        for (tap in down.taps(y)) {
-            val weight = down.weights[tap]
-            val from = (down.sources[tap] * width + x) * 4
-            for (channel in 0 until 4) sum[channel] += weight * rows[from + channel]
+    for (y in 0 until height) {
+        for (x in 0 until width) {
+            sum.fill(0f)
+            for (tap in down.taps(y)) {
+                val weight = down.weights[tap]
+                val from = (down.sources[tap] * width + x) * 4
+                for (channel in 0 until 4) sum[channel] += weight * rows[from + channel]
+            }
+            // The filter overshoots a little at edges; colors can't be stronger than their alpha allows.
+            val alpha = sum[3].roundToInt().coerceIn(0, 255)
+            val out = (y * width + x) * 4
+            for (channel in 0 until 3) result[out + channel] = sum[channel].roundToInt().coerceIn(0, alpha).toByte()
+            result[out + 3] = alpha.toByte()
         }
-        // The filter overshoots a little at edges; colors can't be stronger than their alpha allows.
-        val alpha = sum[3].roundToInt().coerceIn(0, 255)
-        val out = (y * width + x) * 4
-        for (channel in 0 until 3) result[out + channel] = sum[channel].roundToInt().coerceIn(0, alpha).toByte()
-        result[out + 3] = alpha.toByte()
     }
     return result
 }

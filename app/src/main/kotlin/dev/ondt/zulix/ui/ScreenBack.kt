@@ -2,6 +2,7 @@
 // instead of GestureLook's own drawing here. Waiting on that release; see also ScreenMotion.kt.
 package dev.ondt.zulix.ui
 
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
@@ -23,7 +24,6 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.animation.EnterExitState
 import androidx.navigation3.runtime.NavEntryDecorator
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigationevent.NavigationEvent
@@ -50,9 +50,11 @@ internal open class GestureLook(private val scope: CoroutineScope) {
     /** The gesture's progress, eased: 0 at rest, 1 across the whole screen. */
     var amount by mutableFloatStateOf(0f)
         private set
+
     /** How far the finger moved up or down, in pixels. */
     var rawY by mutableFloatStateOf(0f)
         private set
+
     /** The veil over the screen below: 1 during a gesture, fading out as it goes through. */
     var veil by mutableFloatStateOf(0f)
         private set
@@ -102,7 +104,9 @@ internal open class GestureLook(private val scope: CoroutineScope) {
         settling = null
         val then = afterSettling
         afterSettling = null
-        amount = 0f; rawY = 0f; veil = 0f
+        amount = 0f
+        rawY = 0f
+        veil = 0f
         then?.invoke()
     }
 
@@ -140,7 +144,9 @@ internal open class GestureLook(private val scope: CoroutineScope) {
  * ModalBottomSheet directly.
  */
 @Stable
-internal class ScreenBack(scope: CoroutineScope) : GestureLook(scope), NavigationEventDispatcherOwner {
+internal class ScreenBack(scope: CoroutineScope) :
+    GestureLook(scope),
+    NavigationEventDispatcherOwner {
     override val navigationEventDispatcher = NavigationEventDispatcher()
     var backStack: List<Any> = emptyList()
 
@@ -158,7 +164,9 @@ internal class ScreenBack(scope: CoroutineScope) : GestureLook(scope), Navigatio
 
         override fun onBackProgressed(event: NavigationEvent) = when (mode) {
             Mode.SCREENS -> follow(event)
+
             Mode.PASS_ON -> relay.progressed(event)
+
             // A button's progress has no finger behind it: the button goes back as the arrow does.
             Mode.BUTTON, Mode.NONE -> Unit
         }
@@ -204,9 +212,15 @@ internal class ScreenBack(scope: CoroutineScope) : GestureLook(scope), Navigatio
         }
         mode = Mode.SCREENS
         begin(event)
-        relay.started(NavigationEvent(
-            swipeEdge = event.swipeEdge, progress = 0f, touchX = event.touchX, touchY = event.touchY,
-            frameTimeMillis = event.frameTimeMillis))
+        relay.started(
+            NavigationEvent(
+                swipeEdge = event.swipeEdge,
+                progress = 0f,
+                touchX = event.touchX,
+                touchY = event.touchY,
+                frameTimeMillis = event.frameTimeMillis,
+            ),
+        )
     }
 
     /**
@@ -227,11 +241,13 @@ internal class ScreenBack(scope: CoroutineScope) : GestureLook(scope), Navigatio
         .graphicsLayer {
             val scale = ScreenMotion.gestureScale(amount)
             if (target() == EnterExitState.PostExit) {
-                scaleX = scale; scaleY = scale
+                scaleX = scale
+                scaleY = scale
                 translationX = ScreenMotion.gestureShiftX(size.width, scale, pivot)
                 translationY = ScreenMotion.gestureShiftY(rawY, size.height, scale, margin)
             } else if (current() == EnterExitState.PreEnter && veil > 0f) {
-                scaleX = scale - ScreenMotion.BELOW_SHRINK * veil; scaleY = scaleX
+                scaleX = scale - ScreenMotion.BELOW_SHRINK * veil
+                scaleY = scaleX
                 translationY = ScreenMotion.gestureShiftY(rawY, size.height, scale, margin)
             }
         }
@@ -295,7 +311,8 @@ internal class TabBack(scope: CoroutineScope) : GestureLook(scope) {
     fun layer(tab: Any): Modifier = Modifier.graphicsLayer {
         if (tab != leaving) return@graphicsLayer
         val scale = ScreenMotion.gestureScale(amount)
-        scaleX = scale; scaleY = scale
+        scaleX = scale
+        scaleY = scale
         translationY = ScreenMotion.gestureShiftY(rawY, size.height, scale, ScreenMotion.DisplayMargin.toPx())
     }
 }

@@ -72,7 +72,8 @@ class StoreFeedTest {
     }
 
     @Test fun savedMessagesTheFetchLacksAreCheckedById() = test({
-        history += topicMessage(15); history += topicMessage(16)
+        history += topicMessage(15)
+        history += topicMessage(16)
         feeds["lunch"] = listOf(topicMessage(17))
         direct[16] = topicMessage(16, topic = "dinner")
     }) {

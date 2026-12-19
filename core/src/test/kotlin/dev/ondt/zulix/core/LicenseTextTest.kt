@@ -8,11 +8,11 @@ import dev.ondt.zulix.core.licenses.licenseAsset
 import dev.ondt.zulix.core.licenses.licenseDocuments
 import dev.ondt.zulix.core.licenses.splitOflNotice
 import dev.ondt.zulix.core.licenses.zulixNotice
-import java.io.File
 import org.jsoup.Jsoup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class LicenseTextTest {
     /** The HTML the root project's licenseDocuments makes; core's build.gradle.kts passes its folder. */
@@ -29,8 +29,10 @@ class LicenseTextTest {
         assertEquals("FontAwesome-OFL.md", licenseAsset(file.name))
         val lines = file.readText().lines().map { it.trimEnd() }.dropLastWhile { it.isEmpty() }
         val banner = lines.indexOfFirst { it.startsWith("SIL OPEN FONT LICENSE") } - 1
-        assertEquals(listOf(LicenseFile.Note(lines.take(banner).joinToString("\n").trimEnd('\n')), LicenseFile.Verbatim(lines.drop(banner))),
-            formatLicenseFile(file.name, file.readText()))
+        assertEquals(
+            listOf(LicenseFile.Note(lines.take(banner).joinToString("\n").trimEnd('\n')), LicenseFile.Verbatim(lines.drop(banner))),
+            formatLicenseFile(file.name, file.readText()),
+        )
     }
 
     /** Every OFL file's notice comes off whole, line for line, above its banner; nothing is lost or added. */
@@ -59,8 +61,10 @@ class LicenseTextTest {
 
     /** Every heading, table and fenced block of the Markdown comes out as the block a message would have. */
     @Test fun theDocumentsHtmlIsMessageHtml() {
-        val known = setOf("p", "h1", "h2", "h3", "ul", "ol", "li", "table", "thead", "tbody", "tr", "th", "td",
-            "pre", "code", "strong", "em", "a", "br")
+        val known = setOf(
+            "p", "h1", "h2", "h3", "ul", "ol", "li", "table", "thead", "tbody", "tr", "th", "td",
+            "pre", "code", "strong", "em", "a", "br",
+        )
         for (name in licenseDocuments) {
             val source = File("../licenses/$name").readText()
             val text = html.resolve(licenseAsset(name)).readText()
@@ -72,8 +76,13 @@ class LicenseTextTest {
             assertEquals(name, lines.count { it.startsWith("#") }, blocks.count { it is Block.Heading })
             assertEquals(name, lines.count { it.startsWith("```") } / 2, blocks.count { it is Block.Code })
             assertEquals(name, lines.count { it.startsWith("| ---") }, blocks.count { it is Block.Table })
-            assertTrue(name, blocks.all { it is Block.Heading || it is Block.Paragraph || it is Block.ItemList ||
-                it is Block.Code || it is Block.Table })
+            assertTrue(
+                name,
+                blocks.all {
+                    it is Block.Heading || it is Block.Paragraph || it is Block.ItemList ||
+                        it is Block.Code || it is Block.Table
+                },
+            )
             // Nothing of the Markdown is left over as text.
             val shown = Jsoup.parseBodyFragment(text).body().select("p, li, td, th, h1, h2, h3").text()
             assertTrue(name, listOf("```", "**", "| ---", "](").none { it in shown })
@@ -87,22 +96,25 @@ class LicenseTextTest {
             val text = if (file.name in licenseDocuments) html.resolve(licenseAsset(file.name)).readText() else file.readText()
             val parts = formatLicenseFile(file.name, text)
             assertTrue(file.name, parts.isNotEmpty())
-            for (laidOut in parts) when (laidOut) {
-                is LicenseFile.Verbatim -> assertTrue(file.name, laidOut.lines.isNotEmpty())
-                is LicenseFile.Document -> assertTrue(file.name, laidOut.content.blocks.isNotEmpty())
-                is LicenseFile.Note -> assertTrue(file.name, laidOut.text.isNotBlank())
+            for (laidOut in parts) {
+                when (laidOut) {
+                    is LicenseFile.Verbatim -> assertTrue(file.name, laidOut.lines.isNotEmpty())
+                    is LicenseFile.Document -> assertTrue(file.name, laidOut.content.blocks.isNotEmpty())
+                    is LicenseFile.Note -> assertTrue(file.name, laidOut.text.isNotBlank())
+                }
             }
         }
     }
 
-    @Test fun formFeedsAreLeftOut() =
-        assertEquals(listOf(LicenseFile.Verbatim(listOf("a", "", "b"))), formatLicenseFile("notices.txt", "a\n\u000C\nb"))
+    @Test fun formFeedsAreLeftOut() = assertEquals(listOf(LicenseFile.Verbatim(listOf("a", "", "b"))), formatLicenseFile("notices.txt", "a\n\u000C\nb"))
 
     /** The NOTICE's heading keeps its lines; its other paragraphs are joined where the file wraps them. */
     @Test fun theNoticeIsRunningText() {
         val text = "Zulix\nCopyright 2026 Someone\n\nLicensed under the License\n(see LICENSE).\n\n\nMore, listed in\n  a/b.md and c.md.\n"
-        assertEquals("Zulix\nCopyright 2026 Someone\n\nLicensed under the License (see LICENSE).\n\nMore, listed in a/b.md and c.md.",
-            formatNotice(text))
+        assertEquals(
+            "Zulix\nCopyright 2026 Someone\n\nLicensed under the License (see LICENSE).\n\nMore, listed in a/b.md and c.md.",
+            formatNotice(text),
+        )
         assertEquals(listOf(LicenseFile.Note(formatNotice(text))), formatLicenseFile(zulixNotice, text))
         assertEquals("a\nb\n\nc d", formatNotice("a\r\nb\r\n \r\nc\r\nd\r\n"))
     }

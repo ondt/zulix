@@ -145,7 +145,10 @@ class Mp4ExtractorTest {
             if (seekPending != null && map != null) {
                 val point = map.getSeekPoints(seekPending).first
                 // As a player does after a seek: what was read before it is dropped.
-                output.tracks.forEach { it.times.clear(); it.keyframes = 0 }
+                output.tracks.forEach {
+                    it.times.clear()
+                    it.keyframes = 0
+                }
                 extractor.seek(point.position, point.timeUs)
                 position = point.position
                 seekPending = null
@@ -159,15 +162,19 @@ class Mp4ExtractorTest {
         }
     }
 
-    private fun input(bytes: ByteArray, position: Long) = DefaultExtractorInput(object : DataReader {
-        var at = position.toInt()
-        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
-            if (length == 0) return 0
-            if (at >= bytes.size) return C.RESULT_END_OF_INPUT
-            val count = minOf(length, bytes.size - at)
-            System.arraycopy(bytes, at, buffer, offset, count)
-            at += count
-            return count
-        }
-    }, position, bytes.size.toLong())
+    private fun input(bytes: ByteArray, position: Long) = DefaultExtractorInput(
+        object : DataReader {
+            var at = position.toInt()
+            override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                if (length == 0) return 0
+                if (at >= bytes.size) return C.RESULT_END_OF_INPUT
+                val count = minOf(length, bytes.size - at)
+                System.arraycopy(bytes, at, buffer, offset, count)
+                at += count
+                return count
+            }
+        },
+        position,
+        bytes.size.toLong(),
+    )
 }

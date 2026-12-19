@@ -49,7 +49,8 @@ class MessageNotifications @Inject constructor(@param:ApplicationContext private
     fun createChannel() = manager.createNotificationChannel(
         NotificationChannelCompat.Builder(CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_HIGH)
             .setName(context.getString(R.string.notification_channel_messages))
-            .build())
+            .build(),
+    )
 
     suspend fun show(payload: PushPayload) {
         val messageId = payload.messageId ?: return
@@ -57,6 +58,7 @@ class MessageNotifications @Inject constructor(@param:ApplicationContext private
         val tag = tag(conversation)
         val title = when (conversation) {
             is Conversation.Topic -> "#${payload.channelName ?: "channel"} > ${conversation.topic}"
+
             // Groups can't list everyone: the push only has the other people's IDs.
             is Conversation.Direct ->
                 if (conversation.otherUserIds.size > 1) context.getString(R.string.notification_group_dm) else null
@@ -72,8 +74,10 @@ class MessageNotifications @Inject constructor(@param:ApplicationContext private
             .build()
         style.conversationTitle = title
         style.isGroupConversation = title != null
-        style.addMessage(NotificationCompat.MessagingStyle.Message(payload.content, payload.time * 1000, sender)
-            .apply { extras.putLong(EXTRA_MESSAGE_ID, messageId) })
+        style.addMessage(
+            NotificationCompat.MessagingStyle.Message(payload.content, payload.time * 1000, sender)
+                .apply { extras.putLong(EXTRA_MESSAGE_ID, messageId) },
+        )
         post(tag, build(style, conversation, isSilent = false))
     }
 
@@ -102,14 +106,17 @@ class MessageNotifications @Inject constructor(@param:ApplicationContext private
 
     fun clearAll() = manager.cancelAll()
 
-    fun showTest() = post("test", NotificationCompat.Builder(context, CHANNEL_ID)
-        .setSmallIcon(R.drawable.ic_notification)
-        .setContentTitle(context.getString(R.string.notification_test_title))
-        .setContentText(context.getString(R.string.notification_test_text))
-        .setPriority(NotificationCompat.PRIORITY_HIGH)
-        .setAutoCancel(true)
-        .setContentIntent(openApp(null))
-        .build())
+    fun showTest() = post(
+        "test",
+        NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(context.getString(R.string.notification_test_title))
+            .setContentText(context.getString(R.string.notification_test_text))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(openApp(null))
+            .build(),
+    )
 
     private fun build(style: NotificationCompat.MessagingStyle, conversation: Conversation, isSilent: Boolean) =
         NotificationCompat.Builder(context, CHANNEL_ID)
@@ -132,8 +139,10 @@ class MessageNotifications @Inject constructor(@param:ApplicationContext private
      */
     private fun conversationIcon(conversation: Conversation, style: NotificationCompat.MessagingStyle): Icon? = when {
         conversation is Conversation.Topic -> Icon.createWithBitmap(roundIcon(R.drawable.ic_hashtag, sizePx = 104))
+
         conversation is Conversation.Direct && conversation.otherUserIds.size > 1 ->
             Icon.createWithBitmap(roundIcon(R.drawable.ic_triple_users, sizePx = 128))
+
         else -> style.messages.last().person?.icon?.toIcon(context)
     }
 
@@ -141,8 +150,12 @@ class MessageNotifications @Inject constructor(@param:ApplicationContext private
         val bitmap = createBitmap(ICON_PX, ICON_PX)
         val canvas = Canvas(bitmap)
         val half = ICON_PX / 2f
-        canvas.drawCircle(half, half, half,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.notification_conversation) })
+        canvas.drawCircle(
+            half,
+            half,
+            half,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.notification_conversation) },
+        )
         // Up and to the left a little, because Android puts the app's badge on the bottom right.
         val start = (ICON_PX - sizePx) / 2 - SYMBOL_SHIFT_PX
         context.getDrawable(id)!!.mutate().apply {
@@ -161,13 +174,22 @@ class MessageNotifications @Inject constructor(@param:ApplicationContext private
             intent.setData("conversation:${tag(conversation).hashCode()}".toUri())
                 .putExtra(EXTRA_CONVERSATION, encodeConversation(conversation))
         }
-        return PendingIntent.getActivity(context, 0, intent,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        return PendingIntent.getActivity(
+            context,
+            0,
+            intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
     }
 
     private fun post(tag: String, notification: Notification) {
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(
-                context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
         manager.notify(tag, ID, notification)
     }
 
@@ -191,18 +213,15 @@ class MessageNotifications @Inject constructor(@param:ApplicationContext private
         private const val EXTRA_CONVERSATION = "dev.ondt.zulix.CONVERSATION"
 
         /** The conversation a tapped notification was for. */
-        fun conversation(intent: Intent): Conversation? =
-            intent.getStringExtra(EXTRA_CONVERSATION)?.let(::decodeConversation)
+        fun conversation(intent: Intent): Conversation? = intent.getStringExtra(EXTRA_CONVERSATION)?.let(::decodeConversation)
 
         private fun tag(conversation: Conversation) = when (conversation) {
             is Conversation.Topic -> "topic:${conversation.channelId}:${conversation.topic.lowercase()}"
             is Conversation.Direct -> "dm:${conversation.otherUserIds.joinToString(",")}"
         }
 
-        private fun encodeConversation(conversation: Conversation) =
-            Json.encodeToString(Conversation.serializer(), conversation)
+        private fun encodeConversation(conversation: Conversation) = Json.encodeToString(Conversation.serializer(), conversation)
 
-        private fun decodeConversation(json: String) =
-            runCatching { Json.decodeFromString(Conversation.serializer(), json) }.getOrNull()
+        private fun decodeConversation(json: String) = runCatching { Json.decodeFromString(Conversation.serializer(), json) }.getOrNull()
     }
 }

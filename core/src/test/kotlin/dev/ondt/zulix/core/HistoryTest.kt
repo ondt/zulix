@@ -52,8 +52,12 @@ class HistoryTest {
     private val lunch = Conversation.Topic(7, "lunch")
 
     private class Fixture(
-        val server: FakeServer, val session: ZulipSession, val store: MessageDb, val scope: TestScope,
-        val unmetered: MutableStateFlow<Boolean>, val logs: List<String>,
+        val server: FakeServer,
+        val session: ZulipSession,
+        val store: MessageDb,
+        val scope: TestScope,
+        val unmetered: MutableStateFlow<Boolean>,
+        val logs: List<String>,
     ) {
         fun settle(time: Duration = 5.seconds) {
             scope.advanceTimeBy(time)
@@ -68,15 +72,29 @@ class HistoryTest {
     }
 
     private fun test(
-        limits: HistoryLimits = small, store: MessageDb = InMemoryMessageDb(), now: Long = NOW,
-        unmetered: Boolean = false, prepare: FakeServer.() -> Unit = {}, body: suspend Fixture.() -> Unit,
+        limits: HistoryLimits = small,
+        store: MessageDb = InMemoryMessageDb(),
+        now: Long = NOW,
+        unmetered: Boolean = false,
+        prepare: FakeServer.() -> Unit = {},
+        body: suspend Fixture.() -> Unit,
     ) = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val server = FakeServer(dispatcher).apply(prepare)
         val network = MutableStateFlow(unmetered)
         val logs = mutableListOf<String>()
-        val session = ZulipSession(server.api, backgroundScope, dispatcher, now = { now }, messageDb = store, historyLimits = limits,
-            connectivity = object : Connectivity { override val isUnmetered = network }, debugLog = { logs += it })
+        val session = ZulipSession(
+            server.api,
+            backgroundScope,
+            dispatcher,
+            now = { now },
+            messageDb = store,
+            historyLimits = limits,
+            connectivity = object : Connectivity {
+                override val isUnmetered = network
+            },
+            debugLog = { logs += it },
+        )
         backgroundScope.launch { session.run() }
         runCurrent()
         Fixture(server, session, store, this, network, logs).body()
@@ -229,7 +247,9 @@ class HistoryTest {
         server.push("""{"type":"update_message","message_id":30,"message_ids":[30],"rendered_content":"<p>edited <strong>now</strong></p>","flags":[]}""")
         server.push("""{"type":"update_message","message_id":20,"message_ids":[19,20],"stream_id":7,"orig_subject":"lunch","subject":"dinner","flags":[]}""")
         server.push("""{"type":"update_message","message_id":18,"message_ids":[18],"stream_id":7,"new_stream_id":9,"orig_subject":"lunch","flags":[]}""")
-        server.push(reaction("add", 30, 8)); server.push(reaction("add", 30, 5)); server.push(reaction("remove", 30, 8))
+        server.push(reaction("add", 30, 8))
+        server.push(reaction("add", 30, 5))
+        server.push(reaction("remove", 30, 8))
         server.push("""{"type":"delete_message","message_ids":[10,11],"message_type":"stream","stream_id":7,"topic":"lunch"}""")
         settle()
         assertEquals(listOf(Inline.Text("edited now")), row(30)!!.preview)
@@ -262,10 +282,13 @@ class HistoryTest {
 
     @Test fun savesWholeMessages() = test(prepare = {
         messages(1L..20)
-        all[20] = sentAt(20, NOW / 1000).replace("\"flags\":[]", "\"flags\":[\"read\",\"mentioned\"],\"is_me_message\":true," +
-            "\"last_edit_timestamp\":5,\"last_moved_timestamp\":6,\"avatar_url\":\"/a.png\"," +
-            "\"submessages\":[{\"msg_type\":\"widget\",\"content\":\"{}\",\"sender_id\":8,\"id\":1,\"message_id\":20}]," +
-            "\"topic_links\":[{\"text\":\"#1\",\"url\":\"https://example.com/1\"}]")
+        all[20] = sentAt(20, NOW / 1000).replace(
+            "\"flags\":[]",
+            "\"flags\":[\"read\",\"mentioned\"],\"is_me_message\":true," +
+                "\"last_edit_timestamp\":5,\"last_moved_timestamp\":6,\"avatar_url\":\"/a.png\"," +
+                "\"submessages\":[{\"msg_type\":\"widget\",\"content\":\"{}\",\"sender_id\":8,\"id\":1,\"message_id\":20}]," +
+                "\"topic_links\":[{\"text\":\"#1\",\"url\":\"https://example.com/1\"}]",
+        )
     }) {
         settle()
         val row = row(20)!!
@@ -281,8 +304,10 @@ class HistoryTest {
         server.newMessage(30, flags = "\"mentioned\"")
         server.push("""{"type":"update_message_flags","op":"add","flag":"starred","messages":[19,30],"all":false}""")
         server.push("""{"type":"update_message_flags","op":"add","flag":"read","messages":[],"all":true}""")
-        server.push("""{"type":"update_message_flags","op":"remove","flag":"read","messages":[18],"all":false,
-            "message_details":{"18":{"type":"stream","stream_id":7,"topic":"lunch"}}}""")
+        server.push(
+            """{"type":"update_message_flags","op":"remove","flag":"read","messages":[18],"all":false,
+            "message_details":{"18":{"type":"stream","stream_id":7,"topic":"lunch"}}}""",
+        )
         server.push("""{"type":"update_message_flags","op":"add","flag":"collapsed","messages":[17],"all":false}""")
         // An edit that drops the mention, and one that only renders again.
         server.push("""{"type":"update_message","message_id":30,"message_ids":[30],"rendered_content":"<p>no one</p>","flags":["read"],"edit_timestamp":40}""")
@@ -292,8 +317,10 @@ class HistoryTest {
         settle()
         assertEquals(MessageFlags.READ or MessageFlags.STARRED, row(30)!!.flags)
         assertEquals(listOf("<p>no one</p>", 40L), row(30)!!.let { listOf(it.content, it.editedAt) })
-        assertEquals(listOf(MessageFlags.READ or MessageFlags.STARRED, 0, MessageFlags.READ),
-            listOf(row(19)!!.flags, row(18)!!.flags, row(17)!!.flags))
+        assertEquals(
+            listOf(MessageFlags.READ or MessageFlags.STARRED, 0, MessageFlags.READ),
+            listOf(row(19)!!.flags, row(18)!!.flags, row(17)!!.flags),
+        )
         assertEquals(listOf("<p>m20!</p>", null, MessageFlags.READ), row(20)!!.let { listOf(it.content, it.editedAt, it.flags) })
         assertEquals(listOf(Conversation.Topic(7, "dinner"), 41L), row(16)!!.let { listOf(it.conversation, it.movedAt) })
         // Resolving a topic isn't moving it.
@@ -341,7 +368,10 @@ class HistoryTest {
 
     @Test fun moreNewMessagesThanACatchUpLeaveAHoleUntilFilled() = test(
         store = savedWithQueue({ messages(1L..30) }, 1L..30, complete).apply { setSpans(NarrowKey.ALL, Spans.of(Span(0, LIVE))) },
-        prepare = { messages(1L..80); keepsOldQueue() },
+        prepare = {
+            messages(1L..80)
+            keepsOldQueue()
+        },
     ) {
         // Caught up to 40, then the newest: what came in between isn't here yet.
         assertEquals(listOf(Span(0, 40), Span(71, LIVE)), allSpan!!.list)
@@ -350,9 +380,12 @@ class HistoryTest {
         assertEquals(Spans.of(Span(0, LIVE)), allSpan)
     }
 
-    @Test fun aGapLeavesWhatWasntFetchedAgainUnchecked() = test(store = saved({ messages(1L..30) }, 1L..30, complete).apply {
-        setSpans(NarrowKey.ALL, Spans.of(Span(0, LIVE)))
-    }, prepare = { messages(1L..33) }) {
+    @Test fun aGapLeavesWhatWasntFetchedAgainUnchecked() = test(
+        store = saved({ messages(1L..30) }, 1L..30, complete).apply {
+            setSpans(NarrowKey.ALL, Spans.of(Span(0, LIVE)))
+        },
+        prepare = { messages(1L..33) },
+    ) {
         settle()
         // No queue was saved: only what the catch-up fetched again is known current.
         assertEquals(listOf(Span(0, 26, checked = false), Span(27, LIVE)), allSpan!!.list)
@@ -475,7 +508,9 @@ class HistoryTest {
     }
 
     @Test fun pruningKeepsConversationsOpenedLatelyAndStarredMessages() = test(
-        small.copy(openedKept = 3), store = keptByPruning(complete), prepare = { keptStarred() },
+        small.copy(openedKept = 3),
+        store = keptByPruning(complete),
+        prepare = { keptStarred() },
     ) {
         settle()
         assertEquals(listOf(6L, 7, 8, 10) + (31L..80), saved)
@@ -485,14 +520,18 @@ class HistoryTest {
     }
 
     @Test fun messagesOutsideTheHistoryAreCapped() = test(
-        small.copy(openedKept = 3, extra = 5), store = keptByPruning(HistoryMeta(from = 31, isComplete = true)), prepare = { keptStarred() },
+        small.copy(openedKept = 3, extra = 5),
+        store = keptByPruning(HistoryMeta(from = 31, isComplete = true)),
+        prepare = { keptStarred() },
     ) {
         settle()
         assertEquals(listOf(6L, 7, 8, 10) + (26L..80), saved)
     }
 
     @Test fun neverMoreThanTheCap() = test(
-        small.copy(openedKept = 3, cap = 45), store = keptByPruning(complete), prepare = { keptStarred() },
+        small.copy(openedKept = 3, cap = 45),
+        store = keptByPruning(complete),
+        prepare = { keptStarred() },
     ) {
         settle()
         assertEquals(listOf(6L, 7, 8, 10) + (40L..80), saved)
@@ -508,7 +547,9 @@ class HistoryTest {
         setQueues(SavedQueues(517, SavedQueue("old", -1, 86_400, NOW)))
     }
 
-    private fun FakeServer.keepsOldQueue() { queues["old"] = FakeServer.Queue("old") }
+    private fun FakeServer.keepsOldQueue() {
+        queues["old"] = FakeServer.Queue("old")
+    }
 
     @Test fun repairsAfterAGapOnlyOnUnmeteredNetworks() = test(
         store = saved({ messages(1L..100) }, 1L..100, complete), // no queue saved: everything may have changed
@@ -535,7 +576,9 @@ class HistoryTest {
     }
 
     @Test fun repairWaitsWhenTheNetworkTurnsMetered() = test(
-        store = saved({ messages(1L..100) }, 1L..100, complete), prepare = { messages(1L..100) }, unmetered = true,
+        store = saved({ messages(1L..100) }, 1L..100, complete),
+        prepare = { messages(1L..100) },
+        unmetered = true,
     ) {
         unmetered.value = false // before the first batch
         settle()
@@ -547,7 +590,10 @@ class HistoryTest {
 
     @Test fun repairResumesAfterARestart() = test(
         store = savedWithQueue({ messages(1L..100) }, 1L..100, complete.copy(unchecked = Unchecked(0, 50))),
-        prepare = { messages(1L..100); keepsOldQueue() },
+        prepare = {
+            messages(1L..100)
+            keepsOldQueue()
+        },
         unmetered = true,
     ) {
         settle()
@@ -556,17 +602,26 @@ class HistoryTest {
     }
 
     @Test fun noRecheckWithoutAGap() = test(
-        store = savedWithQueue({ messages(1L..100) }, 1L..100, complete), prepare = { messages(1L..100); keepsOldQueue() },
+        store = savedWithQueue({ messages(1L..100) }, 1L..100, complete),
+        prepare = {
+            messages(1L..100)
+            keepsOldQueue()
+        },
         unmetered = true,
     ) {
         settle()
-        repeat(3) { server.newMessage(101L + it); settle(5.hours) }
+        repeat(3) {
+            server.newMessage(101L + it)
+            settle(5.hours)
+        }
         assertEquals(listOf(Triple("100", 4, 10)), asked)
         assertNull(session.store.meta()!!.unchecked)
     }
 
     @Test fun aGapWhileFillingAGapChecksOnlyWhatWasSavedBefore() = test(
-        store = saved({ messages(1L..30) }, 1L..30, complete), prepare = { messages(1L..80) }, unmetered = true,
+        store = saved({ messages(1L..30) }, 1L..30, complete),
+        prepare = { messages(1L..80) },
+        unmetered = true,
     ) {
         settle()
         // 50 new: the newest are fetched, then going back joins the saved part, of which

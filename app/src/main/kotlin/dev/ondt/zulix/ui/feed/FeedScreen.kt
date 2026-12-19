@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,7 +20,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -45,12 +45,11 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
@@ -78,30 +77,30 @@ import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.AppIcon
-import dev.ondt.zulix.ui.content.LocalFeedViewportHeight
-import dev.ondt.zulix.ui.content.LocalMessageInFeed
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.EmptyState
-import dev.ondt.zulix.ui.components.channelClickable
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
+import dev.ondt.zulix.ui.components.channelClickable
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.withoutBottom
 import dev.ondt.zulix.ui.compose.ComposeBox
 import dev.ondt.zulix.ui.compose.composeTarget
 import dev.ondt.zulix.ui.compose.insertBlock
+import dev.ondt.zulix.ui.content.LocalFeedViewportHeight
+import dev.ondt.zulix.ui.content.LocalMessageInFeed
 import dev.ondt.zulix.ui.home.ChannelLabel
 import dev.ondt.zulix.ui.home.ConnectionBanner
 import dev.ondt.zulix.ui.home.StartupTasks
-import dev.ondt.zulix.ui.home.loadingSemantics
 import dev.ondt.zulix.ui.home.composeDirectNames
 import dev.ondt.zulix.ui.home.conversationTitle
+import dev.ondt.zulix.ui.home.loadingSemantics
 import dev.ondt.zulix.ui.home.nameStyle
 import dev.ondt.zulix.ui.search.SearchMessagesButton
 import dev.ondt.zulix.ui.search.searchScope
 import dev.ondt.zulix.ui.theme.ZulixTheme
-import dev.ondt.zulix.ui.widget.LocalWidgetHost
 import dev.ondt.zulix.ui.toScreen
+import dev.ondt.zulix.ui.widget.LocalWidgetHost
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
@@ -128,6 +127,7 @@ fun FeedScreen(
         viewModel.effects.collect { effect ->
             when (effect) {
                 is FeedEffect.InsertText -> composeState.insertBlock(effect.text)
+
                 is FeedEffect.Failed -> launch {
                     snackbar.showSnackbar((effect.error as? ZulipException)?.message ?: resources.getString(R.string.error_offline))
                 }
@@ -142,19 +142,24 @@ fun FeedScreen(
     var selected by remember { mutableStateOf<Message?>(null) }
     var reactingTo by remember { mutableStateOf<Message?>(null) }
     var reactorsOf by remember { mutableStateOf<Long?>(null) }
-    CompositionLocalProvider(LocalWidgetHost provides viewModel.widgets) { FeedContent(
-        narrow = viewModel.narrow, state = state, status = status, snackbar = snackbar,
-        actions = remember(viewModel) {
-            FeedActions(viewModel::loadOlder, viewModel::loadNewer, viewModel::retry, viewModel::jumpToNewest,
-                viewModel::markAllRead, viewModel::onSeen, viewModel::retrySend, viewModel::discard,
-                viewModel::toggleReaction, onShowReactors = { reactorsOf = it.id })
-        },
-        onBack = onBack, onNavigate = onNavigate, onLongPress = { selected = it },
-        composeBox = viewModel.conversation?.let { conversation ->
-            { realm ->
-                ComposeBox(composeState, composePlaceholder(conversation, realm), realm, onSend = viewModel::send)
-            }
-        }) }
+    CompositionLocalProvider(LocalWidgetHost provides viewModel.widgets) {
+        FeedContent(
+            narrow = viewModel.narrow, state = state, status = status, snackbar = snackbar,
+            actions = remember(viewModel) {
+                FeedActions(
+                    viewModel::loadOlder, viewModel::loadNewer, viewModel::retry, viewModel::jumpToNewest,
+                    viewModel::markAllRead, viewModel::onSeen, viewModel::retrySend, viewModel::discard,
+                    viewModel::toggleReaction, onShowReactors = { reactorsOf = it.id },
+                )
+            },
+            onBack = onBack, onNavigate = onNavigate, onLongPress = { selected = it },
+            composeBox = viewModel.conversation?.let { conversation ->
+                { realm ->
+                    ComposeBox(composeState, composePlaceholder(conversation, realm), realm, onSend = viewModel::send)
+                }
+            },
+        )
+    }
 
     val realm = state?.realm ?: return
     selected?.let { message ->
@@ -169,7 +174,8 @@ fun FeedScreen(
             onStar = { viewModel.setStarred(message, !message.isStarred) },
             onMarkUnread = { viewModel.markUnreadFrom(message) },
             onOpenConversation = { onNavigate(Screen.Feed(Narrow.InConversation(message.conversation), message.id)) },
-            onDismiss = { selected = null })
+            onDismiss = { selected = null },
+        )
     }
     reactingTo?.let { message ->
         EmojiPickerSheet(message, realm, viewModel::emojiSections, { viewModel.toggleReaction(message, it) }, { reactingTo = null })
@@ -194,8 +200,11 @@ private fun composePlaceholder(conversation: Conversation, realm: RealmState): A
     }
     val status = (conversation as? Conversation.Direct)?.otherUserIds?.singleOrNull()?.let(realm::statusText).orEmpty()
     val target = if (conversation is Conversation.Direct) composeDirectNames(conversation, realm) else composeTarget(conversation, realm)
-    val text = if (status.isNotEmpty()) stringResource(R.string.compose_placeholder_status, target, status)
-        else stringResource(R.string.compose_placeholder, target)
+    val text = if (status.isNotEmpty()) {
+        stringResource(R.string.compose_placeholder_status, target, status)
+    } else {
+        stringResource(R.string.compose_placeholder, target)
+    }
     val style = conversation.nameStyle ?: return AnnotatedString(text)
     val start = text.lastIndexOf(realm.emptyTopicName).takeIf { it >= 0 } ?: return AnnotatedString(text)
     return AnnotatedString(text, listOf(AnnotatedString.Range(SpanStyle(fontStyle = style), start, start + realm.emptyTopicName.length)))
@@ -217,8 +226,13 @@ class FeedActions(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FeedContent(
-    narrow: Narrow, state: FeedUiState?, status: ConnectionStatus, actions: FeedActions,
-    onBack: (() -> Unit)?, onNavigate: (Screen) -> Unit, onLongPress: (Message) -> Unit,
+    narrow: Narrow,
+    state: FeedUiState?,
+    status: ConnectionStatus,
+    actions: FeedActions,
+    onBack: (() -> Unit)?,
+    onNavigate: (Screen) -> Unit,
+    onLongPress: (Message) -> Unit,
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
     composeBox: (@Composable (RealmState) -> Unit)? = null,
 ) {
@@ -234,7 +248,8 @@ fun FeedContent(
                     SearchMessagesButton { onNavigate(Screen.Search(narrow.searchScope)) }
                     FeedMenu(narrow, actions, onNavigate)
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = barColor(narrow, state?.realm)))
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = barColor(narrow, state?.realm)),
+            )
         },
         snackbarHost = { SnackbarHost(snackbar) },
         containerColor = ZulixTheme.colors.background,
@@ -249,17 +264,32 @@ fun FeedContent(
                 when {
                     // A tab may be the first screen after a start, which tells what it waits for.
                     state == null || feed == null || (!feed.isLoaded && error == null) -> Loading(showsTasks = onBack == null)
-                    !feed.isLoaded && error != null -> EmptyState(R.drawable.ic_exclamation_circle, errorMessage(error),
-                        action = stringResource(R.string.retry), onAction = actions.retry)
+
+                    !feed.isLoaded && error != null -> EmptyState(
+                        R.drawable.ic_exclamation_circle,
+                        errorMessage(error),
+                        action = stringResource(R.string.retry),
+                        onAction = actions.retry,
+                    )
+
                     state.items.isEmpty() -> EmptyState(R.drawable.ic_all_messages, stringResource(R.string.feed_empty))
-                    else -> MessageList(narrow, state, actions, onNavigate, onLongPress,
-                        bottomPadding = if (composeBox == null) padding.bottomBehind(bars) else 0.dp)
+
+                    else -> MessageList(
+                        narrow,
+                        state,
+                        actions,
+                        onNavigate,
+                        onLongPress,
+                        bottomPadding = if (composeBox == null) padding.bottomBehind(bars) else 0.dp,
+                    )
                 }
             }
             if (state != null && composeBox != null) {
                 TypingNotice(state)
                 composeBox(state.realm)
-                Spacer(Modifier.fillMaxWidth().background(ZulixTheme.colors.composeArea).windowInsetsBottomHeight(WindowInsets.navigationBars))
+                Spacer(
+                    Modifier.fillMaxWidth().background(ZulixTheme.colors.composeArea).windowInsetsBottomHeight(WindowInsets.navigationBars),
+                )
             }
         }
     }
@@ -291,15 +321,21 @@ private fun FeedTitle(narrow: Narrow, realm: RealmState?, onNavigate: (Screen) -
     fun title(text: String, style: FontStyle? = null) = Text(text, fontStyle = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
     when (narrow) {
         Narrow.CombinedFeed -> title(stringResource(R.string.combined_feed))
+
         Narrow.Mentions -> title(stringResource(R.string.mentions))
+
         Narrow.Reactions -> title(stringResource(R.string.reactions))
+
         Narrow.Starred -> title(stringResource(R.string.starred))
+
         is Narrow.InChannel -> Column {
             title(realm?.channels?.get(narrow.channelId)?.name.orEmpty())
             Text(stringResource(R.string.channel_feed), style = MaterialTheme.typography.bodySmall, color = ZulixTheme.colors.textMuted)
         }
+
         is Narrow.InConversation -> when (val conversation = narrow.conversation) {
             is Conversation.Direct -> title(realm?.let { conversationTitle(conversation, it) }.orEmpty())
+
             is Conversation.Topic -> Column {
                 Box(Modifier.channelClickable(conversation.channelId, onNavigate)) {
                     ChannelLabel(realm?.channels?.get(conversation.channelId))
@@ -320,19 +356,33 @@ private fun FeedMenu(narrow: Narrow, actions: FeedActions, onNavigate: (Screen) 
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.mark_all_read)) },
                 leadingIcon = { AppIcon(R.drawable.ic_mark_as_read, tint = ZulixTheme.colors.menuIcon) },
-                onClick = { isOpen = false; actions.markAllRead() })
+                onClick = {
+                    isOpen = false
+                    actions.markAllRead()
+                },
+            )
             val topic = (narrow as? Narrow.InConversation)?.conversation as? Conversation.Topic
-            if (topic != null) DropdownMenuItem(
-                text = { Text(stringResource(R.string.channel_feed)) },
-                leadingIcon = { AppIcon(R.drawable.ic_all_messages, tint = ZulixTheme.colors.menuIcon) },
-                onClick = { isOpen = false; onNavigate(Screen.Feed(Narrow.InChannel(topic.channelId))) })
+            if (topic != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.channel_feed)) },
+                    leadingIcon = { AppIcon(R.drawable.ic_all_messages, tint = ZulixTheme.colors.menuIcon) },
+                    onClick = {
+                        isOpen = false
+                        onNavigate(Screen.Feed(Narrow.InChannel(topic.channelId)))
+                    },
+                )
+            }
         }
     }
 }
 
 @Composable
 private fun MessageList(
-    narrow: Narrow, state: FeedUiState, actions: FeedActions, onNavigate: (Screen) -> Unit, onLongPress: (Message) -> Unit,
+    narrow: Narrow,
+    state: FeedUiState,
+    actions: FeedActions,
+    onNavigate: (Screen) -> Unit,
+    onLongPress: (Message) -> Unit,
     bottomPadding: Dp,
 ) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val items = state.items
@@ -344,7 +394,8 @@ private fun MessageList(
     val list = rememberLazyListState(
         initialFirstVisibleItemIndex = feed.initialAnchor
             ?.let { anchor -> items.indexOfFirst { it is FeedItem.Posted && it.message.id <= anchor } }?.coerceAtLeast(0) ?: 0,
-        initialFirstVisibleItemScrollOffset = if (feed.initialAnchor == null) 0 else -(constraints.maxHeight * 3 / 4))
+        initialFirstVisibleItemScrollOffset = if (feed.initialAnchor == null) 0 else -(constraints.maxHeight * 3 / 4),
+    )
 
     MarkSeen(list, items, actions.onSeen)
     LoadAtEdges(list, actions)
@@ -361,39 +412,71 @@ private fun MessageList(
     // For keeping an edge of a message in place as it grows or shrinks.
     val viewport = remember(list) { FeedViewport(list, scope) }
     CompositionLocalProvider(LocalFeedViewportHeight provides viewportHeight) {
-        LazyColumn(Modifier.fillMaxSize().background(background), list, PaddingValues(top = 8.dp, bottom = 8.dp + bottomPadding), reverseLayout = true) {
+        LazyColumn(
+            Modifier.fillMaxSize().background(background),
+            list,
+            PaddingValues(top = 8.dp, bottom = 8.dp + bottomPadding),
+            reverseLayout = true,
+        ) {
             if (feed.isLoadingNewer) item(key = "newer") { EdgeProgress() }
             items(items, key = { it.key }, contentType = { it::class }) { item ->
                 when (item) {
                     is FeedItem.Posted -> {
                         val inFeed = remember(viewport, item.key) { viewport.message(item.key) }
                         CompositionLocalProvider(LocalMessageInFeed provides inFeed) {
-                            MessageRow(item, realm.users[item.message.senderId], { onLongPress(item.message) },
+                            MessageRow(
+                                item,
+                                realm.users[item.message.senderId],
+                                { onLongPress(item.message) },
                                 onReact = { actions.toggleReaction(item.message, it) },
                                 onShowReactors = { actions.onShowReactors(item.message) },
-                                statusEmoji = realm.statusEmojiOf(item.message.senderId))
+                                statusEmoji = realm.statusEmojiOf(item.message.senderId),
+                            )
                         }
                     }
-                    is FeedItem.Outgoing -> OutgoingRow(item, realm.users[realm.selfUserId],
-                        onRetry = { actions.retrySend(item.message.localId) }, onDiscard = { actions.discard(item.message.localId) },
-                        statusEmoji = realm.statusEmojiOf(realm.selfUserId))
+
+                    is FeedItem.Outgoing -> OutgoingRow(
+                        item,
+                        realm.users[realm.selfUserId],
+                        onRetry = { actions.retrySend(item.message.localId) },
+                        onDiscard = { actions.discard(item.message.localId) },
+                        statusEmoji = realm.statusEmojiOf(realm.selfUserId),
+                    )
+
                     is FeedItem.Date -> DateDivider(item.date, background)
-                    is FeedItem.Recipient -> RecipientHeader(item.conversation, item.date, realm,
-                        showChannel = narrow !is Narrow.InChannel, onClick = { onNavigate(item.conversation.toScreen()) })
+
+                    is FeedItem.Recipient -> RecipientHeader(
+                        item.conversation,
+                        item.date,
+                        realm,
+                        showChannel = narrow !is Narrow.InChannel,
+                        onClick = { onNavigate(item.conversation.toScreen()) },
+                    )
                 }
             }
             if (feed.isLoadingOlder) item(key = "older") { EdgeProgress() }
-            if (feed.error != null) item(key = "error") {
-                TextButton({ actions.retry(); actions.loadOlder() }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.retry)) }
+            if (feed.error != null) {
+                item(key = "error") {
+                    TextButton({
+                        actions.retry()
+                        actions.loadOlder()
+                    }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.retry)) }
+                }
             }
         }
     }
 
     val isAwayFromNewest by remember(feed.hasNewest) { derivedStateOf { !feed.hasNewest || list.firstVisibleItemIndex > 3 } }
-    AnimatedVisibility(isAwayFromNewest, Modifier.align(Alignment.BottomEnd).padding(bottom = bottomPadding).padding(12.dp), enter = fadeIn(), exit = fadeOut()) {
+    AnimatedVisibility(
+        isAwayFromNewest,
+        Modifier.align(Alignment.BottomEnd).padding(bottom = bottomPadding).padding(12.dp),
+        enter = fadeIn(),
+        exit = fadeOut(),
+    ) {
         SmallFloatingActionButton(
             onClick = { if (feed.hasNewest) scope.launch { list.animateScrollToItem(0) } else actions.jumpToNewest() },
-            containerColor = ZulixTheme.colors.composeArea, contentColor = ZulixTheme.colors.scrollButtonIcon,
+            containerColor = ZulixTheme.colors.composeArea,
+            contentColor = ZulixTheme.colors.scrollButtonIcon,
         ) { AppIcon(R.drawable.ic_chevron_down, contentDescription = stringResource(R.string.jump_to_newest)) }
     }
 }
@@ -452,8 +535,15 @@ private fun TypingNotice(state: FeedUiState) {
     if (state.typing.isEmpty()) return
     val names = state.typing.map(state.realm::userName).sorted()
     Text(
-        if (names.size > 3) stringResource(R.string.typing_many)
-        else pluralStringResource(R.plurals.typing, names.size, names.joinToString(", ")),
+        if (names.size > 3) {
+            stringResource(R.string.typing_many)
+        } else {
+            pluralStringResource(R.plurals.typing, names.size, names.joinToString(", "))
+        },
         Modifier.fillMaxWidth().background(ZulixTheme.colors.composeArea).padding(start = 16.dp, end = 16.dp, top = 6.dp),
-        style = MaterialTheme.typography.bodySmall, color = ZulixTheme.colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        style = MaterialTheme.typography.bodySmall,
+        color = ZulixTheme.colors.textMuted,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
 }

@@ -56,8 +56,14 @@ class OldConversationTest {
     private fun test(prepare: FakeServer.() -> Unit = {}, body: suspend Fixture.() -> Unit) = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val server = FakeServer(dispatcher).apply(prepare)
-        val session = ZulipSession(server.api, backgroundScope, dispatcher, messageDb = InMemoryMessageDb(), historyLimits = limits,
-            now = { (1_700_000_000L + 100) * 1000 })
+        val session = ZulipSession(
+            server.api,
+            backgroundScope,
+            dispatcher,
+            messageDb = InMemoryMessageDb(),
+            historyLimits = limits,
+            now = { (1_700_000_000L + 100) * 1000 },
+        )
         backgroundScope.launch { session.run() }
         runCurrent()
         Fixture(server, session, this).body()
@@ -83,7 +89,10 @@ class OldConversationTest {
         assertEquals(41L, session.store.meta()!!.from)
     }
 
-    @Test fun aTopicOlderThanTheHistoryIsFetchedAndShown() = test({ messages(); protectedChannel() }) {
+    @Test fun aTopicOlderThanTheHistoryIsFetchedAndShown() = test({
+        messages()
+        protectedChannel()
+    }) {
         historyIsFrom41()
         val (window, _) = open(Narrow.InConversation(lunch))
         settle()
@@ -93,7 +102,10 @@ class OldConversationTest {
         assertTrue(window.state.value.hasNewest)
     }
 
-    @Test fun itShowsNoEmptyPageWhileItAsks() = test({ messages(); protectedChannel() }) {
+    @Test fun itShowsNoEmptyPageWhileItAsks() = test({
+        messages()
+        protectedChannel()
+    }) {
         historyIsFrom41()
         val (window, _) = open(Narrow.InConversation(lunch))
         var emptyAndLoaded = false
@@ -129,7 +141,10 @@ class OldConversationTest {
         assertEquals(listOf(20L), window.shown())
     }
 
-    @Test fun aShortOpeningPageGoesOnToOlderMessages() = test({ messages(lunch = (1L..30) + 45 + 50); protectedChannel() }) {
+    @Test fun aShortOpeningPageGoesOnToOlderMessages() = test({
+        messages(lunch = (1L..30) + 45 + 50)
+        protectedChannel()
+    }) {
         historyIsFrom41()
         val (window, _) = open(Narrow.InConversation(lunch))
         settle()
@@ -137,7 +152,10 @@ class OldConversationTest {
         assertTrue(window.state.value.hasOldest)
     }
 
-    @Test fun reopeningShowsTheSameWithoutAskingAgain() = test({ messages(); protectedChannel() }) {
+    @Test fun reopeningShowsTheSameWithoutAskingAgain() = test({
+        messages()
+        protectedChannel()
+    }) {
         historyIsFrom41()
         val first = open(Narrow.InConversation(lunch)).second
         settle()
@@ -149,7 +167,10 @@ class OldConversationTest {
         assertEquals(asked, feedFetches().size)
     }
 
-    @Test fun makingAnOldTopicReadyFetchesIt() = test({ messages(); protectedChannel() }) {
+    @Test fun makingAnOldTopicReadyFetchesIt() = test({
+        messages()
+        protectedChannel()
+    }) {
         historyIsFrom41()
         session.ensureReady(listOf(Narrow.InConversation(lunch)))
         settle(10.seconds)

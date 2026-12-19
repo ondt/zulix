@@ -22,15 +22,21 @@ import dev.ondt.zulix.data.VideoFrameFetcher
 import dev.ondt.zulix.data.VideoFrameKeyer
 import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.push.PushConfig
-import javax.inject.Inject
 import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
+import javax.inject.Inject
 
 @HiltAndroidApp
-class ZulixApplication : Application(), Configuration.Provider, SingletonImageLoader.Factory {
+class ZulixApplication :
+    Application(),
+    Configuration.Provider,
+    SingletonImageLoader.Factory {
     @Inject lateinit var workerFactory: HiltWorkerFactory
+
     @Inject lateinit var notifications: MessageNotifications
+
     @Inject lateinit var okHttpClient: OkHttpClient
+
     @Inject lateinit var uploadAuth: UploadAuthInterceptor
 
     override val workManagerConfiguration
@@ -41,12 +47,15 @@ class ZulixApplication : Application(), Configuration.Provider, SingletonImageLo
         notifications.createChannel()
         // Here rather than in the activity, because a push can start the app without one.
         if (FirebaseApp.getApps(this).isEmpty()) {
-            FirebaseApp.initializeApp(this, FirebaseOptions.Builder()
-                .setApplicationId(PushConfig.FIREBASE_APP_ID)
-                .setGcmSenderId(PushConfig.FIREBASE_PROJECT_NUMBER)
-                .setProjectId(PushConfig.FIREBASE_PROJECT_ID)
-                .setApiKey(PushConfig.FIREBASE_API_KEY)
-                .build())
+            FirebaseApp.initializeApp(
+                this,
+                FirebaseOptions.Builder()
+                    .setApplicationId(PushConfig.FIREBASE_APP_ID)
+                    .setGcmSenderId(PushConfig.FIREBASE_PROJECT_NUMBER)
+                    .setProjectId(PushConfig.FIREBASE_PROJECT_ID)
+                    .setApiKey(PushConfig.FIREBASE_API_KEY)
+                    .build(),
+            )
         }
     }
 
@@ -64,9 +73,11 @@ class ZulixApplication : Application(), Configuration.Provider, SingletonImageLo
                 add(VideoFrameKeyer())
                 add(VideoFrameFetcher.Factory(this@ZulixApplication, client, java.io.File(cacheDir, "video_frames")))
                 // With animations turned off on the phone, the ordinary decoder shows the first frame.
-                add(Decoder.Factory { result, options, loader ->
-                    if (ValueAnimator.areAnimatorsEnabled()) animated.create(result, options, loader) else null
-                })
+                add(
+                    Decoder.Factory { result, options, loader ->
+                        if (ValueAnimator.areAnimatorsEnabled()) animated.create(result, options, loader) else null
+                    },
+                )
             }
             .crossfade(true)
             .build()

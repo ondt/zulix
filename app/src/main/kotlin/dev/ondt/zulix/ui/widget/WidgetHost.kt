@@ -2,9 +2,9 @@ package dev.ondt.zulix.ui.widget
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -72,25 +72,37 @@ fun MessageBody(message: Message, onLongPress: () -> Unit) {
     val send: ((JsonObject) -> Unit)? = host?.let { { event -> it.send(message.id, event) } }
     val haptics = LocalHapticFeedback.current
     val longPress = remember(onLongPress, haptics) {
-        { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() }
+        {
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            onLongPress()
+        }
     }
     CompositionLocalProvider(LocalWidgetLongPress provides longPress) {
         when (widget) {
             null -> MessageContentView(message.content)
+
             is Poll -> {
                 val realm by (host?.realm ?: noRealm).collectAsState()
                 PollView(widget, voterNames(realm), send)
             }
+
             is TodoList -> TodoView(widget, send)
+
             is ChoiceForm -> {
                 val realm by (host?.realm ?: noRealm).collectAsState()
-                ChoiceView(widget, host?.let { h ->
-                    { choice: Choice ->
-                        val nameIsShared = (realm?.users?.values?.count { it.name == message.senderName } ?: 0) > 1
-                        val isChannel = message.conversation is Conversation.Topic
-                        h.reply(message.conversation, choice.replyContent(isChannel, message.senderName, message.senderId, nameIsShared))
-                    }
-                })
+                ChoiceView(
+                    widget,
+                    host?.let { h ->
+                        { choice: Choice ->
+                            val nameIsShared = (realm?.users?.values?.count { it.name == message.senderName } ?: 0) > 1
+                            val isChannel = message.conversation is Conversation.Topic
+                            h.reply(
+                                message.conversation,
+                                choice.replyContent(isChannel, message.senderName, message.senderId, nameIsShared),
+                            )
+                        }
+                    },
+                )
             }
         }
     }

@@ -27,8 +27,7 @@ class EmojiFrequencyTest {
     private fun numbered(n: Int) = Emoji(Emoji.UNICODE, "1f3${n.toString().padStart(2, '0')}", "e$n")
 
     /** [count] messages, each with these reactions. Message IDs start at [from]. */
-    private fun messages(count: Int, vararg reactions: Reaction, from: Long = 1) =
-        (from until from + count).associateWith { reactions.toList() }
+    private fun messages(count: Int, vararg reactions: Reaction, from: Long = 1) = (from until from + count).associateWith { reactions.toList() }
 
     @Test fun startsWithThePopularOnes() = assertEquals(Emoji.popular, frequentEmoji(emptyMap(), 5))
 

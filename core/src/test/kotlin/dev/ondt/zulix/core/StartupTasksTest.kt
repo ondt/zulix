@@ -52,8 +52,18 @@ class StartupTasksTest {
         fun start(settles: Boolean = true) {
             val scope = CoroutineScope(this.scope.backgroundScope.coroutineContext + Job(this.scope.backgroundScope.coroutineContext[Job]))
             running = scope
-            session = ZulipSession(server.api, scope, dispatcher, now = { now }, messageDb = store, historyLimits = small,
-                connectivity = object : Connectivity { override val isUnmetered = MutableStateFlow(false) }, debugLog = { log += it })
+            session = ZulipSession(
+                server.api,
+                scope,
+                dispatcher,
+                now = { now },
+                messageDb = store,
+                historyLimits = small,
+                connectivity = object : Connectivity {
+                    override val isUnmetered = MutableStateFlow(false)
+                },
+                debugLog = { log += it },
+            )
             seen.clear()
             // Unconfined, to see every change rather than the last of a few.
             scope.launch(UnconfinedTestDispatcher(this.scope.testScheduler)) { session.running.collect { seen += it } }
@@ -77,20 +87,20 @@ class StartupTasksTest {
         /** Each task as it first showed, then as it changed, in order. The account's by its phases, without counts. */
         fun steps(): List<Task> {
             val steps = mutableListOf<Task>()
-            for (tasks in seen) for (task in tasks.map { if (it is Task.LoadingAccount) Task.LoadingAccount(it.phase) else it }) {
-                if (task !in steps) steps += task
+            for (tasks in seen) {
+                for (task in tasks.map { if (it is Task.LoadingAccount) Task.LoadingAccount(it.phase) else it }) {
+                    if (task !in steps) steps += task
+                }
             }
             return steps
         }
 
         /** Each state of loading the account, in order, without repeats. */
-        fun account(): List<Task.LoadingAccount> =
-            seen.mapNotNull { it.filterIsInstance<Task.LoadingAccount>().singleOrNull() }
-                .fold(emptyList()) { list, task -> if (list.lastOrNull() == task) list else list + task }
+        fun account(): List<Task.LoadingAccount> = seen.mapNotNull { it.filterIsInstance<Task.LoadingAccount>().singleOrNull() }
+            .fold(emptyList()) { list, task -> if (list.lastOrNull() == task) list else list + task }
 
         /** The phases of loading the account, in order, each time one began. */
-        fun phases(): List<Task.LoadingAccount.Phase?> =
-            account().fold(emptyList()) { list, task -> if (list.isNotEmpty() && list.last() == task.phase) list else list + task.phase }
+        fun phases(): List<Task.LoadingAccount.Phase?> = account().fold(emptyList()) { list, task -> if (list.isNotEmpty() && list.last() == task.phase) list else list + task.phase }
 
         /** The most tasks that ran at once. */
         fun mostAtOnce() = seen.maxOf { it.size }
@@ -117,7 +127,8 @@ class StartupTasksTest {
                 Task.LoadingNewMessages(isFirst = true),
                 Task.LoadingNewMessages(isFirst = true, received = 10), // the first batch
             ),
-            steps())
+            steps(),
+        )
         assertEquals(1, mostAtOnce())
         assertEquals(emptyList<Task>(), session.running.value)
     }
@@ -146,10 +157,13 @@ class StartupTasksTest {
                 // From the newest saved message: the fake server's 4 up to it, and the 2 that came after.
                 Task.LoadingNewMessages(isFirst = false, received = 6),
             ),
-            steps.drop(4).filter { it !is Task.CatchingUp || it.changes == null }.toSet())
+            steps.drop(4).filter { it !is Task.CatchingUp || it.changes == null }.toSet(),
+        )
         // Then counted up, one at a time, as the store takes each in.
-        assertEquals((0..4).map { Task.CatchingUp(changes = 4, applied = it) },
-            steps.filterIsInstance<Task.CatchingUp>().drop(1))
+        assertEquals(
+            (0..4).map { Task.CatchingUp(changes = 4, applied = it) },
+            steps.filterIsInstance<Task.CatchingUp>().drop(1),
+        )
         assertEquals(Task.CatchingUp(), steps.filterIsInstance<Task.CatchingUp>().first())
         assertEquals(2, mostAtOnce())
         assertEquals(emptyList<Task>(), session.running.value)
@@ -171,7 +185,8 @@ class StartupTasksTest {
                 Task.LoadingNewMessages(isFirst = true),
                 Task.LoadingNewMessages(isFirst = true, received = 10),
             ),
-            steps())
+            steps(),
+        )
     }
 
     @Test fun aCacheThatGoesWhileRunningLoadsTheNewestAgain() {
@@ -186,7 +201,8 @@ class StartupTasksTest {
             settle()
             assertEquals(
                 listOf(Task.LoadingNewMessages(isFirst = true), Task.LoadingNewMessages(isFirst = true, received = 10)),
-                steps())
+                steps(),
+            )
         }
     }
 

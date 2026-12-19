@@ -49,7 +49,8 @@ class MoveIntoNarrowTest {
         fun moveIn(ids: List<Long>, mode: String) = server.push(
             """{"type":"update_message","message_id":${ids.first()},"message_ids":${ids.joinToString(",", "[", "]")},
                "stream_id":9,"new_stream_id":7,"orig_subject":"old","subject":"lunch","propagate_mode":"$mode",
-               "edit_timestamp":1700000500,"flags":[]}""")
+               "edit_timestamp":1700000500,"flags":[]}""",
+        )
     }
 
     private fun test(prepare: FakeServer.() -> Unit = {}, body: suspend Fixture.() -> Unit) = runTest {
@@ -68,9 +69,11 @@ class MoveIntoNarrowTest {
     }
 
     @Test fun aWholeTopicFromAChannelTheStoreKnowsNothingOfIsFetchedAndTheTopicAskedAgain() = test({
-        history += topicMessage(10); history += topicMessage(30)
+        history += topicMessage(10)
+        history += topicMessage(30)
         feeds["lunch"] = listOf(topicMessage(10), topicMessage(30))
-        movedToLunch(20); movedToLunch(21)
+        movedToLunch(20)
+        movedToLunch(21)
     }) {
         val window = open(Narrow.InConversation(lunch))
         settle()
@@ -91,7 +94,9 @@ class MoveIntoNarrowTest {
     }
 
     @Test fun aWholeTopicKeepsWhereBothTopicsWereComplete() = test({
-        history += topicMessage(10); history += topicMessage(16, topic = "old"); history += topicMessage(17, topic = "old")
+        history += topicMessage(10)
+        history += topicMessage(16, topic = "old")
+        history += topicMessage(17, topic = "old")
         feeds["lunch"] = listOf(topicMessage(10))
         feeds["old"] = listOf(topicMessage(16, topic = "old"), topicMessage(17, topic = "old"))
     }) {
@@ -99,12 +104,22 @@ class MoveIntoNarrowTest {
         settle()
         // The topic it comes from is known from 15 on only.
         server.feedsReachOldest = false
-        session.store.fetchNarrow(server.api, Narrow.InConversation(Conversation.Topic(7, "old")), Anchor.At(15), 0, 10,
-            includeAnchor = true, selfUserId = 5, live = true)
+        session.store.fetchNarrow(
+            server.api,
+            Narrow.InConversation(Conversation.Topic(7, "old")),
+            Anchor.At(15),
+            0,
+            10,
+            includeAnchor = true,
+            selfUserId = 5,
+            live = true,
+        )
         settle()
         assertEquals(Spans.of(Span(15, LIVE)), spans["t7:old"])
-        server.push("""{"type":"update_message","message_id":16,"message_ids":[16,17],"stream_id":7,"orig_subject":"old",
-            "subject":"lunch","propagate_mode":"change_all","edit_timestamp":1700000500,"flags":[]}""")
+        server.push(
+            """{"type":"update_message","message_id":16,"message_ids":[16,17],"stream_id":7,"orig_subject":"old",
+            "subject":"lunch","propagate_mode":"change_all","edit_timestamp":1700000500,"flags":[]}""",
+        )
         settle()
         assertEquals(Spans.of(Span(15, LIVE)), spans["t7:lunch"])
         assertEquals(lunch, row(17)!!.conversation)
@@ -112,7 +127,8 @@ class MoveIntoNarrowTest {
     }
 
     @Test fun singleMessagesTheStoreLacksAreFetchedAndTheSpansGetThemBack() = test({
-        history += topicMessage(10); history += topicMessage(30)
+        history += topicMessage(10)
+        history += topicMessage(30)
         feeds["lunch"] = listOf(topicMessage(10), topicMessage(30))
         movedToLunch(20)
         holdIds = CompletableDeferred()
@@ -130,7 +146,8 @@ class MoveIntoNarrowTest {
     }
 
     @Test fun whenTheFetchFailsAWindowAsksTheServerThereAndTheNextConnectionTriesAgain() = test({
-        history += topicMessage(10); history += topicMessage(30)
+        history += topicMessage(10)
+        history += topicMessage(30)
         feeds["lunch"] = listOf(topicMessage(10), topicMessage(30))
         movedToLunch(20)
     }) {
@@ -165,7 +182,8 @@ class MoveIntoNarrowTest {
     }
 
     @Test fun theMarkFromWhichEverythingReachedYouStepsPastWhatsMissingUntilItsFetched() = test({
-        history += topicMessage(10); history += topicMessage(30)
+        history += topicMessage(10)
+        history += topicMessage(30)
         feeds["channel"] = listOf(topicMessage(10), topicMessage(30))
         movedToLunch(20)
         holdIds = CompletableDeferred()
@@ -188,7 +206,8 @@ class MoveIntoNarrowTest {
     @Test fun intoAChannelWithProtectedHistoryTheyBecomeYoursSoTheHistoryOfAllLacksThemUntilFetched() = test({
         moreState = ""","subscriptions":[{"stream_id":7,"name":"design","color":"#76ce90","invite_only":true,
             "history_public_to_subscribers":false}]"""
-        history += topicMessage(10); history += topicMessage(30)
+        history += topicMessage(10)
+        history += topicMessage(30)
         unreceived[20] = topicMessage(20, flags = "\"read\"")
         holdIds = CompletableDeferred()
     }) {

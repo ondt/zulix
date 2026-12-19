@@ -82,7 +82,8 @@ class FeedViewModel @AssistedInject constructor(
     private class OpenFeed(val feed: MessageWindow, val scope: CoroutineScope)
 
     private val openFeed = MutableStateFlow(
-        open(screen.messageId?.let(Anchor::At) ?: Anchor.FirstUnread))
+        open(screen.messageId?.let(Anchor::At) ?: Anchor.FirstUnread),
+    )
 
     /** A feed you have as a tab comes from the session already loaded. */
     private fun open(anchor: Anchor): OpenFeed {
@@ -90,12 +91,17 @@ class FeedViewModel @AssistedInject constructor(
         return OpenFeed(session.openFeed(narrow, anchor, scope), scope)
     }
 
-    private fun buildState(realm: RealmState, feed: FeedState, outgoing: List<OutgoingMessage>, typing: Set<Int>) =
-        FeedUiState(realm, feed, feedItems(
+    private fun buildState(realm: RealmState, feed: FeedState, outgoing: List<OutgoingMessage>, typing: Set<Int>) = FeedUiState(
+        realm,
+        feed,
+        feedItems(
             messages = feed.messages,
             outgoing = if (feed.isLoaded && feed.hasNewest) outgoing else emptyList(),
             showRecipients = conversation == null,
-            realm = realm), typing)
+            realm = realm,
+        ),
+        typing,
+    )
 
     private fun outgoingHere(outgoing: List<OutgoingMessage>) = outgoing.filter { it.conversation == conversation }
     private fun typingHere(typing: Map<Conversation, Set<Int>>) = conversation?.let(typing::get).orEmpty()
@@ -120,14 +126,19 @@ class FeedViewModel @AssistedInject constructor(
     val effects = _effects.receiveAsFlow()
 
     val draft: String get() = conversation?.let(drafts::get).orEmpty()
-    fun saveDraft(text: String) { conversation?.let { drafts[it] = text } }
+    fun saveDraft(text: String) {
+        conversation?.let { drafts[it] = text }
+    }
 
     fun loadOlder() = openFeed.value.feed.loadOlder()
     fun loadNewer() = openFeed.value.feed.loadNewer()
     fun retry() = openFeed.value.feed.retry()
 
     /** Opens the feed again at its end, when the newest messages aren't loaded. */
-    fun jumpToNewest() = openFeed.update { old -> old.scope.cancel(); open(Anchor.Newest) }
+    fun jumpToNewest() = openFeed.update { old ->
+        old.scope.cancel()
+        open(Anchor.Newest)
+    }
 
     fun setOnScreen(isOnScreen: Boolean) {
         if (isOnScreen) {
@@ -162,9 +173,12 @@ class FeedViewModel @AssistedInject constructor(
     fun toggleReaction(message: Message, emoji: Emoji) = attempt { session.toggleReaction(message.id, emoji) }
 
     /** For polls and to-do lists: a vote, an option, a task and so on, shown at once and taken back if refused. */
-    val widgets = WidgetHost(session.state, session.localSubmessages,
+    val widgets = WidgetHost(
+        session.state,
+        session.localSubmessages,
         send = { messageId, event -> attempt { session.sendWidgetEvent(messageId, event) } },
-        reply = { to, content -> session.send(content, to) })
+        reply = { to, content -> session.send(content, to) },
+    )
 
     suspend fun emojiSections(): List<EmojiSection> = session.emojiSections()
 
@@ -182,8 +196,7 @@ class FeedViewModel @AssistedInject constructor(
 
     fun link(message: Message): String = link(message, account.userId)
 
-    private fun link(message: Message, selfUserId: Int) =
-        messageLink(account.realmUrl, message.conversation, message.id, selfUserId)
+    private fun link(message: Message, selfUserId: Int) = messageLink(account.realmUrl, message.conversation, message.id, selfUserId)
 
     private fun attempt(action: suspend () -> Unit) {
         viewModelScope.launch {

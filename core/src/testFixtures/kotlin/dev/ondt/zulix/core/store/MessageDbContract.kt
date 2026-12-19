@@ -36,7 +36,11 @@ abstract class MessageDbContract {
     private val party = Emoji(Emoji.CUSTOM, "3", "party")
 
     protected fun full(
-        id: Long, conversation: Conversation = lunch, sender: Int = 8, flags: Int = 0, reactions: List<Reaction> = emptyList(),
+        id: Long,
+        conversation: Conversation = lunch,
+        sender: Int = 8,
+        flags: Int = 0,
+        reactions: List<Reaction> = emptyList(),
     ) = StoredMessage(
         id = id, conversation = conversation, senderId = sender, senderName = "Aaron", timestamp = 1_700_000_000 + id,
         preview = listOf(Inline.Text("m$id")), reactions = reactions, content = "<p>m$id</p>", flags = flags,
@@ -46,8 +50,12 @@ abstract class MessageDbContract {
 
     @Test fun keepsEverythingAboutAMessage() {
         val message = full(10, flags = MessageFlags.READ or MessageFlags.MENTIONED, reactions = listOf(Reaction(party, 8))).copy(
-            isMeMessage = true, editedAt = 1_700_000_100, movedAt = 1_700_000_200, avatarUrl = "https://example.com/a.png",
-            submessages = """[{"msg_type":"widget"}]""", topicLinks = """[{"text":"#1","url":"https://example.com/1"}]""",
+            isMeMessage = true,
+            editedAt = 1_700_000_100,
+            movedAt = 1_700_000_200,
+            avatarUrl = "https://example.com/a.png",
+            submessages = """[{"msg_type":"widget"}]""",
+            topicLinks = """[{"text":"#1","url":"https://example.com/1"}]""",
             preview = listOf(Inline.Text("Hi "), Inline.Emoji("🙂", "smile", "1f642"), Inline.CustomEmoji("/e/3.png", "party")),
         )
         db.upsert(listOf(message, full(11, aaron)))
@@ -94,8 +102,16 @@ abstract class MessageDbContract {
 
     @Test fun editsTakeTheContentAndItsMentionsButNotOtherFlags() {
         db.upsert(listOf(full(1, flags = MessageFlags.READ or MessageFlags.STARRED or MessageFlags.MENTIONED)))
-        db.edit(1, ContentEdit("<p>new</p>", listOf(Inline.Text("new")), isMeMessage = null, editedAt = 300,
-            contentFlags = MessageFlags.STREAM_WILDCARD_MENTIONED or MessageFlags.READ))
+        db.edit(
+            1,
+            ContentEdit(
+                "<p>new</p>",
+                listOf(Inline.Text("new")),
+                isMeMessage = null,
+                editedAt = 300,
+                contentFlags = MessageFlags.STREAM_WILDCARD_MENTIONED or MessageFlags.READ,
+            ),
+        )
         val edited = db.get(listOf(1)).single()
         assertEquals("<p>new</p>", edited.content)
         assertEquals(listOf(Inline.Text("new")), edited.preview)
@@ -120,8 +136,10 @@ abstract class MessageDbContract {
         db.takeChanges()
         db.setSubmessages(2, """[{"id":3,"message_id":2,"sender_id":8,"msg_type":"widget","content":"{}"}]""")
         db.setSubmessages(99, "[]")
-        assertEquals(listOf(null, """[{"id":3,"message_id":2,"sender_id":8,"msg_type":"widget","content":"{}"}]"""),
-            db.get(listOf(1, 2)).map { it.submessages })
+        assertEquals(
+            listOf(null, """[{"id":3,"message_id":2,"sender_id":8,"msg_type":"widget","content":"{}"}]"""),
+            db.get(listOf(1, 2)).map { it.submessages },
+        )
         assertTrue(2L in db.takeChanges().updated)
     }
 
@@ -148,16 +166,35 @@ abstract class MessageDbContract {
         db.replace(3L..10, emptyList())
         assertEquals(listOf(1L), db.newestByConversation().map { it.id })
         db.upsert(listOf(full(9, aaron), full(8, dinner)))
-        assertEquals(listOf(9L, 8), db.newestByConversation(listOf(MessageCodec.key(aaron), MessageCodec.key(dinner), "t9:x")).map { it.id })
+        assertEquals(
+            listOf(9L, 8),
+            db.newestByConversation(listOf(MessageCodec.key(aaron), MessageCodec.key(dinner), "t9:x")).map { it.id },
+        )
     }
 
     @Test fun sendersOfEachConversation() {
-        db.upsert(listOf(full(1, sender = 2), full(2, sender = 3), full(3, Conversation.Topic(7, "LUNCH"), sender = 2),
-            full(4, aaron, sender = 5), full(5, aaron, sender = 8)))
-        assertEquals(setOf(ConversationSender(lunch, 2, 3), ConversationSender(lunch, 3, 2), ConversationSender(aaron, 5, 4),
-            ConversationSender(aaron, 8, 5)), db.senders().toSet())
-        assertEquals(setOf(ConversationSender(aaron, 5, 4), ConversationSender(aaron, 8, 5)),
-            db.senders(listOf(MessageCodec.key(aaron))).toSet())
+        db.upsert(
+            listOf(
+                full(1, sender = 2),
+                full(2, sender = 3),
+                full(3, Conversation.Topic(7, "LUNCH"), sender = 2),
+                full(4, aaron, sender = 5),
+                full(5, aaron, sender = 8),
+            ),
+        )
+        assertEquals(
+            setOf(
+                ConversationSender(lunch, 2, 3),
+                ConversationSender(lunch, 3, 2),
+                ConversationSender(aaron, 5, 4),
+                ConversationSender(aaron, 8, 5),
+            ),
+            db.senders().toSet(),
+        )
+        assertEquals(
+            setOf(ConversationSender(aaron, 5, 4), ConversationSender(aaron, 8, 5)),
+            db.senders(listOf(MessageCodec.key(aaron))).toSet(),
+        )
     }
 
     @Test fun findsByPosition() {
@@ -213,7 +250,9 @@ abstract class MessageDbContract {
         db.setQueues(SavedQueues(517))
         db.setSpans(NarrowKey.ALL, Spans.of(Span(1, LIVE)))
         db.clear()
-        assertEquals(listOf(0, null, null, emptyMap<String, Spans>(), emptyList<StoredMessage>()),
-            listOf(db.count(0), db.meta(), db.queues(), db.spans(), db.newestByConversation()))
+        assertEquals(
+            listOf(0, null, null, emptyMap<String, Spans>(), emptyList<StoredMessage>()),
+            listOf(db.count(0), db.meta(), db.queues(), db.spans(), db.newestByConversation()),
+        )
     }
 }

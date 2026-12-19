@@ -22,8 +22,10 @@ data class UserStatus(val text: String = "", val emoji: Emoji? = null, val away:
 
     companion object {
         /** An empty name means no emoji. Without a type it's a standard one. */
-        fun of(emojiName: String?, emojiCode: String?, reactionType: String?): Emoji? =
-            if (emojiName.isNullOrEmpty()) null
-            else Emoji(reactionType?.ifEmpty { null } ?: Emoji.UNICODE, emojiCode.orEmpty(), emojiName)
+        fun of(emojiName: String?, emojiCode: String?, reactionType: String?): Emoji? = if (emojiName.isNullOrEmpty()) {
+            null
+        } else {
+            Emoji(reactionType?.ifEmpty { null } ?: Emoji.UNICODE, emojiCode.orEmpty(), emojiName)
+        }
     }
 }

@@ -16,8 +16,8 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -86,7 +86,8 @@ internal data class ContainerLook(val color: Color, val shape: Shape, val elevat
 internal fun fabLook(extended: Boolean = false) = ContainerLook(
     FloatingActionButtonDefaults.containerColor,
     if (extended) FloatingActionButtonDefaults.extendedFabShape else FloatingActionButtonDefaults.shape,
-    elevation = 6.dp)
+    elevation = 6.dp,
+)
 
 /** Where a screen was opened from, kept while the screen is in the back stack. */
 @Immutable
@@ -110,10 +111,13 @@ internal class Opening(
 internal class MorphSpot internal constructor(internal val key: Any, internal val transforms: ContainerTransform) {
     internal var coordinates: LayoutCoordinates? = null
     internal var look: ContainerLook? = null
+
     /** The spot's drawing, for a container to show it while it grows. */
     internal var layer: GraphicsLayer? = null
+
     /** The transition of the screen the spot is on. */
     internal var transition: Transition<EnterExitState>? = null
+
     /** For a picture: its key in Coil's memory cache, once shown. */
     var cacheKey: MemoryCache.Key? = null
 
@@ -170,11 +174,16 @@ internal class ContainerTransform {
     private val spots = mutableListOf<MorphSpot>()
     private var pending: Opening? = null
     private val opened = mutableStateMapOf<Any, Opening>()
+
     /** The screen whose transition NavDisplay is running as a container transform, if any. */
     private var morphing by mutableStateOf<Any?>(null)
 
-    internal fun add(spot: MorphSpot) { spots += spot }
-    internal fun remove(spot: MorphSpot) { spots -= spot }
+    internal fun add(spot: MorphSpot) {
+        spots += spot
+    }
+    internal fun remove(spot: MorphSpot) {
+        spots -= spot
+    }
 
     internal fun openFrom(spot: MorphSpot, navigate: () -> Unit) {
         val coordinates = spot.placed
@@ -182,7 +191,11 @@ internal class ContainerTransform {
             val bounds = it.boundsInRoot()
             Opening(spot.key, bounds, spot.look, spot.cacheKey, if (bounds.height > 0f) bounds.width / bounds.height else 1f)
         }
-        try { navigate() } finally { pending = null }
+        try {
+            navigate()
+        } finally {
+            pending = null
+        }
     }
 
     /**
@@ -257,8 +270,11 @@ internal class ContainerTransform {
                     // A picture's screen moves the picture itself, reading what resolve() found.
                     if (mode == Mode.STILL || mode == Mode.MORPH && opening.look == null) return@drawWithContent drawContent()
                     content.record { this@drawWithContent.drawContent() }
-                    if (mode == Mode.WITHOUT_SPOT) drawWithoutSpot(content, morph.raw)
-                    else drawContainer(morph, opening.look!!, content, origin, container)
+                    if (mode == Mode.WITHOUT_SPOT) {
+                        drawWithoutSpot(content, morph.raw)
+                    } else {
+                        drawContainer(morph, opening.look!!, content, origin, container)
+                    }
                 },
             propagateMinConstraints = true,
         ) {
@@ -291,17 +307,20 @@ internal class EntryMorph internal constructor(
     internal var coordinates: LayoutCoordinates? = null
     private var resolvedFor: EnterExitState? = null
     private var mode = Mode.STILL
+
     /** Whether the way back started with a back gesture, which veils the screen below itself. */
     internal var afterGesture = false
         private set
 
     internal val isRunning get() = transition.currentState != transition.targetState
     internal val isOpening get() = transition.targetState == EnterExitState.Visible
+
     /** The transform's eased progress: 1 open, 0 at the spot. */
     internal val raw get() = open.value
 
     /** The picture the spot showed, in Coil's memory cache. */
     val cacheKey: MemoryCache.Key? get() = opening.cacheKey
+
     /** The spot's width over its height. */
     val aspect: Float get() = opening.aspect
 
@@ -345,8 +364,10 @@ internal class EntryMorph internal constructor(
 internal enum class Mode {
     /** Drawn as it is: no transition, or one that NavDisplay draws. */
     STILL,
+
     /** Growing out of the spot or shrinking into it. */
     MORPH,
+
     /** A container transform without the spot, which falls back to the shared axis. */
     WITHOUT_SPOT,
 }
@@ -377,7 +398,11 @@ private fun DrawScope.drawWithoutSpot(content: GraphicsLayer, progress: Float) {
  * the screen below as the container opens.
  */
 private fun ContentDrawScope.drawContainer(
-    morph: EntryMorph, look: ContainerLook, content: GraphicsLayer, origin: GraphicsLayer, container: GraphicsLayer,
+    morph: EntryMorph,
+    look: ContainerLook,
+    content: GraphicsLayer,
+    origin: GraphicsLayer,
+    container: GraphicsLayer,
 ) {
     val own = morph.coordinates
     val spot = morph.spot()
@@ -423,8 +448,13 @@ private fun ContentDrawScope.drawContainer(
 
     container.record(size.toIntSize()) {
         // Fade mode "in": what the container started as stays opaque, the other fades in on top.
-        if (entering) { drawSpot(1f); drawScreen(frame.incomingAlpha) }
-        else { drawScreen(1f); drawSpot(frame.incomingAlpha) }
+        if (entering) {
+            drawSpot(1f)
+            drawScreen(frame.incomingAlpha)
+        } else {
+            drawScreen(1f)
+            drawSpot(frame.incomingAlpha)
+        }
     }
     container.setRoundRectOutline(frame.mask.topLeft, frame.mask.size, corner)
     container.clip = true
@@ -454,8 +484,11 @@ internal class ContainerFrame(
         fun of(from: Rect, to: Rect, progress: Float, entering: Boolean): ContainerFrame {
             val thresholds = if (entering) ScreenMotion.ContainerEnter else ScreenMotion.ContainerReturn
             val q = progress
-            val fitToWidth = if (entering) to.height * from.width / to.width >= from.height
-                else from.height * to.width / from.width >= to.height
+            val fitToWidth = if (entering) {
+                to.height * from.width / to.width >= from.height
+            } else {
+                from.height * to.width / from.width >= to.height
+            }
             val fromSize: Size
             val toSize: Size
             if (fitToWidth) {
@@ -476,8 +509,11 @@ internal class ContainerFrame(
             var toMasked = toNow
             if (fitToWidth) {
                 val difference = abs(toSize.height - fromSize.height)
-                if (fromSize.height > toSize.height) fromMasked = fromNow.copy(bottom = fromNow.bottom - difference * maskProgress)
-                else toMasked = toNow.copy(bottom = toNow.bottom - difference * (1f - maskProgress))
+                if (fromSize.height > toSize.height) {
+                    fromMasked = fromNow.copy(bottom = fromNow.bottom - difference * maskProgress)
+                } else {
+                    toMasked = toNow.copy(bottom = toNow.bottom - difference * (1f - maskProgress))
+                }
             } else {
                 val half = abs(toSize.width - fromSize.width) / 2f
                 if (fromSize.width > toSize.width) {
@@ -487,8 +523,11 @@ internal class ContainerFrame(
                 }
             }
             val mask = Rect(
-                min(fromMasked.left, toMasked.left), min(fromMasked.top, toMasked.top),
-                max(fromMasked.right, toMasked.right), max(fromMasked.bottom, toMasked.bottom))
+                min(fromMasked.left, toMasked.left),
+                min(fromMasked.top, toMasked.top),
+                max(fromMasked.right, toMasked.right),
+                max(fromMasked.bottom, toMasked.bottom),
+            )
             return ContainerFrame(fromNow, toNow, mask, thresholds.fade.of(q), thresholds.shape.of(q))
         }
     }

@@ -49,16 +49,24 @@ fun AccountSettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hil
     val realm by viewModel.realm.collectAsStateWithLifecycle()
     val emojisetError by viewModel.emojisetError.collectAsStateWithLifecycle()
     val pushesWhileOnlineError by viewModel.pushesWhileOnlineError.collectAsStateWithLifecycle()
-    AccountSettingsContent(realm, onBack,
-        emojisetError = emojisetError, onSetEmojiset = viewModel::setEmojiset,
-        pushesWhileOnlineError = pushesWhileOnlineError, onSetPushesWhileOnline = viewModel::setPushesWhileOnline)
+    AccountSettingsContent(
+        realm,
+        onBack,
+        emojisetError = emojisetError,
+        onSetEmojiset = viewModel::setEmojiset,
+        pushesWhileOnlineError = pushesWhileOnlineError,
+        onSetPushesWhileOnline = viewModel::setPushesWhileOnline,
+    )
 }
 
 @Composable
 fun AccountSettingsContent(
-    realm: RealmState?, onBack: () -> Unit,
-    emojisetError: Throwable? = null, onSetEmojiset: (String) -> Unit = {},
-    pushesWhileOnlineError: Throwable? = null, onSetPushesWhileOnline: (Boolean) -> Unit = {},
+    realm: RealmState?,
+    onBack: () -> Unit,
+    emojisetError: Throwable? = null,
+    onSetEmojiset: (String) -> Unit = {},
+    pushesWhileOnlineError: Throwable? = null,
+    onSetPushesWhileOnline: (Boolean) -> Unit = {},
 ) = SettingsPage(stringResource(R.string.settings_account), onBack) {
     val muted = ZulixTheme.colors.textMuted
     val small = MaterialTheme.typography.bodySmall
@@ -81,7 +89,8 @@ fun AccountSettingsContent(
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp)
                 .toggleable(isOn, role = Role.Switch, onValueChange = onSetPushesWhileOnline),
-            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(stringResource(R.string.settings_pushes_while_online), Modifier.weight(1f))
             Switch(isOn, onCheckedChange = null)
@@ -106,15 +115,26 @@ private fun EmojisetChoices(realm: RealmState, onSelect: (String) -> Unit) {
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 48.dp)
                     .selectable(isSelected, role = Role.RadioButton, onClick = { onSelect(set.key) }),
-                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 RadioButton(isSelected, onClick = null)
                 Text(set.name, Modifier.weight(1f))
-                Row(Modifier.clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    if (set.isText) Text(":relaxed:", color = ZulixTheme.colors.textMuted)
-                    else for (code in PREVIEW) {
-                        EmojiImage(listOf(absoluteUrl(Emojiset.imageUrl(set.key, code))), Modifier.size(22.dp), fallback = emojiText(code))
+                Row(
+                    Modifier.clearAndSetSemantics {},
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (set.isText) {
+                        Text(":relaxed:", color = ZulixTheme.colors.textMuted)
+                    } else {
+                        for (code in PREVIEW) {
+                            EmojiImage(
+                                listOf(absoluteUrl(Emojiset.imageUrl(set.key, code))),
+                                Modifier.size(22.dp),
+                                fallback = emojiText(code),
+                            )
+                        }
                     }
                 }
             }
@@ -140,7 +160,9 @@ fun AppSettingsScreen(onBack: () -> Unit, onNavigate: (Screen) -> Unit, viewMode
 /** [desktopMarkReadOnScroll] is the account's own setting, or null before Zulix has heard it. */
 @Composable
 fun AppSettingsContent(
-    markReadOnScroll: MarkReadOnScroll, onBack: () -> Unit, onNavigate: (Screen) -> Unit,
+    markReadOnScroll: MarkReadOnScroll,
+    onBack: () -> Unit,
+    onNavigate: (Screen) -> Unit,
     onSetMarkReadOnScroll: (MarkReadOnScroll) -> Unit = {},
     desktopMarkReadOnScroll: MarkReadOnScroll? = null,
 ) = SettingsPage(stringResource(R.string.settings_app), onBack) {
@@ -149,8 +171,11 @@ fun AppSettingsContent(
 
     Section {
         MarkReadChoices(markReadOnScroll, desktopMarkReadOnScroll, onSetMarkReadOnScroll)
-        Text(stringResource(R.string.settings_mark_read_note), style = MaterialTheme.typography.bodySmall,
-            color = ZulixTheme.colors.textMuted)
+        Text(
+            stringResource(R.string.settings_mark_read_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = ZulixTheme.colors.textMuted,
+        )
     }
     SectionDivider()
 
@@ -172,16 +197,22 @@ private fun MarkReadChoices(selected: MarkReadOnScroll, desktop: MarkReadOnScrol
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 48.dp)
                     .selectable(isSelected, role = Role.RadioButton, onClick = { onSelect(policy) }),
-                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 RadioButton(isSelected, onClick = null)
                 Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
                     Text(markReadName(policy))
                     if (policy == MarkReadOnScroll.SAME_AS_DESKTOP) {
                         Text(
-                            if (desktop == null) stringResource(R.string.settings_mark_read_desktop_unknown)
-                            else stringResource(R.string.settings_mark_read_desktop_now, markReadName(desktop)),
-                            style = MaterialTheme.typography.bodySmall, color = ZulixTheme.colors.textMuted)
+                            if (desktop == null) {
+                                stringResource(R.string.settings_mark_read_desktop_unknown)
+                            } else {
+                                stringResource(R.string.settings_mark_read_desktop_now, markReadName(desktop))
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ZulixTheme.colors.textMuted,
+                        )
                     }
                 }
             }
@@ -190,12 +221,14 @@ private fun MarkReadChoices(selected: MarkReadOnScroll, desktop: MarkReadOnScrol
 }
 
 @Composable
-private fun markReadName(policy: MarkReadOnScroll) = stringResource(when (policy) {
-    MarkReadOnScroll.ALWAYS -> R.string.settings_mark_read_always
-    MarkReadOnScroll.CONVERSATIONS_ONLY -> R.string.settings_mark_read_conversations
-    MarkReadOnScroll.NEVER -> R.string.settings_mark_read_never
-    MarkReadOnScroll.SAME_AS_DESKTOP -> R.string.settings_mark_read_desktop
-})
+private fun markReadName(policy: MarkReadOnScroll) = stringResource(
+    when (policy) {
+        MarkReadOnScroll.ALWAYS -> R.string.settings_mark_read_always
+        MarkReadOnScroll.CONVERSATIONS_ONLY -> R.string.settings_mark_read_conversations
+        MarkReadOnScroll.NEVER -> R.string.settings_mark_read_never
+        MarkReadOnScroll.SAME_AS_DESKTOP -> R.string.settings_mark_read_desktop
+    },
+)
 
 // endregion
 
@@ -209,18 +242,32 @@ fun NotificationStatusScreen(onBack: () -> Unit, viewModel: SettingsViewModel = 
     val areAllowed = rememberNotificationsAllowed()
     val context = LocalContext.current
     account?.let {
-        NotificationStatusContent(it, areAllowed, test, onBack, viewModel::sendTest, viewModel::retryRegistration,
+        NotificationStatusContent(
+            it,
+            areAllowed,
+            test,
+            onBack,
+            viewModel::sendTest,
+            viewModel::retryRegistration,
             onOpenAndroidSettings = {
-                context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
-            })
+                context.startActivity(
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
+                )
+            },
+        )
     }
 }
 
 @Composable
 fun NotificationStatusContent(
-    account: Account, areNotificationsAllowed: Boolean, test: TestResult?,
-    onBack: () -> Unit, onSendTest: () -> Unit, onRetry: () -> Unit, onOpenAndroidSettings: () -> Unit,
+    account: Account,
+    areNotificationsAllowed: Boolean,
+    test: TestResult?,
+    onBack: () -> Unit,
+    onSendTest: () -> Unit,
+    onRetry: () -> Unit,
+    onOpenAndroidSettings: () -> Unit,
 ) = SettingsPage(stringResource(R.string.settings_notifications), onBack) {
     Section {
         val push = account.push
@@ -229,14 +276,17 @@ fun NotificationStatusContent(
                 Text(stringResource(R.string.settings_push_blocked), color = ZulixTheme.colors.error)
                 OutlinedButton(onOpenAndroidSettings) { Text(stringResource(R.string.settings_open_android)) }
             }
+
             PushStatus.FAILED -> {
                 Text(stringResource(R.string.settings_push_error, push?.error.orEmpty()), color = ZulixTheme.colors.error)
                 OutlinedButton(onRetry) { Text(stringResource(R.string.retry)) }
             }
+
             PushStatus.PENDING -> {
                 Text(stringResource(R.string.settings_push_pending))
                 OutlinedButton(onRetry) { Text(stringResource(R.string.retry)) }
             }
+
             PushStatus.OK -> {
                 Text(stringResource(R.string.settings_push_ok))
                 OutlinedButton(onSendTest) { Text(stringResource(R.string.settings_send_test)) }

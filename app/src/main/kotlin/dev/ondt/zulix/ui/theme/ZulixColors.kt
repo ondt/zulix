@@ -147,9 +147,11 @@ data class ZulixColors(
      * bar (stream_color.ts): the theme's base, black or #F9F9F9, mixed in CIELAB toward
      * a channel color kept readable. 0 is the base and 1 the full color.
      */
-    private fun channelShade(toward: Color, amount: ChannelShade): Color =
-        if (isDark) lerpLab(Color.Black, toward, amount.dark)
-        else lerpLab(Color(0xFFF9F9F9), toward, amount.light)
+    private fun channelShade(toward: Color, amount: ChannelShade): Color = if (isDark) {
+        lerpLab(Color.Black, toward, amount.dark)
+    } else {
+        lerpLab(Color(0xFFF9F9F9), toward, amount.light)
+    }
 
     /** The tint behind a channel's messages headers. */
     fun recipientBar(channelColor: String): Color = channelShade(readable(channelColor), ChannelShade.BAR)
@@ -158,8 +160,7 @@ data class ZulixColors(
      * A channel's own color, adjusted to stay visible on either theme: the web app's
      * privacy icon color, the readable color on dark and 12 points darker in HSL on light.
      */
-    fun channelIcon(channelColor: String): Color =
-        readable(channelColor).let { if (isDark) it else darkenedHsl(it, 0.12f) }
+    fun channelIcon(channelColor: String): Color = readable(channelColor).let { if (isDark) it else darkenedHsl(it, 0.12f) }
 
     /**
      * An Inbox count, the same on the channel's bar and on its topic rows: a step past
@@ -167,21 +168,19 @@ data class ZulixColors(
      * On the dark theme the digits are white at 90%; on the light theme they're the
      * channel's icon color, darkened until readable.
      */
-    fun inboxBadge(channelColor: String): BadgeColors =
-        channelBadges.getOrPut(channelColor to isDark) {
-            val icon = channelIcon(channelColor)
-            val fill = channelShade(icon, ChannelShade.COUNT)
-            val preferred = if (isDark) Color.White.copy(alpha = 0.9f).compositeOver(fill) else darkenedUntilReadable(icon, fill)
-            BadgeColors(fill, if (contrast(preferred, fill) >= 4.5f) preferred else digitsOn(fill))
-        }
+    fun inboxBadge(channelColor: String): BadgeColors = channelBadges.getOrPut(channelColor to isDark) {
+        val icon = channelIcon(channelColor)
+        val fill = channelShade(icon, ChannelShade.COUNT)
+        val preferred = if (isDark) Color.White.copy(alpha = 0.9f).compositeOver(fill) else darkenedUntilReadable(icon, fill)
+        BadgeColors(fill, if (contrast(preferred, fill) >= 4.5f) preferred else digitsOn(fill))
+    }
 
     /**
      * The @ next to a count when it holds a mention, as in the web app: the row's text
      * at 50% (--opacity-unread-mention-info), or 30% when every mention it stands for
      * is in a muted conversation (--opacity-left-sidebar-muted-mentions).
      */
-    fun mentionMarker(onlyMuted: Boolean = false): Color =
-        text.copy(alpha = if (onlyMuted) 0.3f else 0.5f)
+    fun mentionMarker(onlyMuted: Boolean = false): Color = text.copy(alpha = if (onlyMuted) 0.3f else 0.5f)
 
     /**
      * A topic's or channel's follow, unmute or mute icon in the Inbox, Recent and the Channels
@@ -189,8 +188,7 @@ data class ZulixColors(
      * lowest that keeps 3:1 on both themes (inbox.css, recent_view.css). In a row drawn at
      * [rowAlpha], it's stronger by as much, so it still comes out at 45%.
      */
-    fun visibilityMarker(rowAlpha: Float = 1f): Color =
-        (if (isDark) Color.White else Color.Black).copy(alpha = 0.45f / rowAlpha)
+    fun visibilityMarker(rowAlpha: Float = 1f): Color = (if (isDark) Color.White else Color.Black).copy(alpha = 0.45f / rowAlpha)
 
     /**
      * The chevron between a channel and a topic in a recipient bar, and in lists drawn like one:
@@ -271,8 +269,7 @@ private fun readable(hex: String): Color {
     return Color(lightness, chroma * cos(hue), chroma * sin(hue), 1f, ColorSpaces.CieLab).convert(ColorSpaces.Srgb)
 }
 
-private fun parseHex(hex: String): Color =
-    hex.removePrefix("#").toLongOrNull(16)?.let { Color(0xFF000000 or it) } ?: Color(0xFFC2C2C2)
+private fun parseHex(hex: String): Color = hex.removePrefix("#").toLongOrNull(16)?.let { Color(0xFF000000 or it) } ?: Color(0xFFC2C2C2)
 
 private fun lerpSrgb(from: Color, to: Color, amount: Float) = to.copy(alpha = amount).compositeOver(from)
 

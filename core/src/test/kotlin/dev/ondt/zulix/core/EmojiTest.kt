@@ -37,23 +37,36 @@ class EmojiTest {
     }
 
     @Test fun sectionsFollowTheCatalogAndLoseNothing() {
-        val names = mapOf("1f603" to listOf("smiley"), "1f600" to listOf("grinning", "happy"), "1f40c" to listOf("snail"),
-            "1fffe" to listOf("from_the_future"), "2764" to listOf("heart"))
+        val names = mapOf(
+            "1f603" to listOf("smiley"),
+            "1f600" to listOf("grinning", "happy"),
+            "1f40c" to listOf("snail"),
+            "1fffe" to listOf("from_the_future"),
+            "2764" to listOf("heart"),
+        )
         val sections = emojiSections(names, custom = listOf(party), frequent = listOf(snail, party, Emoji.popular.first()))
-        assertEquals(listOf(
-            EmojiCategory.FREQUENT to listOf("snail", "party"), // no thumbs up on this server
-            EmojiCategory.SMILEYS to listOf("grinning", "smiley", "heart"),
-            EmojiCategory.ANIMALS to listOf("snail"),
-            EmojiCategory.SYMBOLS to listOf("from_the_future"),
-            EmojiCategory.CUSTOM to listOf("party"),
-        ), sections.map { section -> section.category to section.choices.map { it.emoji.name } })
+        assertEquals(
+            listOf(
+                EmojiCategory.FREQUENT to listOf("snail", "party"), // no thumbs up on this server
+                EmojiCategory.SMILEYS to listOf("grinning", "smiley", "heart"),
+                EmojiCategory.ANIMALS to listOf("snail"),
+                EmojiCategory.SYMBOLS to listOf("from_the_future"),
+                EmojiCategory.CUSTOM to listOf("party"),
+            ),
+            sections.map { section -> section.category to section.choices.map { it.emoji.name } },
+        )
         assertEquals(listOf("party", "grinning", "smiley", "heart", "snail", "from_the_future"), sections.allChoices().map { it.emoji.name })
     }
 
     @Test fun searchPutsTheBestMatchFirst() {
         fun choice(code: String, vararg names: String) = EmojiChoice(Emoji(Emoji.UNICODE, code, names.first()), names.toList())
-        val choices = listOf(choice("1f60d", "heart_eyes"), choice("1f44d", "+1", "thumbs_up"), choice("1f49a", "green_heart"),
-            choice("1f493", "heartbeat"), choice("2764", "heart", "love"))
+        val choices = listOf(
+            choice("1f60d", "heart_eyes"),
+            choice("1f44d", "+1", "thumbs_up"),
+            choice("1f49a", "green_heart"),
+            choice("1f493", "heartbeat"),
+            choice("2764", "heart", "love"),
+        )
         fun found(query: String, preferred: Set<Emoji> = emptySet()) = choices.search(query, preferred).map { it.emoji.name }
         assertEquals(listOf("heart", "heart_eyes", "heartbeat", "green_heart"), found(":heart"))
         assertEquals(listOf("heart", "green_heart", "heart_eyes", "heartbeat"), found("Heart", setOf(choices[2].emoji)))
@@ -80,16 +93,23 @@ class EmojiTest {
             standard("1f1ea-1f1f9", "flag_ethiopia"),
             standard("1f600", "grinning"),
         )
-        assertEquals(listOf(
-            "this_is_fine", "this_is_the_way", "thinking", "sad_dog_thinks", // yours that match well, best first
-            "point_up", "third_place", // the standard "thinking" gives way to your own
-            "nothing_here", "mending_heart", "clothing", "jar", "teddy_bear", "flag_ethiopia", // the name only holds "thi"
-        ), choices.search("thi").map { it.emoji.name })
+        assertEquals(
+            listOf(
+                "this_is_fine", "this_is_the_way", "thinking", "sad_dog_thinks", // yours that match well, best first
+                "point_up", "third_place", // the standard "thinking" gives way to your own
+                "nothing_here", "mending_heart", "clothing", "jar", "teddy_bear", "flag_ethiopia", // the name only holds "thi"
+            ),
+            choices.search("thi").map { it.emoji.name },
+        )
         // A frequently used standard emoji with a word that starts so goes first, after an exact match.
-        assertEquals(listOf("third_place", "this_is_fine"),
-            choices.search("thi", preferred = setOf(choices[9].emoji)).map { it.emoji.name }.take(2))
-        assertEquals(listOf("point_up", "this_is_fine"), // its name "this" is exact
-            choices.search("this", preferred = setOf(choices[9].emoji)).map { it.emoji.name }.take(2))
+        assertEquals(
+            listOf("third_place", "this_is_fine"),
+            choices.search("thi", preferred = setOf(choices[9].emoji)).map { it.emoji.name }.take(2),
+        )
+        assertEquals(
+            listOf("point_up", "this_is_fine"), // its name "this" is exact
+            choices.search("this", preferred = setOf(choices[9].emoji)).map { it.emoji.name }.take(2),
+        )
         assertEquals("grinning", choices.search("\uD83D\uDE00").single().emoji.name)
         assertEquals(listOf("this_is_fine"), choices.search("is fine").map { it.emoji.name })
     }
@@ -101,8 +121,10 @@ class EmojiTest {
         val google = server("google", "1f600")
         val twitter = server("twitter", "1f600")
         assertEquals(listOf("asset:google/1f600", google), Emojiset.bundledFirst(listOf(google), bundled, ::asset))
-        assertEquals(listOf("asset:twitter/1f600", twitter, "asset:google/1f600", google),
-            Emojiset.bundledFirst(listOf(twitter, google), bundled, ::asset))
+        assertEquals(
+            listOf("asset:twitter/1f600", twitter, "asset:google/1f600", google),
+            Emojiset.bundledFirst(listOf(twitter, google), bundled, ::asset),
+        )
         // Newer than the Twitter set: the server's Twitter picture (which it lacks), then Google's.
         val newer = Emojiset.imageUrls("twitter", "1fae9").map { "https://chat.example$it" }
         assertEquals(listOf(newer[0], "asset:google/1fae9", newer[1]), Emojiset.bundledFirst(newer, bundled, ::asset))

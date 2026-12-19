@@ -40,8 +40,17 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MessageActionsSheet(
-    message: Message, realm: RealmState, canQuote: Boolean, link: String, onReact: (Emoji) -> Unit, onMoreEmoji: () -> Unit,
-    onQuote: () -> Unit, onStar: () -> Unit, onMarkUnread: () -> Unit, onOpenConversation: () -> Unit, onDismiss: () -> Unit,
+    message: Message,
+    realm: RealmState,
+    canQuote: Boolean,
+    link: String,
+    onReact: (Emoji) -> Unit,
+    onMoreEmoji: () -> Unit,
+    onQuote: () -> Unit,
+    onStar: () -> Unit,
+    onMarkUnread: () -> Unit,
+    onOpenConversation: () -> Unit,
+    onDismiss: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val sheet = rememberModalBottomSheetState()
@@ -51,33 +60,63 @@ fun MessageActionsSheet(
     @Composable
     fun action(@StringRes text: Int, @DrawableRes icon: Int, run: suspend () -> Unit) = Row(
         Modifier.fillMaxWidth()
-            .clickable { scope.launch { run(); sheet.hide(); onDismiss() } }
+            .clickable {
+                scope.launch {
+                    run()
+                    sheet.hide()
+                    onDismiss()
+                }
+            }
             .padding(horizontal = 20.dp, vertical = 14.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         AppIcon(icon, tint = ZulixTheme.colors.menuIcon)
         Text(stringResource(text), style = MaterialTheme.typography.bodyLarge)
     }
 
-    fun close(then: () -> Unit) { scope.launch { sheet.hide(); onDismiss(); then() } }
+    fun close(then: () -> Unit) {
+        scope.launch {
+            sheet.hide()
+            onDismiss()
+            then()
+        }
+    }
 
     AppBottomSheet(onDismiss, sheet) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), Arrangement.SpaceBetween) {
             Emoji.popular.forEach { emoji ->
                 val isYours = Reaction(emoji, realm.selfUserId) in message.reactions
-                EmojiButton(emoji, realm, isYours, onClick = { onReact(emoji); close {} })
+                EmojiButton(emoji, realm, isYours, onClick = {
+                    onReact(emoji)
+                    close {}
+                })
             }
-            AppIconButton(R.drawable.ic_smile, stringResource(R.string.emoji_more), onClick = { close(onMoreEmoji) },
-                tint = ZulixTheme.colors.menuIcon)
+            AppIconButton(
+                R.drawable.ic_smile,
+                stringResource(R.string.emoji_more),
+                onClick = { close(onMoreEmoji) },
+                tint = ZulixTheme.colors.menuIcon,
+            )
         }
-        InlineText(listOf(Inline.Text("${message.senderName}: ")) + message.content.preview,
+        InlineText(
+            listOf(Inline.Text("${message.senderName}: ")) + message.content.preview,
             Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 12.dp),
-            LocalTextStyle.current.copy(color = ZulixTheme.colors.textMuted), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            LocalTextStyle.current.copy(color = ZulixTheme.colors.textMuted),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
         HorizontalDivider(color = ZulixTheme.colors.divider)
-        if (canQuote) action(R.string.action_quote, R.drawable.ic_quote_message) { onQuote() }
-        else action(R.string.action_open_conversation, R.drawable.ic_reply) { onOpenConversation() }
-        if (message.isStarred) action(R.string.action_unstar, R.drawable.ic_star_filled) { onStar() }
-        else action(R.string.action_star, R.drawable.ic_star) { onStar() }
+        if (canQuote) {
+            action(R.string.action_quote, R.drawable.ic_quote_message) { onQuote() }
+        } else {
+            action(R.string.action_open_conversation, R.drawable.ic_reply) { onOpenConversation() }
+        }
+        if (message.isStarred) {
+            action(R.string.action_unstar, R.drawable.ic_star_filled) { onStar() }
+        } else {
+            action(R.string.action_star, R.drawable.ic_star) { onStar() }
+        }
         action(R.string.action_mark_unread, R.drawable.ic_mark_as_unread) { onMarkUnread() }
         action(R.string.action_copy, R.drawable.ic_copy) {
             clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, text)))

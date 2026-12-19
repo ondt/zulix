@@ -9,28 +9,43 @@ import kotlinx.serialization.Serializable
 /** Everywhere you can go once logged in. */
 sealed interface Screen : NavKey {
     @Serializable data object Home : Screen
+
     @Serializable data class Feed(val narrow: Narrow, val messageId: Long? = null) : Screen
+
     /** One of the home screen's lists that aren't feeds, opened from More. */
     @Serializable data class HomeList(val view: HomeView) : Screen
+
     @Serializable data class ChannelTopics(val channelId: Int) : Screen
+
     @Serializable data class NewConversation(val channelId: Int? = null) : Screen
+
     @Serializable data class ImageViewer(val url: String, val title: String) : Screen
+
     /** An uploaded or linked video file, played in the app. */
     @Serializable data class VideoPlayer(val url: String, val title: String) : Screen
+
     /** Message search, everywhere you can read or only in [scope]: a conversation or a channel. */
     @Serializable data class Search(val scope: Narrow? = null) : Screen
+
     /** Settings' first page, which opens the ones below. */
     @Serializable data object Settings : Screen
+
     /** Settings saved in the Zulip account, which other Zulip apps share. */
     @Serializable data object AccountSettings : Screen
+
     /** Settings kept only on this phone. */
     @Serializable data object AppSettings : Screen
+
     @Serializable data object NotificationStatus : Screen
+
     @Serializable data object About : Screen
+
     /** The licenses of the parts of the app that others made, from About. */
     @Serializable data object Licenses : Screen
+
     /** The full texts of one of them, by its name in licenses/index.txt. */
     @Serializable data class LicenseText(val name: String) : Screen
+
     @Serializable data object CustomizeTabs : Screen
 }
 

@@ -166,8 +166,12 @@ internal val WidgetGap = 6.dp
 @Composable
 internal fun headerStyle(): TextStyle {
     val base = LocalTextStyle.current
-    return base.copy(fontSize = base.fontSize * 1.1f, lineHeight = base.lineHeight * 1.1f, fontWeight = FontWeight.SemiBold,
-        color = ZulixTheme.colors.textStrong)
+    return base.copy(
+        fontSize = base.fontSize * 1.1f,
+        lineHeight = base.lineHeight * 1.1f,
+        fontWeight = FontWeight.SemiBold,
+        color = ZulixTheme.colors.textStrong,
+    )
 }
 
 /**
@@ -176,8 +180,16 @@ internal fun headerStyle(): TextStyle {
  */
 @Composable
 internal fun WidgetHeader(
-    text: String, canEdit: Boolean, isEditing: Boolean, editLabel: String, placeholder: String,
-    draft: TextFieldValue, onDraft: (TextFieldValue) -> Unit, onEdit: () -> Unit, onCancel: () -> Unit, onSave: () -> Unit,
+    text: String,
+    canEdit: Boolean,
+    isEditing: Boolean,
+    editLabel: String,
+    placeholder: String,
+    draft: TextFieldValue,
+    onDraft: (TextFieldValue) -> Unit,
+    onEdit: () -> Unit,
+    onCancel: () -> Unit,
+    onSave: () -> Unit,
     focus: FocusRequester,
 ) {
     if (isEditing) {
@@ -190,10 +202,15 @@ internal fun WidgetHeader(
     } else if (text.isNotEmpty() || canEdit) {
         Row(verticalAlignment = Alignment.Top) {
             // Next to the pencil when it's one line; a longer one keeps the pencil by its first line, as in the web app.
-            Text(text, Modifier.weight(1f, fill = false).heightIn(min = 32.dp).wrapContentHeight(Alignment.CenterVertically),
-                style = headerStyle())
-            if (canEdit) IconButton(onEdit, Modifier.size(32.dp)) {
-                AppIcon(R.drawable.ic_pencil, size = 16.dp, tint = widgetColors.action, contentDescription = editLabel)
+            Text(
+                text,
+                Modifier.weight(1f, fill = false).heightIn(min = 32.dp).wrapContentHeight(Alignment.CenterVertically),
+                style = headerStyle(),
+            )
+            if (canEdit) {
+                IconButton(onEdit, Modifier.size(32.dp)) {
+                    AppIcon(R.drawable.ic_pencil, size = 16.dp, tint = widgetColors.action, contentDescription = editLabel)
+                }
             }
         }
     }
@@ -205,8 +222,11 @@ private fun SquareButton(@DrawableRes icon: Int, label: String, onClick: () -> U
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
         // 30.5px wide at 14px, so 35dp, and as tall as the field (flex: 0 0 30.5px; align-self: stretch).
         OutlinedIconButton(
-            onClick, Modifier.size(width = 35.dp, height = barHeight()), shape = RoundedCornerShape(4.dp),
-            border = BorderStroke(1.dp, widgetColors.squareBorder), colors = IconButtonDefaults.outlinedIconButtonColors(widgetColors.button),
+            onClick,
+            Modifier.size(width = 35.dp, height = barHeight()),
+            shape = RoundedCornerShape(4.dp),
+            border = BorderStroke(1.dp, widgetColors.squareBorder),
+            colors = IconButtonDefaults.outlinedIconButtonColors(widgetColors.button),
         ) {
             AppIcon(icon, size = 16.dp, tint = ZulixTheme.colors.text, contentDescription = label)
         }
@@ -218,14 +238,22 @@ private fun SquareButton(@DrawableRes icon: Int, label: String, onClick: () -> U
  */
 @Composable
 internal fun WidgetField(
-    value: TextFieldValue, onValueChange: (TextFieldValue) -> Unit, placeholder: String, modifier: Modifier = Modifier,
-    imeAction: ImeAction = ImeAction.Done, onAction: () -> Unit = {},
+    value: TextFieldValue,
+    onValueChange: (TextFieldValue) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    imeAction: ImeAction = ImeAction.Done,
+    onAction: () -> Unit = {},
 ) {
     val interaction = remember { MutableInteractionSource() }
     val widget = widgetColors
     val colors = OutlinedTextFieldDefaults.colors(
-        unfocusedBorderColor = widget.fieldBorder, focusedBorderColor = widget.fieldFocus,
-        unfocusedContainerColor = widget.field, focusedContainerColor = widget.field, cursorColor = ZulixTheme.colors.text)
+        unfocusedBorderColor = widget.fieldBorder,
+        focusedBorderColor = widget.fieldFocus,
+        unfocusedContainerColor = widget.field,
+        focusedContainerColor = widget.field,
+        cursorColor = ZulixTheme.colors.text,
+    )
     val style = LocalTextStyle.current.copy(color = ZulixTheme.colors.text)
     val longPress = LocalWidgetLongPress.current
     val requester = remember { FocusRequester() }
@@ -255,10 +283,14 @@ internal fun WidgetField(
         }
         // Until you're typing in it, a long press is the message's, like anywhere else on it; a tap
         // starts typing. Once you are, the field's own long press (selecting, pasting) is back.
-        if (!isFocused && longPress != null) Box(Modifier
-            .matchParentSize()
-            .combinedClickable(interactionSource = null, indication = null, onLongClick = longPress) { requester.requestFocus() }
-            .clearAndSetSemantics {})
+        if (!isFocused && longPress != null) {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .combinedClickable(interactionSource = null, indication = null, onLongClick = longPress) { requester.requestFocus() }
+                    .clearAndSetSemantics {},
+            )
+        }
     }
 }
 
@@ -276,21 +308,31 @@ internal fun Modifier.widgetClickable(label: String?, role: Role, onClick: () ->
 internal fun AddButton(text: String, enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = widgetColors
     // Drawn as tall as the field beside it; Material's 40dp minimum and 48dp layout don't apply.
-    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) { OutlinedButton(
-        onClick, modifier.heightIn(min = barHeight()), enabled = enabled,
-        shape = RoundedCornerShape(4.dp),
-        colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = colors.button, contentColor = colors.add,
-            disabledContainerColor = colors.addDisabledBackground, disabledContentColor = colors.addDisabled),
-        border = BorderStroke(1.dp, if (enabled) colors.addBorder else colors.addDisabled.copy(alpha = 0.5f)),
-        // 14px at the sides (widgets.css button.poll-option), in the message's text, as there.
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = BarPadding),
-    ) {
-        Text(text, style = MaterialTheme.typography.bodyLarge)
-    } }
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+        OutlinedButton(
+            onClick,
+            modifier.heightIn(min = barHeight()),
+            enabled = enabled,
+            shape = RoundedCornerShape(4.dp),
+            colors = ButtonDefaults.outlinedButtonColors(
+                containerColor = colors.button,
+                contentColor = colors.add,
+                disabledContainerColor = colors.addDisabledBackground,
+                disabledContentColor = colors.addDisabled,
+            ),
+            border = BorderStroke(1.dp, if (enabled) colors.addBorder else colors.addDisabled.copy(alpha = 0.5f)),
+            // 14px at the sides (widgets.css button.poll-option), in the message's text, as there.
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = BarPadding),
+        ) {
+            Text(text, style = MaterialTheme.typography.bodyLarge)
+        }
+    }
 }
 
 /** A short note under a bar, where the web app has a tooltip on its disabled add button. */
 @Composable
-internal fun Hint(text: String) = Text(text,
-    style = LocalTextStyle.current.copy(fontSize = LocalTextStyle.current.fontSize * 0.857f), color = ZulixTheme.colors.textMuted)
+internal fun Hint(text: String) = Text(
+    text,
+    style = LocalTextStyle.current.copy(fontSize = LocalTextStyle.current.fontSize * 0.857f),
+    color = ZulixTheme.colors.textMuted,
+)

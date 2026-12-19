@@ -31,8 +31,10 @@ class HomeLayoutTest {
         val savedTabs = "STARRED,INBOX" // saved next to "MENTIONS,REACTIONS" for the top bar
         val layout = parse(savedTabs)
         assertEquals(HomeLayout(listOf(View.STARRED, View.INBOX)), layout)
-        assertEquals(listOf(View.RECENT, View.COMBINED_FEED, View.MENTIONS, View.REACTIONS, View.DIRECT, View.CHANNELS),
-            layout.onlyUnderMore(View.entries))
+        assertEquals(
+            listOf(View.RECENT, View.COMBINED_FEED, View.MENTIONS, View.REACTIONS, View.DIRECT, View.CHANNELS),
+            layout.onlyUnderMore(View.entries),
+        )
         assertEquals(listOf(View.COMBINED_FEED, View.MENTIONS, View.REACTIONS, View.STARRED), parse(null).onlyUnderMore(View.entries))
     }
 
@@ -52,11 +54,15 @@ class HomeLayoutTest {
     @Test fun removingLeavesItOnlyUnderMore() {
         val removed = default.remove(View.CHANNELS)
         assertEquals(HomeLayout(listOf(View.INBOX, View.RECENT, View.DIRECT)), removed)
-        assertEquals(listOf(View.COMBINED_FEED, View.MENTIONS, View.REACTIONS, View.STARRED, View.CHANNELS),
-            removed.onlyUnderMore(View.entries))
+        assertEquals(
+            listOf(View.COMBINED_FEED, View.MENTIONS, View.REACTIONS, View.STARRED, View.CHANNELS),
+            removed.onlyUnderMore(View.entries),
+        )
         assertEquals(HomeLayout(listOf(View.INBOX, View.RECENT, View.DIRECT, View.MENTIONS)), removed.addTab(View.MENTIONS))
     }
 
     @Test fun reorderingKeepsEveryTab() = assertEquals(
-        HomeLayout(defaultTabs.reversed()), default.withTabs(defaultTabs.reversed()))
+        HomeLayout(defaultTabs.reversed()),
+        default.withTabs(defaultTabs.reversed()),
+    )
 }

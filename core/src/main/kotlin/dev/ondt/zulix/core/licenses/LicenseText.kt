@@ -28,14 +28,19 @@ fun licenseAsset(name: String) = if (name in licenseDocuments) "$name.html" else
 /** Lays out the file [name] of licenses/, from [text], the content of its [licenseAsset]. */
 fun formatLicenseFile(name: String, text: String): List<LicenseFile> = when {
     name in licenseDocuments -> listOf(LicenseFile.Document(parseMessageContent(text)))
+
     name == zulixNotice -> listOf(LicenseFile.Note(formatNotice(text)))
+
     else -> {
         val lines = text.lines().map { it.trimEnd().replace("\t", "    ").replace("\u000C", "") }.dropLastWhile { it.isEmpty() }
         val (notice, license) = splitOflNotice(lines)
         val noticeLines = notice.dropLastWhile { it.isEmpty() }
         // The notice keeps its lines, as its authors wrote it, only not in the license's font.
-        if (noticeLines.isEmpty()) listOf(LicenseFile.Verbatim(license))
-        else listOf(LicenseFile.Note(noticeLines.joinToString("\n")), LicenseFile.Verbatim(license))
+        if (noticeLines.isEmpty()) {
+            listOf(LicenseFile.Verbatim(license))
+        } else {
+            listOf(LicenseFile.Note(noticeLines.joinToString("\n")), LicenseFile.Verbatim(license))
+        }
     }
 }
 

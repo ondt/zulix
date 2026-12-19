@@ -94,7 +94,9 @@ private fun guestStyle(): (AnnotatedString.Builder) -> Unit {
 @Composable
 internal fun conversationTitle(conversation: Conversation, realm: RealmState): String = when {
     conversation !is Conversation.Direct -> conversationName(conversation, realm)
+
     conversation.otherUserIds.isEmpty() -> stringResource(R.string.messages_with_yourself)
+
     else -> {
         val names = directDisplayNames(conversation, realm)
         val formatter = rememberListFormatter()
@@ -191,10 +193,12 @@ internal fun composeDirectNames(conversation: Conversation.Direct, realm: RealmS
     val resources = LocalResources.current
     val formatter = rememberListFormatter()
     return remember(conversation, realm, resources, formatter) {
-        formatter.format(conversation.otherUserIds.map { id ->
-            val name = realm.userName(id)
-            if (realm.guestIndicator && realm.users[id]?.isGuest == true) resources.getString(R.string.mention_guest, name) else name
-        })
+        formatter.format(
+            conversation.otherUserIds.map { id ->
+                val name = realm.userName(id)
+                if (realm.guestIndicator && realm.users[id]?.isGuest == true) resources.getString(R.string.mention_guest, name) else name
+            },
+        )
     }
 }
 
@@ -208,12 +212,14 @@ internal fun composeDirectNames(conversation: Conversation.Direct, realm: RealmS
 internal fun searchDirectNames(conversation: Conversation.Direct, realm: RealmState): AnnotatedString {
     val guest = guestStyle()
     val formatter = rememberListFormatter()
-    return formatter.formatAnnotated(conversation.otherUserIds.map { id ->
-        buildAnnotatedString {
-            append(realm.userName(id))
-            if (realm.guestIndicator && realm.users[id]?.isGuest == true) guest(this)
-        }
-    })
+    return formatter.formatAnnotated(
+        conversation.otherUserIds.map { id ->
+            buildAnnotatedString {
+                append(realm.userName(id))
+                if (realm.guestIndicator && realm.users[id]?.isGuest == true) guest(this)
+            }
+        },
+    )
 }
 
 // endregion

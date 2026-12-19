@@ -88,15 +88,19 @@ class SettingsViewModel @Inject constructor(
     val account: StateFlow<Account?> = accounts.account.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val realm: StateFlow<RealmState?> = sessions.requireLogin().session.state
     val markReadOnScroll: StateFlow<MarkReadOnScroll> = sessions.requireLogin().session.markReadOnScroll
+
     /** The account's own web_mark_read_on_scroll_policy, which "Same as desktop" follows, as it is now. */
     val desktopMarkReadOnScroll: StateFlow<MarkReadOnScroll?> = realm
         .map { it?.settings?.desktopMarkReadOnScroll }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), realm.value?.settings?.desktopMarkReadOnScroll)
     val test = MutableStateFlow<TestResult?>(null)
+
     /** Why the last emoji set change failed, if it did. */
     val emojisetError = MutableStateFlow<Throwable?>(null)
+
     /** Why the last change to notifications while online failed, if it did. */
     val pushesWhileOnlineError = MutableStateFlow<Throwable?>(null)
+
     /** Whether to explain, once, what "Send mobile notifications even if I'm online" being off means now. */
     val showsPushesWhileOnlineHint: StateFlow<Boolean> =
         combine(realm, hints.isPushesWhileOnlineDismissed) { realm, isDismissed ->
@@ -120,7 +124,9 @@ class SettingsViewModel @Inject constructor(
     /** Kept on this phone by [dev.ondt.zulix.data.MarkReadStore]; the server never hears of it. */
     fun setMarkReadOnScroll(policy: MarkReadOnScroll) = sessions.requireLogin().session.setMarkReadOnScroll(policy)
 
-    fun dismissPushesWhileOnlineHint() { appScope.launch { hints.dismissPushesWhileOnline() } }
+    fun dismissPushesWhileOnlineHint() {
+        appScope.launch { hints.dismissPushesWhileOnline() }
+    }
 
     /** Shows at once; the session takes it back if the server refuses. */
     fun setEmojiset(key: String) {
@@ -153,7 +159,9 @@ class SettingsViewModel @Inject constructor(
     fun retryRegistration() = pushRegistrar.requestRegistration()
 
     // Logging out closes this screen, so it can't run in this screen's scope.
-    fun logOut() { appScope.launch { sessions.logOut() } }
+    fun logOut() {
+        appScope.launch { sessions.logOut() }
+    }
 }
 
 /**
@@ -167,16 +175,29 @@ fun SettingsScreen(onBack: () -> Unit, onNavigate: (Screen) -> Unit, viewModel: 
     val showsHint by viewModel.showsPushesWhileOnlineHint.collectAsStateWithLifecycle()
     val areAllowed = rememberNotificationsAllowed()
     account?.let {
-        SettingsContent(it, realm, pushStatus(it, areAllowed), onBack, onNavigate, viewModel::logOut,
-            showsPushesWhileOnlineHint = showsHint, onDismissPushesWhileOnlineHint = viewModel::dismissPushesWhileOnlineHint)
+        SettingsContent(
+            it,
+            realm,
+            pushStatus(it, areAllowed),
+            onBack,
+            onNavigate,
+            viewModel::logOut,
+            showsPushesWhileOnlineHint = showsHint,
+            onDismissPushesWhileOnlineHint = viewModel::dismissPushesWhileOnlineHint,
+        )
     }
 }
 
 @Composable
 fun SettingsContent(
-    account: Account, realm: RealmState?, push: PushStatus,
-    onBack: () -> Unit, onNavigate: (Screen) -> Unit, onLogOut: () -> Unit,
-    showsPushesWhileOnlineHint: Boolean = false, onDismissPushesWhileOnlineHint: () -> Unit = {},
+    account: Account,
+    realm: RealmState?,
+    push: PushStatus,
+    onBack: () -> Unit,
+    onNavigate: (Screen) -> Unit,
+    onLogOut: () -> Unit,
+    showsPushesWhileOnlineHint: Boolean = false,
+    onDismissPushesWhileOnlineHint: () -> Unit = {},
 ) {
     var isConfirming by remember { mutableStateOf(false) }
     SettingsPage(stringResource(R.string.settings), onBack) {
@@ -203,25 +224,42 @@ fun SettingsContent(
         }
         SectionDivider()
 
-        PageRow(R.drawable.ic_bell, stringResource(R.string.settings_notifications), stringResource(when (push) {
-            PushStatus.BLOCKED -> R.string.settings_notifications_summary_blocked
-            PushStatus.FAILED -> R.string.settings_notifications_summary_error
-            PushStatus.PENDING -> R.string.settings_notifications_summary_pending
-            PushStatus.OK -> R.string.settings_notifications_summary_ok
-        })) { onNavigate(Screen.NotificationStatus) }
-        PageRow(R.drawable.ic_info, stringResource(R.string.settings_about),
-            stringResource(R.string.settings_about_summary, BuildConfig.VERSION_NAME)) { onNavigate(Screen.About) }
+        PageRow(
+            R.drawable.ic_bell,
+            stringResource(R.string.settings_notifications),
+            stringResource(
+                when (push) {
+                    PushStatus.BLOCKED -> R.string.settings_notifications_summary_blocked
+                    PushStatus.FAILED -> R.string.settings_notifications_summary_error
+                    PushStatus.PENDING -> R.string.settings_notifications_summary_pending
+                    PushStatus.OK -> R.string.settings_notifications_summary_ok
+                },
+            ),
+        ) { onNavigate(Screen.NotificationStatus) }
+        PageRow(
+            R.drawable.ic_info,
+            stringResource(R.string.settings_about),
+            stringResource(R.string.settings_about_summary, BuildConfig.VERSION_NAME),
+        ) { onNavigate(Screen.About) }
         SectionDivider()
 
         Section {
             OutlinedButton({ isConfirming = true }) { Text(stringResource(R.string.settings_log_out)) }
         }
     }
-    if (isConfirming) AlertDialog(
-        onDismissRequest = { isConfirming = false },
-        text = { Text(stringResource(R.string.settings_log_out_confirm, account.serverAddress)) },
-        confirmButton = { TextButton({ isConfirming = false; onLogOut() }) { Text(stringResource(R.string.settings_log_out)) } },
-        dismissButton = { TextButton({ isConfirming = false }) { Text(stringResource(R.string.cancel)) } })
+    if (isConfirming) {
+        AlertDialog(
+            onDismissRequest = { isConfirming = false },
+            text = { Text(stringResource(R.string.settings_log_out_confirm, account.serverAddress)) },
+            confirmButton = {
+                TextButton({
+                    isConfirming = false
+                    onLogOut()
+                }) { Text(stringResource(R.string.settings_log_out)) }
+            },
+            dismissButton = { TextButton({ isConfirming = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
 }
 
 /** Where push notifications to this phone stand, most pressing first. */
@@ -239,7 +277,8 @@ fun pushStatus(account: Account, areNotificationsAllowed: Boolean) = when {
 internal fun rememberNotificationsAllowed(): Boolean {
     val context = LocalContext.current
     var areAllowed by remember { mutableStateOf(true) }
-    LifecycleResumeEffect(Unit) { // may have changed in Android's settings
+    LifecycleResumeEffect(Unit) {
+        // may have changed in Android's settings
         areAllowed = NotificationManagerCompat.from(context).areNotificationsEnabled()
         onPauseOrDispose {}
     }
@@ -252,14 +291,18 @@ internal fun rememberNotificationsAllowed(): Boolean {
 internal fun SettingsPage(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Scaffold(
         topBar = {
-            TopAppBar(title = { Text(title) },
+            TopAppBar(
+                title = { Text(title) },
                 navigationIcon = { AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack) },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulixTheme.colors.navigation))
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulixTheme.colors.navigation),
+            )
         },
         containerColor = ZulixTheme.colors.background,
     ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 4.dp),
-            content = content)
+        Column(
+            Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 4.dp),
+            content = content,
+        )
     }
 }
 
@@ -269,15 +312,21 @@ private val ContentPadding = 16.dp
 @Composable
 internal fun Section(content: @Composable ColumnScope.() -> Unit) = Column(
     Modifier.fillMaxWidth().padding(horizontal = ContentPadding, vertical = 14.dp),
-    verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+    verticalArrangement = Arrangement.spacedBy(12.dp),
+    content = content,
+)
 
 /** A line across the whole screen, between sections. */
 @Composable
 internal fun SectionDivider() = HorizontalDivider(color = ZulixTheme.colors.divider)
 
 @Composable
-internal fun SectionHeading(text: String) = Text(text, Modifier.semantics { heading() },
-    style = MaterialTheme.typography.titleMedium, color = ZulixTheme.colors.sectionHeading)
+internal fun SectionHeading(text: String) = Text(
+    text,
+    Modifier.semantics { heading() },
+    style = MaterialTheme.typography.titleMedium,
+    color = ZulixTheme.colors.sectionHeading,
+)
 
 /** What a page's settings are and where they are kept, at its top. */
 @Composable
@@ -290,7 +339,8 @@ internal fun PageNote(text: String) = Section {
 internal fun PageRow(@DrawableRes icon: Int, title: String, summary: String, onClick: () -> Unit) = Row(
     Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 72.dp)
         .padding(horizontal = ContentPadding, vertical = 12.dp),
-    horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(20.dp),
+    verticalAlignment = Alignment.CenterVertically,
 ) {
     AppIcon(icon, size = 22.dp, tint = ZulixTheme.colors.settingsIcon)
     Column(Modifier.weight(1f)) {

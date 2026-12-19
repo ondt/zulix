@@ -33,8 +33,7 @@ class ZulipSessionTest {
 
     private class Fixture(val server: FakeServer, val session: ZulipSession, val scope: TestScope) {
         val state get() = session.state.value!!
-        fun feed(narrow: Narrow) =
-            MessageWindow(session, narrow, Anchor.FirstUnread, scope.backgroundScope).also { scope.runCurrent() }
+        fun feed(narrow: Narrow) = MessageWindow(session, narrow, Anchor.FirstUnread, scope.backgroundScope).also { scope.runCurrent() }
         fun settle() = scope.runCurrent()
     }
 
@@ -94,10 +93,14 @@ class ZulipSessionTest {
         settle()
         assertEquals(setOf(10L, 12L), state.unreads.mentions)
         // An edit that adds one in a muted topic doesn't either.
-        server.push("""{"type":"update_message","message_id":11,"message_ids":[11],"rendered_content":"<p>x</p>",
-            "flags":["stream_wildcard_mentioned"],"edit_timestamp":5}""")
-        server.push("""{"type":"update_message","message_id":13,"message_ids":[13],"rendered_content":"<p>x</p>",
-            "flags":["mentioned"],"edit_timestamp":5}""")
+        server.push(
+            """{"type":"update_message","message_id":11,"message_ids":[11],"rendered_content":"<p>x</p>",
+            "flags":["stream_wildcard_mentioned"],"edit_timestamp":5}""",
+        )
+        server.push(
+            """{"type":"update_message","message_id":13,"message_ids":[13],"rendered_content":"<p>x</p>",
+            "flags":["mentioned"],"edit_timestamp":5}""",
+        )
         settle()
         assertEquals(setOf(10L, 12L, 13L), state.unreads.mentions)
     }
@@ -139,8 +142,10 @@ class ZulipSessionTest {
         val outgoing = session.outgoing.value.single()
         assertEquals(500L, outgoing.sentId)
         val request = server.requests.last { it.first == "POST messages" }.second
-        assertEquals(listOf("channel", "7", "lunch", "q1", outgoing.localId),
-            listOf("type", "to", "topic", "queue_id", "local_id").map { request[it] })
+        assertEquals(
+            listOf("channel", "7", "lunch", "q1", outgoing.localId),
+            listOf("type", "to", "topic", "queue_id", "local_id").map { request[it] },
+        )
 
         server.newMessage(500, localId = outgoing.localId, flags = "\"read\"")
         settle()
@@ -162,11 +167,14 @@ class ZulipSessionTest {
     }
 
     @Test fun editsDeletionsAndFlagsApply() = test({
-        history += topicMessage(1, flags = "\"read\""); history += topicMessage(2, flags = "\"read\"")
+        history += topicMessage(1, flags = "\"read\"")
+        history += topicMessage(2, flags = "\"read\"")
     }) {
         val feed = feed(Narrow.InConversation(lunch))
-        server.push("""{"type":"update_message","message_id":1,"message_ids":[1],"flags":["read"],"rendering_only":false,
-            "edit_timestamp":5,"stream_id":7,"rendered_content":"<p>edited</p>"}""")
+        server.push(
+            """{"type":"update_message","message_id":1,"message_ids":[1],"flags":["read"],"rendering_only":false,
+            "edit_timestamp":5,"stream_id":7,"rendered_content":"<p>edited</p>"}""",
+        )
         server.push("""{"type":"delete_message","message_ids":[2],"message_type":"stream"}""")
         server.push("""{"type":"update_message_flags","op":"add","operation":"add","flag":"starred","messages":[1],"all":false}""")
         settle()
@@ -176,19 +184,24 @@ class ZulipSessionTest {
     }
 
     @Test fun markingUnreadElsewhereCountsMessagesNeverFetched() = test {
-        server.push("""{"type":"update_message_flags","op":"remove","operation":"remove","flag":"read","messages":[3],"all":false,
-            "message_details":{"3":{"type":"private","user_ids":[8]}}}""")
+        server.push(
+            """{"type":"update_message_flags","op":"remove","operation":"remove","flag":"read","messages":[3],"all":false,
+            "message_details":{"3":{"type":"private","user_ids":[8]}}}""",
+        )
         settle()
         assertEquals(1, state.unreads.count(Conversation.Direct.of(listOf(8), 5)))
     }
 
     @Test fun resolvingATopicTellsTheOpenFeedWhereItWent() = test({
         unread = """{"streams":[{"stream_id":7,"topic":"lunch","unread_message_ids":[2]}]}"""
-        history += topicMessage(1, flags = "\"read\""); history += topicMessage(2)
+        history += topicMessage(1, flags = "\"read\"")
+        history += topicMessage(2)
     }) {
         val feed = feed(Narrow.InConversation(lunch))
-        server.push("""{"type":"update_message","message_id":1,"message_ids":[1,2],"flags":["read"],"rendering_only":false,
-            "stream_id":7,"orig_subject":"lunch","subject":"✔ lunch","propagate_mode":"change_all"}""")
+        server.push(
+            """{"type":"update_message","message_id":1,"message_ids":[1,2],"flags":["read"],"rendering_only":false,
+            "stream_id":7,"orig_subject":"lunch","subject":"✔ lunch","propagate_mode":"change_all"}""",
+        )
         settle()
         val resolved = Conversation.Topic(7, "✔ lunch")
         assertEquals(resolved, feed.state.value.movedTo)
@@ -264,7 +277,8 @@ class ZulipSessionTest {
 
     @Test fun reactionsFollowTheServer() = test({ history += topicMessage(10) }) {
         val feed = feed(Narrow.InConversation(lunch))
-        server.push(reaction("add", 10, 8)); server.push(reaction("add", 10, 9))
+        server.push(reaction("add", 10, 8))
+        server.push(reaction("add", 10, 9))
         server.push(reaction("add", 10, 9, Emoji(Emoji.CUSTOM, "3", "party")))
         server.push(reaction("remove", 10, 8))
         settle()
@@ -286,25 +300,28 @@ class ZulipSessionTest {
         assertEquals("DELETE messages/10/reactions", server.requests.last { "reactions" in it.first }.first)
     }
 
-    private fun Fixture.pills(feed: MessageWindow) =
-        feed.state.value.messages.single().reactionGroups.map { it.emoji.name to it.userIds }
-    private suspend fun Fixture.savedPills() =
-        session.store.reactions(listOf(10L)).first.single().reactions.reactionGroups().map { it.emoji.name to it.userIds }
+    private fun Fixture.pills(feed: MessageWindow) = feed.state.value.messages.single().reactionGroups.map { it.emoji.name to it.userIds }
+    private suspend fun Fixture.savedPills() = session.store.reactions(listOf(10L)).first.single().reactions.reactionGroups().map { it.emoji.name to it.userIds }
 
     @Test fun yourReactionKeepsItsPlaceAmongOthers() = test({ history += topicMessage(10) }) {
         val feed = feed(Narrow.InConversation(lunch))
         // First, in the middle and last to react: you stay where you reacted, and the server's echo moves nothing.
-        server.push(reaction("add", 10, 8)); settle()
+        server.push(reaction("add", 10, 8))
+        settle()
         session.toggleReaction(10, thumbsUp)
-        server.push(reaction("add", 10, 9)); server.push(reaction("add", 10, 5)); settle()
+        server.push(reaction("add", 10, 9))
+        server.push(reaction("add", 10, 5))
+        settle()
         assertEquals(listOf("+1" to listOf(8, 5, 9)), pills(feed))
         assertEquals(listOf("+1" to listOf(8, 5, 9)), savedPills())
         // Taking yours back and adding it again puts you last, as in the web app.
         session.toggleReaction(10, thumbsUp)
-        server.push(reaction("remove", 10, 5)); settle()
+        server.push(reaction("remove", 10, 5))
+        settle()
         assertEquals(listOf("+1" to listOf(8, 9)), pills(feed))
         session.toggleReaction(10, thumbsUp)
-        server.push(reaction("add", 10, 5)); settle()
+        server.push(reaction("add", 10, 5))
+        settle()
         assertEquals(listOf("+1" to listOf(8, 9, 5)), pills(feed))
         assertEquals(listOf("+1" to listOf(8, 9, 5)), savedPills())
     }
@@ -312,21 +329,32 @@ class ZulipSessionTest {
     @Test fun aPillStaysPutWhenItsFirstReactionGoes() = test({ history += topicMessage(10) }) {
         val feed = feed(Narrow.InConversation(lunch))
         val tada = Emoji(Emoji.UNICODE, "1f389", "tada")
-        session.toggleReaction(10, thumbsUp); server.push(reaction("add", 10, 5))
-        server.push(reaction("add", 10, 8, tada)); server.push(reaction("add", 10, 9)); settle()
+        session.toggleReaction(10, thumbsUp)
+        server.push(reaction("add", 10, 5))
+        server.push(reaction("add", 10, 8, tada))
+        server.push(reaction("add", 10, 9))
+        settle()
         assertEquals(listOf("+1" to listOf(5, 9), "tada" to listOf(8)), pills(feed))
-        session.toggleReaction(10, thumbsUp); server.push(reaction("remove", 10, 5)); settle()
+        session.toggleReaction(10, thumbsUp)
+        server.push(reaction("remove", 10, 5))
+        settle()
         assertEquals(listOf("+1" to listOf(9), "tada" to listOf(8)), pills(feed))
         assertEquals(listOf("+1" to listOf(9), "tada" to listOf(8)), savedPills())
         // A pill that empties and comes back goes last.
-        server.push(reaction("remove", 10, 9)); server.push(reaction("add", 10, 9)); settle()
+        server.push(reaction("remove", 10, 9))
+        server.push(reaction("add", 10, 9))
+        settle()
         assertEquals(listOf("tada" to listOf(8), "+1" to listOf(9)), pills(feed))
     }
 
     @Test fun historyKeepsTheServersOrder() = test({
-        history += sentAt(10, 1_700_000_000, reactions = listOf(8 to "1f389", 5 to "1f44d", 9 to "1f389", 9 to "1f44d").joinToString(",") {
-            (user, code) -> """{"emoji_name":"x$code","emoji_code":"$code","reaction_type":"unicode_emoji","user_id":$user}"""
-        })
+        history += sentAt(
+            10,
+            1_700_000_000,
+            reactions = listOf(8 to "1f389", 5 to "1f44d", 9 to "1f389", 9 to "1f44d").joinToString(",") { (user, code) ->
+                """{"emoji_name":"x$code","emoji_code":"$code","reaction_type":"unicode_emoji","user_id":$user}"""
+            },
+        )
     }) {
         val feed = feed(Narrow.InConversation(lunch))
         assertEquals(listOf("x1f389" to listOf(8, 9), "x1f44d" to listOf(5, 9)), pills(feed))
@@ -353,8 +381,10 @@ class ZulipSessionTest {
 
     @Test fun theEmojisetComesFromTheServerAndFollowsChangesElsewhere() = test {
         assertEquals("twitter", state.settings.emojiset)
-        assertEquals(listOf("google" to "Google", "twitter" to "Twitter", "text" to "Plain text"),
-            state.emojisets.map { it.key to it.name })
+        assertEquals(
+            listOf("google" to "Google", "twitter" to "Twitter", "text" to "Plain text"),
+            state.emojisets.map { it.key to it.name },
+        )
         assertEquals("Twitter", state.emojiset.name)
         server.push("""{"type":"user_settings","op":"update","property":"emojiset","value":"text"}""")
         settle()
@@ -363,8 +393,10 @@ class ZulipSessionTest {
 
     @Test fun eachEmojisetHasItsOwnPictures() = test {
         val octopus = Emoji(Emoji.UNICODE, "1f419", "octopus")
-        assertEquals(listOf("/static/generated/emoji/images-twitter-64/1f44d.png", "/static/generated/emoji/images-google-64/1f44d.png"),
-            state.emojiUrls(thumbsUp))
+        assertEquals(
+            listOf("/static/generated/emoji/images-twitter-64/1f44d.png", "/static/generated/emoji/images-google-64/1f44d.png"),
+            state.emojiUrls(thumbsUp),
+        )
         assertEquals(listOf("/static/generated/emoji/images-google-64/1f419.png"), state.emojiUrls(octopus))
         assertEquals(listOf("/user_avatars/2/emoji/images/3.gif"), state.emojiUrls(Emoji(Emoji.CUSTOM, "3", "party")))
         assertEquals(emptyList<String>(), state.emojiUrls(Emoji(Emoji.CUSTOM, "99", "gone")))
@@ -391,13 +423,12 @@ class ZulipSessionTest {
         assertEquals("twitter", state.settings.emojiset)
     }
 
-    @Test fun notificationsWhileOnlineComeFromTheServerAndFollowChangesElsewhere() =
-        test({ moreState = ""","user_settings":{"enable_online_push_notifications":false}""" }) {
-            assertFalse(state.settings.pushesWhileOnline)
-            server.push("""{"type":"user_settings","op":"update","property":"enable_online_push_notifications","value":true}""")
-            settle()
-            assertTrue(state.settings.pushesWhileOnline)
-        }
+    @Test fun notificationsWhileOnlineComeFromTheServerAndFollowChangesElsewhere() = test({ moreState = ""","user_settings":{"enable_online_push_notifications":false}""" }) {
+        assertFalse(state.settings.pushesWhileOnline)
+        server.push("""{"type":"user_settings","op":"update","property":"enable_online_push_notifications","value":true}""")
+        settle()
+        assertTrue(state.settings.pushesWhileOnline)
+    }
 
     @Test fun notificationsWhileOnlineAreOnUnlessTheServerSaysOtherwise() = test {
         assertTrue(state.settings.pushesWhileOnline)
@@ -425,7 +456,8 @@ class ZulipSessionTest {
         server.history.clear()
         val feed = feed(Narrow.Reactions)
         server.newMessage(11) // someone else's
-        server.push(reaction("add", 11, 5)); server.push(reaction("add", 10, 8))
+        server.push(reaction("add", 11, 5))
+        server.push(reaction("add", 10, 8))
         settle()
         assertEquals(listOf(10L, 11L), everything.state.value.messages.map { it.id })
         assertEquals(listOf(10L), feed.state.value.messages.map { it.id })

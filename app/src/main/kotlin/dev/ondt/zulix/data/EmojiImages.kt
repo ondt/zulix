@@ -37,6 +37,7 @@ import kotlin.math.roundToInt
  */
 object EmojiImages {
     @Volatile private var loader: ImageLoader? = null
+
     @Volatile private var bundled: Map<String, Set<String>>? = null
 
     /**

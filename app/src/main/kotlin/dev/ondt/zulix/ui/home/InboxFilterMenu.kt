@@ -36,9 +36,12 @@ internal fun InboxFilterMenu(current: InboxFilter, onChoose: (InboxFilter) -> Un
     val description = stringResource(R.string.inbox_filter, stringResource(current.label))
     Box {
         val icon = @Composable { AppIcon(current.icon, contentDescription = description) }
-        if (current == InboxFilter.DEFAULT) IconButton({ isOpen = true }) { icon() }
-        // Material's secondaryContainer, ZulixColors.inputPill.
-        else FilledTonalIconButton({ isOpen = true }) { icon() }
+        if (current == InboxFilter.DEFAULT) {
+            IconButton({ isOpen = true }) { icon() }
+        } // Material's secondaryContainer, ZulixColors.inputPill.
+        else {
+            FilledTonalIconButton({ isOpen = true }) { icon() }
+        }
         DropdownMenu(isOpen, { isOpen = false }) {
             // In the web app's order, the current one in bold, with a check as in Recent's sort menu.
             for (option in InboxFilter.entries) {
@@ -47,14 +50,21 @@ internal fun InboxFilterMenu(current: InboxFilter, onChoose: (InboxFilter) -> Un
                     text = {
                         Column {
                             Text(stringResource(option.label), fontWeight = if (isCurrent) FontWeight.SemiBold else null)
-                            Text(stringResource(option.description), style = MaterialTheme.typography.bodySmall,
-                                color = ZulixTheme.colors.textMuted)
+                            Text(
+                                stringResource(option.description),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = ZulixTheme.colors.textMuted,
+                            )
                         }
                     },
                     leadingIcon = { Box(Modifier.size(20.dp)) { if (isCurrent) AppIcon(R.drawable.ic_check, size = 20.dp) } },
                     // The icon the button shows for it, so the button can be read at a glance.
                     trailingIcon = { AppIcon(option.icon, size = 20.dp, tint = ZulixTheme.colors.menuIcon) },
-                    onClick = { isOpen = false; if (!isCurrent) onChoose(option) })
+                    onClick = {
+                        isOpen = false
+                        if (!isCurrent) onChoose(option)
+                    },
+                )
             }
         }
     }

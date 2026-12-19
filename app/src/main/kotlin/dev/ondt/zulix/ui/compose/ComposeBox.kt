@@ -55,7 +55,11 @@ import dev.ondt.zulix.ui.theme.ZulixTheme
 
 @Composable
 fun ComposeBox(
-    state: TextFieldState, placeholder: AnnotatedString, realm: RealmState, onSend: (String) -> Unit, modifier: Modifier = Modifier,
+    state: TextFieldState,
+    placeholder: AnnotatedString,
+    realm: RealmState,
+    onSend: (String) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = ZulixTheme.colors
     val latestRealm by rememberUpdatedState(realm)
@@ -75,8 +79,12 @@ fun ComposeBox(
         }
         HorizontalDivider(color = colors.divider)
         if (excess > 0) {
-            Text(pluralStringResource(R.plurals.message_too_long, excess, excess), Modifier.padding(start = 16.dp, top = 8.dp),
-                color = colors.error, style = MaterialTheme.typography.bodySmall)
+            Text(
+                pluralStringResource(R.plurals.message_too_long, excess, excess),
+                Modifier.padding(start = 16.dp, top = 8.dp),
+                color = colors.error,
+                style = MaterialTheme.typography.bodySmall,
+            )
         }
         Row(Modifier.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
             BasicTextField(
@@ -87,26 +95,40 @@ fun ComposeBox(
                 lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 8),
                 cursorBrush = SolidColor(colors.brandText),
                 decorator = { field ->
-                    Box(Modifier
-                        .heightIn(min = 44.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(colors.composeField)
-                        .border(1.dp, if (excess > 0) colors.error else colors.composeBorder, RoundedCornerShape(6.dp))
-                        .padding(horizontal = 12.dp, vertical = 10.dp), contentAlignment = Alignment.CenterStart) {
+                    Box(
+                        Modifier
+                            .heightIn(min = 44.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(colors.composeField)
+                            .border(1.dp, if (excess > 0) colors.error else colors.composeBorder, RoundedCornerShape(6.dp))
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
                         if (state.text.isEmpty()) {
-                            Text(placeholder, color = colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                placeholder,
+                                color = colors.textMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
                         }
                         field()
                     }
-                })
+                },
+            )
             FilledIconButton(
-                onClick = { onSend(state.text.toString().trim()); state.clearText() },
+                onClick = {
+                    onSend(state.text.toString().trim())
+                    state.clearText()
+                },
                 modifier = Modifier.size(44.dp),
                 enabled = canSend,
                 shape = RoundedCornerShape(6.dp),
                 colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = colors.sendButton, contentColor = colors.onSendButton),
+                    containerColor = colors.sendButton,
+                    contentColor = colors.onSendButton,
+                ),
             ) { AppIcon(R.drawable.ic_send, contentDescription = stringResource(R.string.send)) }
         }
     }
@@ -130,7 +152,8 @@ fun TextFieldState.insertBlock(block: String) = edit {
 @Composable
 private fun SuggestionRow(suggestion: Suggestion, realm: RealmState, onClick: () -> Unit) = Row(
     Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 9.dp),
-    horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(10.dp),
+    verticalAlignment = Alignment.CenterVertically,
 ) {
     when (suggestion) {
         is Suggestion.Person -> {
@@ -142,6 +165,7 @@ private fun SuggestionRow(suggestion: Suggestion, realm: RealmState, onClick: ()
             }
             if (suggestion.user.isBot) AppIcon(R.drawable.ic_bot, size = 16.dp, tint = ZulixTheme.colors.botIcon)
         }
+
         is Suggestion.InChannel -> {
             ChannelIcon(suggestion.channel)
             Text(suggestion.channel.name, maxLines = 1, overflow = TextOverflow.Ellipsis)

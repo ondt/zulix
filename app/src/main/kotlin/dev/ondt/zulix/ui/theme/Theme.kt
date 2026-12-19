@@ -24,8 +24,11 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.ColorScheme
 
 private fun variable(resource: Int, weight: FontWeight, style: FontStyle = FontStyle.Normal) = Font(
-    resource, weight, style,
-    variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)))
+    resource,
+    weight,
+    style,
+    variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)),
+)
 
 val SourceSans = FontFamily(
     variable(R.font.source_sans, FontWeight.Normal),
@@ -83,7 +86,8 @@ private val LocalZulixColors = staticCompositionLocalOf { LightColors }
 
 object ZulixTheme {
     val colors: ZulixColors
-        @Composable @ReadOnlyComposable get() = LocalZulixColors.current
+        @Composable @ReadOnlyComposable
+        get() = LocalZulixColors.current
 }
 
 /** Follows the theme chosen in your Zulip settings, or the phone's if that's automatic. */
@@ -151,7 +155,9 @@ fun ZulixTheme(scheme: ColorScheme = ColorScheme.AUTOMATIC, content: @Composable
  */
 @Composable
 fun filledButtonColors(): ButtonColors = ButtonDefaults.buttonColors(
-    containerColor = ZulixTheme.colors.sendButton, contentColor = ZulixTheme.colors.onSendButton)
+    containerColor = ZulixTheme.colors.sendButton,
+    contentColor = ZulixTheme.colors.onSendButton,
+)
 
 /** A focused field gets a neutral border and label, as in the web app (--color-outline-input-focus). */
 @Composable

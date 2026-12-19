@@ -44,11 +44,7 @@ data class ExternalAuthMethod(
 )
 
 @Serializable
-data class FetchApiKeyResult(
-    @SerialName("api_key") val apiKey: String,
-    val email: String,
-    @SerialName("user_id") val userId: Int,
-)
+data class FetchApiKeyResult(@SerialName("api_key") val apiKey: String, val email: String, @SerialName("user_id") val userId: Int)
 
 @Serializable
 data class OwnUser(
@@ -182,8 +178,10 @@ data class ApiSubscription(
      */
     @SerialName("history_public_to_subscribers") val historyPublicToSubscribers: Boolean = true,
 ) {
-    fun toChannel() = Channel(id, name, description, color, inviteOnly, isWebPublic, isMuted,
-        pinToTop, isArchived, isRecentlyActive, folderId, historyPublicToSubscribers)
+    fun toChannel() = Channel(
+        id, name, description, color, inviteOnly, isWebPublic, isMuted,
+        pinToTop, isArchived, isRecentlyActive, folderId, historyPublicToSubscribers,
+    )
 }
 
 @Serializable
@@ -220,10 +218,7 @@ data class ApiUserTopic(
 data class ApiMutedUser(val id: Int)
 
 @Serializable
-data class ApiRecentDirect(
-    @SerialName("user_ids") val userIds: List<Int>,
-    @SerialName("max_message_id") val maxMessageId: Long,
-)
+data class ApiRecentDirect(@SerialName("user_ids") val userIds: List<Int>, @SerialName("max_message_id") val maxMessageId: Long)
 
 @Serializable
 data class ApiUnread(
@@ -238,23 +233,13 @@ data class ApiUnread(
     @SerialName("old_unreads_missing") val oldUnreadsMissing: Boolean = false,
 ) {
     @Serializable
-    data class Dm(
-        @SerialName("other_user_id") val otherUserId: Int,
-        @SerialName("unread_message_ids") val ids: List<Long>,
-    )
+    data class Dm(@SerialName("other_user_id") val otherUserId: Int, @SerialName("unread_message_ids") val ids: List<Long>)
 
     @Serializable
-    data class Topic(
-        @SerialName("stream_id") val channelId: Int,
-        val topic: String,
-        @SerialName("unread_message_ids") val ids: List<Long>,
-    )
+    data class Topic(@SerialName("stream_id") val channelId: Int, val topic: String, @SerialName("unread_message_ids") val ids: List<Long>)
 
     @Serializable
-    data class GroupDm(
-        @SerialName("user_ids_string") val userIds: String,
-        @SerialName("unread_message_ids") val ids: List<Long>,
-    )
+    data class GroupDm(@SerialName("user_ids_string") val userIds: String, @SerialName("unread_message_ids") val ids: List<Long>)
 }
 
 @Serializable
@@ -328,7 +313,9 @@ data class ApiPresence(@SerialName("aggregated") val latest: Latest) {
     @Serializable
     data class Latest(val status: String, val timestamp: Long)
 
-    companion object { const val ACTIVE = "active" }
+    companion object {
+        const val ACTIVE = "active"
+    }
 }
 
 /** The server's view of this device's push registration. */

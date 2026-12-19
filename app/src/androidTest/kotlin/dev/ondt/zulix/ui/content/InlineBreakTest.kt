@@ -28,24 +28,32 @@ class InlineBreakTest {
     private val environment = ContentEnvironment(realmUrl = "https://zulip.example.invalid", selfUserId = 99, use24HourTime = true)
 
     @Test fun pillsMoveToTheNextLineWhole() {
-        val written = inlineTextForTest(listOf(
-            Inline.Text("can we meet up? "),
-            Inline.Mention("@Walter Finch", 1, Inline.MentionKind.USER, isSilent = false),
-            Inline.Text(" , "),
-            Inline.Mention("@Clara Whitmore", 2, Inline.MentionKind.USER, isSilent = false),
-            Inline.Text(", then "),
-            Inline.Code("a-"),
-            Inline.Text(" and "),
-            Inline.Code("two words "),
-            Inline.Text(" at "),
-            Inline.Time(Instant.ofEpochSecond(1_766_000_000)),
-            Inline.Text(", ok"),
-        ), LightColors, environment)
+        val written = inlineTextForTest(
+            listOf(
+                Inline.Text("can we meet up? "),
+                Inline.Mention("@Walter Finch", 1, Inline.MentionKind.USER, isSilent = false),
+                Inline.Text(" , "),
+                Inline.Mention("@Clara Whitmore", 2, Inline.MentionKind.USER, isSilent = false),
+                Inline.Text(", then "),
+                Inline.Code("a-"),
+                Inline.Text(" and "),
+                Inline.Code("two words "),
+                Inline.Text(" at "),
+                Inline.Time(Instant.ofEpochSecond(1_766_000_000)),
+                Inline.Text(", ok"),
+            ),
+            LightColors,
+            environment,
+        )
         assertEquals(6, written.pills.size)
         var checked = 0
         for (width in 40..800 step 2) {
-            val layout = measurer.measure(written.text, style, constraints = Constraints(maxWidth = width),
-                placeholders = written.placeholders)
+            val layout = measurer.measure(
+                written.text,
+                style,
+                constraints = Constraints(maxWidth = width),
+                placeholders = written.placeholders,
+            )
             for (pill in written.pills) {
                 val alone = measurer.measure(written.text.subSequence(pill.first, pill.last + 1), style).size.width
                 // Longer than a line, so it has to break; an icon in it isn't measured here, hence the margin.
@@ -61,15 +69,23 @@ class InlineBreakTest {
 
     /** Nothing that follows a pill without a space, like a comma, starts the next line alone. */
     @Test fun punctuationStaysWithThePillBeforeIt() {
-        val written = inlineTextForTest(listOf(
-            Inline.Text("ask "),
-            Inline.Mention("@Clara Whitmore", 2, Inline.MentionKind.USER, isSilent = false),
-            Inline.Text(", please"),
-        ), LightColors, environment)
+        val written = inlineTextForTest(
+            listOf(
+                Inline.Text("ask "),
+                Inline.Mention("@Clara Whitmore", 2, Inline.MentionKind.USER, isSilent = false),
+                Inline.Text(", please"),
+            ),
+            LightColors,
+            environment,
+        )
         val comma = written.text.text.indexOf(',')
         for (width in 40..400 step 2) {
-            val layout = measurer.measure(written.text, style, constraints = Constraints(maxWidth = width),
-                placeholders = written.placeholders)
+            val layout = measurer.measure(
+                written.text,
+                style,
+                constraints = Constraints(maxWidth = width),
+                placeholders = written.placeholders,
+            )
             if (layout.getLineForOffset(comma) != layout.getLineForOffset(written.pills.single().last)) {
                 val pillAlone = measurer.measure(written.text.subSequence(written.pills.single().first, comma + 1), style)
                 assertTrue("comma split at width $width", pillAlone.size.width > width)

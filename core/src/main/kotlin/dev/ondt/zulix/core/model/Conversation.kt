@@ -21,8 +21,7 @@ sealed interface Conversation {
     @ConsistentCopyVisibility
     data class Direct private constructor(val otherUserIds: List<Int>) : Conversation {
         companion object {
-            fun of(userIds: Collection<Int>, selfUserId: Int) =
-                Direct((userIds - selfUserId).distinct().sorted())
+            fun of(userIds: Collection<Int>, selfUserId: Int) = Direct((userIds - selfUserId).distinct().sorted())
         }
 
         /** Everyone the server should deliver to. */
