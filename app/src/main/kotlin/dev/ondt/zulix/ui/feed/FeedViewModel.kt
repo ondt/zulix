@@ -181,6 +181,7 @@ class FeedViewModel @AssistedInject constructor(
     )
 
     suspend fun emojiSections(): List<EmojiSection> = session.emojiSections()
+    val lastEmojiSections: List<EmojiSection>? get() = session.lastEmojiSections
 
     fun markUnreadFrom(message: Message) = attempt {
         isReadingPaused = true

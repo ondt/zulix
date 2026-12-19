@@ -103,6 +103,8 @@ private class Picker(val realm: RealmState, val yours: Set<Emoji>, val onPick: (
 fun EmojiPickerSheet(
     message: Message,
     realm: RealmState,
+    /** What to show while [load] works, if it has answered before. */
+    last: List<EmojiSection>?,
     load: suspend () -> List<EmojiSection>,
     onPick: (Emoji) -> Unit,
     onDismiss: () -> Unit,
@@ -111,7 +113,7 @@ fun EmojiPickerSheet(
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val yours = remember(message) { message.reactions.filter { it.userId == realm.selfUserId }.mapTo(HashSet()) { it.emoji } }
     AppBottomSheet(onDismiss, sheet) {
-        EmojiPicker(realm, yours, load) { emoji ->
+        EmojiPicker(realm, yours, last, load) { emoji ->
             onPick(emoji)
             scope.launch {
                 sheet.hide()
@@ -122,18 +124,25 @@ fun EmojiPickerSheet(
 }
 
 @Composable
-private fun EmojiPicker(realm: RealmState, yours: Set<Emoji>, load: suspend () -> List<EmojiSection>, onPick: (Emoji) -> Unit) {
+private fun EmojiPicker(
+    realm: RealmState,
+    yours: Set<Emoji>,
+    last: List<EmojiSection>?,
+    load: suspend () -> List<EmojiSection>,
+    onPick: (Emoji) -> Unit,
+) {
     var query by rememberSaveable { mutableStateOf("") }
     var attempt by remember { mutableIntStateOf(0) }
     var named by remember { mutableStateOf<Emoji?>(null) }
-    val sections by produceState<Sections>(Sections.Loading, attempt) {
-        value = Sections.Loading
+    // The last sections stay when asking again fails: only the frequently used ones may be out of date.
+    val sections by produceState(last?.let(Sections::Loaded) ?: Sections.Loading, attempt) {
+        if (value !is Sections.Loaded) value = Sections.Loading
         value = try {
             Sections.Loaded(load())
         } catch (e: IOException) {
-            Sections.Failed(e)
+            value as? Sections.Loaded ?: Sections.Failed(e)
         } catch (e: ZulipException) {
-            Sections.Failed(e)
+            value as? Sections.Loaded ?: Sections.Failed(e)
         }
     }
     val picker = Picker(realm, yours, onPick, onShowName = { named = it })

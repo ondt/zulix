@@ -1531,7 +1531,16 @@ class ZulipSession(
             .map { Emoji(Emoji.CUSTOM, it.id, it.name) } + Emoji.zulip
         val picks = _emojiPicks.value
         emojiSections(names, custom, frequentEmoji(reactionsToCount(realm, picks), realm.selfUserId, picks))
+            .also { lastEmojiSections = it }
     }
+
+    /**
+     * What [emojiSections] last answered, for the picker to show from its first frame while it
+     * asks again, as reading the history's reactions takes a moment.
+     */
+    @Volatile
+    var lastEmojiSections: List<EmojiSection>? = null
+        private set
 
     // endregion
 
