@@ -26,6 +26,7 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import dev.ondt.zulix.core.content.AlertWords
+import dev.ondt.zulix.core.content.CodePlaygrounds
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.ColorScheme
 import dev.ondt.zulix.core.model.Emojiset
@@ -99,12 +100,15 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
     val animatesImagePreviews = realm?.settings?.animateImagePreviews != "never"
     val directory = rememberContentDirectory(realm)
     val alertWords = remember(realm?.alertWords) { AlertWords(realm?.alertWords.orEmpty()) }
+    val codePlaygrounds = remember(realm?.codePlaygrounds) { CodePlaygrounds(realm?.codePlaygrounds.orEmpty()) }
     val environment = remember(
         state, use24Hour, links, emojiset, selfGroupIds, mediaPreviewSize, animatesImagePreviews, directory, alertWords,
+        codePlaygrounds,
     ) {
         ContentEnvironment(
             realmUrl = state.account.realmUrl, selfUserId = state.account.userId, use24HourTime = use24Hour,
             emojiset = emojiset, selfGroupIds = selfGroupIds, directory = directory, alertWords = alertWords,
+            codePlaygrounds = codePlaygrounds,
             mediaPreviewSize = mediaPreviewSize, animatesImagePreviews = animatesImagePreviews,
             onOpenLink = links::open,
             onOpenVideo = links::openVideo,

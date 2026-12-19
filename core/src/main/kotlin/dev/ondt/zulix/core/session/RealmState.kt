@@ -3,6 +3,7 @@ package dev.ondt.zulix.core.session
 import dev.ondt.zulix.core.api.ApiUserTopic
 import dev.ondt.zulix.core.api.Event
 import dev.ondt.zulix.core.api.InitialSnapshot
+import dev.ondt.zulix.core.content.CodePlayground
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.ChannelFolder
 import dev.ondt.zulix.core.model.ColorScheme
@@ -92,6 +93,8 @@ data class RealmState(
     val alertWords: List<String> = emptyList(),
     /** The status of each user who set one, as the server keeps them: none is empty. */
     val userStatus: PersistentMap<Int, UserStatus> = persistentHashMapOf(),
+    /** The organization's code playgrounds, in the server's order. */
+    val codePlaygrounds: List<CodePlayground> = emptyList(),
 ) {
     /** The emoji the web app shows after someone's name. */
     fun statusEmoji(userId: Int): Emoji? = userStatus[userId]?.emoji
@@ -196,6 +199,7 @@ data class RealmState(
                 userStatus = userStatus.entries
                     .mapNotNull { (id, status) -> id.toIntOrNull()?.let { it to status.toUserStatus() } }
                     .filterNot { it.second.isEmpty }.toMap().toPersistentHashMap(),
+                codePlaygrounds = playgrounds.map { it.toCodePlayground() },
             ).withUserGroups(userGroups.map { it.toUserGroup() }.associateBy { it.id }.toPersistentHashMap())
         }
     }
@@ -316,6 +320,7 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
     is Event.CustomEmojiChanged -> copy(customEmoji = event.emoji.mapValues { it.value.toCustomEmoji() })
 
     is Event.AlertWords -> copy(alertWords = sortedAlertWords(event.words))
+    is Event.RealmPlaygrounds -> copy(codePlaygrounds = event.playgrounds.map { it.toCodePlayground() })
     is Event.RealmUpdated -> {
         val changes = if (event.property.isNotEmpty() && event.property != "default") mapOf(event.property to event.value)
             else event.data

@@ -158,6 +158,8 @@
     <string name="spoiler">Spoiler</string>
     <string name="copy_code">Copy code</string>
     <string name="copied">Copied</string>
+    <string name="view_in_playground">View in playground</string>
+    <string name="view_in_playground_named">View in %1$s</string>
     <string name="show_more">Show more</string>
     <string name="show_less">Show less</string>
     <string name="spoiler_show">Show spoiler</string>

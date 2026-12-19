@@ -180,6 +180,10 @@ sealed interface Event {
     @Serializable
     data class AlertWords(@SerialName("alert_words") val words: List<String> = emptyList()) : Event
 
+    /** The organization's code playgrounds changed: always the whole list. */
+    @Serializable
+    data class RealmPlaygrounds(@SerialName("realm_playgrounds") val playgrounds: List<ApiRealmPlayground> = emptyList()) : Event
+
     /**
      * An organization setting changed: one [property] with its [value] ("update"), or several
      * at once in [data] ("update_dict").
@@ -266,6 +270,7 @@ sealed interface Event {
                 "muted_users" to null -> MutedUsers.serializer()
                 "user_status" to null -> UserStatus.serializer()
                 "alert_words" to null -> AlertWords.serializer()
+                "realm_playgrounds" to null -> RealmPlaygrounds.serializer()
                 "realm" to "update", "realm" to "update_dict" -> RealmUpdated.serializer()
                 "typing" to "start", "typing" to "stop" -> Typing.serializer()
                 "submessage" to null -> Submessage.serializer()

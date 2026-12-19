@@ -3,6 +3,7 @@ package dev.ondt.zulix.ui.content
 import android.content.ClipData
 import android.os.Build
 import android.widget.Toast
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.ripple
@@ -46,6 +47,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -78,6 +81,8 @@ import androidx.compose.ui.unit.sp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.content.AlertWords
 import dev.ondt.zulix.core.content.Block
+import dev.ondt.zulix.core.content.CodePlayground
+import dev.ondt.zulix.core.content.CodePlaygrounds
 import dev.ondt.zulix.core.content.Image
 import dev.ondt.zulix.core.content.MessageContent
 import dev.ondt.zulix.core.content.Spacing
@@ -105,6 +110,8 @@ data class ContentEnvironment(
     val directory: ContentDirectory = ContentDirectory.EMPTY,
     /** Your alert words, highlighted in messages the server flagged has_alert_word. */
     val alertWords: AlertWords = AlertWords(emptyList()),
+    /** The organization's code playgrounds, offered on code blocks in their languages. */
+    val codePlaygrounds: CodePlaygrounds = CodePlaygrounds.NONE,
     val onOpenLink: (String) -> Unit = {},
     val onOpenImage: (Image) -> Unit = {},
     /** Opens a video where it can play; isFile is for a video file rather than a page such as YouTube's. */
@@ -225,20 +232,28 @@ private fun headingStyle(level: Int): TextStyle {
 }
 
 /**
- * The web app's code block, with its copy button at the top end (rendered_markdown.ts adds it,
- * rendered_markdown.css .code-buttons-container). Code reads left to right in any message, as
- * there (rendered_markdown.css pre: direction ltr).
+ * The web app's code block, with its copy button at the top end, and after it a button to open the
+ * code in the organization's playground for its language where there is one (rendered_markdown.ts
+ * adds them, rendered_markdown.css .code-buttons-container). Code reads left to right in any
+ * message, as there (rendered_markdown.css pre: direction ltr).
  */
 @Composable
 private fun CodeBlock(block: Block.Code) {
     val text = codeText(block.tokens)
+    val playgrounds = LocalContentEnvironment.current.codePlaygrounds.forLanguage(block.language)
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Box(Modifier.fillMaxWidth()) {
             Box(Modifier.codeBlock()) {
                 Text(text, style = codeStyle(), softWrap = false)
             }
-            // Within the code's height, so a one-line block doesn't grow to the button's touch area.
-            Box(Modifier.matchParentSize()) { CopyCodeButton(block.text, Modifier.align(Alignment.TopEnd)) }
+            // Within the code's height, so a one-line block doesn't grow to the buttons' touch area.
+            Box(Modifier.matchParentSize()) {
+                Row(Modifier.align(Alignment.TopEnd)) {
+                    CopyCodeButton(block.text, isLast = playgrounds.isEmpty())
+                    // The code as the web app takes it from the page, with the newline the server ends it with.
+                    if (playgrounds.isNotEmpty()) PlaygroundButton(block.text + "\n", playgrounds)
+                }
+            }
         }
     }
 }
@@ -276,16 +291,13 @@ private fun codeStyle(): TextStyle {
 
 /**
  * The web app's copy button (code_buttons_container.hbs, rendered_markdown.css .copy_codeblock,
- * app_components.css .copy-button): its copy icon at 1.1363em of the code's text, so 15sp at 16sp,
- * with 0.125em of padding inside a 1px border, 4px rounding, 4px from the top and the end. The
- * web app shows it while the pointer is over the code; a phone has no pointer, so it's always
- * there. It copies the code, and as there turns into a green check for a second. Android 13 and
- * later show that something was copied themselves; earlier ones get a toast. The web app blurs the
- * code behind it; here it's on the code's background, nearly opaque, so code under it stays out of
- * the way. It takes taps over 40dp, or the code's height where that's less, more than it shows.
+ * app_components.css .copy-button). The web app shows it while the pointer is over the code; a
+ * phone has no pointer, so it's always there. It copies the code, and as there turns into a green
+ * check for a second. Android 13 and later show that something was copied themselves; earlier ones
+ * get a toast.
  */
 @Composable
-private fun CopyCodeButton(code: String, modifier: Modifier) {
+private fun CopyCodeButton(code: String, isLast: Boolean) {
     val clipboard = LocalClipboard.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -294,42 +306,92 @@ private fun CopyCodeButton(code: String, modifier: Modifier) {
     LaunchedEffect(copied) {
         if (copied) { delay(1000); copied = false }
     }
-    val colors = ZulixTheme.colors
-    val dark = colors.isDark
-    val px = webPx()
-    val icon = with(LocalDensity.current) { (LocalTextStyle.current.fontSize.takeIf { it.isSp } ?: 16.sp).toDp() } * 0.825f * 1.1363f
-    val interaction = remember { MutableInteractionSource() }
+    val dark = ZulixTheme.colors.isDark
     val label = stringResource(R.string.copy_code)
+    CodeButton(
+        icon = if (copied) R.drawable.ic_check else R.drawable.ic_copy,
+        tint = when {
+            copied -> if (dark) CopiedDark else CopiedLight
+            dark -> CopyIconDark
+            else -> CopyIconLight
+        },
+        label = label, isLast = isLast,
+    ) {
+        scope.launch {
+            clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(label, code)))
+            copied = true
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                Toast.makeText(context, copiedText, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+}
+
+/**
+ * The web app's button to view the code in a playground (code_buttons_container.hbs
+ * .code_external_link, which looks like the copy button, with the external link icon). With one
+ * playground for the language it opens the code there, its label "View in" the playground's name;
+ * with several, it lists them ("View in" each), as the web app's popover does
+ * (playground_links_popover.ts). The link is the playground's template with the code put in, as
+ * there.
+ */
+@Composable
+private fun PlaygroundButton(code: String, playgrounds: List<CodePlayground>) {
+    val environment = LocalContentEnvironment.current
+    var isOpen by remember { mutableStateOf(false) }
+    val single = playgrounds.singleOrNull()
+    Box {
+        CodeButton(
+            icon = R.drawable.ic_external_link,
+            tint = if (ZulixTheme.colors.isDark) CopyIconDark else CopyIconLight,
+            label = if (single != null) stringResource(R.string.view_in_playground_named, single.name)
+                else stringResource(R.string.view_in_playground),
+            isLast = true,
+        ) {
+            if (single != null) environment.onOpenLink(single.url(code)) else isOpen = true
+        }
+        DropdownMenu(isOpen, { isOpen = false }) {
+            for (playground in playgrounds) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.view_in_playground_named, playground.name)) },
+                    onClick = { isOpen = false; environment.onOpenLink(playground.url(code)) })
+            }
+        }
+    }
+}
+
+/**
+ * A button in a code block's top end, as the web app draws them (rendered_markdown.css
+ * .code-buttons-container, .copy_codeblock and .code_external_link, app_components.css
+ * .copy-button): an icon at 1.1363em of the code's text, so 15sp at 16sp, with 0.125em of padding
+ * inside a 1px border and 4px rounding, 4px from the top, the last 4px from the end and the others
+ * 3px apart. The web app blurs the code behind them; here they're on the code's background, nearly
+ * opaque, so code under them stays out of the way. A button takes taps over more than it shows:
+ * 40dp tall, or the code's height where that's less, and the one before the last 40dp wide.
+ */
+@Composable
+private fun CodeButton(@DrawableRes icon: Int, tint: Color, label: String, isLast: Boolean, onClick: () -> Unit) {
+    val colors = ZulixTheme.colors
+    val px = webPx()
+    val iconSize = with(LocalDensity.current) { (LocalTextStyle.current.fontSize.takeIf { it.isSp } ?: 16.sp).toDp() } * 0.825f * 1.1363f
+    val interaction = remember { MutableInteractionSource() }
+    val gap = px * 3
     Box(
-        modifier
-            .size(40.dp)
-            .clickable(interaction, indication = null, onClickLabel = label, role = Role.Button) {
-                scope.launch {
-                    clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(label, code)))
-                    copied = true
-                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-                        Toast.makeText(context, copiedText, Toast.LENGTH_SHORT).show()
-                    }
-                }
-            },
+        (if (isLast) Modifier.height(40.dp) else Modifier.size(40.dp))
+            .clickable(interaction, indication = null, onClickLabel = label, role = Role.Button, onClick = onClick)
+            .padding(top = px * 4, end = if (isLast) px * 4 else gap / 2, start = if (isLast) gap / 2 else 0.dp),
         contentAlignment = Alignment.TopEnd,
     ) {
         val shape = RoundedCornerShape(px * 4)
         Box(
             Modifier
-                .padding(top = px * 4, end = px * 4)
                 .clip(shape)
                 .background(colors.codeBlock.compositeOver(colors.messageBackground).copy(alpha = 0.9f))
-                .border(1.dp, if (dark) CopyBorderDark else CopyBorderLight, shape)
+                .border(1.dp, if (colors.isDark) CopyBorderDark else CopyBorderLight, shape)
                 .indication(interaction, ripple())
-                .padding(icon * 0.125f),
+                .padding(iconSize * 0.125f),
         ) {
-            AppIcon(if (copied) R.drawable.ic_check else R.drawable.ic_copy, size = icon, contentDescription = label,
-                tint = when {
-                    copied -> if (dark) CopiedDark else CopiedLight
-                    dark -> CopyIconDark
-                    else -> CopyIconLight
-                })
+            AppIcon(icon, size = iconSize, contentDescription = label, tint = tint)
         }
     }
 }

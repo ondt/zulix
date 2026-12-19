@@ -1,5 +1,6 @@
 package dev.ondt.zulix.core.api
 
+import dev.ondt.zulix.core.content.CodePlayground
 import dev.ondt.zulix.core.content.parseMessageContent
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.ChannelFolder
@@ -102,7 +103,19 @@ data class InitialSnapshot(
     @SerialName("realm_enable_guest_user_indicator") val guestIndicator: Boolean = true,
     /** Your alert words, as you wrote them. */
     @SerialName("alert_words") val alertWords: List<String> = emptyList(),
+    /** The organization's code playgrounds. */
+    @SerialName("realm_playgrounds") val playgrounds: List<ApiRealmPlayground> = emptyList(),
 )
+
+@Serializable
+data class ApiRealmPlayground(
+    val id: Int,
+    val name: String,
+    @SerialName("pygments_language") val pygmentsLanguage: String,
+    @SerialName("url_template") val urlTemplate: String,
+) {
+    fun toCodePlayground() = CodePlayground(id, name, pygmentsLanguage, urlTemplate)
+}
 
 @Serializable
 data class ApiCustomEmoji(
