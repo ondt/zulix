@@ -66,7 +66,7 @@ data class ContentEnvironment(
     val selfGroupIds: Set<Int> = emptySet(),
     /** The key of your [Emojiset]. */
     val emojiset: String = Emojiset.GOOGLE,
-    /** Current names of people and groups, for mentions. */
+    /** Current names of people, groups and channels, for mentions and links to channels. */
     val directory: ContentDirectory = ContentDirectory.EMPTY,
     val onOpenLink: (String) -> Unit = {},
     val onOpenImage: (Image) -> Unit = {},

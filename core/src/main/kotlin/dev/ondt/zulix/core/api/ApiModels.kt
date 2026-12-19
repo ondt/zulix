@@ -76,6 +76,9 @@ data class InitialSnapshot(
     @SerialName("realm_non_active_users") val nonActiveUsers: List<ApiUser> = emptyList(),
     @SerialName("cross_realm_bots") val crossRealmBots: List<ApiUser> = emptyList(),
     val subscriptions: List<ApiSubscription> = emptyList(),
+    /** Channels you left, and those you can see but never joined: only their names and kinds matter here. */
+    val unsubscribed: List<ApiSubscription> = emptyList(),
+    @SerialName("never_subscribed") val neverSubscribed: List<ApiSubscription> = emptyList(),
     @SerialName("channel_folders") val channelFolders: List<ApiChannelFolder> = emptyList(),
     /** Deactivated ones too, as Zulix asks for them. */
     @SerialName("realm_user_groups") val userGroups: List<ApiUserGroup> = emptyList(),

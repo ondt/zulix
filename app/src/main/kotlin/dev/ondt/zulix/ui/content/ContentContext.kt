@@ -7,14 +7,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import dev.ondt.zulix.R
+import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.model.UserGroup
 import dev.ondt.zulix.core.session.RealmState
 
 /**
  * What the web app looks up while it draws a message (rendered_markdown.ts update_elements):
- * people's and groups' current names, so a mention shows the name it has now rather than the
- * one it had when the message was sent.
+ * people's, groups' and channels' current names, so a mention or a link to a channel shows
+ * the name it has now rather than the one it had when the message was sent.
  *
  * Compared by identity, so a change only redraws messages when the app makes a new one.
  */
@@ -22,8 +23,12 @@ import dev.ondt.zulix.core.session.RealmState
 class ContentDirectory(
     val users: Map<Int, User> = emptyMap(),
     val userGroups: Map<Int, UserGroup> = emptyMap(),
+    /** A channel you can see, subscribed or not. */
+    val channel: (Int) -> Channel? = { null },
     /** Whether a guest's name gets "(guest)" after it (realm_enable_guest_user_indicator). */
     val showsGuests: Boolean = false,
+    /** How the topic named "" is shown (realm_empty_topic_display_name). */
+    val emptyTopicName: String = "general chat",
     /** "Name (guest)". */
     val guestName: (String) -> String = { "$it (guest)" },
     /** The names the web app shows for the built-in groups, such as role:members, by their name. */
@@ -43,13 +48,18 @@ fun rememberContentDirectory(realm: RealmState?): ContentDirectory {
     val resources = LocalContext.current.resources
     val users = realm?.users
     val groups = realm?.userGroups
+    val channels = realm?.channels
+    val otherChannels = realm?.otherChannels
     val showsGuests = realm?.guestIndicator ?: false
-    return remember(resources, users, groups, showsGuests) {
+    val emptyTopicName = realm?.emptyTopicName ?: "general chat"
+    return remember(resources, users, groups, channels, otherChannels, showsGuests, emptyTopicName) {
         if (realm == null) return@remember ContentDirectory.EMPTY
         ContentDirectory(
             users = users.orEmpty(),
             userGroups = groups.orEmpty(),
+            channel = { id -> channels?.get(id) ?: otherChannels?.get(id) },
             showsGuests = showsGuests,
+            emptyTopicName = emptyTopicName,
             guestName = { resources.getString(R.string.mention_guest, it) },
             systemGroupNames = mapOf(
                 "role:internet" to R.string.group_role_internet,

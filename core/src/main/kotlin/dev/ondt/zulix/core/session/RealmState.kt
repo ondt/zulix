@@ -80,9 +80,16 @@ data class RealmState(
     val selfGroupIds: Set<Int> = emptySet(),
     /** The organization's media_preview_size, in percent; as of register. */
     val mediaPreviewSize: Int = 100,
+    /**
+     * Channels you can see but aren't subscribed to, by ID. Only for showing them by their
+     * current name and kind, as links to channels in messages do; [channels] is what you're in.
+     */
+    val otherChannels: PersistentMap<Int, Channel> = persistentHashMapOf(),
     /** Whether guests' names get "(guest)" after them (realm_enable_guest_user_indicator). */
     val guestIndicator: Boolean = true,
 ) {
+    /** A channel you can see, subscribed or not. */
+    fun channel(id: Int): Channel? = channels[id] ?: otherChannels[id]
 
     fun withUserGroups(groups: PersistentMap<Int, UserGroup>): RealmState =
         if (groups === userGroups) this else copy(userGroups = groups, selfGroupIds = groupIdsOf(groups, selfUserId))
@@ -172,6 +179,8 @@ data class RealmState(
                 presenceInterval = presenceIntervalSeconds.seconds,
                 presenceOfflineAfter = presenceOfflineAfterSeconds.seconds,
                 mediaPreviewSize = mediaPreviewSize,
+                otherChannels = (unsubscribed + neverSubscribed).map { it.toChannel() }.associateBy { it.id }
+                    .toPersistentHashMap(),
                 guestIndicator = guestIndicator,
             ).withUserGroups(userGroups.map { it.toUserGroup() }.associateBy { it.id }.toPersistentHashMap())
         }
@@ -221,13 +230,26 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
             else topicVisibility.put(topic, visibility))
     }
 
-    is Event.SubscriptionsAdded ->
-        copy(channels = channels.putAll(event.subscriptions.map { it.toChannel() }.associateBy { it.id }))
-    is Event.SubscriptionsRemoved ->
-        copy(channels = event.subscriptions.fold(channels) { channels, it -> channels.remove(it.id) })
-    is Event.ChannelsDeleted -> copy(channels = event.channelIds.fold(channels) { channels, id -> channels.remove(id) })
+    is Event.SubscriptionsAdded -> event.subscriptions.map { it.toChannel() }.let { added ->
+        copy(channels = channels.putAll(added.associateBy { it.id }),
+            otherChannels = added.fold(otherChannels) { others, it -> others.remove(it.id) })
+    }
+    // You can still see a channel you left.
+    is Event.SubscriptionsRemoved -> copy(
+        channels = event.subscriptions.fold(channels) { channels, it -> channels.remove(it.id) },
+        otherChannels = event.subscriptions.fold(otherChannels) { others, it ->
+            channels[it.id]?.let { left -> others.put(left.id, left) } ?: others
+        })
+    is Event.ChannelsCreated -> copy(otherChannels = event.streams.fold(otherChannels) { others, it ->
+        if (it.id in channels) others else others.put(it.id, it.toChannel())
+    })
+    is Event.ChannelsDeleted -> copy(
+        channels = event.channelIds.fold(channels) { channels, id -> channels.remove(id) },
+        otherChannels = event.channelIds.fold(otherChannels) { others, id -> others.remove(id) })
     is Event.ChannelChanged -> channels[event.channelId]?.let {
         copy(channels = channels.put(it.id, it.with(event.property, event.value)))
+    } ?: otherChannels[event.channelId]?.let {
+        copy(otherChannels = otherChannels.put(it.id, it.with(event.property, event.value)))
     } ?: this
 
     is Event.ChannelFolderAdded -> copy(folders = folders.put(event.folder.id, event.folder.toFolder()))

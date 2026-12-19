@@ -104,6 +104,10 @@ sealed interface Event {
         val value: JsonElement = JsonNull,
     ) : Event
 
+    /** Channels that you can now see, whether or not you're subscribed. */
+    @Serializable
+    data class ChannelsCreated(val streams: List<ApiSubscription> = emptyList()) : Event
+
     @Serializable
     data class ChannelsDeleted(@SerialName("stream_ids") val channelIds: List<Int> = emptyList()) : Event
 
@@ -231,6 +235,7 @@ sealed interface Event {
                 "subscription" to "add" -> SubscriptionsAdded.serializer()
                 "subscription" to "remove" -> SubscriptionsRemoved.serializer()
                 "subscription" to "update", "stream" to "update" -> ChannelChanged.serializer()
+                "stream" to "create" -> ChannelsCreated.serializer()
                 "stream" to "delete" -> ChannelsDeleted.serializer()
                 "channel_folder" to "add" -> ChannelFolderAdded.serializer()
                 "channel_folder" to "update" -> ChannelFolderUpdated.serializer()

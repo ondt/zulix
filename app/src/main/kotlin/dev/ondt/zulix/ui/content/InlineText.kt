@@ -53,6 +53,7 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.content.Block
 import dev.ondt.zulix.core.content.CodeToken
 import dev.ondt.zulix.core.content.Inline
+import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.data.EmojiImages
@@ -275,7 +276,11 @@ private class InlineWriter(
             tag = link.url,
             styles = TextLinkStyles(SpanStyle(color = colors.link), pressedStyle = SpanStyle(color = colors.linkActive)),
             linkInteractionListener = { environment.onOpenLink(link.url) },
-        )) { writeAll(link.children) }
+        )) {
+            val target = link.channel
+            val channel = target?.let { directory.channel(it.channelId) }
+            if (target != null && channel != null) channelLink(target, channel) else writeAll(link.children)
+        }
         inLink = false
         val decoration = colors.link.copy(alpha = 0.3f)
         var from = start
@@ -284,6 +289,39 @@ private class InlineWriter(
             from = gap.last + 1
         }
         if (out.length > from) marks += Underline(from, out.length, decoration)
+    }
+
+    /**
+     * As the web app redraws links to channels, topics and messages (rendered_markdown.ts
+     * update_stream_link_element and update_topic_or_message_link_element, with the templates
+     * decorated_channel_name, topic_link and channel_message_link): the channel's privacy icon
+     * and current name, kept on one line, then "> topic" and for a message "@ 💬". The topic is
+     * the one in the link; the empty one shows as the organization names it, in italics.
+     */
+    private fun channelLink(target: Inline.ChannelLink, channel: Channel) {
+        icon(privacyIcon(channel), Joined.AFTER)
+        out.append(unbroken(channel.name))
+        val topic = target.topic ?: return
+        out.append(" > ")
+        if (topic.isEmpty()) out.withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(directory.emptyTopicName) }
+        else out.append(topic)
+        if (target.isMessage) out.append(" @ 💬")
+    }
+
+    /**
+     * The icon stream_privacy.hbs picks, sized and placed as app_components.css does in text
+     * (.inline-decorated-channel-name): 0.75em, or 0.8em for the lock, 0.0688 of its own size
+     * below where the icon font puts it, 0.0937em of room before it and 0.125em after.
+     */
+    private fun privacyIcon(channel: Channel): InlineIcon {
+        val (id, size, aspect) = when {
+            channel.isArchived -> Triple(R.drawable.ic_archive, 0.75f, 1f)
+            channel.isPrivate -> Triple(R.drawable.ic_lock, 0.8f, 1024f / 960)
+            channel.isWebPublic -> Triple(R.drawable.ic_globe, 0.75f, 1f)
+            else -> Triple(R.drawable.ic_hashtag, 0.75f, 1f)
+        }
+        return InlineIcon(id, size, middle = size / 2 - 0.0688f * size, color = colors.link, aspect = aspect,
+            before = 0.0937f, after = 0.125f)
     }
 
     // The web app's inline code (rendered_markdown.css code): 0.825em, in the link color inside a

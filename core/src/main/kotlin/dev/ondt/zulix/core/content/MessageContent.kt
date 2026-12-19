@@ -112,7 +112,8 @@ sealed interface Inline {
     data class Text(val text: String) : Inline
     data class Styled(val style: Style, val children: List<Inline>) : Inline
     data class Code(val text: String) : Inline
-    data class Link(val url: String, val children: List<Inline>) : Inline
+    /** [channel] says where a link the server wrote to a channel, topic or message goes. */
+    data class Link(val url: String, val children: List<Inline>, val channel: ChannelLink? = null) : Inline
     /**
      * [userId] is the person's, null for groups and wildcards such as @all; [groupId] is the
      * group's, for a mention of a group. [isTopicWildcard] tells @topic from the wildcards
@@ -134,6 +135,12 @@ sealed interface Inline {
     /** An uploaded image written into a line of text, which the web app keeps in the line. */
     data class Picture(val image: Image) : Inline
     data object LineBreak : Inline
+
+    /**
+     * A link the server wrote for `#**channel**` ([topic] null), `#**channel>topic**`, or
+     * `#**channel>topic@123**` ([isMessage]). [topic] comes from the link, as the web app reads it.
+     */
+    data class ChannelLink(val channelId: Int, val topic: String?, val isMessage: Boolean = false)
 
     enum class Style { BOLD, ITALIC, STRIKETHROUGH }
     enum class MentionKind { USER, GROUP, WILDCARD }

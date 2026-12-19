@@ -1,5 +1,7 @@
 package dev.ondt.zulix.core.content
 
+import dev.ondt.zulix.core.model.Conversation
+import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.emojiText
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
@@ -280,7 +282,7 @@ private fun parseInline(node: Node): List<Inline> {
         "del", "s" -> listOf(Inline.Styled(Inline.Style.STRIKETHROUGH, children()))
         "code" -> listOf(Inline.Code(element.wholeText()))
         "br" -> listOf(Inline.LineBreak)
-        "a" -> listOf(Inline.Link(element.attr("href"), children()))
+        "a" -> listOf(Inline.Link(element.attr("href"), children(), channelLink(element)))
         "time" -> listOf(parseTime(element))
         "img" -> if (element.hasClass("emoji")) {
             listOf(Inline.CustomEmoji(element.attr("src"), element.attr("alt").trim(':')))
@@ -298,6 +300,23 @@ private fun parseInline(node: Node): List<Inline> {
 /** Keeps spaces at the edges, which matter next to the surrounding text. */
 private fun parseNested(nodes: List<Node>): List<Inline> = nodes.flatMap(::parseInline).map {
     if (it is Inline.Text) Inline.Text(it.text.replace(BREAKING_WHITESPACE, " ")) else it
+}
+
+/**
+ * As the web app's rendered_markdown.ts finds them: a.stream by its data-stream-id, and
+ * a.stream-topic and a.message-link by the channel and topic in the link
+ * (hash_util.decode_stream_topic_from_url).
+ */
+private fun channelLink(element: Element): Inline.ChannelLink? {
+    val classes = element.classNames()
+    if ("stream" in classes) {
+        return element.attr("data-stream-id").toIntOrNull()?.let { Inline.ChannelLink(it, topic = null) }
+    }
+    val isMessage = "message-link" in classes
+    if (!isMessage && "stream-topic" !in classes) return null
+    val link = parseInternalLink(element.attr("href"), realmUrl = "", selfUserId = 0) ?: return null
+    val topic = ((link.narrow as? Narrow.InConversation)?.conversation as? Conversation.Topic) ?: return null
+    return Inline.ChannelLink(topic.channelId, topic.topic, isMessage)
 }
 
 private fun parseTime(element: Element): Inline = try {
