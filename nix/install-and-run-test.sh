@@ -26,6 +26,7 @@ case "$FAKE_ADB_MODE:$*" in
   *"ps -A"*)
     printf '  4100 u10_a200 dev.ondt.zulix\r\n'
     printf '  4200 u0_a200 dev.ondt.zulix\r\n'
+    printf '  4300 u0_a201 dev.ondt.zulix.debug\r\n'
     # A real process list is long enough to fill the pipe after the match.
     for i in $(seq 2000); do printf '  %d u0_a%d com.example.filler%d\r\n' $((i + 5000)) "$i" "$i"; done ;;
   *logcat*) echo "log follows" ;;
@@ -34,12 +35,19 @@ esac
 FAKE
 cat >"$fake/aapt2" <<'FAKE'
 #!/usr/bin/env bash
-echo "package: name='dev.ondt.zulix' versionCode='116' versionName='0.12.56'"
+case "$FAKE_ADB_MODE" in
+  debug) echo "package: name='dev.ondt.zulix.debug' versionCode='116' versionName='0.12.56'" ;;
+  *) echo "package: name='dev.ondt.zulix' versionCode='116' versionName='0.12.56'" ;;
+esac
 FAKE
 cat >"$fake/apksigner" <<'FAKE'
 #!/usr/bin/env bash
 case "$FAKE_ADB_MODE" in
   wrongkey) echo "Signer #1 certificate SHA-256 digest: 0000" ;;
+  mismatch)
+    # apksigner prints Java stack traces on stderr when it trips over an APK.
+    printf 'WARNING: something odd\n\tat com.android.apksig.ApkVerifier.verify(ApkVerifier.java:191)\n' >&2
+    echo "Signer #1 certificate SHA-256 digest: fb6171fbddddd72943858301a833168fdca3ae2cc7e843fc66419ea91d66f63c" ;;
   *) echo "Signer #1 certificate SHA-256 digest: fb6171fbddddd72943858301a833168fdca3ae2cc7e843fc66419ea91d66f63c" ;;
 esac
 FAKE
@@ -76,6 +84,13 @@ run mismatch
 grep -q "user 10 (Work)" "$fake/out" || fail "mismatch did not name the profile"
 grep -q "adb uninstall dev.ondt.zulix" "$fake/out" || fail "mismatch did not give the uninstall command"
 grep -q "uninstall" "$FAKE_ADB_LOG" && fail "uninstalled on its own"
+grep -q "at com.android" "$fake/out" && fail "printed a stack trace"
+
+run debug
+[ "$status" = 0 ] || fail "debug build exited $status"
+grep -q -- "am start --user current -n dev.ondt.zulix.debug/dev.ondt.zulix.MainActivity" "$FAKE_ADB_LOG" ||
+  fail "started the debug build under the wrong name"
+grep -q -- "logcat -v color --pid=4300" "$FAKE_ADB_LOG" || fail "followed the release app instead of the debug one"
 
 run nodevice
 [ "$status" = 1 ] || fail "missing device exited $status"
