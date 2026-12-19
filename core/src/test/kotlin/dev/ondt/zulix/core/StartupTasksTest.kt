@@ -1,6 +1,7 @@
 package dev.ondt.zulix.core
 
 import dev.ondt.zulix.core.api.Anchor
+import dev.ondt.zulix.core.crash.RecentLog
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.session.Connectivity
 import dev.ondt.zulix.core.session.Task
@@ -28,6 +29,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.ZoneOffset
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
@@ -241,6 +243,10 @@ class StartupTasksTest {
         assertEquals(emptyList<Task>(), session.running.value)
         val line = log.single { it.startsWith("Register: ") }
         assertTrue(line, Regex("""Register: server 2\.00 s, download 0\.50 s \(2\d\d kB\), decode 0\.00 s, state 0\.00 s""").matches(line))
+        // A crash report's recent log keeps the timing line whole: none of it looks like a secret.
+        val recent = RecentLog().apply { secrets = listOf("me@example.com") }
+        log.forEach { recent.add(it, atMillis = 0) }
+        assertTrue(recent.snapshot(ZoneOffset.UTC).any { it == "00:00:00.000 $line" })
     }
 
     @Test fun anAnswerOfUnknownSizeIsCountedWithoutATotal() = test {
