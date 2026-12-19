@@ -62,7 +62,12 @@ internal class WidgetColors(
     val vote: Color,
     /** --color-border-poll-vote. */
     val voteBorder: Color,
-    /** .current-user-vote. */
+    /**
+     * The count box of the option you voted for. Deliberately not desktop's:
+     * this teal tint marks your vote clearly in both themes, where desktop's
+     * .current-user-vote grey is faint on light and nearly invisible on dark. Keep it when
+     * bringing widgets in line with desktop.
+     */
     val yourVote: Color,
     /** --color-background-widget-button. */
     val button: Color,
@@ -86,15 +91,6 @@ internal class WidgetColors(
     val field: Color,
     /** --color-border-zulip-button: around cancel and save. */
     val squareBorder: Color,
-    /**
-     * A bot's buttons (widgets.css .widget-choices button): bold hsl(240 100% 50%) on the
-     * browser's own button, light grey with a grey border. The web app keeps that blue on the
-     * dark theme too, where the browser's button turns dark grey and the blue all but
-     * disappears; there a lighter blue says the same.
-     */
-    val choice: Color,
-    val choiceButton: Color,
-    val choiceBorder: Color,
 )
 
 private val Light = WidgetColors(
@@ -114,9 +110,6 @@ private val Light = WidgetColors(
     fieldFocus = Color.hsl(206f, 0.80f, 0.62f, 0.8f),
     field = Color.White,
     squareBorder = Color.hsl(0f, 0f, 0.80f),
-    choice = Color.hsl(240f, 1f, 0.50f),
-    choiceButton = Color.hsl(0f, 0f, 0.937f),
-    choiceBorder = Color.hsl(0f, 0f, 0.46f),
 )
 
 private val Dark = WidgetColors(
@@ -140,9 +133,6 @@ private val Dark = WidgetColors(
     fieldFocus = Color.hsl(206f, 0.80f, 0.62f, 0.8f),
     field = Color.hsl(225f, 0.06f, 0.10f),
     squareBorder = Color.Black.copy(alpha = 0.6f),
-    choice = Color.hsl(240f, 1f, 0.82f),
-    choiceButton = Color.hsl(0f, 0f, 0.25f),
-    choiceBorder = Color.hsl(0f, 0f, 0.42f),
 )
 
 internal val widgetColors: WidgetColors @Composable get() = if (ZulixTheme.colors.isDark) Dark else Light

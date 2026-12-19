@@ -1,20 +1,26 @@
 package dev.ondt.zulix.ui.widget
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -22,38 +28,68 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.widget.Choice
 import dev.ondt.zulix.core.widget.ChoiceForm
 import dev.ondt.zulix.ui.theme.ZulixTheme
+import kotlinx.coroutines.delay
 
 /**
- * A bot's buttons, as the web app's zform (zform.ts, widgets/zform_choices.hbs): the heading in
- * semibold, then each choice as a button with its short name, its long name next to it. Tapping
- * one sends its reply to the conversation, mentioning the bot in a channel ([Choice.replyContent]).
- * Without [onChoose], it only shows.
+ * A bot's buttons, which the web app calls a zform (zform.ts, widgets/zform_choices.hbs): the
+ * heading, then one row per choice, a button with its short name and the long name next to it.
+ * Tapping one sends its reply to the conversation, mentioning the bot in a channel
+ * ([Choice.replyContent]). Without [onChoose], it only shows.
+ *
+ * The behavior and layout are desktop's, but the look deliberately isn't:
+ * the buttons are Material 3 tonal buttons in Zulix's colors rather than desktop's browser-default
+ * grey buttons with bold blue text, which look dated there and all but vanish on dark. After a
+ * tap they all rest for a moment, so a double tap doesn't send the reply twice.
  */
 @Composable
 internal fun ChoiceView(form: ChoiceForm, onChoose: ((Choice) -> Unit)?) {
     if (form == ChoiceForm.EMPTY) return
-    val colors = widgetColors
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    var isSending by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(isSending) {
+        if (isSending) {
+            delay(SENDING_MILLIS)
+            isSending = false
+        }
+    }
+    val longPress = LocalWidgetLongPress.current
+    val label = stringResource(R.string.zform_send_reply)
+    // The buttons' 48dp targets already keep the rows apart.
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         if (form.heading.isNotEmpty()) Text(form.heading, fontWeight = FontWeight.SemiBold, color = ZulixTheme.colors.textStrong)
-        val label = stringResource(R.string.zform_send_reply)
         form.choices.forEach { choice ->
-            Row(Modifier.padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(WidgetGap),
-                verticalAlignment = Alignment.CenterVertically) {
-                val shape = RoundedCornerShape(4.dp)
-                Box(
-                    Modifier
-                        .defaultMinSize(minWidth = 36.dp, minHeight = 32.dp)
-                        .clip(shape)
-                        .background(colors.choiceButton, shape)
-                        .border(1.dp, colors.choiceBorder, shape)
-                        .then(if (onChoose == null) Modifier else Modifier.widgetClickable(label, Role.Button) { onChoose(choice) })
-                        .padding(horizontal = 8.dp, vertical = 2.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(choice.shortName, fontWeight = FontWeight.Bold, color = colors.choice)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                ChoiceButton(choice.shortName, label, enabled = onChoose != null && !isSending, onLongPress = longPress) {
+                    isSending = true
+                    onChoose?.invoke(choice)
                 }
                 Text(choice.longName, Modifier.weight(1f, fill = false))
             }
+        }
+    }
+}
+
+private const val SENDING_MILLIS = 1500L
+
+/**
+ * A Material 3 filled tonal button: fully rounded, 40dp tall, a 48dp target, the selected
+ * chip's tint, faded while it can't be tapped. Built on a surface because Material's button
+ * takes no long press, which here opens the message's menu like the rest of the message.
+ */
+@Composable
+private fun ChoiceButton(text: String, label: String, enabled: Boolean, onLongPress: (() -> Unit)?, onClick: () -> Unit) {
+    val shape = ButtonDefaults.shape
+    val colors = ZulixTheme.colors
+    Surface(
+        color = colors.inputPill.copy(alpha = if (enabled) 1f else 0.5f),
+        contentColor = colors.textStrong.copy(alpha = if (enabled) 1f else 0.5f),
+        shape = shape,
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .clip(shape)
+            .combinedClickable(enabled = enabled, onClickLabel = label, role = Role.Button, onLongClick = onLongPress, onClick = onClick),
+    ) {
+        Box(Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 40.dp).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+            Text(text, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
     }
 }
