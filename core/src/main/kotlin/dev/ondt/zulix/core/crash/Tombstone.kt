@@ -34,7 +34,7 @@ object Tombstone {
 
     /** Null when [bytes] isn't a tombstone with at least one backtrace. */
     internal fun format(bytes: ByteArray): String? {
-        val fields = Proto.parse(bytes) ?: return null
+        val fields = Proto.parse(bytes, partial = true) ?: return null
         val threads = fields.filter { it.number == THREADS }.mapNotNull { entry ->
             val parts = entry.message() ?: return@mapNotNull null
             parts.firstOrNull { it.number == 2 }?.message()?.let(::thread)
@@ -111,7 +111,7 @@ object Tombstone {
                 field.message()?.let { walk(it, top = false) }
             }
         }
-        Proto.parse(bytes)?.let { walk(it, top = true) }
+        Proto.parse(bytes, partial = true)?.let { walk(it, top = true) }
         return if (found.isEmpty()) {
             "(Android's record of it couldn't be read)"
         } else {
@@ -127,7 +127,7 @@ object Tombstone {
 internal object Proto {
     class Field(val number: Int, val wireType: Int, val varint: Long, val bytes: ByteArray?) {
         /** As a nested message, if the bytes are one. */
-        fun message(): List<Field>? = bytes?.let(::parse)
+        fun message(): List<Field>? = bytes?.let { parse(it) }
 
         /** As text, if the bytes are printable UTF-8; nested messages almost never are. */
         fun text(): String? {
@@ -138,8 +138,11 @@ internal object Proto {
         }
     }
 
-    /** Null when [bytes] isn't a well-formed message. */
-    fun parse(bytes: ByteArray): List<Field>? {
+    /**
+     * Null when [bytes] isn't a well-formed message. With [partial], a message cut off partway
+     * (a tombstone read only as far as needed) gives the fields before the cut.
+     */
+    fun parse(bytes: ByteArray, partial: Boolean = false): List<Field>? {
         val fields = mutableListOf<Field>()
         var at = 0
         fun varint(): Long? {
@@ -153,12 +156,12 @@ internal object Proto {
             }
             return null
         }
-        while (at < bytes.size) {
+        fun field(): Field? {
             val key = varint() ?: return null
             val number = (key ushr 3).toInt()
             if (number <= 0) return null
-            when (val type = (key and 7).toInt()) {
-                0 -> fields += Field(number, type, varint() ?: return null, null)
+            return when (val type = (key and 7).toInt()) {
+                0 -> Field(number, type, varint() ?: return null, null)
 
                 1, 5 -> {
                     val size = if (type == 1) 8 else 4
@@ -166,18 +169,20 @@ internal object Proto {
                     var value = 0L
                     for (i in 0 until size) value = value or ((bytes[at + i].toLong() and 0xff) shl (8 * i))
                     at += size
-                    fields += Field(number, type, value, null)
+                    Field(number, type, value, null)
                 }
 
                 2 -> {
                     val length = varint() ?: return null
                     if (length < 0 || length > bytes.size - at) return null
-                    fields += Field(number, type, 0, bytes.copyOfRange(at, at + length.toInt()))
-                    at += length.toInt()
+                    Field(number, type, 0, bytes.copyOfRange(at, at + length.toInt())).also { at += length.toInt() }
                 }
 
-                else -> return null
+                else -> null
             }
+        }
+        while (at < bytes.size) {
+            fields += field() ?: return if (partial && fields.isNotEmpty()) fields else null
         }
         return fields
     }

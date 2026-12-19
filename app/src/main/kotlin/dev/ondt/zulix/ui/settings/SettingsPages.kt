@@ -305,13 +305,18 @@ fun NotificationStatusContent(
 // region About
 
 @Composable
-fun AboutScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewModel(), onOpenLicenses: () -> Unit) {
+fun AboutScreen(
+    onBack: () -> Unit,
+    viewModel: SettingsViewModel = hiltViewModel(),
+    onOpenCrashReports: () -> Unit = {},
+    onOpenLicenses: () -> Unit,
+) {
     val realm by viewModel.realm.collectAsStateWithLifecycle()
-    AboutContent(realm?.featureLevel, onBack, onOpenLicenses)
+    AboutContent(realm?.featureLevel, onBack, onOpenLicenses, onOpenCrashReports)
 }
 
 @Composable
-fun AboutContent(featureLevel: Int?, onBack: () -> Unit, onOpenLicenses: () -> Unit) {
+fun AboutContent(featureLevel: Int?, onBack: () -> Unit, onOpenLicenses: () -> Unit, onOpenCrashReports: () -> Unit = {}) {
     SettingsPage(stringResource(R.string.settings_about), onBack) {
         val muted = ZulixTheme.colors.textMuted
         Section {
@@ -328,6 +333,12 @@ fun AboutContent(featureLevel: Int?, onBack: () -> Unit, onOpenLicenses: () -> U
         }
         SectionDivider()
         PageRow(R.drawable.ic_info, stringResource(R.string.licenses), stringResource(R.string.licenses_summary), onOpenLicenses)
+        PageRow(
+            R.drawable.ic_exclamation_circle,
+            stringResource(R.string.crash_reports),
+            stringResource(R.string.crash_reports_summary),
+            onOpenCrashReports,
+        )
     }
 }
 

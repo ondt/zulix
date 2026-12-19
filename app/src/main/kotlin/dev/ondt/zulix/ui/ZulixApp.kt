@@ -11,10 +11,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -30,6 +32,7 @@ import dev.ondt.zulix.core.content.CodePlaygrounds
 import dev.ondt.zulix.core.model.ColorScheme
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emojiset
+import dev.ondt.zulix.data.CrashRecorder
 import dev.ondt.zulix.data.SessionState
 import dev.ondt.zulix.ui.channel.ChannelTopicsScreen
 import dev.ondt.zulix.ui.content.ContentEnvironment
@@ -48,6 +51,9 @@ import dev.ondt.zulix.ui.search.SearchScreen
 import dev.ondt.zulix.ui.settings.AboutScreen
 import dev.ondt.zulix.ui.settings.AccountSettingsScreen
 import dev.ondt.zulix.ui.settings.AppSettingsScreen
+import dev.ondt.zulix.ui.settings.CrashPrompt
+import dev.ondt.zulix.ui.settings.CrashReportScreen
+import dev.ondt.zulix.ui.settings.CrashReportsScreen
 import dev.ondt.zulix.ui.settings.LicenseTextScreen
 import dev.ondt.zulix.ui.settings.LicensesScreen
 import dev.ondt.zulix.ui.settings.NotificationStatusScreen
@@ -65,7 +71,9 @@ fun ZulixApp(state: SessionState, request: LaunchRequest?, onRequestHandled: () 
         SessionState.Loading -> Box(Modifier)
 
         is SessionState.LoggedOut -> ZulixTheme {
+            SideEffect { CrashRecorder.screens = "Login" }
             LoginScreen(state.wasRevoked, request?.loginRedirect, onRequestHandled)
+            CrashPrompt()
         }
 
         // A new login starts with fresh navigation and screens.
@@ -90,6 +98,10 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
     }
 
     AskForNotifications()
+    // For crash reports: which screens were open, by name only.
+    LaunchedEffect(backStack) {
+        snapshotFlow { backStack.joinToString(" > ") { it::class.simpleName ?: "?" } }.collect { CrashRecorder.screens = it }
+    }
     LaunchedEffect(request, realm == null) {
         val conversation = request?.conversation ?: return@LaunchedEffect
         // Pushes spell out the display name of the empty topic, so this needs the server's settings first.
@@ -195,13 +207,18 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
                             entry<Screen.AccountSettings> { AccountSettingsScreen(::back) }
                             entry<Screen.AppSettings> { AppSettingsScreen(::back, ::navigate) }
                             entry<Screen.NotificationStatus> { NotificationStatusScreen(::back) }
-                            entry<Screen.About> { AboutScreen(::back) { navigate(Screen.Licenses) } }
+                            entry<Screen.About> {
+                                AboutScreen(::back, onOpenCrashReports = { navigate(Screen.CrashReports) }) { navigate(Screen.Licenses) }
+                            }
+                            entry<Screen.CrashReports> { CrashReportsScreen(::back, onOpen = { navigate(Screen.CrashReport(it)) }) }
+                            entry<Screen.CrashReport> { CrashReportScreen(it.name, ::back) }
                             entry<Screen.Licenses> { LicensesScreen(::back) { navigate(Screen.LicenseText(it)) } }
                             entry<Screen.LicenseText> { LicenseTextScreen(it.name, ::back) }
                             entry<Screen.CustomizeTabs> { CustomizeTabsScreen(::back) }
                         },
                     )
                 }
+                CrashPrompt()
             }
         }
     }

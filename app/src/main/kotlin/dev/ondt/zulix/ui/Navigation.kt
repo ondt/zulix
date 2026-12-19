@@ -47,6 +47,12 @@ sealed interface Screen : NavKey {
     @Serializable data class LicenseText(val name: String) : Screen
 
     @Serializable data object CustomizeTabs : Screen
+
+    /** Saved crash reports, from About. */
+    @Serializable data object CrashReports : Screen
+
+    /** One of them, by its file name. */
+    @Serializable data class CrashReport(val name: String) : Screen
 }
 
 fun Conversation.toScreen() = Screen.Feed(Narrow.InConversation(this))

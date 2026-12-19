@@ -240,6 +240,8 @@ class CrashReportTest {
             text,
         )
         assertFalse(text.contains("private log line"))
+        // Read only so far: what came before the cut is still there.
+        assertEquals(text, Tombstone.toText(tombstone.copyOf(tombstone.size - 5)))
     }
 
     @Test fun `a record of another shape lists its strings, without logs`() {

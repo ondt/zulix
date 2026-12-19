@@ -73,6 +73,7 @@ class SessionManager @Inject constructor(
                     _state.value = SessionState.LoggedOut(wasRevoked)
                     return@collectLatest
                 }
+                CrashRecorder.secrets = listOfNotNull(account.apiKey, account.email, account.push?.key)
                 val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
                 val messageDb = databases.open(account)
                 val session = ZulipSession(
@@ -83,7 +84,10 @@ class SessionManager @Inject constructor(
                     storeDispatcher = Dispatchers.IO,
                     onHistoryError = { Log.w(TAG, "The saved history failed", it) },
                     connectivity = connectivity,
-                    debugLog = { Log.d(TAG, it) },
+                    debugLog = {
+                        Log.d(TAG, it)
+                        CrashRecorder.log.add(it)
+                    },
                 )
                 markReads.restore(session, account)
                 _state.value = SessionState.LoggedIn(account, session).also { latestLogin = it }

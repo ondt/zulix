@@ -304,6 +304,26 @@
     <string name="settings_about_credits">Credits and licenses</string>
     <string name="licenses">Open source licenses</string>
     <string name="licenses_summary">Full license texts of the icons, fonts, emoji and libraries in the app</string>
+    <string name="crash_reports">Crash reports</string>
+    <string name="crash_reports_summary">What went wrong when Zulix crashed, saved on this phone to copy or share</string>
+    <string name="crash_reports_note">When Zulix crashes or stops responding, it saves what went wrong here, on this phone only. Nothing is sent anywhere: copy or share a report yourself to get help. The last 5 are kept.</string>
+    <string name="crash_reports_none">No crashes saved.</string>
+    <string name="crash_reports_delete_all">Delete all</string>
+    <string name="crash_reports_delete_all_title">Delete all crash reports?</string>
+    <string name="crash_reports_delete">Delete</string>
+    <string name="crash_report">Crash report</string>
+    <string name="crash_report_note">This is exactly what Copy and Share give. It has no messages, passwords or login key, but its recent log lines can name channels and topics, so look it over first.</string>
+    <string name="crash_report_gone">This report is no longer saved.</string>
+    <string name="crash_copy">Copy</string>
+    <string name="crash_share">Share</string>
+    <string name="crash_prompt_title">Zulix crashed last time</string>
+    <string name="crash_prompt_title_several">Zulix crashed <xliff:g id="count">%d</xliff:g> times</string>
+    <string name="crash_prompt_text">What went wrong is saved on this phone, and nothing was sent anywhere. Show the details to copy or share them. They stay in About Zulix, under Crash reports.</string>
+    <string name="crash_show_details">Show details</string>
+    <string name="crash_kind_java">Crash</string>
+    <string name="crash_kind_native">Native crash</string>
+    <string name="crash_kind_anr">Stopped responding (ANR)</string>
+    <string name="crash_kind_crash">Crash, without details</string>
     <string name="settings_connecting">Connecting to your Zulip server…</string>
     <string name="settings_notifications">Notifications</string>
     <string name="settings_notifications_summary_ok">This phone gets push notifications</string>

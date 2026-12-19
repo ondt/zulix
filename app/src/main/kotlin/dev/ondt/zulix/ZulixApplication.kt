@@ -17,11 +17,16 @@ import coil3.serviceLoaderEnabled
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import dagger.hilt.android.HiltAndroidApp
+import dev.ondt.zulix.data.AppScope
+import dev.ondt.zulix.data.CrashRecorder
+import dev.ondt.zulix.data.CrashStore
 import dev.ondt.zulix.data.UploadAuthInterceptor
 import dev.ondt.zulix.data.VideoFrameFetcher
 import dev.ondt.zulix.data.VideoFrameKeyer
 import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.push.PushConfig
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import javax.inject.Inject
@@ -39,11 +44,19 @@ class ZulixApplication :
 
     @Inject lateinit var uploadAuth: UploadAuthInterceptor
 
+    @Inject lateinit var crashes: CrashStore
+
+    @Inject @field:AppScope
+    lateinit var appScope: CoroutineScope
+
     override val workManagerConfiguration
         get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
 
     override fun onCreate() {
+        // Before anything else, so that a crash while starting is written down too.
+        CrashRecorder.install(this)
         super.onCreate()
+        appScope.launch { crashes.checkAtStart() }
         notifications.createChannel()
         // Here rather than in the activity, because a push can start the app without one.
         if (FirebaseApp.getApps(this).isEmpty()) {
