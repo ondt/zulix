@@ -64,7 +64,7 @@ import dev.ondt.zulix.ui.content.LocalMessageContext
 import dev.ondt.zulix.ui.content.LongMessage
 import dev.ondt.zulix.ui.content.MessageContentView
 import dev.ondt.zulix.ui.content.MessageContext
-import dev.ondt.zulix.ui.home.conversationName
+import dev.ondt.zulix.ui.home.conversationTitle
 import dev.ondt.zulix.ui.home.nameStyle
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.widget.MessageBody
@@ -277,7 +277,7 @@ fun RecipientHeader(
                     style = RecipientBarText, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 AppIcon(R.drawable.ic_chevron_right, size = 14.dp, tint = colors.recipientBarChevron)
             }
-            Text(conversationName(conversation, realm), Modifier.weight(1f, fill = false), style = RecipientBarText,
+            Text(conversationTitle(conversation, realm), Modifier.weight(1f, fill = false), style = RecipientBarText,
                 fontStyle = conversation.nameStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text(dayName(date), style = MaterialTheme.typography.bodySmall, color = colors.textMuted)

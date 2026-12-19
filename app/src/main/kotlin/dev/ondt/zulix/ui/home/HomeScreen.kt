@@ -37,6 +37,7 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -65,6 +66,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -650,28 +652,49 @@ internal fun ChannelLabel(channel: Channel?, modifier: Modifier = Modifier) = Ro
 internal val Conversation.nameStyle: FontStyle?
     get() = if (this is Conversation.Topic && topic.isEmpty()) FontStyle.Italic else null
 
+/**
+ * A conversation's name in a list: the topic, or the people in a direct conversation. The one
+ * with yourself is named after you, as in every list of the web app (pm_list_data.ts,
+ * inbox_ui.ts format_dm, recent_view_ui.ts).
+ */
 @Composable
 internal fun conversationName(conversation: Conversation, realm: RealmState): String = when (conversation) {
     is Conversation.Topic -> realm.topicName(conversation.topic)
-    is Conversation.Direct ->
-        if (conversation.otherUserIds.isEmpty()) stringResource(R.string.notes_to_self) else realm.directName(conversation)
+    is Conversation.Direct -> realm.directName(conversation)
 }
+
+/**
+ * A conversation's name above its messages, in the top bar and the recipient bar: as
+ * [conversationName], but "Messages with yourself" for the conversation with yourself, as the
+ * web app's message view header (filter.ts get_title) and recipient bar (recipient_row.hbs).
+ */
+@Composable
+internal fun conversationTitle(conversation: Conversation, realm: RealmState): String =
+    if (conversation is Conversation.Direct && conversation.otherUserIds.isEmpty()) stringResource(R.string.messages_with_yourself)
+    else conversationName(conversation, realm)
 
 /**
  * [conversationName] with each person's status emoji after their name, as the web app's inbox
  * shows them (inbox_ui.ts format_dm). With [oneToOneOnly], as its left sidebar's direct messages
- * (pm_list_data.ts): only in a conversation with one other person, who isn't a bot.
+ * (pm_list_data.ts, pm_list_item.hbs): only in a conversation with one other person, who isn't a
+ * bot, or with yourself, where a faded "(you)" comes between your name and your status emoji.
  */
 @Composable
 internal fun conversationNameWithStatus(
     conversation: Conversation, realm: RealmState, oneToOneOnly: Boolean = false,
 ): Pair<AnnotatedString, Map<String, InlineTextContent>> {
-    val names = (conversation as? Conversation.Direct)
-        ?.takeIf { it.otherUserIds.isNotEmpty() && it.otherUserIds.any { id -> realm.statusEmoji(id) != null } }
-        ?.takeIf { !oneToOneOnly || it.otherUserIds.size == 1 && realm.users[it.otherUserIds[0]]?.isBot != true }
+    val direct = conversation as? Conversation.Direct
+    val withSelf = direct != null && direct.otherUserIds.isEmpty()
+    val you = if (oneToOneOnly && withSelf) stringResource(R.string.you_marker) else null
+    val names = direct
+        ?.takeIf { you != null || it.recipientIds(realm.selfUserId).any { id -> realm.statusEmoji(id) != null } }
+        ?.takeIf { !oneToOneOnly || it.recipientIds(realm.selfUserId).let { ids -> ids.size == 1 && realm.users[ids[0]]?.isBot != true } }
         // In the order of RealmState.directName.
-        ?.let { direct -> realm.directNamesWithStatus(direct, String.CASE_INSENSITIVE_ORDER) }
-    return if (names != null) namesWithStatus(names) else AnnotatedString(conversationName(conversation, realm)) to emptyMap()
+        ?.let { realm.directNamesWithStatus(it, String.CASE_INSENSITIVE_ORDER) }
+        ?.map { if (you != null) it.copy(note = you) else it }
+    // .my_user_status (right_sidebar.css): the name's color at half opacity.
+    val noteStyle = SpanStyle(color = LocalContentColor.current.copy(alpha = 0.5f))
+    return if (names != null) namesWithStatus(names, noteStyle) else AnnotatedString(conversationName(conversation, realm)) to emptyMap()
 }
 
 @Composable

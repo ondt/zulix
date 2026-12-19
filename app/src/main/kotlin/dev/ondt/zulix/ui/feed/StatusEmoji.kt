@@ -16,7 +16,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import dev.ondt.zulix.core.model.Conversation
@@ -58,9 +60,12 @@ fun StatusEmojiView(status: StatusEmoji, modifier: Modifier = Modifier) {
     }
 }
 
-/** A name in a list of names, with the emoji of that person's status, if any. */
+/**
+ * A name in a list of names, with the emoji of that person's status, if any, and a [note] such as
+ * "(you)" between the two.
+ */
 @Immutable
-data class NameWithStatus(val name: String, val status: StatusEmoji?)
+data class NameWithStatus(val name: String, val status: StatusEmoji?, val note: String? = null)
 
 /**
  * Names joined with ", ", each followed by its status emoji as the web app's
@@ -68,12 +73,18 @@ data class NameWithStatus(val name: String, val status: StatusEmoji?)
  * text and inlineContent.
  */
 @Composable
-fun namesWithStatus(names: List<NameWithStatus>): Pair<AnnotatedString, Map<String, InlineTextContent>> = remember(names) {
+fun namesWithStatus(
+    names: List<NameWithStatus>, noteStyle: SpanStyle = SpanStyle(),
+): Pair<AnnotatedString, Map<String, InlineTextContent>> = remember(names, noteStyle) {
     val emoji = HashMap<String, InlineTextContent>()
     val text = buildAnnotatedString {
-        names.forEachIndexed { index, (name, status) ->
+        names.forEachIndexed { index, (name, status, note) ->
             if (index > 0) append(", ")
             append(name)
+            if (note != null) {
+                append(" ")
+                withStyle(noteStyle) { append(note) }
+            }
             when {
                 status == null -> Unit
                 status.asText -> append(" :${status.emoji.name}:")

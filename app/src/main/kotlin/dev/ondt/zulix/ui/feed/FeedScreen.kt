@@ -90,7 +90,7 @@ import dev.ondt.zulix.ui.compose.composeTarget
 import dev.ondt.zulix.ui.compose.insertBlock
 import dev.ondt.zulix.ui.home.ChannelLabel
 import dev.ondt.zulix.ui.home.ConnectionBanner
-import dev.ondt.zulix.ui.home.conversationName
+import dev.ondt.zulix.ui.home.conversationTitle
 import dev.ondt.zulix.ui.home.nameStyle
 import dev.ondt.zulix.ui.search.SearchMessagesButton
 import dev.ondt.zulix.ui.search.searchScope
@@ -178,11 +178,14 @@ fun FeedScreen(
 
 /**
  * "Message #design > general chat", with the empty topic's name in italics like everywhere else.
- * To one other person with a status text, "Message Aaron (In a meeting)", as the web app's
- * compose_ui.ts compute_placeholder_text.
+ * To one other person with a status text, "Message Aaron (In a meeting)", and to yourself "Write
+ * yourself a note", as the web app's compose_ui.ts compute_placeholder_text.
  */
 @Composable
 private fun composePlaceholder(conversation: Conversation, realm: RealmState): AnnotatedString {
+    if (conversation is Conversation.Direct && conversation.otherUserIds.isEmpty()) {
+        return AnnotatedString(stringResource(R.string.compose_placeholder_self))
+    }
     val status = (conversation as? Conversation.Direct)?.otherUserIds?.singleOrNull()?.let(realm::statusText).orEmpty()
     val text = if (status.isNotEmpty()) stringResource(R.string.compose_placeholder_status, composeTarget(conversation, realm), status)
         else stringResource(R.string.compose_placeholder, composeTarget(conversation, realm))
@@ -281,7 +284,7 @@ private fun FeedTitle(narrow: Narrow, realm: RealmState?, onNavigate: (Screen) -
             Text(stringResource(R.string.channel_feed), style = MaterialTheme.typography.bodySmall, color = ZulixTheme.colors.textMuted)
         }
         is Narrow.InConversation -> when (val conversation = narrow.conversation) {
-            is Conversation.Direct -> title(realm?.let { conversationName(conversation, it) }.orEmpty())
+            is Conversation.Direct -> title(realm?.let { conversationTitle(conversation, it) }.orEmpty())
             is Conversation.Topic -> Column {
                 Box(Modifier.channelClickable(conversation.channelId, onNavigate)) {
                     ChannelLabel(realm?.channels?.get(conversation.channelId))
