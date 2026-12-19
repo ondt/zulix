@@ -4,6 +4,8 @@
     <string name="widget_cancel_edit">Cancel edit</string>
     <string name="widget_save">Save</string>
     <string name="widget_muted_user">Muted user</string>
+    <!-- A voter you muted who is a guest, as the web app writes it. -->
+    <string name="widget_muted_guest">Muted user (guest)</string>
     <string name="widget_unknown_user">Unknown user</string>
 
     <string name="poll_edit_question">Edit question</string>

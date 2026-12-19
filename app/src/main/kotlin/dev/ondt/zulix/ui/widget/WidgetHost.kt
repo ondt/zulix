@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Conversation
@@ -96,23 +97,35 @@ fun MessageBody(message: Message, onLongPress: () -> Unit) {
 }
 
 /**
- * Voters' names as the web app gives them (people.get_full_names_for_poll_option): full names,
- * "Muted user" for someone you muted.
+ * Voters' names as the web app gives them (people.get_full_names_for_poll_option,
+ * get_display_full_name): full names, "Muted user" for someone you muted, and "(guest)" after
+ * a guest's where the organization marks guests (realm_enable_guest_user_indicator).
  */
 @Composable
 internal fun voterNames(realm: RealmState?): (List<Int>) -> String {
-    val muted = stringResource(R.string.widget_muted_user)
-    val unknown = stringResource(R.string.widget_unknown_user)
-    return remember(realm, muted, unknown) {
-        { ids ->
-            ids.joinToString(", ") { id ->
-                when {
-                    realm == null -> unknown
-                    id in realm.mutedUserIds -> muted
-                    else -> realm.users[id]?.name ?: unknown
-                }
-            }
-        }
+    val resources = LocalResources.current
+    val labels = VoterLabels(
+        muted = stringResource(R.string.widget_muted_user),
+        mutedGuest = stringResource(R.string.widget_muted_guest),
+        unknown = stringResource(R.string.widget_unknown_user),
+        guest = { resources.getString(R.string.mention_guest, it) },
+    )
+    return remember(realm, resources) { { ids -> ids.joinToString(", ") { voterName(it, realm, labels) } } }
+}
+
+/** The words [voterName] uses, translated. */
+internal class VoterLabels(val muted: String, val mutedGuest: String, val unknown: String, val guest: (String) -> String)
+
+/** One voter's name, as the web app's get_display_full_name gives it. */
+internal fun voterName(id: Int, realm: RealmState?, labels: VoterLabels): String {
+    val user = realm?.users?.get(id)
+    val isGuest = realm?.guestIndicator == true && user?.isGuest == true
+    return when {
+        realm == null -> labels.unknown
+        id in realm.mutedUserIds -> if (isGuest) labels.mutedGuest else labels.muted
+        user == null -> labels.unknown
+        isGuest -> labels.guest(user.name)
+        else -> user.name
     }
 }
 
