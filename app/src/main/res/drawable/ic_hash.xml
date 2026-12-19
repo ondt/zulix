@@ -1,6 +1,7 @@
-<!-- Zulip web app's web/icons/hash.svg (viewBox 0 0 17 16), path copied unchanged. The viewport is
-     17 x 17 so the icon keeps its proportions in the 24dp square, and the group moves the path down
-     by 0.5 to center the 17 x 16 viewBox. It also moves it right by 0.34: the web app centers the
+<!-- Zulip web app's web/icons/hash.svg (viewBox 0 0 17 16), path copied unchanged. It's a Feather
+     icon by Cole Bemis, under the MIT License (licenses/THIRDPARTY.md). The viewport is 17 x 17 so
+     the icon keeps its proportions in the 24dp square, and the group moves the path down by 0.5 to
+     center the 17 x 16 viewBox. It also moves it right by 0.34: the web app centers the
      viewBox, whose ink sits 0.34 left of its middle (x 2.17 to 14.16), and the bottom bar's other
      icons are centered on their ink, so this one is too. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"

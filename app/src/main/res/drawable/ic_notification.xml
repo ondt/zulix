@@ -1,5 +1,5 @@
-<!-- Zulip's Z, the same path as the launcher icon. Its 773.12 unit square is drawn 0.05 dp
-     per unit, so the Z is 20 dp tall in the 24 dp icon. -->
+<!-- Zulip's Z, the same path as the launcher icon (Apache License 2.0, licenses/THIRDPARTY.md). Its
+     773.12 unit square is drawn 0.05 dp per unit, so the Z is 20 dp tall in the 24 dp icon. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"

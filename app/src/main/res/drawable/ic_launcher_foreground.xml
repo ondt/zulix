@@ -1,4 +1,5 @@
 <!-- Zulip's Z, the white path of static/images/logo/zulip-icon-square.svg in zulip/zulip, unchanged.
+     Zulip's docs/THIRDPARTY puts it under Zulip's Apache License 2.0 (licenses/THIRDPARTY.md).
      The Z is 401.49 units tall (y 185.81 to 587.30) in that file's 773.12 unit square. The viewport is
      2.7 times the Z's height (1084.023 units), which makes the Z 40 dp tall (and about 35.9 dp wide)
      in this 108 dp layer, and the group puts the square's center at the layer's center. 40 dp

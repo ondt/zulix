@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Material Icons Round's play_arrow (Apache 2.0). -->
+<!-- Material Icons Round's play_arrow (Apache 2.0), modified: the triangle is taller and wider (y 5.14
+     to 18.86 instead of 6.82 to 17.18), with the same rounded corners, to match the pause icon. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"

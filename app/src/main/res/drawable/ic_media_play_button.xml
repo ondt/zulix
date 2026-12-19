@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The web app's play button over video previews (web/images/play_button.svg at 13.5). -->
+<!-- The web app's play button over video previews (web/images/play_button.svg at 13.5), under
+     Zulip's Apache License 2.0. Details in licenses/THIRDPARTY.md. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="32dp"
     android:height="32dp"
