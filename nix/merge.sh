@@ -3,8 +3,15 @@
 # rebased onto main. Its worktree in .worktrees/<branch>, if any, and the branch are removed at the end.
 set -euo pipefail
 
+if [ $# -ne 1 ]; then
+  echo "Usage: nix run .#merge -- <branch>" >&2
+  exit 1
+fi
 branch=$1
-root=${ZULIX_ROOT:?}
+root=$(git rev-parse --show-toplevel 2>/dev/null) || {
+  echo "Run this from inside the Zulix checkout." >&2
+  exit 1
+}
 cd "$root"
 [ "$(git branch --show-current)" = main ] || { echo "Not on main." >&2; exit 1; }
 [ -z "$(git status --porcelain)" ] || { echo "main has uncommitted changes." >&2; exit 1; }

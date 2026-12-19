@@ -102,10 +102,6 @@
                   echo "Run this from inside the Zulix checkout." >&2
                   exit 1
                 }
-                here=${./nix}
-                installAndRun() {
-                  bash "$here/install-and-run.sh" "$@"
-                }
                 ${text}
               '';
             };
@@ -121,6 +117,36 @@
               ;
           };
 
+          # Shared by the debug and release apps: install for the current user, restart, follow the log.
+          installAndRun = pkgs.writeShellApplication {
+            name = "zulix-install-and-run";
+            runtimeInputs = [
+              sdk
+              jdk
+              pkgs.coreutils
+              pkgs.gawk
+              pkgs.gnugrep
+              pkgs.gnused
+            ];
+            text = ''
+              # aapt2 and apksigner, which the SDK package leaves off PATH.
+              export PATH="${env.BUILD_TOOLS}:$PATH"
+            ''
+            + builtins.readFile ./nix/install-and-run.sh;
+          };
+
+          # Uses the caller's nix for the check, so it builds with the same nix as everything else.
+          merge = pkgs.writeShellApplication {
+            name = "zulix-merge";
+            meta.description = "Fast-forward main onto a finished branch, bump the version and run the check";
+            runtimeInputs = [
+              pkgs.coreutils
+              pkgs.git
+              pkgs.gnused
+            ];
+            text = builtins.readFile ./nix/merge.sh;
+          };
+
           release =
             script "zulix-release"
               "Build the release APK with Nix (or take the APK given), install it on the phone, start it and follow its log"
@@ -131,17 +157,7 @@
                   cd "$root"
                   apk=$(echo "$(nix build "$root#apk" --no-link --print-out-paths)"/zulix-*.apk)
                 fi
-                installAndRun "$apk"
-              '';
-
-          merge =
-            script "zulix-merge" "Fast-forward main onto a finished branch, bump the version and run the check"
-              ''
-                if [ $# -ne 1 ]; then
-                  echo "Usage: nix run .#merge -- <branch>" >&2
-                  exit 1
-                fi
-                ZULIX_ROOT=$root bash "$here/merge.sh" "$1"
+                exec ${lib.getExe installAndRun} "$apk"
               '';
 
           # The SDK's apksigner, for signing `nix build .#apk-unsigned` with another key.
@@ -173,7 +189,7 @@
               ''
                 cd "$root"
                 gradle -q --console=plain :app:assembleDebug
-                installAndRun "$root/app/build/outputs/apk/debug/app-debug.apk"
+                exec ${lib.getExe installAndRun} "$root/app/build/outputs/apk/debug/app-debug.apk"
               '';
 
           # Kept out of the dev shell's SDK, so only the emulator app downloads the system image.
