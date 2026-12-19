@@ -555,7 +555,8 @@ private fun SpoilerBlock(block: Block.Spoiler) {
                     onClickLabel = stringResource(if (isOpen) R.string.spoiler_hide else R.string.spoiler_show),
                     role = Role.Button) {
                     // It opens downwards, pushing what's below down, as in the web app.
-                    inFeed?.keepTop(SPOILER_MILLIS)
+                    val until = System.nanoTime() + SPOILER_MILLIS * 1_000_000L
+                    inFeed?.keepTop(isChanging = { System.nanoTime() < until })
                     isOpen = !isOpen
                 }
                 .padding(vertical = px * 8, horizontal = px * 5),

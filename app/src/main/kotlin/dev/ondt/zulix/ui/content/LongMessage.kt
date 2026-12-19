@@ -1,5 +1,8 @@
 package dev.ondt.zulix.ui.content
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -38,6 +41,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.ondt.zulix.R
+import dev.ondt.zulix.core.content.longMessageHeight
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.launch
 import kotlin.math.max
@@ -53,14 +57,18 @@ val LocalFeedViewportHeight = staticCompositionLocalOf<(() -> Int)?> { null }
 /** The message whose content is being drawn, as a row of the feed: see [LocalMessageInFeed]. */
 interface MessageInFeed {
     /**
-     * Keeps the top of the message where it is on the screen while it changes size, for
-     * [durationMillis] or the next few frames, so it grows and shrinks downwards as in the web app.
-     * Call it right before the change.
+     * Keeps the top of the message at the same place on the screen while it changes size, so it
+     * grows and shrinks downwards as in the web app: while [isChanging], and then until its height
+     * has settled. Call it right before the change. If you scroll meanwhile, your scroll wins: it
+     * lets go at once and calls [onScrolled].
      */
-    fun keepTop(durationMillis: Int = 0)
+    fun keepTop(isChanging: () -> Boolean = { false }, onScrolled: () -> Unit = {})
 
-    /** Brings the message back into view once it has changed size, as the web app's recenter_view does. */
-    suspend fun recenter()
+    /**
+     * Once the message has been condensed with its top kept in place, brings it back into view
+     * where its top is above the feed, as the web app does.
+     */
+    suspend fun scrollBackAfterCondensing()
 }
 
 /** The message being drawn, where it's in a feed, or null. */
@@ -75,16 +83,24 @@ val LocalMessageInFeed = staticCompositionLocalOf<MessageInFeed?> { null }
  * - Condensed, it shows its first 8.5em, fading out over the last 60dp, with "Show more" below.
  *   Shown whole, it has "Show less" below. The choice is kept per message while the feed is open,
  *   and not saved, as in the web app.
- * - Either button keeps the message's top in place, so it grows and shrinks downwards as in the
- *   web app, and then brings the message into view, as the web app selects it and scrolls to it
- *   (condense.ts): after "Show less" one whose top is above the feed comes down to half way, and
- *   after "Show more" one taller than the feed moves its top to the feed's.
+ * - "Show more" and "Show less" open and close it over 400ms (Material's medium 4 duration, the
+ *   spoilers' 0.4s) with Material's emphasized easing, however long it is: the content shows and
+ *   hides downwards with the button at its edge, and the fade at the edge goes as it opens and
+ *   comes back as it closes. The web app does it at once; with animations off in the system's
+ *   settings, so does this.
+ * - All the while the message's top stays at the same place on the screen, and what's below moves
+ *   down or up. Scroll meanwhile and your scroll wins: the change finishes at once.
+ * - After "Show less", a message whose top is above the feed then glides down to half way, as the
+ *   web app brings it back (condense.ts, message_viewport.ts recenter_view). Otherwise nothing
+ *   moves: unlike the web app, "Show more" doesn't scroll, so the top stays where it was.
  */
 @Composable
 fun LongMessage(isUnread: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     var isCondensed by rememberSaveable { mutableStateOf(true) }
     val wasUnread = rememberSaveable { isUnread }
-    // The visible height when condensed, or -1 when it shows whole.
+    // 0 condensed, 1 whole, and between while it opens or closes.
+    val opened = remember { Animatable(if (isCondensed) 0f else 1f) }
+    // The visible height while it doesn't show whole, or -1 when it does.
     val shown = remember { mutableIntStateOf(-1) }
     val viewport = LocalFeedViewportHeight.current
     val window = LocalWindowInfo.current
@@ -103,16 +119,25 @@ fun LongMessage(isUnread: Boolean, modifier: Modifier = Modifier, content: @Comp
                 if (visible < 0) drawContent()
                 else clipRect(bottom = visible.toFloat()) {
                     this@drawWithContent.drawContent()
-                    drawRect(Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent,
+                    // Full when condensed, gone when whole.
+                    val edge = Color.Black.copy(alpha = opened.value.coerceIn(0f, 1f))
+                    drawRect(Brush.verticalGradient(0f to Color.Black, 1f to edge,
                         startY = visible - fade, endY = visible.toFloat()), blendMode = BlendMode.DstIn)
                 }
             }) {
             content()
         }
         LengthToggle(isCondensed) {
-            inFeed?.keepTop()
-            isCondensed = !isCondensed
-            if (inFeed != null) scope.launch { inFeed.recenter() }
+            val condensing = !isCondensed
+            isCondensed = condensing
+            val target = if (condensing) 0f else 1f
+            scope.launch {
+                opened.animateTo(target, tween(LENGTH_MILLIS, easing = EmphasizedEasing))
+                if (condensing) inFeed?.scrollBackAfterCondensing()
+            }
+            inFeed?.keepTop(isChanging = { opened.isRunning }, onScrolled = {
+                scope.launch { opened.snapTo(target) }
+            })
         }
     }, modifier) { measurables, constraints ->
         val loose = constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
@@ -126,14 +151,21 @@ fun LongMessage(isUnread: Boolean, modifier: Modifier = Modifier, content: @Comp
         val toggle = measurables[1].measure(loose)
         // Shown whole, the content's last margin, s, comes before the button (MessageContentView
         // leaves it to the feed).
-        val visible = if (isCondensed) min(body.height, (8.5f * em).roundToInt()) else body.height + InterelementSpace.roundToPx()
-        shown.intValue = if (isCondensed && visible < body.height) visible else -1
+        val condensed = min(body.height, (8.5f * em).roundToInt())
+        val visible = longMessageHeight(condensed, body.height + InterelementSpace.roundToPx(), opened.value)
+        shown.intValue = if (visible < body.height) visible else -1
         layout(max(body.width, toggle.width), visible + toggle.height) {
             body.place(0, 0)
             toggle.place(0, visible)
         }
     }
 }
+
+/** Material's medium 4 duration (MotionTokens.DurationMedium4), as long as the spoilers take. */
+private const val LENGTH_MILLIS = 400
+
+/** Material's emphasized easing as a cubic Bézier (MotionTokens.EasingEmphasizedCubicBezier). */
+private val EmphasizedEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
 /**
  * The web app's "Show more" and "Show less" (message_row.css .message_length_toggle): the width of

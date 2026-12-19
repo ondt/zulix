@@ -19,3 +19,19 @@ fun recenteredTop(top: Float, height: Float, visibleHeight: Float): Float? {
     if (down + height > visibleHeight) down = (visibleHeight - height).coerceAtLeast(0f)
     return down
 }
+
+/**
+ * After a long message is condensed with its top kept in place: where its top should go, as
+ * [recenteredTop] puts it, but only where the top is above the visible area, so the reader isn't
+ * left in the middle of the next message. A message whose top is in view stays where it is, even
+ * if its bottom is below the area. Null where it stays.
+ */
+fun topAfterCondensing(top: Float, height: Float, visibleHeight: Float): Float? =
+    if (top < 0f) recenteredTop(top, height, visibleHeight) else null
+
+/**
+ * How tall a long message shows while it opens or closes: from [condensed] at [fraction] 0 to
+ * [whole] at 1, rounded to whole pixels.
+ */
+fun longMessageHeight(condensed: Int, whole: Int, fraction: Float): Int =
+    (condensed + (whole - condensed) * fraction.coerceIn(0f, 1f)).toInt().let { if (fraction >= 1f) whole else it }
