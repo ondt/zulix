@@ -283,7 +283,10 @@ private val RecentView.description get() = when (this) {
     RecentView.ALL_TOPICS -> R.string.recent_view_all_text
 }
 
-/** Like the web app's folder button: highlighted, with a magnifier on the folder, while it filters. */
+/**
+ * Like the web app's folder button, highlighted while it filters. The web app then puts a
+ * magnifier on the folder; here it's the filter icon, as the magnifier only means message search.
+ */
 @Composable
 private fun FolderChip(folder: FolderFilter, realm: RealmState, onChoose: (FolderFilter) -> Unit) {
     var isOpen by remember { mutableStateOf(false) }
@@ -292,7 +295,7 @@ private fun FolderChip(folder: FolderFilter, realm: RealmState, onChoose: (Folde
         FilterChip(active, { isOpen = true },
             { Text(folderName(folder, realm), style = chipLabel, fontStyle = folder.style, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             leadingIcon = {
-                AppIcon(if (active) R.drawable.ic_folder_search else R.drawable.ic_folder_chevron, size = FilterChipDefaults.IconSize,
+                AppIcon(if (active) R.drawable.ic_filter_list else R.drawable.ic_folder_chevron, size = FilterChipDefaults.IconSize,
                     contentDescription = stringResource(R.string.recent_filter_by_folder))
             },
             trailingIcon = { AppIcon(R.drawable.ic_chevron_down, size = FilterChipDefaults.IconSize) }, colors = chipColors())
@@ -318,8 +321,9 @@ private fun folderName(folder: FolderFilter, realm: RealmState) = when (folder) 
 }
 
 /**
- * The web app's "Filter topics" field: outlined, 40dp tall with 8dp corners, a magnifier at the
- * start and a button to clear it at the end while it has text. The text isn't kept, as there.
+ * The web app's "Filter topics" field: outlined, 40dp tall with 8dp corners, the filter icon at the
+ * start (the web app's magnifier, but in Zulix that only means message search) and a button to
+ * clear it at the end while it has text. The text isn't kept, as there.
  */
 @Composable
 private fun FilterField(query: String, onChange: (String) -> Unit, modifier: Modifier) {
@@ -340,7 +344,7 @@ private fun FilterField(query: String, onChange: (String) -> Unit, modifier: Mod
                     .padding(start = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                AppIcon(R.drawable.ic_search, size = 18.dp, tint = colors.textMuted)
+                AppIcon(R.drawable.ic_filter_list, size = 18.dp, tint = colors.textMuted)
                 Box(Modifier.weight(1f).padding(start = 10.dp, end = if (query.isEmpty()) 12.dp else 0.dp),
                     contentAlignment = Alignment.CenterStart) {
                     if (query.isEmpty()) Text(stringResource(R.string.recent_filter_topics), style = style,

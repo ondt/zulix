@@ -149,8 +149,8 @@ private fun RecipientPicker(realm: RealmState, onPickChannel: (Channel) -> Unit,
 
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().focusRequester(focus),
-            placeholder = { Text(stringResource(R.string.new_conversation_search)) },
-            leadingIcon = { AppIcon(R.drawable.ic_search) }, singleLine = true, colors = textFieldColors())
+            placeholder = { Text(stringResource(R.string.new_conversation_filter)) },
+            leadingIcon = { AppIcon(R.drawable.ic_filter_list) }, singleLine = true, colors = textFieldColors())
         if (pickedIds.isNotEmpty()) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 pickedIds.forEach { id ->

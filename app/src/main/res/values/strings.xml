@@ -190,7 +190,7 @@
     <string name="reaction_remove">Remove your reaction</string>
     <string name="reactions_who">See who reacted</string>
     <string name="emoji_more">More emoji</string>
-    <string name="emoji_search">Filter</string>
+    <string name="emoji_filter">Filter</string>
     <string name="emoji_filter_label">Filter emoji</string>
     <string name="emoji_results">Search results</string>
     <string name="emoji_show_name">Show its name</string>
@@ -223,7 +223,7 @@
     </plurals>
 
     <!-- New conversation -->
-    <string name="new_conversation_search">Search people and channels</string>
+    <string name="new_conversation_filter">Filter people and channels</string>
     <string name="new_conversation_people">People</string>
     <string name="new_conversation_topic">Topic</string>
     <string name="new_conversation_topic_in">New topic in <xliff:g id="channel">%s</xliff:g></string>
