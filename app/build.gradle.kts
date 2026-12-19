@@ -37,6 +37,16 @@ android {
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
+        // A real key, named by Gradle properties (zulix.signing.*) or environment variables (ZULIX_SIGNING_*).
+        val releaseStore = signingSetting("storeFile")
+        if (releaseStore != null) {
+            create("release") {
+                storeFile = file(releaseStore)
+                storePassword = signingSetting("storePassword")
+                keyAlias = signingSetting("keyAlias")
+                keyPassword = signingSetting("keyPassword")
+            }
+        }
     }
 
     buildTypes {
@@ -47,9 +57,11 @@ android {
             // Turn on once a shrunk build has been tried on a phone: JNA finds classes by name.
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Fine for sideloading to your own phone. A store release needs its own key.
-            // -Pzulix.unsigned=true leaves the APK unsigned, for signing with another key.
-            signingConfig = if (providers.gradleProperty("zulix.unsigned").orNull == "true") null else signingConfigs.getByName("debug")
+            // -Pzulix.unsigned=true leaves the APK unsigned, for signing in a separate step.
+            signingConfig = when {
+                providers.gradleProperty("zulix.unsigned").orNull == "true" -> null
+                else -> signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            }
         }
     }
 
@@ -217,3 +229,7 @@ dependencies {
     androidTestImplementation(libs.ktor.client.mock)
     androidTestImplementation(libs.mockwebserver)
 }
+
+fun signingSetting(name: String): String? = providers.gradleProperty("zulix.signing.$name")
+    .orElse(providers.environmentVariable("ZULIX_SIGNING_" + name.replace(Regex("([A-Z])"), "_$1").uppercase()))
+    .orNull
