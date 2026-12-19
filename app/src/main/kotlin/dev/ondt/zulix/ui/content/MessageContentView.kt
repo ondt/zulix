@@ -339,24 +339,24 @@ private val CopiedDark = Color(0xFF57C273)
 /**
  * The web app's quote (rendered_markdown.css blockquote): a 4px bar of the quote color 0.2188em in,
  * about the middle of a bullet, and the text 0.775em past it, which lines it up with the text of
- * list items (at 16sp: the bar 3.5 to 7.5dp, the text 19.9dp in). On the start side, so on the
- * right in a right-to-left message.
+ * list items. The bar's 4px is scaled as [webPx], as link previews draw the same bar, so the two
+ * line up (at 16sp: the bar 3.5 to 8.1dp, the text 20.5dp in, list text 19.9dp). On the start
+ * side, so on the right in a right-to-left message.
  */
 @Composable
 private fun QuoteBlock(block: Block.Quote) {
     val bar = ZulixTheme.colors.quoteBar
     val em = em()
+    val barWidth = webPx() * 4
     Blocks(block.blocks, Modifier
         .drawBehind {
-            val width = QuoteBarWidth.toPx()
+            val width = barWidth.toPx()
             val inset = (em * 0.2188f).toPx()
             val x = if (layoutDirection == LayoutDirection.Ltr) inset else size.width - inset - width
             drawRect(bar, Offset(x, 0f), Size(width, size.height))
         }
-        .padding(start = em * 0.2188f + QuoteBarWidth + em * 0.775f))
+        .padding(start = em * 0.2188f + barWidth + em * 0.775f))
 }
-
-private val QuoteBarWidth = 4.dp
 
 /** The text's size, as a length. */
 @Composable
