@@ -1,3 +1,5 @@
+// TODO: When a Navigation 3 release adds predictivePopTransformSpec, draw the back gesture with it
+// instead of GestureLook's own drawing here. Waiting on that release; see also ScreenMotion.kt.
 package dev.ondt.zulix.ui
 
 import androidx.compose.animation.core.AnimationSpec

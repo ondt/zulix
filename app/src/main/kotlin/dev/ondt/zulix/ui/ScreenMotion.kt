@@ -1,3 +1,7 @@
+// TODO: When moving to a stable Compose Material 3 1.6, replace these copies with the library's
+// HorizontalSharedAxisNavigationTransitions and FadeThroughNavigationTransitions. Waiting because
+// 1.6 is only in alpha (1.6.0-alpha03, December 16, 2026) and Zulix stays on the stable 1.5.0.
+// The back gesture's drawing in ScreenBack.kt waits on Navigation 3's predictivePopTransformSpec.
 package dev.ondt.zulix.ui
 
 import androidx.compose.animation.ContentTransform

@@ -422,6 +422,8 @@ private fun InboxChannelHeader(item: InboxChannel, modifier: Modifier, onNavigat
     if (item.hasMention) MentionMarker()
     // The web app marks a muted channel's bar (inbox_stream_header_row.hbs). Under the standard
     // view only its unmuted and followed topics are listed, under "All topics" every one.
+    // TODO: Make the mark tappable, opening the channel's mute setting as on desktop. Parked until
+    // muting and following are worked on as a feature.
     if (item.channel.isMuted) AppIcon(R.drawable.ic_mute, Modifier.padding(horizontal = 4.dp), 16.dp,
         ZulixTheme.colors.visibilityMarker(), stringResource(R.string.muted))
     UnreadCount(item.unread, ZulixTheme.colors.inboxBadge(item.channel.color))
@@ -473,6 +475,9 @@ private val InboxRowPadding = 5.dp
  * A topic's follow, unmute or mute mark in the Inbox, as the web app draws it without hover
  * (inbox_row.hbs, inbox.css): black or white at 45%. Its hover-only mark for a topic that
  * follows its channel has no place on a phone.
+ *
+ * TODO: Make the mark tappable, opening the topic's visibility menu as on desktop. Parked until
+ * muting and following are worked on as a feature.
  */
 @Composable
 private fun VisibilityMark(visibility: TopicVisibility) {
