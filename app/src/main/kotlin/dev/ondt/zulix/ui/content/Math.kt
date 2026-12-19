@@ -204,8 +204,8 @@ fun MathBlockView(block: Block.MathBlock, fallback: @Composable () -> Unit) {
                 val needed = ceil((box.width + 2 * tagWidth) * em).toInt()
                 val height = ceil((max(box.height, tag?.height ?: 0f) + max(box.depth, tag?.depth ?: 0f)) * em).toInt()
                 val width = max(needed, constraints.minWidth)
-                measurable.measure(Constraints.fixed(width, height))
-                layout(width, height) {}
+                val placeable = measurable.measure(Constraints.fixed(width, height))
+                layout(width, height) { placeable.place(0, 0) }
             }
             .semantics { contentDescription = block.tex }
             .drawBehind {
