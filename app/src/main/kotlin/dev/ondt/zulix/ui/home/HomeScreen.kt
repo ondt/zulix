@@ -1,7 +1,6 @@
 package dev.ondt.zulix.ui.home
 
 import androidx.annotation.StringRes
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -88,7 +87,7 @@ import dev.ondt.zulix.core.session.Presence
 import dev.ondt.zulix.core.session.PresenceStatus
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.Screen
-import dev.ondt.zulix.ui.ScreenMotion
+import dev.ondt.zulix.ui.TabCrossfade
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
@@ -109,7 +108,7 @@ import dev.ondt.zulix.ui.feed.directNamesWithStatus
 import dev.ondt.zulix.ui.feed.namesWithStatus
 import dev.ondt.zulix.ui.morphSpot
 import dev.ondt.zulix.ui.rememberMorphSpot
-import dev.ondt.zulix.ui.rememberTabBack
+import dev.ondt.zulix.ui.rememberTabSwitch
 import dev.ondt.zulix.ui.search.SearchMessagesButton
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.filledButtonColors
@@ -141,10 +140,10 @@ fun HomeScreen(
  * Only the tabs change what the home screen shows. A view opened from More is a screen of its
  * own: see [HomeListScreen], and [FeedScreen] for the feeds. A feed tab brings its own top bar.
  *
- * The tabs follow Material 3's navigation bar: switching tabs is a fade through
- * ([ScreenMotion.fadeThrough]) and each tab keeps its own state, such as how far it's scrolled;
- * tapping the selected tab again scrolls it back to the top ([LocalTabReselected]). Back from any
- * other tab goes to the one the app starts on ([rememberTabBack]), from where the app is left.
+ * The tabs follow Material 3's navigation bar: each tab keeps its own state, such as how far it's
+ * scrolled, and tapping the selected tab again scrolls it back to the top ([LocalTabReselected]).
+ * Switching tabs is a short crossfade ([TabCrossfade]). Back from any other tab goes to the one
+ * the app starts on ([rememberTabSwitch]), from where the app is left.
  */
 @Composable
 fun HomeContent(
@@ -166,7 +165,7 @@ fun HomeContent(
     val viewStates = rememberSaveableStateHolder()
     val open = { other: HomeView -> onNavigate(other.toScreen()) }
     val reselected = remember { MutableSharedFlow<HomeView>(extraBufferCapacity = 1) }
-    val tabBack = rememberTabBack(view, enabled = backEnabled && view != start) { chosen = start }
+    val tabSwitch = rememberTabSwitch(view, backTo = start, enabled = backEnabled && view != start) { chosen = start }
     val motion = MaterialTheme.motionScheme
 
     Scaffold(
@@ -187,14 +186,9 @@ fun HomeContent(
         val below = PaddingValues(bottom = padding.calculateBottomPadding())
         val direction = LocalLayoutDirection.current
         val sides = PaddingValues(start = padding.calculateStartPadding(direction), end = padding.calculateEndPadding(direction))
-        AnimatedContent(
-            view,
-            Modifier.padding(below).consumeWindowInsets(below),
-            transitionSpec = { ScreenMotion.fadeThrough() using null },
-            label = "tab",
-        ) { tab ->
+        TabCrossfade(tabSwitch, ZulixTheme.colors.background, Modifier.padding(below).consumeWindowInsets(below)) { tab ->
             val tabReselected = remember(tab) { reselected.filter { it == tab }.map { } }
-            Box(Modifier.fillMaxSize().then(tabBack.layer(tab))) {
+            Box(Modifier.fillMaxSize()) {
                 CompositionLocalProvider(LocalTabReselected provides tabReselected) {
                     viewStates.SaveableStateProvider(tab) {
                         if (tab.narrow != null) {

@@ -1,6 +1,7 @@
-// TODO: When moving to a stable Compose Material 3 1.6, replace these copies with the library's
-// HorizontalSharedAxisNavigationTransitions and FadeThroughNavigationTransitions. Waiting because
-// 1.6 is only in alpha (1.6.0-alpha03, December 16, 2026) and Zulix stays on the stable 1.5.0.
+// TODO: When moving to a stable Compose Material 3 1.6, replace the shared axis copies here with the
+// library's HorizontalSharedAxisNavigationTransitions. Waiting because 1.6 is only in alpha
+// (1.6.0-alpha03, December 16, 2026) and Zulix stays on the stable 1.5.0. (The tabs' crossfade is
+// Zulix's own, not 1.6's FadeThroughNavigationTransitions, so it stays.)
 // The back gesture's drawing in ScreenBack.kt waits on Navigation 3's predictivePopTransformSpec.
 package dev.ondt.zulix.ui
 
@@ -14,8 +15,6 @@ import androidx.compose.animation.core.PathEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -31,19 +30,21 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Material 3's transitions between screens, with the values of Compose Material 3's own
- * HorizontalSharedAxisNavigationTransitions and FadeThroughNavigationTransitions
- * (NavigationTransitions.kt, added in material3 1.6.0-alpha01). Zulix is on 1.5.0, which
- * doesn't have them yet; when it does, these can be replaced by them.
+ * The transitions between screens. Opening a screen and going back from it have the values of
+ * Compose Material 3's own HorizontalSharedAxisNavigationTransitions (NavigationTransitions.kt,
+ * added in material3 1.6.0-alpha01). Zulix is on 1.5.0, which doesn't have it yet; when it does,
+ * these can be replaced by it.
  *
  * - Opening a screen and going back from it is "forward and backward", a shared x-axis: both
  *   screens slide a fifth of the width the same way while one fades out and the other in.
- * - Switching between the tabs of the navigation bar is "top level", a fade through: the old tab
- *   fades out quickly, then the new one fades in while growing from 80%.
+ * - Switching between the tabs of the navigation bar is a short crossfade ([TabFade]), not
+ *   Material's fade through with its zoom: the new tab fades in over the old one, nothing moves.
+ *   See [TabSwitch].
  * - A screen opened from something on the screen below, such as the New message button or a
  *   picture, grows out of it and shrinks back into it: a container transform, see
  *   [ContainerTransform].
- * - A back gesture shrinks the screen with the finger. See [ScreenBack] and [TabBack].
+ * - A back gesture shrinks the screen with the finger ([ScreenBack]); between tabs, it fades the
+ *   start tab in with the finger instead ([TabSwitch]).
  *
  * The slides use the default spring of slideInHorizontally, as Material's do.
  */
@@ -73,18 +74,22 @@ internal object ScreenMotion {
         )
         .apply { targetContentZIndex = BELOW }
 
-    /** Between the tabs of the navigation bar. */
-    fun fadeThrough(): ContentTransform = (
-        fadeIn(tween(FADE_THROUGH_IN_MILLIS, delayMillis = FADE_THROUGH_OUT_MILLIS, easing = LinearEasing)) +
-            scaleIn(initialScale = FADE_THROUGH_INITIAL_SCALE)
-        ) togetherWith
-        (fadeOut(tween(FADE_THROUGH_OUT_MILLIS, easing = LinearEasing)) + scaleOut(targetScale = FADE_THROUGH_TARGET_SCALE))
-
-    const val FADE_THROUGH_OUT_MILLIS = 90
-    const val FADE_THROUGH_IN_MILLIS = 210
-    private const val FADE_THROUGH_INITIAL_SCALE = 0.8f
-    private const val FADE_THROUGH_TARGET_SCALE = 1.05f
     private const val BELOW = -10f
+
+    // region Tabs
+
+    const val TAB_FADE_MILLIS = 100
+
+    /** Material 3's standard easing, motionEasingStandard: for something that stays on the screen. */
+    val StandardEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+
+    /**
+     * Between the tabs of the navigation bar: how the new tab fades in over the old one, and a
+     * tab fades back out when a back gesture is let go early.
+     */
+    val TabFade = tween<Float>(TAB_FADE_MILLIS, easing = StandardEasing)
+
+    // endregion
 
     // region Container transform
 

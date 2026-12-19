@@ -15,7 +15,6 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -40,7 +39,7 @@ import kotlinx.coroutines.launch
 
 /**
  * How far a back gesture has shrunk what it's leaving, and how it settles when let go. Material's
- * predictive back for a shared axis or a fade through: the screen shrinks toward the side the
+ * predictive back for a shared axis: the screen shrinks toward the side the
  * finger comes from and follows it a little up or down. Going through, it grows back as it leaves,
  * with the spring the slides use; let go early, it swiftly returns (the motion scheme's fast
  * spatial spec).
@@ -276,62 +275,6 @@ internal fun rememberScreenBack(backStack: List<Any>): ScreenBack {
     DisposableEffect(system, back) {
         system.navigationEventDispatcher.addHandler(back.systemBack)
         onDispose { back.dispose() }
-    }
-    return back
-}
-
-/**
- * Back from any tab but the one the app starts on goes to that one, so that the app is always
- * left from there: Android's navigation principles give every app a fixed start destination, the
- * last screen before leaving ("exit through home" in Navigation 3's multiple back stacks recipe).
- * A back gesture shrinks the tab with the finger, as Material's predictive fade through does, and
- * then it fades through to the start tab. The back button only fades through, as tapping the tab
- * does: [ScreenBack] passes on only its end.
- */
-@Stable
-internal class TabBack(scope: CoroutineScope) : GestureLook(scope) {
-    var onBack: () -> Unit = {}
-    var current: Any? = null
-    private var leaving by mutableStateOf<Any?>(null)
-
-    val handler = object : NavigationEventHandler<NavigationEventInfo>(NavigationEventInfo.None, false) {
-        override fun onBackStarted(event: NavigationEvent) {
-            leaving = current
-            begin(event)
-        }
-        override fun onBackProgressed(event: NavigationEvent) = follow(event)
-        override fun onBackCompleted() {
-            onBack()
-            settleThrough { leaving = null }
-        }
-        override fun onBackCancelled() = settleBack { leaving = null }
-    }
-
-    /** For each tab's content: the one being left shrinks. */
-    fun layer(tab: Any): Modifier = Modifier.graphicsLayer {
-        if (tab != leaving) return@graphicsLayer
-        val scale = ScreenMotion.gestureScale(amount)
-        scaleX = scale
-        scaleY = scale
-        translationY = ScreenMotion.gestureShiftY(rawY, size.height, scale, ScreenMotion.DisplayMargin.toPx())
-    }
-}
-
-@Composable
-internal fun rememberTabBack(current: Any, enabled: Boolean, onBack: () -> Unit): TabBack {
-    val scope = rememberCoroutineScope()
-    val owner = checkNotNull(LocalNavigationEventDispatcherOwner.current) { "No back dispatcher" }
-    val back = remember(scope) { TabBack(scope) }
-    val cancelSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
-    SideEffect {
-        back.onBack = onBack
-        back.current = current
-        back.cancelSpec = cancelSpec
-        back.handler.isBackEnabled = enabled
-    }
-    DisposableEffect(owner, back) {
-        owner.navigationEventDispatcher.addHandler(back.handler)
-        onDispose { back.handler.remove() }
     }
     return back
 }
