@@ -1,6 +1,5 @@
 package dev.ondt.zulix.ui.feed
 
-import android.icu.text.ListFormatter
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -95,6 +94,7 @@ import dev.ondt.zulix.ui.compose.composeTarget
 import dev.ondt.zulix.ui.compose.insertBlock
 import dev.ondt.zulix.ui.home.ChannelLabel
 import dev.ondt.zulix.ui.home.ConnectionBanner
+import dev.ondt.zulix.ui.home.composeDirectNames
 import dev.ondt.zulix.ui.home.conversationTitle
 import dev.ondt.zulix.ui.home.nameStyle
 import dev.ondt.zulix.ui.search.SearchMessagesButton
@@ -105,7 +105,6 @@ import dev.ondt.zulix.ui.toScreen
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
-import java.text.Collator
 
 @Composable
 fun FeedScreen(
@@ -185,7 +184,7 @@ fun FeedScreen(
 /**
  * "Message #design > general chat", with the empty topic's name in italics like everywhere else.
  * To one other person with a status text, "Message Aaron (In a meeting)", to several "Message
- * Aaron, Bea, and Cleo" (a list in the phone's language, "(guest)" after a guest's name), and to
+ * Aaron, Bea, and Cleo" (see [composeDirectNames]), and to
  * yourself "Write yourself a note", as the web app's compose_ui.ts compute_placeholder_text.
  */
 @Composable
@@ -194,25 +193,12 @@ private fun composePlaceholder(conversation: Conversation, realm: RealmState): A
         return AnnotatedString(stringResource(R.string.compose_placeholder_self))
     }
     val status = (conversation as? Conversation.Direct)?.otherUserIds?.singleOrNull()?.let(realm::statusText).orEmpty()
-    val target = if (conversation is Conversation.Direct) directComposeTarget(conversation, realm) else composeTarget(conversation, realm)
+    val target = if (conversation is Conversation.Direct) composeDirectNames(conversation, realm) else composeTarget(conversation, realm)
     val text = if (status.isNotEmpty()) stringResource(R.string.compose_placeholder_status, target, status)
         else stringResource(R.string.compose_placeholder, target)
     val style = conversation.nameStyle ?: return AnnotatedString(text)
     val start = text.lastIndexOf(realm.emptyTopicName).takeIf { it >= 0 } ?: return AnnotatedString(text)
     return AnnotatedString(text, listOf(AnnotatedString.Range(SpanStyle(fontStyle = style), start, start + realm.emptyTopicName.length)))
-}
-
-/** The other people, with "(guest)" where the organization marks guests, as a list in the phone's language. */
-@Composable
-private fun directComposeTarget(conversation: Conversation.Direct, realm: RealmState): String {
-    val resources = LocalResources.current
-    return remember(conversation, realm, resources) {
-        val names = conversation.otherUserIds.map { id ->
-            val name = realm.userName(id)
-            if (realm.guestIndicator && realm.users[id]?.isGuest == true) resources.getString(R.string.mention_guest, name) else name
-        }
-        ListFormatter.getInstance().format(names.sortedWith(Collator.getInstance()))
-    }
 }
 
 class FeedActions(

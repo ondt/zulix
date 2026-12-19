@@ -277,8 +277,9 @@ fun RecipientHeader(
                     style = RecipientBarText, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 AppIcon(R.drawable.ic_chevron_right, size = 14.dp, tint = colors.recipientBarChevron)
             }
-            Text(recipientBarName(conversation, realm), Modifier.weight(1f, fill = false), style = RecipientBarText,
-                fontStyle = conversation.nameStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val (name, icons) = recipientBarName(conversation, realm)
+            Text(name, Modifier.weight(1f, fill = false), style = RecipientBarText,
+                fontStyle = conversation.nameStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, inlineContent = icons)
         }
         Text(dayName(date), style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
     }

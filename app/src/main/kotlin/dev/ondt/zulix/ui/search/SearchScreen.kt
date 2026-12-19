@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -64,8 +65,10 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.EmptyState
+import dev.ondt.zulix.ui.home.annotatedStringResource
 import dev.ondt.zulix.ui.home.conversationName
 import dev.ondt.zulix.ui.home.nameStyle
+import dev.ondt.zulix.ui.home.searchDirectNames
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import javax.inject.Inject
 
@@ -185,8 +188,8 @@ private fun ScopeChip(scope: Narrow, realm: RealmState, modifier: Modifier, onRe
                 val channelId = (conversation as? Conversation.Topic)?.channelId ?: (scope as? Narrow.InChannel)?.channelId
                 if (conversation is Conversation.Direct) {
                     Text(
-                        if (conversation.otherUserIds.isEmpty()) stringResource(R.string.search_with_yourself)
-                        else stringResource(R.string.search_with, conversationName(conversation, realm)),
+                        if (conversation.otherUserIds.isEmpty()) AnnotatedString(stringResource(R.string.search_with_yourself))
+                        else annotatedStringResource(R.string.search_with, searchDirectNames(conversation, realm)),
                         style = label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 } else if (channelId != null) {
                     val channel = realm.channels[channelId]

@@ -1,5 +1,7 @@
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
     <string name="app_name" translatable="false">Zulix</string>
+    <!-- The language of these words, as a BCP 47 tag; each translation sets its own. Lists of names are formatted in it ("A, B, and C"). -->
+    <string name="language_tag">en</string>
     <string name="you">You</string>
     <string name="back">Back</string>
     <string name="more_options">More options</string>
@@ -111,6 +113,10 @@
     <string name="message_preview"><xliff:g id="sender">%1$s</xliff:g>: <xliff:g id="text">%2$s</xliff:g></string>
     <!-- Above the messages of the conversation with yourself, as the web app's top bar and recipient bar. -->
     <string name="messages_with_yourself">Messages with yourself</string>
+    <!-- After a guest's name, in italics, as the web app's recipient bar and search pills. -->
+    <string name="guest_marker">(guest)</string>
+    <!-- The icon after a bot's name. -->
+    <string name="bot">Bot</string>
     <!-- Above the messages of a direct conversation, as the web app's recipient bar. The names are joined with commas. -->
     <string name="recipient_bar_you_and">You and <xliff:g id="names">%s</xliff:g></string>
     <!-- After your name in the Direct tab, as the web app's left sidebar. -->
