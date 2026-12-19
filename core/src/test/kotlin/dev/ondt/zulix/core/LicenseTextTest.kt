@@ -3,8 +3,10 @@ package dev.ondt.zulix.core
 import dev.ondt.zulix.core.content.Block
 import dev.ondt.zulix.core.licenses.LicenseFile
 import dev.ondt.zulix.core.licenses.formatLicenseFile
+import dev.ondt.zulix.core.licenses.formatNotice
 import dev.ondt.zulix.core.licenses.licenseAsset
 import dev.ondt.zulix.core.licenses.licenseDocuments
+import dev.ondt.zulix.core.licenses.zulixNotice
 import java.io.File
 import org.jsoup.Jsoup
 import org.junit.Assert.assertEquals
@@ -60,10 +62,27 @@ class LicenseTextTest {
             when (val laidOut = formatLicenseFile(file.name, text)) {
                 is LicenseFile.Verbatim -> assertTrue(file.name, laidOut.lines.isNotEmpty())
                 is LicenseFile.Document -> assertTrue(file.name, laidOut.content.blocks.isNotEmpty())
+                is LicenseFile.Note -> assertTrue(file.name, laidOut.text.isNotEmpty())
             }
         }
     }
 
     @Test fun formFeedsAreLeftOut() =
         assertEquals(LicenseFile.Verbatim(listOf("a", "", "b")), formatLicenseFile("notices.txt", "a\n\u000C\nb"))
+
+    /** The NOTICE's heading keeps its lines; its other paragraphs are joined where the file wraps them. */
+    @Test fun theNoticeIsRunningText() {
+        val text = "Zulix\nCopyright 2026 Someone\n\nLicensed under the License\n(see LICENSE).\n\n\nMore, listed in\n  a/b.md and c.md.\n"
+        assertEquals("Zulix\nCopyright 2026 Someone\n\nLicensed under the License (see LICENSE).\n\nMore, listed in a/b.md and c.md.",
+            formatNotice(text))
+        assertEquals(LicenseFile.Note(formatNotice(text)), formatLicenseFile(zulixNotice, text))
+        assertEquals("a\nb\n\nc d", formatNotice("a\r\nb\r\n \r\nc\r\nd\r\n"))
+    }
+
+    @Test fun theRepositorysNoticeLaysOut() {
+        val notice = formatNotice(File("../NOTICE").readText())
+        assertTrue(notice, notice.startsWith("Zulix\nCopyright "))
+        // Every paragraph after the heading is one line.
+        assertTrue(notice, notice.split("\n\n").drop(1).let { it.isNotEmpty() && it.none { "\n" in it } })
+    }
 }
