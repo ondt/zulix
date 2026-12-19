@@ -1,0 +1,28 @@
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: cachix/install-nix-action@v32
+
+      # Caches ~/.gradle; Gradle itself runs inside the Nix shell.
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Format, lint, test and build
+        run: nix run .#check
+
+      # The sandboxed build, which also proves deps.json is complete. CI has no Zulix key, so the APK is unsigned.
+      - name: Build release APK
+        run: nix build .#apk-unsigned --print-build-logs
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: zulix-unsigned
+          path: result/zulix-unsigned.apk
