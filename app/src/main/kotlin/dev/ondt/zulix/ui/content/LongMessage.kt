@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -38,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.ui.theme.ZulixTheme
+import kotlinx.coroutines.launch
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -48,6 +50,15 @@ import kotlin.math.roundToInt
  */
 val LocalFeedViewportHeight = staticCompositionLocalOf<(() -> Int)?> { null }
 
+/** The message whose content is being drawn, as a row of the feed: see [LocalMessageInFeed]. */
+interface MessageInFeed {
+    /** Brings the message back into view once it has changed size, as the web app's recenter_view does. */
+    suspend fun recenter()
+}
+
+/** The message being drawn, where it's in a feed, or null. */
+val LocalMessageInFeed = staticCompositionLocalOf<MessageInFeed?> { null }
+
 /**
  * A message's [content], condensed behind "Show more" when it's long, as the web app does
  * (condense.ts condense_and_collapse, message_row.css .message_content.condensed):
@@ -57,6 +68,9 @@ val LocalFeedViewportHeight = staticCompositionLocalOf<(() -> Int)?> { null }
  * - Condensed, it shows its first 8.5em, fading out over the last 60dp, with "Show more" below.
  *   Shown whole, it has "Show less" below. The choice is kept per message while the feed is open,
  *   and not saved, as in the web app.
+ * - Either button then brings the message into view, as the web app selects it and scrolls to it
+ *   (condense.ts): after "Show less" one whose top is above the feed comes down to half way, and
+ *   after "Show more" one taller than the feed moves its top to the feed's.
  */
 @Composable
 fun LongMessage(isUnread: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
@@ -69,6 +83,8 @@ fun LongMessage(isUnread: Boolean, modifier: Modifier = Modifier, content: @Comp
     val density = LocalDensity.current
     val em = with(density) { (LocalTextStyle.current.fontSize.takeIf { it.isSp } ?: 16.sp).toPx() }
     val fade = with(density) { 60.dp.toPx() }
+    val inFeed = LocalMessageInFeed.current
+    val scope = rememberCoroutineScope()
     Layout({
         Box(Modifier
             .graphicsLayer {
@@ -85,7 +101,10 @@ fun LongMessage(isUnread: Boolean, modifier: Modifier = Modifier, content: @Comp
             }) {
             content()
         }
-        LengthToggle(isCondensed) { isCondensed = !isCondensed }
+        LengthToggle(isCondensed) {
+            isCondensed = !isCondensed
+            if (inFeed != null) scope.launch { inFeed.recenter() }
+        }
     }, modifier) { measurables, constraints ->
         val loose = constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
         val body = measurables[0].measure(loose)

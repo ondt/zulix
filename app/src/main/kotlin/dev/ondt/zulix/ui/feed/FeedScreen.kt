@@ -52,6 +52,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -78,6 +81,7 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.content.LocalFeedViewportHeight
+import dev.ondt.zulix.ui.content.LocalMessageInFeed
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.channelClickable
@@ -343,14 +347,25 @@ private fun MessageList(
     }
     // For condensing long messages, read when they're measured and without following it.
     val viewportHeight = remember(list) { { Snapshot.withoutReadObservation { list.layoutInfo.viewportSize.height } } }
+    // For bringing a message back into view after Show more or Show less.
+    val viewport = remember(list) { FeedViewport(list) }
+    viewport.bottomInset = with(LocalDensity.current) { bottomPadding.roundToPx() }
     CompositionLocalProvider(LocalFeedViewportHeight provides viewportHeight) {
-        LazyColumn(Modifier.fillMaxSize().background(background), list, PaddingValues(top = 8.dp, bottom = 8.dp + bottomPadding), reverseLayout = true) {
+        LazyColumn(Modifier.fillMaxSize().background(background).onPlaced { viewport.coordinates = it }, list, PaddingValues(top = 8.dp, bottom = 8.dp + bottomPadding), reverseLayout = true) {
             if (feed.isLoadingNewer) item(key = "newer") { EdgeProgress() }
             items(items, key = { it.key }, contentType = { it::class }) { item ->
                 when (item) {
-                    is FeedItem.Posted -> MessageRow(item, realm.users[item.message.senderId], { onLongPress(item.message) },
-                        onReact = { actions.toggleReaction(item.message, it) }, onShowReactors = { actions.onShowReactors(item.message) },
-                        statusEmoji = realm.statusEmojiOf(item.message.senderId))
+                    is FeedItem.Posted -> {
+                        val row = remember { arrayOfNulls<LayoutCoordinates>(1) }
+                        val inFeed = remember(viewport, item.key) { viewport.message(item.key) { row[0] } }
+                        CompositionLocalProvider(LocalMessageInFeed provides inFeed) {
+                            MessageRow(item, realm.users[item.message.senderId], { onLongPress(item.message) },
+                                onReact = { actions.toggleReaction(item.message, it) },
+                                onShowReactors = { actions.onShowReactors(item.message) },
+                                statusEmoji = realm.statusEmojiOf(item.message.senderId),
+                                modifier = Modifier.onPlaced { row[0] = it })
+                        }
+                    }
                     is FeedItem.Outgoing -> OutgoingRow(item, realm.users[realm.selfUserId],
                         onRetry = { actions.retrySend(item.message.localId) }, onDiscard = { actions.discard(item.message.localId) },
                         statusEmoji = realm.statusEmojiOf(realm.selfUserId))
