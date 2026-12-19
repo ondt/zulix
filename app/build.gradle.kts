@@ -25,7 +25,6 @@ android {
         versionCode = 106
         versionName = "0.28.6"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
 
     // Zulix is in English only, so the libraries' own translations go too: no German date picker or
@@ -56,11 +55,15 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
+            // Phones and the emulator.
+            ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         }
         release {
             // R8 in full mode: shrinks, optimizes and obfuscates code and resources, with Android's default
             // rules. Zulix's own rules are in src/main/keepRules.
             optimization { enable = true }
+            // 64-bit ARM phones only. -Pzulix.abi=x86_64 builds one for the emulator, for checks on this machine.
+            ndk { abiFilters += providers.gradleProperty("zulix.abi").orNull?.split(",") ?: listOf("arm64-v8a") }
             // -Pzulix.unsigned=true leaves the APK unsigned, for signing in a separate step.
             signingConfig = when {
                 providers.gradleProperty("zulix.unsigned").orNull == "true" -> null
