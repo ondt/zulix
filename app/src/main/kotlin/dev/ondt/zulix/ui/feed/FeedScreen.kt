@@ -457,8 +457,8 @@ private fun MessageList(
             }
             if (feed.isLoadingOlder) {
                 item(key = "older") { EdgeProgress() }
-            } // Above the oldest message shown, which stays where it is as older ones come.
-            else if (feed.isCheckingOlder) {
+            } else if (feed.isCheckingOlder) {
+                // Above the oldest message shown, which stays where it is as older ones come.
                 item(key = "older") { CheckingOlder() }
             }
             if (feed.error != null) {
