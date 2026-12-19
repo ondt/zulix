@@ -303,7 +303,7 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
     is Event.RealmUpdated -> {
         val changes = if (event.property.isNotEmpty() && event.property != "default") mapOf(event.property to event.value)
             else event.data
-        changes["enable_guest_user_indicator"].boolean?.let { copy(guestIndicator = it) } ?: this
+        changes.entries.fold(this) { state, (name, value) -> state.withRealmSetting(name, value) }
     }
 
     is Event.Reaction, is Event.Submessage, is Event.Typing, is Event.Ignored -> this
@@ -356,6 +356,13 @@ private fun Channel.with(property: String, value: JsonElement): Channel = when (
     "is_recently_active" -> copy(isRecentlyActive = value.boolean ?: isRecentlyActive)
     "folder_id" -> copy(folderId = (value as? JsonPrimitive)?.intOrNull)
     "history_public_to_subscribers" -> copy(historyPublicToSubscribers = value.boolean ?: historyPublicToSubscribers)
+    else -> this
+}
+
+/** Organization settings Zulix keeps, by their names in register (without "realm_") and in events. */
+private fun RealmState.withRealmSetting(name: String, value: JsonElement): RealmState = when (name) {
+    "enable_guest_user_indicator" -> value.boolean?.let { copy(guestIndicator = it) } ?: this
+    "media_preview_size" -> copy(mediaPreviewSize = value.int ?: mediaPreviewSize)
     else -> this
 }
 
