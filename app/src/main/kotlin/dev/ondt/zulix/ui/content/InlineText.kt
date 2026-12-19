@@ -147,6 +147,10 @@ private const val NARROW_SPACE_EM = 0.12f
 /** U+2060 WORD JOINER: no line break on either side of it (UAX #14 class WJ). */
 private const val WORD_JOINER = '\u2060'
 
+/** U+2066 and U+2069: what's between them is laid out left to right, apart from the text around it (UAX #9). */
+private const val LEFT_TO_RIGHT_ISOLATE = '\u2066'
+private const val POP_DIRECTIONAL_ISOLATE = '\u2069'
+
 /** The text with what [drawMarks] draws on it, and the icons in it. */
 private class Written(val text: AnnotatedString, val marks: List<Mark>, val icons: Set<InlineIcon>)
 
@@ -360,11 +364,21 @@ private class InlineWriter(
 
     // The web app's inline code (rendered_markdown.css code): 0.825em, in the link color inside a
     // link. In a message tinted for a mention, on a little more grey (--color-markdown-code-background-mentions).
+    // It reads left to right in any message, as there (unicode-bidi: embed; direction: ltr), so
+    // "f(x)" in a right-to-left message doesn't come out as "(f(x". Here it's an isolate, which
+    // lays out the same and leaves the text around it as it would be without the code. The PDI
+    // follows a word joiner: after a space, it would otherwise allow a break before itself (UAX #14
+    // LB10), and the code's end padding could start the next line alone.
     private fun code(text: String) =
         background(BoxFont.CODE, if (message.isMentionTinted) colors.codeInMention else colors.code, padding = Padding.CODE) {
             inCode = true
             out.withStyle(SpanStyle(fontFamily = SourceCode, fontSize = 0.825.em,
-                color = if (inLink) Color.Unspecified else colors.codeText)) { writeText(text) }
+                color = if (inLink) Color.Unspecified else colors.codeText)) {
+                append(LEFT_TO_RIGHT_ISOLATE)
+                writeText(text)
+                append(WORD_JOINER)
+                append(POP_DIRECTIONAL_ISOLATE)
+            }
             inCode = false
         }
 
@@ -524,10 +538,32 @@ private inline fun TextLayoutResult.forEachPiece(
         val lineStart = maxOf(from, getLineStart(line))
         val lineEnd = minOf(to, getLineEnd(line, visibleEnd = true))
         if (lineStart >= lineEnd) continue
-        val first = getBoundingBox(lineStart)
-        val last = getBoundingBox(lineEnd - 1)
-        piece(line, minOf(first.left, last.left), maxOf(first.right, last.right), lineStart == from, lineEnd == to)
+        val (left, right) = horizontalExtent(lineStart, lineEnd)
+        piece(line, left, right, lineStart == from, lineEnd == to)
     }
+}
+
+/**
+ * From the leftmost to the rightmost edge of the characters [start] to [end] on one line. Each run
+ * of one direction is in one piece there, with its logical ends at its visual ones, so it's
+ * enough to look at the ends of the runs: in left-to-right code in a right-to-left line, the
+ * code's first character isn't at an end of the whole.
+ */
+private fun TextLayoutResult.horizontalExtent(start: Int, end: Int): Pair<Float, Float> {
+    var left = Float.POSITIVE_INFINITY
+    var right = Float.NEGATIVE_INFINITY
+    var direction = getBidiRunDirection(start)
+    for (offset in start until end) {
+        val next = getBidiRunDirection(offset)
+        val isRunStart = offset == start || next != direction
+        val isRunEnd = offset == end - 1 || getBidiRunDirection(offset + 1) != next
+        direction = next
+        if (!isRunStart && !isRunEnd) continue
+        val box = getBoundingBox(offset)
+        left = minOf(left, box.left)
+        right = maxOf(right, box.right)
+    }
+    return left to right
 }
 
 private fun List<Inline>.emoji(): List<Inline> = flatMap {
