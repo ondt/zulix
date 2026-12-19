@@ -147,6 +147,9 @@
     <string name="audio_play">Play</string>
     <string name="audio_pause">Pause</string>
     <string name="audio_download">Download</string>
+    <string name="video_failed">Couldn\'t play the video.</string>
+    <string name="rotate_video">Turn the screen</string>
+    <string name="open_in_other_app">Open in another app</string>
     <string name="audio_failed">Couldn\'t play the audio.</string>
     <string name="open_in_browser">Open in browser</string>
     <string name="send_failed">Not sent: <xliff:g id="reason">%s</xliff:g></string>

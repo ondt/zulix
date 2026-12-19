@@ -108,6 +108,8 @@ data class ContentEnvironment(
     val onOpenImage: (Image) -> Unit = {},
     /** Opens a video where it can play; isFile is for a video file rather than a page such as YouTube's. */
     val onOpenVideo: (url: String, isFile: Boolean) -> Unit = { url, _ -> onOpenLink(url) },
+    /** Plays a video file from a message in the app, where the web app opens its lightbox. */
+    val onPlayVideo: (Image) -> Unit = { onOpenVideo(it.originalUrl, true) },
     /** The organization's media_preview_size: how tall previews are, in percent of the web app's 10em. */
     val mediaPreviewSize: Int = 100,
     /** False when your web_animate_image_previews is "never": moving images then show a still. */

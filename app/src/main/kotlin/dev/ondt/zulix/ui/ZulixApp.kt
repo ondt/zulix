@@ -39,6 +39,7 @@ import dev.ondt.zulix.ui.home.CustomizeTabsScreen
 import dev.ondt.zulix.ui.home.HomeListScreen
 import dev.ondt.zulix.ui.home.HomeScreen
 import dev.ondt.zulix.ui.image.ImageViewerScreen
+import dev.ondt.zulix.ui.video.VideoPlayerScreen
 import dev.ondt.zulix.ui.login.LoginScreen
 import dev.ondt.zulix.ui.newconversation.NewConversationScreen
 import dev.ondt.zulix.ui.settings.AboutScreen
@@ -101,6 +102,7 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
             mediaPreviewSize = mediaPreviewSize, animatesImagePreviews = animatesImagePreviews,
             onOpenLink = links::open,
             onOpenVideo = links::openVideo,
+            onPlayVideo = { navigate(Screen.VideoPlayer(it.originalUrl, it.title)) },
             onOpenImage = { navigate(Screen.ImageViewer(it.originalUrl, it.title)) })
     }
 
@@ -134,6 +136,10 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
                             }
                             entry<Screen.ImageViewer> {
                                 ImageViewerScreen(environment.absolute(it.url), it.title, ::back) { links.open(it.url) }
+                            }
+                            entry<Screen.VideoPlayer> {
+                                VideoPlayerScreen(environment.absolute(it.url), it.title, ::back,
+                                    onOpenExternally = { links.openVideo(it.url, isFile = true) }, onDownload = { links.open(it.url) })
                             }
                             entry<Screen.Settings> { SettingsScreen(::back, ::navigate) }
                             entry<Screen.AccountSettings> { AccountSettingsScreen(::back) }

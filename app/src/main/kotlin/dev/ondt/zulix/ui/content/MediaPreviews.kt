@@ -170,7 +170,7 @@ private fun MediaPreview(image: Image, limit: Dp, em: Dp) {
                 .clickable(onClickLabel = if (image.kind.isVideo) playLabel else null, role = Role.Image) {
                     when (image.kind) {
                         MediaKind.IMAGE -> environment.onOpenImage(image)
-                        MediaKind.VIDEO -> environment.onOpenVideo(image.originalUrl, true)
+                        MediaKind.VIDEO -> environment.onPlayVideo(image)
                         MediaKind.YOUTUBE, MediaKind.EMBED_VIDEO -> environment.onOpenVideo(image.originalUrl, false)
                     }
                 }

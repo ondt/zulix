@@ -37,6 +37,8 @@ import okio.FileSystem
 import okio.Path.Companion.toOkioPath
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -45,19 +47,27 @@ import javax.inject.Singleton
  * otherwise fetch on their own. Going through [client] keeps uploads behind the same login as
  * images ([UploadAuthInterceptor]), and no login is ever handed to the media classes.
  * Reads stop with an [IOException] after [maxBytes], so a preview can't download a whole film.
+ * For playing, [readAhead] fetches the next block while the player reads the current one.
  */
 class HttpMediaSource(
     private val client: OkHttpClient,
     private val url: String,
     private val maxBytes: Long = Long.MAX_VALUE,
+    private val blockSize: Long = 128 * 1024L,
+    private val keptBlocks: Int = 32,
+    private val readAhead: Boolean = false,
 ) : MediaDataSource() {
     private val blocks = object : LinkedHashMap<Long, ByteArray>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, ByteArray>) = size > KEPT_BLOCKS
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, ByteArray>) = size > keptBlocks
     }
     /** -1 while unknown. */
     private var length = -1L
     private var lengthKnown = false
     private var fetched = 0L
+    /** The whole file, when the server ignored the Range header and sent it all. */
+    private var whole: ByteArray? = null
+    private val ahead = if (readAhead) Executors.newSingleThreadExecutor() else null
+    private var next: Pair<Long, Future<ByteArray?>>? = null
 
     @Synchronized
     override fun getSize(): Long {
@@ -69,9 +79,9 @@ class HttpMediaSource(
     override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
         if (size <= 0) return 0
         if (getSize() in 0..position) return -1
-        val index = position / BLOCK
+        val index = position / blockSize
         val block = block(index)
-        val within = (position - index * BLOCK).toInt()
+        val within = (position - index * blockSize).toInt()
         val count = minOf(size, block.size - within)
         if (count <= 0) return -1
         System.arraycopy(block, within, buffer, offset, count)
@@ -80,25 +90,50 @@ class HttpMediaSource(
 
     @Synchronized
     override fun close() {
+        ahead?.shutdownNow()
         blocks.clear()
         whole = null
     }
 
-    /** The whole file, when the server ignored the Range header and sent it all. */
-    private var whole: ByteArray? = null
-
     private fun block(index: Long): ByteArray {
         whole?.let { all ->
-            val start = (index * BLOCK).coerceAtMost(all.size.toLong()).toInt()
-            return all.copyOfRange(start, minOf(all.size.toLong(), start + BLOCK).toInt())
+            val start = (index * blockSize).coerceAtMost(all.size.toLong()).toInt()
+            return all.copyOfRange(start, minOf(all.size.toLong(), start + blockSize).toInt())
         }
-        return blocks[index] ?: fetch(index)
+        val block = blocks[index] ?: takeNext(index) ?: fetch(index)
+        fetchNext(index + 1)
+        return block
+    }
+
+    /** The block [fetchNext] has been getting, once it's here. */
+    private fun takeNext(index: Long): ByteArray? {
+        val (nextIndex, future) = next ?: return null
+        if (nextIndex != index) return null
+        next = null
+        val bytes = runCatching { future.get() }.getOrNull() ?: return null
+        count(bytes.size)
+        blocks[index] = bytes
+        return bytes
+    }
+
+    private fun fetchNext(index: Long) {
+        val ahead = ahead ?: return
+        if (!lengthKnown || length < 0 || index * blockSize >= length || blocks.containsKey(index)) return
+        if (next?.first == index) return
+        next?.second?.cancel(true)
+        next = index to ahead.submit<ByteArray?> {
+            client.newCall(rangeRequest(index)).execute().use { if (it.code == 206) it.body.bytes() else null }
+        }
+    }
+
+    private fun rangeRequest(index: Long): Request {
+        val start = index * blockSize
+        return Request.Builder().url(url).header("Range", "bytes=$start-${start + blockSize - 1}").build()
     }
 
     private fun fetch(index: Long): ByteArray {
-        val start = index * BLOCK
-        val request = Request.Builder().url(url).header("Range", "bytes=$start-${start + BLOCK - 1}").build()
-        client.newCall(request).execute().use { response ->
+        val start = index * blockSize
+        client.newCall(rangeRequest(index)).execute().use { response ->
             val body = response.body
             when (response.code) {
                 206 -> {
@@ -139,10 +174,22 @@ class HttpMediaSource(
         fetched += bytes
         if (fetched > maxBytes) throw IOException("Read too much for a preview")
     }
+}
 
-    private companion object {
-        const val BLOCK = 128 * 1024L
-        const val KEPT_BLOCKS = 32
+/** The app's HTTP client with the upload login ([UploadAuthInterceptor]), for media read outside Coil. */
+@Singleton
+class MediaClient @Inject constructor(okHttp: OkHttpClient, uploadAuth: UploadAuthInterceptor) {
+    val client: OkHttpClient = okHttp.newBuilder().addInterceptor(uploadAuth).build()
+
+    @EntryPoint
+    @InstallIn(SingletonComponent::class)
+    interface Access {
+        fun mediaClient(): MediaClient
+    }
+
+    companion object {
+        fun get(context: Context): MediaClient =
+            EntryPointAccessors.fromApplication(context.applicationContext, Access::class.java).mediaClient()
     }
 }
 
@@ -243,8 +290,7 @@ class VideoFrameFetcher(private val data: VideoFrame, private val client: OkHttp
 @Singleton
 class AudioPlayback @Inject constructor(
     @ApplicationContext private val context: Context,
-    okHttp: OkHttpClient,
-    uploadAuth: UploadAuthInterceptor,
+    media: MediaClient,
 ) {
     data class State(
         val url: String? = null,
@@ -255,7 +301,7 @@ class AudioPlayback @Inject constructor(
         val failed: Boolean = false,
     )
 
-    private val client = okHttp.newBuilder().addInterceptor(uploadAuth).build()
+    private val client = media.client
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state
     private var player: MediaPlayer? = null
