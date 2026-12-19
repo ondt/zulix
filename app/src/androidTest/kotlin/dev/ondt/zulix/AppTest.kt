@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -154,7 +155,7 @@ class AppTest {
     @Test fun theRecipientListReachesTheKeyboard() {
         start()
         waitFor("flaky CI")
-        compose.onNodeWithContentDescription("New message").performClick(); waitFor("Search people and channels")
+        compose.onNodeWithContentDescription("New message").performClick(); waitFor("Filter people and channels")
         val keyboard = waitForKeyboard(); shoot("new_conversation")
         assertEquals((screen.bottom - keyboard).value, bounds(hasScrollToIndexAction()).bottom.value, 1f)
     }
@@ -355,7 +356,7 @@ class AppTest {
         start()
         waitFor("flaky CI")
         compose.onNodeWithContentDescription("New message").performClick()
-        waitFor("Search people and channels"); shoot("new_conversation")
+        waitFor("Filter people and channels"); shoot("new_conversation")
         tap("Iago Verona"); tap("Start"); waitFor(hasContentDescription("Message Iago Verona"))
     }
 
@@ -438,6 +439,26 @@ class AppTest {
         waitFor("Pizza today?")
         val saved = runBlocking { withTimeout(5_000) { graph.homeTabs().saved() } }
         assertEquals("COMBINED_FEED,INBOX,CHANNELS,MENTIONS", saved)
+    }
+
+    /** The magnifier opens message search: everything from a tab, the conversation as a removable chip from one. */
+    @Test fun searchOpensFromInboxAndAConversation() {
+        start()
+        waitFor("flaky CI")
+        press("Search messages"); waitFor("Searches all channels and direct messages you can see")
+        waitFor("Message search is coming soon"); shoot("search")
+        compose.onNode(hasSetTextAction()).assertIsFocused().performTextInput("release notes")
+        waitFor("release notes") // kept, though nothing is searched yet
+        press("Back"); waitFor("flaky CI")
+        compose.onNodeWithText("Message search is coming soon").assertDoesNotExist()
+
+        tap("flaky CI"); waitFor("Found it.")
+        press("Search messages"); waitFor("Only this topic."); shoot("search_topic")
+        compose.onNodeWithText("Searches all channels", substring = true).assertDoesNotExist()
+        press("Search all messages instead") // the chip's cross
+        waitFor("Searches all channels and direct messages you can see")
+        compose.onNodeWithContentDescription("Search all messages instead").assertDoesNotExist()
+        press("Back"); waitFor("Found it.")
     }
 
     @Test fun aFeedTabHasOnlyItsOwnActions() {
