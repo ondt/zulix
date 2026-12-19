@@ -26,3 +26,62 @@ jobs:
         with:
           name: zulix
           path: result/zulix-*.apk
+
+  # On a v* tag: sign the sandbox-built APK with the release key from the repository secrets, then attach it to a
+  # GitHub Release for the tag. Skips with a notice when the secrets aren't set.
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      ZULIX_SIGNING_STORE_BASE64: ${{ secrets.ZULIX_SIGNING_STORE_BASE64 }}
+      ZULIX_SIGNING_STORE_PASSWORD: ${{ secrets.ZULIX_SIGNING_STORE_PASSWORD }}
+      ZULIX_SIGNING_KEY_ALIAS: ${{ secrets.ZULIX_SIGNING_KEY_ALIAS }}
+      ZULIX_SIGNING_KEY_PASSWORD: ${{ secrets.ZULIX_SIGNING_KEY_PASSWORD }}
+    steps:
+      - name: Look for the release key
+        id: key
+        run: |
+          if [ -n "$ZULIX_SIGNING_STORE_BASE64" ]; then
+            echo "present=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "::notice::No ZULIX_SIGNING_STORE_BASE64 secret, so no signed release for $GITHUB_REF_NAME."
+          fi
+
+      - uses: actions/checkout@v7
+        if: steps.key.outputs.present == 'true'
+
+      - uses: cachix/install-nix-action@v32
+        if: steps.key.outputs.present == 'true'
+
+      - name: Check the tag against the version
+        if: steps.key.outputs.present == 'true'
+        run: |
+          version=$(nix eval --raw .#apk-unsigned.version)
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME doesn't match versionName $version; tag v$version instead."
+            exit 1
+          fi
+
+      - name: Sign the release APK
+        if: steps.key.outputs.present == 'true'
+        run: nix run --print-build-logs .#release-signed
+
+      - uses: actions/upload-artifact@v7
+        if: steps.key.outputs.present == 'true'
+        with:
+          name: zulix-release
+          path: out/zulix-*.apk
+
+      - name: Attach the APK to the GitHub Release
+        if: steps.key.outputs.present == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" out/zulix-*.apk --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" out/zulix-*.apk --verify-tag --generate-notes
+          fi
