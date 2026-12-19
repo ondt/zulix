@@ -8,22 +8,22 @@ import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -39,23 +39,17 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import dev.ondt.zulix.R
-import dev.ondt.zulix.core.licenses.LicenseBlock
-import dev.ondt.zulix.core.licenses.LicenseLine
-import dev.ondt.zulix.core.licenses.LicenseSpan
+import dev.ondt.zulix.core.licenses.LicenseFile
 import dev.ondt.zulix.core.licenses.LicensedComponent
 import dev.ondt.zulix.core.licenses.formatLicenseFile
+import dev.ondt.zulix.core.licenses.licenseAsset
 import dev.ondt.zulix.core.licenses.parseLicenseIndex
 import dev.ondt.zulix.ui.components.AppIconButton
+import dev.ondt.zulix.ui.content.MessageContentView
 import dev.ondt.zulix.ui.theme.SourceCode
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.Dispatchers
@@ -92,24 +86,24 @@ fun LicensesScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
 /**
  * The texts of one component: its note, then each of its files. License texts are shown exactly as
  * written, line for line in a monospace font and never wrapped, sliding sideways together when wider
- * than the screen; Zulix's own documents are drawn from their Markdown. Each line is an item of its
- * own, so that the longest texts (the Play services notices are about 300 KB) scroll smoothly.
+ * than the screen; each line is an item of its own, so that the longest texts (the Play services
+ * notices are about 300 KB) scroll smoothly. Zulix's own documents are drawn as messages are, from the
+ * HTML the build makes of their Markdown.
  */
 @Composable
 fun LicenseTextScreen(name: String, onBack: () -> Unit) {
     val assets = LocalContext.current.assets
-    // Null while reading; a file that can't be read or laid out shows a line saying so, not a crash.
-    val blocks by produceState<List<LicenseBlock>?>(null, name) {
+    // Null while reading; a file that can't be read or laid out shows the error, not a crash.
+    val texts by produceState<LicenseTexts?>(null, name) {
         value = withContext(Dispatchers.IO) {
             try {
                 val component = assets.licenseIndex().first { it.name == name }
-                listOfNotNull(component.note?.let { LicenseBlock.Paragraph(listOf(LicenseLine(listOf(LicenseSpan(it))))) }) +
-                    component.files.flatMap { file ->
-                        formatLicenseFile(file, assets.open("$FOLDER/$file").bufferedReader().use { it.readText() })
-                    }
+                LicenseTexts(component.note, component.files.map { file ->
+                    formatLicenseFile(file, assets.open("$FOLDER/${licenseAsset(file)}").bufferedReader().use { it.readText() })
+                })
             } catch (e: Exception) {
                 Log.e("Licenses", "Couldn't show $name", e)
-                listOf(LicenseBlock.Paragraph(listOf(LicenseLine(listOf(LicenseSpan(e.toString()))))))
+                LicenseTexts(e.toString(), emptyList())
             }
         }
     }
@@ -117,24 +111,31 @@ fun LicenseTextScreen(name: String, onBack: () -> Unit) {
     // Source Code Pro's characters are all 0.6 em wide.
     val charWidth = with(LocalDensity.current) { (mono.fontSize * 0.6f).toPx() }
     val margin = with(LocalDensity.current) { Margin.toPx() }
+    val messageStyle = MaterialTheme.typography.bodyLarge.copy(color = ZulixTheme.colors.text)
     val sideways = rememberSideways()
     LicensePage(name, onBack, Modifier.sideways(sideways)) {
-        blocks.orEmpty().forEach { block ->
-            when (block) {
-                is LicenseBlock.Heading -> item {
-                    Text(spans(block.spans),
-                        Modifier.fillMaxWidth().padding(start = Margin, end = Margin, top = 20.dp, bottom = 4.dp),
-                        style = if (block.level == 1) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold)
+        texts?.note?.let { note ->
+            item {
+                Text(note, Modifier.fillMaxWidth().padding(horizontal = Margin, vertical = 8.dp),
+                    style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        texts?.files.orEmpty().forEach { file ->
+            when (file) {
+                is LicenseFile.Document -> item {
+                    CompositionLocalProvider(LocalTextStyle provides messageStyle) {
+                        MessageContentView(file.content, Modifier.fillMaxWidth().padding(horizontal = Margin, vertical = 8.dp))
+                    }
                 }
-                is LicenseBlock.Paragraph -> item { Paragraph(block) }
                 // A character or two to spare, for any wider than the rest.
-                is LicenseBlock.Preformatted -> preformatted(block,
-                    charWidth * ((block.lines.maxOfOrNull { it.length } ?: 0) + 2) + 2 * margin, mono, sideways)
+                is LicenseFile.Verbatim -> verbatim(file,
+                    charWidth * ((file.lines.maxOfOrNull { it.length } ?: 0) + 2) + 2 * margin, mono, sideways)
             }
         }
     }
 }
+
+private class LicenseTexts(val note: String?, val files: List<LicenseFile>)
 
 /**
  * How far license texts are slid sideways, shared by all their lines: one scrollable on the list,
@@ -158,26 +159,15 @@ private fun rememberSideways() = remember { Sideways() }
 private fun Modifier.sideways(sideways: Sideways) =
     onSizeChanged { sideways.viewport = it.width }.scrollable(sideways.scrollable, Orientation.Horizontal)
 
-@Composable
-private fun Paragraph(block: LicenseBlock.Paragraph) = Column(Modifier.fillMaxWidth().padding(horizontal = Margin, vertical = 6.dp)) {
-    val style = MaterialTheme.typography.bodyMedium
-    for (line in block.lines) {
-        if (line.isBullet) Row {
-            Text("•", Modifier.width(16.dp), style = style)
-            Text(spans(line.spans), Modifier.weight(1f), style = style)
-        } else Text(spans(line.spans), style = style)
-    }
-}
-
-/** The lines of [block], [width] pixels wide with margins, slid sideways together by [sideways]. */
-private fun LazyListScope.preformatted(block: LicenseBlock.Preformatted, width: Float, style: TextStyle, sideways: Sideways) {
+/** The lines of [file], [width] pixels wide with margins, slid sideways together by [sideways]. */
+private fun LazyListScope.verbatim(file: LicenseFile.Verbatim, width: Float, style: TextStyle, sideways: Sideways) {
     item {
         // The list's scrollable goes as far as the widest text on the screen needs.
         LaunchedEffect(width) { if (width > sideways.widest) sideways.widest = width }
         Box(Modifier.padding(top = 6.dp))
     }
-    items(block.lines.size) { index ->
-        Text(block.lines[index],
+    items(file.lines.size) { index ->
+        Text(file.lines[index],
             Modifier.fillMaxWidth().clipToBounds().layout { measurable, constraints ->
                 // The line at its own width, never wrapped, moved left by the shared offset.
                 val placeable = measurable.measure(Constraints(minHeight = constraints.minHeight, maxHeight = constraints.maxHeight))
@@ -189,15 +179,6 @@ private fun LazyListScope.preformatted(block: LicenseBlock.Preformatted, width: 
             style = style, softWrap = false, maxLines = 1)
     }
     item { Box(Modifier.padding(bottom = 6.dp)) }
-}
-
-@Composable
-private fun spans(spans: List<LicenseSpan>): AnnotatedString = buildAnnotatedString {
-    for (span in spans) when {
-        span.isBold -> withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(span.text) }
-        span.isCode -> withStyle(SpanStyle(fontFamily = SourceCode, fontSize = 0.9.em)) { append(span.text) }
-        else -> append(span.text)
-    }
 }
 
 /** A top bar with a back arrow, like Settings' pages, over a list that scrolls by itself. */

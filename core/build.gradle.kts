@@ -22,3 +22,10 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.ktor.client.mock)
 }
+
+// LicenseDocumentsTest reads the HTML that the root project makes of Zulix's own documents in licenses/.
+tasks.test {
+    val documents = rootProject.tasks.named("licenseDocuments")
+    inputs.files(documents).withPathSensitivity(PathSensitivity.NAME_ONLY)
+    systemProperty("zulix.licenseDocuments", rootProject.layout.buildDirectory.dir("licenseDocuments").get().asFile.path)
+}

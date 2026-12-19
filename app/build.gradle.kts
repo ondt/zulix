@@ -50,7 +50,9 @@ kotlin { jvmToolchain(21) }
 
 /**
  * The app's assets/licenses: everything in licenses/, which stays the one place for them, Zulix's
- * own NOTICE from the repository's root as Zulix-NOTICE.txt, and google-play-services-notices.txt, the open source notices Google Play services' libraries carry
+ * own NOTICE from the repository's root as Zulix-NOTICE.txt, Zulix's own documents there as HTML
+ * (THIRDPARTY.md.html and libraries.md.html, made by the root project), and
+ * google-play-services-notices.txt, the open source notices Google Play services' libraries carry
  * in their AARs (third_party_licenses.json and .txt), which the app would otherwise leave out.
  * A notice in several AARs is kept once, its longest version, and notices with the same text are
  * written once under all their names.
@@ -59,6 +61,8 @@ abstract class LicenseAssets : DefaultTask() {
     @get:InputDirectory @get:PathSensitive(PathSensitivity.RELATIVE) abstract val licenses: DirectoryProperty
     @get:InputFile @get:PathSensitive(PathSensitivity.NAME_ONLY) abstract val notice: RegularFileProperty
     @get:InputFiles @get:PathSensitive(PathSensitivity.NAME_ONLY) abstract val aars: ConfigurableFileCollection
+    /** Zulix's own documents as HTML, from the root project's licenseDocuments. */
+    @get:InputFiles @get:PathSensitive(PathSensitivity.NAME_ONLY) abstract val documents: ConfigurableFileCollection
     @get:OutputDirectory abstract val output: DirectoryProperty
 
     @TaskAction fun write() {
@@ -67,6 +71,7 @@ abstract class LicenseAssets : DefaultTask() {
         folder.mkdirs()
         licenses.get().asFile.listFiles()!!.filter { it.isFile }.forEach { it.copyTo(folder.resolve(it.name)) }
         notice.get().asFile.copyTo(folder.resolve("Zulix-NOTICE.txt"))
+        documents.asFileTree.forEach { it.copyTo(folder.resolve(it.name)) }
 
         val notices = sortedMapOf<String, String>(String.CASE_INSENSITIVE_ORDER)
         for (aar in aars.files.sorted()) ZipFile(aar).use { zip ->
@@ -92,6 +97,7 @@ androidComponents {
         val task = tasks.register<LicenseAssets>("${variant.name}LicenseAssets") {
             licenses.set(rootProject.layout.projectDirectory.dir("licenses"))
             notice.set(rootProject.layout.projectDirectory.file("NOTICE"))
+            documents.from(rootProject.tasks.named("licenseDocuments"))
             aars.from(variant.runtimeConfiguration.incoming.artifactView {
                 lenient(true)
                 attributes { attribute(Attribute.of("artifactType", String::class.java), "aar") }
