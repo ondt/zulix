@@ -257,7 +257,7 @@
         in
         {
           apps = {
-            default = app release;
+            default = app debug;
             release = app release;
             release-signed = app releaseSigned;
             debug = app debug;
