@@ -1,6 +1,6 @@
 # Signs the sandbox-built unsigned APK with a real release key, outside the Nix store.
 # Usage: release-signed [output.apk]. The default output is out/zulix-<version>.apk in the checkout.
-# The flake sets ZULIX_UNSIGNED_APK and ZULIX_VERSION; the key comes from the environment:
+# The flake sets ZULIX_UNSIGNED_APK, ZULIX_MAPPING and ZULIX_VERSION; the key comes from the environment:
 #   ZULIX_SIGNING_STORE_FILE or ZULIX_SIGNING_STORE_BASE64 (the keystore itself, base64, for CI)
 #   ZULIX_SIGNING_STORE_PASSWORD
 #   ZULIX_SIGNING_KEY_ALIAS
@@ -10,6 +10,7 @@ set -euo pipefail
 
 debug_signer=fb6171fbddddd72943858301a833168fdca3ae2cc7e843fc66419ea91d66f63c
 unsigned=${ZULIX_UNSIGNED_APK:?ZULIX_UNSIGNED_APK is not set}
+mapping=${ZULIX_MAPPING:?ZULIX_MAPPING is not set}
 version=${ZULIX_VERSION:?ZULIX_VERSION is not set}
 
 if [ $# -gt 1 ] || [[ ${1:-} == -* ]]; then
@@ -96,5 +97,9 @@ fi
 
 mkdir -p "$(dirname "$out")"
 mv -f "$tmp/signed.apk" "$out"
+# R8's map for retracing crash reports from this APK, next to it.
+out_mapping=${out%.apk}-mapping.txt
+install -m644 "$mapping" "$out_mapping"
 echo "Signed $out"
+echo "R8 mapping: $out_mapping"
 echo "Signer SHA-256: $signer"

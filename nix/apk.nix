@@ -1,5 +1,5 @@
-# The release APK, built inside the Nix sandbox from a recorded dependency lockfile (deps.json), and signed in a
-# separate step with the debug key committed in keystore/.
+# The release APK, optimized by R8 and built inside the Nix sandbox from a recorded dependency lockfile
+# (deps.json), with R8's mapping next to it, and signed in a separate step with the debug key committed in keystore/.
 {
   lib,
   pkgs,
@@ -89,6 +89,8 @@ let
     installPhase = ''
       runHook preInstall
       install -Dm644 app/build/outputs/apk/release/app-release-unsigned.apk "$out/zulix-unsigned.apk"
+      # R8's map from the shortened names back to the source, for retracing crash reports from this APK.
+      install -Dm644 app/build/outputs/mapping/release/mapping.txt "$out/mapping.txt"
       runHook postInstall
     '';
     dontFixup = true;
@@ -119,6 +121,7 @@ let
           --ks-pass pass:android --key-pass pass:android \
           --v4-signing-enabled false \
           --out "$out/zulix-${versionName}.apk" ${apk-unsigned}/zulix-unsigned.apk
+        ln -s ${apk-unsigned}/mapping.txt "$out/zulix-${versionName}-mapping.txt"
       '';
 in
 {

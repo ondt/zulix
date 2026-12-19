@@ -173,6 +173,7 @@
             ];
             runtimeEnv = {
               ZULIX_UNSIGNED_APK = "${apk.apk-unsigned}/zulix-unsigned.apk";
+              ZULIX_MAPPING = "${apk.apk-unsigned}/mapping.txt";
               ZULIX_VERSION = apk.apk-unsigned.version;
             };
             text = ''
@@ -188,6 +189,15 @@
             runtimeInputs = [ jdk ];
             text = ''
               exec ${sdkRoot}/build-tools/${buildTools}/apksigner "$@"
+            '';
+          };
+
+          # R8's retrace, for crash reports from a release APK. The mapping comes with the APK (see README.md).
+          retrace = pkgs.writeShellApplication {
+            name = "zulix-retrace";
+            meta.description = "Turn R8's short names in a crash report back into Zulix's own: retrace <mapping.txt> [report.txt]";
+            text = ''
+              exec ${sdkRoot}/cmdline-tools/latest/bin/retrace "$@"
             '';
           };
 
@@ -265,6 +275,7 @@
             check = app check;
             update-gradle-deps = app updateGradleDeps;
             apksigner = app apksigner;
+            retrace = app retrace;
             merge = app merge;
           }
           # The only Linux system is x86_64-linux, and the script needs KVM and setsid.

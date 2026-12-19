@@ -22,10 +22,13 @@ jobs:
       - name: Build release APK
         run: nix build --print-build-logs
 
+      # The APK and R8's mapping for retracing its crash reports.
       - uses: actions/upload-artifact@v7
         with:
           name: zulix
-          path: result/zulix-*.apk
+          path: |
+            result/zulix-*.apk
+            result/zulix-*-mapping.txt
 
   # On a v* tag: sign the sandbox-built APK with the release key from the repository secrets, then attach it to a
   # GitHub Release for the tag. Skips with a notice when the secrets aren't set.
@@ -73,7 +76,9 @@ jobs:
         if: steps.key.outputs.present == 'true'
         with:
           name: zulix-release
-          path: out/zulix-*.apk
+          path: |
+            out/zulix-*.apk
+            out/zulix-*-mapping.txt
 
       - name: Attach the APK to the GitHub Release
         if: steps.key.outputs.present == 'true'

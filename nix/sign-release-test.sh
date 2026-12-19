@@ -14,6 +14,7 @@ cat >"$work/AndroidManifest.xml" <<'XML'
 XML
 aapt2 link -I "$android_jar" --manifest "$work/AndroidManifest.xml" --min-sdk-version 26 -o "$work/raw.apk"
 zipalign -P 16 4 "$work/raw.apk" "$work/unsigned.apk"
+echo "# a mapping" >"$work/mapping.txt"
 
 keytool -genkeypair -keystore "$work/release.p12" -storetype PKCS12 -storepass test-pass \
   -alias zulix -keyalg RSA -keysize 2048 -validity 1 -dname CN=test 2>/dev/null
@@ -23,7 +24,7 @@ run() {
   shift
   # env -i: nothing from the caller's environment, a real key above all, leaks in.
   env -i PATH="$PATH" HOME="$work" TMPDIR="$work" ZULIX_UNSIGNED_APK="$work/unsigned.apk" ZULIX_VERSION=9.9.9 \
-    "$@" bash "$here/sign-release.sh" "$work/out-$name.apk" </dev/null >"$work/out" 2>&1 && status=0 || status=$?
+    ZULIX_MAPPING="$work/mapping.txt" "$@" bash "$here/sign-release.sh" "$work/out-$name.apk" </dev/null >"$work/out" 2>&1 && status=0 || status=$?
   if [ -n "${SHOW:-}" ]; then
     echo "--- $name (exit $status)"
     cat "$work/out"
@@ -40,6 +41,7 @@ run file ZULIX_SIGNING_STORE_FILE="$work/release.p12" "${key[@]}"
 [ "$status" = 0 ] || fail "signing with a keystore file exited $status"
 apksigner verify "$work/out-file.apk" || fail "the signed APK does not verify"
 grep -q "^Signed $work/out-file.apk" "$work/out" || fail "did not print the output path"
+cmp -s "$work/mapping.txt" "$work/out-file-mapping.txt" || fail "did not put the R8 mapping next to the APK"
 digest=$(sed -n 's/^Signer SHA-256: //p' "$work/out")
 [ ${#digest} = 64 ] || fail "did not print the signer's SHA-256"
 grep -q test-pass "$work/out" && fail "printed the password"
