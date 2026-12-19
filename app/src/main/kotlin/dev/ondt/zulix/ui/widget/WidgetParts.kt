@@ -2,10 +2,13 @@ package dev.ondt.zulix.ui.widget
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -24,14 +27,20 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -77,6 +86,15 @@ internal class WidgetColors(
     val field: Color,
     /** --color-border-zulip-button: around cancel and save. */
     val squareBorder: Color,
+    /**
+     * A bot's buttons (widgets.css .widget-choices button): bold hsl(240 100% 50%) on the
+     * browser's own button, light grey with a grey border. The web app keeps that blue on the
+     * dark theme too, where the browser's button turns dark grey and the blue all but
+     * disappears; there a lighter blue says the same.
+     */
+    val choice: Color,
+    val choiceButton: Color,
+    val choiceBorder: Color,
 )
 
 private val Light = WidgetColors(
@@ -96,6 +114,9 @@ private val Light = WidgetColors(
     fieldFocus = Color.hsl(206f, 0.80f, 0.62f, 0.8f),
     field = Color.White,
     squareBorder = Color.hsl(0f, 0f, 0.80f),
+    choice = Color.hsl(240f, 1f, 0.50f),
+    choiceButton = Color.hsl(0f, 0f, 0.937f),
+    choiceBorder = Color.hsl(0f, 0f, 0.46f),
 )
 
 private val Dark = WidgetColors(
@@ -119,6 +140,9 @@ private val Dark = WidgetColors(
     fieldFocus = Color.hsl(206f, 0.80f, 0.62f, 0.8f),
     field = Color.hsl(225f, 0.06f, 0.10f),
     squareBorder = Color.Black.copy(alpha = 0.6f),
+    choice = Color.hsl(240f, 1f, 0.82f),
+    choiceButton = Color.hsl(0f, 0f, 0.25f),
+    choiceBorder = Color.hsl(0f, 0f, 0.42f),
 )
 
 internal val widgetColors: WidgetColors @Composable get() = if (ZulixTheme.colors.isDark) Dark else Light
@@ -187,27 +211,47 @@ internal fun WidgetField(
         unfocusedBorderColor = widget.fieldBorder, focusedBorderColor = widget.fieldFocus,
         unfocusedContainerColor = widget.field, focusedContainerColor = widget.field, cursorColor = ZulixTheme.colors.text)
     val style = LocalTextStyle.current.copy(color = ZulixTheme.colors.text)
-    BasicTextField(
-        value, onValueChange, modifier.heightIn(min = 40.dp),
-        textStyle = style,
-        singleLine = true,
-        cursorBrush = SolidColor(ZulixTheme.colors.text),
-        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = imeAction),
-        keyboardActions = KeyboardActions { onAction() },
-        interactionSource = interaction,
-    ) { inner ->
-        OutlinedTextFieldDefaults.DecorationBox(
-            value = value.text, innerTextField = inner, enabled = true, singleLine = true,
-            visualTransformation = VisualTransformation.None, interactionSource = interaction,
-            placeholder = { Text(placeholder, style = style, color = ZulixTheme.colors.textMuted) },
-            colors = colors,
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-            container = {
-                OutlinedTextFieldDefaults.Container(true, false, interaction, colors = colors, shape = RoundedCornerShape(4.dp))
-            },
-        )
+    val longPress = LocalWidgetLongPress.current
+    val requester = remember { FocusRequester() }
+    var isFocused by remember { mutableStateOf(false) }
+    Box(modifier) {
+        BasicTextField(
+            value, onValueChange,
+            Modifier.fillMaxWidth().heightIn(min = 40.dp).focusRequester(requester).onFocusChanged { isFocused = it.isFocused },
+            textStyle = style,
+            singleLine = true,
+            cursorBrush = SolidColor(ZulixTheme.colors.text),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = imeAction),
+            keyboardActions = KeyboardActions { onAction() },
+            interactionSource = interaction,
+        ) { inner ->
+            OutlinedTextFieldDefaults.DecorationBox(
+                value = value.text, innerTextField = inner, enabled = true, singleLine = true,
+                visualTransformation = VisualTransformation.None, interactionSource = interaction,
+                placeholder = { Text(placeholder, style = style, color = ZulixTheme.colors.textMuted) },
+                colors = colors,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                container = {
+                    OutlinedTextFieldDefaults.Container(true, false, interaction, colors = colors, shape = RoundedCornerShape(4.dp))
+                },
+            )
+        }
+        // Until you're typing in it, a long press is the message's, like anywhere else on it; a tap
+        // starts typing. Once you are, the field's own long press (selecting, pasting) is back.
+        if (!isFocused && longPress != null) Box(Modifier
+            .matchParentSize()
+            .combinedClickable(interactionSource = null, indication = null, onLongClick = longPress) { requester.requestFocus() }
+            .clearAndSetSemantics {})
     }
 }
+
+/**
+ * A tap target inside a widget, whose long press opens the message's menu as it does elsewhere
+ * on the message.
+ */
+@Composable
+internal fun Modifier.widgetClickable(label: String?, role: Role, onClick: () -> Unit): Modifier =
+    combinedClickable(onClickLabel = label, role = role, onLongClick = LocalWidgetLongPress.current, onClick = onClick)
 
 /** "Add option" and "Add task": the web app's green outlined buttons. */
 @OptIn(ExperimentalMaterial3Api::class)

@@ -162,9 +162,9 @@ class FeedViewModel @AssistedInject constructor(
     fun toggleReaction(message: Message, emoji: Emoji) = attempt { session.toggleReaction(message.id, emoji) }
 
     /** For polls and to-do lists: a vote, an option, a task and so on, shown at once and taken back if refused. */
-    val widgets = WidgetHost(session.state, session.localSubmessages) { messageId, event ->
-        attempt { session.sendWidgetEvent(messageId, event) }
-    }
+    val widgets = WidgetHost(session.state, session.localSubmessages,
+        send = { messageId, event -> attempt { session.sendWidgetEvent(messageId, event) } },
+        reply = { to, content -> session.send(content, to) })
 
     suspend fun emojiSections(): List<EmojiSection> = session.emojiSections()
 

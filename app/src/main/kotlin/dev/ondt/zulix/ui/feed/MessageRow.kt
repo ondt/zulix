@@ -125,7 +125,7 @@ fun MessageRow(
             ) {
                 if (!message.isMeMessage) LongMessage(isUnread = !message.isRead,
                     if (item.showSender) Modifier.padding(top = SenderToContent) else Modifier) {
-                    MessageBody(message)
+                    MessageBody(message, onLongPress)
                 }
                 // Otherwise it's next to the sender's name.
                 if (message.showsEdited && (!item.showSender || message.isMeMessage)) EditedMarker(Modifier.padding(top = 2.dp))

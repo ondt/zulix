@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
@@ -29,6 +28,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
@@ -89,7 +91,9 @@ private fun TaskRow(task: Task, onToggle: (() -> Unit)?) {
     Row(
         Modifier
             .fillMaxWidth()
-            .then(if (onToggle == null) Modifier else Modifier.toggleable(task.isDone, role = Role.Checkbox) { onToggle() })
+            .then(if (onToggle == null) Modifier else Modifier
+                .widgetClickable(null, Role.Checkbox, onToggle)
+                .semantics { toggleableState = ToggleableState(task.isDone) })
             .padding(vertical = 3.dp),
         horizontalArrangement = Arrangement.spacedBy(WidgetGap),
         verticalAlignment = Alignment.Top,

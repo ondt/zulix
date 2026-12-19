@@ -27,4 +27,7 @@
     <string name="todo_description">Description</string>
     <string name="todo_add_task">Add task</string>
     <string name="todo_duplicate_task">Cannot add duplicate task.</string>
+
+    <!-- Read out for a bot's button, which sends its canned reply. -->
+    <string name="zform_send_reply">Send this reply</string>
 </resources>

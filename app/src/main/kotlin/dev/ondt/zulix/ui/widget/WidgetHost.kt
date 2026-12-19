@@ -1,15 +1,22 @@
 package dev.ondt.zulix.ui.widget
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import dev.ondt.zulix.R
+import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.core.widget.Choice
+import dev.ondt.zulix.core.widget.ChoiceForm
 import dev.ondt.zulix.core.widget.LocalSubmessage
 import dev.ondt.zulix.core.widget.Poll
 import dev.ondt.zulix.core.widget.TodoList
@@ -32,9 +39,17 @@ class WidgetHost(
     val local: StateFlow<Map<Long, List<LocalSubmessage>>>,
     /** Sends a widget event of yours for a message; the session shows it at once and handles failure. */
     val send: (messageId: Long, event: JsonObject) -> Unit,
+    /** Sends a message, as a bot's buttons do; it shows in the feed while on its way, like one you typed. */
+    val reply: (to: Conversation, content: String) -> Unit,
 )
 
 val LocalWidgetHost = staticCompositionLocalOf<WidgetHost?> { null }
+
+/**
+ * What a long press inside a widget does: the same as anywhere else on the message, so the
+ * parts that take taps (options, tasks, buttons, fields) don't keep the message's menu away.
+ */
+internal val LocalWidgetLongPress = compositionLocalOf<(() -> Unit)?> { null }
 
 private val noLocal = MutableStateFlow<Map<Long, List<LocalSubmessage>>>(emptyMap())
 private val noRealm = MutableStateFlow<RealmState?>(null)
@@ -44,7 +59,7 @@ private val noRealm = MutableStateFlow<RealmState?>(null)
  * (widgetize.ts), or the text when it has none.
  */
 @Composable
-fun MessageBody(message: Message) {
+fun MessageBody(message: Message, onLongPress: () -> Unit) {
     if (message.submessages.isEmpty()) return MessageContentView(message.content)
     val host = LocalWidgetHost.current
     val self = LocalContentEnvironment.current.selfUserId
@@ -54,13 +69,29 @@ fun MessageBody(message: Message) {
         Widgets.of(message.senderId, message.submessages, self, mine)
     }
     val send: ((JsonObject) -> Unit)? = host?.let { { event -> it.send(message.id, event) } }
-    when (widget) {
-        null -> MessageContentView(message.content)
-        is Poll -> {
-            val realm by (host?.realm ?: noRealm).collectAsState()
-            PollView(widget, voterNames(realm), send)
+    val haptics = LocalHapticFeedback.current
+    val longPress = remember(onLongPress, haptics) {
+        { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() }
+    }
+    CompositionLocalProvider(LocalWidgetLongPress provides longPress) {
+        when (widget) {
+            null -> MessageContentView(message.content)
+            is Poll -> {
+                val realm by (host?.realm ?: noRealm).collectAsState()
+                PollView(widget, voterNames(realm), send)
+            }
+            is TodoList -> TodoView(widget, send)
+            is ChoiceForm -> {
+                val realm by (host?.realm ?: noRealm).collectAsState()
+                ChoiceView(widget, host?.let { h ->
+                    { choice: Choice ->
+                        val nameIsShared = (realm?.users?.values?.count { it.name == message.senderName } ?: 0) > 1
+                        val isChannel = message.conversation is Conversation.Topic
+                        h.reply(message.conversation, choice.replyContent(isChannel, message.senderName, message.senderId, nameIsShared))
+                    }
+                })
+            }
         }
-        is TodoList -> TodoView(widget, send)
     }
 }
 

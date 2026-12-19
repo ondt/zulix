@@ -2,7 +2,6 @@ package dev.ondt.zulix.ui.widget
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -89,7 +88,7 @@ private fun OptionRow(option: PollOption, names: (List<Int>) -> String, onVote: 
     Row(
         Modifier
             .fillMaxWidth()
-            .then(if (onVote == null) Modifier else Modifier.clickable(onClickLabel = label, role = Role.Button, onClick = onVote))
+            .then(if (onVote == null) Modifier else Modifier.widgetClickable(label, Role.Button, onVote))
             .padding(vertical = 3.dp),
         horizontalArrangement = Arrangement.spacedBy(WidgetGap),
     ) {

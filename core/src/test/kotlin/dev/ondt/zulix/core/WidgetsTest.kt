@@ -1,5 +1,7 @@
 package dev.ondt.zulix.core
 
+import dev.ondt.zulix.core.widget.Choice
+import dev.ondt.zulix.core.widget.ChoiceForm
 import dev.ondt.zulix.core.widget.LocalSubmessage
 import dev.ondt.zulix.core.widget.Poll
 import dev.ondt.zulix.core.widget.PollOption
@@ -124,7 +126,6 @@ class WidgetsTest {
         assertNull(widget(8 to pollWidget, 9 to """{"vote":1}""")) // every event has a type
         assertNull(widget(8 to pollWidget, 9 to "[]"))
         assertNull(widget(9 to pollWidget)) // someone else's widget on Aaron's message
-        assertNull(widget(8 to """{"widget_type": "zform", "extra_data": {"type": "choices", "heading": "Pick", "choices": []}}"""))
         assertNull(widget(8 to """{"widget_type": "tictactoe", "extra_data": null}"""))
         assertNull(widget(8 to """{"widget_type": "poll", "extra_data": null}"""))
         assertNull(widget(8 to """{"widget_type": "poll", "extra_data": {"question": 3}}"""))
@@ -247,5 +248,37 @@ class WidgetsTest {
         assertTrue(""""message_id":10""" in added.substringAfter("\"id\":4"))
         assertNull(Submessage.appended(added, 10, Submessage(4, 5, "widget", vote("8,1"))))
         assertEquals(listOf(9L), Submessage.decode(Submessage.appended(null, 10, Submessage(9, 8, "widget", pollWidget))).map { it.id })
+    }
+
+    /** The trivia bot's form, from docs/subsystems/widgets.md, as the server keeps it. */
+    private val trivia = """{"widget_type": "zform", "extra_data": {"type": "choices", "heading": "05: What color is a blueberry?",
+        "choices": [{"type": "multiple_choice", "reply": "answer 05 A", "long_name": "red", "short_name": "A"},
+        {"type": "multiple_choice", "reply": "answer 05 B", "long_name": "blue", "short_name": "B"}]}}"""
+
+    @Test fun aBotsButtons() {
+        val form = Widgets.of(8, listOf(sub(8, trivia), sub(9, """{"type":"anything"}""")), 5) as ChoiceForm
+        assertEquals("05: What color is a blueberry?", form.heading)
+        assertEquals(listOf(Choice("A", "red", "answer 05 A"), Choice("B", "blue", "answer 05 B")), form.choices)
+        assertEquals("05: What color is a blueberry?\nA red\nB blue", form.plainText({ "" }))
+        // No form at all shows nothing.
+        assertEquals(ChoiceForm.EMPTY, Widgets.of(8, listOf(sub(8, """{"widget_type": "zform", "extra_data": null}""")), 5))
+    }
+
+    @Test fun whatIsntABotForm() {
+        fun widget(content: String) = Widgets.of(8, listOf(sub(8, content)), 5)
+        assertNull(widget("""{"widget_type": "zform"}"""))
+        assertNull(widget("""{"widget_type": "zform", "extra_data": {"type": "quiz", "heading": "Q", "choices": []}}"""))
+        assertNull(widget("""{"widget_type": "zform", "extra_data": {"type": "choices", "choices": []}}"""))
+        // The server lets a choice leave out its type, but the web app doesn't draw that form.
+        assertNull(widget("""{"widget_type": "zform", "extra_data": {"type": "choices", "heading": "Q",
+            "choices": [{"reply": "r", "long_name": "l", "short_name": "s"}]}}"""))
+    }
+
+    @Test fun aChoiceRepliesAsTheWebAppDoes() {
+        val choice = Choice("A", "red", "answer 05 A")
+        assertEquals("@**Trivia Bot** answer 05 A", choice.replyContent(isChannel = true, "Trivia Bot", 30, nameIsShared = false))
+        assertEquals("@**Trivia Bot|30** answer 05 A", choice.replyContent(isChannel = true, "Trivia Bot", 30, nameIsShared = true))
+        assertEquals("@**all|30** answer 05 A", choice.replyContent(isChannel = true, "all", 30, nameIsShared = false))
+        assertEquals("answer 05 A", choice.replyContent(isChannel = false, "Trivia Bot", 30, nameIsShared = false))
     }
 }

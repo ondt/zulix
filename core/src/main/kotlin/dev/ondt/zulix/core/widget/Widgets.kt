@@ -170,6 +170,36 @@ data class TodoList(
 
 data class Task(val key: String, val name: String, val description: String, val isDone: Boolean)
 
+/**
+ * A bot's buttons, which the web app calls a zform (zform.ts, zform_data.ts): a [heading], then
+ * [choices], each a button with its short name and the long name next to it. Tapping one sends
+ * its [Choice.reply] as your reply (see [Choice.replyContent]). A zform with no form at all
+ * (null extra_data) shows nothing, as in the web app.
+ */
+data class ChoiceForm(val heading: String, val choices: List<Choice>) : Widget {
+    companion object {
+        val EMPTY = ChoiceForm("", emptyList())
+    }
+}
+
+data class Choice(val shortName: String, val longName: String, val reply: String) {
+    /**
+     * What the reply to a message from [senderName] says, as the web app's transmit.reply_message
+     * writes it: in a channel it starts by mentioning the sender (people.get_mention_syntax, with
+     * the ID when two people share the name or the name is a wildcard's); in a direct message
+     * it's just the reply.
+     */
+    fun replyContent(isChannel: Boolean, senderName: String, senderId: Int, nameIsShared: Boolean): String {
+        if (!isChannel) return reply
+        val withId = nameIsShared || senderName in WILDCARDS
+        return "@**$senderName${if (withId) "|$senderId" else ""}** $reply"
+    }
+
+    private companion object {
+        val WILDCARDS = setOf("all", "everyone", "stream", "channel", "topic")
+    }
+}
+
 object Widgets {
     /**
      * The widget [submessages] make, for a message from [senderId], or null when they make none
@@ -195,7 +225,8 @@ object Widgets {
         return when (data["widget_type"].string()) {
             "poll" -> poll(data["extra_data"] ?: return null, senderId, selfUserId, replay)
             "todo" -> todo(data["extra_data"] ?: return null, senderId, selfUserId, replay)
-            else -> null // "zform", which bots send, isn't drawn here; anything else isn't a widget.
+            "zform" -> choices(data["extra_data"] ?: return null)
+            else -> null // not a widget, like the removed "tictactoe"
         }
     }
 
@@ -351,6 +382,29 @@ object Widgets {
             isYours = owner == me,
             lastIdx = myIdx,
         )
+    }
+
+    // endregion
+
+    // region Bots' buttons, as zform.ts
+
+    private fun choices(extra: JsonElement): ChoiceForm? {
+        // zform_widget_extra_data_schema; null shows an empty widget.
+        if (extra == JsonNull) return ChoiceForm.EMPTY
+        val form = extra as? JsonObject ?: return null
+        if (form["type"].string() != "choices") return null
+        val heading = form["heading"].string() ?: return null
+        val choices = (form["choices"] as? JsonArray)?.map { element ->
+            val choice = element as? JsonObject ?: return null
+            choice["type"].string() ?: return null
+            Choice(
+                shortName = choice["short_name"].string() ?: return null,
+                longName = choice["long_name"].string() ?: return null,
+                reply = choice["reply"].string() ?: return null,
+            )
+        } ?: return null
+        // A zform has no events: the web app ignores any.
+        return ChoiceForm(heading, choices)
     }
 
     // endregion
