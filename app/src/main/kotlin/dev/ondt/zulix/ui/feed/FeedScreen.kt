@@ -174,10 +174,16 @@ fun FeedScreen(
     }
 }
 
-/** "Message #design > general chat", with the empty topic's name in italics like everywhere else. */
+/**
+ * "Message #design > general chat", with the empty topic's name in italics like everywhere else.
+ * To one other person with a status text, "Message Aaron (In a meeting)", as the web app's
+ * compose_ui.ts compute_placeholder_text.
+ */
 @Composable
 private fun composePlaceholder(conversation: Conversation, realm: RealmState): AnnotatedString {
-    val text = stringResource(R.string.compose_placeholder, composeTarget(conversation, realm))
+    val status = (conversation as? Conversation.Direct)?.otherUserIds?.singleOrNull()?.let(realm::statusText).orEmpty()
+    val text = if (status.isNotEmpty()) stringResource(R.string.compose_placeholder_status, composeTarget(conversation, realm), status)
+        else stringResource(R.string.compose_placeholder, composeTarget(conversation, realm))
     val style = conversation.nameStyle ?: return AnnotatedString(text)
     val start = text.lastIndexOf(realm.emptyTopicName).takeIf { it >= 0 } ?: return AnnotatedString(text)
     return AnnotatedString(text, listOf(AnnotatedString.Range(SpanStyle(fontStyle = style), start, start + realm.emptyTopicName.length)))
@@ -334,9 +340,11 @@ private fun MessageList(
             items(items, key = { it.key }, contentType = { it::class }) { item ->
                 when (item) {
                     is FeedItem.Posted -> MessageRow(item, realm.users[item.message.senderId], { onLongPress(item.message) },
-                        onReact = { actions.toggleReaction(item.message, it) }, onShowReactors = { actions.onShowReactors(item.message) })
+                        onReact = { actions.toggleReaction(item.message, it) }, onShowReactors = { actions.onShowReactors(item.message) },
+                        statusEmoji = realm.statusEmojiOf(item.message.senderId))
                     is FeedItem.Outgoing -> OutgoingRow(item, realm.users[realm.selfUserId],
-                        onRetry = { actions.retrySend(item.message.localId) }, onDiscard = { actions.discard(item.message.localId) })
+                        onRetry = { actions.retrySend(item.message.localId) }, onDiscard = { actions.discard(item.message.localId) },
+                        statusEmoji = realm.statusEmojiOf(realm.selfUserId))
                     is FeedItem.Date -> DateDivider(item.date, background)
                     is FeedItem.Recipient -> RecipientHeader(item.conversation, item.date, realm,
                         showChannel = narrow !is Narrow.InChannel, onClick = { onNavigate(item.conversation.toScreen()) })

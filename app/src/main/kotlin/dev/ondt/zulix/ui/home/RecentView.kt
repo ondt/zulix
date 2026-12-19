@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DropdownMenu
@@ -68,6 +69,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -104,6 +106,8 @@ import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.PresenceDot
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.content.InlineText
+import dev.ondt.zulix.ui.feed.directNamesWithStatus
+import dev.ondt.zulix.ui.feed.namesWithStatus
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.toScreen
 import kotlinx.coroutines.delay
@@ -442,6 +446,15 @@ internal fun recentName(row: RecentConversation, realm: RealmState): String = wh
     is Conversation.Direct -> realm.directNames(c).joinToString(", ")
 }
 
+/** [recentName] with each person's status emoji after their name, as the web app's recent conversations show them. */
+@Composable
+private fun recentNameWithStatus(row: RecentConversation, realm: RealmState): Pair<AnnotatedString, Map<String, InlineTextContent>> {
+    val names = (row.conversation as? Conversation.Direct)
+        ?.takeIf { direct -> direct.recipientIds(realm.selfUserId).any { realm.statusEmoji(it) != null } }
+        ?.let { realm.directNamesWithStatus(it) }
+    return if (names != null) namesWithStatus(names) else AnnotatedString(recentName(row, realm)) to emptyMap()
+}
+
 @Composable
 internal fun relativeTime(time: RelativeTime): String = when (time) {
     RelativeTime.JustNow -> stringResource(R.string.recent_just_now)
@@ -542,10 +555,11 @@ private fun WhereAndName(row: RecentConversation, realm: RealmState, unread: Boo
             Text(where, maxLines = 1, overflow = TextOverflow.Ellipsis, style = style, color = colors.textMuted)
             AppIcon(R.drawable.ic_chevron_right, Modifier.padding(horizontal = 2.dp), size = 14.dp, tint = colors.recentChevron)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(recentName(row, realm), Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                val (name, statusEmoji) = recentNameWithStatus(row, realm)
+                Text(name, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis,
                     style = style, fontStyle = conversation.nameStyle,
                     fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (unread) colors.text else colors.text.copy(alpha = 0.8f))
+                    color = if (unread) colors.text else colors.text.copy(alpha = 0.8f), inlineContent = statusEmoji)
                 VisibilityIcon(row, onMenu)
             }
         },

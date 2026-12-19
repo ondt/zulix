@@ -10,6 +10,7 @@ import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.Reaction
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.model.UserGroup
+import dev.ondt.zulix.core.model.UserStatus
 import dev.ondt.zulix.core.widget.Submessage
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -75,6 +76,8 @@ data class InitialSnapshot(
     @SerialName("realm_users") val users: List<ApiUser> = emptyList(),
     @SerialName("realm_non_active_users") val nonActiveUsers: List<ApiUser> = emptyList(),
     @SerialName("cross_realm_bots") val crossRealmBots: List<ApiUser> = emptyList(),
+    /** By user ID, as a string: only users who set a status, or turned presence off. */
+    @SerialName("user_status") val userStatus: Map<String, ApiUserStatus> = emptyMap(),
     val subscriptions: List<ApiSubscription> = emptyList(),
     /** Channels you left, and those you can see but never joined: only their names and kinds matter here. */
     val unsubscribed: List<ApiSubscription> = emptyList(),
@@ -132,6 +135,18 @@ data class ApiUser(
     val role: Int = User.ROLE_MEMBER,
 ) {
     fun toUser(isActive: Boolean = this.isActive) = User(id, fullName, avatarUrl, isBot, isActive, email, role)
+}
+
+/** A user's status (https://zulip.com/api/get-user-status). Each field is there only when set. */
+@Serializable
+data class ApiUserStatus(
+    val away: Boolean = false,
+    @SerialName("status_text") val statusText: String = "",
+    @SerialName("emoji_name") val emojiName: String? = null,
+    @SerialName("emoji_code") val emojiCode: String? = null,
+    @SerialName("reaction_type") val reactionType: String? = null,
+) {
+    fun toUserStatus() = UserStatus(statusText, UserStatus.of(emojiName, emojiCode, reactionType), away)
 }
 
 @Serializable

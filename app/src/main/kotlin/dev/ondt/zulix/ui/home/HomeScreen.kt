@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
@@ -63,6 +64,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -85,6 +87,8 @@ import dev.ondt.zulix.core.session.PresenceStatus
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.ScreenMotion
+import dev.ondt.zulix.ui.feed.directNamesWithStatus
+import dev.ondt.zulix.ui.feed.namesWithStatus
 import dev.ondt.zulix.ui.rememberTabBack
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.absoluteUrl
@@ -442,8 +446,9 @@ private fun InboxRow(row: ConversationRow, realm: RealmState, modifier: Modifier
     Box(Modifier.width(InboxTextStart - 16.dp)) {
         if (row.conversation is Conversation.Direct) DirectAvatar(row.conversation, realm, 28, groupIcon = ZulixTheme.colors.text.copy(alpha = 0.7f))
     }
-    Text(conversationName(row.conversation, realm), Modifier.weight(1f).padding(end = 8.dp), maxLines = 2, overflow = TextOverflow.Ellipsis,
-        style = MaterialTheme.typography.bodyLarge, fontStyle = row.conversation.nameStyle)
+    val (name, statusEmoji) = conversationNameWithStatus(row.conversation, realm)
+    Text(name, Modifier.weight(1f).padding(end = 8.dp), maxLines = 2, overflow = TextOverflow.Ellipsis,
+        style = MaterialTheme.typography.bodyLarge, fontStyle = row.conversation.nameStyle, inlineContent = statusEmoji)
     if (row.hasMention) MentionMarker()
     VisibilityMark(row.visibility)
     val colors = ZulixTheme.colors
@@ -556,9 +561,10 @@ internal fun ConversationListItem(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 val time = row.lastMessageAt?.let { Times.listStamp(it, use24HourTime(realm.settings)) }
                 val name = @Composable { modifier: Modifier ->
-                    Text(conversationName(conversation, realm), modifier, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    val (text, statusEmoji) = conversationNameWithStatus(conversation, realm, oneToOneOnly = true)
+                    Text(text, modifier, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodyLarge, fontStyle = conversation.nameStyle,
-                        fontWeight = if (row.unread > 0) FontWeight.SemiBold else FontWeight.Normal)
+                        fontWeight = if (row.unread > 0) FontWeight.SemiBold else FontWeight.Normal, inlineContent = statusEmoji)
                 }
                 if (conversation is Conversation.Topic && showChannel) LineWithTime(time) { modifier ->
                     ChannelAndTopic(realm.channels[conversation.channelId], modifier) { name(Modifier.weight(1f, fill = false)) }
@@ -642,6 +648,23 @@ internal fun conversationName(conversation: Conversation, realm: RealmState): St
     is Conversation.Topic -> realm.topicName(conversation.topic)
     is Conversation.Direct ->
         if (conversation.otherUserIds.isEmpty()) stringResource(R.string.notes_to_self) else realm.directName(conversation)
+}
+
+/**
+ * [conversationName] with each person's status emoji after their name, as the web app's inbox
+ * shows them (inbox_ui.ts format_dm). With [oneToOneOnly], as its left sidebar's direct messages
+ * (pm_list_data.ts): only in a conversation with one other person, who isn't a bot.
+ */
+@Composable
+internal fun conversationNameWithStatus(
+    conversation: Conversation, realm: RealmState, oneToOneOnly: Boolean = false,
+): Pair<AnnotatedString, Map<String, InlineTextContent>> {
+    val names = (conversation as? Conversation.Direct)
+        ?.takeIf { it.otherUserIds.isNotEmpty() && it.otherUserIds.any { id -> realm.statusEmoji(id) != null } }
+        ?.takeIf { !oneToOneOnly || it.otherUserIds.size == 1 && realm.users[it.otherUserIds[0]]?.isBot != true }
+        // In the order of RealmState.directName.
+        ?.let { direct -> realm.directNamesWithStatus(direct, String.CASE_INSENSITIVE_ORDER) }
+    return if (names != null) namesWithStatus(names) else AnnotatedString(conversationName(conversation, realm)) to emptyMap()
 }
 
 @Composable

@@ -18,6 +18,7 @@ import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.model.UserGroup
 import dev.ondt.zulix.core.model.UserSettings
+import dev.ondt.zulix.core.model.UserStatus
 import dev.ondt.zulix.core.model.groupIdsOf
 import kotlinx.collections.immutable.PersistentMap
 import kotlinx.collections.immutable.PersistentSet
@@ -89,7 +90,14 @@ data class RealmState(
     val guestIndicator: Boolean = true,
     /** Your alert words, longest first, as the web app keeps them (alert_words.ts set_words). */
     val alertWords: List<String> = emptyList(),
+    /** The status of each user who set one, as the server keeps them: none is empty. */
+    val userStatus: PersistentMap<Int, UserStatus> = persistentHashMapOf(),
 ) {
+    /** The emoji the web app shows after someone's name. */
+    fun statusEmoji(userId: Int): Emoji? = userStatus[userId]?.emoji
+
+    fun statusText(userId: Int): String = userStatus[userId]?.text.orEmpty()
+
     /** A channel you can see, subscribed or not. */
     fun channel(id: Int): Channel? = channels[id] ?: otherChannels[id]
 
@@ -185,6 +193,9 @@ data class RealmState(
                     .toPersistentHashMap(),
                 guestIndicator = guestIndicator,
                 alertWords = sortedAlertWords(alertWords),
+                userStatus = userStatus.entries
+                    .mapNotNull { (id, status) -> id.toIntOrNull()?.let { it to status.toUserStatus() } }
+                    .filterNot { it.second.isEmpty }.toMap().toPersistentHashMap(),
             ).withUserGroups(userGroups.map { it.toUserGroup() }.associateBy { it.id }.toPersistentHashMap())
         }
     }
@@ -277,6 +288,11 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
         // As the web app does (user_group_edit.ts remove_deactivated_user_from_all_groups).
         if (event.person.isActive != false) state
         else state.withUserGroups(userGroups.mapGroups { it.withMembers(it.members - event.person.id) })
+    }
+    is Event.UserStatus -> {
+        val status = (userStatus[event.userId] ?: UserStatus())
+            .with(event.away, event.statusText, event.emojiName, event.emojiCode, event.reactionType)
+        copy(userStatus = if (status.isEmpty) userStatus.remove(event.userId) else userStatus.put(event.userId, status))
     }
     is Event.MutedUsers -> copy(mutedUserIds = event.users.mapTo(HashSet()) { it.id })
     is Event.UserSettingUpdated -> copy(settings = settings.with(event.property, event.value))

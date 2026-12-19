@@ -196,6 +196,8 @@
 
     <!-- Compose -->
     <string name="compose_placeholder">Message <xliff:g id="recipient">%s</xliff:g></string>
+    <!-- As the web app, when writing to one other person who set a status text. -->
+    <string name="compose_placeholder_status">Message <xliff:g id="recipient">%1$s</xliff:g> (<xliff:g id="status">%2$s</xliff:g>)</string>
     <string name="send">Send</string>
     <plurals name="message_too_long">
         <item quantity="one"><xliff:g id="count">%d</xliff:g> character over the limit</item>

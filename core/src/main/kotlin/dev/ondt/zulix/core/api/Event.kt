@@ -219,6 +219,17 @@ sealed interface Event {
         val submessage get() = dev.ondt.zulix.core.widget.Submessage(submessageId, senderId, msgType, content)
     }
 
+    /** A user changed their status: only what changed is there (see [dev.ondt.zulix.core.model.UserStatus.with]). */
+    @Serializable
+    data class UserStatus(
+        @SerialName("user_id") val userId: Int,
+        val away: Boolean? = null,
+        @SerialName("status_text") val statusText: String? = null,
+        @SerialName("emoji_name") val emojiName: String? = null,
+        @SerialName("emoji_code") val emojiCode: String? = null,
+        @SerialName("reaction_type") val reactionType: String? = null,
+    ) : Event
+
     /** Anything this version doesn't handle, including heartbeats. */
     data class Ignored(val type: String, val error: SerializationException? = null) : Event
 
@@ -253,6 +264,7 @@ sealed interface Event {
                 "user_group" to "remove" -> UserGroupRemoved.serializer()
                 "user_settings" to "update" -> UserSettingUpdated.serializer()
                 "muted_users" to null -> MutedUsers.serializer()
+                "user_status" to null -> UserStatus.serializer()
                 "alert_words" to null -> AlertWords.serializer()
                 "realm" to "update", "realm" to "update_dict" -> RealmUpdated.serializer()
                 "typing" to "start", "typing" to "stop" -> Typing.serializer()

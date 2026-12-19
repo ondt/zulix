@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.ondt.zulix.R
@@ -93,7 +94,7 @@ private val SenderToContent = InterelementSpace / 2
 @Composable
 fun MessageRow(
     item: FeedItem.Posted, sender: User?, onLongPress: () -> Unit,
-    onReact: (Emoji) -> Unit, onShowReactors: () -> Unit, modifier: Modifier = Modifier,
+    onReact: (Emoji) -> Unit, onShowReactors: () -> Unit, modifier: Modifier = Modifier, statusEmoji: StatusEmoji? = null,
 ) {
     val message = item.message
     val colors = ZulixTheme.colors
@@ -124,6 +125,7 @@ fun MessageRow(
                 isStarred = message.isStarred,
                 isEdited = message.showsEdited,
                 meMessage = message.content.takeIf { message.isMeMessage },
+                statusEmoji = statusEmoji,
             ) {
                 if (!message.isMeMessage) LongMessage(isUnread = !message.isRead,
                     if (item.showSender) Modifier.padding(top = SenderToContent) else Modifier) {
@@ -156,7 +158,8 @@ private fun EditedMarker(modifier: Modifier) = Text(stringResource(R.string.edit
 @Composable
 private fun MessageLayout(
     showSender: Boolean, name: String, avatarUrl: String?, isBot: Boolean, time: String, isStarred: Boolean,
-    isEdited: Boolean, meMessage: MessageContent?, meAlpha: Float = 1f, content: @Composable () -> Unit,
+    isEdited: Boolean, meMessage: MessageContent?, meAlpha: Float = 1f, statusEmoji: StatusEmoji? = null,
+    content: @Composable () -> Unit,
 ) {
     val colors = ZulixTheme.colors
     Row {
@@ -172,7 +175,7 @@ private fun MessageLayout(
         }
         CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.bodyLarge.copy(color = colors.text)) {
             Column(Modifier.weight(1f)) {
-                if (showSender || meMessage != null) Row {
+                if (showSender || meMessage != null) Row(if (meMessage != null) Modifier.padding(top = meMessageTop()) else Modifier) {
                     if (meMessage != null) {
                         Row(Modifier.weight(1f).alignByBaseline()) {
                             Box(Modifier.weight(1f, fill = false).alignByBaseline().alpha(meAlpha)) {
@@ -183,6 +186,7 @@ private fun MessageLayout(
                     } else Row(Modifier.weight(1f).alignByBaseline()) {
                         Text(name, Modifier.weight(1f, fill = false).alignByBaseline(), fontWeight = FontWeight.SemiBold,
                             color = colors.textStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (statusEmoji != null) StatusEmojiView(statusEmoji, Modifier.align(Alignment.CenterVertically))
                         if (isBot) AppIcon(R.drawable.ic_bot, Modifier.align(Alignment.CenterVertically).padding(start = 4.dp), 15.dp, colors.botIcon)
                         if (isEdited) EditedMarker(Modifier.padding(start = 6.dp).alignByBaseline())
                     }
@@ -198,6 +202,17 @@ private fun MessageLayout(
     }
 }
 
+/**
+ * As desktop's me-messages (message_row.css .is-me-message: the avatar's line-height is its
+ * height, and the text and time sit on that line's baseline): the first line is centered on the
+ * avatar, with the time beside it, and any more lines go on below.
+ */
+@Composable
+private fun meMessageTop(): Dp {
+    val line = with(LocalDensity.current) { LocalTextStyle.current.lineHeight.toDp() }
+    return 2.dp + ((AvatarSize - line) / 2).coerceAtLeast(0.dp)
+}
+
 /** "/me waves" reads as "**Name** waves". */
 private fun MessageContent.withoutMeCommand(name: String): MessageContent {
     val first = blocks.firstOrNull() as? Block.Paragraph ?: return this
@@ -208,7 +223,10 @@ private fun MessageContent.withoutMeCommand(name: String): MessageContent {
 }
 
 @Composable
-fun OutgoingRow(item: FeedItem.Outgoing, self: User?, onRetry: () -> Unit, onDiscard: () -> Unit, modifier: Modifier = Modifier) {
+fun OutgoingRow(
+    item: FeedItem.Outgoing, self: User?, onRetry: () -> Unit, onDiscard: () -> Unit, modifier: Modifier = Modifier,
+    statusEmoji: StatusEmoji? = null,
+) {
     val message: OutgoingMessage = item.message
     val colors = ZulixTheme.colors
     val error = message.error
@@ -218,7 +236,7 @@ fun OutgoingRow(item: FeedItem.Outgoing, self: User?, onRetry: () -> Unit, onDis
         val alpha = if (error == null) 0.55f else 1f
         val meMessage = if (message.isMeMessage) MessageContent(listOf(Block.Paragraph(listOf(Inline.Text(message.content))))) else null
         MessageLayout(item.showSender, self?.name.orEmpty(), self?.avatarUrl, isBot = false, time = "", isStarred = false,
-            isEdited = false, meMessage, alpha) {
+            isEdited = false, meMessage, alpha, statusEmoji) {
             if (meMessage == null) Text(message.content, Modifier.alpha(alpha))
             if (error != null) {
                 Text(stringResource(R.string.send_failed, errorMessage(error)),

@@ -18,6 +18,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.InputChip
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -26,6 +27,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,6 +60,9 @@ import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.compose.folded
+import dev.ondt.zulix.ui.feed.StatusEmoji
+import dev.ondt.zulix.ui.feed.StatusEmojiView
+import dev.ondt.zulix.ui.feed.statusEmojiOf
 import dev.ondt.zulix.ui.home.SectionTitle
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.filledButtonColors
@@ -150,7 +155,13 @@ private fun RecipientPicker(realm: RealmState, onPickChannel: (Channel) -> Unit,
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 pickedIds.forEach { id ->
                     val name = realm.userName(id)
-                    InputChip(selected = true, onClick = { pickedIds = pickedIds - id }, label = { Text(name) },
+                    // As the web app's input_pill.hbs, with the status emoji after the name.
+                    InputChip(selected = true, onClick = { pickedIds = pickedIds - id }, label = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(name)
+                            realm.statusEmojiOf(id)?.let { StatusEmojiView(it) }
+                        }
+                    },
                         trailingIcon = { AppIcon(R.drawable.ic_close, size = 14.dp, contentDescription = stringResource(R.string.remove_person, name)) })
                 }
                 TextButton({ onStart(Conversation.Direct.of(pickedIds, realm.selfUserId)) }) {
@@ -170,7 +181,7 @@ private fun RecipientPicker(realm: RealmState, onPickChannel: (Channel) -> Unit,
         if (people.isNotEmpty()) {
             item(key = "people") { SectionTitle(stringResource(R.string.new_conversation_people)) }
             items(people, key = { "u${it.id}" }) { user ->
-                PickerRow(user.name, { pickedIds = pickedIds + user.id; query = "" }) {
+                PickerRow(user.name, { pickedIds = pickedIds + user.id; query = "" }, realm.statusEmojiOf(user.id)) {
                     Avatar(user.avatarUrl?.let { absoluteUrl(it) }, 28.dp)
                 }
             }
@@ -187,10 +198,14 @@ private fun String.matches(query: String): Boolean {
 }
 
 @Composable
-private fun PickerRow(name: String, onClick: () -> Unit, icon: @Composable () -> Unit) = Row(
+private fun PickerRow(name: String, onClick: () -> Unit, status: StatusEmoji? = null, icon: @Composable () -> Unit) = Row(
     Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 16.dp),
     horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
     icon()
-    Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // As in the web app's typeahead_list_item.hbs.
+        if (status != null) CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.bodyLarge) { StatusEmojiView(status) }
+    }
 }

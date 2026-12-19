@@ -49,6 +49,8 @@ import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.ChannelIcon
+import dev.ondt.zulix.ui.feed.StatusEmojiView
+import dev.ondt.zulix.ui.feed.statusEmojiOf
 import dev.ondt.zulix.ui.theme.ZulixTheme
 
 @Composable
@@ -67,7 +69,7 @@ fun ComposeBox(
             Column(Modifier.fillMaxWidth().heightIn(max = 220.dp).verticalScroll(rememberScrollState())) {
                 HorizontalDivider(color = colors.divider)
                 suggestions.forEach { suggestion ->
-                    SuggestionRow(suggestion) { query?.let { state.complete(it, suggestion) } }
+                    SuggestionRow(suggestion, realm) { query?.let { state.complete(it, suggestion) } }
                 }
             }
         }
@@ -126,14 +128,18 @@ fun TextFieldState.insertBlock(block: String) = edit {
 }
 
 @Composable
-private fun SuggestionRow(suggestion: Suggestion, onClick: () -> Unit) = Row(
+private fun SuggestionRow(suggestion: Suggestion, realm: RealmState, onClick: () -> Unit) = Row(
     Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 9.dp),
     horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
     when (suggestion) {
         is Suggestion.Person -> {
             Avatar(suggestion.user.avatarUrl?.let { absoluteUrl(it) }, 26.dp)
-            Text(suggestion.user.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // As the web app's typeahead_list_item.hbs: the status emoji, then the bot icon.
+            Row(Modifier.weight(1f, fill = false), verticalAlignment = Alignment.CenterVertically) {
+                Text(suggestion.user.name, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                realm.statusEmojiOf(suggestion.user.id)?.let { StatusEmojiView(it) }
+            }
             if (suggestion.user.isBot) AppIcon(R.drawable.ic_bot, size = 16.dp, tint = ZulixTheme.colors.botIcon)
         }
         is Suggestion.InChannel -> {
