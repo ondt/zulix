@@ -20,12 +20,15 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,6 +41,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -47,6 +51,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.ui.components.AppIcon
@@ -138,10 +143,21 @@ private val Dark = WidgetColors(
 internal val widgetColors: WidgetColors @Composable get() = if (ZulixTheme.colors.isDark) Dark else Light
 
 /**
- * How tall the fields and the buttons beside them are: all the same, so a bar's parts line up,
- * as the web app stretches its buttons to its inputs; and a whole touch target for the buttons.
+ * The room above and below the text in the fields and the buttons beside them. The web app's
+ * widget inputs and add buttons (widgets.css) are a line of text (line-height normal, 1.326em
+ * in Source Sans 3) with 4px of padding and a 1px border above and below: 28.6px at its 14px
+ * base, so 32.4dp at Zulix's 16sp. Zulix's line is 22.5sp, so 5dp here gives the same height,
+ * and the box grows with the phone's font size instead of cutting the text off.
  */
-internal val BarHeight = 48.dp
+private val BarPadding = 5.dp
+
+/**
+ * How tall the fields and the buttons beside them are drawn: all the same, so a bar's parts
+ * line up, as the web app stretches its buttons to its inputs. Taps still find them across
+ * 48dp, which Compose gives a smaller target without making the row taller.
+ */
+@Composable
+internal fun barHeight(): Dp = with(LocalDensity.current) { LocalTextStyle.current.lineHeight.toDp() } + BarPadding * 2
 
 /** Room between a widget's parts: the web app's 5px gaps, at 16/14 of its old 14px base. */
 internal val WidgetGap = 6.dp
@@ -185,12 +201,16 @@ internal fun WidgetHeader(
 
 /** The cancel and save buttons next to a field being edited (widgets.css .poll-question-check). */
 @Composable
-private fun SquareButton(@DrawableRes icon: Int, label: String, onClick: () -> Unit) = OutlinedIconButton(
-    onClick, Modifier.size(BarHeight), shape = RoundedCornerShape(4.dp),
-    border = BorderStroke(1.dp, widgetColors.squareBorder), colors = IconButtonDefaults.outlinedIconButtonColors(widgetColors.button),
-) {
-    AppIcon(icon, size = 16.dp, tint = ZulixTheme.colors.text, contentDescription = label)
-}
+private fun SquareButton(@DrawableRes icon: Int, label: String, onClick: () -> Unit) =
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+        // 30.5px wide at 14px, so 35dp, and as tall as the field (flex: 0 0 30.5px; align-self: stretch).
+        OutlinedIconButton(
+            onClick, Modifier.size(width = 35.dp, height = barHeight()), shape = RoundedCornerShape(4.dp),
+            border = BorderStroke(1.dp, widgetColors.squareBorder), colors = IconButtonDefaults.outlinedIconButtonColors(widgetColors.button),
+        ) {
+            AppIcon(icon, size = 16.dp, tint = ZulixTheme.colors.text, contentDescription = label)
+        }
+    }
 
 /**
  * A one-line field, smaller than Material's usual 56dp ones, as the web app's widget inputs are,
@@ -213,7 +233,7 @@ internal fun WidgetField(
     Box(modifier) {
         BasicTextField(
             value, onValueChange,
-            Modifier.fillMaxWidth().heightIn(min = BarHeight).focusRequester(requester).onFocusChanged { isFocused = it.isFocused },
+            Modifier.fillMaxWidth().heightIn(min = barHeight()).focusRequester(requester).onFocusChanged { isFocused = it.isFocused },
             textStyle = style,
             singleLine = true,
             cursorBrush = SolidColor(ZulixTheme.colors.text),
@@ -226,7 +246,8 @@ internal fun WidgetField(
                 visualTransformation = VisualTransformation.None, interactionSource = interaction,
                 placeholder = { Text(placeholder, style = style, color = ZulixTheme.colors.textMuted) },
                 colors = colors,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                // 6px at the sides, as --input-horizontal-padding.
+                contentPadding = PaddingValues(horizontal = 7.dp, vertical = BarPadding),
                 container = {
                     OutlinedTextFieldDefaults.Container(true, false, interaction, colors = colors, shape = RoundedCornerShape(4.dp))
                 },
@@ -254,17 +275,19 @@ internal fun Modifier.widgetClickable(label: String?, role: Role, onClick: () ->
 @Composable
 internal fun AddButton(text: String, enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = widgetColors
-    OutlinedButton(
-        onClick, modifier.heightIn(min = BarHeight), enabled = enabled,
+    // Drawn as tall as the field beside it; Material's 40dp minimum and 48dp layout don't apply.
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) { OutlinedButton(
+        onClick, modifier.heightIn(min = barHeight()), enabled = enabled,
         shape = RoundedCornerShape(4.dp),
         colors = ButtonDefaults.outlinedButtonColors(
             containerColor = colors.button, contentColor = colors.add,
             disabledContainerColor = colors.addDisabledBackground, disabledContentColor = colors.addDisabled),
         border = BorderStroke(1.dp, if (enabled) colors.addBorder else colors.addDisabled.copy(alpha = 0.5f)),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+        // 14px at the sides (widgets.css button.poll-option), in the message's text, as there.
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = BarPadding),
     ) {
-        Text(text, style = LocalTextStyle.current.copy(fontWeight = FontWeight.Normal))
-    }
+        Text(text, style = MaterialTheme.typography.bodyLarge)
+    } }
 }
 
 /** A short note under a bar, where the web app has a tooltip on its disabled add button. */

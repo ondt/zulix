@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -53,8 +52,7 @@ internal fun ChoiceView(form: ChoiceForm, onChoose: ((Choice) -> Unit)?) {
     }
     val longPress = LocalWidgetLongPress.current
     val label = stringResource(R.string.zform_send_reply)
-    // The buttons' 48dp targets already keep the rows apart.
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (form.heading.isNotEmpty()) Text(form.heading, fontWeight = FontWeight.SemiBold, color = ZulixTheme.colors.textStrong)
         form.choices.forEach { choice ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -71,9 +69,11 @@ internal fun ChoiceView(form: ChoiceForm, onChoose: ((Choice) -> Unit)?) {
 private const val SENDING_MILLIS = 1500L
 
 /**
- * A Material 3 filled tonal button: fully rounded, 40dp tall, a 48dp target, the selected
- * chip's tint, faded while it can't be tapped. Built on a surface because Material's button
- * takes no long press, which here opens the message's menu like the rest of the message.
+ * A Material 3 filled tonal button in its extra-small size: fully rounded, 32dp tall, as tall as
+ * the poll's and to-do list's buttons, in the selected chip's tint, faded while it can't be
+ * tapped. Taps find it across 48dp, which Compose gives a smaller target without making the
+ * row taller. Built on a surface because Material's button takes no long press, which here opens
+ * the message's menu like the rest of the message.
  */
 @Composable
 private fun ChoiceButton(text: String, label: String, enabled: Boolean, onLongPress: (() -> Unit)?, onClick: () -> Unit) {
@@ -84,11 +84,11 @@ private fun ChoiceButton(text: String, label: String, enabled: Boolean, onLongPr
         contentColor = colors.textStrong.copy(alpha = if (enabled) 1f else 0.5f),
         shape = shape,
         modifier = Modifier
-            .minimumInteractiveComponentSize()
             .clip(shape)
             .combinedClickable(enabled = enabled, onClickLabel = label, role = Role.Button, onLongClick = onLongPress, onClick = onClick),
     ) {
-        Box(Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 40.dp).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 32.dp).padding(horizontal = 12.dp, vertical = 4.dp),
+            contentAlignment = Alignment.Center) {
             Text(text, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
     }
