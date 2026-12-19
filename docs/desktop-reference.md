@@ -63,6 +63,10 @@ Code, in `web/src/`:
 - `submessage.ts`, `widgetize.ts`, `poll_data.ts`, `poll_widget.ts`, `todo_data.ts`, `todo_widget.ts`,
   `widget_schema.ts` and `templates/widgets/`: polls and to-do lists
 
+Math: the server renders it with KaTeX (`zerver/lib/tex.py`, `web/server/katex_server.ts`), at the
+version in `package.json` and `pnpm-lock.yaml` (0.17.0 at this commit). Zulix draws KaTeX's HTML
+following that version's `dist/katex.css` (core's `KatexLayout.kt`) and bundles its `dist/fonts`.
+
 Server, in `zerver/`: `lib/narrow.py`, `lib/emoji.py`, `lib/thumbnail.py`,
 `actions/realm_emoji.py`, `lib/widget.py`, `views/submessage.py` and `lib/validator.py`
 (validate_poll_data, validate_todo_data) for polls and to-do lists, and `lib/mobile_auth_otp.py`
