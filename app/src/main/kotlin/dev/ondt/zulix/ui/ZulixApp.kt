@@ -42,6 +42,7 @@ import dev.ondt.zulix.ui.image.ImageViewerScreen
 import dev.ondt.zulix.ui.video.VideoPlayerScreen
 import dev.ondt.zulix.ui.login.LoginScreen
 import dev.ondt.zulix.ui.newconversation.NewConversationScreen
+import dev.ondt.zulix.ui.search.SearchScreen
 import dev.ondt.zulix.ui.settings.AboutScreen
 import dev.ondt.zulix.ui.settings.AccountSettingsScreen
 import dev.ondt.zulix.ui.settings.AppSettingsScreen
@@ -141,6 +142,7 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
                                 VideoPlayerScreen(environment.absolute(it.url), it.title, ::back,
                                     onOpenExternally = { links.openVideo(it.url, isFile = true) }, onDownload = { links.open(it.url) })
                             }
+                            entry<Screen.Search> { SearchScreen(it.scope, ::back) }
                             entry<Screen.Settings> { SettingsScreen(::back, ::navigate) }
                             entry<Screen.AccountSettings> { AccountSettingsScreen(::back) }
                             entry<Screen.AppSettings> { AppSettingsScreen(::back, ::navigate) }

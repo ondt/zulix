@@ -17,6 +17,8 @@ sealed interface Screen : NavKey {
     @Serializable data class ImageViewer(val url: String, val title: String) : Screen
     /** An uploaded or linked video file, played in the app. */
     @Serializable data class VideoPlayer(val url: String, val title: String) : Screen
+    /** Message search, everywhere you can read or only in [scope]: a conversation or a channel. */
+    @Serializable data class Search(val scope: Narrow? = null) : Screen
     /** Settings' first page, which opens the ones below. */
     @Serializable data object Settings : Screen
     /** Settings saved in the Zulip account, which other Zulip apps share. */
