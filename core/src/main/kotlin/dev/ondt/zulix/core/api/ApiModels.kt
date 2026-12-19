@@ -92,6 +92,8 @@ data class InitialSnapshot(
     @SerialName("realm_presence_disabled") val isPresenceOff: Boolean = false,
     @SerialName("server_presence_ping_interval_seconds") val presenceIntervalSeconds: Int = 60,
     @SerialName("server_presence_offline_threshold_seconds") val presenceOfflineAfterSeconds: Int = 200,
+    /** Whether names of guests get "(guest)" after them. The server's default is on. */
+    @SerialName("realm_enable_guest_user_indicator") val guestIndicator: Boolean = true,
 )
 
 @Serializable
@@ -122,8 +124,9 @@ data class ApiUser(
     @SerialName("is_bot") val isBot: Boolean = false,
     @SerialName("is_active") val isActive: Boolean = true,
     val email: String = "",
+    val role: Int = User.ROLE_MEMBER,
 ) {
-    fun toUser(isActive: Boolean = this.isActive) = User(id, fullName, avatarUrl, isBot, isActive, email)
+    fun toUser(isActive: Boolean = this.isActive) = User(id, fullName, avatarUrl, isBot, isActive, email, role)
 }
 
 @Serializable

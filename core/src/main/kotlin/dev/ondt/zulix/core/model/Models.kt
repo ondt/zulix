@@ -45,7 +45,23 @@ data class User(
     val isActive: Boolean = true,
     /** As the server shows it to you, which may be a made-up address. */
     val email: String = "",
-)
+    /** The server's role: 600 for a guest. */
+    val role: Int = ROLE_MEMBER,
+) {
+    val isGuest get() = role == ROLE_GUEST
+
+    /**
+     * A stand-in the server sends for someone you can't see, as a guest who may only see some
+     * people (zerver/lib/users.py get_data_for_inaccessible_user): the web app shows what the
+     * message says for them.
+     */
+    val isInaccessible get() = name == "Unknown user" && email.startsWith("user$id@")
+
+    companion object {
+        const val ROLE_MEMBER = 400
+        const val ROLE_GUEST = 600
+    }
+}
 
 data class Channel(
     val id: Int,

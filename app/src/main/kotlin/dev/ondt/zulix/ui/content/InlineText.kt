@@ -1,9 +1,12 @@
 package dev.ondt.zulix.ui.content
 
+import androidx.annotation.DrawableRes
 import androidx.annotation.VisibleForTesting
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,6 +22,10 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -42,9 +49,11 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
+import dev.ondt.zulix.R
 import dev.ondt.zulix.core.content.Block
 import dev.ondt.zulix.core.content.CodeToken
 import dev.ondt.zulix.core.content.Inline
+import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.data.EmojiImages
 import dev.ondt.zulix.ui.components.EmojiImage
@@ -64,10 +73,11 @@ fun InlineText(
     val environment = LocalContentEnvironment.current
     val math = rememberInlineMath(inlines, style)
     val message = LocalMessageContext.current
-    val written = remember(inlines, colors, environment, math, message) {
-        InlineWriter(colors, environment, math, message).write(inlines)
+    val textColor = style.color.takeOrElse { LocalContentColor.current }
+    val written = remember(inlines, colors, environment, math, message, textColor) {
+        InlineWriter(colors, environment, math, message, textColor).write(inlines)
     }
-    val inlineContent = remember(inlines, environment, math) {
+    val inlineContent = remember(written, environment, math) {
         val emoji = if (environment.showsEmojiAsText) emptyMap()
         else inlines.emoji().associate { emoji ->
             emoji.key to InlineTextContent(Placeholder(EMOJI_SIZE, EMOJI_SIZE, PlaceholderVerticalAlign.TextCenter)) {
@@ -79,7 +89,8 @@ fun InlineText(
                 }
             }
         }
-        emoji + math.inlineContent
+        val icons = written.icons.associate { it.key to it.content() }
+        emoji + math.inlineContent + icons
     }
     // Images in the line (MediaPreviews.kt) make it taller, which a fixed line height wouldn't allow.
     val pictures = pictureContent(inlines, style)
@@ -136,8 +147,33 @@ private const val NARROW_SPACE_EM = 0.12f
 /** U+2060 WORD JOINER: no line break on either side of it (UAX #14 class WJ). */
 private const val WORD_JOINER = '\u2060'
 
-/** The text with what [drawMarks] draws on it. */
-private class Written(val text: AnnotatedString, val marks: List<Mark>)
+/** The text with what [drawMarks] draws on it, and the icons in it. */
+private class Written(val text: AnnotatedString, val marks: List<Mark>, val icons: Set<InlineIcon>)
+
+/**
+ * An icon in the text, as the web app draws its icon font there: [size] em of the text tall,
+ * [aspect] times as wide, its middle [middle] em above the baseline, with [before] and [after]
+ * em of room beside it. It doesn't make the line taller.
+ */
+private data class InlineIcon(
+    @DrawableRes val id: Int, val size: Float, val middle: Float, val color: Color,
+    val aspect: Float = 1f, val before: Float = 0f, val after: Float = 0f,
+) {
+    val key = "icon:$id:$size:$middle:${color.value}:$before:$after"
+
+    fun content() = InlineTextContent(
+        Placeholder((before + size * aspect + after).em, size.em, PlaceholderVerticalAlign.AboveBaseline),
+    ) {
+        val painter = painterResource(id)
+        Canvas(Modifier.fillMaxSize()) {
+            val em = size.height / this@InlineIcon.size
+            // The placeholder sits on the baseline; move the icon to where its middle belongs.
+            translate(left = before * em, top = (this@InlineIcon.size / 2 - middle) * em) {
+                with(painter) { draw(Size(this@InlineIcon.size * aspect * em, size.height), colorFilter = ColorFilter.tint(color)) }
+            }
+        }
+    }
+}
 
 private sealed interface Mark {
     val start: Int
@@ -170,15 +206,19 @@ private class InlineWriter(
     private val environment: ContentEnvironment,
     private val math: InlineMath,
     private val message: MessageContext,
+    /** The text's color, for icons drawn in it. */
+    private val textColor: Color,
 ) {
     private val out = AnnotatedString.Builder()
     private val marks = mutableListOf<Mark>()
+    private val icons = mutableSetOf<InlineIcon>()
     private val emoji = mutableListOf<IntRange>()
+    private val directory = environment.directory
     private var inLink = false
 
     fun write(inlines: List<Inline>): Written {
         writeAll(inlines)
-        return Written(out.toAnnotatedString(), marks)
+        return Written(out.toAnnotatedString(), marks, icons)
     }
 
     private fun writeAll(inlines: List<Inline>): Unit = with(out) {
@@ -211,6 +251,19 @@ private class InlineWriter(
     }
 
     private fun pad(padding: Padding) = out.withStyle(padding.style) { append('\u202F') }
+
+    /**
+     * An icon is a placeholder, U+FFFC to the line breaker, which allows a break on either side:
+     * [joined] puts a word joiner before or after it, against the text it belongs with.
+     */
+    private fun icon(icon: InlineIcon, joined: Joined) {
+        icons += icon
+        if (joined == Joined.BEFORE) out.append(WORD_JOINER)
+        out.appendInlineContent(icon.key, "\u2063")
+        if (joined == Joined.AFTER) out.append(WORD_JOINER)
+    }
+
+    private enum class Joined { BEFORE, AFTER }
 
     // The web app's link text, and its underline in the same color at 30% (--color-markdown-link-decoration),
     // with gaps under emoji as they are pictures there. Pressed, the text takes --color-markdown-link-active.
@@ -254,22 +307,52 @@ private class InlineWriter(
                 if (mention.isTopicWildcard) message.isTopicWildcardMentioned else message.isChannelWildcardMentioned
             Inline.MentionKind.GROUP -> mention.groupId in environment.selfGroupIds
         }
-        val style = SpanStyle(
-            color = when {
-                !isYou -> colors.otherMentionText
-                isGroup -> colors.groupMentionText
-                else -> colors.directMentionText
-            },
-            fontWeight = if (isYou) FontWeight.SemiBold else null)
+        val color = when {
+            !isYou -> colors.otherMentionText
+            isGroup -> colors.groupMentionText
+            else -> colors.directMentionText
+        }
+        val style = SpanStyle(color = color, fontWeight = if (isYou) FontWeight.SemiBold else null)
+        val user = mention.userId?.takeIf { mention.kind == Inline.MentionKind.USER }?.let { directory.users[it] }
+            ?.takeUnless { it.isInaccessible }
         background(BoxFont.TEXT, if (isGroup) colors.groupMentionChip else colors.directMentionChip, padding = Padding.MENTION) {
-            out.withStyle(style) { append(unbroken(mention.text)) }
+            out.withStyle(style) { append(unbroken(mentionText(mention, user))) }
+            // mention_content_wrapper.hbs, sized and placed as rendered_markdown.css .user-mention
+            // i.zulip-icon-bot: the mention's 0.95em, 0.3 of that before it, its middle at half the
+            // x-height (0.478em in Source Sans 3) plus 1px above the baseline.
+            if (user != null && user.isBot && !(directory.showsGuests && user.isGuest)) {
+                icon(InlineIcon(R.drawable.ic_bot, size = 0.95f, middle = 0.95f * 0.478f / 2 + WEB_PX,
+                    color = color.takeOrElse { textColor }, before = 0.3f * 0.95f), Joined.BEFORE)
+            }
         }
     }
 
-    // The web app's time (rendered_markdown.css time), without its clock icon.
+    /**
+     * rendered_markdown.ts set_name_in_mention_element: a person by their current name, with
+     * "(guest)" where the organization marks guests, and a group by its current name, the
+     * built-in ones as the web app names them. "@" unless silent. Someone or a group this app
+     * doesn't know keeps the name the server wrote.
+     */
+    private fun mentionText(mention: Inline.Mention, user: User?): String {
+        val at = if (mention.isSilent) "" else "@"
+        return when (mention.kind) {
+            Inline.MentionKind.USER -> when {
+                user == null -> mention.text
+                directory.showsGuests && user.isGuest -> directory.guestName(at + user.name)
+                else -> at + user.name
+            }
+            Inline.MentionKind.GROUP ->
+                mention.groupId?.let { directory.userGroups[it] }?.let { at + directory.groupName(it) } ?: mention.text
+            Inline.MentionKind.WILDCARD -> mention.text
+        }
+    }
+
+    // The web app's time (rendered_markdown.css time, markdown_timestamp.hbs): its clock icon at
+    // the text's size, centered on the line, 3px before the date.
     private fun time(time: Inline.Time) {
         pad(Padding.TIME_MARGIN)
         background(BoxFont.TEXT, colors.timeChip, colors.timeRing, Padding.TIME) {
+            icon(InlineIcon(R.drawable.ic_clock, size = 1f, middle = TEXT_MIDDLE, color = textColor, after = 3 * WEB_PX), Joined.AFTER)
             out.append(unbroken(Times.dateAndTime(time.instant, environment.use24HourTime)))
         }
         pad(Padding.TIME_MARGIN)
@@ -285,6 +368,12 @@ private class InlineWriter(
         marks += Background(start, out.length, font, color, ring)
     }
 }
+
+/**
+ * The middle of a line of Source Sans 3 (ascent 1em, descent 0.326em), above the baseline: where
+ * the web app's align-self: center puts an icon in a line of text.
+ */
+private const val TEXT_MIDDLE = (1f - 0.326f) / 2
 
 /**
  * The web app's white-space: nowrap, for mentions and times: no-break spaces, and a word joiner
@@ -399,7 +488,7 @@ fun List<Block>.isOnlyEmoji(): Boolean {
 @VisibleForTesting
 internal class InlineTextForTest(
     val text: AnnotatedString,
-    /** The placeholders the text's inline content asks for: none yet. */
+    /** The icons' placeholders, as the text's inline content asks for them. */
     val placeholders: List<AnnotatedString.Range<Placeholder>>,
     /** The mentions, times and inline code, each with its padding. */
     val pills: List<IntRange>,
@@ -408,9 +497,17 @@ internal class InlineTextForTest(
 @VisibleForTesting
 internal fun inlineTextForTest(
     inlines: List<Inline>, colors: ZulixColors, environment: ContentEnvironment,
-    message: MessageContext = MessageContext(),
+    message: MessageContext = MessageContext(), textColor: Color = Color.Black,
 ): InlineTextForTest {
-    val written = InlineWriter(colors, environment, InlineMath.None, message).write(inlines)
+    val written = InlineWriter(colors, environment, InlineMath.None, message, textColor).write(inlines)
+    val icons = written.icons.associateBy { it.key }
+    val placeholders = written.text.getStringAnnotations(INLINE_CONTENT_TAG, 0, written.text.length).mapNotNull { range ->
+        val icon = icons[range.item] ?: return@mapNotNull null
+        AnnotatedString.Range(icon.content().placeholder, range.start, range.end)
+    }
     val pills = written.marks.filterIsInstance<Background>().map { it.start until it.end }
-    return InlineTextForTest(written.text, emptyList(), pills)
+    return InlineTextForTest(written.text, placeholders, pills)
 }
+
+/** The annotation appendInlineContent marks inline content with. */
+private const val INLINE_CONTENT_TAG = "androidx.compose.foundation.text.inlineContent"

@@ -80,7 +80,10 @@ data class RealmState(
     val selfGroupIds: Set<Int> = emptySet(),
     /** The organization's media_preview_size, in percent; as of register. */
     val mediaPreviewSize: Int = 100,
+    /** Whether guests' names get "(guest)" after them (realm_enable_guest_user_indicator). */
+    val guestIndicator: Boolean = true,
 ) {
+
     fun withUserGroups(groups: PersistentMap<Int, UserGroup>): RealmState =
         if (groups === userGroups) this else copy(userGroups = groups, selfGroupIds = groupIdsOf(groups, selfUserId))
 
@@ -169,6 +172,7 @@ data class RealmState(
                 presenceInterval = presenceIntervalSeconds.seconds,
                 presenceOfflineAfter = presenceOfflineAfterSeconds.seconds,
                 mediaPreviewSize = mediaPreviewSize,
+                guestIndicator = guestIndicator,
             ).withUserGroups(userGroups.map { it.toUserGroup() }.associateBy { it.id }.toPersistentHashMap())
         }
     }
@@ -242,7 +246,8 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
             name = event.person.fullName ?: it.name,
             avatarUrl = event.person.avatarUrl ?: it.avatarUrl,
             isActive = event.person.isActive ?: it.isActive,
-            email = event.person.newEmail ?: it.email)))
+            email = event.person.newEmail ?: it.email,
+            role = event.person.role ?: it.role)))
     } ?: this).let { state ->
         // As the web app does (user_group_edit.ts remove_deactivated_user_from_all_groups).
         if (event.person.isActive != false) state
@@ -268,6 +273,12 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
     is Event.UserGroupRemoved -> withUserGroups(userGroups.remove(event.groupId))
 
     is Event.CustomEmojiChanged -> copy(customEmoji = event.emoji.mapValues { it.value.toCustomEmoji() })
+
+    is Event.RealmUpdated -> {
+        val changes = if (event.property.isNotEmpty() && event.property != "default") mapOf(event.property to event.value)
+            else event.data
+        changes["enable_guest_user_indicator"].boolean?.let { copy(guestIndicator = it) } ?: this
+    }
 
     is Event.Reaction, is Event.Submessage, is Event.Typing, is Event.Ignored -> this
 }

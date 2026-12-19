@@ -269,4 +269,17 @@
     <string name="error_offline">Can\'t reach the server. Check your connection.</string>
     <string name="error_unexpected">Something went wrong: <xliff:g id="detail">%s</xliff:g></string>
     <string name="image_failed">Couldn\'t load the image.</string>
+
+    <!-- Message bodies -->
+    <!-- After a guest's name in a mention, as the web app writes "@{name} (guest)". -->
+    <string name="mention_guest"><xliff:g id="name">%s</xliff:g> (guest)</string>
+    <!-- The web app's names for the built-in groups (settings_config.ts system_user_groups_list). -->
+    <string name="group_role_internet">Everyone on the internet</string>
+    <string name="group_role_everyone">Everyone including guests</string>
+    <string name="group_role_members">Everyone except guests</string>
+    <string name="group_role_fullmembers">Full members</string>
+    <string name="group_role_moderators">Moderators</string>
+    <string name="group_role_administrators">Administrators</string>
+    <string name="group_role_owners">Owners</string>
+    <string name="group_role_nobody">Nobody</string>
 </resources>

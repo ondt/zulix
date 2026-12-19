@@ -1,7 +1,68 @@
 package dev.ondt.zulix.ui.content
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalContext
+import dev.ondt.zulix.R
+import dev.ondt.zulix.core.model.User
+import dev.ondt.zulix.core.model.UserGroup
+import dev.ondt.zulix.core.session.RealmState
+
+/**
+ * What the web app looks up while it draws a message (rendered_markdown.ts update_elements):
+ * people's and groups' current names, so a mention shows the name it has now rather than the
+ * one it had when the message was sent.
+ *
+ * Compared by identity, so a change only redraws messages when the app makes a new one.
+ */
+@Stable
+class ContentDirectory(
+    val users: Map<Int, User> = emptyMap(),
+    val userGroups: Map<Int, UserGroup> = emptyMap(),
+    /** Whether a guest's name gets "(guest)" after it (realm_enable_guest_user_indicator). */
+    val showsGuests: Boolean = false,
+    /** "Name (guest)". */
+    val guestName: (String) -> String = { "$it (guest)" },
+    /** The names the web app shows for the built-in groups, such as role:members, by their name. */
+    val systemGroupNames: Map<String, String> = emptyMap(),
+) {
+    /** user_groups.ts get_display_group_name. */
+    fun groupName(group: UserGroup): String = systemGroupNames[group.name] ?: group.name
+
+    companion object {
+        val EMPTY = ContentDirectory()
+    }
+}
+
+/** The [ContentDirectory] for [realm], made again only when one of the parts it uses changes. */
+@Composable
+fun rememberContentDirectory(realm: RealmState?): ContentDirectory {
+    val resources = LocalContext.current.resources
+    val users = realm?.users
+    val groups = realm?.userGroups
+    val showsGuests = realm?.guestIndicator ?: false
+    return remember(resources, users, groups, showsGuests) {
+        if (realm == null) return@remember ContentDirectory.EMPTY
+        ContentDirectory(
+            users = users.orEmpty(),
+            userGroups = groups.orEmpty(),
+            showsGuests = showsGuests,
+            guestName = { resources.getString(R.string.mention_guest, it) },
+            systemGroupNames = mapOf(
+                "role:internet" to R.string.group_role_internet,
+                "role:everyone" to R.string.group_role_everyone,
+                "role:members" to R.string.group_role_members,
+                "role:fullmembers" to R.string.group_role_fullmembers,
+                "role:moderators" to R.string.group_role_moderators,
+                "role:administrators" to R.string.group_role_administrators,
+                "role:owners" to R.string.group_role_owners,
+                "role:nobody" to R.string.group_role_nobody,
+            ).mapValues { resources.getString(it.value) })
+    }
+}
 
 /**
  * What drawing a message's body needs to know about the message itself, from its flags: the web

@@ -32,6 +32,7 @@ import dev.ondt.zulix.data.SessionState
 import dev.ondt.zulix.ui.channel.ChannelTopicsScreen
 import dev.ondt.zulix.ui.content.ContentEnvironment
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
+import dev.ondt.zulix.ui.content.rememberContentDirectory
 import dev.ondt.zulix.ui.feed.FeedScreen
 import dev.ondt.zulix.ui.home.CustomizeTabsScreen
 import dev.ondt.zulix.ui.home.HomeListScreen
@@ -88,10 +89,11 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
     val selfGroupIds = realm?.selfGroupIds ?: emptySet()
     val mediaPreviewSize = realm?.mediaPreviewSize ?: 100
     val animatesImagePreviews = realm?.settings?.animateImagePreviews != "never"
-    val environment = remember(state, use24Hour, links, emojiset, selfGroupIds, mediaPreviewSize, animatesImagePreviews) {
+    val directory = rememberContentDirectory(realm)
+    val environment = remember(state, use24Hour, links, emojiset, selfGroupIds, mediaPreviewSize, animatesImagePreviews, directory) {
         ContentEnvironment(
             realmUrl = state.account.realmUrl, selfUserId = state.account.userId, use24HourTime = use24Hour,
-            emojiset = emojiset, selfGroupIds = selfGroupIds,
+            emojiset = emojiset, selfGroupIds = selfGroupIds, directory = directory,
             mediaPreviewSize = mediaPreviewSize, animatesImagePreviews = animatesImagePreviews,
             onOpenLink = links::open,
             onOpenVideo = links::openVideo,

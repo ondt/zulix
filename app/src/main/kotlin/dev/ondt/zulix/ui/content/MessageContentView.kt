@@ -66,6 +66,8 @@ data class ContentEnvironment(
     val selfGroupIds: Set<Int> = emptySet(),
     /** The key of your [Emojiset]. */
     val emojiset: String = Emojiset.GOOGLE,
+    /** Current names of people and groups, for mentions. */
+    val directory: ContentDirectory = ContentDirectory.EMPTY,
     val onOpenLink: (String) -> Unit = {},
     val onOpenImage: (Image) -> Unit = {},
     /** Opens a video where it can play; isFile is for a video file rather than a page such as YouTube's. */
