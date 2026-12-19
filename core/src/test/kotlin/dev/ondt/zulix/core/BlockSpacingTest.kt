@@ -2,6 +2,7 @@ package dev.ondt.zulix.core
 
 import dev.ondt.zulix.core.content.Block
 import dev.ondt.zulix.core.content.Spacing
+import dev.ondt.zulix.core.content.leadingSpaces
 import dev.ondt.zulix.core.content.parseMessageContent
 import dev.ondt.zulix.core.content.spacingBeforeItem
 import dev.ondt.zulix.core.content.spacingBetween
@@ -58,6 +59,18 @@ class BlockSpacingTest {
         assertEquals(1f, trailingSpaces(parseMessageContent("<p>one</p>").blocks))
         assertEquals(2f, trailingSpaces(parseMessageContent("<p>one</p>\n<hr>").blocks))
         assertEquals(0f, trailingSpaces(emptyList()))
+    }
+
+    @Test fun whatIsAboveTheFirstBlock() {
+        fun leading(html: String) = leadingSpaces(parseMessageContent(html).blocks)
+        assertEquals(0f, leading("<p>one</p>\n<p>two</p>"))
+        assertEquals(0f, leading("<h1>Title</h1>\n<p>two</p>"))
+        // A rule keeps its 2s, also from inside a quote or a list, whose margins it takes.
+        assertEquals(2f, leading("<hr>\n<p>two</p>"))
+        assertEquals(2f, leading("<blockquote>\n<hr>\n<p>quoted</p>\n</blockquote>"))
+        assertEquals(2f, leading("<ul>\n<li>\n<hr>\n</li>\n</ul>"))
+        assertEquals(0f, leading("<blockquote>\n<p>quoted</p>\n</blockquote>"))
+        assertEquals(0f, leadingSpaces(emptyList()))
     }
 
     @Test fun aGalleryInsideAParagraphHasHalfASpaceFromItsText() {

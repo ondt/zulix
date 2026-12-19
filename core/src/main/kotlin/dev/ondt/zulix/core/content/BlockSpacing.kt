@@ -42,6 +42,15 @@ fun spacingBeforeItem(list: Block.ItemList, index: Int): Spacing {
     return Spacing(maxOf(above, topMargin(first, null, !list.loose)))
 }
 
+/**
+ * The top margin of the first of [blocks], in s: the room above them where they open a message or
+ * a spoiler's content. The web app keeps it inside those, as they hide their overflow or have
+ * padding (message_row.css .message_content, rendered_markdown.css .spoiler-content), so a message
+ * opening with a rule has 2s above it, as one opening with a quote of a rule does. A paragraph or
+ * a heading opening one has none (rendered_markdown.css h1:first-child).
+ */
+fun leadingSpaces(blocks: List<Block>): Float = blocks.firstOrNull()?.let { topMargin(it, null, false) } ?: 0f
+
 /** The bottom margin of the last of [blocks], in s: what's left below them where nothing follows. */
 fun trailingSpaces(blocks: List<Block>, bareText: Boolean = false): Float =
     blocks.lastOrNull()?.let { bottomMargin(it, next = null, bareText) } ?: 0f

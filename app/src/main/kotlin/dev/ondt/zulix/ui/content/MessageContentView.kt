@@ -81,6 +81,7 @@ import dev.ondt.zulix.core.content.Block
 import dev.ondt.zulix.core.content.Image
 import dev.ondt.zulix.core.content.MessageContent
 import dev.ondt.zulix.core.content.Spacing
+import dev.ondt.zulix.core.content.leadingSpaces
 import dev.ondt.zulix.core.content.spacingBeforeItem
 import dev.ondt.zulix.core.content.spacingBetween
 import dev.ondt.zulix.core.content.trailingSpaces
@@ -144,6 +145,10 @@ fun MessageContentView(content: MessageContent, modifier: Modifier = Modifier) {
         LocalTextStyle provides style,
     ) {
         Column(modifier) {
+            // A message opening with a block that has room above it, such as a rule, keeps that
+            // room, as in the web app (BlockSpacing.kt leadingSpaces).
+            val leading = leadingSpaces(content.blocks)
+            if (leading > 0) Spacer(Modifier.height(InterelementSpace * leading))
             Blocks(content.blocks)
             // The web app keeps the last block's bottom margin inside the message (message_row.css
             // .message_content hides its overflow), and the feed puts s between messages: so a
@@ -483,6 +488,7 @@ private fun SpoilerBlock(block: Block.Spoiler) {
             Column(Modifier.fillMaxWidth()) {
                 HorizontalDivider(color = SpoilerBorder)
                 Column(Modifier.padding(px * 5)) {
+                    Spacer(Modifier.height(InterelementSpace * leadingSpaces(block.content)))
                     Blocks(block.content)
                     Spacer(Modifier.height(InterelementSpace * trailingSpaces(block.content)))
                 }
