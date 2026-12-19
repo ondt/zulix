@@ -312,6 +312,7 @@ fun AboutScreen(
     onOpenLicenses: () -> Unit,
 ) {
     val realm by viewModel.realm.collectAsStateWithLifecycle()
+    ReadLicenseIndexAhead()
     AboutContent(realm?.featureLevel, onBack, onOpenLicenses, onOpenCrashReports)
 }
 

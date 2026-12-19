@@ -61,15 +61,25 @@ private const val FOLDER = "licenses"
 
 private val Margin = 16.dp
 
-private suspend fun AssetManager.licenseIndex(): List<LicensedComponent> = withContext(Dispatchers.IO) {
+/** The index once read. About reads it ahead ([ReadLicenseIndexAhead]), so that Licenses opens with its list. */
+@Volatile
+private var readIndex: List<LicensedComponent>? = null
+
+private suspend fun AssetManager.licenseIndex(): List<LicensedComponent> = readIndex ?: withContext(Dispatchers.IO) {
     parseLicenseIndex(open("$FOLDER/index.txt").bufferedReader().use { it.readText() })
+}.also { readIndex = it }
+
+@Composable
+fun ReadLicenseIndexAhead() {
+    val assets = LocalContext.current.assets
+    LaunchedEffect(assets) { assets.licenseIndex() }
 }
 
 /** The parts of the app that others made, with their licenses; a tap shows the full text. */
 @Composable
 fun LicensesScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
     val assets = LocalContext.current.assets
-    val components by produceState(emptyList<LicensedComponent>()) { value = assets.licenseIndex() }
+    val components by produceState(readIndex.orEmpty()) { value = assets.licenseIndex() }
     LicensePage(stringResource(R.string.licenses), onBack) {
         items(components, key = { it.name }) { component ->
             Column(
