@@ -5,7 +5,7 @@ Reads the release build's dependencies from Gradle and each library's POM from G
 (~/.gradle/caches/modules-2, or $GRADLE_USER_HOME's), following parent POMs when a POM names no
 license itself. Run it again when the dependencies change:
 
-    ./gradlew -q :app:dependencies --configuration releaseRuntimeClasspath | tools/list-library-licenses.py
+    gradle -q :app:dependencies --configuration releaseRuntimeClasspath | tools/list-library-licenses.py
 
 A license this doesn't know stops it, so that a new one gets its text in licenses/ and a line in
 LICENSES below before the list goes out.

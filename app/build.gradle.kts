@@ -12,6 +12,7 @@ plugins {
 android {
     namespace = "dev.ondt.zulix"
     compileSdk { version = release(37) { minorApiLevel = 2 } }
+    buildToolsVersion = "37.0.0"
 
     defaultConfig {
         applicationId = "dev.ondt.zulix"
