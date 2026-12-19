@@ -134,7 +134,8 @@ private fun NewTask(list: TodoList, send: (JsonObject) -> Unit) {
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(WidgetGap), verticalArrangement = Arrangement.spacedBy(WidgetGap)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(WidgetGap), verticalArrangement = Arrangement.spacedBy(WidgetGap),
+            itemVerticalAlignment = Alignment.CenterVertically) {
             WidgetField(name, { name = it }, stringResource(R.string.todo_new_task),
                 Modifier.weight(1f).widthIn(min = 130.dp).focusRequester(nameFocus), ImeAction.Next) { descriptionFocus.requestFocus() }
             WidgetField(description, { description = it }, stringResource(R.string.todo_description),

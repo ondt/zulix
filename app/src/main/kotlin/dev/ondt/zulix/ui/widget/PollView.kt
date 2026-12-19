@@ -141,7 +141,8 @@ private fun NewOption(poll: Poll, send: (JsonObject) -> Unit) {
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(WidgetGap), verticalArrangement = Arrangement.spacedBy(WidgetGap)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(WidgetGap), verticalArrangement = Arrangement.spacedBy(WidgetGap),
+            itemVerticalAlignment = Alignment.CenterVertically) {
             WidgetField(option, { option = it }, stringResource(R.string.poll_new_option),
                 Modifier.weight(1f).widthIn(min = 160.dp), ImeAction.Done, ::add)
             // Unlike "Add task", the web app leaves this on for an empty field, where it does nothing.

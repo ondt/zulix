@@ -137,6 +137,12 @@ private val Dark = WidgetColors(
 
 internal val widgetColors: WidgetColors @Composable get() = if (ZulixTheme.colors.isDark) Dark else Light
 
+/**
+ * How tall the fields and the buttons beside them are: all the same, so a bar's parts line up,
+ * as the web app stretches its buttons to its inputs; and a whole touch target for the buttons.
+ */
+internal val BarHeight = 48.dp
+
 /** Room between a widget's parts: the web app's 5px gaps, at 16/14 of its old 14px base. */
 internal val WidgetGap = 6.dp
 
@@ -180,7 +186,7 @@ internal fun WidgetHeader(
 /** The cancel and save buttons next to a field being edited (widgets.css .poll-question-check). */
 @Composable
 private fun SquareButton(@DrawableRes icon: Int, label: String, onClick: () -> Unit) = OutlinedIconButton(
-    onClick, Modifier.size(40.dp), shape = RoundedCornerShape(4.dp),
+    onClick, Modifier.size(BarHeight), shape = RoundedCornerShape(4.dp),
     border = BorderStroke(1.dp, widgetColors.squareBorder), colors = IconButtonDefaults.outlinedIconButtonColors(widgetColors.button),
 ) {
     AppIcon(icon, size = 16.dp, tint = ZulixTheme.colors.text, contentDescription = label)
@@ -207,7 +213,7 @@ internal fun WidgetField(
     Box(modifier) {
         BasicTextField(
             value, onValueChange,
-            Modifier.fillMaxWidth().heightIn(min = 40.dp).focusRequester(requester).onFocusChanged { isFocused = it.isFocused },
+            Modifier.fillMaxWidth().heightIn(min = BarHeight).focusRequester(requester).onFocusChanged { isFocused = it.isFocused },
             textStyle = style,
             singleLine = true,
             cursorBrush = SolidColor(ZulixTheme.colors.text),
@@ -249,7 +255,7 @@ internal fun Modifier.widgetClickable(label: String?, role: Role, onClick: () ->
 internal fun AddButton(text: String, enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = widgetColors
     OutlinedButton(
-        onClick, modifier.heightIn(min = 40.dp), enabled = enabled,
+        onClick, modifier.heightIn(min = BarHeight), enabled = enabled,
         shape = RoundedCornerShape(4.dp),
         colors = ButtonDefaults.outlinedButtonColors(
             containerColor = colors.button, contentColor = colors.add,
