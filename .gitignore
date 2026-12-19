@@ -7,3 +7,7 @@ local.properties
 .direnv/
 /result
 /out/
+*.apk
+*.aab
+captures/
+.DS_Store
