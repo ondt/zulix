@@ -332,6 +332,13 @@ class ZulipSessionTest {
         assertEquals(listOf("x1f389" to listOf(8, 9), "x1f44d" to listOf(5, 9)), pills(feed))
     }
 
+    @Test fun showingNamesFollowsTheSetting() = test {
+        assertTrue(state.settings.showReactionNames)
+        server.push("""{"type":"user_settings","op":"update","property":"display_emoji_reaction_users","value":false}""")
+        settle()
+        assertFalse(state.settings.showReactionNames)
+    }
+
     @Test fun aRefusedReactionIsTakenBack() = test({ history += topicMessage(10) }) {
         val feed = feed(Narrow.InConversation(lunch))
         server.failures += "POST messages/10/reactions" to FakeServer.HttpResponseSpec(400, """{"result":"error","msg":"No","code":"BAD_REQUEST"}""")

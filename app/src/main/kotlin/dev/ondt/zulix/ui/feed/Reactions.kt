@@ -22,10 +22,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -43,6 +45,8 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.core.session.Reactor
+import dev.ondt.zulix.core.session.reactionPills
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.EmojiImage
@@ -58,11 +62,9 @@ data class ReactionChip(
     val showsName: Boolean,
     val count: Int,
     val isYours: Boolean,
-    /** Who else reacted, or null to show the count instead. */
-    val otherNames: List<String>?,
+    /** Who reacted, in the order they did with you in your place, or null to show the count instead. */
+    val names: List<Reactor>?,
 )
-
-private const val MAX_NAMED = 3
 
 /*
  * The pill is the web app's, scaled to our message text. The web app sizes it for 14px message text and
@@ -89,12 +91,27 @@ private val ReactionNameSize = 13.sp
 /** 4px between pills, across and down. */
 private val ReactionGap = 4.5.dp
 
-/** Names people while a message has few reactions, the way the web app does. */
-fun Message.reactionChips(realm: RealmState): List<ReactionChip> {
-    val showsNames = realm.settings.showReactionNames && reactions.size <= MAX_NAMED
-    return reactionGroups.map { (emoji, userIds) ->
-        ReactionChip(emoji, realm.emojiUrls(emoji), realm.showsEmojiAsText, userIds.size, realm.selfUserId in userIds,
-            if (showsNames) (userIds - realm.selfUserId).map(realm::userName) else null)
+/** The web app's pills, naming people while the message has few reactions (see [reactionPills]). */
+fun Message.reactionChips(realm: RealmState): List<ReactionChip> = realm.reactionPills(reactions).map { pill ->
+    ReactionChip(pill.emoji, realm.emojiUrls(pill.emoji), realm.showsEmojiAsText, pill.count, pill.isYours, pill.names)
+}
+
+/**
+ * Names someone who reacted as the web app does (people.get_display_full_name): "You", "Muted
+ * user", and "(guest)" after a guest's name where the organization marks guests.
+ */
+@Composable
+fun reactorNamer(): (Reactor) -> String {
+    val resources = LocalContext.current.resources
+    return remember(resources) {
+        { reactor ->
+            val name = when {
+                reactor.isYou -> resources.getString(R.string.you)
+                reactor.isMuted -> resources.getString(R.string.recent_muted_user)
+                else -> reactor.name ?: resources.getString(R.string.widget_unknown_user)
+            }
+            if (reactor.isGuest && !reactor.isYou) resources.getString(R.string.mention_guest, name) else name
+        }
     }
 }
 
@@ -114,8 +131,9 @@ private fun ReactionChip(chip: ReactionChip, onToggle: () -> Unit, onShowReactor
     val colors = ZulixTheme.colors
     val haptics = LocalHapticFeedback.current
     val shape = RoundedCornerShape(50)
-    val you = stringResource(R.string.you)
-    val label = chip.otherNames?.let { others -> (if (chip.isYours) listOf(you) + others else others).joinToString(", ") } ?: "${chip.count}"
+    val nameOf = reactorNamer()
+    // The web app's vote text: the names joined with ", " (comma_separated_usernames), or the count.
+    val label = chip.names?.joinToString(", ") { nameOf(it) } ?: "${chip.count}"
     val description = pluralStringResource(R.plurals.reaction_count, chip.count, chip.emoji.name, chip.count)
     val yours = stringResource(R.string.reaction_yours)
     Row(
@@ -141,7 +159,9 @@ private fun ReactionChip(chip: ReactionChip, onToggle: () -> Unit, onShowReactor
             maxLines = 1, overflow = TextOverflow.Ellipsis, style = text.copy(fontSize = ReactionNameSize), color = colors.reactionText)
         else EmojiView(chip.emoji, chip.imageUrls, ReactionEmojiSize,
             Modifier.padding(horizontal = ReactionItemMargin, vertical = ReactionEmojiMarginVertical))
-        Text(label, Modifier.padding(horizontal = ReactionItemMargin).widthIn(max = 220.dp).clearAndSetSemantics {},
+        // Names as wide as the screen allows: a pill that doesn't fit beside others goes to the next
+        // line, and only one wider than a whole line is cut short.
+        Text(label, Modifier.padding(horizontal = ReactionItemMargin).clearAndSetSemantics {},
             maxLines = 1, overflow = TextOverflow.Ellipsis,
             style = text.copy(fontSize = ReactionCountSize, lineHeight = ReactionCountLine), color = colors.reactionText,
             fontWeight = if (chip.isYours) FontWeight.SemiBold else FontWeight.Normal)

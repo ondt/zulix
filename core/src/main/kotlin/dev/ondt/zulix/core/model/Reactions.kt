@@ -42,3 +42,20 @@ fun List<Reaction>.withoutReaction(reaction: Reaction): List<Reaction> {
     }
     return result
 }
+
+/**
+ * Whether pills show who reacted instead of how many: with display_emoji_reaction_users on, while
+ * the whole message has at most [MAX_NAMED_REACTIONS] reactions, counting every person in every
+ * pill (check_should_display_reactors).
+ */
+fun showsReactorNames(groups: List<ReactionGroup>, displayReactionUsers: Boolean): Boolean =
+    displayReactionUsers && groups.sumOf { it.userIds.size } <= MAX_NAMED_REACTIONS
+
+const val MAX_NAMED_REACTIONS = 3
+
+/**
+ * The people who reacted as the web app's tooltip lists them: you first, then the others in the
+ * order they reacted ("You, Alice and Bob reacted with :+1:", generate_title).
+ */
+fun ReactionGroup.tooltipOrder(selfUserId: Int): List<Int> =
+    if (selfUserId in userIds) listOf(selfUserId) + (userIds - selfUserId) else userIds
