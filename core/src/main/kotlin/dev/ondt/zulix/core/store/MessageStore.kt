@@ -16,6 +16,8 @@ import dev.ondt.zulix.core.model.withReaction
 import dev.ondt.zulix.core.model.withoutReaction
 import dev.ondt.zulix.core.widget.Submessage
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.core.session.Task
+import dev.ondt.zulix.core.session.Tasks
 import dev.ondt.zulix.core.session.movedTo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -124,6 +126,8 @@ class MessageStore(
      * that answers before the server heard doesn't make them unread again. Asked on [confined].
      */
     private val pendingRead: () -> Set<Long> = { emptySet() },
+    /** Where the catch-up shows that it's under way. */
+    private val tasks: Tasks = Tasks(),
 ) {
     /** [done] runs once the transaction [run] was part of is over. */
     private class Op(val writes: Boolean, val run: MessageDb.() -> Unit, val done: (() -> Unit)? = null) {
@@ -503,10 +507,11 @@ class MessageStore(
     suspend fun catchUp(api: ZulipApi, selfUserId: Int) {
         if (caughtUp) return
         val (meta, newest) = read { meta to resumeFrom }
-        if (meta == null || newest == null) {
+        if (meta == null || newest == null) tasks.during(Task.LoadingNewMessages(isFirst = true)) {
             fetchNewest(api, selfUserId, older = null)
-        } else {
+        } else tasks.during(Task.LoadingNewMessages(isFirst = false)) {
             val result = fetch(api, Anchor.At(newest), limits.refresh, limits.catchUp, includeAnchor = true)
+            tasks.show(Task.LoadingNewMessages(isFirst = false, received = result.messages.messages.size))
             val low = result.low ?: newest
             refreshedFrom = low
             if (result.messages.foundNewest) {
@@ -521,6 +526,7 @@ class MessageStore(
                 val saved = read { this@MessageStore.meta }!!
                 refreshedFrom = null // what's current starts at the newest batch instead
                 saved.older?.let { older -> write(older.first..older.last, null, selfUserId) { it.copy(older = null) } }
+                tasks.show(Task.LoadingNewMessages(isFirst = false))
                 fetchNewest(api, selfUserId, Stretch(saved.from, high, saved.isComplete))
             }
         }
@@ -530,6 +536,7 @@ class MessageStore(
 
     private suspend fun fetchNewest(api: ZulipApi, selfUserId: Int, older: Stretch?) {
         val result = fetch(api, Anchor.Newest, limits.firstBatch, 0, includeAnchor = true)
+        tasks.show(Task.LoadingNewMessages(isFirst = older == null, received = result.messages.messages.size))
         val low = result.low ?: 0
         if (refreshedFrom == null) refreshedFrom = low
         // With nothing older worth keeping, whatever is saved goes.

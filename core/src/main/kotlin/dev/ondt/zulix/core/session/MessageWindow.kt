@@ -362,6 +362,9 @@ class MessageWindow internal constructor(
     private fun fetchServer(kind: Fetch, at: Anchor, before: Int, after: Int, includeAnchor: Boolean) {
         fetch = scope.launch(session.confined) {
             val self = coroutineContext.job
+            // A screen waits for it only with nothing to show meanwhile. A ready window has no screen.
+            val task = Task.LoadingFeed(narrow).takeIf { kind == Fetch.INITIAL && !opened && prefetches }
+            task?.let(session.tasks::show)
             try {
                 val realm = session.state.filterNotNull().first()
                 val live = isEventFed(narrow) { realm.channels.containsKey(it) }
@@ -398,6 +401,8 @@ class MessageWindow internal constructor(
                 throw e
             } catch (e: Exception) {
                 _state.update { it.copy(error = e, isLoadingOlder = false, isLoadingNewer = false) }
+            } finally {
+                task?.let(session.tasks::end)
             }
         }
     }

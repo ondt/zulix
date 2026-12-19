@@ -5,6 +5,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -91,6 +92,7 @@ import dev.ondt.zulix.ui.compose.composeTarget
 import dev.ondt.zulix.ui.compose.insertBlock
 import dev.ondt.zulix.ui.home.ChannelLabel
 import dev.ondt.zulix.ui.home.ConnectionBanner
+import dev.ondt.zulix.ui.home.StartupTasks
 import dev.ondt.zulix.ui.home.composeDirectNames
 import dev.ondt.zulix.ui.home.conversationTitle
 import dev.ondt.zulix.ui.home.nameStyle
@@ -244,7 +246,8 @@ fun FeedContent(
                 val feed = state?.feed
                 val error = feed?.error
                 when {
-                    state == null || feed == null || (!feed.isLoaded && error == null) -> Loading()
+                    // A tab may be the first screen after a start, which tells what it waits for.
+                    state == null || feed == null || (!feed.isLoaded && error == null) -> Loading(showsTasks = onBack == null)
                     !feed.isLoaded && error != null -> EmptyState(R.drawable.ic_exclamation_circle, errorMessage(error),
                         action = stringResource(R.string.retry), onAction = actions.retry)
                     state.items.isEmpty() -> EmptyState(R.drawable.ic_all_messages, stringResource(R.string.feed_empty))
@@ -262,7 +265,14 @@ fun FeedContent(
 }
 
 @Composable
-private fun Loading() = Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+private fun Loading(showsTasks: Boolean) = Column(
+    Modifier.fillMaxSize().padding(32.dp),
+    verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+    horizontalAlignment = Alignment.CenterHorizontally,
+) {
+    CircularProgressIndicator()
+    if (showsTasks) StartupTasks()
+}
 
 @Composable
 private fun barColor(narrow: Narrow, realm: RealmState?) = with(ZulixTheme.colors) {

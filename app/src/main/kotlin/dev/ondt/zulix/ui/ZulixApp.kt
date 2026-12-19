@@ -39,6 +39,8 @@ import dev.ondt.zulix.ui.feed.FeedScreen
 import dev.ondt.zulix.ui.home.CustomizeTabsScreen
 import dev.ondt.zulix.ui.home.HomeListScreen
 import dev.ondt.zulix.ui.home.HomeScreen
+import dev.ondt.zulix.ui.home.LocalStartup
+import dev.ondt.zulix.ui.home.StartupInfo
 import dev.ondt.zulix.ui.image.ImageViewerScreen
 import dev.ondt.zulix.ui.video.VideoPlayerScreen
 import dev.ondt.zulix.ui.login.LoginScreen
@@ -120,7 +122,9 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
 
     ZulixTheme(realm?.settings?.colorScheme ?: ColorScheme.AUTOMATIC) {
         SystemBarIcons(isDarkTheme = ZulixTheme.colors.isDark)
-        CompositionLocalProvider(LocalContentEnvironment provides environment, LocalContainerTransform provides transforms) {
+        val startup = remember(state) { StartupInfo(state.session.running, state.account.serverAddress) }
+        CompositionLocalProvider(LocalContentEnvironment provides environment, LocalContainerTransform provides transforms,
+            LocalStartup provides startup) {
             Surface(Modifier.fillMaxSize(), color = ZulixTheme.colors.background) {
                 val systemBack = rememberScreenBack(backStack)
                 val gestures = remember(systemBack) { systemBack.decorator<NavKey>() }

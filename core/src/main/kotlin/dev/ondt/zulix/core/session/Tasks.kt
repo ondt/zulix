@@ -1,0 +1,73 @@
+package dev.ondt.zulix.core.session
+
+import dev.ondt.zulix.core.model.Narrow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+
+/**
+ * Something the session is busy with that a screen may be waiting for, such as the first
+ * screen after a start, which shows what's under way. Counts are only ever ones that are known:
+ * a task whose amount isn't known yet has none.
+ */
+sealed interface Task {
+    /** Tasks with the same key are one task: a newer one takes the older one's place. */
+    val key: Any get() = this::class
+
+    /**
+     * Reading what the last run saved, the first thing at each start. This opens the saved
+     * messages, and makes them anew after "Clear cache" or a new version of the app.
+     */
+    data object OpeningSaved : Task
+
+    /** Asking the server which version it runs: on the first start, and after the saved messages went. */
+    data object Connecting : Task
+
+    /** Fetching the account's state with a new event queue: one request, without a known size. */
+    data object LoadingAccount : Task
+
+    /**
+     * Fetching and applying what changed while the app wasn't running, from the event queues of
+     * earlier runs. [changes] is how many events they held, once they're here.
+     */
+    data class CatchingUp(val changes: Int? = null) : Task
+
+    /**
+     * Fetching the messages that came since the newest saved one, or with [isFirst], the newest
+     * messages, since none are saved to go on from. [received] is how many came, once they're
+     * here, while they're being saved.
+     */
+    data class LoadingNewMessages(val isFirst: Boolean, val received: Int? = null) : Task
+
+    /** A feed's first page, which a screen is waiting for because nothing of it was saved. */
+    class LoadingFeed(val narrow: Narrow) : Task {
+        override val key: Any get() = this
+        override fun toString() = "LoadingFeed($narrow)"
+    }
+}
+
+/** What the session is busy with, in the order the tasks started. Safe to use from any thread. */
+class Tasks {
+    private val _running = MutableStateFlow<List<Task>>(emptyList())
+    val running: StateFlow<List<Task>> = _running.asStateFlow()
+
+    /** Starts [task], or updates the running task with its key, which keeps its place. */
+    internal fun show(task: Task) = _running.update { list ->
+        val index = list.indexOfFirst { it.key == task.key }
+        if (index < 0) list + task else list.toMutableList().also { it[index] = task }
+    }
+
+    /** Ends the task with [task]'s key, if it's running. */
+    internal fun end(task: Task) = _running.update { list -> list.filter { it.key != task.key } }
+
+    /** Runs [block] as [task], which ends with it however it ends. */
+    internal inline fun <T> during(task: Task, block: () -> T): T {
+        show(task)
+        try {
+            return block()
+        } finally {
+            end(task)
+        }
+    }
+}

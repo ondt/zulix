@@ -355,8 +355,9 @@ private fun FirstConnection(serverAddress: String, error: Throwable?) = Column(
     horizontalAlignment = Alignment.CenterHorizontally,
 ) {
     CircularProgressIndicator()
-    Text(if (error == null) stringResource(R.string.connecting, serverAddress) else errorMessage(error),
-        color = ZulixTheme.colors.textMuted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    if (error != null) Text(errorMessage(error), color = ZulixTheme.colors.textMuted, textAlign = TextAlign.Center)
+    // What it's waiting for, which stays through an error: the next try is the same step.
+    StartupTasks(fallback = if (error == null) stringResource(R.string.connecting, serverAddress) else null)
 }
 
 private val ListPadding = PaddingValues(bottom = 88.dp) // room for the floating button

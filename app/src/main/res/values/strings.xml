@@ -48,6 +48,34 @@
     <string name="connecting">Connecting to <xliff:g id="server">%s</xliff:g></string>
     <string name="reconnecting">Can\'t reach the server. Reconnecting…</string>
     <string name="waiting_for_network">No internet connection. Waiting for network…</string>
+    <!-- What the first screen after a start is waiting for, a line each, under the spinner.
+         The "still" ones replace the others once a step has taken a while. -->
+    <string name="task_opening_saved">Opening saved messages</string>
+    <string name="task_opening_saved_slow">Still opening saved messages…</string>
+    <string name="task_connecting_slow">Still connecting to <xliff:g id="server">%s</xliff:g>…</string>
+    <string name="task_loading_account">Loading your account</string>
+    <string name="task_loading_account_slow">Still loading your account…</string>
+    <string name="task_catching_up">Catching up on what changed while you were away</string>
+    <string name="task_catching_up_slow">Still catching up on what changed…</string>
+    <plurals name="task_catching_up_count">
+        <item quantity="one">Catching up on <xliff:g id="count">%s</xliff:g> change</item>
+        <item quantity="other">Catching up on <xliff:g id="count">%s</xliff:g> changes</item>
+    </plurals>
+    <string name="task_loading_recent">Downloading recent messages</string>
+    <string name="task_loading_recent_slow">Still downloading recent messages…</string>
+    <string name="task_loading_new">Downloading new messages</string>
+    <string name="task_loading_new_slow">Still downloading new messages…</string>
+    <plurals name="task_saving_messages">
+        <item quantity="one">Saving <xliff:g id="count">%s</xliff:g> message</item>
+        <item quantity="other">Saving <xliff:g id="count">%s</xliff:g> messages</item>
+    </plurals>
+    <string name="task_loading_feed">Loading messages</string>
+    <string name="task_loading_feed_slow">Still loading messages…</string>
+    <!-- The last line when there are more steps than lines. -->
+    <plurals name="task_more">
+        <item quantity="one">and <xliff:g id="count">%s</xliff:g> more</item>
+        <item quantity="other">and <xliff:g id="count">%s</xliff:g> more</item>
+    </plurals>
     <!-- The Inbox's filter and empty states, in the web app's words (inbox_view.hbs, inbox_no_unreads.hbs).
          Its menu shares Recent's recent_view_* labels, as the web app's two menus do. -->
     <string name="inbox_filter">Filter: <xliff:g id="filter">%s</xliff:g></string>

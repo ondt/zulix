@@ -124,9 +124,18 @@ class ZulipSession(
 ) {
     internal val confined = dispatcher.limitedParallelism(1)
 
+    internal val tasks = Tasks()
+
+    /**
+     * What the session is busy with that the first screen may be waiting for, in the order
+     * the tasks started: while it connects, catches up and loads the newest messages.
+     * Empty while it isn't running.
+     */
+    val running: StateFlow<List<Task>> get() = tasks.running
+
     /** The saved messages, for the lists of conversations and the emoji you use. */
     val store = MessageStore(messageDb, scope, confined, storeDispatcher, dispatcher, now, historyLimits, onHistoryError,
-        connectivity.isUnmetered, pendingRead = { pendingRead })
+        connectivity.isUnmetered, pendingRead = { pendingRead }, tasks = tasks)
 
     private val _state = MutableStateFlow<RealmState?>(null)
     val state: StateFlow<RealmState?> = _state.asStateFlow()
@@ -279,7 +288,11 @@ class ZulipSession(
                         // Right after (re)connecting, ask for an immediate answer to learn that we're live.
                         val events = coroutineScope {
                             // Fetched side by side, so catching up costs no extra time.
-                            val drained = if (draining.isEmpty()) null else async { fetchDrained(draining) }
+                            val drained = if (draining.isEmpty()) null else async {
+                                // Until it's done, even across failures: what's being waited for.
+                                if (tasks.running.value.none { it is Task.CatchingUp }) tasks.show(Task.CatchingUp())
+                                fetchDrained(draining)
+                            }
                             val events = api.events(current.id, current.lastEventId, dontBlock = resuming || drained != null, current.longPoll)
                             drained?.await()?.let { applyDrained(it) }
                             events
@@ -346,6 +359,8 @@ class ZulipSession(
                 }
             } finally {
                 forgetTrouble()
+                // Those of connecting. The history's go on without, as it does.
+                for (task in listOf(Task.OpeningSaved, Task.Connecting, Task.LoadingAccount, Task.CatchingUp())) tasks.end(task)
             }
         }
         @Suppress("UNREACHABLE_CODE")
@@ -377,17 +392,21 @@ class ZulipSession(
      * because the state on screen comes from this snapshot.
      */
     private suspend fun register(): Queue {
-        val saved = if (isLoaded) null else store.queues()
+        val saved = if (isLoaded) null else tasks.during(Task.OpeningSaved) { store.queues() }
         if (featureLevel == null) {
-            featureLevel = saved?.featureLevel ?: try {
-                api.featureLevel()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                null // then this queue lasts the server's default
+            featureLevel = saved?.featureLevel ?: tasks.during(Task.Connecting) {
+                try {
+                    api.featureLevel()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null // then this queue lasts the server's default
+                }
             }
         }
         val lasting = (featureLevel ?: 0) >= LASTING_QUEUE_FEATURE_LEVEL
+        // Not ended by a failure: the tries after it are the same task, which is what the screen waits for.
+        tasks.show(Task.LoadingAccount)
         val snapshot = api.register(idleQueueTimeout = if (lasting) LASTING_QUEUE.inWholeSeconds.toInt() else null)
         if (isClosed) {
             deleteQueues(listOf(snapshot.queueId))
@@ -397,6 +416,7 @@ class ZulipSession(
         val before = _state.value?.channels?.keys
         val state = RealmState.from(snapshot)
         _state.value = state
+        tasks.end(Task.LoadingAccount)
         _typing.value = emptyMap()
         _outgoing.update { outgoing -> outgoing.filter { it.sentId == null } }
         forgetFeeds()
@@ -463,7 +483,9 @@ class ZulipSession(
      * queue are applied twice, which leaves the store as it was.
      */
     private suspend fun applyDrained(drained: List<Drained>) {
-        val state = _state.value ?: return
+        val state = _state.value ?: return tasks.end(Task.CatchingUp())
+        val changes = drained.sumOf { it.events?.size ?: 0 }
+        if (changes > 0) tasks.show(Task.CatchingUp(changes))
         for (old in drained) {
             if (old.events == null) store.markGap(inAllAlong(subscribedBefore))
             else for (json in old.events) {
@@ -474,7 +496,9 @@ class ZulipSession(
         }
         draining = emptyList()
         store.fetchMovedIn(api, state.selfUserId)
+        // Once the store has applied them all, which this waits for.
         saveQueues()
+        tasks.end(Task.CatchingUp())
         val existing = drained.filter { it.exists }.map { it.queue.id }
         if (existing.isNotEmpty()) scope.launch(confined) { deleteQueues(existing) }
     }
