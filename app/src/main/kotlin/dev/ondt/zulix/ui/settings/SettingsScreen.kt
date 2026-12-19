@@ -85,7 +85,9 @@ class SettingsViewModel @Inject constructor(
     accounts: AccountStore,
     @param:AppScope private val appScope: CoroutineScope,
 ) : ViewModel() {
-    val account: StateFlow<Account?> = accounts.account.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    /** The login's account from the first frame, as it was when the screen opened, until the saved one is read. */
+    val account: StateFlow<Account?> =
+        accounts.account.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), sessions.requireLogin().account)
     val realm: StateFlow<RealmState?> = sessions.requireLogin().session.state
     val markReadOnScroll: StateFlow<MarkReadOnScroll> = sessions.requireLogin().session.markReadOnScroll
 

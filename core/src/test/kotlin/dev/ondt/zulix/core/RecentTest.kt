@@ -349,4 +349,35 @@ class RecentTest {
             topicLink("https://chat.example.com", 7, "дизайн", "✔ done", 1),
         )
     }
+
+    /**
+     * Not a benchmark, a guard and a note: the whole list, worked out again on every event,
+     * for a long saved history. Prints what it took; the build machine's JVM, warmed up.
+     */
+    @Test fun aLongHistoryIsWorkedOutQuickly() {
+        val conversations = (0 until 5_000).map { i ->
+            if (i % 10 == 0) {
+                Conversation.Direct.of(listOf(2 + i % 4), me)
+            } else {
+                Conversation.Topic(listOf(10, 11, 12)[i % 3], "topic $i")
+            }
+        }.distinct()
+        val newest = conversations.mapIndexed { i, conversation -> message(i + 1L, conversation) }
+        val senders = conversations.associateWith { listOf(2, 3, me) }
+        val state = realm()
+        fun once(sort: RecentSort = RecentSort()) = state.recentRows(state.recentConversations(newest, senders, 0), RecentFilters(includeDms = true), "", sort)
+        repeat(20) {
+            once()
+            once(RecentSort(RecentSortBy.CHANNEL))
+        } // warms the JIT up
+        val times = (1..10).map { kotlin.time.measureTime { once() }.inWholeMicroseconds }
+        val byChannel = (1..10).map { kotlin.time.measureTime { once(RecentSort(RecentSortBy.CHANNEL)) }.inWholeMicroseconds }
+        println(
+            "Recent, ${conversations.size} conversations: ${times.sorted()[5] / 1000.0} ms by time, " +
+                "${byChannel.sorted()[5] / 1000.0} ms by channel (medians)",
+        )
+        // Muted channel "social" is left out of the standard view, along with direct messages to a lone self.
+        assertTrue(once().size > 3_000)
+        assertTrue(times.sorted()[5] < 500_000)
+    }
 }

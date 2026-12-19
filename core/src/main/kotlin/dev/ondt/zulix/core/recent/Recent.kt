@@ -177,15 +177,18 @@ fun RealmState.recentRows(
 fun RealmState.recentComparator(sort: RecentSort): Comparator<RecentConversation> {
     val newestFirst = compareByDescending<RecentConversation> { it.lastId }
     val down = sort.isDescending
+    // Worked out once for each row rather than at every comparison: for direct messages, that's sorting their names.
+    val sortNames = HashMap<Conversation, String>()
+    fun sortName(row: RecentConversation) = sortNames.getOrPut(row.conversation) { channelSortName(row) }
     fun Comparator<RecentConversation>.directed() = if (down) reversed() else this
     return when (sort.by) {
         RecentSortBy.TIME -> compareBy<RecentConversation> { it.lastId }.directed()
 
         // Recency stays newest first within a channel, whichever way the channels go.
-        RecentSortBy.CHANNEL -> compareBy<RecentConversation> { it.typeKey }.thenBy { channelSortName(it) }.directed()
+        RecentSortBy.CHANNEL -> compareBy<RecentConversation> { it.typeKey }.thenBy { sortName(it) }.directed()
             .then(newestFirst)
 
-        RecentSortBy.CONVERSATION -> compareBy<RecentConversation> { it.typeKey }.thenBy { channelSortName(it) }
+        RecentSortBy.CONVERSATION -> compareBy<RecentConversation> { it.typeKey }.thenBy { sortName(it) }
             .thenBy { (it.conversation as? Conversation.Topic)?.topic?.lowercase() ?: "" }.directed()
             .then(newestFirst)
 

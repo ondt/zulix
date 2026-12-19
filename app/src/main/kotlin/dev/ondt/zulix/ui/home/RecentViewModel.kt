@@ -12,12 +12,11 @@ import dev.ondt.zulix.core.recent.RecentFilters
 import dev.ondt.zulix.core.recent.RecentSort
 import dev.ondt.zulix.core.recent.RecentSortBy
 import dev.ondt.zulix.core.recent.RecentView
-import dev.ondt.zulix.core.recent.recentConversations
-import dev.ondt.zulix.core.recent.recentRows
 import dev.ondt.zulix.core.session.Presence
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.SessionManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -26,7 +25,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -43,7 +44,8 @@ data class RecentUiState(
 
 /** The recent conversations view, as a tab or a screen of its own. */
 @HiltViewModel
-class RecentViewModel @Inject constructor(sessions: SessionManager, private val settings: RecentSettings) : ViewModel() {
+class RecentViewModel @Inject constructor(sessions: SessionManager, private val settings: RecentSettings, private val states: HomeStates) :
+    ViewModel() {
     private val login = sessions.requireLogin()
     private val session = login.session
 
@@ -60,31 +62,20 @@ class RecentViewModel @Inject constructor(sessions: SessionManager, private val 
     /** Asks the server for as long as it's collected, so only while direct messages are shown. */
     val presence: Flow<Presence?> = session.presence
 
-    private val all = combine(session.state.filterNotNull(), session.store.newest, session.store.senders, session.store.from) {
-            realm,
-            newest,
-            senders,
-            from,
-        ->
-        realm to realm.recentConversations(newest.orEmpty().values, senders, from ?: 0)
+    /**
+     * Null until the first connection. As it opens, the list is [HomeStates.recent], worked out
+     * already (the home screen keeps it going), so the first frame has it; the filter field and the
+     * sort work theirs out from the same conversations.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val state: StateFlow<RecentUiState?> = combine(_query, _sort, ::Pair).flatMapLatest { (query, sort) ->
+        if (query.isEmpty() && sort == RecentSort()) {
+            states.recent(login)
+        } else {
+            states.recentBase(login).filterNotNull().map { it.rows(query, sort) }.conflate().flowOn(Dispatchers.Default)
+        }
     }
-
-    private val choices = combine(settings.filters.filterNotNull(), _query, _sort, ::Triple)
-
-    /** Null until the first connection. */
-    val state: StateFlow<RecentUiState?> = combine(all, choices) { (realm, conversations), (saved, query, sort) ->
-        val filters = RecentFilters(
-            saved.view,
-            saved.includeDms,
-            saved.unread,
-            saved.participated,
-            FolderFilter.of(saved.folder, realm.folders),
-        )
-        RecentUiState(realm, realm.recentRows(conversations, filters, query, sort), filters, conversations.isNotEmpty())
-    }
-        .conflate()
-        .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), states.recent(login).value)
 
     fun setQuery(query: String) {
         _query.value = query

@@ -114,7 +114,12 @@ class ChannelTopicsViewModel @AssistedInject constructor(@Assisted private val c
                 topics = list?.let { realm.topicRows(channelId, it.topics, saved.orEmpty(), previews) },
                 error = refreshed?.exceptionOrNull()?.takeIf { list == null },
             )
-        }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+        }.flowOn(Dispatchers.Default).stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            // The channel's name and description show from the first frame; the topics are being fetched.
+            session.state.value?.let { ChannelTopicsUiState(it, topics = null) },
+        )
 
     /** The rows on screen. */
     private val visible = MutableStateFlow(0..<PAGE)

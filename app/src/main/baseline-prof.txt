@@ -1,0 +1,6 @@
+# Zulix's own code, the app's and core's, all of it: compiled ahead of time when the app is installed
+# (or, for an APK installed by hand, at the phone's next idle maintenance), so that a screen opened for
+# the first time doesn't run in the interpreter while it draws. AGP merges this with the libraries' own
+# profiles into assets/dexopt/baseline.prof, which profileinstaller hands to Android.
+HSPLdev/ondt/zulix/**;->**(**)**
+Ldev/ondt/zulix/**;

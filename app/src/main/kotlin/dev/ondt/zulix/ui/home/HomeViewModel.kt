@@ -9,17 +9,11 @@ import dev.ondt.zulix.core.session.InboxFilter
 import dev.ondt.zulix.core.session.Presence
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.SessionManager
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -36,8 +30,12 @@ data class HomeUiState(
 )
 
 @HiltViewModel
-class HomeViewModel @Inject constructor(sessions: SessionManager, homeTabs: HomeTabs, private val inboxSettings: InboxSettings) :
-    ViewModel() {
+class HomeViewModel @Inject constructor(
+    sessions: SessionManager,
+    homeTabs: HomeTabs,
+    private val inboxSettings: InboxSettings,
+    states: HomeStates,
+) : ViewModel() {
     private val login = sessions.requireLogin()
     private val session = login.session
 
@@ -56,24 +54,14 @@ class HomeViewModel @Inject constructor(sessions: SessionManager, homeTabs: Home
     /** Asks the server for as long as it's collected, so only do that while the dots can be seen. */
     val presence: Flow<Presence?> = session.presence
 
-    /** Null until the first connection. */
-    val uiState: StateFlow<HomeUiState?> =
-        combine(session.state.filterNotNull(), session.store.newest, inboxSettings.filter(login.account)) { realm, saved, filter ->
-            val newest = saved.orEmpty()
-            val inbox = realm.inbox(filter)
-            HomeUiState(
-                realm = realm,
-                inbox = inbox,
-                inboxFilter = filter,
-                inboxUnread = if (filter == InboxFilter.DEFAULT) inbox.unread else realm.inbox().unread,
-                channels = realm.channelGroups(),
-                direct = realm.directConversations(newest),
-                mentions = realm.unreads.mentions.size,
-            )
-        }
-            .conflate() // during a burst of events, only the last result matters
-            .flowOn(Dispatchers.Default)
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    /** Null until the first connection. Shared with every screen showing these lists, see [HomeStates]. */
+    val uiState: StateFlow<HomeUiState?> = states.home(login)
+
+    /**
+     * Keeps Recent's list worked out while collected: the home screen collects it while it's on
+     * screen, so that Recent, as a tab or opened from More or the Inbox, has its list at once.
+     */
+    val warm: Flow<Any?> = states.recent(login)
 
     /** Shows as soon as it's saved, a moment later. */
     fun setInboxFilter(filter: InboxFilter) = inboxSettings.setFilter(login.account, filter)
