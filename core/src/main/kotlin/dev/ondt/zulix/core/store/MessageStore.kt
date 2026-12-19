@@ -12,6 +12,8 @@ import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.RESOLVED_TOPIC_PREFIX
 import dev.ondt.zulix.core.model.Reaction
+import dev.ondt.zulix.core.model.withReaction
+import dev.ondt.zulix.core.model.withoutReaction
 import dev.ondt.zulix.core.widget.Submessage
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.movedTo
@@ -432,12 +434,9 @@ class MessageStore(
             {
                 get(listOf(event.messageId)).firstOrNull()?.let { message ->
                     val reaction = Reaction(Emoji(event.type, event.code, event.name), event.userId)
-                    val reactions = when {
-                        event.op == "remove" -> message.reactions - reaction
-                        reaction in message.reactions -> return@let
-                        else -> message.reactions + reaction
-                    }
-                    setReactions(message.id, reactions)
+                    val reactions = if (event.op == "remove") message.reactions.withoutReaction(reaction)
+                        else message.reactions.withReaction(reaction)
+                    if (reactions !== message.reactions) setReactions(message.id, reactions)
                 }
             }
         }

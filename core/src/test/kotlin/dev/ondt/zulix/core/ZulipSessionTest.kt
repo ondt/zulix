@@ -7,6 +7,7 @@ import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.EmojiCategory
 import dev.ondt.zulix.core.model.Narrow
+import dev.ondt.zulix.core.model.reactionGroups
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.MessageWindow
 import dev.ondt.zulix.core.session.ZulipSession
@@ -283,6 +284,52 @@ class ZulipSessionTest {
         settle()
         assertEquals(emptyList<Any>(), feed.state.value.messages.single().reactions)
         assertEquals("DELETE messages/10/reactions", server.requests.last { "reactions" in it.first }.first)
+    }
+
+    private fun Fixture.pills(feed: MessageWindow) =
+        feed.state.value.messages.single().reactionGroups.map { it.emoji.name to it.userIds }
+    private suspend fun Fixture.savedPills() =
+        session.store.reactions(listOf(10L)).first.single().reactions.reactionGroups().map { it.emoji.name to it.userIds }
+
+    @Test fun yourReactionKeepsItsPlaceAmongOthers() = test({ history += topicMessage(10) }) {
+        val feed = feed(Narrow.InConversation(lunch))
+        // First, in the middle and last to react: you stay where you reacted, and the server's echo moves nothing.
+        server.push(reaction("add", 10, 8)); settle()
+        session.toggleReaction(10, thumbsUp)
+        server.push(reaction("add", 10, 9)); server.push(reaction("add", 10, 5)); settle()
+        assertEquals(listOf("+1" to listOf(8, 5, 9)), pills(feed))
+        assertEquals(listOf("+1" to listOf(8, 5, 9)), savedPills())
+        // Taking yours back and adding it again puts you last, as in the web app.
+        session.toggleReaction(10, thumbsUp)
+        server.push(reaction("remove", 10, 5)); settle()
+        assertEquals(listOf("+1" to listOf(8, 9)), pills(feed))
+        session.toggleReaction(10, thumbsUp)
+        server.push(reaction("add", 10, 5)); settle()
+        assertEquals(listOf("+1" to listOf(8, 9, 5)), pills(feed))
+        assertEquals(listOf("+1" to listOf(8, 9, 5)), savedPills())
+    }
+
+    @Test fun aPillStaysPutWhenItsFirstReactionGoes() = test({ history += topicMessage(10) }) {
+        val feed = feed(Narrow.InConversation(lunch))
+        val tada = Emoji(Emoji.UNICODE, "1f389", "tada")
+        session.toggleReaction(10, thumbsUp); server.push(reaction("add", 10, 5))
+        server.push(reaction("add", 10, 8, tada)); server.push(reaction("add", 10, 9)); settle()
+        assertEquals(listOf("+1" to listOf(5, 9), "tada" to listOf(8)), pills(feed))
+        session.toggleReaction(10, thumbsUp); server.push(reaction("remove", 10, 5)); settle()
+        assertEquals(listOf("+1" to listOf(9), "tada" to listOf(8)), pills(feed))
+        assertEquals(listOf("+1" to listOf(9), "tada" to listOf(8)), savedPills())
+        // A pill that empties and comes back goes last.
+        server.push(reaction("remove", 10, 9)); server.push(reaction("add", 10, 9)); settle()
+        assertEquals(listOf("tada" to listOf(8), "+1" to listOf(9)), pills(feed))
+    }
+
+    @Test fun historyKeepsTheServersOrder() = test({
+        history += sentAt(10, 1_700_000_000, reactions = listOf(8 to "1f389", 5 to "1f44d", 9 to "1f389", 9 to "1f44d").joinToString(",") {
+            (user, code) -> """{"emoji_name":"x$code","emoji_code":"$code","reaction_type":"unicode_emoji","user_id":$user}"""
+        })
+    }) {
+        val feed = feed(Narrow.InConversation(lunch))
+        assertEquals(listOf("x1f389" to listOf(8, 9), "x1f44d" to listOf(5, 9)), pills(feed))
     }
 
     @Test fun aRefusedReactionIsTakenBack() = test({ history += topicMessage(10) }) {

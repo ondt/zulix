@@ -6,6 +6,8 @@ import dev.ondt.zulix.core.content.parseMessageContent
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.Reaction
+import dev.ondt.zulix.core.model.withReaction
+import dev.ondt.zulix.core.model.withoutReaction
 import dev.ondt.zulix.core.store.MessageFlags
 import dev.ondt.zulix.core.store.StoredMessage
 import dev.ondt.zulix.core.widget.Submessage
@@ -173,11 +175,9 @@ internal fun Message.reduce(event: Event): Message? = when (event) {
     is Event.UpdateFlags -> copy(flags = if (event.op == "add") flags + event.flag else flags - event.flag)
     is Event.Reaction -> {
         val reaction = Reaction(Emoji(event.type, event.code, event.name), event.userId)
-        when {
-            event.op == "remove" -> copy(reactions = reactions - reaction)
-            reaction in reactions -> this // yours, shown before the server confirmed it
-            else -> copy(reactions = reactions + reaction)
-        }
+        // An add that's there already is yours, shown before the server confirmed it.
+        val changed = if (event.op == "remove") reactions.withoutReaction(reaction) else reactions.withReaction(reaction)
+        if (changed === reactions) this else copy(reactions = changed)
     }
     is Event.Submessage -> if (submessages.any { it.id == event.submessageId }) this
         else copy(submessages = submessages + event.submessage)

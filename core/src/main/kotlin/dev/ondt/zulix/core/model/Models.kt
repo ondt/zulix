@@ -31,7 +31,8 @@ data class Message(
     val isRead get() = MessageFlag.READ in flags
     val isStarred get() = MessageFlag.STARRED in flags
     val isMentioned get() = flags.any { it in MessageFlag.MENTIONS }
-    val reactionGroups get() = reactions.groupBy({ it.emoji }, { it.userId }).map { ReactionGroup(it.key, it.value) }
+    /** One per emoji, in the web app's order, see [reactionGroups]. */
+    val reactionGroups get() = reactions.reactionGroups()
 
     /** Its content was edited, or it's a poll whose question or options changed, which the web app marks the same way. */
     val showsEdited get() = isEdited || Widgets.isPollEdited(submessages)
