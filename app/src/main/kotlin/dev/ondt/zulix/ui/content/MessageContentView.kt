@@ -172,9 +172,19 @@ private fun BlockView(block: Block) {
         is Block.Media -> AudioPlayer(block)
         is Block.Table -> TableView(block)
         is Block.LinkPreview -> LinkPreview(block)
-        Block.Rule -> HorizontalDivider(color = ZulixTheme.colors.tableBorder)
+        Block.Rule -> Rule()
     }
 }
+
+/**
+ * The web app's rule (rendered_markdown.css hr): two 1px borders of hsl(0 0% 87%), so a 2px line,
+ * which the dark theme draws at 20% opacity (dark_theme.css hr).
+ */
+@Composable
+private fun Rule() = Box(Modifier.fillMaxWidth().height(2.dp)
+    .background(RuleColor.copy(alpha = if (ZulixTheme.colors.isDark) 0.2f else 1f)))
+
+private val RuleColor = Color.hsl(0f, 0f, 0.87f)
 
 @Composable
 private fun headingStyle(level: Int): TextStyle {
