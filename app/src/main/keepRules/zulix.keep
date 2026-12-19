@@ -6,3 +6,6 @@
 -keep class com.sun.jna.** { *; }
 -keep class com.goterl.lazysodium.** { *; }
 -dontwarn java.awt.**
+
+# Crash reports list the open screens by their class names (CrashRecorder.screens).
+-keepnames class * implements dev.ondt.zulix.ui.Screen
