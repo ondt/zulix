@@ -77,6 +77,53 @@ class CrashReportTest {
         )
     }
 
+    @Test fun `an API request's error keeps what failed but not the key, the query or the reply`() {
+        val message = "Client request(GET https://chat.example.org/api/v1/messages?anchor=newest&api_key=$key) invalid: " +
+            "401 Unauthorized. Text: \"{\"result\":\"error\",\"msg\":\"hello from a private message\"}\""
+        assertEquals(
+            "Client request(GET https://chat.example.org/api/v1/messages?[removed]) invalid: 401 Unauthorized. Text: \"[removed]",
+            CrashScrub.scrub(message),
+        )
+    }
+
+    @Test fun `keys in key=value and JSON shapes go, whatever their length`() {
+        assertEquals("api_key=[removed] x", CrashScrub.scrub("api_key=abc x"))
+        assertEquals("apiKey: [removed]", CrashScrub.scrub("apiKey: abc123"))
+        assertEquals("push_token=[removed], next", CrashScrub.scrub("push_token=abcdef, next"))
+        assertEquals("\"password\":\"[removed]\"", CrashScrub.scrub("\"password\":\"p4ss w\""))
+        assertEquals("Cookie: [removed]", CrashScrub.scrub("Cookie: sessionid=abc; csrftoken=def"))
+    }
+
+    @Test fun `basic auth's encoded login goes even without its header`() {
+        val encoded = java.util.Base64.getEncoder().encodeToString("me@example.org:$key".toByteArray())
+        assertFalse(CrashScrub.scrub("credentials $encoded").contains(encoded.take(12)))
+    }
+
+    @Test fun `short secrets are left alone, so a short email part can't eat the report`() {
+        assertEquals("abc in a frame", CrashScrub.scrub("abc in a frame", listOf("abc")))
+    }
+
+    @Test fun `the session's own log lines stay readable`() {
+        val lines = listOf(
+            "Connection: register failed after 1234 ms, failure 3, java.net.UnknownHostException: chat.example.org",
+            "Connection: the server dropped queue 1734567890:42, starting over",
+            "Topic previews: fetching 12 messages of channel 7 failed: java.io.IOException: closed",
+        )
+        for (line in lines) assertEquals(line, CrashScrub.scrub(line))
+    }
+
+    @Test fun `exits seen by Android are scrubbed too, traces included`() {
+        val trace = "\"main\" prio=5 tid=1 Native\n  at x.y(Z.kt:1)\n  - waiting on https://chat.example.org/a?api_key=$key\n"
+        val report = CrashReports.exit(
+            CrashKind.ANR, 0, ZoneOffset.UTC, device.app, device,
+            "Input dispatching timed out for me@example.org", "on screen", trace, listOf(key),
+        )
+        assertFalse(report.contains(key))
+        assertFalse(report.contains("me@example.org"))
+        assertTrue(report.contains("https://chat.example.org/a?[removed]"))
+        assertTrue(report.contains("  at x.y(Z.kt:1)"))
+    }
+
     // endregion
 
     // region Reports

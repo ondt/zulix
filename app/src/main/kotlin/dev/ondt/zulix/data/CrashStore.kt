@@ -72,6 +72,11 @@ class CrashStore @Inject constructor(@ApplicationContext private val context: Co
         refresh()
     }
 
+    suspend fun delete(file: CrashFile) = withContext(Dispatchers.IO) {
+        File(folder, file.name).delete()
+        refresh()
+    }
+
     suspend fun deleteAll() = withContext(Dispatchers.IO) {
         list().forEach { File(folder, it.name).delete() }
         refresh()

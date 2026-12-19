@@ -311,6 +311,7 @@
     <string name="crash_reports_delete_all">Delete all</string>
     <string name="crash_reports_delete_all_title">Delete all crash reports?</string>
     <string name="crash_reports_delete">Delete</string>
+    <string name="crash_report_delete_title">Delete this crash report?</string>
     <string name="crash_report">Crash report</string>
     <string name="crash_report_note">This is exactly what Copy and Share give. It has no messages, passwords or login key, but its recent log lines can name channels and topics, so look it over first.</string>
     <string name="crash_report_gone">This report is no longer saved.</string>

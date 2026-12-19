@@ -11,6 +11,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -75,6 +76,9 @@ class CrashReportsViewModel @Inject constructor(private val store: CrashStore) :
     suspend fun readAll(files: List<CrashFile>) = store.readAll(files)
     fun markSeen() {
         viewModelScope.launch { store.markSeen() }
+    }
+    fun delete(file: CrashFile) {
+        viewModelScope.launch { store.delete(file) }
     }
     fun deleteAll() {
         viewModelScope.launch { store.deleteAll() }
@@ -172,10 +176,31 @@ fun CrashReportsScreen(onBack: () -> Unit, onOpen: (String) -> Unit, viewModel: 
 /** One saved report, by its file name. */
 @Composable
 fun CrashReportScreen(name: String, onBack: () -> Unit, viewModel: CrashReportsViewModel = hiltViewModel()) {
+    val file = remember(name) { CrashFile.parse(name) }
     val text by produceState<String?>(null, name) {
-        value = CrashFile.parse(name)?.let { viewModel.read(it) } ?: ""
+        value = file?.let { viewModel.read(it) } ?: ""
     }
-    CrashReportPage(stringResource(R.string.crash_report), text, onBack)
+    var confirmDelete by remember { mutableStateOf(false) }
+    CrashReportPage(
+        stringResource(R.string.crash_report),
+        text,
+        onBack,
+        onDelete = if (file != null) ({ confirmDelete = true }) else null,
+    )
+    if (confirmDelete && file != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text(stringResource(R.string.crash_report_delete_title)) },
+            confirmButton = {
+                TextButton({
+                    confirmDelete = false
+                    viewModel.delete(file)
+                    onBack()
+                }) { Text(stringResource(R.string.crash_reports_delete)) }
+            },
+            dismissButton = { TextButton({ confirmDelete = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
 }
 
 @Composable
@@ -194,7 +219,7 @@ private fun kindName(kind: CrashKind) = stringResource(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CrashReportPage(title: String, text: String?, onBack: () -> Unit) {
+private fun CrashReportPage(title: String, text: String?, onBack: () -> Unit, onDelete: (() -> Unit)? = null) {
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
@@ -215,6 +240,10 @@ private fun CrashReportPage(title: String, text: String?, onBack: () -> Unit) {
                         Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp, androidx.compose.ui.Alignment.End),
                     ) {
+                        if (onDelete != null) {
+                            TextButton(onDelete) { Text(stringResource(R.string.crash_reports_delete)) }
+                            Spacer(Modifier.weight(1f))
+                        }
                         OutlinedButton({ share(context, text, label) }) { Text(stringResource(R.string.crash_share)) }
                         Button({
                             scope.launch {

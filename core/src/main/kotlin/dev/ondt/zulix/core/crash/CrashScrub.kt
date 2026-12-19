@@ -19,11 +19,17 @@ object CrashScrub {
         }
         result = AUTH_HEADER.replace(result) { "${it.groupValues[1]}: $REMOVED" }
         result = AUTH_SCHEME.replace(result) { "${it.groupValues[1]} $REMOVED" }
-        result = KEY_VALUE.replace(result) { "${it.groupValues[1]}${it.groupValues[2]}$REMOVED" }
+        result = KEY_VALUE.replace(result) {
+            val value = it.groupValues[3]
+            // A quoted value goes whole, spaces and all, and keeps its quotes.
+            val quote = value.first().takeIf { c -> c == '"' || c == '\'' }?.toString().orEmpty()
+            "${it.groupValues[1]}${it.groupValues[2]}$quote$REMOVED$quote"
+        }
         result = JSON_INPUT.replace(result) { "${it.groupValues[1]}$REMOVED" }
         result = RESPONSE_TEXT.replace(result) { "${it.groupValues[1]}$REMOVED" }
         result = URL_USER.replace(result) { "${it.groupValues[1]}$REMOVED@" }
-        result = URL_QUERY.replace(result) { "${it.groupValues[1]}?$REMOVED" }
+        // A closing parenthesis right at the end is the text's, as in Ktor's "Client request(GET …)".
+        result = URL_QUERY.replace(result) { "${it.groupValues[1]}?$REMOVED${if (it.value.endsWith(')')) ")" else ""}" }
         result = EMAIL.replace(result, "[email removed]")
         result = TOKEN.replace(result) { if (looksLikeToken(it.value)) REMOVED else it.value }
         return result
@@ -47,7 +53,7 @@ object CrashScrub {
     private val AUTH_HEADER = Regex("""(?i)\b(authorization|proxy-authorization|cookie|set-cookie)\s*[:=]\s*[^\r\n]*""")
     private val AUTH_SCHEME = Regex("""(?i)\b(basic|bearer)\s+[A-Za-z0-9._~+/=-]{6,}""")
     private val KEY_VALUE = Regex(
-        """(?i)\b(api[_-]?key|password|passwd|secret|(?:access[_-]?|auth[_-]?|push[_-]?)?token|otp|key)(["']?\s*[:=]\s*["']?)[^\s"',&;)}\]]+""",
+        """(?i)\b(api[_-]?key|password|passwd|secret|(?:access[_-]?|auth[_-]?|push[_-]?)?token|otp|key)(["']?\s*[:=]\s*)("[^"\r\n]*"?|'[^'\r\n]*'?|[^\s"',&;)}\]]+)""",
     )
 
     /** kotlinx.serialization's errors end with the JSON they were reading. */
