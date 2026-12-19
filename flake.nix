@@ -247,7 +247,7 @@
                 bash ${./nix}/sign-release-test.sh "$root/keystore/debug.keystore"
                 cd "$root"
                 gradle -q --console=plain :core:test :app:testDebugUnitTest :app:lint :app:assembleRelease \
-                  :app:compileDebugAndroidTestKotlin
+                  :app:compileDebugAndroidTestKotlin :baselineprofile:compileNonMinifiedReleaseKotlin
               '';
 
           app = drv: {

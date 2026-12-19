@@ -8,6 +8,7 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
+    alias(libs.plugins.androidx.baselineprofile)
 }
 
 android {
@@ -84,6 +85,13 @@ android {
 
 kotlin { jvmToolchain(21) }
 
+// The profiles live in src/main/generated/baselineProfiles, made by :baselineprofile on an emulator and
+// committed, so the sandboxed build stays offline and reproducible.
+baselineProfile {
+    mergeIntoMain = true
+    automaticGenerationDuringBuild = false
+}
+
 /**
  * The app's assets/licenses: everything in licenses/, which stays the one place for them, Zulix's
  * own NOTICE from the repository's root as Zulix-NOTICE.txt, Zulix's own documents there as HTML
@@ -145,6 +153,9 @@ abstract class LicenseAssets : DefaultTask() {
 }
 
 androidComponents {
+    // The Baseline Profile plugin's nonMinifiedRelease copies release, optimization block and all, and only
+    // turns off the old isMinifyEnabled. Its profiles must name the real classes, not R8's short names.
+    finalizeDsl { android -> android.buildTypes.findByName("nonMinifiedRelease")?.optimization?.enable = false }
     // Release unit tests would repeat the debug ones.
     beforeVariants(selector().withBuildType("release")) { variant ->
         variant.hostTests[HostTestBuilder.UNIT_TEST_TYPE]?.enable = false
@@ -194,6 +205,9 @@ dependencies {
     implementation(libs.androidx.navigation3.runtime)
     implementation(libs.androidx.navigation3.ui)
     implementation(libs.androidx.work.runtime)
+    // Hands the Baseline Profile to Android at the first start: APKs installed outside Play only get it this way.
+    implementation(libs.androidx.profileinstaller)
+    baselineProfile(project(":baselineprofile"))
 
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)

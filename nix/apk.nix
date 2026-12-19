@@ -30,6 +30,8 @@ let
       ../licenses
       ../app/build.gradle.kts
       ../app/src/main
+      # settings.gradle.kts includes the module; its sources only run on an emulator, never here.
+      ../baselineprofile/build.gradle.kts
       ../core/build.gradle.kts
       ../core/src/main
     ];

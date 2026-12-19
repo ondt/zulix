@@ -24,3 +24,4 @@ rootProject.name = "zulix"
 
 include(":app")
 include(":core")
+include(":baselineprofile")
