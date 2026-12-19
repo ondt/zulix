@@ -37,6 +37,10 @@ android {
         compose = true
         buildConfig = true
     }
+
+    // Media3's MP4 reader runs in unit tests (Mp4ExtractorTest), and on the way it calls Android's
+    // TextUtils and Log, which are left out off a phone. They answer with empty values instead.
+    testOptions { unitTests.isReturnDefaultValues = true }
 }
 
 kotlin { jvmToolchain(21) }
