@@ -1,15 +1,12 @@
+@file:OptIn(UnstableApi::class)
+
 package dev.ondt.zulix.ui.video
 
 import android.app.Activity
 import android.content.Context
 import android.content.pm.ActivityInfo
-import android.graphics.SurfaceTexture
-import android.media.AudioAttributes
-import android.media.AudioFocusRequest
-import android.media.AudioManager
-import android.media.MediaPlayer
-import android.view.Surface
-import android.view.TextureView
+import android.util.Log
+import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -17,6 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -33,6 +31,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -55,7 +54,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -63,19 +61,28 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.compose.PlayerSurface
+import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import dev.ondt.zulix.R
-import dev.ondt.zulix.data.HttpMediaSource
+import dev.ondt.zulix.data.Media3
 import dev.ondt.zulix.data.MediaClient
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import kotlinx.coroutines.delay
 import okhttp3.OkHttpClient
+import kotlin.math.roundToInt
 
 /**
  * Plays an uploaded or linked video file, where the web app opens it in its lightbox: a player
  * with the video's own controls, its title, and Open and Download (lightbox.ts display_video,
- * templates/lightbox_overlay.hbs). It plays with the phone's MediaPlayer, reading the file through
- * the app's own client ([HttpMediaSource]), so uploads keep their login and can play to the end.
+ * templates/lightbox_overlay.hbs). It plays with Media3's ExoPlayer, reading the file through the
+ * app's own client ([Media3.sources]), so uploads keep their login and can play to the end.
  *
  * A tap shows or hides the controls, which hide by themselves while playing. A double tap
  * switches between the whole video and the video filling the screen. The rotate button turns
@@ -113,6 +120,8 @@ fun VideoPlayerScreen(
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
         if (activity?.isChangingConfigurations != true) model.pause()
     }
+    // With the bars showing, Open in another app is there for a video that won't play.
+    LaunchedEffect(model.failed) { if (model.failed) controlsShown = true }
     FullScreen(activity, showsBars = controlsShown, landscape = model.landscape, keepsScreenOn = model.isPlaying)
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -123,7 +132,10 @@ fun VideoPlayerScreen(
                 onDoubleTap = { model.fills = !model.fills })
         })
         when {
-            model.failed -> Text(stringResource(R.string.video_failed), Modifier.align(Alignment.Center), color = Color.White)
+            model.failed -> Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(stringResource(R.string.video_failed), color = Color.White)
+                TextButton(onOpenExternally) { Text(stringResource(R.string.open_in_other_app), color = Color.White) }
+            }
             !model.isPrepared || model.isBuffering ->
                 CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
         }
@@ -192,23 +204,8 @@ private fun VideoSurface(model: VideoPlayerModel) {
             Dp(video.width * scale) to Dp(video.height * scale)
         }
         Box(Modifier.fillMaxSize().clip(androidx.compose.ui.graphics.RectangleShape), contentAlignment = Alignment.Center) {
-            AndroidView(
-                factory = { context ->
-                    TextureView(context).apply {
-                        surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-                            override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) =
-                                model.attach(Surface(texture))
-                            override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) = Unit
-                            override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
-                                model.attach(null)
-                                return true
-                            }
-                            override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
-                        }
-                    }
-                },
-                modifier = Modifier.size(size.first, size.second),
-            )
+            // A TextureView, which is clipped and drawn like the rest of the screen when filling it.
+            PlayerSurface(model.player, Modifier.size(size.first, size.second), surfaceType = SURFACE_TYPE_TEXTURE_VIEW)
         }
     }
 }
@@ -242,20 +239,15 @@ private fun FullScreen(activity: Activity?, showsBars: Boolean, landscape: Boole
     }
 }
 
-/** The player, which outlives the screen being made again when the phone turns. */
+/**
+ * The player, which outlives the screen being made again when the phone turns. Media3 takes the
+ * audio focus while it plays, and pauses when another app takes it.
+ */
 class VideoPlayerModel(context: Context, client: OkHttpClient, url: String) : ViewModel() {
-    private val player = MediaPlayer()
-    private val audioManager = context.getSystemService(AudioManager::class.java)
-    private val attributes = AudioAttributes.Builder()
-        .setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build()
-    private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-        .setAudioAttributes(attributes)
-        .setOnAudioFocusChangeListener { change -> if (change < 0) pause() }
-        .build()
-    private var surface: Surface? = null
-    private var ended = false
+    val player = Media3.player(context, client, C.AUDIO_CONTENT_TYPE_MOVIE)
 
     var isPrepared by mutableStateOf(false); private set
+    /** Playing or about to, once it has what it needs. */
     var isPlaying by mutableStateOf(false); private set
     var isBuffering by mutableStateOf(false); private set
     var failed by mutableStateOf(false); private set
@@ -265,80 +257,57 @@ class VideoPlayerModel(context: Context, client: OkHttpClient, url: String) : Vi
     var fills by mutableStateOf(false)
     var landscape by mutableStateOf(false)
 
-    val position: Int get() = if (isPrepared) runCatching { player.currentPosition }.getOrDefault(0) else 0
+    val position: Int get() = if (isPrepared) player.currentPosition.toInt() else 0
 
     init {
-        player.setAudioAttributes(attributes)
-        player.setOnPreparedListener {
-            isPrepared = true
-            duration = it.duration.coerceAtLeast(0)
-            play()
-        }
-        player.setOnVideoSizeChangedListener { _, width, height -> videoSize = IntSize(width, height) }
-        player.setOnCompletionListener {
-            isPlaying = false
-            ended = true
-            audioManager.abandonAudioFocusRequest(focus)
-        }
-        player.setOnInfoListener { _, what, _ ->
-            when (what) {
-                MediaPlayer.MEDIA_INFO_BUFFERING_START -> isBuffering = true
-                MediaPlayer.MEDIA_INFO_BUFFERING_END -> isBuffering = false
+        player.addListener(object : Player.Listener {
+            override fun onEvents(player: Player, events: Player.Events) = sync()
+
+            override fun onVideoSizeChanged(size: VideoSize) {
+                if (size.width > 0 && size.height > 0) {
+                    videoSize = IntSize((size.width * size.pixelWidthHeightRatio).roundToInt(), size.height)
+                }
             }
-            false
-        }
-        player.setOnErrorListener { _, _, _ ->
-            failed = true
-            isPlaying = false
-            true
-        }
-        try {
-            // Bigger blocks than a preview's, with the next one on its way, to keep up with playing.
-            player.setDataSource(HttpMediaSource(client, url, blockSize = 1024 * 1024L, keptBlocks = 12, readAhead = true))
-            player.prepareAsync()
-        } catch (_: Exception) {
-            failed = true
-        }
+
+            override fun onPlayerError(error: PlaybackException) {
+                // The code only: the message can hold the address.
+                Log.i(TAG, "Couldn't play: ${error.errorCodeName}")
+                failed = true
+            }
+        })
+        player.setMediaItem(MediaItem.fromUri(url))
+        player.playWhenReady = true
+        player.prepare()
     }
 
-    /** The surface to draw on, new each time the screen is made. A paused video draws its frame again. */
-    fun attach(surface: Surface?) {
-        this.surface?.release()
-        this.surface = surface
-        runCatching { player.setSurface(surface) }
-        if (surface != null && isPrepared && !isPlaying) runCatching { player.seekTo(player.currentPosition) }
+    private fun sync() {
+        val state = player.playbackState
+        if (state == Player.STATE_READY) isPrepared = true
+        isBuffering = isPrepared && state == Player.STATE_BUFFERING
+        isPlaying = player.playWhenReady && player.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE &&
+            (state == Player.STATE_READY || state == Player.STATE_BUFFERING)
+        player.duration.takeIf { it != C.TIME_UNSET && it > 0 }?.let { duration = it.toInt() }
     }
 
     fun toggle() = if (isPlaying) pause() else play()
 
     fun play() {
         if (!isPrepared || failed) return
-        if (audioManager.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return
-        if (ended) {
-            player.seekTo(0)
-            ended = false
-        }
-        player.start()
-        isPlaying = true
+        if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
+        player.play()
     }
 
-    fun pause() {
-        if (!isPlaying) return
-        runCatching { player.pause() }
-        isPlaying = false
-        audioManager.abandonAudioFocusRequest(focus)
-    }
+    fun pause() = player.pause()
 
     fun seekTo(milliseconds: Int) {
         if (!isPrepared) return
-        ended = false
-        player.seekTo(milliseconds.coerceIn(0, duration))
+        player.seekTo(milliseconds.coerceIn(0, duration).toLong())
     }
 
-    override fun onCleared() {
-        player.release()
-        surface?.release()
-        audioManager.abandonAudioFocusRequest(focus)
+    override fun onCleared() = player.release()
+
+    private companion object {
+        const val TAG = "VideoPlayer"
     }
 }
 

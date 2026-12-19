@@ -84,6 +84,10 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.coil.gif)
     implementation(libs.coil.network.okhttp)
+    // Plays videos and audio, and takes videos' first frames, reading through the app's OkHttp client.
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.datasource.okhttp)
+    implementation(libs.media3.ui.compose)
 
     implementation(libs.firebase.messaging)
     // Both need JNA's Android build. Left alone they'd also pull in its desktop one.

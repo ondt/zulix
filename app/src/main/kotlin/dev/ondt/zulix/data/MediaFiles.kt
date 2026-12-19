@@ -12,6 +12,20 @@ import android.media.MediaPlayer
 import android.os.Build
 import android.util.Log
 import android.util.LruCache
+import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes as Media3AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSource as Media3DataSource
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
+import androidx.media3.extractor.DefaultExtractorsFactory
 import coil3.ImageLoader
 import coil3.decode.DataSource
 import coil3.decode.ImageSource
@@ -39,6 +53,7 @@ import java.io.File
 import java.io.IOException
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -188,8 +203,73 @@ class HttpMediaSource(
     }
 }
 
-/** Reading would go past [HttpMediaSource]'s limit. */
+/** Reading would go past [HttpMediaSource]'s or [Media3.sources]'s limit. */
 class ReadLimitException : IOException("Read too much for a preview")
+
+/**
+ * The pieces of AndroidX Media3 that the players and the frame reader share. Media3 reads files
+ * through the app's own [OkHttpClient], so uploads keep the same login as images
+ * ([UploadAuthInterceptor]) and no login is ever handed to the media classes. Its extractors are
+ * also more forgiving than the phone's own: they play some files that the
+ * phone's MediaPlayer refuses.
+ */
+@OptIn(UnstableApi::class)
+object Media3 {
+    /**
+     * Reads a file in a message, the way a browser plays a video or audio element's file. Past
+     * [maxBytes] in all, reading stops with a [ReadLimitException], so a preview can't download
+     * a whole film.
+     */
+    fun sources(client: OkHttpClient, maxBytes: Long = Long.MAX_VALUE): MediaSource.Factory {
+        val http = OkHttpDataSource.Factory(client)
+        val data = if (maxBytes == Long.MAX_VALUE) http else {
+            val left = AtomicLong(maxBytes)
+            Media3DataSource.Factory { LimitedDataSource(http.createDataSource(), left) }
+        }
+        // Constant bitrate seeking gives MP3 and AAC files without an index a length and a working bar.
+        val extractors = DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true)
+        return ProgressiveMediaSource.Factory(data, extractors).setLoadErrorHandlingPolicy(NoRetryPastLimit)
+    }
+
+    /**
+     * A player for files in messages. It takes the audio focus while playing and gives it back
+     * when paused, and pauses when headphones are unplugged. A decoder that fails to start hands
+     * over to the next one, often the phone's software decoder.
+     */
+    fun player(context: Context, client: OkHttpClient, contentType: Int): ExoPlayer =
+        ExoPlayer.Builder(context, DefaultRenderersFactory(context).setEnableDecoderFallback(true))
+            .setMediaSourceFactory(sources(client))
+            .setAudioAttributes(
+                Media3AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(contentType).build(),
+                /* handleAudioFocus = */ true)
+            .setHandleAudioBecomingNoisy(true)
+            .build()
+
+    /** Reading stops for good past the limit, instead of being tried again. */
+    private object NoRetryPastLimit : DefaultLoadErrorHandlingPolicy() {
+        override fun getRetryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo): Long =
+            if (info.exception.isReadLimit()) C.TIME_UNSET else super.getRetryDelayMsFor(info)
+    }
+}
+
+/** Counts what [source] reads against [left], shared by every read of one file. */
+@OptIn(UnstableApi::class)
+private class LimitedDataSource(private val source: Media3DataSource, private val left: AtomicLong) : Media3DataSource by source {
+    override fun open(dataSpec: DataSpec): Long {
+        if (left.get() <= 0) throw ReadLimitException()
+        return source.open(dataSpec)
+    }
+
+    override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+        val allowed = left.get()
+        if (allowed <= 0) throw ReadLimitException()
+        val read = source.read(buffer, offset, minOf(length.toLong(), allowed).toInt())
+        if (read > 0) left.addAndGet(-read.toLong())
+        return read
+    }
+}
+
+private fun Throwable.isReadLimit() = generateSequence(this) { it.cause }.any { it is ReadLimitException }
 
 /** The app's HTTP client with the upload login ([UploadAuthInterceptor]), for media read outside Coil. */
 @Singleton
