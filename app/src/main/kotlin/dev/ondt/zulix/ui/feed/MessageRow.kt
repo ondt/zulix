@@ -3,8 +3,8 @@ package dev.ondt.zulix.ui.feed
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -31,6 +32,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -59,8 +61,8 @@ import dev.ondt.zulix.ui.content.InterelementSpace
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.LocalMessageContext
 import dev.ondt.zulix.ui.content.LongMessage
-import dev.ondt.zulix.ui.content.MessageContext
 import dev.ondt.zulix.ui.content.MessageContentView
+import dev.ondt.zulix.ui.content.MessageContext
 import dev.ondt.zulix.ui.home.conversationName
 import dev.ondt.zulix.ui.home.nameStyle
 import dev.ondt.zulix.ui.theme.ZulixTheme
@@ -127,22 +129,29 @@ fun MessageRow(
                     if (item.showSender) Modifier.padding(top = SenderToContent) else Modifier) {
                     MessageBody(message, onLongPress)
                 }
-                // Otherwise it's next to the sender's name.
-                if (message.showsEdited && (!item.showSender || message.isMeMessage)) EditedMarker(Modifier.padding(top = 2.dp))
                 if (item.reactions.isNotEmpty()) ReactionRow(item.reactions, onReact, onShowReactors)
             }
         }
     }
 }
 
+/**
+ * "EDITED", as the web app's .message_edit_notice (message_row.css): small, the text's color at
+ * half opacity, on one line, cut short with an ellipsis where there's no room.
+ */
 @Composable
 private fun EditedMarker(modifier: Modifier) = Text(stringResource(R.string.edited), modifier, maxLines = 1,
-    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.4.sp), color = ZulixTheme.colors.textMuted)
+    overflow = TextOverflow.Ellipsis, softWrap = false,
+    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.4.sp), color = ZulixTheme.colors.text.copy(alpha = 0.5f))
 
 /**
  * The time is at the right edge of the sender's line, with a star to its left, as in
  * the web app. Unlike there, messages that don't repeat the sender have no time: it
  * would need a column of its own, and on a phone the text needs that width more.
+ *
+ * Where it was edited, "EDITED" goes where the web app puts it (message_body.hbs,
+ * message_row.css): next to the sender's name; after the text of a /me message; and for a
+ * message without a sender line, in the avatar's column, in the middle of its first line.
  */
 @Composable
 private fun MessageLayout(
@@ -151,14 +160,26 @@ private fun MessageLayout(
 ) {
     val colors = ZulixTheme.colors
     Row {
-        if (showSender || meMessage != null) Avatar(avatarUrl?.let { absoluteUrl(it) }, AvatarSize, Modifier.padding(top = 2.dp))
-        else Spacer(Modifier.width(AvatarSize))
-        Spacer(Modifier.width(10.dp))
+        if (showSender || meMessage != null) {
+            Avatar(avatarUrl?.let { absoluteUrl(it) }, AvatarSize, Modifier.padding(top = 2.dp))
+            Spacer(Modifier.width(10.dp))
+        } else {
+            // The web app's "edited" grid area: centered on the first line, with 5.5px to spare at its end.
+            val firstLine = with(LocalDensity.current) { MaterialTheme.typography.bodyLarge.lineHeight.toDp() }
+            Box(Modifier.width(AvatarSize + 10.dp).height(firstLine).padding(end = 6.dp), contentAlignment = Alignment.CenterStart) {
+                if (isEdited) EditedMarker(Modifier)
+            }
+        }
         CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.bodyLarge.copy(color = colors.text)) {
             Column(Modifier.weight(1f)) {
                 if (showSender || meMessage != null) Row {
                     if (meMessage != null) {
-                        Box(Modifier.weight(1f).alignByBaseline().alpha(meAlpha)) { MessageContentView(meMessage.withoutMeCommand(name)) }
+                        Row(Modifier.weight(1f).alignByBaseline()) {
+                            Box(Modifier.weight(1f, fill = false).alignByBaseline().alpha(meAlpha)) {
+                                MessageContentView(meMessage.withoutMeCommand(name))
+                            }
+                            if (isEdited) EditedMarker(Modifier.padding(start = 4.dp).alignByBaseline())
+                        }
                     } else Row(Modifier.weight(1f).alignByBaseline()) {
                         Text(name, Modifier.weight(1f, fill = false).alignByBaseline(), fontWeight = FontWeight.SemiBold,
                             color = colors.textStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
