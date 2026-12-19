@@ -9,3 +9,6 @@
 
 # Crash reports list the open screens by their class names (CrashRecorder.screens).
 -keepnames class * implements dev.ondt.zulix.ui.Screen
+
+# Exceptions keep their names, for crash reports and the app's "Unexpected error: ..." line. Costs a few bytes.
+-keepnames class * extends java.lang.Throwable
