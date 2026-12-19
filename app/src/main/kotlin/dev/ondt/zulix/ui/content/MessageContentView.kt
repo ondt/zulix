@@ -1,5 +1,22 @@
 package dev.ondt.zulix.ui.content
 
+import android.content.ClipData
+import android.os.Build
+import android.widget.Toast
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.style.TextDirection
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -194,29 +211,124 @@ private fun headingStyle(level: Int): TextStyle {
     return base.copy(fontSize = base.fontSize * size, lineHeight = base.lineHeight * size, fontWeight = FontWeight.SemiBold)
 }
 
+/**
+ * The web app's code block, with its copy button at the top end (rendered_markdown.ts adds it,
+ * rendered_markdown.css .code-buttons-container). Code reads left to right in any message, as
+ * there (rendered_markdown.css pre: direction ltr).
+ */
 @Composable
 private fun CodeBlock(block: Block.Code) {
     val text = codeText(block.tokens)
-    Box(Modifier.codeBlock()) {
-        Text(text, style = codeStyle(), softWrap = false)
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Box(Modifier.fillMaxWidth()) {
+            Box(Modifier.codeBlock()) {
+                Text(text, style = codeStyle(), softWrap = false)
+            }
+            // Within the code's height, so a one-line block doesn't grow to the button's touch area.
+            Box(Modifier.matchParentSize()) { CopyCodeButton(block.text, Modifier.align(Alignment.TopEnd)) }
+        }
     }
 }
 
 @Composable
 private fun CodeText(text: String) = Box(Modifier.codeBlock()) { Text(text, style = codeStyle(), softWrap = false) }
 
+/**
+ * The web app's pre (rendered_markdown.css): its background, 4px rounding, and padding of 5px, 7px
+ * at the sides and 3px at the bottom inside a 1px transparent border, so 6px, 8px and 4px to the
+ * text, scaled as [webPx]. Long lines scroll sideways.
+ */
 @Composable
-private fun Modifier.codeBlock() = this
-    .fillMaxWidth()
-    .clip(RoundedCornerShape(4.dp))
-    .background(ZulixTheme.colors.codeBlock)
-    .horizontalScroll(rememberScrollState())
-    .padding(horizontal = 8.dp, vertical = 6.dp)
+private fun Modifier.codeBlock(): Modifier {
+    val px = webPx()
+    return this
+        .fillMaxWidth()
+        .clip(RoundedCornerShape(px * 4))
+        .background(ZulixTheme.colors.codeBlock)
+        .horizontalScroll(rememberScrollState())
+        .padding(start = px * 8, end = px * 8, top = px * 6, bottom = px * 4)
+}
 
-/** The web app's code blocks: 0.825em of the base on a 1.4 line (rendered_markdown.css pre), 13.2px at 16px. */
+/**
+ * The web app's code blocks: 0.825em of the text on a 1.4 line, so 13.2sp at 16sp, in
+ * --color-markdown-pre-text, black or white at 85%.
+ */
 @Composable
-private fun codeStyle() = LocalTextStyle.current.copy(
-    fontFamily = SourceCode, fontSize = 13.sp, lineHeight = 18.5.sp, color = ZulixTheme.colors.textStrong.copy(alpha = 0.88f))
+private fun codeStyle(): TextStyle {
+    val base = LocalTextStyle.current
+    val size = (if (base.fontSize.isSp) base.fontSize else 16.sp) * 0.825f
+    return base.copy(fontFamily = SourceCode, fontSize = size, lineHeight = size * 1.4f,
+        color = ZulixTheme.colors.codeText, textDirection = TextDirection.Ltr)
+}
+
+/**
+ * The web app's copy button (code_buttons_container.hbs, rendered_markdown.css .copy_codeblock,
+ * app_components.css .copy-button): its copy icon at 1.1363em of the code's text, so 15sp at 16sp,
+ * with 0.125em of padding inside a 1px border, 4px rounding, 4px from the top and the end. The
+ * web app shows it while the pointer is over the code; a phone has no pointer, so it's always
+ * there. It copies the code, and as there turns into a green check for a second. Android 13 and
+ * later show that something was copied themselves; earlier ones get a toast. The web app blurs the
+ * code behind it; here it's on the code's background, nearly opaque, so code under it stays out of
+ * the way. It takes taps over 40dp, or the code's height where that's less, more than it shows.
+ */
+@Composable
+private fun CopyCodeButton(code: String, modifier: Modifier) {
+    val clipboard = LocalClipboard.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val copiedText = stringResource(R.string.copied)
+    var copied by remember { mutableStateOf(false) }
+    LaunchedEffect(copied) {
+        if (copied) { delay(1000); copied = false }
+    }
+    val colors = ZulixTheme.colors
+    val dark = colors.isDark
+    val px = webPx()
+    val icon = with(LocalDensity.current) { (LocalTextStyle.current.fontSize.takeIf { it.isSp } ?: 16.sp).toDp() } * 0.825f * 1.1363f
+    val interaction = remember { MutableInteractionSource() }
+    val label = stringResource(R.string.copy_code)
+    Box(
+        modifier
+            .size(40.dp)
+            .clickable(interaction, indication = null, onClickLabel = label, role = Role.Button) {
+                scope.launch {
+                    clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(label, code)))
+                    copied = true
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                        Toast.makeText(context, copiedText, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            },
+        contentAlignment = Alignment.TopEnd,
+    ) {
+        val shape = RoundedCornerShape(px * 4)
+        Box(
+            Modifier
+                .padding(top = px * 4, end = px * 4)
+                .clip(shape)
+                .background(colors.codeBlock.compositeOver(colors.messageBackground).copy(alpha = 0.9f))
+                .border(1.dp, if (dark) CopyBorderDark else CopyBorderLight, shape)
+                .indication(interaction, ripple())
+                .padding(icon * 0.125f),
+        ) {
+            AppIcon(if (copied) R.drawable.ic_check else R.drawable.ic_copy, size = icon, contentDescription = label,
+                tint = when {
+                    copied -> if (dark) CopiedDark else CopiedLight
+                    dark -> CopyIconDark
+                    else -> CopyIconLight
+                })
+        }
+    }
+}
+
+// app_variables.css --color-copy-button, --color-copy-button-square-bg-active and
+// --color-copy-button-success: --grey-600 and --grey-400 at 70%, at 11% and 18%, and green.
+private val CopyIconLight = Color.hsl(229f, 0.09f, 0.36f, 0.7f)
+private val CopyIconDark = Color.hsl(229f, 0.10f, 0.70f, 0.7f)
+private val CopyBorderLight = Color.hsl(229f, 0.09f, 0.36f, 0.11f)
+private val CopyBorderDark = Color.hsl(229f, 0.09f, 0.60f, 0.18f)
+private val CopiedLight = Color(0xFF07833C)
+private val CopiedDark = Color(0xFF57C273)
 
 /**
  * The web app's quote (rendered_markdown.css blockquote): a 4px bar of the quote color 0.2188em in,

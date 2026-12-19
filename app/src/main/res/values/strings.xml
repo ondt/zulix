@@ -135,6 +135,8 @@
     <string name="yesterday">Yesterday</string>
     <string name="edited">EDITED</string>
     <string name="spoiler">Spoiler</string>
+    <string name="copy_code">Copy code</string>
+    <string name="copied">Copied</string>
     <string name="spoiler_show">Show spoiler</string>
     <string name="spoiler_hide">Hide spoiler</string>
     <string name="image">Image</string>
