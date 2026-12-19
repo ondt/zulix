@@ -86,9 +86,9 @@ abstract class LicenseAssets : DefaultTask() {
             }
         }
         val names = notices.entries.groupBy({ it.value }, { it.key })
+        // Only the notices: licenses/index.txt says what they are.
         folder.resolve("google-play-services-notices.txt").writeText(
-            "Open source notices of the Google Play services libraries in the app, taken from them by the build.\n\n" +
-                names.entries.joinToString("\n\n") { (notice, of) -> "${of.joinToString(", ")}:\n\n$notice" } + "\n")
+            names.entries.joinToString("\n\n") { (notice, of) -> "${of.joinToString(", ")}:\n\n$notice" } + "\n")
     }
 }
 

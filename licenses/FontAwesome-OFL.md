@@ -1,8 +1,5 @@
 Copyright Dave Gandy 2016 (Font Awesome 4.7.0, https://fontawesome.com/v4.7.0/).
 
-The icons of the emoji picker tabs and three icons in Settings are glyphs of its font, converted to
-Android vector drawables. licenses/THIRDPARTY.md lists them.
-
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 
 This license is copied below, and is also available with a FAQ at: http://scripts.sil.org/OFL

@@ -1,10 +1,3 @@
-Twemoji graphics: Copyright 2014-2021 Twitter, Inc and other contributors; Copyright 2022-present Jason Sofonia & Justine De Caires and other contributors.
-
-The pictures in app/src/main/assets/emoji/twitter are Twemoji 16.0.1 (https://github.com/jdecked/twemoji), licensed under CC-BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Changes: tools/generate-bundled-emoji.py drew each SVG at 160 px, reduced it to at most 256 colors and saved it as WebP; emoji the Zulip server doesn't offer are left out.
-
-The license follows.
-
-
 Attribution 4.0 International
 
 =======================================================================

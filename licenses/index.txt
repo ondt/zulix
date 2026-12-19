@@ -1,22 +1,25 @@
 # What the app's "Open source licenses" screen lists, in this order, one line each:
 # name | license | the files in this folder it shows on a tap, separated by commas | an optional
-# line shown above them. google-play-services-notices.txt is made by the build (app/build.gradle.kts),
-# which also copies the repository's NOTICE in as Zulix-NOTICE.txt, shown as running text like a note.
+# note shown above them, in which \n breaks the line and \n\n starts a paragraph.
+# google-play-services-notices.txt is made by the build (app/build.gradle.kts), which also copies the
+# repository's NOTICE in as Zulix-NOTICE.txt, shown as running text like a note.
+# The files hold only what their authors wrote; Zulix's own words about them go in the note. An OFL
+# file's notice, above its dashed "SIL OPEN FONT LICENSE" banner, shows like a note too, line for line.
 Zulix | Apache License 2.0 | Zulix-NOTICE.txt, Apache-2.0.txt
 All bundled files | Sources, copyrights and licenses | THIRDPARTY.md
 Zulip | Apache License 2.0 | Apache-2.0.txt | Icons, the Z logo and colors from Zulip (https://github.com/zulip/zulip). Copyright 2012-2015 Dropbox, Inc., 2015-2023 Kandra Labs, Inc., and contributors.
-Lucide | ISC License | Lucide-ISC.txt
+Lucide | ISC License | Lucide-ISC.txt | Lucide (https://lucide.dev). Zulip's docs/THIRDPARTY, from which Zulix's Lucide icons come, gives its copyright as: "Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part of Feather (MIT). All other copyright (c) for Lucide are held by Lucide Contributors 2022."\n\nThe license text is Lucide's own LICENSE file, as of December 2026.
 Feather | MIT License | Feather-MIT.txt
 Ionicons | MIT License | Ionicons-MIT.txt
 Remix Icon | Apache License 2.0 | Apache-2.0.txt | One icon Zulip took from Remix Icon by Remix Design (https://remixicon.com).
 Material Icons | Apache License 2.0 | Apache-2.0.txt | Material Icons (https://github.com/google/material-design-icons). Copyright Google LLC.
-Font Awesome 4.7 | SIL Open Font License 1.1 | FontAwesome-OFL.md
+Font Awesome 4.7 | SIL Open Font License 1.1 | FontAwesome-OFL.md | The icons of the emoji picker tabs and three icons in Settings are glyphs of the Font Awesome 4.7.0 font (https://fontawesome.com/v4.7.0/), converted to Android vector drawables. "All bundled files" lists them.
 Source Sans 3 | SIL Open Font License 1.1 | SourceSans-OFL.md
 Source Code Pro | SIL Open Font License 1.1 | SourceCodePro-OFL.md
-KaTeX fonts | SIL Open Font License 1.1 | KaTeX-fonts-OFL.md
+KaTeX fonts | SIL Open Font License 1.1 | KaTeX-fonts-OFL.md | The app draws math with the fonts of KaTeX 0.17.0 (https://katex.org), unchanged. The KaTeX package they come in is under the MIT License, shown under KaTeX.
 KaTeX | MIT License | KaTeX-MIT.txt
-Noto Color Emoji | SIL Open Font License 1.1 | NotoColorEmoji-OFL.md
-Twemoji | CC BY 4.0 | Twemoji-CC-BY-4.0.md
+Noto Color Emoji | SIL Open Font License 1.1 | NotoColorEmoji-OFL.md | The pictures of Google's emoji are the bitmaps of Noto Color Emoji 2.047 (https://github.com/googlefonts/noto-emoji), taken out of the font.
+Twemoji | CC BY 4.0 | Twemoji-CC-BY-4.0.md | Twemoji graphics: Copyright 2014-2021 Twitter, Inc and other contributors; Copyright 2022-present Jason Sofonia & Justine De Caires and other contributors.\n\nThe pictures of Twitter's emoji are Twemoji 16.0.1 (https://github.com/jdecked/twemoji), licensed under CC-BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Changes: each SVG was drawn at 160 px, reduced to at most 256 colors and saved as WebP; emoji the Zulip server doesn't offer are left out.
 emoji-datasource | MIT License | emoji-datasource-MIT.txt
 Pygments styles | BSD 3-Clause and 2-Clause Licenses | Quansight-BSD-3-Clause.txt, Pygments-BSD-2-Clause.txt | The code colors, from Zulip's pygments.css, which Zulip credits to Quansight Labs; it marks them as Pygments' default and Monokai styles.
 Libraries | Apache License 2.0 and others | libraries.md, Apache-2.0.txt
@@ -25,8 +28,8 @@ Guava | Apache License 2.0 | Apache-2.0.txt | Guava: Google Core Libraries for J
 Checker Framework qualifiers | MIT License | checker-qual-MIT.txt
 jsoup | MIT License | jsoup-MIT.txt
 SLF4J | MIT License | slf4j-MIT.txt
-Protocol Buffers | BSD 3-Clause License | protobuf-BSD-3-Clause.txt
+Protocol Buffers | BSD 3-Clause License | protobuf-BSD-3-Clause.txt | Protocol Buffers for Java (https://github.com/protocolbuffers/protobuf), as AndroidX DataStore repackages it in androidx.datastore:datastore-preferences-external-protobuf.
 Lazysodium | Mozilla Public License 2.0 | MPL-2.0.txt | Lazysodium for Android by Terl. Its source: https://github.com/terl/lazysodium-android
 libsodium | ISC License | libsodium-ISC.txt
 JNA | Apache License 2.0 | Apache-2.0.txt | Java Native Access (https://github.com/java-native-access/jna), which is under Apache-2.0 or LGPL-2.1-or-later. Zulix uses it under Apache-2.0.
-Google Play services | Their open source notices | google-play-services-notices.txt
+Google Play services | Their open source notices | google-play-services-notices.txt | The open source notices that the Google Play services libraries in the app carry, taken from them when the app is built.

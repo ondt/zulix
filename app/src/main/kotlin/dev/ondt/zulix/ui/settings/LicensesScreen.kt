@@ -88,7 +88,8 @@ fun LicensesScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
  * written, line for line in a monospace font and never wrapped, sliding sideways together when wider
  * than the screen; each line is an item of its own, so that the longest texts (the Play services
  * notices are about 300 KB) scroll smoothly. Zulix's own documents are drawn as messages are, from the
- * HTML the build makes of their Markdown, and its NOTICE as a note is.
+ * HTML the build makes of their Markdown; its NOTICE, and a font's notice above its OFL text, are
+ * shown as a note is.
  */
 @Composable
 fun LicenseTextScreen(name: String, onBack: () -> Unit) {
@@ -98,7 +99,7 @@ fun LicenseTextScreen(name: String, onBack: () -> Unit) {
         value = withContext(Dispatchers.IO) {
             try {
                 val component = assets.licenseIndex().first { it.name == name }
-                LicenseTexts(component.note, component.files.map { file ->
+                LicenseTexts(component.note, component.files.flatMap { file ->
                     formatLicenseFile(file, assets.open("$FOLDER/${licenseAsset(file)}").bufferedReader().use { it.readText() })
                 })
             } catch (e: Exception) {
@@ -131,7 +132,7 @@ fun LicenseTextScreen(name: String, onBack: () -> Unit) {
     }
 }
 
-/** A line of the index's, or Zulix's NOTICE: plain text in the screen's font, above the license texts. */
+/** A note of the index's, Zulix's NOTICE or a font's notice: plain text in the screen's font. */
 @Composable
 private fun Note(text: String) =
     Text(text, Modifier.fillMaxWidth().padding(horizontal = Margin, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium)

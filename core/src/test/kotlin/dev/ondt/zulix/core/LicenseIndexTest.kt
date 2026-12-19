@@ -19,6 +19,17 @@ class LicenseIndexTest {
             LicensedComponent("B", "ISC License", listOf("b.txt"), null)),
         parseLicenseIndex("# comment\nA | MIT License | a.txt, b.txt | Copyright A.\n\nB | ISC License | b.txt\n"))
 
+    @Test fun aNotesBackslashNBreaksTheLine() = assertEquals("One.\n\nTwo,\nthree.",
+        parseLicenseIndex("A | MIT License | a.txt | One.\\n\\nTwo,\\nthree.\n").single().note)
+
+    /** No note is blank, nor has a blank paragraph, nor starts or ends a paragraph with a space. */
+    @Test fun noNoteIsEmpty() {
+        for (component in parseLicenseIndex(folder.resolve("index.txt").readText())) {
+            val paragraphs = component.note?.split("\n\n") ?: continue
+            assertTrue(component.name, paragraphs.all { it.isNotBlank() && it == it.trim() })
+        }
+    }
+
     @Test fun everyFileTheIndexNamesExists() {
         val missing = parseLicenseIndex(folder.resolve("index.txt").readText()).flatMap { it.files }
             .filter { it !in generated && !(fromRoot[it] ?: folder.resolve(it)).isFile }

@@ -3,9 +3,6 @@ Copyright (c) 2014-2018 Khan Academy (<www.khanacademy.org>),
 with Reserved Font Names KaTeX_AMS, KaTeX_Caligraphic, KaTeX_Fraktur, KaTeX_Main, KaTeX_Math,
 KaTeX_SansSerif, KaTeX_Script, KaTeX_Size1, KaTeX_Size2, KaTeX_Size3, KaTeX_Size4 and KaTeX_Typewriter.
 
-These are the fonts of KaTeX 0.17.0 (https://katex.org), in app/src/main/assets/katex/, unchanged.
-The KaTeX package they come in is under the MIT License, in KaTeX-MIT.txt.
-
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 
 This license is copied below, and is also available with a FAQ at: http://scripts.sil.org/OFL
