@@ -74,11 +74,11 @@ import javax.inject.Inject
 
 /*
  * One rule across the app: the magnifying glass always means "search all messages", and the
- * filter icon (ic_filter_list) means "narrow the list you're on". So every home tab's top bar has
+ * funnel (ic_filter_alt) means "narrow the list you're on". So every home tab's top bar has
  * the same magnifier in the same place, first before the tab's own actions, and a conversation's
  * or channel's top bar has it too, opening the same search with the conversation or channel as a
  * removable chip. Fields that only narrow the list on screen (Recent's "Filter topics", the
- * recipient picker, the emoji picker) use the filter icon instead.
+ * recipient picker, the emoji picker) use the funnel instead.
  */
 
 /** The top bar button that opens message search, [scope]d to a conversation or channel or not at all. */

@@ -136,7 +136,7 @@ private fun EmojiPicker(realm: RealmState, yours: Set<Emoji>, load: suspend () -
         OutlinedTextField(query, { query = it; named = null },
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).semantics { contentDescription = filterLabel },
             placeholder = { Text(stringResource(R.string.emoji_filter)) },
-            leadingIcon = { AppIcon(R.drawable.ic_filter_list) }, singleLine = true, colors = textFieldColors())
+            leadingIcon = { AppIcon(R.drawable.ic_filter_alt) }, singleLine = true, colors = textFieldColors())
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             when (val current = sections) {
                 Sections.Loading -> CircularProgressIndicator()

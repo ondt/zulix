@@ -76,11 +76,11 @@ private val InboxFilter.description get() = when (this) {
 
 /**
  * The web app's menu has no icons. Followed topics gets its follow mark; the others Material's
- * filter list, struck through for all topics, which filters nothing out.
+ * funnel, struck through for all topics, which filters nothing out.
  */
 @get:DrawableRes
 private val InboxFilter.icon get() = when (this) {
     InboxFilter.FOLLOWED -> R.drawable.ic_follow
-    InboxFilter.STANDARD -> R.drawable.ic_filter_list
-    InboxFilter.ALL -> R.drawable.ic_filter_list_off
+    InboxFilter.STANDARD -> R.drawable.ic_filter_alt
+    InboxFilter.ALL -> R.drawable.ic_filter_alt_off
 }

@@ -134,7 +134,7 @@
         <item quantity="other"><xliff:g id="count">%d</xliff:g> unread messages</item>
     </plurals>
 
-    <!-- Search. The magnifier always means searching messages; narrowing the list on screen has the filter icon. -->
+    <!-- Search. The magnifier always means searching messages; narrowing the list on screen has the funnel. -->
     <string name="search_messages">Search messages</string>
     <string name="search_clear">Clear</string>
     <string name="search_scope_all">Searches all channels and direct messages you can see</string>

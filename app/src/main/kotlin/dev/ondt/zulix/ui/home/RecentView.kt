@@ -285,7 +285,7 @@ private val RecentView.description get() = when (this) {
 
 /**
  * Like the web app's folder button, highlighted while it filters. The web app then puts a
- * magnifier on the folder; here it's the filter icon, as the magnifier only means message search.
+ * magnifier on the folder; here it's the funnel, as the magnifier only means message search.
  */
 @Composable
 private fun FolderChip(folder: FolderFilter, realm: RealmState, onChoose: (FolderFilter) -> Unit) {
@@ -295,7 +295,7 @@ private fun FolderChip(folder: FolderFilter, realm: RealmState, onChoose: (Folde
         FilterChip(active, { isOpen = true },
             { Text(folderName(folder, realm), style = chipLabel, fontStyle = folder.style, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             leadingIcon = {
-                AppIcon(if (active) R.drawable.ic_filter_list else R.drawable.ic_folder_chevron, size = FilterChipDefaults.IconSize,
+                AppIcon(if (active) R.drawable.ic_filter_alt else R.drawable.ic_folder_chevron, size = FilterChipDefaults.IconSize,
                     contentDescription = stringResource(R.string.recent_filter_by_folder))
             },
             trailingIcon = { AppIcon(R.drawable.ic_chevron_down, size = FilterChipDefaults.IconSize) }, colors = chipColors())
@@ -321,7 +321,7 @@ private fun folderName(folder: FolderFilter, realm: RealmState) = when (folder) 
 }
 
 /**
- * The web app's "Filter topics" field: outlined, 40dp tall with 8dp corners, the filter icon at the
+ * The web app's "Filter topics" field: outlined, 40dp tall with 8dp corners, the funnel at the
  * start (the web app's magnifier, but in Zulix that only means message search) and a button to
  * clear it at the end while it has text. The text isn't kept, as there.
  */
@@ -344,7 +344,7 @@ private fun FilterField(query: String, onChange: (String) -> Unit, modifier: Mod
                     .padding(start = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                AppIcon(R.drawable.ic_filter_list, size = 18.dp, tint = colors.textMuted)
+                AppIcon(R.drawable.ic_filter_alt, size = 18.dp, tint = colors.textMuted)
                 Box(Modifier.weight(1f).padding(start = 10.dp, end = if (query.isEmpty()) 12.dp else 0.dp),
                     contentAlignment = Alignment.CenterStart) {
                     if (query.isEmpty()) Text(stringResource(R.string.recent_filter_topics), style = style,
