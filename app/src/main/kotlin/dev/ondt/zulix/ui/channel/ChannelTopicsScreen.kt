@@ -44,6 +44,9 @@ import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.ui.Screen
+import dev.ondt.zulix.ui.fabLook
+import dev.ondt.zulix.ui.morphSpot
+import dev.ondt.zulix.ui.rememberMorphSpot
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.search.SearchMessagesButton
@@ -221,10 +224,15 @@ fun ChannelTopicsContent(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulixTheme.colors.recipientBar(channel?.color.orEmpty())))
         },
         floatingActionButton = {
-            if (channel != null) ExtendedFloatingActionButton(
-                text = { Text(stringResource(R.string.new_topic)) },
-                icon = { AppIcon(R.drawable.ic_edit) },
-                onClick = { onNavigate(Screen.NewConversation(channelId)) })
+            // The new topic grows out of it (a container transform).
+            if (channel != null) {
+                val spot = rememberMorphSpot("new topic $channelId", fabLook(extended = true))
+                ExtendedFloatingActionButton(
+                    text = { Text(stringResource(R.string.new_topic)) },
+                    icon = { AppIcon(R.drawable.ic_edit) },
+                    onClick = { spot.open { onNavigate(Screen.NewConversation(channelId)) } },
+                    modifier = Modifier.morphSpot(spot))
+            }
         },
         containerColor = ZulixTheme.colors.background,
     ) { padding ->

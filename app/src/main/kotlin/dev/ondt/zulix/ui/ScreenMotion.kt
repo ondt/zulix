@@ -5,8 +5,12 @@
 package dev.ondt.zulix.ui
 
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.PathEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -19,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
@@ -35,12 +40,15 @@ import kotlin.math.min
  *   screens slide a fifth of the width the same way while one fades out and the other in.
  * - Switching between the tabs of the navigation bar is "top level", a fade through: the old tab
  *   fades out quickly, then the new one fades in while growing from 80%.
+ * - A screen opened from something on the screen below, such as the New message button or a
+ *   picture, grows out of it and shrinks back into it: a container transform, see
+ *   [ContainerTransform].
  * - A back gesture shrinks the screen with the finger. See [ScreenBack] and [TabBack].
  *
  * The slides use the default spring of slideInHorizontally, as Material's do.
  */
 internal object ScreenMotion {
-    private const val SLIDE_FRACTION = 0.2f
+    const val SLIDE_FRACTION = 0.2f
     private val SharedAxisFade = tween<Float>(durationMillis = 90, delayMillis = 50, easing = LinearEasing)
 
     /** Opening a screen: the new one comes in from the right, over the old one going left. */
@@ -75,6 +83,59 @@ internal object ScreenMotion {
     private const val FADE_THROUGH_INITIAL_SCALE = 0.8f
     private const val FADE_THROUGH_TARGET_SCALE = 1.05f
     private const val BELOW = -10f
+
+    // region Container transform
+
+    /*
+     * Material Components for Android's MaterialContainerTransform, as its Material 3 theme sets
+     * it up (maybeApplyThemeValues): motionDurationLong2 (500ms) opening, motionDurationMedium4
+     * (400ms) going back, both with motionEasingEmphasizedInterpolator; its default thresholds and
+     * its 32% black scrim.
+     */
+
+    /** Opening a screen from a spot: both screens hold still while [ContainerTransform] draws, for as long as it does. */
+    fun containerOpen(): ContentTransform = EnterTransition.None togetherWith ExitTransition.None
+
+    /** Going back to the spot: the same, with the screen being left on top. */
+    fun containerClose(): ContentTransform =
+        (EnterTransition.None togetherWith ExitTransition.None).apply { targetContentZIndex = BELOW }
+
+    const val CONTAINER_OPEN_MILLIS = 500
+    const val CONTAINER_CLOSE_MILLIS = 400
+
+    /**
+     * Material 3's emphasized easing, m3_sys_motion_easing_emphasized_path_data: two cubic curves,
+     * quick to start and long to settle.
+     */
+    val EmphasizedEasing by lazy { // lazily, as a Path needs Android
+        PathEasing(Path().apply {
+            moveTo(0f, 0f)
+            cubicTo(0.05f, 0f, 0.133333f, 0.06f, 0.166666f, 0.4f)
+            cubicTo(0.208333f, 0.82f, 0.25f, 1f, 1f, 1f)
+        })
+    }
+
+    fun containerSpec(opening: Boolean): FiniteAnimationSpec<Float> =
+        tween(if (opening) CONTAINER_OPEN_MILLIS else CONTAINER_CLOSE_MILLIS, easing = EmphasizedEasing)
+
+    /** MaterialContainerTransform's default scrim, 0x52000000. */
+    const val CONTAINER_SCRIM_ALPHA = 0x52 / 255f
+
+    /** A part of the progress, from [start] to [end], over which something happens. */
+    class Span(val start: Float, val end: Float) {
+        fun of(progress: Float) = ((progress - start) / (end - start)).coerceIn(0f, 1f)
+    }
+
+    /** When the incoming content fades in, the mask resizes and the corners change. */
+    class Thresholds(val fade: Span, val mask: Span, val shape: Span)
+
+    /** MaterialContainerTransform's DEFAULT_ENTER_THRESHOLDS. */
+    val ContainerEnter = Thresholds(fade = Span(0f, 0.25f), mask = Span(0f, 1f), shape = Span(0f, 0.75f))
+
+    /** MaterialContainerTransform's DEFAULT_RETURN_THRESHOLDS. */
+    val ContainerReturn = Thresholds(fade = Span(0.6f, 0.9f), mask = Span(0f, 0.9f), shape = Span(0.3f, 0.9f))
+
+    // endregion
 
     // region Back gestures
 

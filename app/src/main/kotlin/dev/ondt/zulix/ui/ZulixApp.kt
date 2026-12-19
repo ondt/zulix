@@ -71,7 +71,12 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
     val backStack = rememberNavBackStack(Screen.Home)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    fun navigate(screen: NavKey) { if (backStack.lastOrNull() != screen) backStack.add(screen) }
+    val transforms = remember { ContainerTransform() }
+    fun navigate(screen: NavKey) {
+        if (backStack.lastOrNull() == screen) return
+        transforms.willNavigate(screen, backStack)
+        backStack.add(screen)
+    }
     fun back() { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
 
     AskForNotifications()
@@ -109,19 +114,27 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
 
     ZulixTheme(realm?.settings?.colorScheme ?: ColorScheme.AUTOMATIC) {
         SystemBarIcons(isDarkTheme = ZulixTheme.colors.isDark)
-        CompositionLocalProvider(LocalContentEnvironment provides environment) {
+        CompositionLocalProvider(LocalContentEnvironment provides environment, LocalContainerTransform provides transforms) {
             Surface(Modifier.fillMaxSize(), color = ZulixTheme.colors.background) {
                 val systemBack = rememberScreenBack(backStack)
                 val gestures = remember(systemBack) { systemBack.decorator<NavKey>() }
+                val morphs = remember(transforms, systemBack) { transforms.decorator<NavKey>(systemBack) }
                 // The screens, and everything on them, get Android's back through systemBack.
                 CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides systemBack) {
                     NavDisplay(
                         backStack = backStack,
                         onBack = ::back,
-                        entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator(), gestures),
-                        transitionSpec = { ScreenMotion.forward() },
-                        popTransitionSpec = { ScreenMotion.backward() },
-                        predictivePopTransitionSpec = { ScreenMotion.backwardAfterGesture() },
+                        entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator(), gestures, morphs),
+                        // A screen opened from a spot grows out of it and shrinks back into it.
+                        transitionSpec = {
+                            if (transforms.opens(targetState)) ScreenMotion.containerOpen() else ScreenMotion.forward()
+                        },
+                        popTransitionSpec = {
+                            if (transforms.opens(initialState)) ScreenMotion.containerClose() else ScreenMotion.backward()
+                        },
+                        predictivePopTransitionSpec = {
+                            if (transforms.opens(initialState)) ScreenMotion.containerClose() else ScreenMotion.backwardAfterGesture()
+                        },
                         entryProvider = entryProvider {
                             entry<Screen.Home> { HomeScreen(state.account.serverAddress, ::navigate, isCurrent = backStack.size == 1) }
                             entry<Screen.Feed> { screen ->
@@ -132,7 +145,7 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
                             }
                             entry<Screen.HomeList> { HomeListScreen(it.view, state.account.serverAddress, ::back, ::navigate) }
                             entry<Screen.ChannelTopics> { ChannelTopicsScreen(it.channelId, ::back, ::navigate) }
-                            entry<Screen.NewConversation> { screen ->
+                            entry<Screen.NewConversation>(metadata = { ContainerTransform.metadata(it) }) { screen ->
                                 NewConversationScreen(screen.channelId, ::back, onStart = { back(); navigate(it.toScreen()) })
                             }
                             entry<Screen.ImageViewer> {

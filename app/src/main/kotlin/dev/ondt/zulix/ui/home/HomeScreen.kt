@@ -91,6 +91,9 @@ import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.ScreenMotion
 import dev.ondt.zulix.ui.feed.directNamesWithStatus
 import dev.ondt.zulix.ui.feed.namesWithStatus
+import dev.ondt.zulix.ui.fabLook
+import dev.ondt.zulix.ui.morphSpot
+import dev.ondt.zulix.ui.rememberMorphSpot
 import dev.ondt.zulix.ui.rememberTabBack
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.absoluteUrl
@@ -223,10 +226,16 @@ fun HomeListContent(
     }
 }
 
-/** The selected tab's pill color, from Material's primaryContainer (ZulixColors.fab). */
+/**
+ * The selected tab's pill color, from Material's primaryContainer (ZulixColors.fab). The new
+ * conversation grows out of it (a container transform).
+ */
 @Composable
-private fun NewMessageButton(onNavigate: (Screen) -> Unit) = FloatingActionButton(onClick = { onNavigate(Screen.NewConversation()) }) {
-    AppIcon(R.drawable.ic_edit, size = 22.dp, contentDescription = stringResource(R.string.new_message))
+private fun NewMessageButton(onNavigate: (Screen) -> Unit) {
+    val spot = rememberMorphSpot("new message", fabLook())
+    FloatingActionButton(onClick = { spot.open { onNavigate(Screen.NewConversation()) } }, Modifier.morphSpot(spot)) {
+        AppIcon(R.drawable.ic_edit, size = 22.dp, contentDescription = stringResource(R.string.new_message))
+    }
 }
 
 /** The same list as a tab or as its own screen, with [listPadding] under its last row. */

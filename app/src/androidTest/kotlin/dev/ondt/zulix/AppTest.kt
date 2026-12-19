@@ -337,6 +337,47 @@ class AppTest {
         compose.waitUntil(TIMEOUT) { compose.onAllNodes(hasContentDescription("Back")).fetchSemanticsNodes().isEmpty() }
     }
 
+    /** A back gesture that goes all the way, as [aBackGestureGoesBack] sends it. */
+    private fun backGesture() {
+        systemBack { dispatchOnBackStarted(backEvent(0f)) }
+        systemBack { dispatchOnBackProgressed(backEvent(0.4f)) }
+        systemBack { dispatchOnBackProgressed(backEvent(0.7f)) }
+        systemBack { onBackPressed() }
+    }
+
+    /**
+     * The New message button grows into the new conversation (a container transform) while the
+     * home screen holds still below, and the way back, by the arrow, a tap on Android's back or a
+     * gesture, ends on the home screen with the button.
+     */
+    @Test fun theNewConversationGrowsFromItsButtonAndGoesBack() {
+        start()
+        waitFor("flaky CI")
+        val button = hasContentDescription("New message")
+        val recipients = hasText("Search people and channels", substring = true)
+        fun open() {
+            compose.waitForIdle()
+            compose.mainClock.autoAdvance = false
+            compose.onNode(button).performClick()
+            compose.mainClock.advanceTimeBy(250) // half of the container transform
+            compose.onNode(recipients).assertExists()
+            compose.onNodeWithText("flaky CI").assertExists()
+            compose.mainClock.autoAdvance = true
+            compose.waitForIdle()
+            compose.onNodeWithText("flaky CI").assertDoesNotExist() // the home screen is left once it's open
+        }
+        fun backOnHome() {
+            waitFor(button)
+            compose.waitUntil(TIMEOUT) { compose.onAllNodes(recipients).fetchSemanticsNodes().isEmpty() }
+            compose.onNodeWithText("flaky CI").assertExists()
+        }
+        open(); press("Back"); backOnHome()
+        open(); systemBack { onBackPressed() }; backOnHome()
+        open(); backGesture(); backOnHome()
+        // And it opens again from there.
+        open(); press("Back"); backOnHome()
+    }
+
     /** Back from another tab goes to the first one; tapping a tab again keeps you on it. */
     @Test fun backFromATabGoesToTheFirstTab() {
         start()
