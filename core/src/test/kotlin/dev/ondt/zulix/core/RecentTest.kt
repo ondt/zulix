@@ -355,29 +355,34 @@ class RecentTest {
      * for a long saved history. Prints what it took; the build machine's JVM, warmed up.
      */
     @Test fun aLongHistoryIsWorkedOutQuickly() {
+        // 5,000 different conversations: 500 direct ones with people the realm doesn't know, the rest topics.
         val conversations = (0 until 5_000).map { i ->
-            if (i % 10 == 0) {
-                Conversation.Direct.of(listOf(2 + i % 4), me)
-            } else {
-                Conversation.Topic(listOf(10, 11, 12)[i % 3], "topic $i")
-            }
-        }.distinct()
+            if (i % 10 == 0) Conversation.Direct.of(listOf(1_000 + i), me) else Conversation.Topic(listOf(10, 11, 12)[i % 3], "topic $i")
+        }
+        assertEquals(5_000, conversations.distinct().size)
         val newest = conversations.mapIndexed { i, conversation -> message(i + 1L, conversation) }
         val senders = conversations.associateWith { listOf(2, 3, me) }
         val state = realm()
-        fun once(sort: RecentSort = RecentSort()) = state.recentRows(state.recentConversations(newest, senders, 0), RecentFilters(includeDms = true), "", sort)
-        repeat(20) {
-            once()
-            once(RecentSort(RecentSortBy.CHANNEL))
-        } // warms the JIT up
-        val times = (1..10).map { kotlin.time.measureTime { once() }.inWholeMicroseconds }
-        val byChannel = (1..10).map { kotlin.time.measureTime { once(RecentSort(RecentSortBy.CHANNEL)) }.inWholeMicroseconds }
-        println(
-            "Recent, ${conversations.size} conversations: ${times.sorted()[5] / 1000.0} ms by time, " +
-                "${byChannel.sorted()[5] / 1000.0} ms by channel (medians)",
+        val filters = RecentFilters(includeDms = true)
+        val all = state.recentConversations(newest, senders, 0)
+        fun whole() = state.recentRows(state.recentConversations(newest, senders, 0), filters, "", RecentSort())
+        fun sorted(by: RecentSortBy) = state.recentRows(all, filters, "", RecentSort(by))
+        fun typed() = state.recentRows(all, filters, "topic 12", RecentSort())
+
+        fun median(what: () -> Unit): Double {
+            repeat(30) { what() } // warms the JIT up
+            return (1..15).map { kotlin.time.measureTime(what).inWholeMicroseconds }.sorted()[7] / 1000.0
+        }
+        val times = mapOf(
+            "conversations and rows" to median { whole() },
+            "rows by time" to median { sorted(RecentSortBy.TIME) },
+            "rows by channel" to median { sorted(RecentSortBy.CHANNEL) },
+            "rows by conversation" to median { sorted(RecentSortBy.CONVERSATION) },
+            "rows for a filter" to median { typed() },
         )
-        // Muted channel "social" is left out of the standard view, along with direct messages to a lone self.
-        assertTrue(once().size > 3_000)
-        assertTrue(times.sorted()[5] < 500_000)
+        println("Recent, 5,000 conversations, medians: " + times.entries.joinToString { "${it.key} ${it.value} ms" })
+        // Muted channel "social" is left out of the standard view.
+        assertTrue(whole().size > 3_000)
+        assertTrue(times.values.all { it < 500 })
     }
 }
