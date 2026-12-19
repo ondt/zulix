@@ -54,9 +54,9 @@ android {
             applicationIdSuffix = ".debug"
         }
         release {
-            // Turn on once a shrunk build has been tried on a phone: JNA finds classes by name.
-            isMinifyEnabled = false
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // R8 in full mode: shrinks, optimizes and obfuscates code and resources, with Android's default
+            // rules. Zulix's own rules are in src/main/keepRules.
+            optimization { enable = true }
             // -Pzulix.unsigned=true leaves the APK unsigned, for signing in a separate step.
             signingConfig = when {
                 providers.gradleProperty("zulix.unsigned").orNull == "true" -> null

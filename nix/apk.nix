@@ -29,7 +29,6 @@ let
       ../NOTICE
       ../licenses
       ../app/build.gradle.kts
-      ../app/proguard-rules.pro
       ../app/src/main
       ../core/build.gradle.kts
       ../core/src/main

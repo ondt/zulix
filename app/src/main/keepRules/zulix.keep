@@ -1,0 +1,8 @@
+# Zulix's own keep rules. The libraries bring their own for everything else (kotlinx.serialization, Hilt,
+# WorkManager, Firebase, Media3, Coil, OkHttp); only what they leave out belongs here.
+
+# JNA binds classes, methods and structure fields to native code by name, and neither JNA nor lazysodium
+# (which libsodium reaches through JNA) ships rules of its own.
+-keep class com.sun.jna.** { *; }
+-keep class com.goterl.lazysodium.** { *; }
+-dontwarn java.awt.**
