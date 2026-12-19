@@ -255,25 +255,29 @@ fun NotificationStatusContent(
 // region About
 
 @Composable
-fun AboutScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
+fun AboutScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewModel(), onOpenLicenses: () -> Unit) {
     val realm by viewModel.realm.collectAsStateWithLifecycle()
-    AboutContent(realm?.featureLevel, onBack)
+    AboutContent(realm?.featureLevel, onBack, onOpenLicenses)
 }
 
 @Composable
-fun AboutContent(featureLevel: Int?, onBack: () -> Unit) = SettingsPage(stringResource(R.string.settings_about), onBack) {
-    val muted = ZulixTheme.colors.textMuted
-    Section {
-        Column {
-            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
-            Text(stringResource(R.string.settings_version, BuildConfig.VERSION_NAME), color = muted)
-            if (featureLevel != null) Text(stringResource(R.string.settings_server, featureLevel), color = muted)
+fun AboutContent(featureLevel: Int?, onBack: () -> Unit, onOpenLicenses: () -> Unit) {
+    SettingsPage(stringResource(R.string.settings_about), onBack) {
+        val muted = ZulixTheme.colors.textMuted
+        Section {
+            Column {
+                Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(R.string.settings_version, BuildConfig.VERSION_NAME), color = muted)
+                if (featureLevel != null) Text(stringResource(R.string.settings_server, featureLevel), color = muted)
+            }
         }
-    }
-    SectionDivider()
-    Section {
-        SectionHeading(stringResource(R.string.settings_about_credits))
-        Text(stringResource(R.string.settings_licenses), style = MaterialTheme.typography.bodySmall, color = muted)
+        SectionDivider()
+        Section {
+            SectionHeading(stringResource(R.string.settings_about_credits))
+            Text(stringResource(R.string.settings_licenses), style = MaterialTheme.typography.bodySmall, color = muted)
+        }
+        SectionDivider()
+        PageRow(R.drawable.ic_info, stringResource(R.string.licenses), stringResource(R.string.licenses_summary), onOpenLicenses)
     }
 }
 

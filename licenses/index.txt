@@ -1,0 +1,30 @@
+# What the app's "Open source licenses" screen lists, in this order, one line each:
+# name | license | the files in this folder it shows on a tap, separated by commas | an optional
+# line shown above them. google-play-services-notices.txt is made by the build (app/build.gradle.kts).
+All bundled files | Sources, copyrights and licenses | THIRDPARTY.md
+Zulip | Apache License 2.0 | Apache-2.0.txt | Icons, the Z logo and colors from Zulip (https://github.com/zulip/zulip). Copyright 2012-2015 Dropbox, Inc., 2015-2023 Kandra Labs, Inc., and contributors.
+Lucide | ISC License | Lucide-ISC.txt
+Feather | MIT License | Feather-MIT.txt
+Ionicons | MIT License | Ionicons-MIT.txt
+Remix Icon | Apache License 2.0 | Apache-2.0.txt | One icon Zulip took from Remix Icon by Remix Design (https://remixicon.com).
+Material Icons | Apache License 2.0 | Apache-2.0.txt | Material Icons (https://github.com/google/material-design-icons). Copyright Google LLC.
+Font Awesome 4.7 | SIL Open Font License 1.1 | FontAwesome-OFL.md
+Source Sans 3 | SIL Open Font License 1.1 | SourceSans-OFL.md
+Source Code Pro | SIL Open Font License 1.1 | SourceCodePro-OFL.md
+KaTeX fonts | SIL Open Font License 1.1 | KaTeX-fonts-OFL.md
+KaTeX | MIT License | KaTeX-MIT.txt
+Noto Color Emoji | SIL Open Font License 1.1 | NotoColorEmoji-OFL.md
+Twemoji | CC BY 4.0 | Twemoji-CC-BY-4.0.md
+emoji-datasource | MIT License | emoji-datasource-MIT.txt
+Pygments styles | BSD 3-Clause and 2-Clause Licenses | Quansight-BSD-3-Clause.txt, Pygments-BSD-2-Clause.txt | The code colors, from Zulip's pygments.css, which Zulip credits to Quansight Labs; it marks them as Pygments' default and Monokai styles.
+Libraries | Apache License 2.0 and others | libraries.md, Apache-2.0.txt
+AndroidX Media3 | Apache License 2.0 | Apache-2.0.txt | Media3 (https://github.com/androidx/media), which plays videos and audio, from the Android Open Source Project.
+Guava | Apache License 2.0 | Apache-2.0.txt | Guava: Google Core Libraries for Java (https://github.com/google/guava), which Media3 uses.
+Checker Framework qualifiers | MIT License | checker-qual-MIT.txt
+jsoup | MIT License | jsoup-MIT.txt
+SLF4J | MIT License | slf4j-MIT.txt
+Protocol Buffers | BSD 3-Clause License | protobuf-BSD-3-Clause.txt
+Lazysodium | Mozilla Public License 2.0 | MPL-2.0.txt | Lazysodium for Android by Terl. Its source: https://github.com/terl/lazysodium-android
+libsodium | ISC License | libsodium-ISC.txt
+JNA | Apache License 2.0 | Apache-2.0.txt | Java Native Access (https://github.com/java-native-access/jna), which is under Apache-2.0 or LGPL-2.1-or-later. Zulix uses it under Apache-2.0.
+Google Play services | Their open source notices | google-play-services-notices.txt

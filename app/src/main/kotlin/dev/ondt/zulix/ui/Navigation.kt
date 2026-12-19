@@ -27,6 +27,10 @@ sealed interface Screen : NavKey {
     @Serializable data object AppSettings : Screen
     @Serializable data object NotificationStatus : Screen
     @Serializable data object About : Screen
+    /** The licenses of the parts of the app that others made, from About. */
+    @Serializable data object Licenses : Screen
+    /** The full texts of one of them, by its name in licenses/index.txt. */
+    @Serializable data class LicenseText(val name: String) : Screen
     @Serializable data object CustomizeTabs : Screen
 }
 

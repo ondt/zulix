@@ -1,3 +1,6 @@
+import groovy.json.JsonSlurper
+import java.util.zip.ZipFile
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -44,6 +47,56 @@ android {
 }
 
 kotlin { jvmToolchain(21) }
+
+/**
+ * The app's assets/licenses: everything in licenses/, which stays the one place for them, and
+ * google-play-services-notices.txt, the open source notices Google Play services' libraries carry
+ * in their AARs (third_party_licenses.json and .txt), which the app would otherwise leave out.
+ * A notice in several AARs is kept once, its longest version, and notices with the same text are
+ * written once under all their names.
+ */
+abstract class LicenseAssets : DefaultTask() {
+    @get:InputDirectory @get:PathSensitive(PathSensitivity.RELATIVE) abstract val licenses: DirectoryProperty
+    @get:InputFiles @get:PathSensitive(PathSensitivity.NAME_ONLY) abstract val aars: ConfigurableFileCollection
+    @get:OutputDirectory abstract val output: DirectoryProperty
+
+    @TaskAction fun write() {
+        val folder = output.get().asFile.resolve("licenses")
+        folder.deleteRecursively()
+        folder.mkdirs()
+        licenses.get().asFile.listFiles()!!.filter { it.isFile }.forEach { it.copyTo(folder.resolve(it.name)) }
+
+        val notices = sortedMapOf<String, String>(String.CASE_INSENSITIVE_ORDER)
+        for (aar in aars.files.sorted()) ZipFile(aar).use { zip ->
+            val index = zip.getEntry("third_party_licenses.json") ?: return@use
+            val text = zip.getInputStream(zip.getEntry("third_party_licenses.txt")).readBytes()
+            @Suppress("UNCHECKED_CAST")
+            val entries = JsonSlurper().parse(zip.getInputStream(index)) as Map<String, Map<String, Number>>
+            for ((name, at) in entries) {
+                val start = at.getValue("start").toInt()
+                val notice = text.copyOfRange(start, start + at.getValue("length").toInt()).decodeToString().trim()
+                if (notice.length > (notices[name]?.length ?: -1)) notices[name] = notice
+            }
+        }
+        val names = notices.entries.groupBy({ it.value }, { it.key })
+        folder.resolve("google-play-services-notices.txt").writeText(
+            "Open source notices of the Google Play services libraries in the app, taken from them by the build.\n\n" +
+                names.entries.joinToString("\n\n") { (notice, of) -> "${of.joinToString(", ")}:\n\n$notice" } + "\n")
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        val task = tasks.register<LicenseAssets>("${variant.name}LicenseAssets") {
+            licenses.set(rootProject.layout.projectDirectory.dir("licenses"))
+            aars.from(variant.runtimeConfiguration.incoming.artifactView {
+                lenient(true)
+                attributes { attribute(Attribute.of("artifactType", String::class.java), "aar") }
+            }.files)
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(task, LicenseAssets::output)
+    }
+}
 
 // Hilt 2.61 ships a reader that stops at Kotlin 2.4. Remove once Hilt supports 2.5.
 configurations.matching { it.name.startsWith("hiltAnnotationProcessor") }.configureEach {

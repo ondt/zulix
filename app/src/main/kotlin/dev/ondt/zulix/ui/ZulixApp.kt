@@ -47,6 +47,8 @@ import dev.ondt.zulix.ui.search.SearchScreen
 import dev.ondt.zulix.ui.settings.AboutScreen
 import dev.ondt.zulix.ui.settings.AccountSettingsScreen
 import dev.ondt.zulix.ui.settings.AppSettingsScreen
+import dev.ondt.zulix.ui.settings.LicenseTextScreen
+import dev.ondt.zulix.ui.settings.LicensesScreen
 import dev.ondt.zulix.ui.settings.NotificationStatusScreen
 import dev.ondt.zulix.ui.settings.SettingsScreen
 import dev.ondt.zulix.ui.theme.ZulixTheme
@@ -164,7 +166,9 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
                             entry<Screen.AccountSettings> { AccountSettingsScreen(::back) }
                             entry<Screen.AppSettings> { AppSettingsScreen(::back, ::navigate) }
                             entry<Screen.NotificationStatus> { NotificationStatusScreen(::back) }
-                            entry<Screen.About> { AboutScreen(::back) }
+                            entry<Screen.About> { AboutScreen(::back) { navigate(Screen.Licenses) } }
+                            entry<Screen.Licenses> { LicensesScreen(::back) { navigate(Screen.LicenseText(it)) } }
+                            entry<Screen.LicenseText> { LicenseTextScreen(it.name, ::back) }
                             entry<Screen.CustomizeTabs> { CustomizeTabsScreen(::back) }
                         })
                 }

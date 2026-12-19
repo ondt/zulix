@@ -1,0 +1,31 @@
+package dev.ondt.zulix.core
+
+import dev.ondt.zulix.core.licenses.LicensedComponent
+import dev.ondt.zulix.core.licenses.parseLicenseIndex
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LicenseIndexTest {
+    private val folder = File("../licenses")
+    /** Made by the app's build from Google Play services' libraries, so not in the folder. */
+    private val generated = setOf("google-play-services-notices.txt")
+
+    @Test fun readsNameLicenseFilesAndNote() = assertEquals(
+        listOf(LicensedComponent("A", "MIT License", listOf("a.txt", "b.txt"), "Copyright A."),
+            LicensedComponent("B", "ISC License", listOf("b.txt"), null)),
+        parseLicenseIndex("# comment\nA | MIT License | a.txt, b.txt | Copyright A.\n\nB | ISC License | b.txt\n"))
+
+    @Test fun everyFileTheIndexNamesExists() {
+        val missing = parseLicenseIndex(folder.resolve("index.txt").readText()).flatMap { it.files }
+            .filter { it !in generated && !folder.resolve(it).isFile }
+        assertEquals(emptyList<String>(), missing)
+    }
+
+    @Test fun everyLicenseFileIsInTheIndex() {
+        val named = parseLicenseIndex(folder.resolve("index.txt").readText()).flatMap { it.files }.toSet()
+        val left = folder.list()!!.filter { it != "index.txt" && it !in named }
+        assertTrue("Not in licenses/index.txt: $left", left.isEmpty())
+    }
+}
