@@ -102,8 +102,9 @@
                   echo "Run this from inside the Zulix checkout." >&2
                   exit 1
                 }
+                here=${./nix}
                 installAndRun() {
-                  bash ${./nix}/install-and-run.sh "$@"
+                  bash "$here/install-and-run.sh" "$@"
                 }
                 ${text}
               '';
@@ -131,21 +132,21 @@
                   cd "$root"
                   unsigned=$(nix build "$root#apk-unsigned" --no-link --print-out-paths)/zulix-unsigned.apk
                   version=$(aapt2 dump badging "$unsigned" | sed -n "s/^package: .* versionName='\([^']*\)'.*/\1/p")
-                  keystore=''${ZULIX_KEYSTORE:-$HOME/.android/debug.keystore}
-                  if [ ! -f "$keystore" ]; then
-                    echo "No signing key at $keystore. Put the Zulix key there or set ZULIX_KEYSTORE." >&2
-                    exit 1
-                  fi
-                  mkdir -p "$root/out"
                   apk=$root/out/zulix-$version.apk
-                  # apksigner needs 4-byte alignment and 16 KiB pages for the native libraries.
-                  zipalign -c -P 16 4 "$unsigned"
-                  apksigner sign --ks "$keystore" --ks-key-alias androiddebugkey \
-                    --ks-pass pass:android --key-pass pass:android \
-                    --v4-signing-enabled false --out "$apk" "$unsigned"
-                  echo "Signed: $apk"
+                  bash "$here/sign.sh" "$unsigned" "$apk"
                 fi
                 installAndRun "$apk"
+              '';
+
+          merge =
+            script "zulix-merge"
+              "Fast-forward main onto a finished branch, bump the version, run the check, build and sign the APK"
+              ''
+                if [ $# -ne 1 ]; then
+                  echo "Usage: nix run .#merge -- <branch>" >&2
+                  exit 1
+                fi
+                ZULIX_ROOT=$root ZULIX_NIX=$here bash "$here/merge.sh" "$1"
               '';
 
           # The SDK's apksigner, for signing `nix build` output by hand.
@@ -229,6 +230,7 @@
             check = app check;
             update-gradle-deps = app updateGradleDeps;
             apksigner = app apksigner;
+            merge = app merge;
           }
           # The only Linux system is x86_64-linux, and the script needs KVM and setsid.
           // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
