@@ -109,18 +109,66 @@
               '';
             };
 
+          apk = import ./nix/apk.nix {
+            inherit
+              lib
+              pkgs
+              jdk
+              gradle
+              sdkRoot
+              buildTools
+              ;
+          };
+
+          # Signs with the key at $ZULIX_KEYSTORE, by default the one the Gradle builds use.
           release =
             script "zulix-release"
-              "Build the release APK (or take the APK given), install it on the phone, start it and follow its log"
+              "Build the release APK with Nix and sign it (or take the APK given), install it on the phone, start it and follow its log"
               ''
                 if [ $# -ge 1 ]; then
                   apk=$(realpath "$1")
                 else
                   cd "$root"
-                  gradle -q --console=plain :app:assembleRelease
-                  apk=$root/app/build/outputs/apk/release/app-release.apk
+                  unsigned=$(nix build "$root#apk-unsigned" --no-link --print-out-paths)/zulix-unsigned.apk
+                  version=$(aapt2 dump badging "$unsigned" | sed -n "s/^package: .* versionName='\([^']*\)'.*/\1/p")
+                  keystore=''${ZULIX_KEYSTORE:-$HOME/.android/debug.keystore}
+                  if [ ! -f "$keystore" ]; then
+                    echo "No signing key at $keystore. Put the Zulix key there or set ZULIX_KEYSTORE." >&2
+                    exit 1
+                  fi
+                  mkdir -p "$root/out"
+                  apk=$root/out/zulix-$version.apk
+                  # apksigner needs 4-byte alignment and 16 KiB pages for the native libraries.
+                  zipalign -c -P 16 4 "$unsigned"
+                  apksigner sign --ks "$keystore" --ks-key-alias androiddebugkey \
+                    --ks-pass pass:android --key-pass pass:android \
+                    --v4-signing-enabled false --out "$apk" "$unsigned"
+                  echo "Signed: $apk"
                 fi
                 installAndRun "$apk"
+              '';
+
+          # The SDK's apksigner, for signing `nix build` output by hand.
+          apksigner = pkgs.writeShellApplication {
+            name = "apksigner";
+            meta.description = "Run the Android SDK's apksigner";
+            runtimeInputs = [ jdk ];
+            text = ''
+              exec ${sdkRoot}/build-tools/${buildTools}/apksigner "$@"
+            '';
+          };
+
+          # Rewrites deps.json, the lockfile of every Maven artifact the sandboxed Gradle build may download.
+          updateGradleDeps =
+            script "zulix-update-gradle-deps" "Record the Gradle dependencies of the Nix APK build in deps.json"
+              ''
+                cd "$root"
+                ${apk.apk-unsigned.mitmCache.updateScript}
+                # The update script exits 0 even when Gradle fails, so prove the new lockfile with an offline build.
+                if ! nix build .#apk-unsigned --no-link; then
+                  echo "deps.json is incomplete: the sandboxed build failed with it. See the Gradle output above." >&2
+                  exit 1
+                fi
               '';
 
           debug =
@@ -155,6 +203,13 @@
             release = app release;
             debug = app debug;
             check = app check;
+            update-gradle-deps = app updateGradleDeps;
+            apksigner = app apksigner;
+          };
+          # Everything `nix build` produces is a release build; the debug build only comes from `nix run .#debug`.
+          packages = {
+            inherit (apk) apk-unsigned;
+            default = apk.apk-unsigned;
           };
           devShells.default = pkgs.mkShell {
             packages = tools;
@@ -167,6 +222,7 @@
     in
     {
       apps = forAllSystems "apps";
+      packages = forAllSystems "packages";
       devShells = forAllSystems "devShells";
       formatter = forAllSystems "formatter";
     };

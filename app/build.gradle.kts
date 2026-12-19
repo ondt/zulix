@@ -37,7 +37,8 @@ android {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Fine for sideloading to your own phone. A store release needs its own key.
-            signingConfig = signingConfigs.getByName("debug")
+            // -Pzulix.unsigned=true leaves the APK unsigned; the Nix package is signed outside the store.
+            signingConfig = if (providers.gradleProperty("zulix.unsigned").orNull == "true") null else signingConfigs.getByName("debug")
         }
     }
 
