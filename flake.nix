@@ -107,11 +107,11 @@
 
           check =
             script "zulix-check"
-              "Run the install script's test, the core and app JVM tests, and build everything"
+              "Run the install script's test, the core and app JVM tests and Android lint, and build everything"
               ''
                 bash ${./nix}/install-and-run-test.sh
                 cd "$root"
-                gradle -q --console=plain :core:test :app:testDebugUnitTest :app:assembleRelease \
+                gradle -q --console=plain :core:test :app:testDebugUnitTest :app:lint :app:assembleRelease \
                   :app:compileDebugAndroidTestKotlin
               '';
 
