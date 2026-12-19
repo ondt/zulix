@@ -60,8 +60,9 @@ fun InlineText(
 ) {
     val colors = ZulixTheme.colors
     val environment = LocalContentEnvironment.current
-    val written = remember(inlines, colors, environment) { InlineWriter(colors, environment).write(inlines) }
-    val inlineContent = remember(inlines, environment) {
+    val math = rememberInlineMath(inlines, style)
+    val written = remember(inlines, colors, environment, math) { InlineWriter(colors, environment, math).write(inlines) }
+    val inlineContent = remember(inlines, environment, math) {
         val emoji = if (environment.showsEmojiAsText) emptyMap()
         else inlines.emoji().associate { emoji ->
             emoji.key to InlineTextContent(Placeholder(EMOJI_SIZE, EMOJI_SIZE, PlaceholderVerticalAlign.TextCenter)) {
@@ -73,13 +74,13 @@ fun InlineText(
                 }
             }
         }
-        if (written.marks.isEmpty()) emoji else emoji + PADDING
+        (if (written.marks.isEmpty()) emoji else emoji + PADDING) + math.inlineContent
     }
     // Images in the line (MediaPreviews.kt) make it taller, which a fixed line height wouldn't allow.
     val pictures = pictureContent(inlines, style)
     val lineStyle = if (pictures.isEmpty()) style else style.copy(lineHeight = TextUnit.Unspecified)
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
-    Text(written.text, modifier.drawMarks(written) { layout }, inlineContent = inlineContent + pictures, style = lineStyle,
+    Text(written.text, modifier.drawMarks(written) { layout }, inlineContent = inlineContent + pictures, style = math.lineStyle(lineStyle),
         maxLines = maxLines, overflow = overflow, onTextLayout = { layout = it })
 }
 
@@ -154,6 +155,7 @@ private enum class BoxFont(val size: Float, val ascent: Float, val descent: Floa
 private class InlineWriter(
     private val colors: ZulixColors,
     private val environment: ContentEnvironment,
+    private val math: InlineMath,
 ) {
     private val out = AnnotatedString.Builder()
     private val marks = mutableListOf<Mark>()
@@ -174,7 +176,7 @@ private class InlineWriter(
                 Inline.Style.STRIKETHROUGH -> SpanStyle(textDecoration = TextDecoration.LineThrough)
             }) { writeAll(inline.children) }
             is Inline.Code -> code(inline.text)
-            is Inline.Math -> code(inline.tex)
+            is Inline.Math -> if (!math.append(out, inline, inLink)) code(inline.tex)
             is Inline.Link -> link(inline)
             is Inline.Mention -> mention(inline)
             // The text behind a picture is what copying and screen readers get: the emoji itself where there is one.

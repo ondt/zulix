@@ -130,7 +130,7 @@ private fun BlockView(block: Block) {
         is Block.Quote -> QuoteBlock(block)
         is Block.ItemList -> ItemList(block)
         is Block.Spoiler -> SpoilerBlock(block)
-        is Block.MathBlock -> CodeText(block.tex)
+        is Block.MathBlock -> MathBlockView(block) { CodeText(block.tex) }
         is Block.Images -> MediaGallery(block)
         is Block.Media -> AudioPlayer(block)
         is Block.Table -> TableView(block)

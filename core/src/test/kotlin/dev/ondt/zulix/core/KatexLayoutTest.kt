@@ -229,4 +229,45 @@ class KatexLayoutTest {
         assertNull(layoutKatex("<span class=\"katex-html\"><span class=\"base\" style=\"height:1cm\"></span></span>", measurer))
         assertNull(layoutKatex("<p>not KaTeX</p>", measurer))
     }
+
+    /** KaTeX 0.18, on newer servers, prefixes 20 of its classes with "katex-"; both spellings must draw the same. */
+    @Test fun readsKatex18ClassNames() {
+        val renamed = listOf("accent", "base", "fix", "hdashline", "hline", "inner", "newline", "overlay", "overline", "root",
+            "rule", "sizing", "smash", "sout", "stretchy", "strut", "tag", "thinbox", "underline", "vbox")
+        for (case in corpus.filter { it.tex.startsWith("\\sqrt[3]") || it.tex.startsWith("\\not=") || it.tex.startsWith("\\hat{x}") }) {
+            val old = katexHtml(case.html)
+            val new = Regex("class=\"([^\"]*)\"").replace(old) { match ->
+                "class=\"" + match.groupValues[1].split(' ').joinToString(" ") { if (it in renamed) "katex-$it" else it } + "\""
+            }
+            assertTrue(new != old)
+            val before = layoutKatex(old, measurer)!!.asBlock()
+            val after = layoutKatex(new, measurer)!!.asBlock()
+            assertEquals(case.tex, before.ops, after.ops)
+            assertEquals(before.width, after.width, 0f)
+        }
+    }
+
+    @Test fun putsTheEquationNumberAside() {
+        val layout = layout("\\tag{1} E = mc^2", display = true)
+        assertEquals("(", layout.tag!!.ops.filterIsInstance<MathOp.Glyphs>().first().text)
+        assertTrue(layout.asBlock().ops.none { it is MathOp.Glyphs && it.text == "(" })
+    }
+
+    @Test fun readsEachParagraphOfAMathBlock() {
+        // The server renders each paragraph of a math block on its own, all in one <p>.
+        val one = withSource(corpus.first { it.tex == "\\sqrt{x}" && it.display })
+        val two = withSource(corpus.first { it.tex == "\\sqrt[3]{x+y}" && it.display })
+        val blocks = parseMessageContent("<p>$one\n\n$two</p>").blocks
+        assertEquals(listOf("\\sqrt{x}", "\\sqrt[3]{x+y}"), blocks.map { (it as Block.MathBlock).tex })
+    }
+
+    @Test fun drawsStretchyArrowsInTwoHalves() {
+        val arrows = layout("\\overrightarrow{AB} \\overleftarrow{CD} \\overleftrightarrow{EF}").boxes()
+            .flatMap { it.ops }.filterIsInstance<MathOp.Path>()
+        // Two single arrows and the double one's two halves, each clipped to its own half.
+        assertEquals(4, arrows.size)
+        val (left, right) = arrows.takeLast(2)
+        assertEquals(left.clipRight - left.clipLeft, right.clipRight - right.clipLeft, 1e-4f)
+        assertTrue(right.clipLeft < left.clipRight)
+    }
 }
