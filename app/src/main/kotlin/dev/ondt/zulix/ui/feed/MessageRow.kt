@@ -58,6 +58,7 @@ import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.content.InterelementSpace
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.LocalMessageContext
+import dev.ondt.zulix.ui.content.LongMessage
 import dev.ondt.zulix.ui.content.MessageContext
 import dev.ondt.zulix.ui.content.MessageContentView
 import dev.ondt.zulix.ui.home.conversationName
@@ -122,7 +123,8 @@ fun MessageRow(
                 isEdited = message.showsEdited,
                 meMessage = message.content.takeIf { message.isMeMessage },
             ) {
-                if (!message.isMeMessage) Box(if (item.showSender) Modifier.padding(top = SenderToContent) else Modifier) {
+                if (!message.isMeMessage) LongMessage(isUnread = !message.isRead,
+                    if (item.showSender) Modifier.padding(top = SenderToContent) else Modifier) {
                     MessageBody(message)
                 }
                 // Otherwise it's next to the sender's name.

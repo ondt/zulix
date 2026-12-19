@@ -44,6 +44,8 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -75,6 +77,7 @@ import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.content.LocalFeedViewportHeight
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.channelClickable
@@ -323,22 +326,26 @@ private fun MessageList(
         is Conversation.Direct -> ZulixTheme.colors.directMessageBackground
         null -> ZulixTheme.colors.background
     }
-    LazyColumn(Modifier.fillMaxSize().background(background), list, PaddingValues(top = 8.dp, bottom = 8.dp + bottomPadding), reverseLayout = true) {
-        if (feed.isLoadingNewer) item(key = "newer") { EdgeProgress() }
-        items(items, key = { it.key }, contentType = { it::class }) { item ->
-            when (item) {
-                is FeedItem.Posted -> MessageRow(item, realm.users[item.message.senderId], { onLongPress(item.message) },
-                    onReact = { actions.toggleReaction(item.message, it) }, onShowReactors = { actions.onShowReactors(item.message) })
-                is FeedItem.Outgoing -> OutgoingRow(item, realm.users[realm.selfUserId],
-                    onRetry = { actions.retrySend(item.message.localId) }, onDiscard = { actions.discard(item.message.localId) })
-                is FeedItem.Date -> DateDivider(item.date, background)
-                is FeedItem.Recipient -> RecipientHeader(item.conversation, item.date, realm,
-                    showChannel = narrow !is Narrow.InChannel, onClick = { onNavigate(item.conversation.toScreen()) })
+    // For condensing long messages, read when they're measured and without following it.
+    val viewportHeight = remember(list) { { Snapshot.withoutReadObservation { list.layoutInfo.viewportSize.height } } }
+    CompositionLocalProvider(LocalFeedViewportHeight provides viewportHeight) {
+        LazyColumn(Modifier.fillMaxSize().background(background), list, PaddingValues(top = 8.dp, bottom = 8.dp + bottomPadding), reverseLayout = true) {
+            if (feed.isLoadingNewer) item(key = "newer") { EdgeProgress() }
+            items(items, key = { it.key }, contentType = { it::class }) { item ->
+                when (item) {
+                    is FeedItem.Posted -> MessageRow(item, realm.users[item.message.senderId], { onLongPress(item.message) },
+                        onReact = { actions.toggleReaction(item.message, it) }, onShowReactors = { actions.onShowReactors(item.message) })
+                    is FeedItem.Outgoing -> OutgoingRow(item, realm.users[realm.selfUserId],
+                        onRetry = { actions.retrySend(item.message.localId) }, onDiscard = { actions.discard(item.message.localId) })
+                    is FeedItem.Date -> DateDivider(item.date, background)
+                    is FeedItem.Recipient -> RecipientHeader(item.conversation, item.date, realm,
+                        showChannel = narrow !is Narrow.InChannel, onClick = { onNavigate(item.conversation.toScreen()) })
+                }
             }
-        }
-        if (feed.isLoadingOlder) item(key = "older") { EdgeProgress() }
-        if (feed.error != null) item(key = "error") {
-            TextButton({ actions.retry(); actions.loadOlder() }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.retry)) }
+            if (feed.isLoadingOlder) item(key = "older") { EdgeProgress() }
+            if (feed.error != null) item(key = "error") {
+                TextButton({ actions.retry(); actions.loadOlder() }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.retry)) }
+            }
         }
     }
 
