@@ -180,6 +180,30 @@
                 installAndRun "$root/app/build/outputs/apk/debug/app-debug.apk"
               '';
 
+          # Kept out of the dev shell's SDK, so only the emulator app downloads the system image.
+          emulatorSdk = android-nixpkgs.sdk.${system} (s: [
+            s.cmdline-tools-latest
+            s.platform-tools
+            s.emulator
+            s."system-images-android-${versions.target-sdk}-0-google-apis-x86-64"
+          ]);
+
+          emulator = pkgs.writeShellApplication {
+            name = "zulix-emulator";
+            meta.description = "Start an emulator, install the debug app on it and follow its log";
+            runtimeInputs = [
+              emulatorSdk
+              debug
+              pkgs.coreutils
+              pkgs.util-linux
+            ];
+            runtimeEnv = {
+              ANDROID_HOME = "${emulatorSdk}/share/android-sdk";
+              SYSTEM_IMAGE = "system-images;android-${versions.target-sdk}.0;google_apis;x86_64";
+            };
+            text = builtins.readFile ./nix/emulator.sh;
+          };
+
           check =
             script "zulix-check"
               "Check formatting, run the install script's test, the core and app JVM tests and Android lint, and build everything"
@@ -205,6 +229,10 @@
             check = app check;
             update-gradle-deps = app updateGradleDeps;
             apksigner = app apksigner;
+          }
+          # The only Linux system is x86_64-linux, and the script needs KVM and setsid.
+          // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+            emulator = app emulator;
           };
           # Everything `nix build` produces is a release build; the debug build only comes from `nix run .#debug`.
           packages = {
