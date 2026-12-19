@@ -478,6 +478,7 @@ private fun ListItem(marker: String, markerStyle: TextStyle, markerEnd: Dp, text
 @Composable
 private fun SpoilerBlock(block: Block.Spoiler) {
     var isOpen by rememberSaveable { mutableStateOf(false) }
+    val inFeed = LocalMessageInFeed.current
     val px = webPx()
     val shape = RoundedCornerShape(px * 10)
     Column(Modifier
@@ -490,7 +491,11 @@ private fun SpoilerBlock(block: Block.Spoiler) {
                 .fillMaxWidth()
                 .clickable(
                     onClickLabel = stringResource(if (isOpen) R.string.spoiler_hide else R.string.spoiler_show),
-                    role = Role.Button) { isOpen = !isOpen }
+                    role = Role.Button) {
+                    // It opens downwards, pushing what's below down, as in the web app.
+                    inFeed?.keepTop(SPOILER_MILLIS)
+                    isOpen = !isOpen
+                }
                 .padding(vertical = px * 8, horizontal = px * 5),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -516,7 +521,8 @@ private fun SpoilerBlock(block: Block.Spoiler) {
 }
 
 private val SpoilerBorder = Color.hsl(0f, 0f, 0.5f)
-private val SpoilerMotion = tween<IntSize>(durationMillis = 400, easing = CubicBezierEasing(0.42f, 0f, 0.58f, 1f))
+private const val SPOILER_MILLIS = 400
+private val SpoilerMotion = tween<IntSize>(durationMillis = SPOILER_MILLIS, easing = CubicBezierEasing(0.42f, 0f, 0.58f, 1f))
 
 /**
  * The web app's spoiler arrow (rendered_markdown.css .spoiler-arrow): two 12px by 3px bars of

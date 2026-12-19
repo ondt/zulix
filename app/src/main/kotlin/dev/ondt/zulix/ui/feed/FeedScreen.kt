@@ -347,8 +347,8 @@ private fun MessageList(
     }
     // For condensing long messages, read when they're measured and without following it.
     val viewportHeight = remember(list) { { Snapshot.withoutReadObservation { list.layoutInfo.viewportSize.height } } }
-    // For bringing a message back into view after Show more or Show less.
-    val viewport = remember(list) { FeedViewport(list) }
+    // For keeping a message in place as it grows or shrinks, and bringing it back into view.
+    val viewport = remember(list) { FeedViewport(list, scope) }
     viewport.bottomInset = with(LocalDensity.current) { bottomPadding.roundToPx() }
     CompositionLocalProvider(LocalFeedViewportHeight provides viewportHeight) {
         LazyColumn(Modifier.fillMaxSize().background(background).onPlaced { viewport.coordinates = it }, list, PaddingValues(top = 8.dp, bottom = 8.dp + bottomPadding), reverseLayout = true) {

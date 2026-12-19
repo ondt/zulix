@@ -52,6 +52,13 @@ val LocalFeedViewportHeight = staticCompositionLocalOf<(() -> Int)?> { null }
 
 /** The message whose content is being drawn, as a row of the feed: see [LocalMessageInFeed]. */
 interface MessageInFeed {
+    /**
+     * Keeps the top of the message where it is on the screen while it changes size, for
+     * [durationMillis] or the next few frames, so it grows and shrinks downwards as in the web app.
+     * Call it right before the change.
+     */
+    fun keepTop(durationMillis: Int = 0)
+
     /** Brings the message back into view once it has changed size, as the web app's recenter_view does. */
     suspend fun recenter()
 }
@@ -68,7 +75,8 @@ val LocalMessageInFeed = staticCompositionLocalOf<MessageInFeed?> { null }
  * - Condensed, it shows its first 8.5em, fading out over the last 60dp, with "Show more" below.
  *   Shown whole, it has "Show less" below. The choice is kept per message while the feed is open,
  *   and not saved, as in the web app.
- * - Either button then brings the message into view, as the web app selects it and scrolls to it
+ * - Either button keeps the message's top in place, so it grows and shrinks downwards as in the
+ *   web app, and then brings the message into view, as the web app selects it and scrolls to it
  *   (condense.ts): after "Show less" one whose top is above the feed comes down to half way, and
  *   after "Show more" one taller than the feed moves its top to the feed's.
  */
@@ -102,6 +110,7 @@ fun LongMessage(isUnread: Boolean, modifier: Modifier = Modifier, content: @Comp
             content()
         }
         LengthToggle(isCondensed) {
+            inFeed?.keepTop()
             isCondensed = !isCondensed
             if (inFeed != null) scope.launch { inFeed.recenter() }
         }
