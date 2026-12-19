@@ -1,5 +1,6 @@
 package dev.ondt.zulix.ui.content
 
+import androidx.annotation.VisibleForTesting
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
@@ -49,6 +50,7 @@ import dev.ondt.zulix.data.EmojiImages
 import dev.ondt.zulix.ui.components.EmojiImage
 import dev.ondt.zulix.ui.theme.CodeColors
 import dev.ondt.zulix.ui.theme.SourceCode
+import dev.ondt.zulix.ui.theme.SourceSans
 import dev.ondt.zulix.ui.theme.ZulixColors
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlin.math.roundToInt
@@ -74,7 +76,7 @@ fun InlineText(
                 }
             }
         }
-        (if (written.marks.isEmpty()) emoji else emoji + PADDING) + math.inlineContent
+        emoji + math.inlineContent
     }
     // Images in the line (MediaPreviews.kt) make it taller, which a fixed line height wouldn't allow.
     val pictures = pictureContent(inlines, style)
@@ -103,9 +105,14 @@ private val Inline.key get() = when (this) {
 private const val WEB_PX = 1f / 14
 
 /**
- * Room the web app's padding and margins take beside a mention, time or inline code, as empty
- * placeholders. Their stand-in character is U+2063, invisible and a letter to the line breaker, so a
- * line can break before a leading one or after a trailing one but never between one and its text.
+ * Room the web app's padding and margins take beside a mention, time or inline code. Each is a
+ * U+202F NARROW NO-BREAK SPACE, 0.12em wide in Source Sans 3, with letter spacing making up the
+ * rest. Unlike an inline placeholder, which the line breaker sees as U+FFFC and may break on
+ * either side of, it is glue (UAX #14 class GL): no break after it, nor before it unless a space
+ * comes first. So the padding stays with its text, a line can still break at the space before a
+ * pill or after it, and nothing can break off ", " after one: the pill moves to the next line
+ * whole, as with the web app's white-space: nowrap. [InlineWriter.background] also puts a word
+ * joiner between the text and its padding, for text that ends in a space or a hyphen.
  */
 private enum class Padding(val em: Float) {
     /** Inline code's 2px at each end. */
@@ -116,12 +123,15 @@ private enum class Padding(val em: Float) {
     TIME_MARGIN(2 * WEB_PX),
     TIME(0.2f);
 
-    val key = "padding:$name"
+    val style = SpanStyle(fontFamily = SourceSans, fontWeight = FontWeight.Normal, fontStyle = FontStyle.Normal,
+        letterSpacing = (em - NARROW_SPACE_EM).em)
 }
 
-private val PADDING = Padding.entries.associate {
-    it.key to InlineTextContent(Placeholder(it.em.em, 0.5.em, PlaceholderVerticalAlign.TextCenter)) {}
-}
+/** U+202F's advance in Source Sans 3, at every weight and in italics (120 of 1000 units). */
+private const val NARROW_SPACE_EM = 0.12f
+
+/** U+2060 WORD JOINER: no line break on either side of it (UAX #14 class WJ). */
+private const val WORD_JOINER = '\u2060'
 
 /** The text with what [drawMarks] draws on it. */
 private class Written(val text: AnnotatedString, val marks: List<Mark>)
@@ -196,7 +206,7 @@ private class InlineWriter(
         emoji += start until out.length
     }
 
-    private fun pad(padding: Padding) = out.appendInlineContent(padding.key, "\u2063")
+    private fun pad(padding: Padding) = out.withStyle(padding.style) { append('\u202F') }
 
     // The web app's link text, and its underline in the same color at 30% (--color-markdown-link-decoration),
     // with gaps under emoji as they are pictures there. Pressed, the text takes --color-markdown-link-active.
@@ -260,7 +270,9 @@ private class InlineWriter(
     private inline fun background(font: BoxFont, color: Color, ring: Color? = null, padding: Padding, content: () -> Unit) {
         val start = out.length
         pad(padding)
+        out.append(WORD_JOINER)
         content()
+        out.append(WORD_JOINER)
         pad(padding)
         marks += Background(start, out.length, font, color, ring)
     }
@@ -373,4 +385,23 @@ fun List<Block>.isOnlyEmoji(): Boolean {
     return emoji in 1..5 && inlines.all {
         it is Inline.Emoji || it is Inline.CustomEmoji || (it is Inline.Text && it.text.isBlank())
     }
+}
+
+/** What [InlineText] lays out for some inlines: for tests of where its lines break. */
+@VisibleForTesting
+internal class InlineTextForTest(
+    val text: AnnotatedString,
+    /** The placeholders the text's inline content asks for: none yet. */
+    val placeholders: List<AnnotatedString.Range<Placeholder>>,
+    /** The mentions, times and inline code, each with its padding. */
+    val pills: List<IntRange>,
+)
+
+@VisibleForTesting
+internal fun inlineTextForTest(
+    inlines: List<Inline>, colors: ZulixColors, environment: ContentEnvironment,
+): InlineTextForTest {
+    val written = InlineWriter(colors, environment, InlineMath.None).write(inlines)
+    val pills = written.marks.filterIsInstance<Background>().map { it.start until it.end }
+    return InlineTextForTest(written.text, emptyList(), pills)
 }
