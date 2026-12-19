@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.content.longMessageHeight
 import dev.ondt.zulix.ui.theme.ZulixTheme
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlin.math.max
 import kotlin.math.min
@@ -58,17 +59,14 @@ val LocalFeedViewportHeight = staticCompositionLocalOf<(() -> Int)?> { null }
 interface MessageInFeed {
     /**
      * Keeps the top of the message at the same place on the screen while it changes size, so it
-     * grows and shrinks downwards as in the web app: while [isChanging], and then until its height
-     * has settled. Call it right before the change. If you scroll meanwhile, your scroll wins: it
-     * lets go at once and calls [onScrolled].
+     * grows and shrinks downwards: while [isChanging], and then until its height has settled. Call
+     * it right before the change. If you drag the feed meanwhile, your scroll wins: it lets go at
+     * once and calls [onScrolled].
      */
     fun keepTop(isChanging: () -> Boolean = { false }, onScrolled: () -> Unit = {})
 
-    /**
-     * Once the message has been condensed with its top kept in place, brings it back into view
-     * where its top is above the feed, as the web app does.
-     */
-    suspend fun scrollBackAfterCondensing()
+    /** As [keepTop], keeping the bottom of the message in place instead, so it grows and shrinks upwards. */
+    fun keepBottom(isChanging: () -> Boolean = { false }, onScrolled: () -> Unit = {})
 }
 
 /** The message being drawn, where it's in a feed, or null. */
@@ -84,15 +82,14 @@ val LocalMessageInFeed = staticCompositionLocalOf<MessageInFeed?> { null }
  *   Shown whole, it has "Show less" below. The choice is kept per message while the feed is open,
  *   and not saved, as in the web app.
  * - "Show more" and "Show less" open and close it over 400ms (Material's medium 4 duration, the
- *   spoilers' 0.4s) with Material's emphasized easing, however long it is: the content shows and
- *   hides downwards with the button at its edge, and the fade at the edge goes as it opens and
- *   comes back as it closes. The web app does it at once; with animations off in the system's
- *   settings, so does this.
- * - All the while the message's top stays at the same place on the screen, and what's below moves
- *   down or up. Scroll meanwhile and your scroll wins: the change finishes at once.
- * - After "Show less", a message whose top is above the feed then glides down to half way, as the
- *   web app brings it back (condense.ts, message_viewport.ts recenter_view). Otherwise nothing
- *   moves: unlike the web app, "Show more" doesn't scroll, so the top stays where it was.
+ *   spoilers' 0.4s) with Material's emphasized easing, however long it is, with the button at the
+ *   edge of what shows; the fade at the edge goes as it opens and comes back as it closes. The web
+ *   app does it at once; with animations off in the system's settings, so does this.
+ * - "Show more" keeps the message's start at its place on the screen: the rest shows downwards,
+ *   pushing what's below down (the newest message grows past the bottom of the feed). "Show less"
+ *   keeps its end there instead, so "Show more" comes back under your finger and the message's
+ *   start moves down to it. Nothing scrolls afterwards. Drag the feed meanwhile and your scroll
+ *   wins: the change finishes at once.
  */
 @Composable
 fun LongMessage(isUnread: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
@@ -131,13 +128,13 @@ fun LongMessage(isUnread: Boolean, modifier: Modifier = Modifier, content: @Comp
             val condensing = !isCondensed
             isCondensed = condensing
             val target = if (condensing) 0f else 1f
-            scope.launch {
+            val isChanging = { opened.isRunning }
+            val onScrolled = { scope.launch { opened.snapTo(target) }; Unit }
+            if (condensing) inFeed?.keepBottom(isChanging, onScrolled) else inFeed?.keepTop(isChanging, onScrolled)
+            // Started here, so it's running from the first frame the hold looks at.
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
                 opened.animateTo(target, tween(LENGTH_MILLIS, easing = EmphasizedEasing))
-                if (condensing) inFeed?.scrollBackAfterCondensing()
             }
-            inFeed?.keepTop(isChanging = { opened.isRunning }, onScrolled = {
-                scope.launch { opened.snapTo(target) }
-            })
         }
     }, modifier) { measurables, constraints ->
         val loose = constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)

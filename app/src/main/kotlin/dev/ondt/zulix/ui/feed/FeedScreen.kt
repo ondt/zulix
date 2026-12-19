@@ -52,9 +52,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -350,23 +347,20 @@ private fun MessageList(
     }
     // For condensing long messages, read when they're measured and without following it.
     val viewportHeight = remember(list) { { Snapshot.withoutReadObservation { list.layoutInfo.viewportSize.height } } }
-    // For keeping a message in place as it grows or shrinks, and bringing it back into view.
+    // For keeping an edge of a message in place as it grows or shrinks.
     val viewport = remember(list) { FeedViewport(list, scope) }
-    viewport.bottomInset = with(LocalDensity.current) { bottomPadding.roundToPx() }
     CompositionLocalProvider(LocalFeedViewportHeight provides viewportHeight) {
-        LazyColumn(Modifier.fillMaxSize().background(background).onPlaced { viewport.coordinates = it }, list, PaddingValues(top = 8.dp, bottom = 8.dp + bottomPadding), reverseLayout = true) {
+        LazyColumn(Modifier.fillMaxSize().background(background), list, PaddingValues(top = 8.dp, bottom = 8.dp + bottomPadding), reverseLayout = true) {
             if (feed.isLoadingNewer) item(key = "newer") { EdgeProgress() }
             items(items, key = { it.key }, contentType = { it::class }) { item ->
                 when (item) {
                     is FeedItem.Posted -> {
-                        val row = remember { arrayOfNulls<LayoutCoordinates>(1) }
-                        val inFeed = remember(viewport, item.key) { viewport.message(item.key) { row[0] } }
+                        val inFeed = remember(viewport, item.key) { viewport.message(item.key) }
                         CompositionLocalProvider(LocalMessageInFeed provides inFeed) {
                             MessageRow(item, realm.users[item.message.senderId], { onLongPress(item.message) },
                                 onReact = { actions.toggleReaction(item.message, it) },
                                 onShowReactors = { actions.onShowReactors(item.message) },
-                                statusEmoji = realm.statusEmojiOf(item.message.senderId),
-                                modifier = Modifier.onPlaced { row[0] = it })
+                                statusEmoji = realm.statusEmojiOf(item.message.senderId))
                         }
                     }
                     is FeedItem.Outgoing -> OutgoingRow(item, realm.users[realm.selfUserId],
