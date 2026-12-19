@@ -1,3 +1,4 @@
+import com.android.build.api.variant.HostTestBuilder
 import groovy.json.JsonSlurper
 import java.util.zip.ZipFile
 
@@ -11,13 +12,16 @@ plugins {
 
 android {
     namespace = "dev.ondt.zulix"
-    compileSdk { version = release(37) { minorApiLevel = 2 } }
-    buildToolsVersion = "37.0.0"
+    compileSdk {
+        val (major, minor) = libs.versions.compile.sdk.get().split(".").map { it.toInt() }
+        version = release(major) { minorApiLevel = minor }
+    }
+    buildToolsVersion = libs.versions.build.tools.get()
 
     defaultConfig {
         applicationId = "dev.ondt.zulix"
-        minSdk = 26
-        targetSdk = 37
+        minSdk = libs.versions.min.sdk.get().toInt()
+        targetSdk = libs.versions.target.sdk.get().toInt()
         versionCode = 98
         versionName = "0.27.4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -94,6 +98,10 @@ abstract class LicenseAssets : DefaultTask() {
 }
 
 androidComponents {
+    // Release unit tests would repeat the debug ones.
+    beforeVariants(selector().withBuildType("release")) { variant ->
+        variant.hostTests[HostTestBuilder.UNIT_TEST_TYPE]?.enable = false
+    }
     onVariants { variant ->
         val task = tasks.register<LicenseAssets>("${variant.name}LicenseAssets") {
             licenses.set(rootProject.layout.projectDirectory.dir("licenses"))

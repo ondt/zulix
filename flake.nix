@@ -14,12 +14,9 @@
     let
       inherit (nixpkgs) lib;
 
-      # The SDK packages follow compileSdk and buildToolsVersion in app/build.gradle.kts.
-      gradleFile = builtins.readFile ./app/build.gradle.kts;
-      match = regex: builtins.match ".*${regex}.*" gradleFile;
-      compileSdk = match ''compileSdk \{ version = release\(([0-9]+)\) \{ minorApiLevel = ([0-9]+) } }'';
-      buildTools = builtins.head (match ''buildToolsVersion = "([^"]+)"'');
-      platform = lib.concatStringsSep "-" compileSdk;
+      versions = (lib.importTOML ./gradle/libs.versions.toml).versions;
+      buildTools = versions.build-tools;
+      platform = builtins.replaceStrings [ "." ] [ "-" ] versions.compile-sdk;
 
       systems = lib.intersectLists (builtins.attrNames android-nixpkgs.sdk) lib.systems.flakeExposed;
 

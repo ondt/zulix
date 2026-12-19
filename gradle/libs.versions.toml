@@ -1,4 +1,9 @@
 [versions]
+# The Android SDK packages. flake.nix reads these too, so a bump here is the only edit.
+compile-sdk = "37.2"
+build-tools = "37.0.0"
+min-sdk = "26"
+target-sdk = "37"
 agp = "9.5.3"
 kotlin = "2.5.0"
 ksp = "2.3.16"
