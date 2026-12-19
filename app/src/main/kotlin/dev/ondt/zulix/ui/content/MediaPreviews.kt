@@ -305,20 +305,14 @@ internal fun LinkPreview(preview: Block.LinkPreview) {
     val environment = LocalContentEnvironment.current
     val colors = ZulixTheme.colors
     val em = emDp()
-    val inset = em * 0.2188f
-    val bar = em * (4 * WEB_PX)
+    val inset = quoteBarInset()
+    val bar = quoteBarWidth()
     val padding = em * (5 * WEB_PX)
     val thumbnail = em * 7
-    val barColor = colors.quoteBar
     Row(
         Modifier
-            .padding(start = inset)
-            .drawBehind {
-                val width = bar.toPx()
-                val x = if (layoutDirection == LayoutDirection.Ltr) 0f else size.width - width
-                drawRect(barColor, Offset(x, 0f), Size(width, size.height))
-            }
-            .padding(start = bar)
+            .quoteBar(colors.quoteBar, inset, bar)
+            .padding(start = inset + bar)
             .clickable { environment.onOpenLink(preview.url) }
             .padding(padding)
             .heightIn(min = thumbnail),

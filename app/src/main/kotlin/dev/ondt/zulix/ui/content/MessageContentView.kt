@@ -345,24 +345,41 @@ private val CopiedDark = Color(0xFF57C273)
 
 /**
  * The web app's quote (rendered_markdown.css blockquote): a 4px bar of the quote color 0.2188em in,
- * about the middle of a bullet, and the text 0.775em past it, which lines it up with the text of
- * list items. The bar's 4px is scaled as [webPx], as link previews draw the same bar, so the two
- * line up (at 16sp: the bar 3.5 to 8.1dp, the text 20.5dp in, list text 19.9dp). On the start
- * side, so on the right in a right-to-left message.
+ * about the middle of a bullet, and the text starting where a bullet list's does. The web app
+ * means it to (its blockquote comment), but gets it only nearly, as its bar is 4px whatever the
+ * text's size: its 0.775em past the bar puts the text 19.9px in at 16px, against the list's
+ * 19.95px. Here the bar's 4px is scaled as [webPx], as link previews draw the same bar, and the
+ * text starts exactly where a bullet list's does: 19.95dp at 16sp, with the bar 3.5 to 8.1dp and
+ * 0.742em after it. On the start side, so on the right in a right-to-left message.
  */
 @Composable
 private fun QuoteBlock(block: Block.Quote) {
-    val bar = ZulixTheme.colors.quoteBar
-    val em = em()
-    val barWidth = webPx() * 4
     Blocks(block.blocks, Modifier
-        .drawBehind {
-            val width = barWidth.toPx()
-            val inset = (em * 0.2188f).toPx()
-            val x = if (layoutDirection == LayoutDirection.Ltr) inset else size.width - inset - width
-            drawRect(bar, Offset(x, 0f), Size(width, size.height))
-        }
-        .padding(start = em * 0.2188f + barWidth + em * 0.775f))
+        .quoteBar(ZulixTheme.colors.quoteBar, quoteBarInset(), quoteBarWidth())
+        .padding(start = listTextStart(BULLET_TEXT_START_EM)))
+}
+
+/** How far in the quote bar is (rendered_markdown.css blockquote, .message_embed): 0.2188em. */
+@Composable
+internal fun quoteBarInset(): Dp = em() * 0.2188f
+
+/** The quote bar's 4px, scaled as [webPx]. */
+@Composable
+internal fun quoteBarWidth(): Dp = webPx() * 4
+
+/** Draws the bar of a quote or a link preview at the start side, [inset] in. */
+internal fun Modifier.quoteBar(color: Color, inset: Dp, width: Dp): Modifier = drawBehind {
+    val barWidth = width.toPx()
+    val x = if (layoutDirection == LayoutDirection.Ltr) inset.toPx() else size.width - inset.toPx() - barWidth
+    drawRect(color, Offset(x, 0f), Size(barWidth, size.height))
+}
+
+/** [ems] of the text as a length, as lists place their text, so a quote's text lines up with theirs to the pixel. */
+@Composable
+private fun listTextStart(ems: Float): Dp {
+    val style = LocalTextStyle.current
+    val em = if (style.fontSize.isSp) style.fontSize.value else 16f
+    return with(LocalDensity.current) { (em * ems).sp.toDp() }
 }
 
 /** The text's size, as a length. */
@@ -375,6 +392,9 @@ private val LocalBulletDepth = compositionLocalOf { 0 }
 /** Source Sans 3's widths at weight 400, in ems: "0", which is CSS's ch, and the space. */
 private const val CH_EM = 0.497f
 private const val SPACE_EM = 0.2f
+
+/** Where a bullet list's text starts, in ems: its markers' 1.1ch and the items' 0.7em. */
+private const val BULLET_TEXT_START_EM = 1.1f * CH_EM + 0.7f
 
 /**
  * Lists as in the web app (rendered_markdown.css ul, ol and .counter-length-N), in ems of the text:
@@ -389,7 +409,6 @@ private const val SPACE_EM = 0.2f
 @Composable
 private fun ItemList(list: Block.ItemList) {
     val style = LocalTextStyle.current
-    val em = if (style.fontSize.isSp) style.fontSize.value else 16f
     val start = list.start
     val bulletDepth = LocalBulletDepth.current + if (start == null) 1 else 0
     val markerEndEm: Float
@@ -397,7 +416,7 @@ private fun ItemList(list: Block.ItemList) {
     val markerStyle: TextStyle
     if (start == null) {
         markerEndEm = 1.1f * CH_EM
-        textStartEm = markerEndEm + 0.7f
+        textStartEm = BULLET_TEXT_START_EM
         markerStyle = style.copy(fontSize = style.fontSize * 1.3f)
     } else {
         val digits = (start + list.items.lastIndex).toString().length
@@ -406,9 +425,8 @@ private fun ItemList(list: Block.ItemList) {
         textStartEm = (digits + 1.1f) * CH_EM + 0.2f
         markerStyle = style
     }
-    val density = LocalDensity.current
-    val markerEnd = with(density) { (em * markerEndEm).sp.toDp() }
-    val textStart = with(density) { (em * textStartEm).sp.toDp() }
+    val markerEnd = listTextStart(markerEndEm)
+    val textStart = listTextStart(textStartEm)
     val bullet = when (bulletDepth) { 1 -> "•"; 2 -> "◦"; else -> "▪\uFE0E" }
     Column {
         list.items.forEachIndexed { index, item ->
