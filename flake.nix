@@ -248,6 +248,44 @@
             text = builtins.readFile ./nix/emulator.sh;
           };
 
+          # A throwaway Zulip server on this machine for the Baseline Profile generator (README.md,
+          # "Baseline Profile"). Never part of the build, which stays offline.
+          profileServer = pkgs.writeShellApplication {
+            name = "zulix-profile-server";
+            meta.description = "Start, stop or check the local throwaway Zulip server the Baseline Profile generator logs in to";
+            runtimeInputs = [
+              pkgs.cloud-utils
+              pkgs.coreutils
+              pkgs.curl
+              pkgs.gnugrep
+              pkgs.openssh
+              pkgs.python3
+              pkgs.qemu_kvm
+            ];
+            runtimeEnv = {
+              ZULIX_PROFILE_SERVER_CERT = ./app/src/profileServer/res/raw/profile_server_cert.pem;
+              ZULIX_PROFILE_SERVER_KEY = ./nix/profile-server/server.key;
+              ZULIX_PROFILE_SERVER_SEED = ./nix/profile-server/seed.py;
+            };
+            text = builtins.readFile ./nix/profile-server/profile-server.sh;
+          };
+
+          baselineProfile =
+            script "zulix-baseline-profile"
+              "Start the local profile server and generate the Baseline and Startup Profile on the connected emulator"
+              ''
+                creds=$(${lib.getExe profileServer} start)
+                server=$(sed -n 's/^url=//p' <<<"$creds")
+                email=$(sed -n 's/^email=//p' <<<"$creds")
+                password=$(sed -n 's/^password=//p' <<<"$creds")
+                abi=$(adb shell getprop ro.product.cpu.abi | tr -d '\r')
+                cd "$root"
+                gradle --console=plain :app:generateBaselineProfile -Pzulix.abi="$abi" \
+                  -Pandroid.testInstrumentationRunnerArguments.zulixServer="$server" \
+                  -Pandroid.testInstrumentationRunnerArguments.zulixEmail="$email" \
+                  -Pandroid.testInstrumentationRunnerArguments.zulixPassword="$password"
+              '';
+
           check =
             script "zulix-check"
               "Check formatting, run the install and signing scripts' tests, the core and app JVM tests and Android lint, and build everything"
@@ -278,11 +316,13 @@
             retrace = app retrace;
             merge = app merge;
           }
-          # The only Linux system is x86_64-linux, and the script needs KVM and setsid.
+          # The only Linux system is x86_64-linux, and the scripts need KVM and setsid.
           // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
             emulator = app emulator;
+            profile-server = app profileServer;
+            baseline-profile = app baselineProfile;
           };
-          # Everything `nix build` produces is a release build; the debug build only comes from `nix run .#debug`.
+          # Everything `nix build` produces is a prod build; the dev build only comes from `nix run .#debug`.
           packages = {
             inherit (apk) apk apk-unsigned;
             default = apk.apk;
