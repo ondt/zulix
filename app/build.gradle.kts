@@ -28,6 +28,10 @@ android {
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
 
+    // Zulix is in English only, so the libraries' own translations go too: no German date picker or
+    // "Navigate up" label in an English app.
+    androidResources { localeFilters += "en" }
+
     signingConfigs {
         // Committed on purpose so every machine and the Nix build sign the same way, and so a new build
         // always installs over the last one. Never use it for a public release.
