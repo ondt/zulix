@@ -13,8 +13,8 @@ if [ -z "$package" ]; then
 fi
 
 if ! apksigner verify --print-certs "$apk" 2>/dev/null | grep -q "$signer"; then
-  echo "$apk is not signed with the Zulix key, so it can't install over the app on the phone." >&2
-  echo "Put the key at ~/.android/debug.keystore and build again." >&2
+  echo "$apk is not signed with keystore/debug.keystore from this checkout, so it can't install over the app" >&2
+  echo "on the phone. Build it from this checkout." >&2
   exit 1
 fi
 
