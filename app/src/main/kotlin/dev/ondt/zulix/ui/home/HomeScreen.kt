@@ -28,8 +28,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Badge
+import androidx.compose.material3.Button
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -39,6 +41,7 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.Typography
@@ -62,6 +65,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -75,6 +79,7 @@ import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.session.ConnectionStatus
+import dev.ondt.zulix.core.session.InboxFilter
 import dev.ondt.zulix.core.session.Presence
 import dev.ondt.zulix.core.session.PresenceStatus
 import dev.ondt.zulix.core.session.RealmState
@@ -97,6 +102,7 @@ import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.content.InlineText
 import dev.ondt.zulix.ui.feed.FeedScreen
 import dev.ondt.zulix.ui.theme.ZulixTheme
+import dev.ondt.zulix.ui.theme.filledButtonColors
 import dev.ondt.zulix.ui.toScreen
 import dev.ondt.zulix.ui.use24HourTime
 import kotlinx.coroutines.flow.Flow
@@ -171,7 +177,8 @@ fun HomeContent(
                             Column(Modifier.padding(sides).consumeWindowInsets(sides).fillMaxSize()) {
                                 ConnectionBanner(status)
                                 if (tab == HomeView.MORE) MoreTab(state, layout, onOpen = open, onNavigate)
-                                else HomeList(tab, serverAddress, state, error, presence, ListPadding, onNavigate)
+                                else HomeList(tab, serverAddress, state, error, presence, ListPadding, onNavigate,
+                                    onOpenView = { other -> if (other in tabs) chosen = other else open(other) })
                             }
                         }
                     }
@@ -220,10 +227,12 @@ private fun NewMessageButton(onNavigate: (Screen) -> Unit) = FloatingActionButto
 private fun HomeList(
     view: HomeView, serverAddress: String, state: HomeUiState?, error: Throwable?, presence: Flow<Presence?>,
     listPadding: PaddingValues, onNavigate: (Screen) -> Unit,
+    /** Another list, as a tab if it is one. */
+    onOpenView: (HomeView) -> Unit = { onNavigate(it.toScreen()) },
 ) {
     when {
         state == null -> FirstConnection(serverAddress, error)
-        view == HomeView.INBOX -> InboxTab(state, listPadding, onNavigate)
+        view == HomeView.INBOX -> InboxTab(state, listPadding, onNavigate, onOpenView)
         view == HomeView.RECENT -> RecentList(listPadding, onNavigate)
         view == HomeView.CHANNELS -> ChannelsTab(state.channels, listPadding, onNavigate)
         view == HomeView.DIRECT -> DirectTab(state, presence, listPadding, onNavigate)
@@ -242,14 +251,18 @@ private fun HomeTopBar(view: HomeView, onBack: (() -> Unit)?, actions: @Composab
     actions = actions,
     colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulixTheme.colors.navigation))
 
-/** A list's own actions at the end of its top bar: only recent conversations has any, its sort menu. */
+/** A list's own actions at the end of its top bar: the Inbox's filter menu and Recent's sort menu. */
 @Composable
 private fun ViewActions(view: HomeView, state: HomeUiState?) {
+    if (view == HomeView.INBOX && state != null) {
+        val viewModel: HomeViewModel = hiltViewModel()
+        InboxFilterMenu(state.inboxFilter, viewModel::setInboxFilter)
+    }
     if (view == HomeView.RECENT && state != null) RecentSortMenu()
 }
 
 private fun HomeUiState?.unreadIn(view: HomeView): Int = when (view) {
-    HomeView.INBOX -> this?.inbox?.unread
+    HomeView.INBOX -> this?.inboxUnread
     HomeView.DIRECT -> this?.inbox?.direct?.sumOf { it.unread }
     HomeView.MENTIONS -> this?.mentions
     else -> null
@@ -325,13 +338,9 @@ private val ListPadding = PaddingValues(bottom = 88.dp) // room for the floating
 // region Inbox
 
 @Composable
-private fun InboxTab(state: HomeUiState, listPadding: PaddingValues, onNavigate: (Screen) -> Unit) {
+private fun InboxTab(state: HomeUiState, listPadding: PaddingValues, onNavigate: (Screen) -> Unit, onOpenView: (HomeView) -> Unit) {
     val inbox = state.inbox
-    if (inbox.isEmpty) {
-        EmptyState(R.drawable.ic_inbox, stringResource(R.string.inbox_empty_title),
-            text = stringResource(R.string.inbox_empty_text))
-        return
-    }
+    if (inbox.isEmpty) return InboxEmpty(state.inboxFilter, onOpenView)
     LazyColumn(Modifier.fillMaxSize(), rememberTabListState(), listPadding) {
         if (inbox.direct.isNotEmpty()) {
             item(key = "direct", contentType = "section") { SectionTitle(stringResource(R.string.section_direct)) }
@@ -353,6 +362,30 @@ private fun InboxTab(state: HomeUiState, listPadding: PaddingValues, onNavigate:
                 }
             }
         }
+    }
+}
+
+/**
+ * The web app's empty Inbox (inbox_no_unreads.hbs), with its links as buttons. Under "Followed
+ * topics" it offers to include the rest, which goes back to the standard view as there.
+ */
+@Composable
+private fun InboxEmpty(filter: InboxFilter, onOpenView: (HomeView) -> Unit) {
+    val viewModel: HomeViewModel = hiltViewModel()
+    val followed = filter == InboxFilter.FOLLOWED
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+    ) {
+        AppIcon(R.drawable.ic_inbox, size = 40.dp, tint = ZulixTheme.colors.icon)
+        Text(stringResource(R.string.inbox_empty_title), style = MaterialTheme.typography.titleMedium,
+            textAlign = TextAlign.Center)
+        Text(stringResource(if (followed) R.string.inbox_empty_followed_text else R.string.inbox_empty_text),
+            color = ZulixTheme.colors.textMuted, textAlign = TextAlign.Center)
+        if (followed) Button({ viewModel.setInboxFilter(InboxFilter.DEFAULT) }, Modifier.padding(top = 8.dp),
+            colors = filledButtonColors()) { Text(stringResource(R.string.inbox_include_unfollowed)) }
+        TextButton({ onOpenView(HomeView.RECENT) }) { Text(stringResource(R.string.inbox_view_recent)) }
     }
 }
 
@@ -387,8 +420,8 @@ private fun InboxChannelHeader(item: InboxChannel, modifier: Modifier, onNavigat
         style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold,
         maxLines = 1, overflow = TextOverflow.Ellipsis)
     if (item.hasMention) MentionMarker()
-    // The web app marks a muted channel's bar (inbox_stream_header_row.hbs). Only its unmuted
-    // and followed topics are listed, as in the web app's default "Unmuted topics" filter.
+    // The web app marks a muted channel's bar (inbox_stream_header_row.hbs). Under the standard
+    // view only its unmuted and followed topics are listed, under "All topics" every one.
     if (item.channel.isMuted) AppIcon(R.drawable.ic_mute, Modifier.padding(horizontal = 4.dp), 16.dp,
         ZulixTheme.colors.visibilityMarker(), stringResource(R.string.muted))
     UnreadCount(item.unread, ZulixTheme.colors.inboxBadge(item.channel.color))

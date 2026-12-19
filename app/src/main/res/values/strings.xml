@@ -45,8 +45,14 @@
     <string name="new_message">New message</string>
     <string name="connecting">Connecting to <xliff:g id="server">%s</xliff:g></string>
     <string name="reconnecting">Can\'t reach the server. Reconnecting…</string>
-    <string name="inbox_empty_title">You\'re all caught up</string>
-    <string name="inbox_empty_text">Unread messages from channels and people will show up here.</string>
+    <!-- The Inbox's filter and empty states, in the web app's words (inbox_view.hbs, inbox_no_unreads.hbs).
+         Its menu shares Recent's recent_view_* labels, as the web app's two menus do. -->
+    <string name="inbox_filter">Filter: <xliff:g id="filter">%s</xliff:g></string>
+    <string name="inbox_empty_title">There are no unread messages in your inbox.</string>
+    <string name="inbox_empty_text">You might be interested in recent conversations.</string>
+    <string name="inbox_empty_followed_text">You can include topics you don\'t follow or view recent conversations.</string>
+    <string name="inbox_include_unfollowed">Include topics you don\'t follow</string>
+    <string name="inbox_view_recent">View recent conversations</string>
     <string name="recent_empty">No recent conversations</string>
     <string name="direct_empty">No direct messages yet</string>
 

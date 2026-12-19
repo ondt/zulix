@@ -4,7 +4,9 @@ import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.TopicVisibility
+import dev.ondt.zulix.core.session.InboxFilter
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.core.session.inboxConversations
 import java.time.Instant
 
 // What the home tabs show, worked out from the live state. Ordering follows the web app.
@@ -57,12 +59,13 @@ internal fun RealmState.withAvatar(message: Message?): Message? =
     if (message == null || message.senderAvatarUrl != null) message
     else users[message.senderId]?.avatarUrl?.let { message.copy(senderAvatarUrl = it) } ?: message
 
-/** Unread conversations, without muted ones. */
-fun RealmState.inbox(): InboxList {
-    val newestFirst = unreads.byConversation.entries.sortedByDescending { it.value.max() }.map { it.key }
-    val visible = newestFirst.filterNot(::isMuted)
+/**
+ * Unread conversations that [filter] lets through. A channel's count is only of the topics
+ * listed under it, and a channel without any isn't listed, as in the web app.
+ */
+fun RealmState.inbox(filter: InboxFilter = InboxFilter.DEFAULT): InboxList {
+    val visible = inboxConversations(filter)
     val topics = visible.filterIsInstance<Conversation.Topic>()
-        .filter { channels[it.channelId]?.isArchived == false }
         .groupBy({ it.channelId }, { row(it) })
     val inboxChannels = topics.map { (id, rows) ->
         InboxChannel(channels.getValue(id), rows.sumOf { it.unread }, rows)
