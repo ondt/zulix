@@ -1,6 +1,8 @@
 # What the app's "Open source licenses" screen lists, in this order, one line each:
 # name | license | the files in this folder it shows on a tap, separated by commas | an optional
-# line shown above them. google-play-services-notices.txt is made by the build (app/build.gradle.kts).
+# line shown above them. google-play-services-notices.txt is made by the build (app/build.gradle.kts),
+# which also copies the repository's NOTICE in as Zulix-NOTICE.txt.
+Zulix | Apache License 2.0 | Zulix-NOTICE.txt, Apache-2.0.txt
 All bundled files | Sources, copyrights and licenses | THIRDPARTY.md
 Zulip | Apache License 2.0 | Apache-2.0.txt | Icons, the Z logo and colors from Zulip (https://github.com/zulip/zulip). Copyright 2012-2015 Dropbox, Inc., 2015-2023 Kandra Labs, Inc., and contributors.
 Lucide | ISC License | Lucide-ISC.txt

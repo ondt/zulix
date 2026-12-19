@@ -11,6 +11,8 @@ class LicenseIndexTest {
     private val folder = File("../licenses")
     /** Made by the app's build from Google Play services' libraries, so not in the folder. */
     private val generated = setOf("google-play-services-notices.txt")
+    /** Copied in by the app's build from the repository's root, so not in the folder either. */
+    private val fromRoot = mapOf("Zulix-NOTICE.txt" to File("../NOTICE"))
 
     @Test fun readsNameLicenseFilesAndNote() = assertEquals(
         listOf(LicensedComponent("A", "MIT License", listOf("a.txt", "b.txt"), "Copyright A."),
@@ -19,7 +21,7 @@ class LicenseIndexTest {
 
     @Test fun everyFileTheIndexNamesExists() {
         val missing = parseLicenseIndex(folder.resolve("index.txt").readText()).flatMap { it.files }
-            .filter { it !in generated && !folder.resolve(it).isFile }
+            .filter { it !in generated && !(fromRoot[it] ?: folder.resolve(it)).isFile }
         assertEquals(emptyList<String>(), missing)
     }
 
