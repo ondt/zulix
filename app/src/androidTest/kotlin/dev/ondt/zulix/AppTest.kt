@@ -378,6 +378,37 @@ class AppTest {
         open(); press("Back"); backOnHome()
     }
 
+    /**
+     * A preview in a message grows into the image viewer and shrinks back into it, by the arrow, a
+     * tap on Android's back or a gesture, ending in the conversation.
+     */
+    @Test fun anImageGrowsFromItsPreviewAndGoesBack() {
+        start()
+        tap("app mockups")
+        val preview = hasContentDescription("inbox.png")
+        val viewer = hasContentDescription("Open in browser")
+        fun open() {
+            waitFor(preview)
+            compose.waitForIdle()
+            compose.mainClock.autoAdvance = false
+            compose.onAllNodes(preview).onFirst().performClick()
+            compose.mainClock.advanceTimeBy(250) // half of the container transform
+            compose.onNode(viewer).assertExists()
+            compose.onAllNodesWithText("First pass", substring = true).onFirst().assertExists() // the conversation holds still below
+            compose.mainClock.autoAdvance = true
+            waitFor(viewer)
+            compose.waitForIdle()
+        }
+        fun backInConversation() {
+            compose.waitUntil(TIMEOUT) { compose.onAllNodes(viewer).fetchSemanticsNodes().isEmpty() }
+            waitFor(preview)
+            waitFor("First pass")
+        }
+        open(); press("Back"); backInConversation()
+        open(); systemBack { onBackPressed() }; backInConversation()
+        open(); backGesture(); backInConversation()
+    }
+
     /** Back from another tab goes to the first one; tapping a tab again keeps you on it. */
     @Test fun backFromATabGoesToTheFirstTab() {
         start()

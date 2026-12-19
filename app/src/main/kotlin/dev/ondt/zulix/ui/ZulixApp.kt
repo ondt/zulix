@@ -148,7 +148,7 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
                             entry<Screen.NewConversation>(metadata = { ContainerTransform.metadata(it) }) { screen ->
                                 NewConversationScreen(screen.channelId, ::back, onStart = { back(); navigate(it.toScreen()) })
                             }
-                            entry<Screen.ImageViewer> {
+                            entry<Screen.ImageViewer>(metadata = { ContainerTransform.metadata(it) }) {
                                 ImageViewerScreen(environment.absolute(it.url), it.title, ::back) { links.open(it.url) }
                             }
                             entry<Screen.VideoPlayer> {

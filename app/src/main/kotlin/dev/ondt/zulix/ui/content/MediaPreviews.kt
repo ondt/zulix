@@ -73,6 +73,8 @@ import dev.ondt.zulix.data.AudioPlayback
 import dev.ondt.zulix.data.UnsupportedVideoException
 import dev.ondt.zulix.data.VideoFrame
 import dev.ondt.zulix.data.unsupportedVideos
+import dev.ondt.zulix.ui.morphSpot
+import dev.ondt.zulix.ui.rememberMorphSpot
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.theme.ZulixTheme
@@ -168,13 +170,15 @@ private fun MediaPreview(image: Image, limit: Dp, em: Dp) {
     if (unsupported) return
     val description = image.title.ifEmpty { stringResource(if (image.kind.isVideo) R.string.video else R.string.image) }
     val playLabel = stringResource(R.string.play_video)
+    // An image grows out of its preview into the image viewer.
+    val spot = rememberMorphSpot(pictureSpotKey(url))
     Box(Modifier.background(frameColor()).padding(frame)) {
         Box(
             Modifier
                 .size(outer)
                 .clickable(onClickLabel = if (image.kind.isVideo) playLabel else null, role = Role.Image) {
                     when (image.kind) {
-                        MediaKind.IMAGE -> environment.onOpenImage(image)
+                        MediaKind.IMAGE -> spot.open { environment.onOpenImage(image) }
                         MediaKind.VIDEO -> environment.onPlayVideo(image)
                         MediaKind.YOUTUBE, MediaKind.EMBED_VIDEO -> environment.onOpenVideo(image.originalUrl, false)
                     }
@@ -200,8 +204,9 @@ private fun MediaPreview(image: Image, limit: Dp, em: Dp) {
                     }
                     AsyncImage(
                         request, contentDescription = null, contentScale = ContentScale.Fit,
-                        modifier = Modifier.size(natural ?: outer),
+                        modifier = Modifier.size(natural ?: outer).morphSpot(spot),
                         onSuccess = { state ->
+                            spot.cacheKey = state.result.memoryCacheKey
                             if (known == null) {
                                 val size = IntSize(state.result.image.width, state.result.image.height)
                                 loadedSizes.put(url, size)
@@ -233,6 +238,9 @@ private fun VideoFrameImage(url: String, onUnsupported: () -> Unit) {
 @Composable
 private fun PlayButton(em: Dp) =
     AppIcon(R.drawable.ic_media_play_button, size = em * (32 * WEB_PX * 0.8f), tint = Color.Unspecified)
+
+/** What the image viewer grows out of: a picture, by its thumbnail's address. */
+private fun pictureSpotKey(thumbnailUrl: String) = "picture $thumbnailUrl"
 
 /** The key of a picture in [InlineText]'s inline content. */
 internal val Inline.Picture.key get() = "picture:${image.thumbnailUrl}"
@@ -271,14 +279,18 @@ internal fun pictureContent(inlines: List<Inline>, style: TextStyle): Map<String
         val placeholder = Placeholder(
             ((size.width + start + end) / em).em, ((size.height + vertical * 2) / em).em, PlaceholderVerticalAlign.AboveBaseline)
         picture.key to InlineTextContent(placeholder) {
+            val url = environment.absolute(image.thumbnailUrl)
+            val spot = rememberMorphSpot(pictureSpotKey(url))
             AsyncImage(
-                environment.absolute(image.thumbnailUrl).takeUnless { image.isLoading },
+                url.takeUnless { image.isLoading },
                 contentDescription = image.title.ifEmpty { stringResource(R.string.image) },
                 contentScale = ContentScale.Fit,
+                onSuccess = { spot.cacheKey = it.result.memoryCacheKey },
                 modifier = Modifier
                     .padding(start = start, end = end, top = vertical, bottom = vertical)
                     .fillMaxSize()
-                    .clickable { environment.onOpenImage(image) })
+                    .morphSpot(spot)
+                    .clickable { spot.open { environment.onOpenImage(image) } })
         }
     } }
 }
