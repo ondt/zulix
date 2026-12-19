@@ -27,7 +27,9 @@ import dev.ondt.zulix.core.store.MessageDb
 import dev.ondt.zulix.core.store.MessageStore
 import dev.ondt.zulix.core.store.SavedQueue
 import dev.ondt.zulix.core.store.SavedQueues
+import dev.ondt.zulix.core.store.ShownTopics
 import dev.ondt.zulix.core.store.TopicList
+import dev.ondt.zulix.core.store.topicsInHistory
 import dev.ondt.zulix.core.widget.LocalSubmessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -1132,6 +1134,15 @@ class ZulipSession(
     fun topicList(channelId: Int): Flow<TopicList?> = flow {
         store.loadTopicList(channelId)
         emitAll(store.topicLists.map { it[channelId] })
+    }.distinctUntilChanged()
+
+    /**
+     * The channel's topics to show at once: the saved list as [topicList] has it, or while none
+     * is saved, the topics of the channel's saved messages, which [refreshTopicList] replaces.
+     */
+    fun shownTopics(channelId: Int): Flow<ShownTopics> = combine(topicList(channelId), store.newest) { list, newest ->
+        list?.let { ShownTopics(it.topics, isFromHistory = false) }
+            ?: ShownTopics(topicsInHistory(channelId, newest.orEmpty()), isFromHistory = true)
     }.distinctUntilChanged()
 
     /**
