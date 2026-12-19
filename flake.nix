@@ -229,6 +229,7 @@
               debug
               pkgs.coreutils
               pkgs.util-linux
+              pkgs.vulkan-tools
             ];
             runtimeEnv = {
               ANDROID_HOME = "${emulatorSdk}/share/android-sdk";

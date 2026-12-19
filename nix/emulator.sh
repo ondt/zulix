@@ -28,8 +28,25 @@ if ! running; then
     echo hw.keyboard=yes >>"$ANDROID_AVD_HOME/$name.avd/config.ini"
   fi
 
-  # SwiftShader renders on the CPU, so it needs no host GL drivers. Pass -gpu to choose another renderer.
-  gpu=(-gpu swiftshader_indirect)
+  # The emulator's own Vulkan loader doesn't look in NixOS's driver directory, so list the drivers.
+  icds=(/run/opengl-driver/share/vulkan/icd.d/*.json)
+  if [ -z "${VK_DRIVER_FILES:-}" ] && [ -e "${icds[0]}" ]; then
+    VK_DRIVER_FILES=$(
+      IFS=:
+      echo "${icds[*]}"
+    )
+    export VK_DRIVER_FILES
+  fi
+  if vulkaninfo --summary 2>/dev/null | grep -qE 'PHYSICAL_DEVICE_TYPE_(DISCRETE|INTEGRATED)_GPU'; then
+    # Renders on the GPU without a display: -gpu host would need GLX, but with ANDROID_EGL_ON_EGL
+    # the emulator's host side uses its bundled ANGLE as EGL instead, and ANGLE draws through Vulkan.
+    export ANDROID_EGL_ON_EGL=1
+    gpu=(-gpu host)
+  else
+    # SwiftShader renders on the CPU, so it needs no GPU drivers.
+    gpu=(-gpu swiftshader_indirect)
+  fi
+  # Pass -gpu to choose another renderer.
   for arg in "$@"; do
     if [ "$arg" = -gpu ]; then gpu=(); fi
   done
