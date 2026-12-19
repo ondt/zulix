@@ -59,4 +59,14 @@ class LicenseTextTest {
             }) { name }
         }
     }
+
+    @Test fun everyFileLaysOut() {
+        for (file in File("../licenses").listFiles()!!) {
+            val blocks = formatLicenseFile(file.name, file.readText())
+            assert(blocks.isNotEmpty()) { file.name }
+        }
+    }
+
+    @Test fun formFeedsAreLeftOut() = assertEquals(listOf(LicenseBlock.Preformatted(listOf("a", "", "b"))),
+        formatLicenseFile("notices.txt", "a\n\u000C\nb"))
 }

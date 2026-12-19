@@ -26,7 +26,7 @@ fun formatLicenseFile(name: String, text: String): List<LicenseBlock> =
     if (name in markdownDocuments) formatMarkdown(text) else listOf(preformatted(text.lines()))
 
 private fun preformatted(lines: List<String>) =
-    LicenseBlock.Preformatted(lines.map { it.trimEnd().replace("\t", "    ") }.dropLastWhile { it.isEmpty() })
+    LicenseBlock.Preformatted(lines.map { it.trimEnd().replace("\t", "    ").replace("\u000C", "") }.dropLastWhile { it.isEmpty() })
 
 private val listItem = Regex("""^(\s*)[-*] """)
 
