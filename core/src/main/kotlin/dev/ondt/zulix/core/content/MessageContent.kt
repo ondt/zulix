@@ -103,6 +103,11 @@ data class Image(
     val kind: MediaKind = MediaKind.IMAGE,
     /** An uploaded GIF or other moving image; [thumbnailUrl] is then the moving thumbnail. */
     val isAnimated: Boolean = false,
+    /**
+     * For [MediaKind.YOUTUBE] whose [thumbnailUrl] is YouTube's 320x180 picture (through the
+     * server's image proxy or not), the video's ID, for YouTube's larger pictures of it.
+     */
+    val youTubeId: String? = null,
 )
 
 enum class MediaKind {

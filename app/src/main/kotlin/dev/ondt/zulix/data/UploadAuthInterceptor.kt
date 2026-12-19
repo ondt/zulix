@@ -1,6 +1,6 @@
 package dev.ondt.zulix.data
 
-import dev.ondt.zulix.core.content.isSameOrigin
+import dev.ondt.zulix.core.content.sendsLoginTo
 import okhttp3.Credentials
 import okhttp3.Interceptor
 import okhttp3.Response
@@ -14,8 +14,7 @@ class UploadAuthInterceptor @Inject constructor(
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         val account = (sessions.get().state.value as? SessionState.LoggedIn)?.account
-        if (account == null || !request.url.encodedPath.startsWith("/user_uploads/") ||
-            !isSameOrigin(request.url.toString(), account.realmUrl)) {
+        if (account == null || !sendsLoginTo(request.url.toString(), account.realmUrl)) {
             return chain.proceed(request)
         }
         return chain.proceed(request.newBuilder()

@@ -166,7 +166,9 @@ private fun parseTable(table: Element): Block.Table {
         rows = table.select("tbody tr").map(::cells))
 }
 
-private fun parseImage(img: Element, link: String?, title: String, kind: MediaKind = MediaKind.IMAGE): Image {
+private fun parseImage(
+    img: Element, link: String?, title: String, kind: MediaKind = MediaKind.IMAGE, dataId: String? = null,
+): Image {
     val size = img.attr("data-original-dimensions").split('x').mapNotNull { it.toIntOrNull() }
     var src = img.attr("src")
     // As the web app does (postprocess_content.ts): older messages have YouTube's 120x90 picture,
@@ -180,7 +182,8 @@ private fun parseImage(img: Element, link: String?, title: String, kind: MediaKi
         height = size.getOrNull(1)?.takeIf { size.size == 2 && it > 0 },
         isLoading = img.hasClass("image-loading-placeholder"),
         kind = kind,
-        isAnimated = img.attr("data-animated") == "true")
+        isAnimated = img.attr("data-animated") == "true",
+        youTubeId = if (kind == MediaKind.YOUTUBE) youTubeVideoId(src, dataId) else null)
 }
 
 private val YOUTUBE_SMALL = Regex("/default\\.jpg$")
@@ -197,7 +200,8 @@ private fun parseImagePreview(element: Element): Image? {
         element.hasClass("embed-video") || element.hasClass("vimeo-video") -> MediaKind.EMBED_VIDEO
         else -> MediaKind.IMAGE
     }
-    return parseImage(img, link?.attr("href")?.ifEmpty { null }, link?.attr("title").orEmpty(), kind)
+    return parseImage(img, link?.attr("href")?.ifEmpty { null }, link?.attr("title").orEmpty(), kind,
+        dataId = link?.attr("data-id")?.ifEmpty { null })
 }
 
 /** An uploaded or linked video file. The preview shows the video from its src; a tap opens the link. */

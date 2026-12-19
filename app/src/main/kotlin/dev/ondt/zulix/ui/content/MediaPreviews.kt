@@ -62,13 +62,20 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
+import coil3.network.HttpException
 import coil3.request.ImageRequest
+import coil3.request.crossfade
 import coil3.size.Precision
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.content.Block
 import dev.ondt.zulix.core.content.Image
 import dev.ondt.zulix.core.content.Inline
 import dev.ondt.zulix.core.content.MediaKind
+import dev.ondt.zulix.core.content.PreviewSource
+import dev.ondt.zulix.core.content.YOUTUBE_PREVIEW_HEIGHT
+import dev.ondt.zulix.core.content.YOUTUBE_PREVIEW_WIDTH
+import dev.ondt.zulix.core.content.nextPreviewSource
+import dev.ondt.zulix.core.content.previewSources
 import dev.ondt.zulix.data.AudioPlayback
 import dev.ondt.zulix.data.UnsupportedVideoException
 import dev.ondt.zulix.data.VideoFrame
@@ -157,8 +164,9 @@ private fun MediaPreview(image: Image, limit: Dp, em: Dp) {
     var loaded by remember(url) { mutableStateOf(loadedSizes.get(url)) }
     val known = when {
         image.width != null && image.height != null -> IntSize(image.width!!, image.height!!)
-        // YouTube's mqdefault.jpg is always 320x180.
-        image.kind == MediaKind.YOUTUBE && url.endsWith("/mqdefault.jpg") -> IntSize(320, 180)
+        // YouTube's mqdefault.jpg is always 320x180, and its larger pictures keep that size.
+        image.kind == MediaKind.YOUTUBE && (image.youTubeId != null || url.endsWith("/mqdefault.jpg")) ->
+            IntSize(YOUTUBE_PREVIEW_WIDTH, YOUTUBE_PREVIEW_HEIGHT)
         else -> loaded
     }
     // A video file has no picture to size it by: the web app gives it 1.5 times the height.
@@ -189,6 +197,8 @@ private fun MediaPreview(image: Image, limit: Dp, em: Dp) {
             when {
                 image.isLoading -> CircularProgressIndicator(Modifier.size(em * 1.5f), color = ZulixTheme.colors.textMuted, strokeWidth = 2.dp)
                 image.kind == MediaKind.VIDEO -> VideoFrameImage(url, onUnsupported = { unsupported = true })
+                image.youTubeId != null -> LargerPicture(
+                    remember(image, url) { previewSources(image, url) }, Modifier.size(natural ?: outer))
                 else -> {
                     val context = LocalPlatformContext.current
                     val density = LocalDensity.current
@@ -216,6 +226,41 @@ private fun MediaPreview(image: Image, limit: Dp, em: Dp) {
                 }
             }
             if (image.kind.isVideo || isStill) PlayButton(em)
+        }
+    }
+}
+
+/** Larger pictures that aren't there (YouTube's 1280x720 one of many videos), not asked for again this session. */
+private val missingPictures = LruCache<String, Boolean>(300)
+
+/**
+ * The first of [sources] that loads, the last being the server's own picture. That one shows
+ * until a larger one is here, so the preview is never empty; the larger one then replaces it at
+ * once, without fading in over it.
+ */
+@Composable
+private fun LargerPicture(sources: List<PreviewSource>, modifier: Modifier) {
+    val context = LocalPlatformContext.current
+    var index by remember(sources) {
+        mutableIntStateOf(nextPreviewSource(sources, -1) { missingPictures.get(it) != null } ?: sources.lastIndex)
+    }
+    var hasLarger by remember(sources) { mutableStateOf(false) }
+    val source = sources[index]
+    val server = sources.last()
+    Box(modifier) {
+        if (!hasLarger) AsyncImage(server.url, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+        if (!source.isServers) {
+            val request = remember(source) { ImageRequest.Builder(context).data(source.url).crossfade(false).build() }
+            AsyncImage(
+                request, contentDescription = null,
+                // YouTube's 4:3 pictures of 16:9 videos, cropped to the preview's 16:9, lose their black bars.
+                contentScale = if (source.cropsToWide) ContentScale.Crop else ContentScale.Fit,
+                modifier = Modifier.fillMaxSize(),
+                onSuccess = { hasLarger = true },
+                onError = { state ->
+                    if ((state.result.throwable as? HttpException)?.response?.code == 404) missingPictures.put(source.url, true)
+                    index = nextPreviewSource(sources, index) { missingPictures.get(it) != null } ?: sources.lastIndex
+                })
         }
     }
 }
