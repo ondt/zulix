@@ -4,9 +4,10 @@ import java.time.Instant
 
 /**
  * A message's rendered HTML as a tree that native UI can draw. [isOnlyEmoji] marks a message of
- * one paragraph of only emoji, which the web app draws twice as large.
+ * one paragraph of only emoji, which the web app draws twice as large. [isRtl] marks one the web
+ * app lays out right to left, by its first strongly directional character.
  */
-data class MessageContent(val blocks: List<Block>, val isOnlyEmoji: Boolean = false) {
+data class MessageContent(val blocks: List<Block>, val isOnlyEmoji: Boolean = false, val isRtl: Boolean = false) {
     /** A short plain version, for previews and copying. */
     val plainText: String by lazy { blocks.joinToString("\n") { it.plainText() }.trim() }
 

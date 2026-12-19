@@ -125,25 +125,31 @@ data class ContentEnvironment(
 val LocalContentEnvironment = compositionLocalOf<ContentEnvironment> { error("No ContentEnvironment") }
 
 @Composable
-fun MessageContentView(content: MessageContent, modifier: Modifier = Modifier) = Column(modifier) {
+fun MessageContentView(content: MessageContent, modifier: Modifier = Modifier) {
+    // As in the web app, the message as a whole reads right to left when its first strongly
+    // directional character does (rendered_markdown.ts adds .rtl), so list markers, quote bars and
+    // table columns move to the right, and every paragraph starts from the message's side.
+    var style = LocalTextStyle.current.copy(textDirection = if (content.isRtl) TextDirection.Rtl else TextDirection.Ltr)
     // A message of only emoji gets them twice as large, as in the web app (rendered_markdown.css
     // .emoji-only): text of twice the base, 32sp, makes the emoji 45.7sp. Only the message as a
     // whole: a quote or list item of only emoji stays as it is. With emoji shown as text there are
     // no emoji to enlarge, as there.
-    val environment = LocalContentEnvironment.current
-    if (content.isOnlyEmoji && !environment.showsEmojiAsText) {
-        CompositionLocalProvider(LocalTextStyle provides
-            LocalTextStyle.current.copy(fontSize = EmojiImages.EMOJI_ONLY_SP.sp, lineHeight = 47.sp)) {
-            Blocks(content.blocks)
-        }
-    } else {
-        Blocks(content.blocks)
+    if (content.isOnlyEmoji && !LocalContentEnvironment.current.showsEmojiAsText) {
+        style = style.copy(fontSize = EmojiImages.EMOJI_ONLY_SP.sp, lineHeight = 47.sp)
     }
-    // The web app keeps the last block's bottom margin inside the message (message_row.css
-    // .message_content hides its overflow), and the feed puts s between messages: so a message
-    // ending in a block with more, such as a spoiler, has more room below it.
-    val extra = trailingSpaces(content.blocks) - 1
-    if (extra > 0) Spacer(Modifier.height(InterelementSpace * extra))
+    CompositionLocalProvider(
+        LocalLayoutDirection provides if (content.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+        LocalTextStyle provides style,
+    ) {
+        Column(modifier) {
+            Blocks(content.blocks)
+            // The web app keeps the last block's bottom margin inside the message (message_row.css
+            // .message_content hides its overflow), and the feed puts s between messages: so a
+            // message ending in a block with more, such as a spoiler, has more room below it.
+            val extra = trailingSpaces(content.blocks) - 1
+            if (extra > 0) Spacer(Modifier.height(InterelementSpace * extra))
+        }
+    }
 }
 
 @Composable

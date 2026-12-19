@@ -212,4 +212,16 @@ class ContentParserTest {
         assertEquals(false, only("<ul>\n<li>${emoji(1)}</li>\n</ul>"))
         assertEquals(false, only("<p>${emoji(1)}</p>\n<p>${emoji(1)}</p>"))
     }
+
+    @Test fun tellsTheDirectionByTheFirstStrongCharacter() {
+        fun rtl(html: String) = parseMessageContent(html).isRtl
+        assertEquals(true, rtl("<p>שלום world</p>"))
+        assertEquals(true, rtl("<p>123 — مرحبا</p>"))
+        assertEquals(false, rtl("<p>hello שלום</p>"))
+        assertEquals(false, rtl("<p>123 !?</p>"))
+        // A mention's name counts, as it's text there too.
+        assertEquals(false, rtl("""<p><span class="user-mention" data-user-id="1">@Alice</span> שלום</p>"""))
+        // Isolated text doesn't.
+        assertEquals(false, rtl("<p>\u2067שלום\u2069 hello</p>"))
+    }
 }

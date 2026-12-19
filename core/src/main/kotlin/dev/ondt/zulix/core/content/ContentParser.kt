@@ -19,7 +19,30 @@ fun parseMessageContent(html: String): MessageContent {
     // Kept as written, for math's KaTeX HTML.
     document.outputSettings().prettyPrint(false)
     val body = document.body()
-    return MessageContent(parseBlocks(body.childNodes()), isOnlyEmoji = isOnlyEmoji(body))
+    return MessageContent(parseBlocks(body.childNodes()), isOnlyEmoji = isOnlyEmoji(body), isRtl = isRtl(body.text()))
+}
+
+/**
+ * The web app's direction for a message (rendered_markdown.ts update_elements, rtl.ts get_direction):
+ * right to left when the first strongly directional character of its text, outside isolates, is
+ * right to left (Hebrew, Arabic and the like).
+ */
+internal fun isRtl(text: String): Boolean {
+    var isolates = 0
+    var index = 0
+    while (index < text.length) {
+        val char = text.codePointAt(index)
+        index += Character.charCount(char)
+        when (char) {
+            0x2066, 0x2067, 0x2068 -> isolates++
+            0x2069 -> if (isolates > 0) isolates--
+            else -> if (isolates == 0) when (Character.getDirectionality(char)) {
+                Character.DIRECTIONALITY_RIGHT_TO_LEFT, Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC -> return true
+                Character.DIRECTIONALITY_LEFT_TO_RIGHT -> return false
+            }
+        }
+    }
+    return false
 }
 
 /**
