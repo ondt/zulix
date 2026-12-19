@@ -116,9 +116,12 @@ internal open class GestureLook(private val scope: CoroutineScope) {
  * Android's back for the screens of [androidx.navigation3.ui.NavDisplay], which stand on a
  * dispatcher of their own: this passes each back on to it.
  *
- * - A tap on the back button or a back key arrives as a back that ends without moving (Android 16
- *   starts it on the press, older versions only send the end). Only its end is passed on, so the
- *   screen pops exactly as with the app's back arrow ([ScreenMotion.backward]).
+ * - The back button of 3-button navigation, or a back key, arrives as a back from no edge
+ *   ([NavigationEvent.EDGE_NONE]). Android 16 starts it on the press and may send progress for
+ *   it, while the button is held (its long press preview) and as it's let go, but there's no
+ *   finger to follow, so that's all left out: only its end is passed on, so the screen pops
+ *   exactly as with the app's back arrow ([ScreenMotion.backward]), and a long press let go
+ *   without going back leaves everything as it was. Older versions only send the end.
  * - A back gesture is drawn here, frame by frame: the screen being left shrinks with the finger
  *   and the one below shows behind it, veiled, a fifth of the width to the left. NavDisplay is
  *   only told that it started, so it shows the screen below where
@@ -149,11 +152,10 @@ internal class ScreenBack(scope: CoroutineScope) : GestureLook(scope), Navigatio
         }
 
         override fun onBackProgressed(event: NavigationEvent) = when (mode) {
-            // Holding the back button down on Android 16 previews going back, as a gesture does.
-            Mode.BUTTON -> if (event.progress > 0f) start(event) else Unit
             Mode.SCREENS -> follow(event)
             Mode.PASS_ON -> relay.progressed(event)
-            Mode.NONE -> Unit
+            // A button's progress has no finger behind it: the button goes back as the arrow does.
+            Mode.BUTTON, Mode.NONE -> Unit
         }
 
         override fun onBackCompleted() {
@@ -262,7 +264,8 @@ internal fun rememberScreenBack(backStack: List<Any>): ScreenBack {
  * left from there: Android's navigation principles give every app a fixed start destination, the
  * last screen before leaving ("exit through home" in Navigation 3's multiple back stacks recipe).
  * A back gesture shrinks the tab with the finger, as Material's predictive fade through does, and
- * then it fades through to the start tab.
+ * then it fades through to the start tab. The back button only fades through, as tapping the tab
+ * does: [ScreenBack] passes on only its end.
  */
 @Stable
 internal class TabBack(scope: CoroutineScope) : GestureLook(scope) {

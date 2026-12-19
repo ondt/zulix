@@ -290,9 +290,13 @@ class AppTest {
     @Test fun aBackTapGoesBackLikeTheBackArrow() {
         start()
         val arrow = arrowWhileGoingBack { press("Back") }
-        // Android 16 starts a back on the press of the button and ends it on the release.
+        // Android 16 starts a back on the press of the button, may send progress, and ends it on the release.
         val android16 = arrowWhileGoingBack {
             systemBack { dispatchOnBackStarted(backEvent(0f, BackEventCompat.EDGE_NONE)) }
+            compose.mainClock.advanceTimeByFrame()
+            systemBack { dispatchOnBackProgressed(backEvent(0.5f, BackEventCompat.EDGE_NONE)) }
+            compose.mainClock.advanceTimeByFrame()
+            systemBack { dispatchOnBackProgressed(backEvent(1f, BackEventCompat.EDGE_NONE)) }
             compose.mainClock.advanceTimeByFrame()
             systemBack { onBackPressed() }
         }
@@ -301,6 +305,27 @@ class AppTest {
         assertEquals(arrow, android16)
         assertEquals(arrow, older)
         compose.onNodeWithText("flaky CI").assertExists()
+    }
+
+    /** Holding the back button down shows no preview, and let go without going back, nothing moved. */
+    @Test fun aLongPressOfTheBackButtonShowsNoPreview() {
+        start()
+        tap("flaky CI"); waitFor("Found it.")
+        compose.waitForIdle()
+        val arrow = hasContentDescription("Back")
+        val before = bounds(arrow)
+        compose.mainClock.autoAdvance = false
+        systemBack { dispatchOnBackStarted(backEvent(0f, BackEventCompat.EDGE_NONE)) }
+        compose.mainClock.advanceTimeByFrame()
+        systemBack { dispatchOnBackProgressed(backEvent(0.5f, BackEventCompat.EDGE_NONE)) }
+        compose.mainClock.advanceTimeByFrame()
+        assertEquals(before, bounds(arrow))
+        compose.onNodeWithText("Inbox").assertDoesNotExist() // the screen below isn't shown
+        systemBack { dispatchOnBackCancelled() }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertEquals(before, bounds(arrow))
+        compose.onNodeWithText("Found it.", substring = true).assertExists()
     }
 
     /** A back gesture shrinks the screen with the finger; let go early, the screen stays. */
