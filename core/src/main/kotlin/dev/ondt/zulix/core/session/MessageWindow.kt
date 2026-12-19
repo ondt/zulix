@@ -128,10 +128,7 @@ class MessageWindow internal constructor(
         _state.update { it.copy(error = null) }
         val position = position(realm)
         val span = position?.let { known(realm).find(it) }
-        if (position != null && span != null) {
-            showAround(position, span, realm)
-            return
-        }
+        if (position != null && span != null && showAround(position, span, realm)) return
         // Not known complete there: what's saved shows meanwhile, and the server says.
         if (position != null) showSaved(position, realm)
         fetchServer(Fetch.INITIAL, position?.takeIf { it != LIVE }?.let(Anchor::At) ?: anchor, BEFORE, AFTER, includeAnchor = true)
@@ -172,15 +169,31 @@ class MessageWindow internal constructor(
     /** Where the store has every message of the narrow, or this window's fetches showed so. */
     private fun known(realm: RealmState): Spans = session.store.trusted(narrow, realm).union(proven)
 
-    /** Opens on the store's messages around [position], all of them there for [span]. */
-    private suspend fun showAround(position: Long, span: Span, realm: RealmState) {
+    /**
+     * Opens on the store's messages around [position], all of them there for [span]. Where the
+     * page below [position] is short and older messages may be there, it goes on to them, as
+     * paging up would: [span] ends there, so it asks the server.
+     *
+     * Returns false, having shown nothing, where the store has no message to show there and
+     * can't tell that there's none: older messages may be there, as for a conversation older
+     * than the saved history, whose messages are all below the span of all messages. A
+     * conversation, which a list showed has messages, is only shown empty once the server
+     * said so, whatever the store vouches for.
+     */
+    private suspend fun showAround(position: Long, span: Span, realm: RealmState): Boolean {
         val below = page(realm, span.first, if (position == LIVE) LIVE else position - 1, descending = true, BEFORE)
         lo = below.bound ?: span.first
         hi = if (position == LIVE) LIVE else page(realm, position, span.last, descending = false, AFTER).bound ?: span.last
         requery()
+        if (ids.isEmpty() && (span.first > 0 || narrow is Narrow.InConversation)) {
+            lo = 0
+            hi = -1
+            return false
+        }
         opened = true
         publish { it.copy(isLoaded = true, initialAnchor = openingAt(position)) }
-        prefetchNearEdge()
+        if (below.bound == null && lo > 0 && prefetches) loadOlder() else prefetchNearEdge()
+        return true
     }
 
     /** Shows what the store has around [position] while the server is asked. */
