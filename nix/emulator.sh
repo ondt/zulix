@@ -1,6 +1,7 @@
 # Starts the Zulix emulator unless it already runs, then installs the debug app on it and follows its log.
 # Usage: emulator [emulator options]. The options only apply when this starts the emulator.
-# Expects ANDROID_HOME to hold the emulator and SYSTEM_IMAGE to name its system image package.
+# Expects ANDROID_HOME to hold the emulator, SYSTEM_IMAGE to name its system image package and
+# GLVND_LIB to hold libGL.so.1.
 set -euo pipefail
 
 name=zulix
@@ -37,23 +38,49 @@ if ! running; then
     )
     export VK_DRIVER_FILES
   fi
+  # Without an X display, the emulator runs without a window. Its Qt only speaks X, so a Wayland
+  # desktop needs Xwayland. Pass -no-window to run without one anyway.
+  window=""
+  if [ -n "${DISPLAY:-}" ]; then window=1; fi
+  gpu_given=""
+  no_window_given=""
+  for arg in "$@"; do
+    case $arg in
+      -no-window) no_window_given=1 window="" ;;
+      -gpu) gpu_given=1 ;;
+    esac
+  done
+  opts=()
+  if [ -z "$window" ] && [ -z "$no_window_given" ]; then
+    if [ -n "${WAYLAND_DISPLAY:-}" ]; then
+      echo "No X display (the emulator's window needs Xwayland), so the emulator runs without a window." >&2
+    fi
+    opts+=(-no-window)
+  fi
+  # Only for the emulator, not for zulix-debug below.
+  envs=()
+
   if vulkaninfo --summary 2>/dev/null | grep -qE 'PHYSICAL_DEVICE_TYPE_(DISCRETE|INTEGRATED)_GPU'; then
-    # Renders on the GPU without a display: -gpu host would need GLX, but with ANDROID_EGL_ON_EGL
-    # the emulator's host side uses its bundled ANGLE as EGL instead, and ANGLE draws through Vulkan.
-    export ANDROID_EGL_ON_EGL=1
-    gpu=(-gpu host)
+    if [ -n "$window" ]; then
+      # -gpu host draws through GLX, which loads libGL.so.1. NixOS has none in the library path, so
+      # add libglvnd's, which finds the drivers in /run/opengl-driver.
+      envs+=("LD_LIBRARY_PATH=$GLVND_LIB${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}")
+    else
+      # GLX needs a display. With ANDROID_EGL_ON_EGL the emulator's host side uses its bundled ANGLE
+      # as EGL instead, and ANGLE draws through Vulkan. It breaks drawing into a window, though.
+      envs+=(ANDROID_EGL_ON_EGL=1)
+    fi
+    gpu=host
   else
     # SwiftShader renders on the CPU, so it needs no GPU drivers.
-    gpu=(-gpu swiftshader_indirect)
+    gpu=swiftshader_indirect
   fi
   # Pass -gpu to choose another renderer.
-  for arg in "$@"; do
-    if [ "$arg" = -gpu ]; then gpu=(); fi
-  done
+  if [ -z "$gpu_given" ]; then opts+=(-gpu "$gpu"); fi
 
   echo "Starting the emulator. Its log is $log."
   # Its own session, so Ctrl-C on the app log below leaves it running.
-  setsid emulator -avd "$name" -port "$port" "${gpu[@]}" "$@" >"$log" 2>&1 </dev/null &
+  setsid env "${envs[@]}" emulator -avd "$name" -port "$port" "${opts[@]}" "$@" >"$log" 2>&1 </dev/null &
   pid=$!
 
   booted=""

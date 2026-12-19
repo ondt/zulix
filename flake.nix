@@ -244,6 +244,7 @@
             runtimeEnv = {
               ANDROID_HOME = "${emulatorSdk}/share/android-sdk";
               SYSTEM_IMAGE = "system-images;android-${versions.target-sdk}.0;google_apis;x86_64";
+              GLVND_LIB = "${pkgs.libglvnd}/lib";
             };
             text = builtins.readFile ./nix/emulator.sh;
           };
