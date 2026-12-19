@@ -28,6 +28,17 @@ android {
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
 
+    signingConfigs {
+        // Committed on purpose so every machine and the Nix build sign the same way, and so a new build
+        // always installs over the last one. Never use it for a public release.
+        named("debug") {
+            storeFile = rootProject.file("keystore/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
@@ -37,7 +48,7 @@ android {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Fine for sideloading to your own phone. A store release needs its own key.
-            // -Pzulix.unsigned=true leaves the APK unsigned; the Nix package is signed outside the store.
+            // -Pzulix.unsigned=true leaves the APK unsigned, for signing with another key.
             signingConfig = if (providers.gradleProperty("zulix.unsigned").orNull == "true") null else signingConfigs.getByName("debug")
         }
     }

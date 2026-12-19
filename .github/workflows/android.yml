@@ -18,11 +18,11 @@ jobs:
       - name: Format, lint, test and build
         run: nix run .#check
 
-      # The sandboxed build, which also proves deps.json is complete. CI has no Zulix key, so the APK is unsigned.
+      # The sandboxed build, which also proves deps.json is complete.
       - name: Build release APK
-        run: nix build .#apk-unsigned --print-build-logs
+        run: nix build --print-build-logs
 
       - uses: actions/upload-artifact@v7
         with:
-          name: zulix-unsigned
-          path: result/zulix-unsigned.apk
+          name: zulix
+          path: result/zulix-*.apk

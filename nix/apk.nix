@@ -1,5 +1,5 @@
-# The release APK, built inside the Nix sandbox from a recorded dependency lockfile (deps.json). It is unsigned:
-# the Zulix key must never enter the world-readable store, so `nix run .#release` signs it outside.
+# The release APK, built inside the Nix sandbox from a recorded dependency lockfile (deps.json), and signed in a
+# separate step with the debug key committed in keystore/.
 {
   lib,
   pkgs,
@@ -100,7 +100,26 @@ let
       ];
     };
   });
+  tools = "${sdkRoot}/build-tools/${buildTools}";
+
+  apk =
+    pkgs.runCommand "zulix-${versionName}"
+      {
+        nativeBuildInputs = [ jdk ];
+        passthru = { inherit apk-unsigned; };
+        meta.description = "Zulix release APK, signed with the committed debug key";
+      }
+      ''
+        mkdir -p "$out"
+        # apksigner needs 4-byte alignment and 16 KiB pages for the native libraries.
+        ${tools}/zipalign -c -P 16 4 ${apk-unsigned}/zulix-unsigned.apk
+        ${tools}/apksigner sign \
+          --ks ${../keystore/debug.keystore} --ks-key-alias androiddebugkey \
+          --ks-pass pass:android --key-pass pass:android \
+          --v4-signing-enabled false \
+          --out "$out/zulix-${versionName}.apk" ${apk-unsigned}/zulix-unsigned.apk
+      '';
 in
 {
-  inherit apk-unsigned;
+  inherit apk apk-unsigned;
 }

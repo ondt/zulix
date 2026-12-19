@@ -121,35 +121,30 @@
               ;
           };
 
-          # Signs with the key at $ZULIX_KEYSTORE, by default the one the Gradle builds use.
           release =
             script "zulix-release"
-              "Build the release APK with Nix and sign it (or take the APK given), install it on the phone, start it and follow its log"
+              "Build the release APK with Nix (or take the APK given), install it on the phone, start it and follow its log"
               ''
                 if [ $# -ge 1 ]; then
                   apk=$(realpath "$1")
                 else
                   cd "$root"
-                  unsigned=$(nix build "$root#apk-unsigned" --no-link --print-out-paths)/zulix-unsigned.apk
-                  version=$(aapt2 dump badging "$unsigned" | sed -n "s/^package: .* versionName='\([^']*\)'.*/\1/p")
-                  apk=$root/out/zulix-$version.apk
-                  bash "$here/sign.sh" "$unsigned" "$apk"
+                  apk=$(echo "$(nix build "$root#apk" --no-link --print-out-paths)"/zulix-*.apk)
                 fi
                 installAndRun "$apk"
               '';
 
           merge =
-            script "zulix-merge"
-              "Fast-forward main onto a finished branch, bump the version, run the check, build and sign the APK"
+            script "zulix-merge" "Fast-forward main onto a finished branch, bump the version and run the check"
               ''
                 if [ $# -ne 1 ]; then
                   echo "Usage: nix run .#merge -- <branch>" >&2
                   exit 1
                 fi
-                ZULIX_ROOT=$root ZULIX_NIX=$here bash "$here/merge.sh" "$1"
+                ZULIX_ROOT=$root bash "$here/merge.sh" "$1"
               '';
 
-          # The SDK's apksigner, for signing `nix build` output by hand.
+          # The SDK's apksigner, for signing `nix build .#apk-unsigned` with another key.
           apksigner = pkgs.writeShellApplication {
             name = "apksigner";
             meta.description = "Run the Android SDK's apksigner";
@@ -238,8 +233,8 @@
           };
           # Everything `nix build` produces is a release build; the debug build only comes from `nix run .#debug`.
           packages = {
-            inherit (apk) apk-unsigned;
-            default = apk.apk-unsigned;
+            inherit (apk) apk apk-unsigned;
+            default = apk.apk;
           };
           devShells.default = pkgs.mkShell {
             packages = tools;
