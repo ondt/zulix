@@ -18,9 +18,36 @@ if ! apksigner verify --print-certs "$apk" 2>/dev/null | grep -q "$signer"; then
   exit 1
 fi
 
+# A release build goes in with its Baseline Profile as a .dm file, as Play delivers it, so Android
+# compiles the profile while installing. Otherwise that waits until profileinstaller has handed it
+# over at the first start and the phone has been idle for a while. Debuggable builds aren't compiled
+# ahead of time anyway. Android 9 and later read .dm files.
+files=("$apk")
+if ! aapt2 dump badging "$apk" 2>/dev/null | grep -q '^application-debuggable'; then
+  sdk=$(adb shell getprop ro.build.version.sdk 2>/dev/null | tr -d '\r' || true)
+  format=""
+  if [[ $sdk =~ ^[0-9]+$ ]]; then
+    if [ "$sdk" -ge 31 ]; then format=v0_1_5_s; elif [ "$sdk" -ge 28 ]; then format=v0_1_0_p; fi
+  fi
+  if [ -n "$format" ]; then
+    dm_dir=$(mktemp -d)
+    # adb pairs the .dm file with the APK of the same name.
+    dm=$dm_dir/$(basename "$apk" .apk).dm
+    if profgen extractProfile --apk "$apk" --output-dex-metadata "$dm" --profile-format "$format" >/dev/null 2>&1; then
+      files+=("$dm")
+    else
+      echo "Couldn't extract the Baseline Profile; Android compiles it later instead." >&2
+    fi
+  fi
+fi
+install=(install)
+[ ${#files[@]} -gt 1 ] && install=(install-multiple)
+
 # Without --user, adb installs for every user on the phone, work profiles included.
 # A copy left in one of those keeps its signature after the main profile uninstalls the app.
-if ! output=$(adb install -r --user current "$apk" 2>&1); then
+output=$(adb "${install[@]}" -r --user current "${files[@]}" 2>&1) && installed=1 || installed=""
+[ -z "${dm_dir:-}" ] || rm -rf "$dm_dir"
+if [ -z "$installed" ]; then
   if grep -q INSTALL_FAILED_UPDATE_INCOMPATIBLE <<<"$output"; then
     users=$(adb shell pm list users 2>/dev/null | tr -d '\r' || true)
     found=""
