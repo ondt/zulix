@@ -176,6 +176,10 @@ sealed interface Event {
     @Serializable
     data class UserSettingUpdated(val property: String, val value: JsonElement = JsonNull) : Event
 
+    /** Always the whole list. */
+    @Serializable
+    data class AlertWords(@SerialName("alert_words") val words: List<String> = emptyList()) : Event
+
     /**
      * An organization setting changed: one [property] with its [value] ("update"), or several
      * at once in [data] ("update_dict").
@@ -249,6 +253,7 @@ sealed interface Event {
                 "user_group" to "remove" -> UserGroupRemoved.serializer()
                 "user_settings" to "update" -> UserSettingUpdated.serializer()
                 "muted_users" to null -> MutedUsers.serializer()
+                "alert_words" to null -> AlertWords.serializer()
                 "realm" to "update", "realm" to "update_dict" -> RealmUpdated.serializer()
                 "typing" to "start", "typing" to "stop" -> Typing.serializer()
                 "submessage" to null -> Submessage.serializer()

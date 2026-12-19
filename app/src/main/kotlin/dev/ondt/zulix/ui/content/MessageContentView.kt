@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.ondt.zulix.R
+import dev.ondt.zulix.core.content.AlertWords
 import dev.ondt.zulix.core.content.Block
 import dev.ondt.zulix.core.content.Image
 import dev.ondt.zulix.core.content.MessageContent
@@ -68,6 +69,8 @@ data class ContentEnvironment(
     val emojiset: String = Emojiset.GOOGLE,
     /** Current names of people, groups and channels, for mentions and links to channels. */
     val directory: ContentDirectory = ContentDirectory.EMPTY,
+    /** Your alert words, highlighted in messages the server flagged has_alert_word. */
+    val alertWords: AlertWords = AlertWords(emptyList()),
     val onOpenLink: (String) -> Unit = {},
     val onOpenImage: (Image) -> Unit = {},
     /** Opens a video where it can play; isFile is for a video file rather than a page such as YouTube's. */

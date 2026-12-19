@@ -373,10 +373,10 @@ class ZulipApi(private val client: HttpClient, val credentials: Credentials) {
 
         private val EVENT_TYPES = listOf("message", "update_message", "update_message_flags", "delete_message",
             "subscription", "stream", "channel_folder", "realm_user", "user_topic", "muted_users",
-            "user_settings", "typing", "reaction", "realm_emoji", "user_group", "submessage", "realm")
+            "user_settings", "typing", "reaction", "realm_emoji", "user_group", "submessage", "alert_words", "realm")
         private val FETCH_TYPES = listOf("message", "update_message_flags", "subscription", "channel_folders",
             "realm", "realm_user", "user_topic", "muted_users", "user_settings", "recent_private_conversations",
-            "realm_emoji", "starred_messages", "realm_user_groups")
+            "realm_emoji", "starred_messages", "realm_user_groups", "alert_words")
     }
 }
 

@@ -185,11 +185,13 @@ private sealed interface Mark {
 private class Underline(override val start: Int, override val end: Int, val color: Color) : Mark
 
 /**
- * The rounded background of a mention, time or inline code, with an optional 1px ring around it.
- * Its height is the line box the web app gives the element's own font: [font] of the text size.
+ * The rounded background of a mention, time or inline code, with an optional 1px ring around it,
+ * or the square one of an alert word ([radius] 0). Its height is the line box the web app gives
+ * the element's own font: [font] of the text size. [radius] is in the web app's px.
  */
 private class Background(
     override val start: Int, override val end: Int, val font: BoxFont, val color: Color, val ring: Color? = null,
+    val radius: Float = 3f,
 ) : Mark
 
 /**
@@ -200,6 +202,9 @@ private class Background(
 private enum class BoxFont(val size: Float, val ascent: Float, val descent: Float, val padding: Float = 0f) {
     TEXT(0.95f, 1f, 0.326f),
     CODE(0.825f, 0.984f, 0.273f, 0.0714f),
+    /** An alert word's span, in the text's own font, or in code's without its padding. */
+    ALERT(1f, 1f, 0.326f),
+    ALERT_IN_CODE(0.825f, 0.984f, 0.273f),
 }
 
 private class InlineWriter(
@@ -215,7 +220,10 @@ private class InlineWriter(
     private val icons = mutableSetOf<InlineIcon>()
     private val emoji = mutableListOf<IntRange>()
     private val directory = environment.directory
+    private val alertWords = environment.alertWords.takeIf { message.hasAlertWord && !it.isEmpty }
     private var inLink = false
+    private var inCode = false
+    private var linkHasAlertWord = false
 
     fun write(inlines: List<Inline>): Written {
         writeAll(inlines)
@@ -224,7 +232,7 @@ private class InlineWriter(
 
     private fun writeAll(inlines: List<Inline>): Unit = with(out) {
         for (inline in inlines) when (inline) {
-            is Inline.Text -> append(inline.text)
+            is Inline.Text -> writeText(inline.text)
             is Inline.Styled -> withStyle(when (inline.style) {
                 Inline.Style.BOLD -> SpanStyle(fontWeight = FontWeight.SemiBold)
                 Inline.Style.ITALIC -> SpanStyle(fontStyle = FontStyle.Italic)
@@ -243,6 +251,28 @@ private class InlineWriter(
             is Inline.Picture -> picture(inline.key, inline.image.title.ifEmpty { "image" })
             Inline.LineBreak -> append('\n')
         }
+    }
+
+    /**
+     * Text, with its alert words highlighted when the message has one, as the web app's
+     * alert_words.ts does (rendered_markdown.css .alert-word): a square background, the text in
+     * --color-text-alert-word, and inside a link the link's alert word color at weight 500.
+     */
+    private fun writeText(text: String) {
+        val found = alertWords?.find(text).orEmpty()
+        var from = 0
+        for (range in found) {
+            out.append(text, from, range.first)
+            val start = out.length
+            val style = if (inLink) SpanStyle(color = colors.linkAlertWord, fontWeight = FontWeight.Medium)
+                else SpanStyle(color = colors.alertWordText)
+            out.withStyle(style) { append(text, range.first, range.last + 1) }
+            marks += Background(start, out.length, if (inCode) BoxFont.ALERT_IN_CODE else BoxFont.ALERT,
+                colors.alertWord, radius = 0f)
+            if (inLink) linkHasAlertWord = true
+            from = range.last + 1
+        }
+        out.append(text, from, text.length)
     }
 
     private fun picture(key: String, text: String) {
@@ -268,21 +298,26 @@ private class InlineWriter(
 
     // The web app's link text, and its underline in the same color at 30% (--color-markdown-link-decoration),
     // with gaps under emoji as they are pictures there. Pressed, the text takes --color-markdown-link-active.
+    // The color is a span of its own rather than the link's style, which would cover the colors inside it.
     private fun link(link: Inline.Link) {
         val start = out.length
         val emojiBefore = emoji.size
         inLink = true
+        linkHasAlertWord = false
         out.withLink(LinkAnnotation.Clickable(
             tag = link.url,
-            styles = TextLinkStyles(SpanStyle(color = colors.link), pressedStyle = SpanStyle(color = colors.linkActive)),
+            styles = TextLinkStyles(pressedStyle = SpanStyle(color = colors.linkActive)),
             linkInteractionListener = { environment.onOpenLink(link.url) },
         )) {
-            val target = link.channel
-            val channel = target?.let { directory.channel(it.channelId) }
-            if (target != null && channel != null) channelLink(target, channel) else writeAll(link.children)
+            withStyle(SpanStyle(color = colors.link)) {
+                val target = link.channel
+                val channel = target?.let { directory.channel(it.channelId) }
+                if (target != null && channel != null) channelLink(target, channel) else writeAll(link.children)
+            }
         }
         inLink = false
-        val decoration = colors.link.copy(alpha = 0.3f)
+        // A link with an alert word in it (rendered_markdown.css a:has(.alert-word)).
+        val decoration = (if (linkHasAlertWord) colors.linkAlertWord else colors.link).copy(alpha = 0.3f)
         var from = start
         for (gap in emoji.subList(emojiBefore, emoji.size)) {
             if (gap.first > from) marks += Underline(from, gap.first, decoration)
@@ -303,8 +338,8 @@ private class InlineWriter(
         out.append(unbroken(channel.name))
         val topic = target.topic ?: return
         out.append(" > ")
-        if (topic.isEmpty()) out.withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(directory.emptyTopicName) }
-        else out.append(topic)
+        if (topic.isEmpty()) out.withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { writeText(directory.emptyTopicName) }
+        else writeText(topic)
         if (target.isMessage) out.append(" @ 💬")
     }
 
@@ -328,8 +363,10 @@ private class InlineWriter(
     // link. In a message tinted for a mention, on a little more grey (--color-markdown-code-background-mentions).
     private fun code(text: String) =
         background(BoxFont.CODE, if (message.isMentionTinted) colors.codeInMention else colors.code, padding = Padding.CODE) {
+            inCode = true
             out.withStyle(SpanStyle(fontFamily = SourceCode, fontSize = 0.825.em,
-                color = if (inLink) Color.Unspecified else colors.codeText)) { append(text) }
+                color = if (inLink) Color.Unspecified else colors.codeText)) { writeText(text) }
+            inCode = false
         }
 
     // As the web app colors them (rendered_markdown.css .user-mention and the rest): mentions of
@@ -396,14 +433,16 @@ private class InlineWriter(
         pad(Padding.TIME_MARGIN)
     }
 
+    // Behind what's in it, so an alert word in code shows over the code's background.
     private inline fun background(font: BoxFont, color: Color, ring: Color? = null, padding: Padding, content: () -> Unit) {
         val start = out.length
+        val index = marks.size
         pad(padding)
         out.append(WORD_JOINER)
         content()
         out.append(WORD_JOINER)
         pad(padding)
-        marks += Background(start, out.length, font, color, ring)
+        marks.add(index, Background(start, out.length, font, color, ring))
     }
 }
 
@@ -454,9 +493,10 @@ private fun Modifier.drawMarks(written: Written, layout: () -> TextLayoutResult?
                         val roundLeft = if (isLtr) isStart else isEnd
                         val roundRight = if (isLtr) isEnd else isStart
                         mark.ring?.let {
-                            drawPath(rounded(rect.inflate(px / 2), 3.5f * px, roundLeft, roundRight), it, style = Stroke(px))
+                            drawPath(rounded(rect.inflate(px / 2), (mark.radius + 0.5f) * px, roundLeft, roundRight), it, style = Stroke(px))
                         }
-                        drawPath(rounded(rect, 3 * px, roundLeft, roundRight), mark.color)
+                        if (mark.radius == 0f) drawRect(mark.color, rect.topLeft, rect.size)
+                        else drawPath(rounded(rect, mark.radius * px, roundLeft, roundRight), mark.color)
                     }
                 }
             }
@@ -543,7 +583,7 @@ internal fun inlineTextForTest(
         val icon = icons[range.item] ?: return@mapNotNull null
         AnnotatedString.Range(icon.content().placeholder, range.start, range.end)
     }
-    val pills = written.marks.filterIsInstance<Background>().map { it.start until it.end }
+    val pills = written.marks.filterIsInstance<Background>().filter { it.radius > 0f }.map { it.start until it.end }
     return InlineTextForTest(written.text, placeholders, pills)
 }
 

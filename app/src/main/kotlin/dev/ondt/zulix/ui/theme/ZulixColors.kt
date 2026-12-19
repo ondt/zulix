@@ -91,6 +91,15 @@ data class ZulixColors(
     val link: Color,
     /** A link's text while it's pressed (--color-markdown-link-active). */
     val linkActive: Color,
+    /** Behind an alert word in a message (--color-background-alert-word). */
+    val alertWord: Color,
+    /** An alert word's text (--color-text-alert-word): the text's own color on light, black on dark. */
+    val alertWordText: Color,
+    /**
+     * An alert word inside a link (--color-markdown-link-alert-word), and at 30% the underline
+     * of a link with one (--color-markdown-link-highlight-decoration).
+     */
+    val linkAlertWord: Color,
     /** Inline code in a message that mentions you (--color-markdown-code-background-mentions). */
     val codeInMention: Color,
     /** Inline code (--color-markdown-code-background and -code-text). */
@@ -336,6 +345,9 @@ val LightColors = ZulixColors(
     errorBackground = hsl(0, 35, 92),
     link = hsl(200, 100, 36),
     linkActive = hsl(200, 100, 30),
+    alertWord = hsl(18, 100, 84),
+    alertWordText = Color.Unspecified,
+    linkAlertWord = hsl(200, 100, 40),
     codeInMention = hsl(0, 0, 0, 7),
     code = hsl(0, 0, 0, 6),
     codeText = Color.Black,
@@ -407,6 +419,9 @@ val DarkColors = ZulixColors(
     errorBackground = hsl(0, 52, 18),
     link = hsl(200, 100, 50),
     linkActive = hsl(200, 100, 80),
+    alertWord = hsl(18, 100, 75),
+    alertWordText = Color.Black,
+    linkAlertWord = hsl(210, 100, 25),
     codeInMention = hsl(0, 0, 100, 8),
     code = hsl(0, 0, 100, 8),
     codeText = hsl(0, 0, 100, 85),

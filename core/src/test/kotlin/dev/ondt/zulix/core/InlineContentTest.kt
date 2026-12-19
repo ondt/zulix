@@ -2,6 +2,7 @@ package dev.ondt.zulix.core
 
 import dev.ondt.zulix.core.api.Event
 import dev.ondt.zulix.core.api.InitialSnapshot
+import dev.ondt.zulix.core.content.AlertWords
 import dev.ondt.zulix.core.content.Block
 import dev.ondt.zulix.core.content.Inline
 import dev.ondt.zulix.core.content.parseMessageContent
@@ -16,9 +17,12 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Mentions and links to channels, as the web app finds them in a message. */
+/** Mentions, links to channels and alert words, as the web app finds them in a message. */
 class InlineContentTest {
     private fun inlines(html: String) = (parseMessageContent(html).blocks.single() as Block.Paragraph).inlines
+
+    private fun highlighted(words: List<String>, text: String) =
+        AlertWords(words).find(text).map { text.substring(it) }
 
     @Test fun tellsTopicWildcardsFromChannelOnes() {
         val parsed = inlines("""<p><span class="topic-mention">@topic</span> <span class="user-mention channel-wildcard-mention" data-user-id="*">@all</span> <span class="user-mention" data-user-email="*">@everyone</span></p>""")
@@ -44,22 +48,49 @@ class InlineContentTest {
         assertEquals("#design > lunch plans", listOf<Inline>(links[1]).plainText())
     }
 
+    @Test fun findsAlertWordsAsTheWebAppDoes() {
+        assertEquals(listOf("Lunch"), highlighted(listOf("lunch"), "Lunch is ready"))
+        // Whole words only, with the web app's punctuation around them.
+        assertEquals(emptyList<String>(), highlighted(listOf("lunch"), "lunchtime, brunch"))
+        assertEquals(listOf("lunch", "lunch", "lunch"), highlighted(listOf("lunch"), "(lunch) \"lunch\"? lunch!"))
+        assertEquals(listOf("lunch"), highlighted(listOf("lunch"), "[lunch]"))
+        // A hyphen or slash isn't one of them.
+        assertEquals(emptyList<String>(), highlighted(listOf("lunch"), "pre-lunch lunch/dinner"))
+        // The character after a match is used up, so the next word can't start right there.
+        assertEquals(listOf("a"), highlighted(listOf("a"), "a.a"))
+        // Longest first, and a shorter word isn't found again inside a longer one.
+        assertEquals(listOf("team lunch", "team"), highlighted(listOf("team", "team lunch"), "team lunch, team"))
+        // Words with characters HTML escapes, and what those escapes leave before the next word.
+        assertEquals(listOf("R&D"), highlighted(listOf("r&d"), "our R&D team"))
+        assertEquals(listOf("b"), highlighted(listOf("b"), "a&b"))
+        assertEquals(listOf("b"), highlighted(listOf("b"), "a<b"))
+        assertEquals(emptyList<String>(), highlighted(listOf("a"), "a<b"))
+        // Unicode case, and JavaScript's \s, which takes in a no-break space.
+        assertEquals(listOf("ÉTÉ"), highlighted(listOf("été"), "bel\u00A0ÉTÉ"))
+        assertEquals(emptyList<String>(), AlertWords(emptyList()).find("anything"))
+        assertEquals(emptyList<String>(), highlighted(listOf(""), "anything"))
+    }
+
     private fun realm(json: String) =
         RealmState.from(Json { ignoreUnknownKeys = true }.decodeFromString(InitialSnapshot.serializer(), json))
 
-    @Test fun keepsGuestsAndChannelsYouCanSee() {
+    @Test fun keepsAlertWordsGuestsAndChannelsYouCanSee() {
         var state = realm("""{"queue_id":"q","last_event_id":0,"user_id":1,
+            "alert_words":["ab","abcd","abc"],
             "realm_enable_guest_user_indicator":true,
             "realm_users":[{"user_id":2,"full_name":"Gus","role":600},{"user_id":3,"full_name":"Mia"}],
             "subscriptions":[{"stream_id":7,"name":"design"}],
             "unsubscribed":[{"stream_id":8,"name":"old","invite_only":true}],
             "never_subscribed":[{"stream_id":9,"name":"web","is_web_public":true}]}""")
+        assertEquals(listOf("abcd", "abc", "ab"), state.alertWords)
         assertTrue(state.users.getValue(2).isGuest)
         assertFalse(state.users.getValue(3).isGuest)
         assertEquals(listOf("design", "old", "web"), listOf(7, 8, 9).map { state.channel(it)?.name })
         assertTrue(state.channel(8)!!.isPrivate)
 
         fun event(json: String) = Event.parse(Json { ignoreUnknownKeys = true }, Json.parseToJsonElement(json).jsonObject)
+        state = state.reduce(event("""{"id":1,"type":"alert_words","alert_words":["x","xyz"]}"""))
+        assertEquals(listOf("xyz", "x"), state.alertWords)
         state = state.reduce(event("""{"id":2,"type":"realm","op":"update","property":"enable_guest_user_indicator","value":false}"""))
         assertFalse(state.guestIndicator)
         state = state.reduce(event("""{"id":3,"type":"realm","op":"update_dict","property":"default","data":{"enable_guest_user_indicator":true}}"""))

@@ -97,6 +97,8 @@ data class InitialSnapshot(
     @SerialName("server_presence_offline_threshold_seconds") val presenceOfflineAfterSeconds: Int = 200,
     /** Whether names of guests get "(guest)" after them. The server's default is on. */
     @SerialName("realm_enable_guest_user_indicator") val guestIndicator: Boolean = true,
+    /** Your alert words, as you wrote them. */
+    @SerialName("alert_words") val alertWords: List<String> = emptyList(),
 )
 
 @Serializable

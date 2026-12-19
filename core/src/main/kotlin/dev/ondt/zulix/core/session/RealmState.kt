@@ -87,6 +87,8 @@ data class RealmState(
     val otherChannels: PersistentMap<Int, Channel> = persistentHashMapOf(),
     /** Whether guests' names get "(guest)" after them (realm_enable_guest_user_indicator). */
     val guestIndicator: Boolean = true,
+    /** Your alert words, longest first, as the web app keeps them (alert_words.ts set_words). */
+    val alertWords: List<String> = emptyList(),
 ) {
     /** A channel you can see, subscribed or not. */
     fun channel(id: Int): Channel? = channels[id] ?: otherChannels[id]
@@ -182,6 +184,7 @@ data class RealmState(
                 otherChannels = (unsubscribed + neverSubscribed).map { it.toChannel() }.associateBy { it.id }
                     .toPersistentHashMap(),
                 guestIndicator = guestIndicator,
+                alertWords = sortedAlertWords(alertWords),
             ).withUserGroups(userGroups.map { it.toUserGroup() }.associateBy { it.id }.toPersistentHashMap())
         }
     }
@@ -296,6 +299,7 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
 
     is Event.CustomEmojiChanged -> copy(customEmoji = event.emoji.mapValues { it.value.toCustomEmoji() })
 
+    is Event.AlertWords -> copy(alertWords = sortedAlertWords(event.words))
     is Event.RealmUpdated -> {
         val changes = if (event.property.isNotEmpty() && event.property != "default") mapOf(event.property to event.value)
             else event.data
@@ -304,6 +308,9 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
 
     is Event.Reaction, is Event.Submessage, is Event.Typing, is Event.Ignored -> this
 }
+
+/** Longest first, as the web app sorts them, so a longer phrase wins over a word inside it. */
+private fun sortedAlertWords(words: List<String>) = words.sortedByDescending { it.length }
 
 private fun UserGroup.withMembers(members: Set<Int>) = if (members == this.members) this else copy(members = members)
 
