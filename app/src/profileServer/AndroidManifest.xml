@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- For the Baseline Profile plugin's build types only (nonMinifiedRelease, benchmarkRelease), which never
+     ship: they log in to the local profile server. Android 17 blocks addresses on the local network,
+     10.0.2.2 included, for apps without ACCESS_LOCAL_NETWORK; the generator grants it with pm grant. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+
+    <application android:networkSecurityConfig="@xml/profile_network_security" />
+</manifest>

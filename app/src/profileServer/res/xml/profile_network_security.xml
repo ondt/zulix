@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Baseline Profile generator logs in to a throwaway Zulip server on this machine
+     (nix run .#profile-server), which the emulator reaches as 10.0.2.2. Only the builds that never
+     ship trust its self-signed certificate, and only for that address. -->
+<network-security-config>
+    <domain-config>
+        <domain includeSubdomains="false">10.0.2.2</domain>
+        <trust-anchors>
+            <certificates src="@raw/profile_server_cert" />
+        </trust-anchors>
+    </domain-config>
+</network-security-config>
