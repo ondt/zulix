@@ -132,10 +132,12 @@ internal object Proto {
         /** As text, if the bytes are printable UTF-8; nested messages almost never are. */
         fun text(): String? {
             val bytes = bytes ?: return null
-            if (bytes.any { it in 0x00..0x1f && it.toInt() != 0x09 && it.toInt() != 0x0a && it.toInt() != 0x0d || it.toInt() == 0x7f }) return null
+            if (bytes.any { isControl(it.toInt()) }) return null
             val text = bytes.decodeToString()
             return text.takeIf { '\uFFFD' !in it }
         }
+
+        private fun isControl(b: Int): Boolean = (b in 0x00..0x1f && b != 0x09 && b != 0x0a && b != 0x0d) || b == 0x7f
     }
 
     /**
