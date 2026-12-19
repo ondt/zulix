@@ -18,6 +18,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -393,29 +394,45 @@ private fun SpoilerArrow(isOpen: Boolean) {
 
 private val SpoilerArrowColor = Color.hsl(0f, 0f, 0.83f)
 
+/**
+ * The web app's table (rendered_markdown.css table, th, td), its px sizes scaled as [webPx]: 5px in
+ * from the start, 1px borders shared by neighbouring cells, 4px of padding in cells, text at their
+ * top, the header bold on its own background. Columns are sized as a browser sizes them, to fit
+ * the width where they can; a table that can't fit scrolls sideways, with 10px of room at its end.
+ */
 @Composable
 private fun TableView(table: Block.Table) {
     val colors = ZulixTheme.colors
     val rows = listOf(table.header) + table.rows
     val columns = rows.maxOf { it.size }.coerceAtLeast(1)
-    Box(Modifier.horizontalScroll(rememberScrollState())) {
-        TableLayout(columns, Modifier.border(0.5.dp, colors.tableBorder)) {
-            rows.forEachIndexed { index, row ->
-                repeat(columns) { column ->
-                    val cell = row.getOrNull(column)
-                    Box(
-                        Modifier
-                            .border(0.5.dp, colors.tableBorder)
-                            .then(if (index == 0) Modifier.background(colors.tableHeader) else Modifier)
-                            .padding(horizontal = 8.dp, vertical = 5.dp),
-                        contentAlignment = when (cell?.alignment) {
-                            Block.Alignment.CENTER -> Alignment.Center
-                            Block.Alignment.END -> Alignment.CenterEnd
-                            else -> Alignment.CenterStart
-                        },
-                    ) {
-                        InlineText(cell?.inlines.orEmpty(), style = LocalTextStyle.current.copy(
-                            fontWeight = if (index == 0) FontWeight.SemiBold else null))
+    val px = webPx()
+    BoxWithConstraints(Modifier.padding(start = px * 5)) {
+        // Its margin of 5px at the end and padding of 10px.
+        val available = (maxWidth - px * 15).coerceAtLeast(0.dp)
+        Box(Modifier.horizontalScroll(rememberScrollState())) {
+            TableLayout(columns, available, Modifier.padding(end = px * 10)) {
+                rows.forEachIndexed { index, row ->
+                    repeat(columns) { column ->
+                        val cell = row.getOrNull(column)
+                        Box(
+                            Modifier
+                                .drawBehind {
+                                    // Its border, in the room the layout leaves around it, the same line as its neighbours'.
+                                    val width = TableBorder.roundToPx().toFloat()
+                                    drawRect(colors.tableBorder, Offset(-width / 2, -width / 2),
+                                        Size(size.width + width, size.height + width), style = Stroke(width))
+                                }
+                                .then(if (index == 0) Modifier.background(colors.tableHeader) else Modifier)
+                                .padding(px * 4),
+                            contentAlignment = when (cell?.alignment) {
+                                Block.Alignment.CENTER -> Alignment.TopCenter
+                                Block.Alignment.END -> Alignment.TopEnd
+                                else -> Alignment.TopStart
+                            },
+                        ) {
+                            InlineText(cell?.inlines.orEmpty(), style = LocalTextStyle.current.copy(
+                                fontWeight = if (index == 0) FontWeight.Bold else null))
+                        }
                     }
                 }
             }
@@ -423,25 +440,43 @@ private fun TableView(table: Block.Table) {
     }
 }
 
-/** Every column as wide as its widest cell, up to a limit, and every row as tall as its tallest. */
+private val TableBorder = 1.dp
+
+/**
+ * Cells in a grid with a border's width between them and around them, every row as tall as its
+ * tallest cell. Columns get their widest content where all fit in [available]; where they can't,
+ * each gets at least its narrowest (its longest word) and the rest of the room in proportion to
+ * how much more it wants, as CSS's automatic table layout does; past that, the table is wider.
+ */
 @Composable
-private fun TableLayout(columns: Int, modifier: Modifier, content: @Composable () -> Unit) {
+private fun TableLayout(columns: Int, available: Dp, modifier: Modifier, content: @Composable () -> Unit) {
     Layout(content, modifier) { cells, _ ->
-        val limit = 240.dp.roundToPx()
+        val border = TableBorder.roundToPx()
         val rows = cells.chunked(columns)
-        val widths = List(columns) { column ->
-            rows.maxOf { it[column].maxIntrinsicWidth(Constraints.Infinity) }.coerceAtMost(limit)
+        val least = List(columns) { column -> rows.maxOf { it[column].minIntrinsicWidth(Constraints.Infinity) } }
+        val most = List(columns) { column -> rows.maxOf { it[column].maxIntrinsicWidth(Constraints.Infinity) } }
+        val room = available.roundToPx() - border * (columns + 1)
+        val widths = when {
+            most.sum() <= room -> most
+            least.sum() >= room -> least
+            else -> {
+                val extra = room - least.sum()
+                val wanted = most.sum() - least.sum()
+                val shares = List(columns) { (least[it] + (most[it] - least[it]).toLong() * extra / wanted).toInt() }
+                // What rounding left over goes to the last column.
+                shares.mapIndexed { index, width -> if (index == columns - 1) width + room - shares.sum() else width }
+            }
         }
         val heights = rows.map { row -> row.withIndex().maxOf { (column, cell) -> cell.minIntrinsicHeight(widths[column]) } }
         val placeables = rows.mapIndexed { y, row ->
             row.mapIndexed { x, cell -> cell.measure(Constraints.fixed(widths[x], heights[y])) }
         }
-        layout(widths.sum(), heights.sum()) {
-            var top = 0
+        layout(widths.sum() + border * (columns + 1), heights.sum() + border * (rows.size + 1)) {
+            var top = border
             placeables.forEachIndexed { y, row ->
-                var left = 0
-                row.forEachIndexed { x, cell -> cell.placeRelative(left, top); left += widths[x] }
-                top += heights[y]
+                var left = border
+                row.forEachIndexed { x, cell -> cell.placeRelative(left, top); left += widths[x] + border }
+                top += heights[y] + border
             }
         }
     }
