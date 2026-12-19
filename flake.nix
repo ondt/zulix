@@ -48,10 +48,37 @@
             BUILD_TOOLS = "${sdkRoot}/build-tools/${buildTools}";
           };
 
+          # nix fmt. Respects .gitignore and .git/info/exclude.
+          treefmt = pkgs.treefmt.withConfig {
+            runtimeInputs = [
+              pkgs.ktlint
+              pkgs.nixfmt
+              pkgs.git
+            ];
+            settings = {
+              tree-root-cmd = "git rev-parse --show-toplevel";
+              on-unmatched = "debug";
+              # Style comes from .editorconfig. Exits non-zero on violations it cannot fix.
+              formatter.ktlint = {
+                command = "ktlint";
+                options = [ "--format" ];
+                includes = [
+                  "*.kt"
+                  "*.kts"
+                ];
+              };
+              formatter.nixfmt = {
+                command = "nixfmt";
+                includes = [ "*.nix" ];
+              };
+            };
+          };
+
           tools = [
             sdk
             jdk
             gradle
+            treefmt
           ];
 
           # The scripts work on the checkout they start in, not on the flake's store copy.
@@ -132,7 +159,7 @@
             packages = tools;
             inherit env;
           };
-          formatter = pkgs.nixfmt;
+          formatter = treefmt;
         };
 
       forAllSystems = output: lib.genAttrs systems (system: (perSystem system).${output});
