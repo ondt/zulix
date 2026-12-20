@@ -110,6 +110,7 @@ class MessageNotifications @Inject constructor(@param:ApplicationContext private
         "test",
         NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
+            .setColor(context.getColor(R.color.notification_accent))
             .setContentTitle(context.getString(R.string.notification_test_title))
             .setContentText(context.getString(R.string.notification_test_text))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -121,6 +122,7 @@ class MessageNotifications @Inject constructor(@param:ApplicationContext private
     private fun build(style: NotificationCompat.MessagingStyle, conversation: Conversation, isSilent: Boolean) =
         NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
+            .setColor(context.getColor(R.color.notification_accent))
             .setStyle(style)
             .setLargeIcon(conversationIcon(conversation, style))
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
