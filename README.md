@@ -36,7 +36,7 @@ Connect a phone over USB or wireless debugging, then:
 
 Both builds are signed with the dev key, committed to this repository in `keystore/`, so a new build
 installs over the old one and keeps your login. Because that key is public, don't hand out APKs
-signed with it. `nix run .#release-signed` re-signs the release build with your prod key instead.
+signed with it. `nix run .#release-prod` re-signs the release build with your prod key instead.
 
 ## License
 

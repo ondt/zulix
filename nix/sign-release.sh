@@ -1,6 +1,6 @@
 # Re-signs the sandbox-built APK, which carries the dev key's signature, with the prod key, outside the
 # Nix store. apksigner replaces the existing signature; the check below proves only the prod key is left.
-# Usage: release-signed [output.apk]. The default output is out/zulix-<version>.apk in the checkout.
+# Usage: release-prod [output.apk]. The default output is out/zulix-<version>.apk in the checkout.
 # The flake sets ZULIX_APK, ZULIX_MAPPING and ZULIX_VERSION; the prod key comes from the environment:
 #   ZULIX_SIGNING_STORE_FILE or ZULIX_SIGNING_STORE_BASE64 (the keystore itself, base64, for CI)
 #   ZULIX_SIGNING_STORE_PASSWORD
@@ -15,7 +15,7 @@ mapping=${ZULIX_MAPPING:?ZULIX_MAPPING is not set}
 version=${ZULIX_VERSION:?ZULIX_VERSION is not set}
 
 if [ $# -gt 1 ] || [[ ${1:-} == -* ]]; then
-  echo "Usage: nix run .#release-signed [-- output.apk]" >&2
+  echo "Usage: nix run .#release-prod [-- output.apk]" >&2
   exit 1
 fi
 if [ $# -eq 1 ]; then

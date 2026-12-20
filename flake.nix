@@ -162,8 +162,8 @@
               '';
 
           # Re-signs the sandbox-built APK with the prod key from the environment. The key never enters the store.
-          releaseSigned = pkgs.writeShellApplication {
-            name = "zulix-release-signed";
+          releaseProd = pkgs.writeShellApplication {
+            name = "zulix-release-prod";
             meta.description = "Release build re-signed with your prod key from ZULIX_SIGNING_* variables, into out/zulix-<version>.apk; installs nothing";
             runtimeInputs = [
               jdk
@@ -301,7 +301,7 @@
           apps = {
             default = app release;
             release = app release;
-            release-signed = app releaseSigned;
+            release-prod = app releaseProd;
             debug = app debug;
             check = app check;
             update-gradle-deps = app updateGradleDeps;

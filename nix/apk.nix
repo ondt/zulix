@@ -1,6 +1,6 @@
 # The release APK, optimized by R8 and built inside the Nix sandbox from a recorded dependency lockfile
 # (deps.json), signed with the dev key committed in keystore/, with R8's mapping next to it.
-# `nix run .#release-signed` re-signs this APK with the prod key; apksigner replaces the dev key's signature.
+# `nix run .#release-prod` re-signs this APK with the prod key; apksigner replaces the dev key's signature.
 # RSA PKCS#1 v1.5 signatures are deterministic, so `nix build --rebuild` still gives the same bytes.
 {
   lib,

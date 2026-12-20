@@ -70,7 +70,7 @@ jobs:
 
       - name: Sign the release APK
         if: steps.key.outputs.present == 'true'
-        run: nix run --print-build-logs .#release-signed
+        run: nix run --print-build-logs .#release-prod
 
       - uses: actions/upload-artifact@v7
         if: steps.key.outputs.present == 'true'
