@@ -39,6 +39,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Collections
+import java.util.IdentityHashMap
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -276,6 +278,13 @@ class MessageStore(
     private val sendersByKey = HashMap<String, Pair<Conversation, List<Int>>>()
     private var isPublished = false
 
+    /** [newestByKey]'s values, newest first, as [newest] has them. */
+    private var newestInOrder: List<Pair<StoredMessage, Message>> = emptyList()
+
+    /** What [setNewest] took out of [newestByKey] and put in since [newestInOrder] was last brought up to date. */
+    private val newestGone = Collections.newSetFromMap(IdentityHashMap<Pair<StoredMessage, Message>, Boolean>())
+    private val newestCame = ArrayList<Pair<StoredMessage, Message>>()
+
     /**
      * Brings [newest] and [senders] up to date. After the first time, only for the conversations
      * [changes] touched, from the conversation table, without going over every message.
@@ -298,16 +307,42 @@ class MessageStore(
         }
         _from.value = meta?.from
         _senders.value = sendersByKey.values.associate { it }
-        _newest.value = newestByKey.values.sortedByDescending { it.first.id }.associate { (row, message) -> row.conversation to message }
+        _newest.value = newestInOrder().associate { (row, message) -> row.conversation to message }
+    }
+
+    /**
+     * [newestByKey]'s values, newest first. With thousands of conversations and a message a
+     * second, sorting them all each time adds up, so only what changed is sorted, and merged
+     * into the rest, which is in order already.
+     */
+    private fun newestInOrder(): List<Pair<StoredMessage, Message>> {
+        val newestFirst = compareByDescending<Pair<StoredMessage, Message>> { it.first.id }
+        val came = newestCame.filter { it !in newestGone }.sortedWith(newestFirst)
+        val kept = newestInOrder.filter { it !in newestGone }
+        newestGone.clear()
+        newestCame.clear()
+        val merged = ArrayList<Pair<StoredMessage, Message>>(kept.size + came.size)
+        var i = 0
+        var j = 0
+        while (i < kept.size || j < came.size) {
+            merged += if (j == came.size || (i < kept.size && newestFirst.compare(kept[i], came[j]) <= 0)) kept[i++] else came[j++]
+        }
+        newestInOrder = merged
+        return merged
     }
 
     private fun setNewest(keys: Set<String>, rows: List<StoredMessage>) {
-        val old = keys.mapNotNull { newestByKey.remove(it) }.associateBy { it.first.id }
+        val old = keys.mapNotNull { newestByKey.remove(it) }
+        val oldById = old.associateBy { it.first.id }
         // Keep the same objects for what didn't change, so screens can skip them.
+        val kept = Collections.newSetFromMap(IdentityHashMap<Pair<StoredMessage, Message>, Boolean>())
         for (row in rows) {
-            newestByKey[MessageCodec.key(row.conversation)] =
-                old[row.id]?.takeIf { it.first == row } ?: (row to row.toMessage())
+            val same = oldById[row.id]?.takeIf { it.first == row }
+            val entry = same ?: (row to row.toMessage())
+            newestByKey.put(MessageCodec.key(row.conversation), entry)?.let { replaced -> if (replaced !== entry) newestGone += replaced }
+            if (same != null) kept += same else newestCame += entry
         }
+        old.filterNot { it in kept }.forEach { newestGone += it }
     }
 
     private fun setSenders(keys: Set<String>, senders: List<ConversationSender>) {
