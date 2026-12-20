@@ -81,10 +81,15 @@ val LocalMessageInFeed = staticCompositionLocalOf<MessageInFeed?> { null }
  * - Condensed, it shows its first 8.5em, fading out over the last 60dp, with "Show more" below.
  *   Shown whole, it has "Show less" below. The choice is kept per message while the feed is open,
  *   and not saved, as in the web app.
- * - "Show more" and "Show less" open and close it over 400ms (Material's medium 4 duration, the
- *   spoilers' 0.4s) with Material's emphasized easing, however long it is, with the button at the
- *   edge of what shows; the fade at the edge goes as it opens and comes back as it closes. The web
- *   app does it at once; with animations off in the system's settings, so does this.
+ * - "Show more" and "Show less" open and close it over 300ms with Material's emphasized easing,
+ *   with the button at the edge of what shows; the fade at the edge goes as it opens and comes
+ *   back as it closes. The web app does it at once; with animations off in the system's settings,
+ *   so does this.
+ * - Only about a feed's height of it moves, the part you can see, so both directions look equally
+ *   quick however long it is. "Show more" grows it by the feed's height, then adds the rest below
+ *   the screen at the end. "Show less" first drops all but a feed's height above the screen, then
+ *   shrinks what's left. Outside a feed nothing holds an edge in place, so there it moves the whole
+ *   way.
  * - "Show more" keeps the message's start at its place on the screen: the rest shows downwards,
  *   pushing what's below down (the newest message grows past the bottom of the feed). "Show less"
  *   keeps its end there instead, so "Show more" comes back under your finger and the message's
@@ -99,6 +104,9 @@ fun LongMessage(isUnread: Boolean, modifier: Modifier = Modifier, content: @Comp
     val opened = remember { Animatable(if (isCondensed) 0f else 1f) }
     // The visible height while it doesn't show whole, or -1 when it does.
     val shown = remember { mutableIntStateOf(-1) }
+    // The value of [opened] the last layout measured with, not a state: the hold in the feed reads
+    // it to wait for the layout that adds or drops the part outside the screen.
+    val measuredAt = remember { floatArrayOf(opened.value) }
     val viewport = LocalFeedViewportHeight.current
     val window = LocalWindowInfo.current
     val density = LocalDensity.current
@@ -140,7 +148,7 @@ fun LongMessage(isUnread: Boolean, modifier: Modifier = Modifier, content: @Comp
             val condensing = !isCondensed
             isCondensed = condensing
             val target = if (condensing) 0f else 1f
-            val isChanging = { opened.isRunning }
+            val isChanging = { opened.isRunning || measuredAt[0] != target }
             val onScrolled = {
                 scope.launch { opened.snapTo(target) }
                 Unit
@@ -164,7 +172,13 @@ fun LongMessage(isUnread: Boolean, modifier: Modifier = Modifier, content: @Comp
         // Shown whole, the content's last margin, s, comes before the button (MessageContentView
         // leaves it to the feed).
         val condensed = min(body.height, (8.5f * em).roundToInt())
-        val visible = longMessageHeight(condensed, body.height + InterelementSpace.roundToPx(), opened.value)
+        val whole = body.height + InterelementSpace.roundToPx()
+        // In a feed, only the part on the screen moves; the rest is beyond its edges, where the
+        // pinned edge keeps it. The button was on the screen when tapped, so a feed's height past
+        // the condensed height reaches past the screen's other edge in both directions.
+        val span = if (inFeed != null) feed else Int.MAX_VALUE
+        measuredAt[0] = opened.value
+        val visible = longMessageHeight(condensed, whole, opened.value, span)
         shown.intValue = if (visible < body.height) visible else -1
         layout(max(body.width, toggle.width), visible + toggle.height) {
             body.place(0, 0)
@@ -173,8 +187,11 @@ fun LongMessage(isUnread: Boolean, modifier: Modifier = Modifier, content: @Comp
     }
 }
 
-/** Material's medium 4 duration (MotionTokens.DurationMedium4), as long as the spoilers take. */
-private const val LENGTH_MILLIS = 400
+/**
+ * Material's medium 2 duration (MotionTokens.DurationMedium2), for opening and closing alike. It
+ * covers about a feed's height of movement, however long the message is.
+ */
+private const val LENGTH_MILLIS = 300
 
 /** Material's emphasized easing as a cubic Bézier (MotionTokens.EasingEmphasizedCubicBezier). */
 private val EmphasizedEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)

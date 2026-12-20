@@ -1,11 +1,18 @@
 package dev.ondt.zulix.core.content
 
+import kotlin.math.min
+
 /**
  * How tall a long message shows while it opens or closes: from [condensed] at [fraction] 0 to
- * [whole] at 1, rounded to whole pixels.
+ * [whole] at 1, rounded to whole pixels. Only the first [span] pixels past [condensed] move with
+ * [fraction]; the rest of a taller message comes all at once at 1 and goes all at once just below
+ * it.
  */
-fun longMessageHeight(condensed: Int, whole: Int, fraction: Float): Int =
-    (condensed + (whole - condensed) * fraction.coerceIn(0f, 1f)).toInt().let { if (fraction >= 1f) whole else it }
+fun longMessageHeight(condensed: Int, whole: Int, fraction: Float, span: Int = Int.MAX_VALUE): Int = if (fraction >= 1f) {
+    whole
+} else {
+    (condensed + min(whole - condensed, span) * fraction.coerceIn(0f, 1f)).toInt()
+}
 
 /** Which edge of a message stays at its place on the screen while the message changes size. */
 enum class PinnedEdge { TOP, BOTTOM }
