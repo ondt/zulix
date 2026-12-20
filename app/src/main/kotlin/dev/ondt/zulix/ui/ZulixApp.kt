@@ -32,9 +32,10 @@ import dev.ondt.zulix.core.content.CodePlaygrounds
 import dev.ondt.zulix.core.model.ColorScheme
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emojiset
+import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.data.CrashRecorder
 import dev.ondt.zulix.data.SessionState
-import dev.ondt.zulix.ui.channel.ChannelTopicsScreen
+import dev.ondt.zulix.ui.channel.ChannelScreen
 import dev.ondt.zulix.ui.content.ContentEnvironment
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.rememberContentDirectory
@@ -90,12 +91,6 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
     val transforms = remember { ContainerTransform() }
     fun navigate(screen: NavKey) {
         if (backStack.lastOrNull() == screen) return
-        // Going to the screen just below (a channel's topics from its feed and back) returns to it
-        // instead of piling up copies.
-        if (backStack.size > 1 && backStack[backStack.lastIndex - 1] == screen) {
-            backStack.removeAt(backStack.lastIndex)
-            return
-        }
         transforms.willNavigate(screen, backStack)
         backStack.add(screen)
     }
@@ -184,13 +179,22 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
                         entryProvider = entryProvider {
                             entry<Screen.Home> { HomeScreen(state.account.serverAddress, ::navigate, isCurrent = backStack.size == 1) }
                             entry<Screen.Feed> { screen ->
-                                FeedScreen(screen, ::back, ::navigate, onReplace = { new ->
+                                val onReplace = { new: Screen ->
                                     val index = backStack.lastIndexOf(screen)
                                     if (index >= 0) backStack[index] = new
-                                })
+                                }
+                                val channelId = (screen.narrow as? Narrow.InChannel)?.channelId
+                                if (channelId != null) {
+                                    ChannelScreen(channelId, screen, startWithTopics = false, ::back, ::navigate, onReplace)
+                                } else {
+                                    FeedScreen(screen, ::back, ::navigate, onReplace)
+                                }
                             }
                             entry<Screen.HomeList> { HomeListScreen(it.view, state.account.serverAddress, ::back, ::navigate) }
-                            entry<Screen.ChannelTopics> { ChannelTopicsScreen(it.channelId, ::back, ::navigate) }
+                            entry<Screen.ChannelTopics> {
+                                val feed = Screen.Feed(Narrow.InChannel(it.channelId))
+                                ChannelScreen(it.channelId, feed, startWithTopics = true, ::back, ::navigate, onReplace = {})
+                            }
                             entry<Screen.NewConversation>(metadata = { ContainerTransform.metadata(it) }) { screen ->
                                 NewConversationScreen(screen.channelId, ::back, onStart = {
                                     back()

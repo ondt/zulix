@@ -118,6 +118,8 @@ fun FeedScreen(
     onNavigate: (Screen) -> Unit,
     /** The conversation was renamed or moved, so this screen should become that one. */
     onReplace: (Screen) -> Unit,
+    /** Switches a channel's feed to its topics in place (ChannelScreen). */
+    onShowTopics: (() -> Unit)? = null,
     viewModel: FeedViewModel = hiltViewModel<FeedViewModel, FeedViewModel.Factory>(key = screen.toString()) { it.create(screen) },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -157,7 +159,7 @@ fun FeedScreen(
                     viewModel::toggleReaction, onShowReactors = { reactorsOf = it.id },
                 )
             },
-            onBack = onBack, onNavigate = onNavigate, onLongPress = { selected = it },
+            onBack = onBack, onNavigate = onNavigate, onLongPress = { selected = it }, onShowTopics = onShowTopics,
             composeBox = viewModel.conversation?.let { conversation ->
                 { realm ->
                     ComposeBox(composeState, composePlaceholder(conversation, realm), realm, onSend = viewModel::send)
@@ -245,6 +247,7 @@ fun FeedContent(
     onBack: (() -> Unit)?,
     onNavigate: (Screen) -> Unit,
     onLongPress: (Message) -> Unit,
+    onShowTopics: (() -> Unit)? = null,
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
     composeBox: (@Composable (RealmState) -> Unit)? = null,
 ) {
@@ -258,13 +261,8 @@ fun FeedContent(
                 actions = {
                     // Everything from a feed tab, only this conversation or channel from one of those.
                     SearchMessagesButton { onNavigate(Screen.Search(narrow.searchScope)) }
-                    // The way back to the channel's topics, like the feed button on the topics screen.
-                    if (narrow is Narrow.InChannel) {
-                        AppIconButton(
-                            R.drawable.ic_topic_list,
-                            stringResource(R.string.topic_list),
-                            { onNavigate(Screen.ChannelTopics(narrow.channelId)) },
-                        )
+                    if (onShowTopics != null) {
+                        AppIconButton(R.drawable.ic_topic_list, stringResource(R.string.show_topics), onShowTopics)
                     }
                     FeedMenu(narrow, actions, onNavigate)
                 },

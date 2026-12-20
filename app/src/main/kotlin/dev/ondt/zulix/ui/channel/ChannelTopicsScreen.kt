@@ -232,11 +232,12 @@ fun ChannelTopicsScreen(
     channelId: Int,
     onBack: () -> Unit,
     onNavigate: (Screen) -> Unit,
+    onShowFeed: () -> Unit,
     viewModel: ChannelTopicsViewModel =
         hiltViewModel<ChannelTopicsViewModel, ChannelTopicsViewModel.Factory>(key = "topics$channelId") { it.create(channelId) },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    ChannelTopicsContent(channelId, state, onBack, onNavigate, { viewModel.load(asked = true) }, viewModel::onVisible)
+    ChannelTopicsContent(channelId, state, onBack, onNavigate, onShowFeed, { viewModel.load(asked = true) }, viewModel::onVisible)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -246,6 +247,7 @@ fun ChannelTopicsContent(
     state: ChannelTopicsUiState?,
     onBack: () -> Unit,
     onNavigate: (Screen) -> Unit,
+    onShowFeed: () -> Unit,
     onRetry: () -> Unit,
     onVisible: (IntRange) -> Unit = {},
 ) {
@@ -277,11 +279,8 @@ fun ChannelTopicsContent(
                 navigationIcon = { AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack) },
                 actions = {
                     SearchMessagesButton { onNavigate(Screen.Search(Narrow.InChannel(channelId))) }
-                    AppIconButton(
-                        R.drawable.ic_all_messages,
-                        stringResource(R.string.channel_feed),
-                        { onNavigate(Screen.Feed(Narrow.InChannel(channelId))) },
-                    )
+                    // Switches to the channel's feed in place (ChannelScreen).
+                    AppIconButton(R.drawable.ic_all_messages, stringResource(R.string.show_channel_feed), onShowFeed)
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulixTheme.colors.recipientBar(channel?.color.orEmpty())),
             )

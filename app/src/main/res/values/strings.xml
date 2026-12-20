@@ -189,7 +189,8 @@
     <!-- Channel -->
     <string name="channel_feed">Channel feed</string>
     <string name="open_channel_feed">Open channel feed</string>
-    <string name="topic_list">Topics</string>
+    <string name="show_channel_feed">Show channel feed</string>
+    <string name="show_topics">Show topics</string>
     <string name="open_topic_list">Open topics</string>
     <string name="new_topic">New topic</string>
     <string name="topics_empty">No topics yet</string>
