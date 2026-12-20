@@ -265,19 +265,16 @@
 
           baselineProfile =
             script "zulix-baseline-profile"
-              "Start the local profile server and generate the Baseline and Startup Profile on the connected emulator"
-              ''
-                creds=$(${lib.getExe profileServer} start)
-                server=$(sed -n 's/^url=//p' <<<"$creds")
-                email=$(sed -n 's/^email=//p' <<<"$creds")
-                password=$(sed -n 's/^password=//p' <<<"$creds")
-                abi=$(adb shell getprop ro.product.cpu.abi | tr -d '\r')
-                cd "$root"
-                gradle --console=plain :app:generateBaselineProfile -Pzulix.abi="$abi" \
-                  -Pandroid.testInstrumentationRunnerArguments.zulixServer="$server" \
-                  -Pandroid.testInstrumentationRunnerArguments.zulixEmail="$email" \
-                  -Pandroid.testInstrumentationRunnerArguments.zulixPassword="$password"
-              '';
+              "Start the local profile server and a headless emulator of its own (needs KVM), generate the Baseline and Startup Profile on it, then stop the emulator"
+              (
+                ''
+                  export PATH="$PATH:${pkgs.util-linux}/bin"
+                  EMULATOR_SDK=${emulatorSdk}/share/android-sdk
+                  SYSTEM_IMAGE="system-images;android-${versions.target-sdk}.0;google_apis;x86_64"
+                  PROFILE_SERVER=${lib.getExe profileServer}
+                ''
+                + builtins.readFile ./nix/baseline-profile.sh
+              );
 
           check =
             script "zulix-check"
