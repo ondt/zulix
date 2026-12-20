@@ -20,6 +20,7 @@ import dev.ondt.zulix.core.session.MessageWindow
 import dev.ondt.zulix.core.session.OutgoingMessage
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.DraftStore
+import dev.ondt.zulix.data.EmojiImages
 import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.push.OpenConversation
@@ -180,7 +181,7 @@ class FeedViewModel @AssistedInject constructor(
         reply = { to, content -> session.send(content, to) },
     )
 
-    suspend fun emojiSections(rowLength: Int): List<EmojiSection> = session.emojiSections(rowLength)
+    suspend fun emojiSections(rowLength: Int): List<EmojiSection> = session.emojiSections(rowLength, EmojiImages.PICKER_FREQUENT_ROWS)
     val lastEmojiSections: List<EmojiSection>? get() = session.lastEmojiSections
 
     fun markUnreadFrom(message: Message) = attempt {

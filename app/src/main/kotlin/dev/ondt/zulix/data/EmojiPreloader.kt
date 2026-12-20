@@ -14,6 +14,7 @@ import dev.ondt.zulix.core.image.EmojiOriginals
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.EmojiCategory
 import dev.ondt.zulix.core.model.Emojiset
+import dev.ondt.zulix.core.model.wholeRows
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.ZulipSession
 import kotlinx.coroutines.CompletableDeferred
@@ -140,7 +141,12 @@ class EmojiPreloader @Inject constructor(
         val realm = session.state.filterNotNull().first()
         val active = realm.customEmoji.values.filter { it.isActive }.sortedBy { it.id.toIntOrNull() ?: Int.MAX_VALUE }
             .map { Emoji(Emoji.CUSTOM, it.id, it.name) }
-        return (session.frequentlyUsedEmoji().filter { it.type == Emoji.CUSTOM } + active)
+        return (
+            session.frequentlyUsedEmoji(EmojiImages.pickerColumns(context), EmojiImages.PICKER_FREQUENT_ROWS).filter {
+                it.type == Emoji.CUSTOM
+            } +
+                active
+            )
             .mapNotNull { realm.emojiUrls(it).singleOrNull()?.let(absolute) }.distinct()
     }
 
@@ -151,8 +157,9 @@ class EmojiPreloader @Inject constructor(
      * there (each needs a player of its own), so they're left out.
      */
     private suspend fun warmPicker(session: ZulipSession, absolute: (String) -> String) = coroutineScope {
+        val columns = EmojiImages.pickerColumns(context)
         val sections = try {
-            session.emojiSections()
+            session.emojiSections(columns, EmojiImages.PICKER_FREQUENT_ROWS)
         } catch (e: Exception) {
             Log.w(TAG, "No emoji list", e)
             return@coroutineScope
@@ -161,8 +168,11 @@ class EmojiPreloader @Inject constructor(
         val pixels = EmojiImages.pickerPixels(context)
         val loader = EmojiImages.loader(context)
         val permits = Semaphore(DECODING)
-        (sections.filter { it.category == EmojiCategory.FREQUENT } + sections.filter { it.category == EmojiCategory.CUSTOM })
-            .flatMap { it.choices }.map { it.emoji }.distinct().take(WARM_LIMIT)
+        // The picker's whole rows of Frequently used, then the custom emoji.
+        (
+            sections.filter { it.category == EmojiCategory.FREQUENT }.flatMap { it.choices.wholeRows(columns) } +
+                sections.filter { it.category == EmojiCategory.CUSTOM }.flatMap { it.choices }
+            ).map { it.emoji }.distinct().take(WARM_LIMIT)
             .mapNotNull { emoji ->
                 // What a cell asks for (EmojiImage), so that the memory cache keys match.
                 val urls = realm.emojiUrls(emoji).map(absolute)

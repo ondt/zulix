@@ -83,6 +83,7 @@ import dev.ondt.zulix.core.model.EmojiSection
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.allChoices
 import dev.ondt.zulix.core.model.search
+import dev.ondt.zulix.core.model.wholeRows
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.EmojiImages
 import dev.ondt.zulix.ui.components.AppBottomSheet
@@ -214,14 +215,7 @@ private fun EmojiCatalog(all: List<EmojiSection>, grid: LazyGridState, picker: P
     val columns = columnsFor(maxWidth)
     // Frequently used shows whole rows only, unless it has less than one.
     val sections = remember(all, columns) {
-        all.map { section ->
-            val count = section.choices.size
-            if (section.category == EmojiCategory.FREQUENT && count > columns) {
-                section.copy(choices = section.choices.take(count / columns * columns))
-            } else {
-                section
-            }
-        }
+        all.map { if (it.category == EmojiCategory.FREQUENT) it.copy(choices = it.choices.wholeRows(columns)) else it }
     }
     val scope = rememberCoroutineScope()
     // Every section is a heading followed by its emoji.
@@ -346,14 +340,10 @@ private fun SearchResults(sections: List<EmojiSection>, query: String, picker: P
     }
 }
 
-/**
- * As many columns as fit cells of at least [MIN_CELL], so 7 on a 411 dp wide phone. Counted here
- * rather than by the grid, as Frequently used needs it to end on a whole row.
- */
-private fun columnsFor(width: Dp) = ((width - GRID_PADDING * 2) / MIN_CELL).toInt().coerceAtLeast(1)
+/** Counted here rather than by the grid, as Frequently used needs it to end on a whole row. */
+private fun columnsFor(width: Dp) = EmojiImages.pickerColumns(width.value)
 
-private val MIN_CELL = 52.dp
-private val GRID_PADDING = 8.dp
+private val GRID_PADDING = EmojiImages.PICKER_MARGIN_DP.dp
 
 @Composable
 private fun EmojiGrid(state: LazyGridState, columns: Int, content: LazyGridScope.() -> Unit) = LazyVerticalGrid(

@@ -17,6 +17,7 @@ import dev.ondt.zulix.core.model.Reaction
 import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.model.UserSettings
 import dev.ondt.zulix.core.model.WEB_EMOJI_ROW
+import dev.ondt.zulix.core.model.WEB_FREQUENT_ROWS
 import dev.ondt.zulix.core.model.emojiSections
 import dev.ondt.zulix.core.model.frequentEmoji
 import dev.ondt.zulix.core.store.Change
@@ -1558,20 +1559,20 @@ class ZulipSession(
     private var emojiNames: Map<String, List<String>>? = null
 
     /** The emoji the picker lists as frequently used, without waiting for the names of the rest. */
-    suspend fun frequentlyUsedEmoji(): List<Emoji> = withContext(confined) {
+    suspend fun frequentlyUsedEmoji(rowLength: Int = WEB_EMOJI_ROW, rows: Int = WEB_FREQUENT_ROWS): List<Emoji> = withContext(confined) {
         val realm = _state.filterNotNull().first()
         val picks = _emojiPicks.value
-        frequentEmoji(reactionsToCount(realm, picks), realm.selfUserId, picks)
+        frequentEmoji(reactionsToCount(realm, picks), realm.selfUserId, picks, rowLength, rows)
     }
 
-    /** Everything you can react with, with Frequently used counted in rows of [rowLength]. */
-    suspend fun emojiSections(rowLength: Int = WEB_EMOJI_ROW): List<EmojiSection> = withContext(confined) {
+    /** Everything you can react with, with Frequently used in at most [rows] rows of [rowLength]. */
+    suspend fun emojiSections(rowLength: Int = WEB_EMOJI_ROW, rows: Int = WEB_FREQUENT_ROWS): List<EmojiSection> = withContext(confined) {
         val realm = _state.filterNotNull().first()
         val names = emojiNames ?: api.emojiNames(realm.emojiDataUrl).also { emojiNames = it }
         val custom = realm.customEmoji.values.filter { it.isActive }.sortedBy { it.id.toIntOrNull() ?: Int.MAX_VALUE }
             .map { Emoji(Emoji.CUSTOM, it.id, it.name) } + Emoji.zulip
         val picks = _emojiPicks.value
-        emojiSections(names, custom, frequentEmoji(reactionsToCount(realm, picks), realm.selfUserId, picks, rowLength))
+        emojiSections(names, custom, frequentEmoji(reactionsToCount(realm, picks), realm.selfUserId, picks, rowLength, rows))
             .also { lastEmojiSections = it }
     }
 

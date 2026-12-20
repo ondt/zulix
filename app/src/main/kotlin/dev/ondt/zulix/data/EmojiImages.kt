@@ -119,6 +119,19 @@ object EmojiImages {
     /** The side of an emoji in the emoji picker, in dp. */
     const val PICKER_DP = 38f
 
+    /** The picker's cells are at least this wide, beside margins of [PICKER_MARGIN_DP]. */
+    const val PICKER_MIN_CELL_DP = 52f
+    const val PICKER_MARGIN_DP = 8f
+
+    /** Frequently used shows at most this many rows. */
+    const val PICKER_FREQUENT_ROWS = 4
+
+    /** The picker's columns at [widthDp] wide: 7 on a 411 dp wide phone. */
+    fun pickerColumns(widthDp: Float): Int = ((widthDp - 2 * PICKER_MARGIN_DP) / PICKER_MIN_CELL_DP).toInt().coerceAtLeast(1)
+
+    /** The same for this screen, in a sheet no wider than Material's 640 dp. */
+    fun pickerColumns(context: Context): Int = pickerColumns(minOf(context.resources.configuration.screenWidthDp.toFloat(), 640f))
+
     /** The same in pixels, as the picker's layout rounds it. */
     fun pickerPixels(context: Context): Int = (PICKER_DP * context.resources.displayMetrics.density).roundToInt()
 

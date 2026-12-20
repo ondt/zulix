@@ -58,6 +58,9 @@ fun emojiSections(names: Map<String, List<String>>, custom: List<Emoji>, frequen
     }.filter { it.choices.isNotEmpty() }
 }
 
+/** Only the whole rows of [rowLength], or everything if that's less than one row. */
+fun <T> List<T>.wholeRows(rowLength: Int): List<T> = if (size > rowLength) take(size / rowLength * rowLength) else this
+
 /** Every emoji once, your organization's own first, because they win in a search. */
 fun List<EmojiSection>.allChoices(): List<EmojiChoice> = (
     filter { it.category == EmojiCategory.CUSTOM } +
@@ -74,7 +77,7 @@ data class EmojiPick(val messageId: Long, val type: String, val code: String) {
 const val WEB_EMOJI_ROW = 6
 
 /** As many rows as the web app's "Frequently used" holds. */
-private const val FREQUENT_ROWS = 5
+const val WEB_FREQUENT_ROWS = 5
 private const val OTHERS_WEIGHT = 0.2
 private const val OTHERS_CAP = 40.0
 private const val POPULAR_BONUS = 2.4
@@ -86,7 +89,7 @@ private const val POPULAR_BONUS = 2.4
  * of others' together never add more than 40. Each count loses half a message, so
  * a single use is no habit. The popular emoji get 2.4 more. A row of [rowLength] only
  * starts with an emoji scoring 1.5 or more, and is filled with ones scoring 0.5.
- * At most five rows, so 30 with the web app's rows of six.
+ * At most [rows] rows, five like the web app unless given.
  *
  * [reactions] has the reactions on each message the app knows, by message ID.
  * [picks] are your own reactions from this app. They count for messages that
@@ -98,6 +101,7 @@ fun frequentEmoji(
     selfUserId: Int,
     picks: Collection<EmojiPick> = emptyList(),
     rowLength: Int = WEB_EMOJI_ROW,
+    rows: Int = WEB_FREQUENT_ROWS,
 ): List<Emoji> {
     class Usage(val messages: MutableSet<Long> = HashSet(), val yours: MutableSet<Long> = HashSet())
     val usage = LinkedHashMap<Emoji, Usage>()
@@ -123,7 +127,7 @@ fun frequentEmoji(
                 if (emoji in Emoji.popular) POPULAR_BONUS else 0.0
         }
         .sortedByDescending { it.second }
-        .take(FREQUENT_ROWS * rowLength)
+        .take(rows * rowLength)
         .withIndex()
         // Starting another row takes more than joining one.
         .takeWhile { (index, scored) -> scored.second >= if (index % rowLength == 0) 1.5 else 0.5 }
