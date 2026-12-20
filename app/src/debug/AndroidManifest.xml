@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
+    <!-- Android 17 blocks local network addresses, 10.0.2.2 included, without this; grant it with
+         adb shell pm grant dev.ondt.zulix.debug android.permission.ACCESS_LOCAL_NETWORK -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+
     <!-- The label only: the in-app About page keeps app_name. -->
     <application
         android:label="@string/debug_app_label"

@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The Baseline Profile generator logs in to a local throwaway Zulip test server
      (nix run .#test-server), which the emulator reaches as 10.0.2.2. Only the builds that never
-     ship trust its self-signed certificate, and only for that address. -->
-<network-security-config>
+     ship trust its self-signed certificate, and only for that address. Debug gets this folder for
+     the certificate alone and has its own config, so lint sees this file as unused there. -->
+<network-security-config xmlns:tools="http://schemas.android.com/tools" tools:ignore="UnusedResources">
     <domain-config>
         <domain includeSubdomains="false">10.0.2.2</domain>
         <trust-anchors>

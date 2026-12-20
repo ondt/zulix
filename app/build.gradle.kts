@@ -159,9 +159,12 @@ androidComponents {
     finalizeDsl { android -> android.buildTypes.findByName("nonMinifiedRelease")?.optimization?.enable = false }
     // The plugin's build types never ship. They trust the local test server's certificate, so the
     // generator, and checks of the release app, can log in to it (nix/test-server/test-server.sh).
+    // Debug trusts it too, through its own network security config; release never does.
     onVariants { variant ->
         if (variant.buildType in setOf("nonMinifiedRelease", "benchmarkRelease")) {
             variant.sources.manifests.addStaticManifestFile("src/testServer/AndroidManifest.xml")
+        }
+        if (variant.buildType in setOf("debug", "nonMinifiedRelease", "benchmarkRelease")) {
             variant.sources.res?.addStaticSourceDirectory("src/testServer/res")
         }
     }
