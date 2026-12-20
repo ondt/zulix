@@ -24,12 +24,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -80,9 +77,10 @@ val LocalMessageInFeed = staticCompositionLocalOf<MessageInFeed?> { null }
  * - Long is taller than 35em of the text, or than 0.65 of the feed's height where that's more. A
  *   message that was unread when it was first shown may be as tall as the feed less 12em, so a
  *   new message isn't cut short while it's being read.
- * - Condensed, it shows its first 8.5em, fading out over the last 60dp, with "Show more" below.
- *   Shown whole, it has "Show less" below. The choice is kept per message while the feed is open,
- *   and not saved, as in the web app.
+ * - Condensed, it shows its first 8.5em, fading out over the last 60dp into [background], the
+ *   opaque color of the row behind it, with "Show more" below. Shown whole, it has "Show less"
+ *   below. The choice is kept per message while the feed is open, and not saved, as in the web
+ *   app.
  * - "Show more" and "Show less" open and close it over 300ms with Material's emphasized easing,
  *   with the button at the edge of what shows; the fade at the edge goes as it opens and comes
  *   back as it closes. The web app does it at once; with animations off in the system's settings,
@@ -100,7 +98,7 @@ val LocalMessageInFeed = staticCompositionLocalOf<MessageInFeed?> { null }
  *   below the start where your drag has put it.
  */
 @Composable
-fun LongMessage(isUnread: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun LongMessage(isUnread: Boolean, background: Color, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     var isCondensed by rememberSaveable { mutableStateOf(true) }
     val wasUnread = rememberSaveable { isUnread }
     // 0 condensed, 1 whole, and between while it opens or closes.
@@ -124,9 +122,6 @@ fun LongMessage(isUnread: Boolean, modifier: Modifier = Modifier, content: @Comp
     Layout({
         Box(
             Modifier
-                .graphicsLayer {
-                    compositingStrategy = if (shown.intValue >= 0) CompositingStrategy.Offscreen else CompositingStrategy.Auto
-                }
                 .drawWithContent {
                     val visible = shown.intValue
                     if (visible < 0) {
@@ -134,16 +129,16 @@ fun LongMessage(isUnread: Boolean, modifier: Modifier = Modifier, content: @Comp
                     } else {
                         clipRect(bottom = visible.toFloat()) {
                             this@drawWithContent.drawContent()
-                            // Full when condensed, gone when whole.
-                            val edge = Color.Black.copy(alpha = fraction().coerceIn(0f, 1f))
+                            // The row's own background over the content, so the content fades into
+                            // exactly what's behind it: full when condensed, gone when whole.
+                            val edge = background.copy(alpha = 1f - fraction().coerceIn(0f, 1f))
                             drawRect(
                                 Brush.verticalGradient(
-                                    0f to Color.Black,
+                                    0f to background.copy(alpha = 0f),
                                     1f to edge,
                                     startY = visible - fade,
                                     endY = visible.toFloat(),
                                 ),
-                                blendMode = BlendMode.DstIn,
                             )
                         }
                     }

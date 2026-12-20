@@ -152,6 +152,7 @@ fun MessageRow(
                 if (!message.isMeMessage) {
                     LongMessage(
                         isUnread = !message.isRead,
+                        background = background,
                         if (item.showSender) Modifier.padding(top = SenderToContent) else Modifier,
                     ) {
                         MessageBody(message, onLongPress)
