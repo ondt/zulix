@@ -19,6 +19,7 @@ import android.text.Spanned
 import android.text.style.StyleSpan
 import androidx.annotation.DrawableRes
 import androidx.core.app.NotificationChannelCompat
+import androidx.core.app.NotificationChannelGroupCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
@@ -39,6 +40,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.ondt.zulix.MainActivity
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Conversation
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import java.net.URI
@@ -46,18 +49,93 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.time.Duration.Companion.seconds
 
+/**
+ * Why Zulip notified you, which picks the Android channel, so Android's settings set the sound
+ * and importance of each. In order of importance.
+ */
+enum class NotificationReason(val channelId: String) {
+    DIRECT_MESSAGE("direct_messages"),
+
+    /** You, or a group you're in. */
+    MENTION("mentions"),
+
+    /** @all, @everyone, @channel or @topic. */
+    WILDCARD_MENTION("wildcard_mentions"),
+
+    /** A followed topic, or a channel you get notifications for. The push can't tell which. */
+    CHANNEL("channels"),
+    ;
+
+    companion object {
+        fun of(channelId: String?) = entries.find { it.channelId == channelId }
+
+        /** What the push alone tells. Only the message's flags tell mentions of you apart. */
+        fun of(payload: PushPayload) = when {
+            payload.channelId == null -> DIRECT_MESSAGE
+            payload.mentionedUserGroupId != null -> MENTION
+            else -> CHANNEL
+        }
+    }
+}
+
 /** One notification per conversation, with its recent messages inside. */
 @Singleton
 class MessageNotifications @Inject constructor(@param:ApplicationContext private val context: Context) {
     private val manager = NotificationManagerCompat.from(context)
 
-    fun createChannel() = manager.createNotificationChannel(
-        NotificationChannelCompat.Builder(CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_HIGH)
-            .setName(context.getString(R.string.notification_channel_messages))
-            .build(),
-    )
+    /**
+     * Direct messages and mentions pop up with a sound, the rest only sound. The single
+     * channel of earlier versions goes, with whatever was set for it.
+     */
+    fun createChannels() {
+        fun channel(reason: NotificationReason, importance: Int, name: Int, description: Int) =
+            NotificationChannelCompat.Builder(reason.channelId, importance)
+                .setGroup(GROUP_ID)
+                .setName(context.getString(name))
+                .setDescription(context.getString(description))
+                .build()
+        // Under one heading in Android's settings, rather than "Other".
+        manager.createNotificationChannelGroup(
+            NotificationChannelGroupCompat.Builder(GROUP_ID).setName(context.getString(R.string.notification_group_messages)).build(),
+        )
+        manager.createNotificationChannelsCompat(
+            listOf(
+                channel(
+                    NotificationReason.DIRECT_MESSAGE,
+                    NotificationManagerCompat.IMPORTANCE_HIGH,
+                    R.string.notification_channel_direct,
+                    R.string.notification_channel_direct_description,
+                ),
+                channel(
+                    NotificationReason.MENTION,
+                    NotificationManagerCompat.IMPORTANCE_HIGH,
+                    R.string.notification_channel_mentions,
+                    R.string.notification_channel_mentions_description,
+                ),
+                channel(
+                    NotificationReason.WILDCARD_MENTION,
+                    NotificationManagerCompat.IMPORTANCE_DEFAULT,
+                    R.string.notification_channel_wildcard,
+                    R.string.notification_channel_wildcard_description,
+                ),
+                channel(
+                    NotificationReason.CHANNEL,
+                    NotificationManagerCompat.IMPORTANCE_DEFAULT,
+                    R.string.notification_channel_channels,
+                    R.string.notification_channel_channels_description,
+                ),
+            ),
+        )
+        manager.deleteNotificationChannel(OLD_CHANNEL_ID)
+    }
 
-    suspend fun show(payload: PushPayload) {
+    /**
+     * Android can't move a notification to another channel, so a more important message
+     * (a mention in a topic already notified about) posts it again in the more important
+     * channel. A less important one joins it quietly where it is: you were already alerted to
+     * that conversation, and haven't looked yet.
+     */
+    suspend fun show(payload: PushPayload, reason: suspend () -> NotificationReason = { NotificationReason.of(payload) }) {
         val messageId = payload.messageId ?: return
         val conversation = payload.conversation
         val tag = tag(conversation)
@@ -68,21 +146,29 @@ class MessageNotifications @Inject constructor(@param:ApplicationContext private
             is Conversation.Direct ->
                 if (conversation.otherUserIds.size > 1) context.getString(R.string.notification_group_dm) else null
         }
+        val (avatar, newReason) = coroutineScope {
+            val avatar = async { avatar(payload) }
+            reason().let { avatar.await() to it }
+        }
         val sender = Person.Builder()
             .setName(payload.senderName)
             .setKey(payload.senderId.toString())
-            .setIcon(avatar(payload)?.let(IconCompat::createWithBitmap))
+            .setIcon(avatar?.let(IconCompat::createWithBitmap))
             .build()
         synchronized(this) {
-            val style = activeStyle(tag) ?: newStyle()
+            val active = active(tag)
+            val style = active?.let(NotificationCompat.MessagingStyle::extractMessagingStyleFromNotification) ?: newStyle()
             if (style.messages.any { it.extras.getLong(EXTRA_MESSAGE_ID) == messageId }) return // delivered twice
+            val oldReason = active?.let { NotificationReason.of(it.channelId) }
+            val reason = listOfNotNull(oldReason, newReason).min()
             style.conversationTitle = title
             style.isGroupConversation = title != null
             style.addMessage(
                 NotificationCompat.MessagingStyle.Message(payload.content, payload.time * 1000, sender)
                     .apply { extras.putLong(EXTRA_MESSAGE_ID, messageId) },
             )
-            post(tag, build(style, conversation, isSilent = false))
+            if (oldReason != null && reason != oldReason) manager.cancel(tag, ID)
+            post(tag, build(style, conversation, reason, isSilent = oldReason != null && newReason > oldReason))
         }
     }
 
@@ -99,8 +185,11 @@ class MessageNotifications @Inject constructor(@param:ApplicationContext private
      */
     fun showReply(conversation: Conversation, text: String, isSent: Boolean): Unit = synchronized(this) {
         val tag = tag(conversation)
-        val old = activeStyle(tag)
+        val active = active(tag)
+        val old = active?.let(NotificationCompat.MessagingStyle::extractMessagingStyleFromNotification)
         if (old == null && isSent) return
+        val reason = NotificationReason.of(active?.channelId)
+            ?: if (conversation is Conversation.Direct) NotificationReason.DIRECT_MESSAGE else NotificationReason.CHANNEL
         val style = NotificationCompat.MessagingStyle(old?.user ?: you())
             .setConversationTitle(old?.conversationTitle)
             .setGroupConversation(old?.isGroupConversation ?: false)
@@ -120,7 +209,7 @@ class MessageNotifications @Inject constructor(@param:ApplicationContext private
                 .apply { if (!isSent) extras.putString(EXTRA_FAILED_TEXT, text) },
         )
         // A failure alerts, in case the shade was closed before it came.
-        post(tag, build(style, conversation, isSilent = isSent))
+        post(tag, build(style, conversation, reason, isSilent = isSent))
     }
 
     /** Drops messages read on another device, and whole conversations once nothing is left. */
@@ -142,7 +231,8 @@ class MessageNotifications @Inject constructor(@param:ApplicationContext private
                     .setConversationTitle(style.conversationTitle)
                     .setGroupConversation(style.isGroupConversation)
                 left.forEach(remaining::addMessage)
-                post(status.tag, build(remaining, conversation, isSilent = true))
+                val reason = NotificationReason.of(notification.channelId) ?: NotificationReason.CHANNEL
+                post(status.tag, build(remaining, conversation, reason, isSilent = true))
             }
         }
     }
@@ -153,7 +243,8 @@ class MessageNotifications @Inject constructor(@param:ApplicationContext private
 
     fun showTest() = post(
         "test",
-        NotificationCompat.Builder(context, CHANNEL_ID)
+        // The channel that pops up, as you're waiting for it.
+        NotificationCompat.Builder(context, NotificationReason.DIRECT_MESSAGE.channelId)
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(context.getColor(R.color.notification_accent))
             .setContentTitle(context.getString(R.string.notification_test_title))
@@ -164,9 +255,14 @@ class MessageNotifications @Inject constructor(@param:ApplicationContext private
             .build(),
     )
 
-    private fun build(style: NotificationCompat.MessagingStyle, conversation: Conversation, isSilent: Boolean): Notification {
+    private fun build(
+        style: NotificationCompat.MessagingStyle,
+        conversation: Conversation,
+        reason: NotificationReason,
+        isSilent: Boolean,
+    ): Notification {
         val failed = style.messages.lastOrNull { it.person == null }?.extras?.getString(EXTRA_FAILED_TEXT)
-        return NotificationCompat.Builder(context, CHANNEL_ID)
+        return NotificationCompat.Builder(context, reason.channelId)
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(context.getColor(R.color.notification_accent))
             .setStyle(style)
@@ -290,9 +386,11 @@ class MessageNotifications @Inject constructor(@param:ApplicationContext private
         manager.notify(tag, ID, notification)
     }
 
-    private fun activeStyle(tag: String): NotificationCompat.MessagingStyle? =
+    private fun active(tag: String): Notification? =
         context.getSystemService<NotificationManager>()!!.activeNotifications.find { it.tag == tag }?.notification
-            ?.let(NotificationCompat.MessagingStyle::extractMessagingStyleFromNotification)
+
+    private fun activeStyle(tag: String): NotificationCompat.MessagingStyle? =
+        active(tag)?.let(NotificationCompat.MessagingStyle::extractMessagingStyleFromNotification)
 
     /** Round, as Android would otherwise show it square. A late avatar isn't worth a late notification. */
     private suspend fun avatar(payload: PushPayload): Bitmap? = withTimeoutOrNull(2.seconds) {
@@ -303,7 +401,10 @@ class MessageNotifications @Inject constructor(@param:ApplicationContext private
     }
 
     companion object {
-        const val CHANNEL_ID = "messages"
+        private const val GROUP_ID = "messages"
+
+        /** The one channel of earlier versions. */
+        private const val OLD_CHANNEL_ID = "messages"
         private const val ID = 1
         private const val ICON_PX = 192
         private const val SYMBOL_SHIFT_PX = 7

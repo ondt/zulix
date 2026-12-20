@@ -32414,7 +32414,7 @@ Ldev/ondt/zulix/push/MessageNotifications;
 SPLdev/ondt/zulix/push/MessageNotifications;-><clinit>()V
 SPLdev/ondt/zulix/push/MessageNotifications;-><init>(Landroid/content/Context;)V
 PLdev/ondt/zulix/push/MessageNotifications;->clear(Ldev/ondt/zulix/core/model/Conversation;)V
-SPLdev/ondt/zulix/push/MessageNotifications;->createChannel()V
+SPLdev/ondt/zulix/push/MessageNotifications;->createChannels()V
 PLdev/ondt/zulix/push/MessageNotifications$$ExternalSyntheticTypeSwitchClass0;->switchDispatch$1(Ljava/lang/Object;I)I
 Ldev/ondt/zulix/push/MessageNotifications$Companion;
 SPLdev/ondt/zulix/push/MessageNotifications$Companion;-><init>()V

@@ -119,7 +119,7 @@ class PushTest {
 
     @Before fun setUp() {
         sodium.cryptoBoxKeypair(bouncerPublic, bouncerSecret)
-        notifications.createChannel()
+        notifications.createChannels()
         notifications.clearAll()
         waitForShown { isEmpty() }
     }

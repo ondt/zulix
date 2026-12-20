@@ -57,7 +57,7 @@ class ZulixApplication :
         CrashRecorder.install(this)
         super.onCreate()
         appScope.launch { crashes.checkAtStart() }
-        notifications.createChannel()
+        notifications.createChannels()
         // Here rather than in the activity, because a push can start the app without one.
         if (FirebaseApp.getApps(this).isEmpty()) {
             FirebaseApp.initializeApp(

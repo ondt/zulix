@@ -361,7 +361,15 @@
     <string name="settings_licenses">Icons from Zulip, including the app icon\'s Z, and from Remix Icon and Material Icons by Google, under the Apache License 2.0; from Lucide by Cole Bemis and Lucide Contributors, under the ISC License; from Feather by Cole Bemis and Ionicons by Ionic, under the MIT License; and from Font Awesome by Dave Gandy, under the SIL Open Font License. Fonts by Adobe, math fonts from KaTeX by Khan Academy and Design Science, and Google\'s emoji from Noto Color Emoji by Google, under the SIL Open Font License. Twitter\'s emoji are Twemoji by Twitter, Inc, Jason Sofonia, Justine De Caires and other contributors (github.com/jdecked/twemoji), under CC-BY 4.0 (creativecommons.org/licenses/by/4.0), drawn at 160 px with fewer colors. Math layout rules from KaTeX and the emoji order from emoji-datasource by Cal Henderson are under the MIT License, and code colors from Zulip\'s Pygments styles by Quansight Labs and the Pygments authors under BSD licenses. Videos and audio play with AndroidX Media3 from the Android Open Source Project, under the Apache License 2.0. This is an independent app, not made by the Zulip project.</string>
 
     <!-- Notifications -->
-    <string name="notification_channel_messages">Messages</string>
+    <string name="notification_group_messages">Messages</string>
+    <string name="notification_channel_direct">Direct messages</string>
+    <string name="notification_channel_direct_description">Messages to you alone or to a group you\'re in</string>
+    <string name="notification_channel_mentions">Mentions</string>
+    <string name="notification_channel_mentions_description">Messages that mention you or one of your groups</string>
+    <string name="notification_channel_wildcard">Mentions of everyone</string>
+    <string name="notification_channel_wildcard_description">Messages that mention @all, @everyone, @channel or @topic</string>
+    <string name="notification_channel_channels">Channels and followed topics</string>
+    <string name="notification_channel_channels_description">New messages in topics you follow and in channels you get notifications for</string>
     <string name="notification_group_dm">Group DM</string>
     <string name="notification_reply">Reply</string>
     <string name="notification_reply_retry">Try again</string>

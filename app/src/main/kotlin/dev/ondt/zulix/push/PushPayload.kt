@@ -20,6 +20,8 @@ data class PushPayload(
     @SerialName("channel_id") val channelId: Int? = null,
     @SerialName("channel_name") val channelName: String? = null,
     val topic: String? = null,
+    /** Set when a mention of one of your groups, not of you, made Zulip notify you. */
+    @SerialName("mentioned_user_group_id") val mentionedUserGroupId: Int? = null,
     @SerialName("recipient_user_ids") val recipientUserIds: List<Int> = emptyList(),
 ) {
     val conversation: Conversation
