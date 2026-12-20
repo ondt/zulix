@@ -90,6 +90,12 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
     val transforms = remember { ContainerTransform() }
     fun navigate(screen: NavKey) {
         if (backStack.lastOrNull() == screen) return
+        // Going to the screen just below (a channel's topics from its feed and back) returns to it
+        // instead of piling up copies.
+        if (backStack.size > 1 && backStack[backStack.lastIndex - 1] == screen) {
+            backStack.removeAt(backStack.lastIndex)
+            return
+        }
         transforms.willNavigate(screen, backStack)
         backStack.add(screen)
     }

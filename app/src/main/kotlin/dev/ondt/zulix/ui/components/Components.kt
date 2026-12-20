@@ -174,17 +174,20 @@ private val UnreadCountStyle = TextStyle(
 
 /**
  * What a channel does when you touch it, wherever it stands for the channel: a tap opens its topics,
- * a long press its feed (all topics together).
+ * a long press its feed (all topics together). [feedFirst] swaps the two, as Inbox does.
  */
 @Composable
-fun Modifier.channelClickable(channelId: Int, onNavigate: (Screen) -> Unit): Modifier {
+fun Modifier.channelClickable(channelId: Int, onNavigate: (Screen) -> Unit, feedFirst: Boolean = false): Modifier {
     val haptics = LocalHapticFeedback.current
+    val topics = Screen.ChannelTopics(channelId)
+    val feed = Screen.Feed(Narrow.InChannel(channelId))
     return combinedClickable(
-        onClick = { onNavigate(Screen.ChannelTopics(channelId)) },
-        onLongClickLabel = stringResource(R.string.open_channel_feed),
+        onClickLabel = stringResource(if (feedFirst) R.string.open_channel_feed else R.string.open_topic_list),
+        onClick = { onNavigate(if (feedFirst) feed else topics) },
+        onLongClickLabel = stringResource(if (feedFirst) R.string.open_topic_list else R.string.open_channel_feed),
         onLongClick = {
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-            onNavigate(Screen.Feed(Narrow.InChannel(channelId)))
+            onNavigate(if (feedFirst) topics else feed)
         },
     )
 }

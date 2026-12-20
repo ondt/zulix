@@ -502,11 +502,11 @@ private fun sectionName(section: ChannelSection) = when (section) {
     is ChannelSection.Rest -> stringResource(if (section.hasOthers) R.string.section_other else R.string.section_channels)
 }
 
-/** The web app's recipient bar: the channel's color is how you recognize it. */
+/** The web app's recipient bar: the channel's color is how you recognize it. A tap opens the channel's feed. */
 @Composable
 private fun InboxChannelHeader(item: InboxChannel, modifier: Modifier, onNavigate: (Screen) -> Unit) = Row(
     modifier.fillMaxWidth().background(ZulixTheme.colors.recipientBar(item.channel.color))
-        .channelClickable(item.channel.id, onNavigate).heightIn(min = InboxRowHeight).padding(
+        .channelClickable(item.channel.id, onNavigate, feedFirst = true).heightIn(min = InboxRowHeight).padding(
             horizontal = 16.dp,
             vertical = InboxRowPadding,
         ),

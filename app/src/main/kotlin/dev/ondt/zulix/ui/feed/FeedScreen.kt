@@ -258,6 +258,14 @@ fun FeedContent(
                 actions = {
                     // Everything from a feed tab, only this conversation or channel from one of those.
                     SearchMessagesButton { onNavigate(Screen.Search(narrow.searchScope)) }
+                    // The way back to the channel's topics, like the feed button on the topics screen.
+                    if (narrow is Narrow.InChannel) {
+                        AppIconButton(
+                            R.drawable.ic_topic_list,
+                            stringResource(R.string.topic_list),
+                            { onNavigate(Screen.ChannelTopics(narrow.channelId)) },
+                        )
+                    }
                     FeedMenu(narrow, actions, onNavigate)
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = barColor(narrow, state?.realm)),
