@@ -138,7 +138,7 @@
           # Uses the caller's nix for the check, so it builds with the same nix as everything else.
           merge = pkgs.writeShellApplication {
             name = "zulix-merge";
-            meta.description = "Fast-forward main onto a finished branch, bump the version and run the check";
+            meta.description = "Fast-forward main onto a finished branch, bump the version only if the release APK's derivation changed, and run the check";
             runtimeInputs = [
               pkgs.coreutils
               pkgs.git
