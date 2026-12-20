@@ -157,12 +157,12 @@ androidComponents {
     // The Baseline Profile plugin's nonMinifiedRelease copies release, optimization block and all, and only
     // turns off the old isMinifyEnabled. Its profiles must name the real classes, not R8's short names.
     finalizeDsl { android -> android.buildTypes.findByName("nonMinifiedRelease")?.optimization?.enable = false }
-    // The plugin's build types never ship. They trust the local profile server's certificate, so the
-    // generator, and checks of the release app, can log in to it (nix/profile-server/profile-server.sh).
+    // The plugin's build types never ship. They trust the local test server's certificate, so the
+    // generator, and checks of the release app, can log in to it (nix/test-server/test-server.sh).
     onVariants { variant ->
         if (variant.buildType in setOf("nonMinifiedRelease", "benchmarkRelease")) {
-            variant.sources.manifests.addStaticManifestFile("src/profileServer/AndroidManifest.xml")
-            variant.sources.res?.addStaticSourceDirectory("src/profileServer/res")
+            variant.sources.manifests.addStaticManifestFile("src/testServer/AndroidManifest.xml")
+            variant.sources.res?.addStaticSourceDirectory("src/testServer/res")
         }
     }
     // Release unit tests would repeat the debug ones.

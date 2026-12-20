@@ -34,6 +34,9 @@ Connect a phone over USB or wireless debugging, then:
 
 `nix flake show` lists the other commands with a line on each.
 
+`nix run .#test-server -- start` runs a local Zulip 13.5 server in podman with seeded channels,
+topics and messages to try the app against; it prints the URL, users and password.
+
 Both builds are signed with the dev key, committed to this repository in `keystore/`, so a new build
 installs over the old one and keeps your login. Because that key is public, don't hand out APKs
 signed with it. `nix run .#release-prod` re-signs the release build with your prod key instead.

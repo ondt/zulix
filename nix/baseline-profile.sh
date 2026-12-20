@@ -3,7 +3,7 @@
 # untouched: its own AVD and state directory, its own port pair, and ANDROID_SERIAL so Gradle uses
 # only this one.
 # Expects EMULATOR_SDK to hold the emulator and SYSTEM_IMAGE to name its system image package,
-# PROFILE_SERVER to start the local profile server, and root to be the checkout.
+# TEST_SERVER to start the local test server, and root to be the checkout.
 set -euo pipefail
 
 name=zulix-baseline
@@ -23,7 +23,8 @@ if adb -s "$serial" get-state >/dev/null 2>&1; then
   exit 1
 fi
 
-creds=$("$PROFILE_SERVER" start)
+# A plain start always restores freshly seeded content.
+creds=$("$TEST_SERVER" start)
 server=$(sed -n 's/^url=//p' <<<"$creds")
 email=$(sed -n 's/^email=//p' <<<"$creds")
 password=$(sed -n 's/^password=//p' <<<"$creds")

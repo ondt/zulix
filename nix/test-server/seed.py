@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Seed the throwaway Zulix profile server with realistic content.
+"""Seed the throwaway Zulix test server with realistic content.
 
-Standard library only. Runs on the host against the VM's forwarded HTTPS
-port, sending the Host header the realm lives at, and trusting exactly the
-given certificate.
+Standard library only. Runs on the host against the container's published
+HTTPS port, sending the Host header the realm lives at, and trusting exactly
+the given certificate.
 
-profile-server.sh runs it: seed.py --url https://127.0.0.1:8443 --host 10.0.2.2:8443
+test-server.sh runs it: seed.py --url https://127.0.0.1:8443 --host 10.0.2.2:8443
     --cacert cert.pem --password-file pw --test-email profile@zulix.test --others a@zulix.test,...
 """
 
@@ -543,6 +543,19 @@ def main():
             {"subscriptions": [{"name": name, "description": desc}], "principals": [uid[e] for e in emails]},
         )
     print(f"seed: {len(CHANNELS)} channels", flush=True)
+    # A private channel with only three members, older than everything else.
+    owner.call(
+        "POST",
+        "users/me/subscriptions",
+        {
+            "subscriptions": [{"name": "leads", "description": "Private: planning for the team leads."}],
+            "principals": [uid[e] for e in emails[:3]],
+            "invite_only": True,
+        },
+    )
+    for i in range(8):
+        sender = [me, others[0], others[1]][i % 3]
+        sender.stream_msg("leads", "planning", paragraph(rnd, 1))
 
     # Images, uploaded once by two different users.
     images = [
@@ -681,6 +694,21 @@ def main():
         me.call("POST", "messages/flags", {"messages": narrow_ids[i : i + 500], "op": "add", "flag": "read"})
     # Star a few.
     me.call("POST", "messages/flags", {"messages": mention_ids[:3], "op": "add", "flag": "starred"})
+
+    # Things to see in the app: statuses, a user group, a followed and a muted topic.
+    statuses = [("On vacation", "palm_tree"), ("In a meeting", "calendar"), ("Commuting", "bus")]
+    for client, (text, emoji) in zip(others, statuses):
+        client.call("POST", "users/me/status", {"status_text": text, "emoji_name": emoji})
+    me.call("POST", "users/me/status", {"status_text": "Testing Zulix", "emoji_name": "test_tube"})
+    owner.call(
+        "POST",
+        "user_groups/create",
+        {"name": "android-team", "description": "People working on the Android app.", "members": [uid[e] for e in emails[:4]]},
+    )
+    for stream, topic, policy in (("backend", "queue workers", 3), ("random", "music", 1)):
+        stream_id = me.call("GET", "get_stream_id", {"stream": stream})["stream_id"]
+        me.call("POST", "user_topics", {"stream_id": stream_id, "topic": topic, "visibility_policy": policy})
+    print("seed: statuses, a user group, a followed and a muted topic", flush=True)
 
     total = me.call("GET", "messages", {"anchor": "newest", "num_before": 5000, "num_after": 0})
     unread = sum(1 for m in total["messages"] if "read" not in m["flags"])

@@ -241,37 +241,81 @@
             text = builtins.readFile ./nix/emulator.sh;
           };
 
-          # A throwaway Zulip server on this machine for the Baseline Profile generator
-          # (nix/profile-server/profile-server.sh). Never part of the build, which stays offline.
-          profileServer = pkgs.writeShellApplication {
-            name = "zulix-profile-server";
-            meta.description = "Start, stop or check the local throwaway Zulip server the Baseline Profile generator logs in to";
+          # Zulip's official container image and the services its compose file defines, pinned by
+          # digest and fetched into the store, for the local test server.
+          testServerImages = lib.mapAttrs (_: pkgs.dockerTools.pullImage) {
+            zulip = {
+              imageName = "ghcr.io/zulip/zulip-server";
+              imageDigest = "sha256:1c928100b3e7744ab34da01418dbf8529a2403188ad4d7e1c5bc20792cf95fa6";
+              hash = "sha256-SzEKCzXxeQ7hdrZQGYFV3gHNFu7hNk7R/+EaF4Dbr7I=";
+              finalImageName = "ghcr.io/zulip/zulip-server";
+              finalImageTag = "13.5-0";
+            };
+            database = {
+              imageName = "zulip/zulip-postgresql";
+              imageDigest = "sha256:e71ba8616fa42cdc1b248f51263d9290c29681cb8c1992eb9b498af0bb656b29";
+              hash = "sha256-AJTK3Vacn1vZVWx4E5Q2ALdHGHxCBcVHdsH4CGW9NrA=";
+              finalImageName = "zulip/zulip-postgresql";
+              finalImageTag = "14";
+            };
+            memcached = {
+              imageName = "memcached";
+              imageDigest = "sha256:6cddaa7796e9322de7ca2778b48ed7878c51b6514acaa68773f3282a75c76f32";
+              hash = "sha256-ZxHxuXdIg02YgvUsxeZYqqw/byXlbki+gLPkQBIfPlo=";
+              finalImageName = "memcached";
+              finalImageTag = "1.6.47-alpine";
+            };
+            rabbitmq = {
+              imageName = "rabbitmq";
+              imageDigest = "sha256:0b7d3c89232873db9efac8827086e3a886be3a44e5fd44ad6576988458e1925f";
+              hash = "sha256-MOCm1p841h1fILH+EWMvT37g6d+tReXQiK2GPkEGS2Y=";
+              finalImageName = "rabbitmq";
+              finalImageTag = "4.2.9";
+            };
+            redis = {
+              imageName = "redis";
+              imageDigest = "sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2";
+              hash = "sha256-/c3Pe4dqRkv91d74YUorS1+WjZKvdBIZjGGy4QzwV/k=";
+              finalImageName = "redis";
+              finalImageTag = "8.12.2-alpine";
+            };
+          };
+
+          # A local throwaway Zulip server with seeded content, to try Zulix against and for the
+          # Baseline Profile generator (nix/test-server/test-server.sh). Never part of the build,
+          # which stays offline.
+          testServer = pkgs.writeShellApplication {
+            name = "zulix-test-server";
+            meta.description = "Start, stop or check the local throwaway Zulip test server with seeded content";
             runtimeInputs = [
-              pkgs.cloud-utils
               pkgs.coreutils
               pkgs.curl
               pkgs.gnugrep
-              pkgs.openssh
+              pkgs.podman
               pkgs.python3
-              pkgs.qemu_kvm
             ];
             runtimeEnv = {
-              ZULIX_PROFILE_SERVER_CERT = ./app/src/profileServer/res/raw/profile_server_cert.pem;
-              ZULIX_PROFILE_SERVER_KEY = ./nix/profile-server/server.key;
-              ZULIX_PROFILE_SERVER_SEED = ./nix/profile-server/seed.py;
+              ZULIX_TEST_SERVER_CERT = ./app/src/testServer/res/raw/test_server_cert.pem;
+              ZULIX_TEST_SERVER_KEY = ./nix/test-server/server.key;
+              ZULIX_TEST_SERVER_SEED = ./nix/test-server/seed.py;
+              ZULIX_TEST_SERVER_IMAGES = lib.concatStrings (
+                lib.mapAttrsToList (
+                  service: image: "${service} ${image.imageName}:${image.imageTag} ${image}\n"
+                ) testServerImages
+              );
             };
-            text = builtins.readFile ./nix/profile-server/profile-server.sh;
+            text = builtins.readFile ./nix/test-server/test-server.sh;
           };
 
           baselineProfile =
             script "zulix-baseline-profile"
-              "Start the local profile server and a headless emulator of its own (needs KVM), generate the Baseline and Startup Profile on it, then stop the emulator"
+              "Start the local test server with fresh content and a headless emulator of its own (needs KVM), generate the Baseline and Startup Profile on it, then stop the emulator"
               (
                 ''
                   export PATH="$PATH:${pkgs.util-linux}/bin"
                   EMULATOR_SDK=${emulatorSdk}/share/android-sdk
                   SYSTEM_IMAGE="system-images;android-${versions.target-sdk}.0;google_apis;x86_64"
-                  PROFILE_SERVER=${lib.getExe profileServer}
+                  TEST_SERVER=${lib.getExe testServer}
                 ''
                 + builtins.readFile ./nix/baseline-profile.sh
               );
@@ -305,7 +349,7 @@
             retrace = app retrace;
             merge = app merge;
             emulator = app emulator;
-            profile-server = app profileServer;
+            test-server = app testServer;
             baseline-profile = app baselineProfile;
           };
           # `nix build` and `nix run` both mean the release build; the debug build only comes from `nix run .#debug`.
