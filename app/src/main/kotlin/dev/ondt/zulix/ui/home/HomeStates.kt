@@ -1,5 +1,10 @@
 package dev.ondt.zulix.ui.home
 
+import android.content.Context
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.recent.FolderFilter
@@ -21,7 +26,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
@@ -37,7 +41,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
@@ -58,7 +61,8 @@ data class RecentBase(val realm: RealmState, val conversations: List<RecentConve
  * by then: with thousands of conversations, each time costs a lot, and a busy organization sends
  * events every second. A screen that starts showing them gets the last ones on its first frame,
  * at most that old, and anything newer is worked out at once, in the few milliseconds before
- * the screen's transition fades it in. The recipient picker's choices only change with people
+ * the screen's transition fades it in. Going back asks for them first ([freshen]), so a back
+ * gesture reveals them current. The recipient picker's choices only change with people
  * and channels, and are worked out at once.
  */
 @Singleton
@@ -78,6 +82,12 @@ class HomeStates @Inject constructor(
         val home = MutableStateFlow<HomeUiState?>(null)
         val recentBase = MutableStateFlow<RecentBase?>(null)
         val recent = MutableStateFlow<RecentUiState?>(null)
+
+        /** Bumped by [freshen]: whatever changed is worked out at once, as if a screen showed it. */
+        val urgent = MutableStateFlow(0)
+
+        /** How many of the lists have changes that aren't worked out yet. */
+        val behind = MutableStateFlow(0)
 
         /** How many [keepWarm] calls run. */
         val warm = MutableStateFlow(0)
@@ -108,19 +118,51 @@ class HomeStates @Inject constructor(
                 combine(warm, seen) { warm, seen -> warm > 0 || seen }.distinctUntilChanged().collectLatest { active ->
                     if (!active) return@collectLatest
                     coroutineScope {
-                        launch {
-                            homeInputs.paced(seen, UNSEEN_PACE) { it.build() }.flowOn(Dispatchers.Default).collect { home.value = it }
-                        }
-                        launch {
-                            recentInputs.paced(seen, UNSEEN_PACE) { it.build().let { base -> base to base.rows("", RecentSort()) } }
-                                .flowOn(Dispatchers.Default)
-                                .collect { (base, rows) ->
-                                    recentBase.value = base
-                                    recent.value = rows
-                                }
+                        launch(Dispatchers.Default) { homeInputs.publishPaced { home.value = it.build() } }
+                        launch(Dispatchers.Default) {
+                            recentInputs.publishPaced {
+                                val base = it.build()
+                                recentBase.value = base
+                                recent.value = base.rows("", RecentSort())
+                            }
                         }
                     }
                 }
+            }
+        }
+
+        /**
+         * Publishes what [publish] works out from the newest of these inputs, skipping any that came
+         * in the meantime. While [seen], each at once; otherwise at most once every [UNSEEN_PACE],
+         * and at once when [seen] turns true or [freshen] asks.
+         */
+        private suspend fun <I : Any> Flow<I>.publishPaced(publish: (I) -> Unit) = coroutineScope {
+            val inputs = conflate().produceIn(this)
+            var built: TimeMark? = null
+            var builtAsked = urgent.value
+            var isBehind = false
+            fun setBehind(now: Boolean) {
+                if (now != isBehind) behind.update { if (now) it + 1 else it - 1 }
+                isBehind = now
+            }
+            try {
+                var next: I? = null
+                while (true) {
+                    var input = next ?: inputs.receiveCatching().getOrNull() ?: break
+                    setBehind(true)
+                    val wait = built?.let { UNSEEN_PACE - it.elapsedNow() }
+                    if (wait != null && wait.isPositive()) {
+                        withTimeoutOrNull(wait) { combine(seen, urgent) { shown, asked -> shown || asked != builtAsked }.first { it } }
+                    }
+                    inputs.tryReceive().getOrNull()?.let { input = it }
+                    built = TimeSource.Monotonic.markNow()
+                    builtAsked = urgent.value
+                    publish(input)
+                    next = inputs.tryReceive().getOrNull()
+                    if (next == null) setBehind(false)
+                }
+            } finally {
+                setBehind(false)
             }
         }
     }
@@ -136,6 +178,16 @@ class HomeStates @Inject constructor(
 
     /** Everyone and every channel New conversation lists, in its order. Null until the first connection. */
     fun picker(login: SessionState.LoggedIn): StateFlow<PickerChoices?> = lists(login).picker
+
+    /**
+     * Works out at once whatever changed since the home lists and Recent were last worked out, and
+     * returns once they're current: going back reveals the screen below, which may show them.
+     */
+    suspend fun freshen(login: SessionState.LoggedIn) {
+        val lists = lists(login)
+        lists.urgent.update { it + 1 }
+        lists.behind.first { it == 0 }
+    }
 
     /** Keeps all of them worked out as they change, until cancelled. */
     suspend fun keepWarm(login: SessionState.LoggedIn) {
@@ -177,26 +229,18 @@ class HomeStates @Inject constructor(
         )
     }
 
-    private companion object {
-        /** How often the lists are worked out at most while no screen shows them. */
-        val UNSEEN_PACE = 2.seconds
+    @EntryPoint
+    @InstallIn(SingletonComponent::class)
+    interface Access {
+        fun homeStates(): HomeStates
     }
-}
 
-/**
- * Builds from the newest of these inputs, skipping any that came in the meantime. While [seen],
- * each is built at once; otherwise at most once every [pace], and at once when [seen] turns true.
- */
-private fun <I : Any, T> Flow<I>.paced(seen: StateFlow<Boolean>, pace: Duration, build: (I) -> T): Flow<T> = channelFlow {
-    val inputs = this@paced.conflate().produceIn(this)
-    var built: TimeMark? = null
-    while (true) {
-        var input = inputs.receiveCatching().getOrNull() ?: break
-        val wait = built?.let { pace - it.elapsedNow() }
-        if (wait != null && wait.isPositive() && !seen.value) withTimeoutOrNull(wait) { seen.first { it } }
-        inputs.tryReceive().getOrNull()?.let { input = it }
-        built = TimeSource.Monotonic.markNow()
-        send(build(input))
+    companion object {
+        /** How often the lists are worked out at most while no screen shows them. */
+        private val UNSEEN_PACE = 2.seconds
+
+        fun get(context: Context): HomeStates =
+            EntryPointAccessors.fromApplication(context.applicationContext, Access::class.java).homeStates()
     }
 }
 

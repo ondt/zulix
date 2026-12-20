@@ -43,6 +43,7 @@ import dev.ondt.zulix.ui.feed.FeedScreen
 import dev.ondt.zulix.ui.home.CustomizeTabsScreen
 import dev.ondt.zulix.ui.home.HomeListScreen
 import dev.ondt.zulix.ui.home.HomeScreen
+import dev.ondt.zulix.ui.home.HomeStates
 import dev.ondt.zulix.ui.home.LocalStartup
 import dev.ondt.zulix.ui.home.StartupInfo
 import dev.ondt.zulix.ui.image.ImageViewerScreen
@@ -61,6 +62,7 @@ import dev.ondt.zulix.ui.settings.NotificationStatusScreen
 import dev.ondt.zulix.ui.settings.SettingsScreen
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.video.VideoPlayerScreen
+import kotlinx.coroutines.launch
 
 /** What the activity was asked to show, until it has been shown. */
 data class LaunchRequest(val conversation: Conversation? = null, val loginRedirect: Uri? = null)
@@ -95,7 +97,10 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
         backStack.add(screen)
     }
     fun generalChatOnly(channelId: Int) = realm?.channels?.get(channelId)?.isGeneralChatOnly == true
+    val homeStates = remember(context) { HomeStates.get(context) }
     fun back() {
+        // The home lists may be a moment old while they aren't shown: going back brings them up to date first.
+        scope.launch { homeStates.freshen(state) }
         if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
     }
 
@@ -153,7 +158,7 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
             LocalStartup provides startup,
         ) {
             Surface(Modifier.fillMaxSize(), color = ZulixTheme.colors.background) {
-                val systemBack = rememberScreenBack(backStack)
+                val systemBack = rememberScreenBack(backStack) { homeStates.freshen(state) }
                 val gestures = remember(systemBack) { systemBack.decorator<NavKey>() }
                 val morphs = remember(transforms, systemBack) { transforms.decorator<NavKey>(systemBack) }
                 // The screens, and everything on them, get Android's back through systemBack.

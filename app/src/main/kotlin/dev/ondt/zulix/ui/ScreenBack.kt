@@ -36,6 +36,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * How far a back gesture has shrunk what it's leaving, and how it settles when let go. Material's
@@ -127,7 +129,8 @@ internal open class GestureLook(private val scope: CoroutineScope) {
  *   without going back leaves everything as it was. Older versions only send the end.
  * - A back gesture is drawn here, frame by frame: the screen being left shrinks with the finger
  *   and the one below shows behind it, veiled, a fifth of the width to the left. NavDisplay is
- *   only told that it started, so it shows the screen below where
+ *   only told that it started, once [beforeBack] has brought the screen below up to date (a few
+ *   frames at most), so it shows the screen below where
  *   [ScreenMotion.backwardAfterGesture] begins. When the gesture goes through, NavDisplay plays
  *   that while the screens grow back to full size; when it's let go early, the screen returns to
  *   full size first and only then is NavDisplay told, so the screen below doesn't vanish from
@@ -143,11 +146,21 @@ internal open class GestureLook(private val scope: CoroutineScope) {
  * ModalBottomSheet directly.
  */
 @Stable
-internal class ScreenBack(scope: CoroutineScope) :
-    GestureLook(scope),
+internal class ScreenBack(private val backScope: CoroutineScope) :
+    GestureLook(backScope),
     NavigationEventDispatcherOwner {
     override val navigationEventDispatcher = NavigationEventDispatcher()
     var backStack: List<Any> = emptyList()
+
+    /**
+     * Runs as going back starts, before a gesture reveals the screen below: it brings what that
+     * screen shows up to date, so it shows it current from the gesture's first frame.
+     */
+    var beforeBack: suspend () -> Unit = {}
+
+    /** A gesture's start, until NavDisplay has been told after [beforeBack]. */
+    private var unrelayed: NavigationEvent? = null
+    private var preparing: Job? = null
 
     private enum class Mode { NONE, BUTTON, SCREENS, PASS_ON }
     private var mode = Mode.NONE
@@ -158,7 +171,13 @@ internal class ScreenBack(scope: CoroutineScope) :
     private inner class SystemBack : NavigationEventHandler<NavigationEventInfo>(NavigationEventInfo.None, false) {
         override fun onBackStarted(event: NavigationEvent) {
             finishSettling()
-            if (event.swipeEdge == NavigationEvent.EDGE_NONE) mode = Mode.BUTTON else start(event)
+            if (event.swipeEdge == NavigationEvent.EDGE_NONE) {
+                mode = Mode.BUTTON
+                // The pop waits for the button to be let go; the screen below starts getting ready now.
+                backScope.launch { beforeBack() }
+            } else {
+                start(event)
+            }
         }
 
         override fun onBackProgressed(event: NavigationEvent) = when (mode) {
@@ -173,6 +192,7 @@ internal class ScreenBack(scope: CoroutineScope) :
         override fun onBackCompleted() {
             val was = mode
             mode = Mode.NONE
+            relayStart()
             relay.completed()
             if (was == Mode.SCREENS) settleThrough {}
         }
@@ -181,8 +201,17 @@ internal class ScreenBack(scope: CoroutineScope) :
             val was = mode
             mode = Mode.NONE
             when (was) {
-                Mode.SCREENS -> settleBack { relay.cancelled() }
+                Mode.SCREENS -> if (unrelayed != null) {
+                    // NavDisplay never heard of it.
+                    preparing?.cancel()
+                    unrelayed = null
+                    settleBack {}
+                } else {
+                    settleBack { relay.cancelled() }
+                }
+
                 Mode.PASS_ON -> relay.cancelled()
+
                 Mode.BUTTON, Mode.NONE -> Unit
             }
         }
@@ -211,15 +240,28 @@ internal class ScreenBack(scope: CoroutineScope) :
         }
         mode = Mode.SCREENS
         begin(event)
-        relay.started(
-            NavigationEvent(
-                swipeEdge = event.swipeEdge,
-                progress = 0f,
-                touchX = event.touchX,
-                touchY = event.touchY,
-                frameTimeMillis = event.frameTimeMillis,
-            ),
+        preparing?.cancel()
+        unrelayed = NavigationEvent(
+            swipeEdge = event.swipeEdge,
+            progress = 0f,
+            touchX = event.touchX,
+            touchY = event.touchY,
+            frameTimeMillis = event.frameTimeMillis,
         )
+        // NavDisplay shows the screen below once told, so that waits for it to be ready, a few
+        // frames at most.
+        preparing = backScope.launch {
+            withTimeoutOrNull(PREPARE_LIMIT) { beforeBack() }
+            relayStart()
+        }
+    }
+
+    /** Tells NavDisplay that a gesture started, unless it was told already. */
+    private fun relayStart() {
+        val event = unrelayed ?: return
+        unrelayed = null
+        preparing?.cancel()
+        relay.started(event)
     }
 
     /**
@@ -259,11 +301,16 @@ internal class ScreenBack(scope: CoroutineScope) :
         systemBack.remove()
         navigationEventDispatcher.dispose()
     }
+
+    private companion object {
+        /** How long a gesture waits at most for [beforeBack] before the screen below shows. */
+        val PREPARE_LIMIT = 150.milliseconds
+    }
 }
 
 /** Android's back for the screens, from the activity's back to [ScreenBack]'s own dispatcher. */
 @Composable
-internal fun rememberScreenBack(backStack: List<Any>): ScreenBack {
+internal fun rememberScreenBack(backStack: List<Any>, beforeBack: suspend () -> Unit): ScreenBack {
     val scope = rememberCoroutineScope()
     val system = checkNotNull(LocalNavigationEventDispatcherOwner.current) { "No back dispatcher" }
     val back = remember(scope) { ScreenBack(scope) }
@@ -271,6 +318,7 @@ internal fun rememberScreenBack(backStack: List<Any>): ScreenBack {
     SideEffect {
         back.backStack = backStack
         back.cancelSpec = cancelSpec
+        back.beforeBack = beforeBack
     }
     DisposableEffect(system, back) {
         system.navigationEventDispatcher.addHandler(back.systemBack)
