@@ -38,7 +38,7 @@ let
   };
 
   apk-unsigned = pkgs.stdenv.mkDerivation (finalAttrs: {
-    pname = "zulix-unsigned";
+    pname = "zulix-release-unsigned";
     version = versionName;
     inherit src;
 
@@ -106,7 +106,7 @@ let
   tools = "${sdkRoot}/build-tools/${buildTools}";
 
   apk =
-    pkgs.runCommand "zulix-${versionName}"
+    pkgs.runCommand "zulix-release-${versionName}"
       {
         nativeBuildInputs = [ jdk ];
         passthru = { inherit apk-unsigned; };
