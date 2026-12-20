@@ -67,6 +67,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.util.Locale
+import java.util.PriorityQueue
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -955,18 +956,31 @@ class ZulipSession(
     private suspend fun readyConversations(): List<Conversation> {
         val realm = _state.value ?: return emptyList()
         val saved = store.newest.value.orEmpty()
-        val byKey = saved.keys.associateBy { MessageCodec.key(it) }
         val keys = openedLately ?: store.openedLately(OPENED_READY).also { openedLately = it }
-        val opened = keys.mapNotNull { byKey[it] }
+        val opened = keys.mapNotNull { key -> MessageCodec.conversationOfKey(key, realm.selfUserId)?.let { saved[it]?.conversation } }
         fun wanted(conversation: Conversation) = !realm.isMuted(conversation) &&
             (conversation !is Conversation.Topic || conversation.channelId in realm.channels)
-        val direct = realm.recentDirect.entries.sortedByDescending { it.value }.take(DIRECT_READY).map { it.key }
+        val direct = realm.recentDirect.newest(DIRECT_READY)
         if (!wantsReady) return (opened + direct).distinct()
-        val unread = realm.unreads.byConversation.entries.filter { wanted(it.key) }
-            .map { it.key to it.value.max() }.sortedByDescending { it.second }.take(UNREAD_READY).map { it.first }
+        val unread = realm.unreads.newest.newest(UNREAD_READY, ::wanted)
         // The newest first, as Recent has them.
-        val recent = saved.keys.filter(::wanted).take(RECENT_READY)
+        val recent = saved.keys.asSequence().filter(::wanted).take(RECENT_READY).toList()
         return (opened + direct + unread + recent).distinct().take(READY_CAP)
+    }
+
+    /**
+     * The [count] keys with the highest values that [wanted] lets through, highest first, without
+     * sorting them all: the ready set asks after every event, among thousands of conversations.
+     */
+    private fun <K> Map<K, Long>.newest(count: Int, wanted: (K) -> Boolean = { true }): List<K> {
+        val kept = PriorityQueue<Map.Entry<K, Long>>(count, compareBy { it.value })
+        for (entry in entries) {
+            if (kept.size == count && entry.value <= kept.peek().value) continue
+            if (!wanted(entry.key)) continue
+            if (kept.size == count) kept.poll()
+            kept.add(entry)
+        }
+        return kept.sortedByDescending { it.value }.map { it.key }
     }
 
     /** The narrows to keep ready: the tabs, then [readyConversations]. */
@@ -1000,8 +1014,18 @@ class ZulipSession(
                 while (true) makeReady(readySet().firstOrNull { it !in readied } ?: break)
                 return@launch
             }
-            val conversations = readyConversations()
             val realm = _state.value ?: return@launch
+            if (isPrepared) {
+                // After every answer on the event queue: only what came into the ready set since,
+                // and channels you joined since.
+                for (channelId in realm.channels.keys) {
+                    if (probed.size >= PROBE_CAP) break
+                    if (learnWhatReachedYou(channelId)) delay(READY_PACE)
+                }
+                while (true) makeReady(readySet().firstOrNull { it !in readied } ?: break)
+                return@launch
+            }
+            val conversations = readyConversations()
             val channels = (
                 conversations.mapNotNull { (it as? Conversation.Topic)?.channelId } +
                     store.newest.value.orEmpty().keys.mapNotNull { (it as? Conversation.Topic)?.channelId } +
@@ -1027,8 +1051,12 @@ class ZulipSession(
                 }
                 delay(READY_PACE)
             }
+            isPrepared = true
         }
     }
+
+    /** Whether [prepare] went through everything once on this connection. Only on [confined]. */
+    private var isPrepared = false
 
     /** Opens a window on [narrow] as a screen would, without showing it, until it has shown and checked its opening page. */
     private suspend fun makeReady(narrow: Narrow) {
@@ -1107,6 +1135,7 @@ class ZulipSession(
     private fun forgetFeeds() {
         readier?.cancel()
         mayPrepare = false
+        isPrepared = false
         readied.clear()
         probed.clear()
         freshTopicLists.clear()

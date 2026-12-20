@@ -19,6 +19,21 @@ object MessageCodec {
         is Conversation.Direct -> "d" + conversation.otherUserIds.joinToString(",")
     }
 
+    /**
+     * The conversation a [key] stands for, with a topic's name in lowercase, which equals the topic
+     * itself. Null for something that isn't a key.
+     */
+    fun conversationOfKey(key: String, selfUserId: Int): Conversation? = when (key.firstOrNull()) {
+        't' -> {
+            val colon = key.indexOf(':')
+            key.substring(1, colon.coerceAtLeast(1)).toIntOrNull()?.let { Conversation.Topic(it, key.substring(colon + 1)) }
+        }
+
+        'd' -> Conversation.Direct.of(key.substring(1).split(',').mapNotNull { it.toIntOrNull() }, selfUserId)
+
+        else -> null
+    }
+
     /** The other people in a direct conversation, as text, or null for a topic. */
     fun directUsers(conversation: Conversation): String? = (conversation as? Conversation.Direct)?.otherUserIds?.joinToString(",")
 
