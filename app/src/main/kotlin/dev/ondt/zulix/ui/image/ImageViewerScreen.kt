@@ -62,6 +62,7 @@ import coil3.compose.AsyncImagePainter
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
 import dev.ondt.zulix.R
+import dev.ondt.zulix.ui.DarkSystemBars
 import dev.ondt.zulix.ui.EntryMorph
 import dev.ondt.zulix.ui.LocalEntryMorph
 import dev.ondt.zulix.ui.components.AppIconButton
@@ -97,6 +98,7 @@ fun ImageViewerScreen(url: String, title: String, onBack: () -> Unit, onOpenExte
     // The bars' room whether they show or not, so it doesn't change as the system's come and go.
     val insets = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout)
     // Back to the screen below with its system bars, already on the way there.
+    DarkSystemBars()
     SystemBarsHidden(barsHidden && !(morph != null && morph.isRunning && !morph.isOpening))
     // Until the picture's own size is known, the one it grows from, then the whole room.
     val intrinsic = state.painter?.intrinsicSize ?: morph?.aspect?.takeIf { it > 0f }?.let { Size(it, 1f) } ?: Size.Unspecified
