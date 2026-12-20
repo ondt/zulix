@@ -506,7 +506,9 @@ private fun sectionName(section: ChannelSection) = when (section) {
 @Composable
 private fun InboxChannelHeader(item: InboxChannel, modifier: Modifier, onNavigate: (Screen) -> Unit) = Row(
     modifier.fillMaxWidth().background(ZulixTheme.colors.recipientBar(item.channel.color))
-        .channelClickable(item.channel.id, onNavigate, feedFirst = true).heightIn(min = InboxRowHeight).padding(
+        .channelClickable(item.channel.id, onNavigate, feedFirst = true, generalChatOnly = item.channel.isGeneralChatOnly).heightIn(
+            min = InboxRowHeight,
+        ).padding(
             horizontal = 16.dp,
             vertical = InboxRowPadding,
         ),
@@ -951,7 +953,8 @@ private fun ChannelsTab(groups: List<ChannelGroup>, listPadding: PaddingValues, 
 
 @Composable
 private fun ChannelListItem(row: ChannelRow, modifier: Modifier, onNavigate: (Screen) -> Unit) = Column(
-    modifier.background(ZulixTheme.colors.row).channelClickable(row.channel.id, onNavigate),
+    modifier.background(ZulixTheme.colors.row)
+        .channelClickable(row.channel.id, onNavigate, generalChatOnly = row.channel.isGeneralChatOnly),
 ) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(horizontal = 16.dp).alpha(if (row.channel.isMuted) 0.6f else 1f),

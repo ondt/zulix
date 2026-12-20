@@ -355,8 +355,9 @@ private fun FeedTitle(narrow: Narrow, realm: RealmState?, onNavigate: (Screen) -
             is Conversation.Direct -> title(realm?.let { conversationTitle(conversation, it) }.orEmpty())
 
             is Conversation.Topic -> Column {
-                Box(Modifier.channelClickable(conversation.channelId, onNavigate)) {
-                    ChannelLabel(realm?.channels?.get(conversation.channelId))
+                val channel = realm?.channels?.get(conversation.channelId)
+                Box(Modifier.channelClickable(conversation.channelId, onNavigate, generalChatOnly = channel?.isGeneralChatOnly == true)) {
+                    ChannelLabel(channel)
                 }
                 title(realm?.topicName(conversation.topic) ?: conversation.topic, conversation.nameStyle)
             }

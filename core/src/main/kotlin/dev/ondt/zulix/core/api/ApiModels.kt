@@ -177,11 +177,21 @@ data class ApiSubscription(
      * joined may exist that you never received.
      */
     @SerialName("history_public_to_subscribers") val historyPublicToSubscribers: Boolean = true,
+    /**
+     * "inherit", "allow_empty_topic", "disable_empty_topic" or "empty_topic_only". Since feature
+     * level 392. The organization's own policy is never "empty_topic_only", so "inherit" never means it.
+     */
+    @SerialName("topics_policy") val topicsPolicy: String = "inherit",
 ) {
     fun toChannel() = Channel(
         id, name, description, color, inviteOnly, isWebPublic, isMuted,
         pinToTop, isArchived, isRecentlyActive, folderId, historyPublicToSubscribers,
+        isGeneralChatOnly = topicsPolicy == GENERAL_CHAT_ONLY,
     )
+
+    companion object {
+        const val GENERAL_CHAT_ONLY = "empty_topic_only"
+    }
 }
 
 @Serializable

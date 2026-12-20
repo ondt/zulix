@@ -5,6 +5,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -59,12 +60,14 @@ import coil3.size.Precision
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.model.Channel
+import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.theme.BadgeColors
 import dev.ondt.zulix.ui.theme.SourceSans
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.filledButtonColors
+import dev.ondt.zulix.ui.toScreen
 import java.io.IOException
 
 @Composable
@@ -174,10 +177,21 @@ private val UnreadCountStyle = TextStyle(
 
 /**
  * What a channel does when you touch it, wherever it stands for the channel: a tap opens its topics,
- * a long press its feed (all topics together). [feedFirst] swaps the two, as Inbox does.
+ * a long press its feed (all topics together). [feedFirst] swaps the two, as Inbox does. A channel
+ * with only the general chat opens that conversation either way, like the web app.
  */
 @Composable
-fun Modifier.channelClickable(channelId: Int, onNavigate: (Screen) -> Unit, feedFirst: Boolean = false): Modifier {
+fun Modifier.channelClickable(
+    channelId: Int,
+    onNavigate: (Screen) -> Unit,
+    feedFirst: Boolean = false,
+    generalChatOnly: Boolean = false,
+): Modifier {
+    if (generalChatOnly) {
+        return clickable(onClickLabel = stringResource(R.string.action_open_conversation)) {
+            onNavigate(Conversation.Topic(channelId, "").toScreen())
+        }
+    }
     val haptics = LocalHapticFeedback.current
     val topics = Screen.ChannelTopics(channelId)
     val feed = Screen.Feed(Narrow.InChannel(channelId))

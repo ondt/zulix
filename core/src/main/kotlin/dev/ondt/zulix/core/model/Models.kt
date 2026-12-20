@@ -82,6 +82,8 @@ data class Channel(
      * channel with protected history), you can only ever read what you received.
      */
     val historyPublicToSubscribers: Boolean = true,
+    /** Whether the channel has no topics, only the general chat (its topics_policy is "empty_topic_only"). */
+    val isGeneralChatOnly: Boolean = false,
 )
 
 data class ChannelFolder(val id: Int, val name: String, val order: Int, val isArchived: Boolean)

@@ -94,6 +94,7 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
         transforms.willNavigate(screen, backStack)
         backStack.add(screen)
     }
+    fun generalChatOnly(channelId: Int) = realm?.channels?.get(channelId)?.isGeneralChatOnly == true
     fun back() {
         if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
     }
@@ -185,7 +186,15 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
                                 }
                                 val channelId = (screen.narrow as? Narrow.InChannel)?.channelId
                                 if (channelId != null) {
-                                    ChannelScreen(channelId, screen, startWithTopics = false, ::back, ::navigate, onReplace)
+                                    ChannelScreen(
+                                        channelId,
+                                        screen,
+                                        startWithTopics = false,
+                                        generalChatOnly(channelId),
+                                        ::back,
+                                        ::navigate,
+                                        onReplace,
+                                    )
                                 } else {
                                     FeedScreen(screen, ::back, ::navigate, onReplace)
                                 }
@@ -193,7 +202,15 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
                             entry<Screen.HomeList> { HomeListScreen(it.view, state.account.serverAddress, ::back, ::navigate) }
                             entry<Screen.ChannelTopics> {
                                 val feed = Screen.Feed(Narrow.InChannel(it.channelId))
-                                ChannelScreen(it.channelId, feed, startWithTopics = true, ::back, ::navigate, onReplace = {})
+                                ChannelScreen(
+                                    it.channelId,
+                                    feed,
+                                    startWithTopics = true,
+                                    generalChatOnly(it.channelId),
+                                    ::back,
+                                    ::navigate,
+                                    onReplace = {},
+                                )
                             }
                             entry<Screen.NewConversation>(metadata = { ContainerTransform.metadata(it) }) { screen ->
                                 NewConversationScreen(screen.channelId, ::back, onStart = {

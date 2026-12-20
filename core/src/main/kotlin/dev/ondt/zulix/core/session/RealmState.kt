@@ -1,5 +1,6 @@
 package dev.ondt.zulix.core.session
 
+import dev.ondt.zulix.core.api.ApiSubscription
 import dev.ondt.zulix.core.api.ApiUserTopic
 import dev.ondt.zulix.core.api.Event
 import dev.ondt.zulix.core.api.InitialSnapshot
@@ -460,6 +461,7 @@ private fun Channel.with(property: String, value: JsonElement): Channel = when (
     "is_recently_active" -> copy(isRecentlyActive = value.boolean ?: isRecentlyActive)
     "folder_id" -> copy(folderId = (value as? JsonPrimitive)?.intOrNull)
     "history_public_to_subscribers" -> copy(historyPublicToSubscribers = value.boolean ?: historyPublicToSubscribers)
+    "topics_policy" -> value.string?.let { copy(isGeneralChatOnly = it == ApiSubscription.GENERAL_CHAT_ONLY) } ?: this
     else -> this
 }
 
