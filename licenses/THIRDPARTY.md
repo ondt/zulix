@@ -434,6 +434,12 @@ Source: Material Icons, screen_rotation (src/device/screen_rotation/materialicon
 Copyright: Google LLC
 License: Apache-2.0 (Apache-2.0.txt)
 Comment: Path unchanged.
+
+Files: app/src/main/res/drawable/ic_zoom_in_map.xml
+Source: Material Icons Outlined, zoom_in_map (src/maps/zoom_in_map/materialiconsoutlined/24px.svg)
+Copyright: Google LLC
+License: Apache-2.0 (Apache-2.0.txt)
+Comment: Path unchanged.
 ```
 
 ## Icons from Font Awesome 4.7

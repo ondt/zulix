@@ -76,10 +76,12 @@ import dev.ondt.zulix.core.content.YOUTUBE_PREVIEW_HEIGHT
 import dev.ondt.zulix.core.content.YOUTUBE_PREVIEW_WIDTH
 import dev.ondt.zulix.core.content.nextPreviewSource
 import dev.ondt.zulix.core.content.previewSources
+import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.data.AudioPlayback
 import dev.ondt.zulix.data.UnsupportedVideoException
 import dev.ondt.zulix.data.VideoFrame
 import dev.ondt.zulix.data.unsupportedVideos
+import dev.ondt.zulix.ui.ViewerImage
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.morphSpot
@@ -157,11 +159,9 @@ private fun MediaPreview(image: Image, limit: Dp, em: Dp) {
     val minSide = em * 4
     val inner = (limit - frame * 2).coerceAtLeast(minSide)
     // With previews set not to move (web_animate_image_previews "never"), a still with a play
-    // button. The server names its thumbnails by size, with "-anim" for the moving ones.
+    // button.
     val isStill = image.isAnimated && !environment.animatesImagePreviews
-    val url = environment.absolute(
-        if (isStill) image.thumbnailUrl.replace(Regex("-anim(\\.[a-z]+)$"), "$1") else image.thumbnailUrl,
-    )
+    val url = galleryPictureUrl(image, environment)
     var loaded by remember(url) { mutableStateOf(loadedSizes.get(url)) }
     val known = when {
         image.width != null && image.height != null -> IntSize(image.width!!, image.height!!)
@@ -319,6 +319,49 @@ private fun PlayButton(em: Dp) = AppIcon(R.drawable.ic_media_play_button, size =
 
 /** What the image viewer grows out of: a picture, by its thumbnail's address. */
 private fun pictureSpotKey(thumbnailUrl: String) = "picture $thumbnailUrl"
+
+/**
+ * The picture a gallery shows for [image]: a moving image's still when moving previews are off.
+ * The server names its thumbnails by size, with "-anim" for the moving ones.
+ */
+private fun galleryPictureUrl(image: Image, environment: ContentEnvironment): String {
+    val isStill = image.isAnimated && !environment.animatesImagePreviews
+    return environment.absolute(if (isStill) image.thumbnailUrl.replace(Regex("-anim(\\.[a-z]+)$"), "$1") else image.thumbnailUrl)
+}
+
+/**
+ * The images of [messages] in their order, for the image viewer to page through, as the web app's
+ * lightbox lists every image in the view (lightbox.ts render_lightbox_media_list). Videos aren't
+ * among them: they play in their own player. Each with the [Image] it was made from.
+ */
+internal fun viewerImages(messages: List<Message>, environment: ContentEnvironment): List<Pair<Image, ViewerImage>> {
+    val found = ArrayList<Pair<Image, ViewerImage>>()
+    for (message in messages) {
+        fun add(image: Image, picture: String) {
+            if (image.kind != MediaKind.IMAGE) return
+            found += image to ViewerImage(image.originalUrl, image.title, message.senderName, pictureSpotKey(picture))
+        }
+        fun inlines(list: List<Inline>) {
+            for (inline in pictures(list)) add(inline.image, environment.absolute(inline.image.thumbnailUrl))
+        }
+        fun blocks(list: List<Block>) {
+            for (block in list) {
+                when (block) {
+                    is Block.Paragraph -> inlines(block.inlines)
+                    is Block.Heading -> inlines(block.inlines)
+                    is Block.Quote -> blocks(block.blocks)
+                    is Block.ItemList -> block.items.forEach(::blocks)
+                    is Block.Spoiler -> blocks(block.header + block.content)
+                    is Block.Images -> block.images.forEach { add(it, galleryPictureUrl(it, environment)) }
+                    is Block.Table -> (listOf(block.header) + block.rows).forEach { row -> row.forEach { inlines(it.inlines) } }
+                    else -> {}
+                }
+            }
+        }
+        blocks(message.content.blocks)
+    }
+    return found
+}
 
 /** The key of a picture in [InlineText]'s inline content. */
 internal val Inline.Picture.key get() = "picture:${image.thumbnailUrl}"

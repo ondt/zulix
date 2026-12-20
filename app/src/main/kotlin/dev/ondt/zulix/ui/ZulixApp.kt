@@ -137,7 +137,8 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
             onOpenLink = links::open,
             onOpenVideo = links::openVideo,
             onPlayVideo = { navigate(Screen.VideoPlayer(it.originalUrl, it.title)) },
-            onOpenImage = { navigate(Screen.ImageViewer(it.originalUrl, it.title)) },
+            onOpenImage = { navigate(Screen.ImageViewer(listOf(ViewerImage(it.originalUrl, it.title)))) },
+            onOpenImages = { images, index -> navigate(Screen.ImageViewer(images, index)) },
         )
     }
 
@@ -191,7 +192,7 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
                                 })
                             }
                             entry<Screen.ImageViewer>(metadata = { ContainerTransform.metadata(it) }) {
-                                ImageViewerScreen(environment.absolute(it.url), it.title, ::back) { links.open(it.url) }
+                                ImageViewerScreen(it.images, it.index, environment::absolute, ::back) { image -> links.open(image.url) }
                             }
                             entry<Screen.VideoPlayer> {
                                 VideoPlayerScreen(

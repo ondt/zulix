@@ -201,7 +201,7 @@ class AppTest {
         compose.onNodeWithContentDescription("inbox.png").performClick()
         waitFor(hasContentDescription("Open in browser"))
         shoot("image_viewer")
-        assertTrue(bounds(hasText("inbox.png")).bottom < covered(Type.statusBars()).top.asDp + 48.dp)
+        assertTrue(bounds(hasText("inbox.png")).bottom < covered(Type.statusBars()).top.asDp + 64.dp)
     }
 
     /** Zoomed in, the picture moves as far as the finger, not that times the zoom. */

@@ -90,6 +90,7 @@ import dev.ondt.zulix.core.content.spacingBetween
 import dev.ondt.zulix.core.content.trailingSpaces
 import dev.ondt.zulix.core.model.Emojiset
 import dev.ondt.zulix.data.EmojiImages
+import dev.ondt.zulix.ui.ViewerImage
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.theme.SourceCode
 import dev.ondt.zulix.ui.theme.ZulixTheme
@@ -114,6 +115,8 @@ data class ContentEnvironment(
     val codePlaygrounds: CodePlaygrounds = CodePlaygrounds.NONE,
     val onOpenLink: (String) -> Unit = {},
     val onOpenImage: (Image) -> Unit = {},
+    /** Opens the image viewer on [images], at [index]: a view's images, for it to page through. */
+    val onOpenImages: (images: List<ViewerImage>, index: Int) -> Unit = { _, _ -> },
     /** Opens a video where it can play; isFile is for a video file rather than a page such as YouTube's. */
     val onOpenVideo: (url: String, isFile: Boolean) -> Unit = { url, _ -> onOpenLink(url) },
     /** Plays a video file from a message in the app, where the web app opens its lightbox. */

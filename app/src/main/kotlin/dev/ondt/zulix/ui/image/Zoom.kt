@@ -5,6 +5,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.center
 import androidx.compose.ui.geometry.isUnspecified
+import kotlin.math.abs
 
 /**
  * How the image viewer shows its picture: [scale] times its fitted size around the middle of the
@@ -36,6 +37,22 @@ internal data class Zoom(val scale: Float = 1f, val offset: Offset = Offset.Zero
     fun toggled(size: Size, picture: Size, tap: Offset): Zoom =
         if (scale > MIN) Zoom() else Zoom().transformed(size, picture, tap, Offset.Zero, DOUBLE_TAP)
 
+    /**
+     * Whether a drag by [pan] is for the pager rather than for this zoom: mostly sideways, and
+     * toward a side whose edge of the picture already shows, or any sideways drag when fitted.
+     */
+    fun leavesSideways(size: Size, picture: Size, pan: Offset): Boolean {
+        if (abs(pan.x) <= abs(pan.y)) return false
+        if (scale <= MIN) return true
+        val length = picture.width * scale
+        if (length <= size.width) return true
+        val limit = (length - size.width) / 2
+        return if (pan.x > 0) offset.x >= limit - EDGE else offset.x <= -limit + EDGE
+    }
+
+    /** On the way from this zoom to [other], [fraction] of it. */
+    fun lerp(other: Zoom, fraction: Float) = Zoom(scale + (other.scale - scale) * fraction, offset + (other.offset - offset) * fraction)
+
     /** This zoom with its offset pulled back within the limits above. */
     fun within(size: Size, picture: Size): Zoom {
         val kept = Offset(offset.x.within(picture.width * scale, size.width), offset.y.within(picture.height * scale, size.height))
@@ -53,6 +70,9 @@ internal data class Zoom(val scale: Float = 1f, val offset: Offset = Offset.Zero
         const val MIN = 1f
         const val MAX = 8f
         const val DOUBLE_TAP = 2.5f
+
+        /** How near an edge, in pixels, counts as at it. */
+        private const val EDGE = 1f
     }
 }
 

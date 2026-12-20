@@ -70,6 +70,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.api.ZulipException
+import dev.ondt.zulix.core.content.Image
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.Message
@@ -88,8 +89,11 @@ import dev.ondt.zulix.ui.components.withoutBottom
 import dev.ondt.zulix.ui.compose.ComposeBox
 import dev.ondt.zulix.ui.compose.composeTarget
 import dev.ondt.zulix.ui.compose.insertBlock
+import dev.ondt.zulix.ui.content.ContentEnvironment
+import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.LocalFeedViewportHeight
 import dev.ondt.zulix.ui.content.LocalMessageInFeed
+import dev.ondt.zulix.ui.content.viewerImages
 import dev.ondt.zulix.ui.home.ChannelLabel
 import dev.ondt.zulix.ui.home.ConnectionBanner
 import dev.ondt.zulix.ui.home.StartupTasks
@@ -419,7 +423,13 @@ private fun MessageList(
     val viewportHeight = remember(list) { { Snapshot.withoutReadObservation { list.layoutInfo.viewportSize.height } } }
     // For keeping an edge of a message in place as it grows or shrinks.
     val viewport = remember(list) { FeedViewport(list, scope) }
-    CompositionLocalProvider(LocalFeedViewportHeight provides viewportHeight) {
+    // An image opens with the others in the feed, to swipe through.
+    val environment = LocalContentEnvironment.current
+    val shownItems by rememberUpdatedState(items)
+    val feedEnvironment = remember(environment) {
+        environment.copy(onOpenImage = { image -> openWithOthers(image, shownItems, environment) })
+    }
+    CompositionLocalProvider(LocalFeedViewportHeight provides viewportHeight, LocalContentEnvironment provides feedEnvironment) {
         LazyColumn(
             Modifier.fillMaxSize().background(background),
             list,
@@ -493,6 +503,24 @@ private fun MessageList(
         ) { AppIcon(R.drawable.ic_chevron_down, contentDescription = stringResource(R.string.jump_to_newest)) }
     }
 }
+
+/**
+ * Opens [image] in the image viewer with the feed's other images, oldest first, at most
+ * [IMAGES_AROUND] on either side of it.
+ */
+private fun openWithOthers(image: Image, items: List<FeedItem>, environment: ContentEnvironment) {
+    val messages = items.mapNotNull { (it as? FeedItem.Posted)?.message }.sortedBy { it.id }
+    val found = viewerImages(messages, environment)
+    // The same picture can be in two messages: the one tapped is that very object.
+    val index = found.indexOfFirst { it.first === image }.takeIf { it >= 0 } ?: found.indexOfFirst { it.first == image }
+    if (index < 0) return environment.onOpenImage(image)
+    val from = (index - IMAGES_AROUND).coerceAtLeast(0)
+    val to = (index + IMAGES_AROUND + 1).coerceAtMost(found.size)
+    environment.onOpenImages(found.subList(from, to).map { it.second }, index - from)
+}
+
+/** Enough to page through, few enough to keep with the screen when the app is put away. */
+private const val IMAGES_AROUND = 100
 
 /** While the server is asked quietly about what's older than the messages saved on the phone. */
 @Composable

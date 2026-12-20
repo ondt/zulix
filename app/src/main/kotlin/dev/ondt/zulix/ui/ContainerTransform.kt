@@ -211,6 +211,11 @@ internal class ContainerTransform {
 
     internal fun openingOf(screen: Any?): Opening? = screen?.let { opened[it] }
 
+    /** [screen], still in the back stack, now goes back to the spot of [opening]. */
+    internal fun reopen(screen: Any, opening: Opening) {
+        if (screen in opened) opened[screen] = opening
+    }
+
     /**
      * For NavDisplay's transition specs, at the start of a transition to or from [scene]: whether
      * the screen on top of it opens from a spot, which makes the transition a container transform
@@ -297,12 +302,16 @@ internal class ContainerTransform {
 @Stable
 internal class EntryMorph internal constructor(
     private val screen: Any,
-    internal val opening: Opening,
+    private val first: Opening,
     private val transforms: ContainerTransform,
     private val transition: Transition<EnterExitState>,
     private val open: State<Float>,
     private val back: ScreenBack,
 ) {
+    /** Where the screen opened from, or the picture it shows now if that changed ([shrinksInto]). */
+    internal var opening by mutableStateOf(first)
+        private set
+
     /** The screen's place, inside the back gesture's layer. */
     internal var coordinates: LayoutCoordinates? = null
     private var resolvedFor: EnterExitState? = null
@@ -329,6 +338,18 @@ internal class EntryMorph internal constructor(
      * spot to go to, as the whole screen then leaves.
      */
     val progress: Float get() = if (isRunning && mode == Mode.MORPH) open.value else 1f
+
+    /**
+     * For a screen that shows another picture than the one it opened from: going back, it
+     * shrinks into the spot with [key] instead, a picture [aspect] wide over its height, or leaves
+     * without one if none is showing. A null [key] goes back to the spot it opened from.
+     */
+    fun shrinksInto(key: Any?, aspect: Float) {
+        val target = if (key == null) first else Opening(key, first.near, look = null, cacheKey = null, aspect = aspect)
+        if (target.key == opening.key && target.aspect == opening.aspect) return
+        opening = target
+        transforms.reopen(screen, target)
+    }
 
     /** Where the spot is, in the space of [coordinates] (the screen's own), or null without one. */
     fun spotIn(coordinates: LayoutCoordinates): Rect? {
