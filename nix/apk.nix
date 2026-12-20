@@ -1,6 +1,6 @@
 # The release APK, optimized by R8 and built inside the Nix sandbox from a recorded dependency lockfile
-# (deps.json), signed with the debug key committed in keystore/, with R8's mapping next to it.
-# `nix run .#release-signed` re-signs this APK with a real key; apksigner replaces the debug signature.
+# (deps.json), signed with the dev key committed in keystore/, with R8's mapping next to it.
+# `nix run .#release-signed` re-signs this APK with the prod key; apksigner replaces the dev key's signature.
 # RSA PKCS#1 v1.5 signatures are deterministic, so `nix build --rebuild` still gives the same bytes.
 {
   lib,
@@ -97,7 +97,7 @@ let
       ${tools}/zipalign -c -P 16 4 "$unsigned"
       mkdir -p "$out"
       ${tools}/apksigner sign \
-        --ks ${../keystore/debug.keystore} --ks-key-alias androiddebugkey \
+        --ks ${../keystore/dev.keystore} --ks-key-alias androiddebugkey \
         --ks-pass pass:android --key-pass pass:android \
         --v4-signing-enabled false \
         --out "$out/zulix-${versionName}.apk" "$unsigned"
@@ -108,7 +108,7 @@ let
     dontFixup = true;
 
     meta = {
-      description = "Optimized Zulix APK (dev.ondt.zulix), signed with the committed debug key, with its R8 mapping";
+      description = "Release Zulix APK (dev.ondt.zulix), signed with the committed dev key, with its R8 mapping";
       sourceProvenance = with lib.sourceTypes; [
         fromSource
         binaryBytecode # Maven artifacts from the mitm cache

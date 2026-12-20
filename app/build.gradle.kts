@@ -33,19 +33,19 @@ android {
     androidResources { localeFilters += "en" }
 
     signingConfigs {
-        // Committed on purpose so every machine and the Nix build sign the same way, and so a new build
-        // always installs over the last one. Never use it for a public release.
-        named("debug") {
-            storeFile = rootProject.file("keystore/debug.keystore")
+        // The dev key, committed on purpose so every machine and the Nix build sign the same way, and so a
+        // new build always installs over the last one. Never use it for a public release.
+        create("dev") {
+            storeFile = rootProject.file("keystore/dev.keystore")
             storePassword = "android"
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
-        // A real key, named by Gradle properties (zulix.signing.*) or environment variables (ZULIX_SIGNING_*).
-        val releaseStore = signingSetting("storeFile")
-        if (releaseStore != null) {
-            create("release") {
-                storeFile = file(releaseStore)
+        // The prod key, named by Gradle properties (zulix.signing.*) or environment variables (ZULIX_SIGNING_*).
+        val prodStore = signingSetting("storeFile")
+        if (prodStore != null) {
+            create("prod") {
+                storeFile = file(prodStore)
                 storePassword = signingSetting("storePassword")
                 keyAlias = signingSetting("keyAlias")
                 keyPassword = signingSetting("keyPassword")
@@ -56,6 +56,7 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
+            signingConfig = signingConfigs.getByName("dev")
             // Phones and the emulator.
             ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         }
@@ -68,7 +69,7 @@ android {
             // -Pzulix.unsigned=true leaves the APK unsigned, for signing in a separate step.
             signingConfig = when {
                 providers.gradleProperty("zulix.unsigned").orNull == "true" -> null
-                else -> signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+                else -> signingConfigs.findByName("prod") ?: signingConfigs.getByName("dev")
             }
         }
     }
@@ -157,7 +158,7 @@ androidComponents {
     // turns off the old isMinifyEnabled. Its profiles must name the real classes, not R8's short names.
     finalizeDsl { android -> android.buildTypes.findByName("nonMinifiedRelease")?.optimization?.enable = false }
     // The plugin's build types never ship. They trust the local profile server's certificate, so the
-    // generator, and checks of the optimized app, can log in to it (nix/profile-server/profile-server.sh).
+    // generator, and checks of the release app, can log in to it (nix/profile-server/profile-server.sh).
     onVariants { variant ->
         if (variant.buildType in setOf("nonMinifiedRelease", "benchmarkRelease")) {
             variant.sources.manifests.addStaticManifestFile("src/profileServer/AndroidManifest.xml")

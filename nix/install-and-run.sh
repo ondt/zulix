@@ -13,7 +13,7 @@ if [ -z "$package" ]; then
 fi
 
 if ! apksigner verify --print-certs "$apk" 2>/dev/null | grep -q "$signer"; then
-  echo "$apk is not signed with keystore/debug.keystore from this checkout, so it can't install over the app" >&2
+  echo "$apk is not signed with the dev key (keystore/dev.keystore) from this checkout, so it can't install over the app" >&2
   echo "on the phone. Build it from this checkout." >&2
   exit 1
 fi

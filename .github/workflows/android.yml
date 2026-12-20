@@ -30,7 +30,7 @@ jobs:
             result/zulix-*.apk
             result/zulix-*-mapping.txt
 
-  # On a v* tag: sign the sandbox-built APK with the release key from the repository secrets, then attach it to a
+  # On a v* tag: sign the sandbox-built APK with the prod key from the repository secrets, then attach it to a
   # GitHub Release for the tag. Skips with a notice when the secrets aren't set.
   release:
     needs: build
@@ -44,7 +44,7 @@ jobs:
       ZULIX_SIGNING_KEY_ALIAS: ${{ secrets.ZULIX_SIGNING_KEY_ALIAS }}
       ZULIX_SIGNING_KEY_PASSWORD: ${{ secrets.ZULIX_SIGNING_KEY_PASSWORD }}
     steps:
-      - name: Look for the release key
+      - name: Look for the prod key
         id: key
         run: |
           if [ -n "$ZULIX_SIGNING_STORE_BASE64" ]; then

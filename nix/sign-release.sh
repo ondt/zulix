@@ -1,7 +1,7 @@
-# Re-signs the sandbox-built APK, which carries the debug key's signature, with a real release key, outside the
-# Nix store. apksigner replaces the existing signature; the check below proves only the real key is left.
+# Re-signs the sandbox-built APK, which carries the dev key's signature, with the prod key, outside the
+# Nix store. apksigner replaces the existing signature; the check below proves only the prod key is left.
 # Usage: release-signed [output.apk]. The default output is out/zulix-<version>.apk in the checkout.
-# The flake sets ZULIX_APK, ZULIX_MAPPING and ZULIX_VERSION; the key comes from the environment:
+# The flake sets ZULIX_APK, ZULIX_MAPPING and ZULIX_VERSION; the prod key comes from the environment:
 #   ZULIX_SIGNING_STORE_FILE or ZULIX_SIGNING_STORE_BASE64 (the keystore itself, base64, for CI)
 #   ZULIX_SIGNING_STORE_PASSWORD
 #   ZULIX_SIGNING_KEY_ALIAS
@@ -9,7 +9,7 @@
 # A missing password or alias is asked for when stdin is a terminal.
 set -euo pipefail
 
-debug_signer=fb6171fbddddd72943858301a833168fdca3ae2cc7e843fc66419ea91d66f63c
+dev_signer=fb6171fbddddd72943858301a833168fdca3ae2cc7e843fc66419ea91d66f63c
 input=${ZULIX_APK:?ZULIX_APK is not set}
 mapping=${ZULIX_MAPPING:?ZULIX_MAPPING is not set}
 version=${ZULIX_VERSION:?ZULIX_VERSION is not set}
@@ -55,7 +55,7 @@ if [ -n "${ZULIX_SIGNING_STORE_BASE64:-}" ]; then
     echo "Set ZULIX_SIGNING_STORE_FILE or ZULIX_SIGNING_STORE_BASE64, not both." >&2
     exit 1
   }
-  store=$tmp/release.keystore
+  store=$tmp/prod.keystore
   (umask 077 && printf '%s' "$ZULIX_SIGNING_STORE_BASE64" | base64 -d >"$store") || {
     echo "ZULIX_SIGNING_STORE_BASE64 is not valid base64." >&2
     exit 1
@@ -67,7 +67,7 @@ elif [ -n "${ZULIX_SIGNING_STORE_FILE:-}" ]; then
     exit 1
   }
 else
-  missing ZULIX_SIGNING_STORE_FILE "Point it at the release keystore, or set ZULIX_SIGNING_STORE_BASE64."
+  missing ZULIX_SIGNING_STORE_FILE "Point it at the prod keystore, or set ZULIX_SIGNING_STORE_BASE64."
 fi
 
 ask ZULIX_SIGNING_KEY_ALIAS "Key alias" no
@@ -91,8 +91,8 @@ if [ -z "$signer" ] || [ "$(wc -l <<<"$signer")" != 1 ]; then
   echo "The signed APK does not have exactly one signing certificate." >&2
   exit 1
 fi
-if [ "$signer" = "$debug_signer" ]; then
-  echo "That is the committed debug key (keystore/debug.keystore). A release needs your own key." >&2
+if [ "$signer" = "$dev_signer" ]; then
+  echo "That is the committed dev key (keystore/dev.keystore). A release needs your prod key." >&2
   exit 1
 fi
 

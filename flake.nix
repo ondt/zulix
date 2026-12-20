@@ -149,7 +149,7 @@
 
           release =
             script "zulix-release"
-              "Optimized build (dev.ondt.zulix, debug key), also plain `nix run`: build it like `nix build` (or take the APK given), install it on the phone, start it and follow its log"
+              "Release build (dev.ondt.zulix, dev key), also plain `nix run`: build it like `nix build` (or take the APK given), install it on the phone, start it and follow its log"
               ''
                 if [ $# -ge 1 ]; then
                   apk=$(realpath "$1")
@@ -160,10 +160,10 @@
                 exec ${lib.getExe installAndRun} "$apk"
               '';
 
-          # Re-signs the sandbox-built APK with a real key from the environment. The key never enters the store.
+          # Re-signs the sandbox-built APK with the prod key from the environment. The key never enters the store.
           releaseSigned = pkgs.writeShellApplication {
             name = "zulix-release-signed";
-            meta.description = "Optimized build re-signed with your own release key from ZULIX_SIGNING_* variables, into out/zulix-<version>.apk; installs nothing";
+            meta.description = "Release build re-signed with your prod key from ZULIX_SIGNING_* variables, into out/zulix-<version>.apk; installs nothing";
             runtimeInputs = [
               jdk
               pkgs.coreutils
@@ -217,7 +217,7 @@
 
           debug =
             script "zulix-debug"
-              "Dev build (dev.ondt.zulix.debug, debug key, no R8, Gradle in the checkout): build it, install it on the phone next to the optimized one, start it and follow its log"
+              "Debug build (dev.ondt.zulix.debug, dev key, no R8, Gradle in the checkout): build it, install it on the phone next to the release one, start it and follow its log"
               ''
                 cd "$root"
                 gradle -q --console=plain :app:assembleDebug
@@ -234,7 +234,7 @@
 
           emulator = pkgs.writeShellApplication {
             name = "zulix-emulator";
-            meta.description = "Start an emulator (needs KVM), install the dev build on it and follow its log";
+            meta.description = "Start an emulator (needs KVM), install the debug build on it and follow its log";
             runtimeInputs = [
               emulatorSdk
               debug
@@ -294,7 +294,7 @@
               ''
                 treefmt --ci
                 bash ${./nix}/install-and-run-test.sh
-                bash ${./nix}/sign-release-test.sh "$root/keystore/debug.keystore"
+                bash ${./nix}/sign-release-test.sh "$root/keystore/dev.keystore"
                 cd "$root"
                 gradle -q --console=plain :core:test :app:testDebugUnitTest :app:lint :app:assembleRelease \
                   :app:compileDebugAndroidTestKotlin :baselineprofile:compileNonMinifiedReleaseKotlin
@@ -324,7 +324,7 @@
             profile-server = app profileServer;
             baseline-profile = app baselineProfile;
           };
-          # `nix build` and `nix run` both mean the optimized build; the dev build only comes from `nix run .#debug`.
+          # `nix build` and `nix run` both mean the release build; the debug build only comes from `nix run .#debug`.
           packages = {
             release = apk;
             default = apk;

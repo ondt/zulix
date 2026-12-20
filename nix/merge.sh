@@ -4,7 +4,7 @@
 #
 # The version goes up only when the branch changes what the APK is built from. That is whatever the
 # release APK's derivation (nix/apk.nix) depends on: its source fileset (app/src/main, core/src/main,
-# licenses/, NOTICE, the Gradle files and gradle/), deps.json, the debug key and the toolchain from
+# licenses/, NOTICE, the Gradle files and gradle/), deps.json, the dev key and the toolchain from
 # flake.nix and flake.lock. Tests, tools, docs and other tooling leave it alone. Nix decides, by
 # comparing the derivation before and after the merge; if either side fails to evaluate, it bumps.
 set -euo pipefail
