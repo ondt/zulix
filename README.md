@@ -23,15 +23,21 @@ topics, channel management, several accounts, and starting without a connection.
 
 ## Build and install
 
-Everything builds through [Nix](https://nixos.org). Connect a phone over USB
-or wireless debugging, then:
+Everything builds through [Nix](https://nixos.org). There are two builds:
+the dev build (`dev.ondt.zulix.debug`, quick to build, no R8) and the optimized build
+(`dev.ondt.zulix`, R8 and Baseline Profile, what you'd use every day). They install side by side.
+Connect a phone over USB or wireless debugging, then:
 
-    nix run .#release   # build the optimized app, install it and start it
-    nix run             # the same with the debug build, which installs next to it
-    nix build           # only build the optimized app, into result/
+    nix run             # dev build: build it, install it and start it (same as nix run .#debug)
+    nix run .#release   # optimized build: build it, install it and start it
+    nix build           # optimized build: only build it, into result/
 
-The builds are signed with a debug key committed to this repository, so a new build installs over
+So `nix run` alone gives the dev build, while `nix build` alone gives the optimized one.
+`nix flake show` lists the other commands with a line on each.
+
+Both builds are signed with a debug key committed to this repository, so a new build installs over
 the old one and keeps your login. Because that key is public, don't hand out APKs signed with it.
+`nix run .#release-signed` signs the optimized build with your own key instead.
 
 ## License
 

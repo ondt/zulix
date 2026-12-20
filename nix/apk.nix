@@ -96,7 +96,7 @@ let
     dontFixup = true;
 
     meta = {
-      description = "Zulix release APK, unsigned";
+      description = "Optimized Zulix APK (R8, Baseline Profile), unsigned, with its R8 mapping";
       sourceProvenance = with lib.sourceTypes; [
         fromSource
         binaryBytecode # Maven artifacts from the mitm cache
@@ -110,7 +110,7 @@ let
       {
         nativeBuildInputs = [ jdk ];
         passthru = { inherit apk-unsigned; };
-        meta.description = "Zulix release APK, signed with the committed debug key";
+        meta.description = "Optimized Zulix APK (dev.ondt.zulix), signed with the committed debug key, with its R8 mapping";
       }
       ''
         mkdir -p "$out"

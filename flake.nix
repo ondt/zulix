@@ -149,7 +149,7 @@
 
           release =
             script "zulix-release"
-              "Build the release APK with Nix (or take the APK given), install it on the phone, start it and follow its log"
+              "Optimized build (dev.ondt.zulix, debug key): build it like `nix build` (or take the APK given), install it on the phone, start it and follow its log"
               ''
                 if [ $# -ge 1 ]; then
                   apk=$(realpath "$1")
@@ -163,7 +163,7 @@
           # Signs the sandbox-built unsigned APK with a real key from the environment. The key never enters the store.
           releaseSigned = pkgs.writeShellApplication {
             name = "zulix-release-signed";
-            meta.description = "Sign the Nix-built release APK with your own release key: out/zulix-<version>.apk";
+            meta.description = "Optimized build signed with your own release key from ZULIX_SIGNING_* variables, into out/zulix-<version>.apk; installs nothing";
             runtimeInputs = [
               jdk
               pkgs.coreutils
@@ -185,7 +185,7 @@
           # The SDK's apksigner, for signing `nix build .#apk-unsigned` with another key.
           apksigner = pkgs.writeShellApplication {
             name = "apksigner";
-            meta.description = "Run the Android SDK's apksigner";
+            meta.description = "Run the Android SDK's apksigner, for signing `nix build .#apk-unsigned` with another key";
             runtimeInputs = [ jdk ];
             text = ''
               exec ${sdkRoot}/build-tools/${buildTools}/apksigner "$@"
@@ -203,7 +203,8 @@
 
           # Rewrites deps.json, the lockfile of every Maven artifact the sandboxed Gradle build may download.
           updateGradleDeps =
-            script "zulix-update-gradle-deps" "Record the Gradle dependencies of the Nix APK build in deps.json"
+            script "zulix-update-gradle-deps"
+              "Record the Gradle dependencies of the Nix APK build in deps.json; run it after any dependency change"
               ''
                 cd "$root"
                 ${apk.apk-unsigned.mitmCache.updateScript}
@@ -216,7 +217,7 @@
 
           debug =
             script "zulix-debug"
-              "Build the debug app (dev.ondt.zulix.debug), install it on the phone, start it and follow its log"
+              "Dev build (dev.ondt.zulix.debug, debug key, no R8, Gradle in the checkout): build it, install it on the phone next to the optimized one, start it and follow its log"
               ''
                 cd "$root"
                 gradle -q --console=plain :app:assembleDebug
@@ -233,7 +234,7 @@
 
           emulator = pkgs.writeShellApplication {
             name = "zulix-emulator";
-            meta.description = "Start an emulator, install the debug app on it and follow its log";
+            meta.description = "Start an emulator (needs KVM), install the dev build on it and follow its log";
             runtimeInputs = [
               emulatorSdk
               debug
@@ -289,7 +290,7 @@
 
           check =
             script "zulix-check"
-              "Check formatting, run the install and signing scripts' tests, the core and app JVM tests and Android lint, and build everything"
+              "Run everything that must pass before a merge: formatting, script tests, JVM tests, Android lint and all builds"
               ''
                 treefmt --ci
                 bash ${./nix}/install-and-run-test.sh
@@ -329,6 +330,7 @@
             default = apk.apk;
           };
           devShells.default = pkgs.mkShell {
+            name = "zulix";
             # zulix-debug is `nix run .#debug` without evaluating the flake again, which costs 1-2 s after every edit.
             packages = tools ++ [ debug ];
             inherit env;
