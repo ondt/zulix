@@ -363,6 +363,9 @@
     <!-- Notifications -->
     <string name="notification_channel_messages">Messages</string>
     <string name="notification_group_dm">Group DM</string>
+    <string name="notification_reply">Reply</string>
+    <string name="notification_reply_retry">Try again</string>
+    <string name="notification_reply_failed">Not sent</string>
     <string name="notification_test_title">Test notification</string>
     <string name="notification_test_text">Notifications are working.</string>
 

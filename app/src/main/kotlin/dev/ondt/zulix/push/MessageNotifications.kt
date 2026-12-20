@@ -11,13 +11,18 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Typeface
 import android.graphics.drawable.Icon
 import android.os.Build
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.StyleSpan
 import androidx.annotation.DrawableRes
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
+import androidx.core.app.RemoteInput
 import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
 import androidx.core.graphics.createBitmap
@@ -63,26 +68,63 @@ class MessageNotifications @Inject constructor(@param:ApplicationContext private
             is Conversation.Direct ->
                 if (conversation.otherUserIds.size > 1) context.getString(R.string.notification_group_dm) else null
         }
-        val style = active(tag)?.let(NotificationCompat.MessagingStyle::extractMessagingStyleFromNotification)
-            ?: NotificationCompat.MessagingStyle(Person.Builder().setName(context.getString(R.string.you)).build())
-        if (style.messages.any { it.extras.getLong(EXTRA_MESSAGE_ID) == messageId }) return // delivered twice
-
         val sender = Person.Builder()
             .setName(payload.senderName)
             .setKey(payload.senderId.toString())
             .setIcon(avatar(payload)?.let(IconCompat::createWithBitmap))
             .build()
-        style.conversationTitle = title
-        style.isGroupConversation = title != null
+        synchronized(this) {
+            val style = activeStyle(tag) ?: newStyle()
+            if (style.messages.any { it.extras.getLong(EXTRA_MESSAGE_ID) == messageId }) return // delivered twice
+            style.conversationTitle = title
+            style.isGroupConversation = title != null
+            style.addMessage(
+                NotificationCompat.MessagingStyle.Message(payload.content, payload.time * 1000, sender)
+                    .apply { extras.putLong(EXTRA_MESSAGE_ID, messageId) },
+            )
+            post(tag, build(style, conversation, isSilent = false))
+        }
+    }
+
+    /** The messages from others that [conversation]'s notification shows. */
+    fun shownMessageIds(conversation: Conversation): List<Long> = activeStyle(tag(conversation))?.messages.orEmpty()
+        .filter { it.person != null }
+        .map { it.extras.getLong(EXTRA_MESSAGE_ID) }
+        .filter { it != 0L }
+
+    /**
+     * Adds a reply sent from the notification as yours, as Android asks of messaging apps, so
+     * you can reply again. One that failed stays in it with its text and a Try again button.
+     * A reply that went through doesn't bring back a notification closed meanwhile.
+     */
+    fun showReply(conversation: Conversation, text: String, isSent: Boolean): Unit = synchronized(this) {
+        val tag = tag(conversation)
+        val old = activeStyle(tag)
+        if (old == null && isSent) return
+        val style = NotificationCompat.MessagingStyle(old?.user ?: you())
+            .setConversationTitle(old?.conversationTitle)
+            .setGroupConversation(old?.isGroupConversation ?: false)
+        // A retried reply replaces its failed copy.
+        old?.messages?.filterNot { it.extras.getString(EXTRA_FAILED_TEXT) == text }?.forEach(style::addMessage)
+        val shown: CharSequence = if (isSent) {
+            text
+        } else {
+            SpannableStringBuilder(text).append('\n').append(
+                context.getString(R.string.notification_reply_failed),
+                StyleSpan(Typeface.ITALIC),
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+            )
+        }
         style.addMessage(
-            NotificationCompat.MessagingStyle.Message(payload.content, payload.time * 1000, sender)
-                .apply { extras.putLong(EXTRA_MESSAGE_ID, messageId) },
+            NotificationCompat.MessagingStyle.Message(shown, System.currentTimeMillis(), null as Person?)
+                .apply { if (!isSent) extras.putString(EXTRA_FAILED_TEXT, text) },
         )
-        post(tag, build(style, conversation, isSilent = false))
+        // A failure alerts, in case the shade was closed before it came.
+        post(tag, build(style, conversation, isSilent = isSent))
     }
 
     /** Drops messages read on another device, and whole conversations once nothing is left. */
-    fun clear(messageIds: Collection<Long>) {
+    fun clear(messageIds: Collection<Long>) = synchronized(this) {
         val read = messageIds.toSet()
         for (status in context.getSystemService<NotificationManager>()!!.activeNotifications) {
             val notification = status.notification
@@ -90,7 +132,10 @@ class MessageNotifications @Inject constructor(@param:ApplicationContext private
             val conversation = notification.extras.getString(EXTRA_CONVERSATION)?.let(::decodeConversation) ?: continue
             val left = style.messages.filterNot { it.extras.getLong(EXTRA_MESSAGE_ID) in read }
             if (left.size == style.messages.size) continue
-            if (left.isEmpty()) {
+            // A reply that couldn't be sent keeps it as it is, with what it answered.
+            if (left.any { it.extras.containsKey(EXTRA_FAILED_TEXT) }) continue
+            // Your own replies alone are nothing to be told about.
+            if (left.none { it.person != null }) {
                 manager.cancel(status.tag, ID)
             } else {
                 val remaining = NotificationCompat.MessagingStyle(style.user)
@@ -119,8 +164,9 @@ class MessageNotifications @Inject constructor(@param:ApplicationContext private
             .build(),
     )
 
-    private fun build(style: NotificationCompat.MessagingStyle, conversation: Conversation, isSilent: Boolean) =
-        NotificationCompat.Builder(context, CHANNEL_ID)
+    private fun build(style: NotificationCompat.MessagingStyle, conversation: Conversation, isSilent: Boolean): Notification {
+        val failed = style.messages.lastOrNull { it.person == null }?.extras?.getString(EXTRA_FAILED_TEXT)
+        return NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(context.getColor(R.color.notification_accent))
             .setStyle(style)
@@ -131,8 +177,57 @@ class MessageNotifications @Inject constructor(@param:ApplicationContext private
             .setAutoCancel(true)
             .setSilent(isSilent)
             .setContentIntent(openApp(conversation))
+            .addAction(replyAction(conversation))
+            .apply { if (failed != null) addAction(retryAction(conversation, failed)) }
             .addExtras(android.os.Bundle().apply { putString(EXTRA_CONVERSATION, encodeConversation(conversation)) })
             .build()
+    }
+
+    /** Android's inline reply. The receiver sends it without opening the app. */
+    private fun replyAction(conversation: Conversation): NotificationCompat.Action {
+        val input = RemoteInput.Builder(NotificationReplyReceiver.KEY_TEXT)
+            .setLabel(context.getString(R.string.notification_reply))
+            .build()
+        // Mutable, so Android can add the typed text. Explicit, as Android 14 requires of those.
+        val intent = PendingIntent.getBroadcast(
+            context,
+            0,
+            replyIntent(conversation, NotificationReplyReceiver.ACTION_REPLY),
+            PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        return NotificationCompat.Action.Builder(R.drawable.ic_reply, context.getString(R.string.notification_reply), intent)
+            .addRemoteInput(input)
+            .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
+            .setShowsUserInterface(false)
+            // Smart replies come from the watch itself or Android, never from a server.
+            .setAllowGeneratedReplies(true)
+            .extend(NotificationCompat.Action.WearableExtender().setHintDisplayActionInline(true))
+            .build()
+    }
+
+    private fun retryAction(conversation: Conversation, text: String): NotificationCompat.Action {
+        val intent = PendingIntent.getBroadcast(
+            context,
+            0,
+            replyIntent(conversation, NotificationReplyReceiver.ACTION_RETRY).putExtra(NotificationReplyReceiver.EXTRA_TEXT, text),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        return NotificationCompat.Action.Builder(R.drawable.ic_send, context.getString(R.string.notification_reply_retry), intent)
+            .setShowsUserInterface(false)
+            .build()
+    }
+
+    private fun replyIntent(conversation: Conversation, action: String) = Intent(context, NotificationReplyReceiver::class.java)
+        .setAction(action)
+        // The data tells conversations apart, so one's reply can never go to another.
+        .setData("conversation:${tag(conversation).hashCode()}".toUri())
+        // Sooner, and with the shorter time limit NotificationReplyReceiver keeps within.
+        .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+        .putExtra(EXTRA_CONVERSATION, encodeConversation(conversation))
+
+    private fun you() = Person.Builder().setName(context.getString(R.string.you)).build()
+
+    private fun newStyle() = NotificationCompat.MessagingStyle(you())
 
     /**
      * Says what kind of conversation this is, so a group can't be mistaken for one
@@ -195,8 +290,9 @@ class MessageNotifications @Inject constructor(@param:ApplicationContext private
         manager.notify(tag, ID, notification)
     }
 
-    private fun active(tag: String): Notification? =
+    private fun activeStyle(tag: String): NotificationCompat.MessagingStyle? =
         context.getSystemService<NotificationManager>()!!.activeNotifications.find { it.tag == tag }?.notification
+            ?.let(NotificationCompat.MessagingStyle::extractMessagingStyleFromNotification)
 
     /** Round, as Android would otherwise show it square. A late avatar isn't worth a late notification. */
     private suspend fun avatar(payload: PushPayload): Bitmap? = withTimeoutOrNull(2.seconds) {
@@ -212,6 +308,9 @@ class MessageNotifications @Inject constructor(@param:ApplicationContext private
         private const val ICON_PX = 192
         private const val SYMBOL_SHIFT_PX = 7
         private const val EXTRA_MESSAGE_ID = "message_id"
+
+        /** On a reply that couldn't be sent: what you typed. */
+        private const val EXTRA_FAILED_TEXT = "failed_text"
         private const val EXTRA_CONVERSATION = "dev.ondt.zulix.CONVERSATION"
 
         /** The conversation a tapped notification was for. */

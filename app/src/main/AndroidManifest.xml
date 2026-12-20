@@ -59,6 +59,11 @@
             </intent-filter>
         </service>
 
+        <!-- Replies typed into a notification. Only Zulix's own notifications can reach it. -->
+        <receiver
+            android:name=".push.NotificationReplyReceiver"
+            android:exported="false" />
+
         <!-- WorkManager starts on demand, with Hilt's worker factory. -->
         <provider
             android:name="androidx.startup.InitializationProvider"
