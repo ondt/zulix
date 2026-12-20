@@ -15,7 +15,7 @@ XML
 aapt2 link -I "$android_jar" --manifest "$work/AndroidManifest.xml" --min-sdk-version 26 -o "$work/raw.apk"
 zipalign -P 16 4 "$work/raw.apk" "$work/unsigned.apk"
 # The input carries the dev key's signature, like the APK from `nix build`.
-apksigner sign --ks "$dev_keystore" --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android \
+apksigner sign --ks "$dev_keystore" --ks-key-alias zulix-dev --ks-pass pass:zulix-dev --key-pass pass:zulix-dev \
   --v4-signing-enabled false --out "$work/dev-signed.apk" "$work/unsigned.apk"
 echo "# a mapping" >"$work/mapping.txt"
 
@@ -64,8 +64,8 @@ run nostore "${key[@]}"
 [ "$status" = 1 ] || fail "a missing keystore exited $status"
 grep -q "ZULIX_SIGNING_STORE_FILE is not set" "$work/out" || fail "did not name the missing keystore"
 
-run dev ZULIX_SIGNING_STORE_FILE="$dev_keystore" ZULIX_SIGNING_KEY_ALIAS=androiddebugkey \
-  ZULIX_SIGNING_STORE_PASSWORD=android
+run dev ZULIX_SIGNING_STORE_FILE="$dev_keystore" ZULIX_SIGNING_KEY_ALIAS=zulix-dev \
+  ZULIX_SIGNING_STORE_PASSWORD=zulix-dev
 [ "$status" = 1 ] || fail "signing with the dev key exited $status"
 grep -q "committed dev key" "$work/out" || fail "did not say why it refused the dev key"
 [ -e "$work/out-dev.apk" ] && fail "wrote a dev-signed release"

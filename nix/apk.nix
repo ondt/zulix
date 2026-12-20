@@ -97,8 +97,8 @@ let
       ${tools}/zipalign -c -P 16 4 "$unsigned"
       mkdir -p "$out"
       ${tools}/apksigner sign \
-        --ks ${../keystore/dev.keystore} --ks-key-alias androiddebugkey \
-        --ks-pass pass:android --key-pass pass:android \
+        --ks ${../keystore/dev.keystore} --ks-key-alias zulix-dev \
+        --ks-pass pass:zulix-dev --key-pass pass:zulix-dev \
         --v4-signing-enabled false \
         --out "$out/zulix-${versionName}.apk" "$unsigned"
       # R8's map from the shortened names back to the source, for retracing crash reports from this APK.

@@ -9,7 +9,7 @@
 # A missing password or alias is asked for when stdin is a terminal.
 set -euo pipefail
 
-dev_signer=fb6171fbddddd72943858301a833168fdca3ae2cc7e843fc66419ea91d66f63c
+dev_signer=e7ae820100df595435a33b9a4292d2de8d33d10d92219119343f880440b47edb
 input=${ZULIX_APK:?ZULIX_APK is not set}
 mapping=${ZULIX_MAPPING:?ZULIX_MAPPING is not set}
 version=${ZULIX_VERSION:?ZULIX_VERSION is not set}

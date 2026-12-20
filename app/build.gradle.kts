@@ -37,9 +37,9 @@ android {
         // new build always installs over the last one. Never use it for a public release.
         create("dev") {
             storeFile = rootProject.file("keystore/dev.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+            storePassword = "zulix-dev"
+            keyAlias = "zulix-dev"
+            keyPassword = "zulix-dev"
         }
         // The prod key, named by Gradle properties (zulix.signing.*) or environment variables (ZULIX_SIGNING_*).
         val prodStore = signingSetting("storeFile")

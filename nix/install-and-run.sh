@@ -3,7 +3,7 @@
 set -euo pipefail
 
 apk=$1
-signer=fb6171fbddddd72943858301a833168fdca3ae2cc7e843fc66419ea91d66f63c
+signer=e7ae820100df595435a33b9a4292d2de8d33d10d92219119343f880440b47edb
 
 # The debug build is dev.ondt.zulix.debug, with the same activity class.
 package=$(aapt2 dump badging "$apk" 2>/dev/null | sed -n "s/^package: name='\([^']*\)'.*/\1/p" || true)

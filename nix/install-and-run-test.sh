@@ -50,8 +50,8 @@ case "$FAKE_ADB_MODE" in
   mismatch)
     # apksigner prints Java stack traces on stderr when it trips over an APK.
     printf 'WARNING: something odd\n\tat com.android.apksig.ApkVerifier.verify(ApkVerifier.java:191)\n' >&2
-    echo "Signer #1 certificate SHA-256 digest: fb6171fbddddd72943858301a833168fdca3ae2cc7e843fc66419ea91d66f63c" ;;
-  *) echo "Signer #1 certificate SHA-256 digest: fb6171fbddddd72943858301a833168fdca3ae2cc7e843fc66419ea91d66f63c" ;;
+    echo "Signer #1 certificate SHA-256 digest: e7ae820100df595435a33b9a4292d2de8d33d10d92219119343f880440b47edb" ;;
+  *) echo "Signer #1 certificate SHA-256 digest: e7ae820100df595435a33b9a4292d2de8d33d10d92219119343f880440b47edb" ;;
 esac
 FAKE
 cat >"$fake/profgen" <<'FAKE'
