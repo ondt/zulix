@@ -1,6 +1,12 @@
-# Merges a finished feature branch into main, bumps the version and runs the check.
+# Merges a finished feature branch into main, bumps the version if the APK changes and runs the check.
 # Usage: merge <branch>. Run from the main checkout, on main, with a clean tree. The branch must already be
 # rebased onto main. Its worktree in .worktrees/<branch>, if any, and the branch are removed at the end.
+#
+# The version goes up only when the branch changes what the APK is built from. That is whatever the
+# release APK's derivation (nix/apk.nix) depends on: its source fileset (app/src/main, core/src/main,
+# licenses/, NOTICE, the Gradle files and gradle/), deps.json, the debug key and the toolchain from
+# flake.nix and flake.lock. Tests, tools, docs and other tooling leave it alone. Nix decides, by
+# comparing the derivation before and after the merge; if either side fails to evaluate, it bumps.
 set -euo pipefail
 
 if [ $# -ne 1 ]; then
@@ -15,17 +21,26 @@ root=$(git rev-parse --show-toplevel 2>/dev/null) || {
 cd "$root"
 [ "$(git branch --show-current)" = main ] || { echo "Not on main." >&2; exit 1; }
 [ -z "$(git status --porcelain)" ] || { echo "main has uncommitted changes." >&2; exit 1; }
+apk_drv() { nix eval --raw "$root#apk.drvPath" 2>/dev/null || echo unknown; }
+before=$(apk_drv)
 git merge --ff-only -q "$branch" || { echo "$branch is not rebased onto main." >&2; exit 1; }
+after=$(apk_drv)
 
 code=$(sed -n 's/^ *versionCode = \([0-9]*\)$/\1/p' app/build.gradle.kts)
 name=$(sed -n 's/^ *versionName = "\([^"]*\)"$/\1/p' app/build.gradle.kts)
-new="${name%.*}.$((${name##*.} + 1))"
-sed -i "s/versionCode = $code\$/versionCode = $((code + 1))/; s/versionName = \"$name\"\$/versionName = \"$new\"/" \
-  app/build.gradle.kts
-git commit -q -m "Bump the version to $new" app/build.gradle.kts
+if [ "$before" = "$after" ] && [ "$before" != unknown ]; then
+  new=$name
+  echo "No app changes, version stays $name."
+else
+  new="${name%.*}.$((${name##*.} + 1))"
+  sed -i "s/versionCode = $code\$/versionCode = $((code + 1))/; s/versionName = \"$name\"\$/versionName = \"$new\"/" \
+    app/build.gradle.kts
+  git commit -q -m "Bump the version to $new" app/build.gradle.kts
+  echo "The app changed, version bumped from $name to $new."
+fi
 
 nix run "$root#check"
 
 if [ -d "$root/.worktrees/$branch" ]; then git worktree remove --force "$root/.worktrees/$branch"; fi
 git branch -d "$branch"
-echo "Merged $branch as $new."
+echo "Merged $branch, version $new."
