@@ -18,7 +18,8 @@
       buildTools = versions.build-tools;
       platform = builtins.replaceStrings [ "." ] [ "-" ] versions.compile-sdk;
 
-      systems = lib.intersectLists (builtins.attrNames android-nixpkgs.sdk) lib.systems.flakeExposed;
+      # Linux only: the scripts need KVM and setsid.
+      systems = [ "x86_64-linux" ];
 
       perSystem =
         system:
@@ -182,16 +183,6 @@
             + builtins.readFile ./nix/sign-release.sh;
           };
 
-          # The SDK's apksigner, for re-signing the APK from `nix build` with another key.
-          apksigner = pkgs.writeShellApplication {
-            name = "apksigner";
-            meta.description = "Run the Android SDK's apksigner, for re-signing the APK from `nix build` with another key";
-            runtimeInputs = [ jdk ];
-            text = ''
-              exec ${sdkRoot}/build-tools/${buildTools}/apksigner "$@"
-            '';
-          };
-
           # R8's retrace, for crash reports from a release APK. The mapping comes with the APK.
           retrace = pkgs.writeShellApplication {
             name = "zulix-retrace";
@@ -314,12 +305,8 @@
             debug = app debug;
             check = app check;
             update-gradle-deps = app updateGradleDeps;
-            apksigner = app apksigner;
             retrace = app retrace;
             merge = app merge;
-          }
-          # The only Linux system is x86_64-linux, and the scripts need KVM and setsid.
-          // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
             emulator = app emulator;
             profile-server = app profileServer;
             baseline-profile = app baselineProfile;
