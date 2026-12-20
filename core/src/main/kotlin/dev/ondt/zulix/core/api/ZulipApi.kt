@@ -173,8 +173,19 @@ class ZulipApi(
         before: Int,
         after: Int,
         includeAnchor: Boolean = true,
+        /** A "has" operand, such as "image", to look only at the messages of [narrow] that have one. */
+        has: String? = null,
     ): MessagesResult = call(HttpMethod.Get, "messages") {
-        narrow?.let { parameter("narrow", it.toApi(selfUserId)) }
+        val terms = narrow?.toApi(selfUserId).orEmpty() +
+            listOfNotNull(
+                has?.let {
+                    buildJsonObject {
+                        put("operator", "has")
+                        put("operand", it)
+                    }
+                },
+            )
+        if (terms.isNotEmpty()) parameter("narrow", JsonArray(terms))
         parameter(
             "anchor",
             when (anchor) {

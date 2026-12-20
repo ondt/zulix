@@ -149,14 +149,19 @@ fun FeedScreen(
     var selected by remember { mutableStateOf<Message?>(null) }
     var reactingTo by remember { mutableStateOf<Message?>(null) }
     var reactorsOf by remember { mutableStateOf<Long?>(null) }
-    CompositionLocalProvider(LocalWidgetHost provides viewModel.widgets) {
+    // The image viewer opened from here follows this feed.
+    val environment = LocalContentEnvironment.current
+    val feedEnvironment = remember(environment, screen) {
+        environment.copy(onOpenInGallery = { onNavigate(Screen.ImageViewer(listOf(it), feed = screen)) })
+    }
+    CompositionLocalProvider(LocalWidgetHost provides viewModel.widgets, LocalContentEnvironment provides feedEnvironment) {
         FeedContent(
             narrow = viewModel.narrow, state = state, status = status, snackbar = snackbar,
             actions = remember(viewModel) {
                 FeedActions(
                     viewModel::loadOlder, viewModel::loadNewer, viewModel::retry, viewModel::jumpToNewest,
                     viewModel::markAllRead, viewModel::onSeen, viewModel::retrySend, viewModel::discard,
-                    viewModel::toggleReaction, onShowReactors = { reactorsOf = it.id },
+                    viewModel::toggleReaction, onShowReactors = { reactorsOf = it.id }, takeFocus = viewModel::takeFocus,
                 )
             },
             onBack = onBack, onNavigate = onNavigate, onLongPress = { selected = it }, onShowTopics = onShowTopics,
@@ -235,6 +240,8 @@ class FeedActions(
     val discard: (String) -> Unit = {},
     val toggleReaction: (Message, Emoji) -> Unit = { _, _ -> },
     val onShowReactors: (Message) -> Unit = {},
+    /** The message the image viewer showed last, once, for the list to show it as it comes back. */
+    val takeFocus: () -> Long? = { null },
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -416,6 +423,16 @@ private fun MessageList(
         initialFirstVisibleItemScrollOffset = if (feed.initialAnchor == null) 0 else -(constraints.maxHeight * 3 / 4),
     )
 
+    // Back from the image viewer: at the message of the image it showed last, its end a third of the way up.
+    val height = constraints.maxHeight
+    // Before the first layout, so the list never shows where it was first.
+    remember(list) {
+        actions.takeFocus()?.also { focus ->
+            val index = items.indexOfFirst { it is FeedItem.Posted && it.message.id == focus }
+            if (index >= 0) list.requestScrollToItem(index, -(height / 3))
+        }
+    }
+
     MarkSeen(list, items, actions.onSeen)
     LoadAtEdges(list, actions)
     FollowNewest(list, items, feed.hasNewest)
@@ -511,23 +528,16 @@ private fun MessageList(
     }
 }
 
-/**
- * Opens [image] in the image viewer with the feed's other images, oldest first, at most
- * [IMAGES_AROUND] on either side of it.
- */
+/** Opens [image] in the image viewer, which pages through the feed's other images too. */
 private fun openWithOthers(image: Image, items: List<FeedItem>, environment: ContentEnvironment) {
-    val messages = items.mapNotNull { (it as? FeedItem.Posted)?.message }.sortedBy { it.id }
-    val found = viewerImages(messages, environment)
     // The same picture can be in two messages: the one tapped is that very object.
-    val index = found.indexOfFirst { it.first === image }.takeIf { it >= 0 } ?: found.indexOfFirst { it.first == image }
-    if (index < 0) return environment.onOpenImage(image)
-    val from = (index - IMAGES_AROUND).coerceAtLeast(0)
-    val to = (index + IMAGES_AROUND + 1).coerceAtMost(found.size)
-    environment.onOpenImages(found.subList(from, to).map { it.second }, index - from)
+    val message = items.firstNotNullOfOrNull { item ->
+        (item as? FeedItem.Posted)?.message?.takeIf { message -> viewerImages(listOf(message), environment).any { it.first === image } }
+    }
+    val found = message?.let { viewerImages(listOf(it), environment) }.orEmpty()
+    val viewed = found.firstOrNull { it.first === image } ?: return environment.onOpenImage(image)
+    environment.onOpenInGallery(viewed.second)
 }
-
-/** Enough to page through, few enough to keep with the screen when the app is put away. */
-private const val IMAGES_AROUND = 100
 
 /** While the server is asked quietly about what's older than the messages saved on the phone. */
 @Composable

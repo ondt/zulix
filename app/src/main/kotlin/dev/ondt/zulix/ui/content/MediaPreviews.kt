@@ -337,30 +337,53 @@ private fun galleryPictureUrl(image: Image, environment: ContentEnvironment): St
 internal fun viewerImages(messages: List<Message>, environment: ContentEnvironment): List<Pair<Image, ViewerImage>> {
     val found = ArrayList<Pair<Image, ViewerImage>>()
     for (message in messages) {
-        fun add(image: Image, picture: String) {
-            if (image.kind != MediaKind.IMAGE) return
-            found += image to ViewerImage(image.originalUrl, image.title, message.senderName, pictureSpotKey(picture))
+        message.forEachViewerImage { image, inGallery ->
+            val picture = if (inGallery) galleryPictureUrl(image, environment) else environment.absolute(image.thumbnailUrl)
+            found += image to ViewerImage(image.originalUrl, image.title, message.senderName, pictureSpotKey(picture), message.id)
+            true
         }
-        fun inlines(list: List<Inline>) {
-            for (inline in pictures(list)) add(inline.image, environment.absolute(inline.image.thumbnailUrl))
-        }
-        fun blocks(list: List<Block>) {
-            for (block in list) {
-                when (block) {
-                    is Block.Paragraph -> inlines(block.inlines)
-                    is Block.Heading -> inlines(block.inlines)
-                    is Block.Quote -> blocks(block.blocks)
-                    is Block.ItemList -> block.items.forEach(::blocks)
-                    is Block.Spoiler -> blocks(block.header + block.content)
-                    is Block.Images -> block.images.forEach { add(it, galleryPictureUrl(it, environment)) }
-                    is Block.Table -> (listOf(block.header) + block.rows).forEach { row -> row.forEach { inlines(it.inlines) } }
-                    else -> {}
-                }
-            }
-        }
-        blocks(message.content.blocks)
     }
     return found
+}
+
+/** Whether [viewerImages] finds an image in [message]. */
+internal fun hasViewerImages(message: Message): Boolean {
+    var found = false
+    message.forEachViewerImage { _, _ ->
+        found = true
+        false
+    }
+    return found
+}
+
+/**
+ * Calls [action] on each image of the message the viewer shows, with whether it's in a gallery
+ * rather than in the text, until it returns false.
+ */
+private fun Message.forEachViewerImage(action: (image: Image, inGallery: Boolean) -> Boolean) {
+    var going = true
+    fun add(image: Image, inGallery: Boolean) {
+        if (going && image.kind == MediaKind.IMAGE) going = action(image, inGallery)
+    }
+    fun inlines(list: List<Inline>) {
+        for (inline in pictures(list)) add(inline.image, inGallery = false)
+    }
+    fun blocks(list: List<Block>) {
+        for (block in list) {
+            if (!going) return
+            when (block) {
+                is Block.Paragraph -> inlines(block.inlines)
+                is Block.Heading -> inlines(block.inlines)
+                is Block.Quote -> blocks(block.blocks)
+                is Block.ItemList -> block.items.forEach(::blocks)
+                is Block.Spoiler -> blocks(block.header + block.content)
+                is Block.Images -> block.images.forEach { add(it, inGallery = true) }
+                is Block.Table -> (listOf(block.header) + block.rows).forEach { row -> row.forEach { inlines(it.inlines) } }
+                else -> {}
+            }
+        }
+    }
+    blocks(content.blocks)
 }
 
 /** The key of a picture in [InlineText]'s inline content. */

@@ -1219,6 +1219,22 @@ class ZulipSession(
     /** Of [lookingUp], those an event changed meanwhile, so the answer may be out of date. */
     private val changedWhileLookingUp = HashSet<Long>()
 
+    /**
+     * The ID of the message of [narrow] with an image next to [from], older or newer, or null
+     * if the server says there's none, for the image viewer to skip stretches without images.
+     * It's saved like other single messages ([MessageStore.saveFetched]): a has:image answer
+     * shows nothing about the narrow's other messages, so it proves no span. The server's
+     * has:image also counts video and YouTube previews, so the message may show no image.
+     */
+    suspend fun nextWithImage(narrow: Narrow, from: Long, older: Boolean): Long? {
+        val self = state.filterNotNull().first().selfUserId
+        val before = if (older) 1 else 0
+        val result = api.messages(narrow, self, Anchor.At(from), before, 1 - before, includeAnchor = false, has = "image")
+        val found = result.messages.filter { if (older) it.id < from else it.id > from }
+        store.saveFetched(found, self)
+        return if (older) found.maxOfOrNull { it.id } else found.minOfOrNull { it.id }
+    }
+
     private var lookUps: Job? = null
 
     /**

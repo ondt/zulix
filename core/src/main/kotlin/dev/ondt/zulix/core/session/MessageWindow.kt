@@ -276,58 +276,56 @@ class MessageWindow internal constructor(
 
     // region Paging
 
-    fun loadOlder() {
-        scope.launch(session.confined) {
-            val state = _state.value
-            if (!opened || fetch?.isActive == true || check?.isActive == true) return@launch
-            if (uncheckedBelow != null) return@launch checkOlder()
-            if (state.hasOldest || lo <= 0) return@launch
-            val realm = session.state.value ?: return@launch
-            var span = known(realm).find(lo - 1)
-            // The page may be on its way already.
-            while (span == null && prefetch?.isActive == true) {
-                _state.update { it.copy(isLoadingOlder = true, error = null) }
-                prefetch?.join()
-                _state.update { it.copy(isLoadingOlder = false) }
-                if (!opened || fetch?.isActive == true || lo <= 0) return@launch
-                span = known(session.state.value ?: return@launch).find(lo - 1)
-            }
-            if (span != null) {
-                lo = page(realm, span.first, lo - 1, descending = true, PAGE).bound ?: span.first
-                requery()
-                publish()
-                prefetchNearEdge()
-                return@launch
-            }
+    /** Returns the job that pages, which may leave a fetch running, shown by [FeedState.isLoadingOlder]. */
+    fun loadOlder(): Job = scope.launch(session.confined) {
+        val state = _state.value
+        if (!opened || fetch?.isActive == true || check?.isActive == true) return@launch
+        if (uncheckedBelow != null) return@launch checkOlder()
+        if (state.hasOldest || lo <= 0) return@launch
+        val realm = session.state.value ?: return@launch
+        var span = known(realm).find(lo - 1)
+        // The page may be on its way already.
+        while (span == null && prefetch?.isActive == true) {
             _state.update { it.copy(isLoadingOlder = true, error = null) }
-            fetchServer(Fetch.OLDER, Anchor.At(lo), PAGE, 0, includeAnchor = false)
+            prefetch?.join()
+            _state.update { it.copy(isLoadingOlder = false) }
+            if (!opened || fetch?.isActive == true || lo <= 0) return@launch
+            span = known(session.state.value ?: return@launch).find(lo - 1)
         }
+        if (span != null) {
+            lo = page(realm, span.first, lo - 1, descending = true, PAGE).bound ?: span.first
+            requery()
+            publish()
+            prefetchNearEdge()
+            return@launch
+        }
+        _state.update { it.copy(isLoadingOlder = true, error = null) }
+        fetchServer(Fetch.OLDER, Anchor.At(lo), PAGE, 0, includeAnchor = false)
     }
 
-    fun loadNewer() {
-        scope.launch(session.confined) {
-            val state = _state.value
-            if (!opened || state.hasNewest || fetch?.isActive == true) return@launch
-            val realm = session.state.value ?: return@launch
-            var span = if (hi == LIVE) null else known(realm).find(hi + 1)
-            while (span == null && hi != LIVE && prefetch?.isActive == true) {
-                _state.update { it.copy(isLoadingNewer = true, error = null) }
-                prefetch?.join()
-                _state.update { it.copy(isLoadingNewer = false) }
-                if (!opened || fetch?.isActive == true || hi == LIVE) return@launch
-                span = known(session.state.value ?: return@launch).find(hi + 1)
-            }
-            if (span != null) {
-                hi = page(realm, hi + 1, span.last, descending = false, PAGE).bound ?: span.last
-                requery()
-                publish()
-                prefetchNearEdge()
-                return@launch
-            }
+    /** Returns the job that pages, which may leave a fetch running, shown by [FeedState.isLoadingNewer]. */
+    fun loadNewer(): Job = scope.launch(session.confined) {
+        val state = _state.value
+        if (!opened || state.hasNewest || fetch?.isActive == true) return@launch
+        val realm = session.state.value ?: return@launch
+        var span = if (hi == LIVE) null else known(realm).find(hi + 1)
+        while (span == null && hi != LIVE && prefetch?.isActive == true) {
             _state.update { it.copy(isLoadingNewer = true, error = null) }
-            val from = if (hi == LIVE) ids.lastOrNull() ?: lo else hi
-            fetchServer(Fetch.NEWER, Anchor.At(from), 0, PAGE, includeAnchor = false)
+            prefetch?.join()
+            _state.update { it.copy(isLoadingNewer = false) }
+            if (!opened || fetch?.isActive == true || hi == LIVE) return@launch
+            span = known(session.state.value ?: return@launch).find(hi + 1)
         }
+        if (span != null) {
+            hi = page(realm, hi + 1, span.last, descending = false, PAGE).bound ?: span.last
+            requery()
+            publish()
+            prefetchNearEdge()
+            return@launch
+        }
+        _state.update { it.copy(isLoadingNewer = true, error = null) }
+        val from = if (hi == LIVE) ids.lastOrNull() ?: lo else hi
+        fetchServer(Fetch.NEWER, Anchor.At(from), 0, PAGE, includeAnchor = false)
     }
 
     /**

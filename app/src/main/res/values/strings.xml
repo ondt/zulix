@@ -389,6 +389,9 @@
     <string name="image_sender_position"><xliff:g id="sender">%1$s</xliff:g> · <xliff:g id="position">%2$d</xliff:g> of <xliff:g id="count">%3$d</xliff:g></string>
     <string name="image_position"><xliff:g id="position">%1$d</xliff:g> of <xliff:g id="count">%2$d</xliff:g></string>
     <string name="image_failed">Couldn\'t load the image.</string>
+    <!-- Past the end of the image viewer's images while more load. -->
+    <string name="loading_older_images">Loading older images…</string>
+    <string name="loading_newer_images">Loading newer images…</string>
 
     <!-- Message bodies -->
     <!-- After a guest's name in a mention, as the web app writes "@{name} (guest)". -->

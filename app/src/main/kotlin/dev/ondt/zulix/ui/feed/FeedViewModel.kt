@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -65,6 +66,7 @@ sealed interface FeedEffect {
 class FeedViewModel @AssistedInject constructor(
     @Assisted private val screen: Screen.Feed,
     sessions: SessionManager,
+    private val openFeeds: OpenFeeds,
     private val drafts: DraftStore,
     private val openConversation: OpenConversation,
     private val notifications: MessageNotifications,
@@ -122,6 +124,49 @@ class FeedViewModel @AssistedInject constructor(
         session.typing.map(::typingHere),
         ::buildState,
     ).flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), loadedState())
+
+    /** The open window's state, whichever window that is, for the image viewer to follow. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val window: StateFlow<FeedState> = openFeed.flatMapLatest { it.feed.state }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, openFeed.value.feed.state.value)
+
+    init {
+        openFeeds.add(screen, this)
+    }
+
+    /**
+     * Pages older or newer as scrolling there would, and returns once what it fetched shows, or
+     * the fetch failed.
+     */
+    suspend fun page(older: Boolean): FeedState {
+        val feed = openFeed.value.feed
+        (if (older) feed.loadOlder() else feed.loadNewer()).join()
+        return feed.state.first { !it.isLoadingOlder && !it.isLoadingNewer && !it.isCheckingOlder }
+    }
+
+    /** What the open window shows now: [window] follows it a moment later. */
+    val windowNow: FeedState get() = openFeed.value.feed.state.value
+
+    /** Waits for the open window, whichever it is by then, to show what [predicate] wants. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    suspend fun awaitWindow(predicate: (FeedState) -> Boolean): FeedState = openFeed.flatMapLatest { it.feed.state }.first(predicate)
+
+    /**
+     * Opens the feed again at [messageId], as a link to it would: a fresh window there, which
+     * the store fills where it vouches for the messages and the server elsewhere. Only under the
+     * image viewer, so nothing shown is replaced while you look.
+     */
+    fun reopenAt(messageId: Long) = openFeed.update { old ->
+        old.scope.cancel()
+        open(Anchor.At(messageId))
+    }
+
+    suspend fun nextWithImage(from: Long, older: Boolean): Long? = session.nextWithImage(narrow, from, older)
+
+    /** The message the image viewer showed last, for the list to show when it comes back. */
+    @Volatile var focus: Long? = null
+
+    fun takeFocus(): Long? = focus.also { focus = null }
 
     private val _effects = Channel<FeedEffect>(Channel.BUFFERED)
     val effects = _effects.receiveAsFlow()
@@ -212,5 +257,8 @@ class FeedViewModel @AssistedInject constructor(
         }
     }
 
-    override fun onCleared() = setOnScreen(false)
+    override fun onCleared() {
+        openFeeds.remove(screen, this)
+        setOnScreen(false)
+    }
 }

@@ -115,8 +115,8 @@ data class ContentEnvironment(
     val codePlaygrounds: CodePlaygrounds = CodePlaygrounds.NONE,
     val onOpenLink: (String) -> Unit = {},
     val onOpenImage: (Image) -> Unit = {},
-    /** Opens the image viewer on [images], at [index]: a view's images, for it to page through. */
-    val onOpenImages: (images: List<ViewerImage>, index: Int) -> Unit = { _, _ -> },
+    /** Opens the image viewer at an image of a message, with the other images of the feed it's in. */
+    val onOpenInGallery: (ViewerImage) -> Unit = {},
     /** Opens a video where it can play; isFile is for a video file rather than a page such as YouTube's. */
     val onOpenVideo: (url: String, isFile: Boolean) -> Unit = { url, _ -> onOpenLink(url) },
     /** Plays a video file from a message in the app, where the web app opens its lightbox. */

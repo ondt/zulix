@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -40,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -74,6 +76,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
@@ -82,30 +85,41 @@ import androidx.compose.ui.unit.toSize
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import coil3.compose.LocalPlatformContext
 import coil3.memory.MemoryCache
 import coil3.request.ImageRequest
 import dev.ondt.zulix.R
+import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.data.ImageDownloads
 import dev.ondt.zulix.ui.DarkSystemBars
 import dev.ondt.zulix.ui.EntryMorph
 import dev.ondt.zulix.ui.LocalEntryMorph
+import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.ViewerImage
 import dev.ondt.zulix.ui.components.AppIconButton
+import dev.ondt.zulix.ui.content.LocalContentEnvironment
+import dev.ondt.zulix.ui.content.viewerImages
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * The images of a view, to swipe between, as the web app's lightbox pages through every image in
- * the view. Each is fitted between the top bar and the system's navigation bar, to zoom (up to
- * [Zoom.MAX]) and pan; zoomed, its edges stop at the bars, so all of it can be seen, and a swipe
- * pages on only from an edge. A tap hides the bars, the system's too, and gives the picture the
- * whole screen; another brings them back. The top bar names the image and who sent it, and has
- * the lightbox's Reset zoom (while zoomed), Download and Open.
+ * The images of a view, to swipe between. Opened from a feed, it's a second view of that feed
+ * ([ImageViewerViewModel]): its images are those of the feed's messages, and more come at an
+ * end as you near it, with a quiet line on a page of its own past the end while they load.
+ * Swiping takes the feed along, so that going back shows the image you were at. The web app's
+ * lightbox only pages through the messages it has drawn. Each image is fitted between the top
+ * bar and the system's navigation bar, to zoom (up to [Zoom.MAX]) and pan; zoomed, its edges stop
+ * at the bars, so all of it can be seen, and a swipe pages on only from an edge. A tap hides the
+ * bars, the system's too, and gives the picture the whole screen; another brings them back. The
+ * top bar names the image and who sent it, and has the lightbox's Reset zoom (while zoomed),
+ * Download and Open.
  *
  * Opened from a picture in a message, it grows out of it ([LocalEntryMorph]): the picture moves
  * and resizes between its place in the message and its place here while the black around it and
@@ -116,39 +130,82 @@ import kotlin.math.roundToInt
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ImageViewerScreen(
-    images: List<ViewerImage>,
-    index: Int,
+    screen: Screen.ImageViewer,
     absolute: (String) -> String,
     onBack: () -> Unit,
     onOpenExternally: (ViewerImage) -> Unit,
+    viewModel: ImageViewerViewModel =
+        hiltViewModel<ImageViewerViewModel, ImageViewerViewModel.Factory>(key = screen.toString()) { it.create(screen) },
 ) {
     val morph = LocalEntryMorph.current
     // What it opened from, before it's told to shrink into another picture.
     val opened = remember { morph?.let { Opened(it.cacheKey, it.aspect) } }
-    val start = index.coerceIn(0, (images.size - 1).coerceAtLeast(0))
-    val pager = rememberPagerState(initialPage = start) { images.size }
-    val current = pager.currentPage
+    val environment = LocalContentEnvironment.current
+    val gallery by viewModel.gallery.collectAsStateWithLifecycle()
+    val status by (viewModel.status ?: remember { MutableStateFlow(ConnectionStatus.LIVE) }).collectAsStateWithLifecycle()
+    val given = screen.images
+    val openedImage = given.getOrNull(screen.index)
+    val found =
+        remember(gallery?.messages, environment) { gallery?.messages?.let { viewerImages(it, environment).map { image -> image.second } } }
+    // Without the feed, or where it no longer has the image opened, the images it was given.
+    val images = found?.takeIf { list -> list.any { it.isSameAs(openedImage) } } ?: given
+    val keys = remember(images) { keysOf(images) }
+    val openedKey = remember { keys.getOrNull(images.indexOfFirst { it.isSameAs(openedImage) }.coerceAtLeast(0)) }
+    val olderPages = if (images !== given && gallery?.older == GalleryEnd.MORE) 1 else 0
+    val newerPages = if (images !== given && gallery?.newer == GalleryEnd.MORE) 1 else 0
+    val pageCount by rememberUpdatedState(olderPages + images.size + newerPages)
+    val pager = rememberPagerState(initialPage = olderPages + keys.indexOf(openedKey).coerceAtLeast(0)) { pageCount }
+    val current = pager.currentPage - olderPages
     val image = images.getOrNull(current)
-    val zooms = remember { mutableStateMapOf<Int, Zoom>() }
-    val aspects = remember { mutableStateMapOf<Int, Float>() }
+    val currentKey = keys.getOrNull(current)
+    val zooms = remember { mutableStateMapOf<String, Zoom>() }
+    val aspects = remember { mutableStateMapOf<String, Float>() }
     val scope = rememberCoroutineScope()
     val zoomSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     val zooming = remember { arrayOfNulls<Job>(1) }
-    val setZoom = { page: Int, zoom: Zoom ->
+    val setZoom = { key: String, zoom: Zoom ->
         zooming[0]?.cancel()
-        zooms[page] = zoom
+        zooms[key] = zoom
     }
-    val animateZoom = { page: Int, target: Zoom ->
+    val animateZoom = { key: String, target: Zoom ->
         zooming[0]?.cancel()
-        val from = zooms[page] ?: Zoom()
-        zooming[0] = scope.launch { animate(0f, 1f, animationSpec = zoomSpec) { fraction, _ -> zooms[page] = from.lerp(target, fraction) } }
+        val from = zooms[key] ?: Zoom()
+        zooming[0] = scope.launch { animate(0f, 1f, animationSpec = zoomSpec) { fraction, _ -> zooms[key] = from.lerp(target, fraction) } }
     }
+    val settledKey = keys.getOrNull(pager.settledPage - olderPages)
     // A page swiped away is fitted again.
-    LaunchedEffect(pager.settledPage) { zooms.keys.filter { it != pager.settledPage }.forEach(zooms::remove) }
+    LaunchedEffect(settledKey) { zooms.keys.filter { it != settledKey }.forEach(zooms::remove) }
+
+    // The feed follows: once you swiped away from the image opened, it's to show the one you're at.
+    var moved by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(settledKey) {
+        if (settledKey != null && settledKey != openedKey) moved = true
+        if (moved) images.getOrNull(pager.settledPage - olderPages)?.messageId?.let(viewModel::follow)
+    }
+    // Going back, the feed is at the image shown, even where it opened elsewhere for more images.
+    val back = {
+        image?.messageId?.let { viewModel.follow(it, scroll = moved) }
+        onBack()
+    }
+    val isClosing = morph != null && morph.isRunning && !morph.isOpening
+    LaunchedEffect(isClosing) { if (isClosing) image?.messageId?.let { viewModel.follow(it, scroll = moved) } }
+
+    // More images near an end, early enough that the next one is usually there.
+    val imageCount by rememberUpdatedState(images.size)
+    val olderOffset by rememberUpdatedState(olderPages)
+    val nearOldest by remember { derivedStateOf { pager.currentPage - olderOffset < EXTEND_MARGIN } }
+    val nearNewest by remember { derivedStateOf { pager.currentPage - olderOffset >= imageCount - EXTEND_MARGIN } }
+    LaunchedEffect(nearOldest, keys.firstOrNull(), status) { if (nearOldest) viewModel.extend(older = true) }
+    LaunchedEffect(nearNewest, keys.lastOrNull(), status) { if (nearNewest) viewModel.extend(older = false) }
+
     // Going back shrinks into the picture of the image shown.
-    LaunchedEffect(morph, current, aspects[current]) {
-        if (morph == null || image == null) return@LaunchedEffect
-        if (current == start) morph.shrinksInto(null, 0f) else morph.shrinksInto(image.spotKey ?: NoSpot, aspects[current] ?: 1f)
+    LaunchedEffect(morph, currentKey, aspects[currentKey]) {
+        if (morph == null || image == null || currentKey == null) return@LaunchedEffect
+        if (currentKey == openedKey && !moved) {
+            morph.shrinksInto(null, 0f)
+        } else {
+            morph.shrinksInto(image.spotKey ?: NoSpot, aspects[currentKey] ?: 1f)
+        }
     }
 
     val barLayer = rememberGraphicsLayer()
@@ -161,47 +218,73 @@ fun ImageViewerScreen(
     val insets = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout)
     DarkSystemBars()
     // Back to the screen below with its system bars, already on the way there.
-    SystemBarsHidden(barsHidden && !(morph != null && morph.isRunning && !morph.isOpening))
+    SystemBarsHidden(barsHidden && !isClosing)
 
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
     val saved = stringResource(R.string.image_saved)
     val notSaved = stringResource(R.string.image_save_failed)
+    // The count shows only once both ends are known, so that it doesn't change under you.
+    val isCounted = images.size > 1 && (images === given || (gallery?.older == GalleryEnd.DONE && gallery?.newer == GalleryEnd.DONE))
 
     Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = morph?.progress ?: 1f) }) {
-        HorizontalPager(pager, Modifier.fillMaxSize(), pageSpacing = 16.dp, beyondViewportPageCount = 1) { page ->
-            val shown = images[page]
+        HorizontalPager(
+            pager,
+            Modifier.fillMaxSize(),
+            pageSpacing = 16.dp,
+            beyondViewportPageCount = 1,
+            key = { page ->
+                when (val index = page - olderPages) {
+                    in keys.indices -> keys[index]
+                    -1 -> OLDER_END
+                    else -> NEWER_END
+                }
+            },
+        ) { page ->
+            val index = page - olderPages
+            val shown = images.getOrNull(index)
+            val key = keys.getOrNull(index)
+            if (shown == null || key == null) {
+                EndPage(older = index < 0)
+                return@HorizontalPager
+            }
             ImagePage(
                 url = absolute(shown.url),
                 title = shown.title,
-                placeholder = opened?.cacheKey?.takeIf { page == start },
-                fallbackAspect = opened?.aspect?.takeIf { page == start },
-                zoom = zooms[page] ?: Zoom(),
-                onZoom = { setZoom(page, it) },
-                onAnimateZoom = { animateZoom(page, it) },
+                placeholder = opened?.cacheKey?.takeIf { key == openedKey },
+                fallbackAspect = opened?.aspect?.takeIf { key == openedKey },
+                zoom = zooms[key] ?: Zoom(),
+                onZoom = { setZoom(key, it) },
+                onAnimateZoom = { animateZoom(key, it) },
                 morph = morph,
                 // Read while drawing: the pager doesn't compose its pages again for this.
                 isCurrent = { pager.currentPage == page },
                 bars = bars,
                 insets = insets,
                 onTap = { barsHidden = !barsHidden },
-                onAspect = { aspects[page] = it },
+                onAspect = { aspects[key] = it },
             )
         }
         TopAppBar(
             title = {
                 Column {
-                    Text(image?.title?.ifEmpty { null } ?: stringResource(R.string.image), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (image !=
+                        null
+                    ) {
+                        Text(image.title.ifEmpty { stringResource(R.string.image) }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                     val sender = image?.sender
                     val under = when {
-                        images.size > 1 && sender != null -> stringResource(
+                        image == null -> null
+
+                        isCounted && sender != null -> stringResource(
                             R.string.image_sender_position,
                             sender,
                             current + 1,
                             images.size,
                         )
 
-                        images.size > 1 -> stringResource(R.string.image_position, current + 1, images.size)
+                        isCounted -> stringResource(R.string.image_position, current + 1, images.size)
 
                         else -> sender
                     }
@@ -223,18 +306,18 @@ fun ImageViewerScreen(
                     alpha = shown.coerceIn(0f, 1f)
                 }
                 .fadingWith(morph, barLayer),
-            navigationIcon = { AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack, tint = Color.White) },
+            navigationIcon = { AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back), back, tint = Color.White) },
             actions = {
                 // The lightbox's Reset zoom, while there's a zoom to reset; a double tap does the same.
                 AnimatedVisibility(
-                    (zooms[current]?.scale ?: Zoom.MIN) > Zoom.MIN,
+                    (currentKey?.let(zooms::get)?.scale ?: Zoom.MIN) > Zoom.MIN,
                     enter = fadeIn(motion.fastEffectsSpec()) + scaleIn(motion.fastSpatialSpec()),
                     exit = fadeOut(motion.fastEffectsSpec()) + scaleOut(motion.fastSpatialSpec()),
                 ) {
                     AppIconButton(
                         R.drawable.ic_zoom_in_map,
                         stringResource(R.string.reset_zoom),
-                        { animateZoom(current, Zoom()) },
+                        { currentKey?.let { animateZoom(it, Zoom()) } },
                         tint = Color.White,
                     )
                 }
@@ -246,12 +329,14 @@ fun ImageViewerScreen(
                         }
                     }, tint = Color.White)
                 }
-                AppIconButton(
-                    R.drawable.ic_external_link,
-                    stringResource(R.string.open_in_browser),
-                    { image?.let(onOpenExternally) },
-                    tint = Color.White,
-                )
+                if (image != null) {
+                    AppIconButton(
+                        R.drawable.ic_external_link,
+                        stringResource(R.string.open_in_browser),
+                        { onOpenExternally(image) },
+                        tint = Color.White,
+                    )
+                }
             },
             windowInsets = insets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
             colors = TopAppBarDefaults.topAppBarColors(
@@ -439,6 +524,37 @@ private class Opened(val cacheKey: MemoryCache.Key?, val aspect: Float)
 
 /** A spot no picture has, to leave without shrinking into one. */
 private object NoSpot
+
+/** How many images from an end more are brought there. */
+private const val EXTEND_MARGIN = 3
+
+private const val OLDER_END = "older end"
+private const val NEWER_END = "newer end"
+
+/** Whether this is [other], the image of the same picture in the same message. */
+private fun ViewerImage.isSameAs(other: ViewerImage?) =
+    other != null && messageId == other.messageId && spotKey == other.spotKey && url == other.url
+
+/** Keys for the pager that stay with each image as more come at the ends: its message and its place there. */
+private fun keysOf(images: List<ViewerImage>): List<String> {
+    val seen = HashMap<Any?, Int>()
+    return images.map { image ->
+        val owner: Any? = image.messageId ?: image.url
+        val n = seen.merge(owner, 1, Int::plus)!! - 1
+        "$owner/$n"
+    }
+}
+
+/** Past an end where more images may come: a quiet line while they load. */
+@Composable
+private fun EndPage(older: Boolean) = Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+    Text(
+        stringResource(if (older) R.string.loading_older_images else R.string.loading_newer_images),
+        style = MaterialTheme.typography.bodySmall,
+        color = Color.White.copy(alpha = 0.7f),
+        textAlign = TextAlign.Center,
+    )
+}
 
 /**
  * Hides the system bars while [hidden]; a swipe from the edge shows them for a moment. Leaving

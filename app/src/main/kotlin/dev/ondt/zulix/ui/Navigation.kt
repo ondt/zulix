@@ -19,8 +19,11 @@ sealed interface Screen : NavKey {
 
     @Serializable data class NewConversation(val channelId: Int? = null) : Screen
 
-    /** The images of the view it was opened from, in message order, starting at [index]. */
-    @Serializable data class ImageViewer(val images: List<ViewerImage>, val index: Int = 0) : Screen
+    /**
+     * [images], in message order, starting at [index]. Opened from a [feed], it shows that feed's
+     * images instead and follows it, starting at the one image given.
+     */
+    @Serializable data class ImageViewer(val images: List<ViewerImage>, val index: Int = 0, val feed: Feed? = null) : Screen
 
     /** An uploaded or linked video file, played in the app. */
     @Serializable data class VideoPlayer(val url: String, val title: String) : Screen
@@ -57,10 +60,16 @@ sealed interface Screen : NavKey {
 }
 
 /**
- * An image for the image viewer: its original's [url] as the message has it, who sent it, and the
- * key of the picture in the message the viewer grows out of and shrinks into.
+ * An image for the image viewer: its original's [url] as the message has it, who sent it, the
+ * key of the picture in the message the viewer grows out of and shrinks into, and the message.
  */
-@Serializable data class ViewerImage(val url: String, val title: String, val sender: String? = null, val spotKey: String? = null)
+@Serializable data class ViewerImage(
+    val url: String,
+    val title: String,
+    val sender: String? = null,
+    val spotKey: String? = null,
+    val messageId: Long? = null,
+)
 
 fun Conversation.toScreen() = Screen.Feed(Narrow.InConversation(this))
 
