@@ -68,7 +68,7 @@ internal data class Zoom(val scale: Float = 1f, val offset: Offset = Offset.Zero
 
     companion object {
         const val MIN = 1f
-        const val MAX = 8f
+        const val MAX = 16f
         const val DOUBLE_TAP = 2.5f
 
         /** How near an edge, in pixels, counts as at it. */
