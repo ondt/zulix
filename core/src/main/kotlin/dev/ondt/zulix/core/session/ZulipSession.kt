@@ -963,7 +963,7 @@ class ZulipSession(
         val direct = realm.recentDirect.entries.sortedByDescending { it.value }.take(DIRECT_READY).map { it.key }
         if (!wantsReady) return (opened + direct).distinct()
         val unread = realm.unreads.byConversation.entries.filter { wanted(it.key) }
-            .sortedByDescending { it.value.max() }.take(UNREAD_READY).map { it.key }
+            .map { it.key to it.value.max() }.sortedByDescending { it.second }.take(UNREAD_READY).map { it.first }
         // The newest first, as Recent has them.
         val recent = saved.keys.filter(::wanted).take(RECENT_READY)
         return (opened + direct + unread + recent).distinct().take(READY_CAP)
