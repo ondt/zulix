@@ -180,7 +180,7 @@ class FeedViewModel @AssistedInject constructor(
         reply = { to, content -> session.send(content, to) },
     )
 
-    suspend fun emojiSections(): List<EmojiSection> = session.emojiSections()
+    suspend fun emojiSections(rowLength: Int): List<EmojiSection> = session.emojiSections(rowLength)
     val lastEmojiSections: List<EmojiSection>? get() = session.lastEmojiSections
 
     fun markUnreadFrom(message: Message) = attempt {

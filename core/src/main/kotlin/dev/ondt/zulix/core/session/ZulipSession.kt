@@ -16,6 +16,7 @@ import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.Reaction
 import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.model.UserSettings
+import dev.ondt.zulix.core.model.WEB_EMOJI_ROW
 import dev.ondt.zulix.core.model.emojiSections
 import dev.ondt.zulix.core.model.frequentEmoji
 import dev.ondt.zulix.core.store.Change
@@ -1563,14 +1564,14 @@ class ZulipSession(
         frequentEmoji(reactionsToCount(realm, picks), realm.selfUserId, picks)
     }
 
-    /** Everything you can react with. */
-    suspend fun emojiSections(): List<EmojiSection> = withContext(confined) {
+    /** Everything you can react with, with Frequently used counted in rows of [rowLength]. */
+    suspend fun emojiSections(rowLength: Int = WEB_EMOJI_ROW): List<EmojiSection> = withContext(confined) {
         val realm = _state.filterNotNull().first()
         val names = emojiNames ?: api.emojiNames(realm.emojiDataUrl).also { emojiNames = it }
         val custom = realm.customEmoji.values.filter { it.isActive }.sortedBy { it.id.toIntOrNull() ?: Int.MAX_VALUE }
             .map { Emoji(Emoji.CUSTOM, it.id, it.name) } + Emoji.zulip
         val picks = _emojiPicks.value
-        emojiSections(names, custom, frequentEmoji(reactionsToCount(realm, picks), realm.selfUserId, picks))
+        emojiSections(names, custom, frequentEmoji(reactionsToCount(realm, picks), realm.selfUserId, picks, rowLength))
             .also { lastEmojiSections = it }
     }
 

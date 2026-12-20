@@ -113,7 +113,8 @@ fun EmojiPickerSheet(
     realm: RealmState,
     /** What to show while [load] works, if it has answered before. */
     last: List<EmojiSection>?,
-    load: suspend () -> List<EmojiSection>,
+    /** Gets the sections, with Frequently used counted in rows as long as the picker's. */
+    load: suspend (rowLength: Int) -> List<EmojiSection>,
     onPick: (Emoji) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -136,17 +137,18 @@ private fun EmojiPicker(
     realm: RealmState,
     yours: Set<Emoji>,
     last: List<EmojiSection>?,
-    load: suspend () -> List<EmojiSection>,
+    load: suspend (rowLength: Int) -> List<EmojiSection>,
     onPick: (Emoji) -> Unit,
-) {
+) = BoxWithConstraints(Modifier.fillMaxWidth().fillMaxHeight(0.8f)) {
+    val columns = columnsFor(maxWidth)
     var query by rememberSaveable { mutableStateOf("") }
     var attempt by remember { mutableIntStateOf(0) }
     var named by remember { mutableStateOf<Emoji?>(null) }
     // The last sections stay when asking again fails: only the frequently used ones may be out of date.
-    val sections by produceState(last?.let(Sections::Loaded) ?: Sections.Loading, attempt) {
+    val sections by produceState(last?.let(Sections::Loaded) ?: Sections.Loading, attempt, columns) {
         if (value !is Sections.Loaded) value = Sections.Loading
         value = try {
-            Sections.Loaded(load())
+            Sections.Loaded(load(columns))
         } catch (e: IOException) {
             value as? Sections.Loaded ?: Sections.Failed(e)
         } catch (e: ZulipException) {
@@ -155,7 +157,7 @@ private fun EmojiPicker(
     }
     val picker = Picker(realm, yours, onPick, onShowName = { named = it })
     val grid = rememberLazyGridState() // kept here, so clearing a search returns to where you were
-    Column(Modifier.fillMaxWidth().fillMaxHeight(0.8f)) {
+    Column(Modifier.fillMaxSize()) {
         val filterLabel = stringResource(R.string.emoji_filter_label)
         // Material 3's search bar field: filled, fully rounded, 56 dp, without the bar's expanding.
         TextField(
