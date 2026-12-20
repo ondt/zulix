@@ -62,7 +62,7 @@ jobs:
       - name: Check the tag against the version
         if: steps.key.outputs.present == 'true'
         run: |
-          version=$(nix eval --raw .#apk-unsigned.version)
+          version=$(nix eval --raw .#apk.version)
           if [ "$GITHUB_REF_NAME" != "v$version" ]; then
             echo "::error::Tag $GITHUB_REF_NAME doesn't match versionName $version; tag v$version instead."
             exit 1

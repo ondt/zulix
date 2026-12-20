@@ -37,7 +37,7 @@ So `nix run` alone gives the dev build, while `nix build` alone gives the optimi
 
 Both builds are signed with a debug key committed to this repository, so a new build installs over
 the old one and keeps your login. Because that key is public, don't hand out APKs signed with it.
-`nix run .#release-signed` signs the optimized build with your own key instead.
+`nix run .#release-signed` re-signs the optimized build with your own key instead.
 
 ## License
 

@@ -14,6 +14,9 @@ cat >"$work/AndroidManifest.xml" <<'XML'
 XML
 aapt2 link -I "$android_jar" --manifest "$work/AndroidManifest.xml" --min-sdk-version 26 -o "$work/raw.apk"
 zipalign -P 16 4 "$work/raw.apk" "$work/unsigned.apk"
+# The input carries the debug key's signature, like the APK from `nix build`.
+apksigner sign --ks "$debug_keystore" --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android \
+  --v4-signing-enabled false --out "$work/debug-signed.apk" "$work/unsigned.apk"
 echo "# a mapping" >"$work/mapping.txt"
 
 keytool -genkeypair -keystore "$work/release.p12" -storetype PKCS12 -storepass test-pass \
@@ -23,7 +26,7 @@ run() {
   local name=$1
   shift
   # env -i: nothing from the caller's environment, a real key above all, leaks in.
-  env -i PATH="$PATH" HOME="$work" TMPDIR="$work" ZULIX_UNSIGNED_APK="$work/unsigned.apk" ZULIX_VERSION=9.9.9 \
+  env -i PATH="$PATH" HOME="$work" TMPDIR="$work" ZULIX_APK="$work/debug-signed.apk" ZULIX_VERSION=9.9.9 \
     ZULIX_MAPPING="$work/mapping.txt" "$@" bash "$here/sign-release.sh" "$work/out-$name.apk" </dev/null >"$work/out" 2>&1 && status=0 || status=$?
   if [ -n "${SHOW:-}" ]; then
     echo "--- $name (exit $status)"
@@ -39,7 +42,9 @@ key=(ZULIX_SIGNING_KEY_ALIAS=zulix ZULIX_SIGNING_STORE_PASSWORD=test-pass)
 
 run file ZULIX_SIGNING_STORE_FILE="$work/release.p12" "${key[@]}"
 [ "$status" = 0 ] || fail "signing with a keystore file exited $status"
-apksigner verify "$work/out-file.apk" || fail "the signed APK does not verify"
+certs=$(apksigner verify --print-certs "$work/out-file.apk") || fail "the signed APK does not verify"
+debug_digest=$(apksigner verify --print-certs "$work/debug-signed.apk" | sed -n 's/.*certificate SHA-256 digest: //p' | sort -u)
+grep -q "$debug_digest" <<<"$certs" && fail "the debug signature is still in the re-signed APK"
 grep -q "^Signed $work/out-file.apk" "$work/out" || fail "did not print the output path"
 cmp -s "$work/mapping.txt" "$work/out-file-mapping.txt" || fail "did not put the R8 mapping next to the APK"
 digest=$(sed -n 's/^Signer SHA-256: //p' "$work/out")

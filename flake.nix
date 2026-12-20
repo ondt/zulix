@@ -160,10 +160,10 @@
                 exec ${lib.getExe installAndRun} "$apk"
               '';
 
-          # Signs the sandbox-built unsigned APK with a real key from the environment. The key never enters the store.
+          # Re-signs the sandbox-built APK with a real key from the environment. The key never enters the store.
           releaseSigned = pkgs.writeShellApplication {
             name = "zulix-release-signed";
-            meta.description = "Optimized build signed with your own release key from ZULIX_SIGNING_* variables, into out/zulix-<version>.apk; installs nothing";
+            meta.description = "Optimized build re-signed with your own release key from ZULIX_SIGNING_* variables, into out/zulix-<version>.apk; installs nothing";
             runtimeInputs = [
               jdk
               pkgs.coreutils
@@ -172,9 +172,9 @@
               pkgs.gnused
             ];
             runtimeEnv = {
-              ZULIX_UNSIGNED_APK = "${apk.apk-unsigned}/zulix-unsigned.apk";
-              ZULIX_MAPPING = "${apk.apk-unsigned}/mapping.txt";
-              ZULIX_VERSION = apk.apk-unsigned.version;
+              ZULIX_APK = "${apk}/zulix-${apk.version}.apk";
+              ZULIX_MAPPING = "${apk}/zulix-${apk.version}-mapping.txt";
+              ZULIX_VERSION = apk.version;
             };
             text = ''
               export PATH="${env.BUILD_TOOLS}:$PATH"
@@ -182,10 +182,10 @@
             + builtins.readFile ./nix/sign-release.sh;
           };
 
-          # The SDK's apksigner, for signing `nix build .#apk-unsigned` with another key.
+          # The SDK's apksigner, for re-signing the APK from `nix build` with another key.
           apksigner = pkgs.writeShellApplication {
             name = "apksigner";
-            meta.description = "Run the Android SDK's apksigner, for signing `nix build .#apk-unsigned` with another key";
+            meta.description = "Run the Android SDK's apksigner, for re-signing the APK from `nix build` with another key";
             runtimeInputs = [ jdk ];
             text = ''
               exec ${sdkRoot}/build-tools/${buildTools}/apksigner "$@"
@@ -207,9 +207,9 @@
               "Record the Gradle dependencies of the Nix APK build in deps.json; run it after any dependency change"
               ''
                 cd "$root"
-                ${apk.apk-unsigned.mitmCache.updateScript}
+                ${apk.mitmCache.updateScript}
                 # The update script exits 0 even when Gradle fails, so prove the new lockfile with an offline build.
-                if ! nix build .#apk-unsigned --no-link; then
+                if ! nix build .#apk --no-link; then
                   echo "deps.json is incomplete: the sandboxed build failed with it. See the Gradle output above." >&2
                   exit 1
                 fi
@@ -326,8 +326,8 @@
           };
           # Everything `nix build` produces is a prod build; the dev build only comes from `nix run .#debug`.
           packages = {
-            inherit (apk) apk apk-unsigned;
-            default = apk.apk;
+            inherit apk;
+            default = apk;
           };
           devShells.default = pkgs.mkShell {
             name = "zulix";

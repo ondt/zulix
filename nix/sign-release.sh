@@ -1,6 +1,7 @@
-# Signs the sandbox-built unsigned APK with a real release key, outside the Nix store.
+# Re-signs the sandbox-built APK, which carries the debug key's signature, with a real release key, outside the
+# Nix store. apksigner replaces the existing signature; the check below proves only the real key is left.
 # Usage: release-signed [output.apk]. The default output is out/zulix-<version>.apk in the checkout.
-# The flake sets ZULIX_UNSIGNED_APK, ZULIX_MAPPING and ZULIX_VERSION; the key comes from the environment:
+# The flake sets ZULIX_APK, ZULIX_MAPPING and ZULIX_VERSION; the key comes from the environment:
 #   ZULIX_SIGNING_STORE_FILE or ZULIX_SIGNING_STORE_BASE64 (the keystore itself, base64, for CI)
 #   ZULIX_SIGNING_STORE_PASSWORD
 #   ZULIX_SIGNING_KEY_ALIAS
@@ -9,7 +10,7 @@
 set -euo pipefail
 
 debug_signer=fb6171fbddddd72943858301a833168fdca3ae2cc7e843fc66419ea91d66f63c
-unsigned=${ZULIX_UNSIGNED_APK:?ZULIX_UNSIGNED_APK is not set}
+input=${ZULIX_APK:?ZULIX_APK is not set}
 mapping=${ZULIX_MAPPING:?ZULIX_MAPPING is not set}
 version=${ZULIX_VERSION:?ZULIX_VERSION is not set}
 
@@ -75,14 +76,14 @@ key_pass=ZULIX_SIGNING_STORE_PASSWORD
 [ -z "${ZULIX_SIGNING_KEY_PASSWORD:-}" ] || key_pass=ZULIX_SIGNING_KEY_PASSWORD
 
 # apksigner needs 4-byte alignment and 16 KiB pages for the native libraries.
-zipalign -c -P 16 4 "$unsigned"
+zipalign -c -P 16 4 "$input"
 
 # Passwords go through the environment, so they never show in the process list.
 apksigner sign \
   --ks "$store" --ks-key-alias "$ZULIX_SIGNING_KEY_ALIAS" \
   --ks-pass env:ZULIX_SIGNING_STORE_PASSWORD --key-pass "env:$key_pass" \
   --v4-signing-enabled false \
-  --out "$tmp/signed.apk" "$unsigned"
+  --out "$tmp/signed.apk" "$input"
 
 # "Signer #1 certificate ..." or "V3.0 Signer: certificate ...", depending on minSdk.
 signer=$(apksigner verify --print-certs "$tmp/signed.apk" | sed -n 's/.*certificate SHA-256 digest: //p' | sort -u)

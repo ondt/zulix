@@ -1,5 +1,7 @@
 # The release APK, optimized by R8 and built inside the Nix sandbox from a recorded dependency lockfile
-# (deps.json), with R8's mapping next to it, and signed in a separate step with the debug key committed in keystore/.
+# (deps.json), signed with the debug key committed in keystore/, with R8's mapping next to it.
+# `nix run .#release-signed` re-signs this APK with a real key; apksigner replaces the debug signature.
+# RSA PKCS#1 v1.5 signatures are deterministic, so `nix build --rebuild` still gives the same bytes.
 {
   lib,
   pkgs,
@@ -37,8 +39,10 @@ let
     ];
   };
 
-  apk-unsigned = pkgs.stdenv.mkDerivation (finalAttrs: {
-    pname = "zulix-release-unsigned";
+  tools = "${sdkRoot}/build-tools/${buildTools}";
+
+  apk = pkgs.stdenv.mkDerivation (finalAttrs: {
+    pname = "zulix-release";
     version = versionName;
     inherit src;
 
@@ -88,42 +92,28 @@ let
 
     installPhase = ''
       runHook preInstall
-      install -Dm644 app/build/outputs/apk/release/app-release-unsigned.apk "$out/zulix-unsigned.apk"
+      unsigned=app/build/outputs/apk/release/app-release-unsigned.apk
+      # apksigner needs 4-byte alignment and 16 KiB pages for the native libraries.
+      ${tools}/zipalign -c -P 16 4 "$unsigned"
+      mkdir -p "$out"
+      ${tools}/apksigner sign \
+        --ks ${../keystore/debug.keystore} --ks-key-alias androiddebugkey \
+        --ks-pass pass:android --key-pass pass:android \
+        --v4-signing-enabled false \
+        --out "$out/zulix-${versionName}.apk" "$unsigned"
       # R8's map from the shortened names back to the source, for retracing crash reports from this APK.
-      install -Dm644 app/build/outputs/mapping/release/mapping.txt "$out/mapping.txt"
+      install -Dm644 app/build/outputs/mapping/release/mapping.txt "$out/zulix-${versionName}-mapping.txt"
       runHook postInstall
     '';
     dontFixup = true;
 
     meta = {
-      description = "Optimized Zulix APK (R8, Baseline Profile), unsigned, with its R8 mapping";
+      description = "Optimized Zulix APK (dev.ondt.zulix), signed with the committed debug key, with its R8 mapping";
       sourceProvenance = with lib.sourceTypes; [
         fromSource
         binaryBytecode # Maven artifacts from the mitm cache
       ];
     };
   });
-  tools = "${sdkRoot}/build-tools/${buildTools}";
-
-  apk =
-    pkgs.runCommand "zulix-release-${versionName}"
-      {
-        nativeBuildInputs = [ jdk ];
-        passthru = { inherit apk-unsigned; };
-        meta.description = "Optimized Zulix APK (dev.ondt.zulix), signed with the committed debug key, with its R8 mapping";
-      }
-      ''
-        mkdir -p "$out"
-        # apksigner needs 4-byte alignment and 16 KiB pages for the native libraries.
-        ${tools}/zipalign -c -P 16 4 ${apk-unsigned}/zulix-unsigned.apk
-        ${tools}/apksigner sign \
-          --ks ${../keystore/debug.keystore} --ks-key-alias androiddebugkey \
-          --ks-pass pass:android --key-pass pass:android \
-          --v4-signing-enabled false \
-          --out "$out/zulix-${versionName}.apk" ${apk-unsigned}/zulix-unsigned.apk
-        ln -s ${apk-unsigned}/mapping.txt "$out/zulix-${versionName}-mapping.txt"
-      '';
 in
-{
-  inherit apk apk-unsigned;
-}
+apk
