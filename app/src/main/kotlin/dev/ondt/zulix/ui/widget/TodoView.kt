@@ -2,6 +2,7 @@ package dev.ondt.zulix.ui.widget
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -136,6 +137,7 @@ private val CheckboxSize = 20.dp
 
 /** The web app's add-task bar: a task, its description, and "Add task", which a task the list has can't be added with. */
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 private fun NewTask(list: TodoList, send: (JsonObject) -> Unit) {
     var name by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     var description by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
@@ -161,18 +163,23 @@ private fun NewTask(list: TodoList, send: (JsonObject) -> Unit) {
                 name,
                 { name = it },
                 stringResource(R.string.todo_new_task),
-                Modifier.weight(1f).widthIn(min = 130.dp).focusRequester(nameFocus),
+                Modifier.weight(1f).widthIn(min = 130.dp).fillMaxRowHeight().focusRequester(nameFocus),
                 ImeAction.Next,
             ) { descriptionFocus.requestFocus() }
             WidgetField(
                 description,
                 { description = it },
                 stringResource(R.string.todo_description),
-                Modifier.weight(1f).widthIn(min = 130.dp).focusRequester(descriptionFocus),
+                Modifier.weight(1f).widthIn(min = 130.dp).fillMaxRowHeight().focusRequester(descriptionFocus),
                 ImeAction.Done,
                 ::add,
             )
-            AddButton(stringResource(R.string.todo_add_task), enabled = task.isNotEmpty() && !isDuplicate, ::add)
+            AddButton(
+                stringResource(R.string.todo_add_task),
+                enabled = task.isNotEmpty() && !isDuplicate,
+                ::add,
+                Modifier.fillMaxRowHeight(),
+            )
         }
         if (isDuplicate) Hint(stringResource(R.string.todo_duplicate_task))
     }

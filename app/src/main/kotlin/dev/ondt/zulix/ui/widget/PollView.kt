@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -138,6 +139,7 @@ private fun VoteCount(count: Int, isYours: Boolean, modifier: Modifier) {
 
 /** The web app's option bar: a field and "Add option", which an option the poll has can't be added with. */
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 private fun NewOption(poll: Poll, send: (JsonObject) -> Unit) {
     var option by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     val text = option.text.trim()
@@ -158,12 +160,13 @@ private fun NewOption(poll: Poll, send: (JsonObject) -> Unit) {
                 option,
                 { option = it },
                 stringResource(R.string.poll_new_option),
-                Modifier.weight(1f).widthIn(min = 160.dp),
+                Modifier.weight(1f).widthIn(min = 160.dp).fillMaxRowHeight(),
                 ImeAction.Done,
                 ::add,
             )
+            // Everything in a line stretches to the tallest, as the bar's flex items do on the web.
             // Unlike "Add task", the web app leaves this on for an empty field, where it does nothing.
-            AddButton(stringResource(R.string.poll_add_option), enabled = !isPresent, ::add)
+            AddButton(stringResource(R.string.poll_add_option), enabled = !isPresent, ::add, Modifier.fillMaxRowHeight())
         }
         if (isPresent) Hint(stringResource(R.string.poll_option_present))
     }

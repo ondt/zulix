@@ -6,11 +6,15 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -193,7 +197,8 @@ internal fun WidgetHeader(
     focus: FocusRequester,
 ) {
     if (isEditing) {
-        Row(horizontalArrangement = Arrangement.spacedBy(WidgetGap), verticalAlignment = Alignment.CenterVertically) {
+        // The square buttons stretch to the field's height (align-self: stretch).
+        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(WidgetGap)) {
             WidgetField(draft, onDraft, placeholder, Modifier.weight(1f).focusRequester(focus), ImeAction.Done, onSave)
             SquareButton(R.drawable.ic_close, stringResource(R.string.widget_cancel_edit), onCancel)
             // The web app shows save only once there's something to save.
@@ -223,7 +228,7 @@ private fun SquareButton(@DrawableRes icon: Int, label: String, onClick: () -> U
         // 30.5px wide at 14px, so 35dp, and as tall as the field (flex: 0 0 30.5px; align-self: stretch).
         OutlinedIconButton(
             onClick,
-            Modifier.size(width = 35.dp, height = barHeight()),
+            Modifier.width(35.dp).heightIn(min = barHeight()).fillMaxHeight(),
             shape = RoundedCornerShape(4.dp),
             border = BorderStroke(1.dp, widgetColors.squareBorder),
             colors = IconButtonDefaults.outlinedIconButtonColors(widgetColors.button),
@@ -258,7 +263,8 @@ internal fun WidgetField(
     val longPress = LocalWidgetLongPress.current
     val requester = remember { FocusRequester() }
     var isFocused by remember { mutableStateOf(false) }
-    Box(modifier) {
+    // A height set from outside (a bar stretching it to its line) reaches the field itself.
+    Box(modifier, propagateMinConstraints = true) {
         BasicTextField(
             value, onValueChange,
             Modifier.fillMaxWidth().heightIn(min = barHeight()).focusRequester(requester).onFocusChanged { isFocused = it.isFocused },
@@ -307,7 +313,8 @@ internal fun Modifier.widgetClickable(label: String?, role: Role, onClick: () ->
 @Composable
 internal fun AddButton(text: String, enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = widgetColors
-    // Drawn as tall as the field beside it; Material's 40dp minimum and 48dp layout don't apply.
+    // At least as tall as a field; the bar stretches it to the field beside it. Material's 40dp
+    // minimum and 48dp layout don't apply.
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
         OutlinedButton(
             onClick,
