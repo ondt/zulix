@@ -52,8 +52,7 @@ fun RealmState.inboxShows(topic: Conversation.Topic, filter: InboxFilter): Boole
  * only muted people is left out under every filter: the server marks their messages as read.
  */
 fun RealmState.inboxConversations(filter: InboxFilter): List<Conversation> =
-    // Each conversation's newest unread is worked out once, not at every comparison of the sort.
-    unreads.byConversation.entries.map { it.key to it.value.max() }.sortedByDescending { it.second }.map { it.first }.filter {
+    unreads.newest.entries.sortedByDescending { it.value }.map { it.key }.filter {
         when (it) {
             is Conversation.Topic -> inboxShows(it, filter)
             is Conversation.Direct -> !isMuted(it)
