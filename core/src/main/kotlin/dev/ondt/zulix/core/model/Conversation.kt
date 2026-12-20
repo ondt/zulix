@@ -1,6 +1,7 @@
 package dev.ondt.zulix.core.model
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 /** A place messages are sent to: a topic in a channel, or a set of people. */
 @Serializable
@@ -12,7 +13,14 @@ sealed interface Conversation {
         override fun equals(other: Any?) = other is Topic &&
             channelId == other.channelId && topic.equals(other.topic, ignoreCase = true)
 
-        override fun hashCode() = 31 * channelId + topic.lowercase().hashCode()
+        /** Worked out once: topics are looked up in maps all the time, and lowercasing the name each time adds up. */
+        @Transient private var hash = 0
+
+        override fun hashCode(): Int {
+            if (hash == 0) hash = 31 * channelId + topic.lowercase().hashCode()
+            return hash
+        }
+
         override fun toString() = "Topic($channelId, $topic)"
     }
 
