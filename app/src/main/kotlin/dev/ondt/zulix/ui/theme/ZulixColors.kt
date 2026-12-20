@@ -75,6 +75,11 @@ data class ZulixColors(
     /** Material's secondaryContainer: the pill behind the selected tab, and selected chips but Recent's filters. */
     val inputPill: Color,
     /**
+     * A filled field on a sheet, like the emoji picker's filter: neutral, a step darker than the
+     * light sheet and lighter than the dark one, as other apps' search fields on sheets.
+     */
+    val sheetField: Color,
+    /**
      * A selected filter in Recent: the web app's subtle brand button
      * (--color-text-brand-subtle-action-button and its background, recent_view.css
      * .button-recent-selected), the brand violet at 12% behind brand text.
@@ -335,6 +340,7 @@ val LightColors = ZulixColors(
     scrollButtonIcon = hsl(240, 30, 50, 95),
     inputFocus = hsl(229, 22, 10, 80),
     inputPill = hsl(237, 68, 94),
+    sheetField = hsl(0, 0, 91),
     brandSubtle = hsl(254, 99, 68, 12),
     brandSubtleText = hsl(264, 95, 34),
     modal = hsl(0, 0, 93),
@@ -409,6 +415,7 @@ val DarkColors = ZulixColors(
     scrollButtonIcon = hsl(244, 96, 82),
     inputFocus = hsl(0, 0, 100, 50),
     inputPill = hsl(240, 65, 60, 38),
+    sheetField = hsl(0, 0, 20),
     brandSubtle = hsl(246, 96, 79, 12),
     brandSubtleText = hsl(244, 96, 82),
     modal = hsl(0, 0, 14),

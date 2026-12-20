@@ -117,7 +117,7 @@ object EmojiImages {
     }
 
     /** The side of an emoji in the emoji picker, in dp. */
-    const val PICKER_DP = 28f
+    const val PICKER_DP = 38f
 
     /** The same in pixels, as the picker's layout rounds it. */
     fun pickerPixels(context: Context): Int = (PICKER_DP * context.resources.displayMetrics.density).roundToInt()
