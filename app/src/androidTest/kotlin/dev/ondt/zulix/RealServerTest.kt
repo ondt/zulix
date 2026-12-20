@@ -30,8 +30,10 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * Runs the app against a real Zulip development server, see the README.
- * Skipped unless the runner gets zulipSite, zulipEmail and zulipApiKey.
+ * Runs the app against a real Zulip development server
+ * (https://zulip.readthedocs.io/en/latest/development/overview.html). It sends a message, so
+ * never point it at a server people use. Skipped unless the runner gets zulipSite, zulipEmail
+ * and zulipApiKey.
  */
 @OptIn(DelicateCoilApi::class)
 class RealServerTest {

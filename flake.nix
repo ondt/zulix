@@ -192,7 +192,7 @@
             '';
           };
 
-          # R8's retrace, for crash reports from a release APK. The mapping comes with the APK (see README.md).
+          # R8's retrace, for crash reports from a release APK. The mapping comes with the APK.
           retrace = pkgs.writeShellApplication {
             name = "zulix-retrace";
             meta.description = "Turn R8's short names in a crash report back into Zulix's own: retrace <mapping.txt> [report.txt]";
@@ -249,8 +249,8 @@
             text = builtins.readFile ./nix/emulator.sh;
           };
 
-          # A throwaway Zulip server on this machine for the Baseline Profile generator (README.md,
-          # "Baseline Profile"). Never part of the build, which stays offline.
+          # A throwaway Zulip server on this machine for the Baseline Profile generator
+          # (nix/profile-server/profile-server.sh). Never part of the build, which stays offline.
           profileServer = pkgs.writeShellApplication {
             name = "zulix-profile-server";
             meta.description = "Start, stop or check the local throwaway Zulip server the Baseline Profile generator logs in to";

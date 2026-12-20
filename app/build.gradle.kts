@@ -157,7 +157,7 @@ androidComponents {
     // turns off the old isMinifyEnabled. Its profiles must name the real classes, not R8's short names.
     finalizeDsl { android -> android.buildTypes.findByName("nonMinifiedRelease")?.optimization?.enable = false }
     // The plugin's build types never ship. They trust the local profile server's certificate, so the
-    // generator, and checks of the optimized app, can log in to it (README.md, "Baseline Profile").
+    // generator, and checks of the optimized app, can log in to it (nix/profile-server/profile-server.sh).
     onVariants { variant ->
         if (variant.buildType in setOf("nonMinifiedRelease", "benchmarkRelease")) {
             variant.sources.manifests.addStaticManifestFile("src/profileServer/AndroidManifest.xml")
