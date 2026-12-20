@@ -21,7 +21,10 @@ root=$(git rev-parse --show-toplevel 2>/dev/null) || {
 cd "$root"
 [ "$(git branch --show-current)" = main ] || { echo "Not on main." >&2; exit 1; }
 [ -z "$(git status --porcelain)" ] || { echo "main has uncommitted changes." >&2; exit 1; }
-apk_drv() { nix eval --raw "$root#apk.drvPath" 2>/dev/null || echo unknown; }
+# Revisions before the package was renamed to release call it apk.
+apk_drv() {
+  nix eval --raw "$root#release.drvPath" 2>/dev/null || nix eval --raw "$root#apk.drvPath" 2>/dev/null || echo unknown
+}
 before=$(apk_drv)
 git merge --ff-only -q "$branch" || { echo "$branch is not rebased onto main." >&2; exit 1; }
 after=$(apk_drv)

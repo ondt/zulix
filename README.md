@@ -28,11 +28,10 @@ the dev build (`dev.ondt.zulix.debug`, quick to build, no R8) and the optimized 
 (`dev.ondt.zulix`, R8 and Baseline Profile, what you'd use every day). They install side by side.
 Connect a phone over USB or wireless debugging, then:
 
-    nix run             # dev build: build it, install it and start it (same as nix run .#debug)
-    nix run .#release   # optimized build: build it, install it and start it
-    nix build           # optimized build: only build it, into result/
+    nix run             # optimized build: build it, install it and start it (same as nix run .#release)
+    nix build           # optimized build: only build it, into result/ (same as nix build .#release)
+    nix run .#debug     # dev build: build it, install it and start it
 
-So `nix run` alone gives the dev build, while `nix build` alone gives the optimized one.
 `nix flake show` lists the other commands with a line on each.
 
 Both builds are signed with a debug key committed to this repository, so a new build installs over

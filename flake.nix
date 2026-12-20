@@ -149,13 +149,13 @@
 
           release =
             script "zulix-release"
-              "Optimized build (dev.ondt.zulix, debug key): build it like `nix build` (or take the APK given), install it on the phone, start it and follow its log"
+              "Optimized build (dev.ondt.zulix, debug key), also plain `nix run`: build it like `nix build` (or take the APK given), install it on the phone, start it and follow its log"
               ''
                 if [ $# -ge 1 ]; then
                   apk=$(realpath "$1")
                 else
                   cd "$root"
-                  apk=$(echo "$(nix build "$root#apk" --no-link --print-out-paths)"/zulix-*.apk)
+                  apk=$(echo "$(nix build "$root#release" --no-link --print-out-paths)"/zulix-*.apk)
                 fi
                 exec ${lib.getExe installAndRun} "$apk"
               '';
@@ -209,7 +209,7 @@
                 cd "$root"
                 ${apk.mitmCache.updateScript}
                 # The update script exits 0 even when Gradle fails, so prove the new lockfile with an offline build.
-                if ! nix build .#apk --no-link; then
+                if ! nix build .#release --no-link; then
                   echo "deps.json is incomplete: the sandboxed build failed with it. See the Gradle output above." >&2
                   exit 1
                 fi
@@ -308,7 +308,7 @@
         in
         {
           apps = {
-            default = app debug;
+            default = app release;
             release = app release;
             release-signed = app releaseSigned;
             debug = app debug;
@@ -324,9 +324,9 @@
             profile-server = app profileServer;
             baseline-profile = app baselineProfile;
           };
-          # Everything `nix build` produces is a prod build; the dev build only comes from `nix run .#debug`.
+          # `nix build` and `nix run` both mean the optimized build; the dev build only comes from `nix run .#debug`.
           packages = {
-            inherit apk;
+            release = apk;
             default = apk;
           };
           devShells.default = pkgs.mkShell {
