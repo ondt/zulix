@@ -61,7 +61,9 @@ interface MessageInFeed {
      * Keeps the top of the message at the same place on the screen while it changes size, so it
      * grows and shrinks downwards: while [isChanging], and then until its height has settled. Call
      * it right before the change. If you drag the feed meanwhile, your scroll wins: it lets go at
-     * once and calls [onScrolled].
+     * once. It calls [onScrolled] in the frame it lets go, before that frame's layout, and holds
+     * the edge where your drag has put it for that one layout, so a change [onScrolled] makes at
+     * once still grows or shrinks from that edge.
      */
     fun keepTop(isChanging: () -> Boolean = { false }, onScrolled: () -> Unit = {})
 
@@ -94,7 +96,8 @@ val LocalMessageInFeed = staticCompositionLocalOf<MessageInFeed?> { null }
  *   pushing what's below down (the newest message grows past the bottom of the feed). "Show less"
  *   keeps its end there instead, so "Show more" comes back under your finger and the message's
  *   start moves down to it. Nothing scrolls afterwards. Drag the feed meanwhile and your scroll
- *   wins: the change finishes at once.
+ *   wins: the change finishes at once, still from the same edge, so "Show more" adds the rest
+ *   below the start where your drag has put it.
  */
 @Composable
 fun LongMessage(isUnread: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
@@ -107,6 +110,10 @@ fun LongMessage(isUnread: Boolean, modifier: Modifier = Modifier, content: @Comp
     // The value of [opened] the last layout measured with, not a state: the hold in the feed reads
     // it to wait for the layout that adds or drops the part outside the screen.
     val measuredAt = remember { floatArrayOf(opened.value) }
+    // Set when a drag cut the change short: it shows finished in the very next layout, before
+    // [opened] has stopped and snapped there.
+    val cutShort = remember { mutableStateOf(false) }
+    val fraction = { if (cutShort.value) (if (isCondensed) 0f else 1f) else opened.value }
     val viewport = LocalFeedViewportHeight.current
     val window = LocalWindowInfo.current
     val density = LocalDensity.current
@@ -128,7 +135,7 @@ fun LongMessage(isUnread: Boolean, modifier: Modifier = Modifier, content: @Comp
                         clipRect(bottom = visible.toFloat()) {
                             this@drawWithContent.drawContent()
                             // Full when condensed, gone when whole.
-                            val edge = Color.Black.copy(alpha = opened.value.coerceIn(0f, 1f))
+                            val edge = Color.Black.copy(alpha = fraction().coerceIn(0f, 1f))
                             drawRect(
                                 Brush.verticalGradient(
                                     0f to Color.Black,
@@ -149,7 +156,9 @@ fun LongMessage(isUnread: Boolean, modifier: Modifier = Modifier, content: @Comp
             isCondensed = condensing
             val target = if (condensing) 0f else 1f
             val isChanging = { opened.isRunning || measuredAt[0] != target }
+            cutShort.value = false
             val onScrolled = {
+                cutShort.value = true
                 scope.launch { opened.snapTo(target) }
                 Unit
             }
@@ -177,8 +186,9 @@ fun LongMessage(isUnread: Boolean, modifier: Modifier = Modifier, content: @Comp
         // pinned edge keeps it. The button was on the screen when tapped, so a feed's height past
         // the condensed height reaches past the screen's other edge in both directions.
         val span = if (inFeed != null) feed else Int.MAX_VALUE
-        measuredAt[0] = opened.value
-        val visible = longMessageHeight(condensed, whole, opened.value, span)
+        val at = fraction()
+        measuredAt[0] = at
+        val visible = longMessageHeight(condensed, whole, at, span)
         shown.intValue = if (visible < body.height) visible else -1
         layout(max(body.width, toggle.width), visible + toggle.height) {
             body.place(0, 0)

@@ -31,9 +31,13 @@ internal class FeedViewport(private val list: LazyListState, private val scope: 
      *
      * Call it right before the change, while the row still has its old size. It holds while
      * [isChanging] and then until the row's height has stayed the same for two frames. A drag of
-     * yours on the feed that starts meanwhile, and the fling after it, wins: it lets go at once and
-     * calls [onScrolled]. A scroll that was still settling when you tapped, such as the end of a
-     * fling, is stopped instead; taking it for yours would end the change at once.
+     * yours on the feed that starts meanwhile, and the fling after it, wins: it lets go at once.
+     * In the frame it lets go, it calls [onScrolled] and holds the edge one last time where your
+     * drag has already put it (a drag scrolls as its touches come in, before the frame's
+     * callbacks), so what [onScrolled] changes at once grows or shrinks from that edge too and
+     * nothing on the screen jumps. That last request doesn't stop the drag: it holds a higher
+     * priority than the stop request makes. A scroll that was still settling when you tapped, such
+     * as the end of a fling, is stopped instead; taking it for yours would end the change at once.
      */
     private fun hold(key: Any, edge: PinnedEdge, isChanging: () -> Boolean, onScrolled: () -> Unit) {
         val info = list.layoutInfo
@@ -53,11 +57,19 @@ internal class FeedViewport(private val list: LazyListState, private val scope: 
             try {
                 while (true) {
                     // In the frame's callbacks, so before that frame's layout.
-                    withFrameNanos { if (!dragged) list.requestScrollToItem(position.index, position.scrollOffset) }
-                    if (dragged) {
-                        onScrolled()
-                        break
+                    val letGo = withFrameNanos {
+                        if (dragged) {
+                            val now = list.layoutInfo
+                            now.visibleItemsInfo.firstOrNull { it.key == key }
+                                ?.let { pinnedPosition(edge, it.index, it.offset, it.size, now.totalItemsCount) }
+                                ?.let { list.requestScrollToItem(it.index, it.scrollOffset) }
+                            onScrolled()
+                        } else {
+                            list.requestScrollToItem(position.index, position.scrollOffset)
+                        }
+                        dragged
                     }
+                    if (letGo) break
                     val now = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }?.size ?: break
                     if (now != size) {
                         size = now
