@@ -12,11 +12,15 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -24,11 +28,14 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -70,6 +77,7 @@ import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.toScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -81,6 +89,7 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.IOException
@@ -172,6 +181,23 @@ class ChannelTopicsViewModel @AssistedInject constructor(@Assisted private val c
         visible.value = rows
     }
 
+    private val _failures = Channel<Exception>(Channel.BUFFERED)
+
+    /** What failed to reach the server, for a snackbar. */
+    val failures = _failures.receiveAsFlow()
+
+    fun markAllRead() {
+        viewModelScope.launch {
+            try {
+                session.markAllRead(Narrow.InChannel(channelId))
+            } catch (e: IOException) {
+                _failures.send(e)
+            } catch (e: ZulipException) {
+                _failures.send(e)
+            }
+        }
+    }
+
     /** Fetches the list again: quietly, unless you [asked]. */
     fun load(asked: Boolean = false) {
         refresh.value = Refresh(null, asked)
@@ -237,7 +263,17 @@ fun ChannelTopicsScreen(
         hiltViewModel<ChannelTopicsViewModel, ChannelTopicsViewModel.Factory>(key = "topics$channelId") { it.create(channelId) },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    ChannelTopicsContent(channelId, state, onBack, onNavigate, onShowFeed, { viewModel.load(asked = true) }, viewModel::onVisible)
+    val snackbar = remember { SnackbarHostState() }
+    val resources = LocalResources.current
+    LaunchedEffect(viewModel) {
+        viewModel.failures.collect { error ->
+            launch { snackbar.showSnackbar((error as? ZulipException)?.message ?: resources.getString(R.string.error_offline)) }
+        }
+    }
+    ChannelTopicsContent(
+        channelId, state, onBack, onNavigate, onShowFeed, { viewModel.load(asked = true) }, viewModel::onVisible,
+        viewModel::markAllRead, snackbar,
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -250,6 +286,8 @@ fun ChannelTopicsContent(
     onShowFeed: () -> Unit,
     onRetry: () -> Unit,
     onVisible: (IntRange) -> Unit = {},
+    onMarkAllRead: () -> Unit = {},
+    snackbar: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     val listState = rememberLazyListState()
     LaunchedEffect(listState) {
@@ -279,12 +317,15 @@ fun ChannelTopicsContent(
                 navigationIcon = { AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack) },
                 actions = {
                     SearchMessagesButton { onNavigate(Screen.Search(Narrow.InChannel(channelId))) }
-                    // Switches to the channel's feed in place (ChannelScreen).
+                    // Switches to the channel's feed in place (ChannelScreen), from the same spot as the
+                    // feed's button back: both bars end with search, this, more options.
                     AppIconButton(R.drawable.ic_all_messages, stringResource(R.string.show_channel_feed), onShowFeed)
+                    TopicsMenu(onMarkAllRead)
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulixTheme.colors.recipientBar(channel?.color.orEmpty())),
             )
         },
+        snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
             // The new topic grows out of it (a container transform).
             if (channel != null) {
@@ -379,5 +420,24 @@ private fun KeepTopInView(list: LazyListState, firstKey: Any) {
         // As of the last layout, which still has the old first row.
         val wasAtTop = Snapshot.withoutReadObservation { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0 }
         if (wasAtTop) list.requestScrollToItem(0)
+    }
+}
+
+/** Like the channel feed's menu, so both views of a channel have the same top bar. */
+@Composable
+private fun TopicsMenu(onMarkAllRead: () -> Unit) {
+    var isOpen by remember { mutableStateOf(false) }
+    Box {
+        AppIconButton(R.drawable.ic_more_vertical, stringResource(R.string.more_options), { isOpen = true })
+        DropdownMenu(isOpen, { isOpen = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.mark_all_read)) },
+                leadingIcon = { AppIcon(R.drawable.ic_mark_as_read, tint = ZulixTheme.colors.menuIcon) },
+                onClick = {
+                    isOpen = false
+                    onMarkAllRead()
+                },
+            )
+        }
     }
 }
