@@ -73,6 +73,8 @@ class FeedViewModel @AssistedInject constructor(
     private val drafts: DraftStore,
     private val openConversation: OpenConversation,
     private val notifications: MessageNotifications,
+    /** Empty in release. */
+    val extraActions: Set<@JvmSuppressWildcards ExtraMessageAction>,
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
@@ -263,5 +265,9 @@ class FeedViewModel @AssistedInject constructor(
     override fun onCleared() {
         openFeeds.remove(screen, this)
         setOnScreen(false)
+    }
+
+    fun run(action: ExtraMessageAction, message: Message) {
+        viewModelScope.launch { action.run(message) }
     }
 }

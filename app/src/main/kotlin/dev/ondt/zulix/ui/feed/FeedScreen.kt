@@ -191,6 +191,8 @@ fun FeedScreen(
             onMarkUnread = { viewModel.markUnreadFrom(message) },
             onOpenConversation = { onNavigate(Screen.Feed(Narrow.InConversation(message.conversation), message.id)) },
             onDismiss = { selected = null },
+            extraActions = viewModel.extraActions,
+            onExtraAction = { viewModel.run(it, message) },
         )
     }
     reactingTo?.let { message ->

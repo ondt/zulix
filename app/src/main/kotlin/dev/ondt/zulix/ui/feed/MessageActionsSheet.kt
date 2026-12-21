@@ -51,6 +51,8 @@ fun MessageActionsSheet(
     onMarkUnread: () -> Unit,
     onOpenConversation: () -> Unit,
     onDismiss: () -> Unit,
+    extraActions: Collection<ExtraMessageAction> = emptyList(),
+    onExtraAction: (ExtraMessageAction) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val sheet = rememberModalBottomSheetState()
@@ -124,5 +126,6 @@ fun MessageActionsSheet(
         action(R.string.action_copy_link, R.drawable.ic_link_alt) {
             clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, link)))
         }
+        extraActions.forEach { action(it.label, it.icon) { onExtraAction(it) } }
     }
 }

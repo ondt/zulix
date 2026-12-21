@@ -55,15 +55,7 @@ class MessageFlagsLookup @Inject constructor(private val httpClient: HttpClient)
             Log.w("PushReceiver", "Couldn't fetch a message's flags: ${e::class.simpleName}")
             null
         } ?: return fromPush
-        return when {
-            "mentioned" in flags -> NotificationReason.MENTION
-            flags.any { it in WILDCARD_FLAGS } -> NotificationReason.WILDCARD_MENTION
-            else -> NotificationReason.CHANNEL
-        }
-    }
-
-    private companion object {
-        val WILDCARD_FLAGS = setOf("stream_wildcard_mentioned", "topic_wildcard_mentioned", "wildcard_mentioned")
+        return NotificationReason.of(payload, flags)
     }
 }
 

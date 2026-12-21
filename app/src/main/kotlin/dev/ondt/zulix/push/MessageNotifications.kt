@@ -84,6 +84,16 @@ enum class NotificationReason(val channelId: String) {
             payload.mentionedUserGroupId != null -> MENTION
             else -> CHANNEL
         }
+
+        /** What the push and the message's flags tell together. */
+        fun of(payload: PushPayload, flags: Collection<String>) = when {
+            payload.channelId == null -> DIRECT_MESSAGE
+            "mentioned" in flags || payload.mentionedUserGroupId != null -> MENTION
+            flags.any { it in WILDCARD_FLAGS } -> WILDCARD_MENTION
+            else -> CHANNEL
+        }
+
+        private val WILDCARD_FLAGS = setOf("stream_wildcard_mentioned", "topic_wildcard_mentioned", "wildcard_mentioned")
     }
 }
 
