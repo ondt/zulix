@@ -18,6 +18,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
@@ -26,12 +27,15 @@ import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
@@ -41,6 +45,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -100,6 +105,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -154,8 +160,8 @@ import kotlin.math.roundToInt
  * end as you near it, with a quiet line on a page of its own past the end while they load.
  * Swiping takes the feed along, so that going back shows the image you were at. The web app's
  * lightbox only pages through the messages it has drawn. Each image is fitted between the top
- * bar and the system's navigation bar, to zoom (up to [Zoom.MAX]) and pan; zoomed, its edges stop
- * at the bars, so all of it can be seen, and a swipe pages on only from an edge. Fitted, a drag
+ * bar and the system's navigation bar, or a notice above it when only the small preview loads,
+ * to zoom (up to [Zoom.MAX]) and pan; zoomed, its edges stop at the bars, so all of it can be seen, and a swipe pages on only from an edge. Fitted, a drag
  * that starts more up or down than sideways takes the picture along under the finger, shrinking it
  * a little the further it goes, while the top bar fades at once and the black thins to show the
  * feed below. Let go far enough or fast enough up or down and the picture flies on from there, at
@@ -496,6 +502,7 @@ fun ImageViewerScreen(
                 // Read while drawing: the pager doesn't compose its pages again for this.
                 isCurrent = { pager.currentPage == page },
                 bars = bars,
+                barsFade = { (1f - dragged() / BAR_FADE).coerceIn(0f, 1f) },
                 insets = insets,
                 onTap = { barsHidden = !barsHidden },
                 onAspect = { aspects[key] = it },
@@ -617,6 +624,8 @@ private fun ImagePage(
     morph: EntryMorph?,
     isCurrent: () -> Boolean,
     bars: State<Float>,
+    /** How much of the bars a drag to close leaves: they fade at once as it starts. */
+    barsFade: () -> Float,
     insets: WindowInsets,
     onTap: () -> Unit,
     onAspect: (Float) -> Unit,
@@ -650,6 +659,14 @@ private fun ImagePage(
         ?: fallbackAspect?.takeIf { it > 0f }?.let { Size(it, 1f) } ?: Size.Unspecified
     LaunchedEffect(intrinsic) { if (intrinsic.isSpecified && intrinsic.height > 0f) onAspect(intrinsic.width / intrinsic.height) }
     val pictureSize = fit(intrinsic, room.toSize()).size
+    // The notice's height under the picture, 0 without one, and the room kept for it, which
+    // grows and shrinks with it so the picture doesn't jump.
+    var noticeHeight by remember(url) { mutableIntStateOf(0) }
+    val noticeRoom = animateFloatAsState(
+        noticeHeight.toFloat(),
+        MaterialTheme.motionScheme.defaultSpatialSpec(),
+        label = "notice",
+    )
     val latest by rememberUpdatedState(zoom)
     val picture by rememberUpdatedState(pictureSize)
     SideEffect { place.picture = pictureSize }
@@ -679,7 +696,8 @@ private fun ImagePage(
                     val left = (insets.getLeft(this, layoutDirection) * shown).roundToInt()
                     val top = ((insets.getTop(this) + TopAppBarDefaults.TopAppBarExpandedHeight.toPx()) * shown).roundToInt()
                     val right = (insets.getRight(this, layoutDirection) * shown).roundToInt()
-                    val bottom = (insets.getBottom(this) * shown).roundToInt()
+                    // The notice's room holds the navigation bar's too.
+                    val bottom = (maxOf(insets.getBottom(this).toFloat(), noticeRoom.value) * shown).roundToInt()
                     val width = (constraints.maxWidth - left - right).coerceAtLeast(0)
                     val height = (constraints.maxHeight - top - bottom).coerceAtLeast(0)
                     val placeable = measurable.measure(Constraints.fixed(width, height))
@@ -760,21 +778,33 @@ private fun ImagePage(
         when {
             error != null && !isDrawn -> Box(Modifier.fillMaxSize(), Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(stringResource(if (isGone) R.string.image_gone else R.string.image_failed), color = Color.White)
-                    FailureCause(remember(error) { failureCause(error) })
+                    Text(
+                        stringResource(if (isGone) R.string.image_gone else R.string.image_failed),
+                        Modifier.padding(horizontal = 32.dp),
+                        color = Color.White,
+                        style = LocalTextStyle.current.copy(lineBreak = LineBreak.Heading),
+                        textAlign = TextAlign.Center,
+                    )
+                    // A deleted upload says all there is to say; the status and path only for the unexpected.
+                    if (!isGone) FailureCause(remember(error) { failureCause(error) })
                 }
             }
 
-            error != null -> if (!isMoving) {
-                StatusLine(insets) {
-                    Text(
-                        stringResource(if (isGone) R.string.image_preview_gone else R.string.image_full_failed),
-                        color = Color.White.copy(alpha = 0.7f),
-                        style = MaterialTheme.typography.bodyMedium,
-                        textAlign = TextAlign.Center,
-                    )
-                    FailureCause(remember(error) { failureCause(error) })
-                }
+            error != null -> Notice(
+                insets = insets,
+                bars = bars,
+                fade = barsFade,
+                room = noticeRoom,
+                morph = morph,
+                onHeight = { noticeHeight = it },
+            ) {
+                Text(
+                    stringResource(if (isGone) R.string.image_preview_gone else R.string.image_full_failed),
+                    color = Color.White.copy(alpha = 0.7f),
+                    style = MaterialTheme.typography.bodyMedium.copy(lineBreak = LineBreak.Heading),
+                    textAlign = TextAlign.Center,
+                )
+                if (!isGone) FailureCause(remember(error) { failureCause(error) })
             }
 
             hasFull -> {}
@@ -805,6 +835,46 @@ private fun StatusLine(insets: WindowInsets, content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize().windowInsetsPadding(insets).padding(horizontal = 16.dp, vertical = 24.dp), Alignment.BottomCenter) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) { content() }
     }
+}
+
+/**
+ * A notice under the picture, in a band of its own at the bottom above Android's buttons: the
+ * picture is fitted above it ([onHeight] gives the band's height for that, [room] is the height
+ * kept for it as it grows), so only a zoomed picture goes under it, as under the top bar. It
+ * comes and goes with the bars, and fades with a drag to close and with the screen's transform.
+ */
+@Composable
+private fun BoxScope.Notice(
+    insets: WindowInsets,
+    bars: State<Float>,
+    fade: () -> Float,
+    room: State<Float>,
+    morph: EntryMorph?,
+    onHeight: (Int) -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val layer = rememberGraphicsLayer()
+    val latestOnHeight by rememberUpdatedState(onHeight)
+    DisposableEffect(Unit) { onDispose { latestOnHeight(0) } }
+    Column(
+        Modifier
+            .align(Alignment.BottomCenter)
+            .fillMaxWidth()
+            .onSizeChanged { onHeight(it.height) }
+            .graphicsLayer {
+                val shown = bars.value.coerceIn(0f, 1f)
+                translationY = size.height * (1f - shown)
+                // Fades in as its room opens up, so it never sits on the picture.
+                val opened = if (size.height > 0f) (room.value / size.height).coerceIn(0f, 1f) else 0f
+                alpha = shown * fade() * opened
+            }
+            .fadingWith(morph, layer)
+            .background(Color.Black.copy(alpha = 0.5f))
+            .windowInsetsPadding(insets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+            .padding(horizontal = 24.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        content = content,
+    )
 }
 
 /** What's loading, and how much of it has arrived, with no middle dots. */

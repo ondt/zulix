@@ -389,8 +389,8 @@
     <string name="image_sender_position"><xliff:g id="sender">%1$s</xliff:g> · <xliff:g id="position">%2$d</xliff:g> of <xliff:g id="count">%3$d</xliff:g></string>
     <string name="image_position"><xliff:g id="position">%1$d</xliff:g> of <xliff:g id="count">%2$d</xliff:g></string>
     <string name="image_failed">Couldn\'t load the image.</string>
-    <string name="image_full_failed">Showing a small preview. Couldn\'t load the full image.</string>
-    <string name="image_preview_gone">Showing a small preview. The full image is no longer on the server.</string>
+    <string name="image_full_failed">Showing a small preview.\nCouldn\'t load the full image.</string>
+    <string name="image_preview_gone">Showing a small preview.\nThe full image is no longer on the server.</string>
     <string name="image_gone">This image is no longer on the server.</string>
     <string name="image_loading">Loading the image</string>
     <string name="image_loading_received">Loading the image, <xliff:g id="size">%s</xliff:g></string>
