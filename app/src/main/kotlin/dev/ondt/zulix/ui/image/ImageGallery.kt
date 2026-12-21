@@ -10,9 +10,11 @@ import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.FeedState
 import dev.ondt.zulix.ui.Screen
+import dev.ondt.zulix.ui.ViewerImage
 import dev.ondt.zulix.ui.content.hasViewerImages
 import dev.ondt.zulix.ui.feed.FeedViewModel
 import dev.ondt.zulix.ui.feed.OpenFeeds
+import dev.ondt.zulix.ui.feed.ViewedImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -189,23 +191,25 @@ class ImageViewerViewModel @AssistedInject constructor(@Assisted screen: Screen.
     private var following: Job? = null
 
     /**
-     * The viewer shows an image of message [id]: the feed is to show that message when you go
-     * back, opened again there if its window doesn't have it. Unless [scroll], the list only
-     * moves if the feed had to open again.
+     * The viewer shows [image]: the feed is to show it when you go back, opened again at its
+     * message if its window doesn't have it. Unless [scroll], the list only moves if the feed had
+     * to open again.
      */
-    fun follow(id: Long, scroll: Boolean = true) {
+    fun follow(image: ViewerImage, scroll: Boolean = true) {
         val feed = feed ?: return
-        if (scroll) feed.focus = id
+        val id = image.messageId ?: return
+        val viewed = ViewedImage(id, image.spotKey)
+        if (scroll) feed.focus = viewed
         following?.cancel()
         val now = feed.windowNow
-        if (now.isLoaded || now.error != null) return goTo(feed, now, id)
-        following = viewModelScope.launch { goTo(feed, feed.awaitWindow { it.isLoaded || it.error != null }, id) }
+        if (now.isLoaded || now.error != null) return goTo(feed, now, viewed)
+        following = viewModelScope.launch { goTo(feed, feed.awaitWindow { it.isLoaded || it.error != null }, viewed) }
     }
 
-    private fun goTo(feed: FeedViewModel, state: FeedState, id: Long) {
-        if (state.shows(id)) return
-        feed.focus = id
-        feed.reopenAt(id)
+    private fun goTo(feed: FeedViewModel, state: FeedState, image: ViewedImage) {
+        if (state.shows(image.messageId)) return
+        feed.focus = image
+        feed.reopenAt(image.messageId)
     }
 
     private fun FeedState.shows(id: Long) = messages.isNotEmpty() && id in messages.first().id..messages.last().id

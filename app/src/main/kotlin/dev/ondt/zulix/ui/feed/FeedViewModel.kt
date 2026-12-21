@@ -57,6 +57,9 @@ data class FeedUiState(
     val typing: Set<Int>,
 )
 
+/** An image the image viewer showed: its message, and its [ViewerImage.spotKey][dev.ondt.zulix.ui.ViewerImage.spotKey] there. */
+data class ViewedImage(val messageId: Long, val spotKey: String?)
+
 sealed interface FeedEffect {
     data class InsertText(val text: String) : FeedEffect
     data class Failed(val error: Throwable) : FeedEffect
@@ -163,10 +166,10 @@ class FeedViewModel @AssistedInject constructor(
 
     suspend fun nextWithImage(from: Long, older: Boolean): Long? = session.nextWithImage(narrow, from, older)
 
-    /** The message the image viewer showed last, for the list to show when it comes back. */
-    @Volatile var focus: Long? = null
+    /** The image the image viewer showed last, for the list to show when it comes back. */
+    @Volatile var focus: ViewedImage? = null
 
-    fun takeFocus(): Long? = focus.also { focus = null }
+    fun takeFocus(): ViewedImage? = focus.also { focus = null }
 
     private val _effects = Channel<FeedEffect>(Channel.BUFFERED)
     val effects = _effects.receiveAsFlow()

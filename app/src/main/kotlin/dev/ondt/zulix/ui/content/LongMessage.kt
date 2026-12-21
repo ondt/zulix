@@ -26,8 +26,12 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.AlignmentLine
+import androidx.compose.ui.layout.HorizontalAlignmentLine
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
@@ -72,6 +76,46 @@ interface MessageInFeed {
 val LocalMessageInFeed = staticCompositionLocalOf<MessageInFeed?> { null }
 
 /**
+ * The picture the image viewer goes back to, in the message being drawn: [spotKey] is its
+ * [dev.ondt.zulix.ui.ViewerImage.spotKey]. The message opens as far as needed for it
+ * ([LongMessage]), and then [onPlaced] gets its place once, for the feed to scroll it into view,
+ * all before the first frame is drawn. In a closed spoiler, the spoiler stands in for it: what's
+ * hidden on purpose stays hidden.
+ */
+class PictureToShow(val spotKey: String, private val onPlaced: (LayoutCoordinates) -> Unit) {
+    /** Until it's placed, or [giveUp]. */
+    var isPending = true
+        private set
+
+    internal fun place(coordinates: LayoutCoordinates) {
+        if (!isPending) return
+        isPending = false
+        onPlaced(coordinates)
+    }
+
+    /** It isn't there: no change to the message later on counts as it showing up. */
+    fun giveUp() {
+        isPending = false
+    }
+}
+
+/** What [PictureToShow] is about, or null for the other messages. */
+val LocalPictureToShow = staticCompositionLocalOf<PictureToShow?> { null }
+
+/** The middle of the picture to show, for [LongMessage] to know its place while measuring. */
+private val PictureMiddle = HorizontalAlignmentLine(::min)
+
+/** Marks what [picture] is about; null leaves this as it is. */
+internal fun Modifier.pictureToShow(picture: PictureToShow?): Modifier = if (picture == null) {
+    this
+} else {
+    onGloballyPositioned(picture::place).layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints)
+        layout(placeable.width, placeable.height, mapOf(PictureMiddle to placeable.height / 2)) { placeable.place(0, 0) }
+    }
+}
+
+/**
  * A message's [content], condensed behind "Show more" when it's long, as the web app does
  * (condense.ts condense_and_collapse, message_row.css .message_content.condensed):
  * - Long is taller than 35em of the text, or than 0.65 of the feed's height where that's more. A
@@ -96,6 +140,9 @@ val LocalMessageInFeed = staticCompositionLocalOf<MessageInFeed?> { null }
  *   start moves down to it. Nothing scrolls afterwards. Drag the feed meanwhile and your scroll
  *   wins: the change finishes at once, still from the same edge, so "Show more" adds the rest
  *   below the start where your drag has put it.
+ * - Coming back from the image viewer to a picture in the part cut off ([LocalPictureToShow]), it's
+ *   whole from its first layout on, as if "Show more" had been tapped. The picture counts as cut
+ *   off when its middle is.
  */
 @Composable
 fun LongMessage(isUnread: Boolean, background: Color, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
@@ -120,6 +167,7 @@ fun LongMessage(isUnread: Boolean, background: Color, modifier: Modifier = Modif
     val em = with(density) { (LocalTextStyle.current.fontSize.takeIf { it.isSp } ?: 16.sp).toPx() }
     val fade = with(density) { 60.dp.toPx() }
     val inFeed = LocalMessageInFeed.current
+    val pictureToShow = LocalPictureToShow.current
     val scope = rememberCoroutineScope()
     Layout({
         Box(
@@ -155,6 +203,14 @@ fun LongMessage(isUnread: Boolean, background: Color, modifier: Modifier = Modif
                     // (MessageContentView leaves it to the feed).
                     val condensed = min(body.height, (8.5f * em).roundToInt())
                     val whole = body.height + InterelementSpace.roundToPx()
+                    if (isCondensed && pictureToShow?.isPending == true) {
+                        val middle = body[PictureMiddle]
+                        if (middle != AlignmentLine.Unspecified && middle > condensed) {
+                            isCondensed = false
+                            cutShort.value = true
+                            scope.launch { opened.snapTo(1f) }
+                        }
+                    }
                     // In a feed, only the part on the screen moves; the rest is beyond its edges,
                     // where the pinned edge keeps it. The button was on the screen when tapped, so
                     // a feed's height past the condensed height reaches past the screen's other

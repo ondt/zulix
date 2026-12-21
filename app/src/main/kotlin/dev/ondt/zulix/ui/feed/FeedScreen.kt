@@ -50,8 +50,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -93,6 +95,8 @@ import dev.ondt.zulix.ui.content.ContentEnvironment
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.LocalFeedViewportHeight
 import dev.ondt.zulix.ui.content.LocalMessageInFeed
+import dev.ondt.zulix.ui.content.LocalPictureToShow
+import dev.ondt.zulix.ui.content.PictureToShow
 import dev.ondt.zulix.ui.content.viewerImages
 import dev.ondt.zulix.ui.home.ChannelLabel
 import dev.ondt.zulix.ui.home.ConnectionBanner
@@ -240,8 +244,8 @@ class FeedActions(
     val discard: (String) -> Unit = {},
     val toggleReaction: (Message, Emoji) -> Unit = { _, _ -> },
     val onShowReactors: (Message) -> Unit = {},
-    /** The message the image viewer showed last, once, for the list to show it as it comes back. */
-    val takeFocus: () -> Long? = { null },
+    /** The image the image viewer showed last, once, for the list to show it as it comes back. */
+    val takeFocus: () -> ViewedImage? = { null },
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -423,12 +427,16 @@ private fun MessageList(
         initialFirstVisibleItemScrollOffset = if (feed.initialAnchor == null) 0 else -(constraints.maxHeight * 3 / 4),
     )
 
-    // Back from the image viewer: at the message of the image it showed last, its end a third of the way up.
+    // For keeping an edge of a message in place as it grows or shrinks.
+    val viewport = remember(list) { FeedViewport(list, scope) }
+
+    // Back from the image viewer: at the message of the image it showed last, its end a third of
+    // the way up, or further along where the image wouldn't be in view then.
     val height = constraints.maxHeight
     // Before the first layout, so the list never shows where it was first.
-    remember(list) {
+    val focus = remember(list) {
         actions.takeFocus()?.also { focus ->
-            val index = items.indexOfFirst { it is FeedItem.Posted && it.message.id == focus }
+            val index = items.indexOfFirst { it is FeedItem.Posted && it.message.id == focus.messageId }
             if (index >= 0) list.requestScrollToItem(index, -(height / 3))
         }
     }
@@ -445,8 +453,6 @@ private fun MessageList(
     }
     // For condensing long messages, read when they're measured and without following it.
     val viewportHeight = remember(list) { { Snapshot.withoutReadObservation { list.layoutInfo.viewportSize.height } } }
-    // For keeping an edge of a message in place as it grows or shrinks.
-    val viewport = remember(list) { FeedViewport(list, scope) }
     // An image opens with the others in the feed, to swipe through.
     val environment = LocalContentEnvironment.current
     val shownItems by rememberUpdatedState(items)
@@ -455,7 +461,7 @@ private fun MessageList(
     }
     CompositionLocalProvider(LocalFeedViewportHeight provides viewportHeight, LocalContentEnvironment provides feedEnvironment) {
         LazyColumn(
-            Modifier.fillMaxSize().background(background),
+            Modifier.fillMaxSize().background(background).onPlaced { viewport.coordinates = it },
             list,
             PaddingValues(top = 8.dp, bottom = 8.dp + bottomPadding),
             reverseLayout = true,
@@ -465,7 +471,18 @@ private fun MessageList(
                 when (item) {
                     is FeedItem.Posted -> {
                         val inFeed = remember(viewport, item.key) { viewport.message(item.key) }
-                        CompositionLocalProvider(LocalMessageInFeed provides inFeed) {
+                        val toShow = remember(viewport, item.key) {
+                            focus?.takeIf { it.messageId == item.message.id }?.spotKey
+                                ?.let { spotKey -> PictureToShow(spotKey) { viewport.bringIntoView(item.key, it) } }
+                        }
+                        if (toShow != null) {
+                            LaunchedEffect(toShow) {
+                                // Laid out by then, if it's there.
+                                repeat(2) { withFrameNanos {} }
+                                toShow.giveUp()
+                            }
+                        }
+                        CompositionLocalProvider(LocalMessageInFeed provides inFeed, LocalPictureToShow provides toShow) {
                             MessageRow(
                                 item,
                                 realm.users[item.message.senderId],

@@ -574,15 +574,20 @@ private fun ListItem(marker: String, markerStyle: TextStyle, markerEnd: Dp, text
  * - A header with 8px by 5px of padding, all of it bold, and the web app's arrow at its end.
  * - Open, the content below a 1px line of the border's color, with 5px of padding, and the last
  *   block's bottom margin, which stays inside it. It opens and closes over 0.4s, ease-in-out.
+ *
+ * Closed, it stands in for a picture inside that the image viewer goes back to ([PictureToShow]).
  */
 @Composable
 private fun SpoilerBlock(block: Block.Spoiler) {
     var isOpen by rememberSaveable { mutableStateOf(false) }
     val inFeed = LocalMessageInFeed.current
+    val environment = LocalContentEnvironment.current
+    val toShow = LocalPictureToShow.current?.takeIf { it.isPending && !isOpen && hasViewerImage(block.content, it.spotKey, environment) }
     val px = webPx()
     val shape = RoundedCornerShape(px * 10)
     Column(
         Modifier
+            .pictureToShow(toShow)
             .fillMaxWidth()
             .clip(shape)
             .border(1.dp, SpoilerBorder, shape)

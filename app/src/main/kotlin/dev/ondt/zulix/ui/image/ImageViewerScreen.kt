@@ -201,7 +201,7 @@ fun ImageViewerScreen(
     var moved by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(settledKey) {
         if (settledKey != null && settledKey != openedKey) moved = true
-        if (moved) images.getOrNull(pager.settledPage - olderPages)?.messageId?.let(viewModel::follow)
+        if (moved) images.getOrNull(pager.settledPage - olderPages)?.let(viewModel::follow)
     }
     // A fitted picture dragged to close: where the finger took it, and how big the screen is,
     // which the fading and shrinking go by.
@@ -222,13 +222,15 @@ fun ImageViewerScreen(
     DisposableEffect(morph) { onDispose { morph?.closesByDrag(false) } }
 
     // Going back, the feed is at the image shown, even where it opened elsewhere for more images.
+    // It's told before it shows again, as it scrolls there only as it comes back.
     val back = {
-        image?.messageId?.let { viewModel.follow(it, scroll = moved) }
+        image?.let { viewModel.follow(it, scroll = moved) }
         onBack()
     }
     // A drag shows the feed below by going back, which only counts once it's let go to close.
     val isClosing = morph != null && morph.isRunning && !morph.isOpening && (!isDragBack || isDragClosing)
-    LaunchedEffect(isClosing) { if (isClosing) image?.messageId?.let { viewModel.follow(it, scroll = moved) } }
+    // Going back some other way, such as Android's back: the feed is to have the image's message.
+    LaunchedEffect(isClosing) { if (isClosing) image?.let { viewModel.follow(it, scroll = false) } }
 
     // More images near an end, early enough that the next one is usually there.
     val imageCount by rememberUpdatedState(images.size)
@@ -288,6 +290,7 @@ fun ImageViewerScreen(
             dragAnimation[0]?.cancel()
             // Still going back from the drag before, while it springs back.
             if (!isDragBack) {
+                image?.let { viewModel.follow(it, scroll = moved) }
                 morph?.closesByDrag(true)
                 isDragBack = screenBack?.startDrag() == true
                 if (!isDragBack) morph?.closesByDrag(false)
@@ -301,7 +304,6 @@ fun ImageViewerScreen(
                 // Already on the way.
             } else if (!cancelled && dragOffset != Offset.Zero && (far || fast)) {
                 isLeaving = true
-                image?.messageId?.let { viewModel.follow(it, scroll = moved) }
                 if (ValueAnimator.areAnimatorsEnabled()) isDragClosing = true
                 if (isDragBack) screenBack?.endDrag(goesBack = true) else onBack()
                 if (isDragClosing) {

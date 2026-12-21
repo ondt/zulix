@@ -3,16 +3,42 @@ package dev.ondt.zulix.ui.feed
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.layout.LayoutCoordinates
 import dev.ondt.zulix.core.content.PinnedEdge
 import dev.ondt.zulix.core.content.pinnedPosition
 import dev.ondt.zulix.ui.content.MessageInFeed
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
-/** The feed, for keeping an edge of a message in place on the screen while it grows or shrinks. */
+/**
+ * The feed, for keeping an edge of a message in place on the screen while it grows or shrinks, and
+ * for scrolling to a picture in one.
+ */
 internal class FeedViewport(private val list: LazyListState, private val scope: CoroutineScope) {
     private var holding: Job? = null
+
+    /** The list itself, for places in it. */
+    var coordinates: LayoutCoordinates? = null
+
+    /**
+     * Scrolls the [picture] in the row with [key] to the middle of the feed, unless all of it is
+     * in view; one taller than the feed shows from its top. It's laid out there when this returns,
+     * so called while the feed is laid out for the first time, nothing shows anywhere else first.
+     */
+    fun bringIntoView(key: Any, picture: LayoutCoordinates) {
+        val feed = coordinates?.takeIf { it.isAttached && picture.isAttached } ?: return
+        val row = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key } ?: return
+        val place = feed.localBoundingBoxOf(picture, clipBounds = false)
+        val height = feed.size.height
+        if (place.top >= 0f && place.bottom <= height) return
+        val down = ((height - place.height) / 2).coerceAtLeast(0f) - place.top
+        // scrollToItem lays the list out before it returns, unlike requestScrollToItem. The feed is
+        // reversed, so a larger offset moves the row down.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { list.scrollToItem(row.index, down.roundToInt() - row.offset) }
+    }
 
     /** The message whose row has [key]. */
     fun message(key: Any) = object : MessageInFeed {

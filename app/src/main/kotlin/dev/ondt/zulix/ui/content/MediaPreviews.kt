@@ -186,10 +186,13 @@ private fun MediaPreview(image: Image, limit: Dp, em: Dp) {
     val description = image.title.ifEmpty { stringResource(if (image.kind.isVideo) R.string.video else R.string.image) }
     val playLabel = stringResource(R.string.play_video)
     // An image grows out of its preview into the image viewer.
-    val spot = rememberMorphSpot(pictureSpotKey(url))
+    val spotKey = pictureSpotKey(url)
+    val spot = rememberMorphSpot(spotKey)
+    val toShow = LocalPictureToShow.current?.takeIf { it.spotKey == spotKey }
     Box(Modifier.background(frameColor()).padding(frame)) {
         Box(
             Modifier
+                .pictureToShow(toShow)
                 .size(outer)
                 .clickable(onClickLabel = if (image.kind.isVideo) playLabel else null, role = Role.Image) {
                     when (image.kind) {
@@ -321,6 +324,10 @@ private fun PlayButton(em: Dp) = AppIcon(R.drawable.ic_media_play_button, size =
 /** What the image viewer grows out of: a picture, by its thumbnail's address. */
 private fun pictureSpotKey(thumbnailUrl: String) = "picture $thumbnailUrl"
 
+/** As above, for [image] in a gallery or in the text. */
+private fun pictureSpotKey(image: Image, inGallery: Boolean, environment: ContentEnvironment) =
+    pictureSpotKey(if (inGallery) galleryPictureUrl(image, environment) else environment.absolute(image.thumbnailUrl))
+
 /**
  * The picture a gallery shows for [image]: a moving image's still when moving previews are off.
  * The server names its thumbnails by size, with "-anim" for the moving ones.
@@ -338,11 +345,9 @@ private fun galleryPictureUrl(image: Image, environment: ContentEnvironment): St
 internal fun viewerImages(messages: List<Message>, environment: ContentEnvironment): List<Pair<Image, ViewerImage>> {
     val found = ArrayList<Pair<Image, ViewerImage>>()
     for (message in messages) {
-        message.forEachViewerImage { image, inGallery ->
-            val picture = if (inGallery) galleryPictureUrl(image, environment) else environment.absolute(image.thumbnailUrl)
-            found +=
-                image to
-                ViewerImage(image.originalUrl, image.title, message.senderName, pictureSpotKey(picture), message.id, image.viewerSource)
+        message.content.blocks.forEachViewerImage { image, inGallery ->
+            val spotKey = pictureSpotKey(image, inGallery, environment)
+            found += image to ViewerImage(image.originalUrl, image.title, message.senderName, spotKey, message.id, image.viewerSource)
             true
         }
     }
@@ -363,18 +368,28 @@ internal val Image.viewerSource: String?
 /** Whether [viewerImages] finds an image in [message]. */
 internal fun hasViewerImages(message: Message): Boolean {
     var found = false
-    message.forEachViewerImage { _, _ ->
+    message.content.blocks.forEachViewerImage { _, _ ->
         found = true
         false
     }
     return found
 }
 
+/** Whether the image with [spotKey] is in [blocks]. */
+internal fun hasViewerImage(blocks: List<Block>, spotKey: String, environment: ContentEnvironment): Boolean {
+    var found = false
+    blocks.forEachViewerImage { image, inGallery ->
+        found = pictureSpotKey(image, inGallery, environment) == spotKey
+        !found
+    }
+    return found
+}
+
 /**
- * Calls [action] on each image of the message the viewer shows, with whether it's in a gallery
+ * Calls [action] on each image of a message's blocks the viewer shows, with whether it's in a gallery
  * rather than in the text, until it returns false.
  */
-private fun Message.forEachViewerImage(action: (image: Image, inGallery: Boolean) -> Boolean) {
+private fun List<Block>.forEachViewerImage(action: (image: Image, inGallery: Boolean) -> Boolean) {
     var going = true
     fun add(image: Image, inGallery: Boolean) {
         if (going && image.kind == MediaKind.IMAGE) going = action(image, inGallery)
@@ -397,7 +412,7 @@ private fun Message.forEachViewerImage(action: (image: Image, inGallery: Boolean
             }
         }
     }
-    blocks(content.blocks)
+    blocks(this)
 }
 
 /** The key of a picture in [InlineText]'s inline content. */
@@ -442,13 +457,16 @@ internal fun pictureContent(inlines: List<Inline>, style: TextStyle): Map<String
             )
             picture.key to InlineTextContent(placeholder) {
                 val url = environment.absolute(image.thumbnailUrl)
-                val spot = rememberMorphSpot(pictureSpotKey(url))
+                val spotKey = pictureSpotKey(url)
+                val spot = rememberMorphSpot(spotKey)
+                val toShow = LocalPictureToShow.current?.takeIf { it.spotKey == spotKey }
                 AsyncImage(
                     url.takeUnless { image.isLoading },
                     contentDescription = image.title.ifEmpty { stringResource(R.string.image) },
                     contentScale = ContentScale.Fit,
                     onSuccess = { spot.cacheKey = it.result.memoryCacheKey },
                     modifier = Modifier
+                        .pictureToShow(toShow)
                         .padding(start = start, end = end, top = vertical, bottom = vertical)
                         .fillMaxSize()
                         .morphSpot(spot)
