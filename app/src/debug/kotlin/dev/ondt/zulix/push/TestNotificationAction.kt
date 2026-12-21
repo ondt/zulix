@@ -20,7 +20,7 @@ import javax.inject.Inject
 class TestNotificationAction @Inject constructor(private val sessions: SessionManager, private val notifications: MessageNotifications) :
     ExtraMessageAction {
     override val label = R.string.debug_test_notification
-    override val icon = R.drawable.ic_bell
+    override val icon = R.drawable.ic_bug_report
 
     override suspend fun run(message: Message) {
         val (account, session) = sessions.requireLogin()

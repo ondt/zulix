@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="debug_app_label" translatable="false">Zulix (debug)</string>
-    <string name="debug_test_notification" translatable="false">Show test notification</string>
+    <string name="debug_test_notification" translatable="false">[DEBUG] Show test notification</string>
 </resources>
