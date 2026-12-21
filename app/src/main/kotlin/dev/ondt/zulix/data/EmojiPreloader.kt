@@ -10,6 +10,7 @@ import coil3.request.CachePolicy
 import coil3.request.ErrorResult
 import coil3.request.ImageRequest
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.ondt.zulix.core.content.resolveRealmUrl
 import dev.ondt.zulix.core.image.EmojiOriginals
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.EmojiCategory
@@ -37,7 +38,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import java.net.URI
 import javax.inject.Inject
 import kotlin.time.Duration.Companion.seconds
 
@@ -70,7 +70,7 @@ class EmojiPreloader @Inject constructor(
         originals.open(realmUrl)
         session.status.first { it == ConnectionStatus.LIVE }
         delay(START_DELAY) // whatever is on screen goes first
-        fun absolute(url: String) = URI(realmUrl).resolve(url).toString()
+        fun absolute(url: String) = resolveRealmUrl(realmUrl, url)
         val customUrls = session.state.filterNotNull()
             .map { realm -> realm.customEmoji.values.filter { it.isActive }.map { it.url } }
             .distinctUntilChanged()

@@ -64,6 +64,7 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.api.ExternalAuthMethod
 import dev.ondt.zulix.core.api.ServerSettings
 import dev.ondt.zulix.core.api.ZulipException
+import dev.ondt.zulix.core.content.resolveRealmUrl
 import dev.ondt.zulix.data.LoginException
 import dev.ondt.zulix.data.LoginRepository
 import dev.ondt.zulix.ui.components.Avatar
@@ -79,7 +80,6 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.IOException
-import java.net.URI
 import javax.inject.Inject
 
 data class LoginUiState(val server: ServerSettings? = null, val isBusy: Boolean = false, val error: Throwable? = null)
@@ -258,7 +258,7 @@ private fun MethodStep(
     var usesApiKey by rememberSaveable { mutableStateOf(false) }
     BackHandler { if (usesApiKey) usesApiKey = false else onChangeServer() }
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Avatar(server.realmIcon?.let { URI(server.realmUrl).resolve(it).toString() }, 52.dp)
+        Avatar(server.realmIcon?.let { resolveRealmUrl(server.realmUrl, it) }, 52.dp)
         Column {
             if (server.realmName.isVisible()) Text(server.realmName, style = MaterialTheme.typography.headlineSmall)
             Text(server.realmUrl.removePrefix("https://"), color = ZulixTheme.colors.textMuted)

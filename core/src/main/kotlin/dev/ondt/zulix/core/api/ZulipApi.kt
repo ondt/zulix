@@ -1,5 +1,6 @@
 package dev.ondt.zulix.core.api
 
+import dev.ondt.zulix.core.content.resolveRealmUrl
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.Narrow
@@ -44,7 +45,6 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.io.IOException
-import java.net.URI
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -319,7 +319,7 @@ class ZulipApi(
     suspend fun emojiNames(dataUrl: String): Map<String, List<String>> {
         @Serializable
         class Result(@SerialName("code_to_names") val names: Map<String, List<String>>)
-        val response = client.get(URI(credentials.realmUrl).resolve(dataUrl).toString())
+        val response = client.get(resolveRealmUrl(credentials.realmUrl, dataUrl))
         if (!response.status.isSuccess()) throw ZulipException("", "HTTP ${response.status.value}", response.status.value)
         return ZulipJson.decodeFromString<Result>(response.bodyAsText()).names
     }
@@ -372,7 +372,7 @@ class ZulipApi(
         @Serializable
         class Result(val url: String)
         val url = call<Result>(HttpMethod.Get, uploadPath.trimStart('/')).url
-        return credentials.realmUrl.trimEnd('/') + url
+        return resolveRealmUrl(credentials.realmUrl, url)
     }
 
     suspend fun registerClientDevice(): Int {

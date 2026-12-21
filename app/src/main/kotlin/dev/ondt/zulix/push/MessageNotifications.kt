@@ -39,12 +39,12 @@ import coil3.transform.CircleCropTransformation
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.ondt.zulix.MainActivity
 import dev.ondt.zulix.R
+import dev.ondt.zulix.core.content.resolveRealmUrl
 import dev.ondt.zulix.core.model.Conversation
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
-import java.net.URI
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.time.Duration.Companion.seconds
@@ -394,7 +394,7 @@ class MessageNotifications @Inject constructor(@param:ApplicationContext private
 
     /** Round, as Android would otherwise show it square. A late avatar isn't worth a late notification. */
     private suspend fun avatar(payload: PushPayload): Bitmap? = withTimeoutOrNull(2.seconds) {
-        val url = payload.senderAvatarUrl?.let { URI(payload.realmUrl).resolve(it).toString() }
+        val url = payload.senderAvatarUrl?.let { resolveRealmUrl(payload.realmUrl, it) }
         val request = ImageRequest.Builder(context).data(url).size(ICON_PX).allowHardware(false)
             .transformations(CircleCropTransformation()).build()
         (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image?.toBitmap()

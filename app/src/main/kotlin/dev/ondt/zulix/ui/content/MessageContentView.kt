@@ -85,6 +85,7 @@ import dev.ondt.zulix.core.content.Image
 import dev.ondt.zulix.core.content.MessageContent
 import dev.ondt.zulix.core.content.Spacing
 import dev.ondt.zulix.core.content.leadingSpaces
+import dev.ondt.zulix.core.content.resolveRealmUrl
 import dev.ondt.zulix.core.content.spacingBeforeItem
 import dev.ondt.zulix.core.content.spacingBetween
 import dev.ondt.zulix.core.content.trailingSpaces
@@ -96,7 +97,6 @@ import dev.ondt.zulix.ui.theme.SourceCode
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.net.URI
 
 /** What drawing a message needs to know about its surroundings. */
 data class ContentEnvironment(
@@ -127,7 +127,7 @@ data class ContentEnvironment(
     val animatesImagePreviews: Boolean = true,
 ) {
     /** The server writes links to itself without its address. */
-    fun absolute(url: String): String = runCatching { URI(realmUrl).resolve(url).toString() }.getOrDefault(url)
+    fun absolute(url: String): String = resolveRealmUrl(realmUrl, url)
 
     /** With the "text" set, emoji in messages show as :name:, as the web app does. */
     val showsEmojiAsText get() = emojiset == Emojiset.TEXT

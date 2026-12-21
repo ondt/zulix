@@ -93,6 +93,14 @@ private fun decodeOperand(operand: String): String? =
 private fun encodeOperand(operand: String): String =
     URLEncoder.encode(operand, "UTF-8").replace("+", "%20").replace("*", "%2A").replace(".", "%2E").replace('%', '.')
 
+/**
+ * [url] made absolute against your server, as a browser on its pages does: the server writes
+ * "user_uploads/…" without a leading slash. The base gets a "/" path first, because Android's
+ * java.net.URI resolves against "https://host" by gluing the two ("https://hostuser_uploads/…").
+ */
+fun resolveRealmUrl(realmUrl: String, url: String): String =
+    runCatching { URI(realmUrl.trimEnd('/') + "/").resolve(url).toString() }.getOrDefault(url)
+
 fun isSameOrigin(a: String, b: String): Boolean = runCatching { origin(a) == origin(b) }.getOrDefault(false)
 
 private fun origin(url: String): Triple<String, String, Int> = URI(url).let {

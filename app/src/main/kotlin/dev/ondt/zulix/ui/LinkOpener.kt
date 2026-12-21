@@ -12,6 +12,7 @@ import dev.ondt.zulix.core.api.ZulipApi
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.content.isSameOrigin
 import dev.ondt.zulix.core.content.parseInternalLink
+import dev.ondt.zulix.core.content.resolveRealmUrl
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.io.IOException
@@ -29,7 +30,7 @@ class LinkOpener(
 
     fun open(link: String) {
         parseInternalLink(link, realmUrl, selfUserId)?.let { return onNavigate(Screen.Feed(it.narrow, it.messageId)) }
-        val url = runCatching { URI(realmUrl).resolve(link).toString() }.getOrDefault(link)
+        val url = resolveRealmUrl(realmUrl, link)
         val path = runCatching { URI(url).path }.getOrNull().orEmpty()
         if (isSameOrigin(url, realmUrl) && path.startsWith("/user_uploads/")) openUpload(path) else openInBrowser(url)
     }
@@ -40,7 +41,7 @@ class LinkOpener(
      * videos, else the browser. Uploads go as a short-lived link, as other apps have no login.
      */
     fun openVideo(link: String, isFile: Boolean) {
-        val url = runCatching { URI(realmUrl).resolve(link).toString() }.getOrDefault(link)
+        val url = resolveRealmUrl(realmUrl, link)
         val path = runCatching { URI(url).path }.getOrNull().orEmpty()
         if (!isSameOrigin(url, realmUrl) || !path.startsWith("/user_uploads/")) return openInApp(url, isFile)
         scope.launch {

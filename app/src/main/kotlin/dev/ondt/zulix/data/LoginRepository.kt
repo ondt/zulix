@@ -8,6 +8,7 @@ import dev.ondt.zulix.core.api.ServerSettings
 import dev.ondt.zulix.core.api.ZulipApi
 import dev.ondt.zulix.core.api.ZulipPublicApi
 import dev.ondt.zulix.core.content.isSameOrigin
+import dev.ondt.zulix.core.content.resolveRealmUrl
 import io.ktor.client.HttpClient
 import java.security.SecureRandom
 import javax.inject.Inject
@@ -50,7 +51,7 @@ class LoginRepository @Inject constructor(
     suspend fun startBrowserLogin(server: ServerSettings, method: ExternalAuthMethod): Uri {
         val pad = ByteArray(API_KEY_LENGTH).also { SecureRandom().nextBytes(it) }.toHexString()
         accounts.setPendingLogin(PendingLogin(server.realmUrl, pad))
-        val page = if ("://" in method.loginUrl) method.loginUrl else server.realmUrl.trimEnd('/') + method.loginUrl
+        val page = resolveRealmUrl(server.realmUrl, method.loginUrl)
         return page.toUri().buildUpon().appendQueryParameter("mobile_flow_otp", pad).build()
     }
 
