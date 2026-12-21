@@ -295,6 +295,8 @@ class MessageNotifications @Inject constructor(
             .setAutoCancel(true)
             .setSilent(isSilent)
             .setContentIntent(openApp(conversation))
+            // Android's suggested actions (open a link, copy a code) show as chips like the replies.
+            .setAllowSystemGeneratedContextualActions(false)
             .addAction(replyAction(conversation))
             .apply { if (failed != null) addAction(retryAction(conversation, failed)) }
             .addExtras(android.os.Bundle().apply { putString(EXTRA_CONVERSATION, encodeConversation(conversation)) })
@@ -317,8 +319,8 @@ class MessageNotifications @Inject constructor(
             .addRemoteInput(input)
             .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
             .setShowsUserInterface(false)
-            // Smart replies come from the watch itself or Android, never from a server.
-            .setAllowGeneratedReplies(true)
+            // No suggested replies from Android or a watch: they rarely fit a Zulip conversation.
+            .setAllowGeneratedReplies(false)
             .extend(NotificationCompat.Action.WearableExtender().setHintDisplayActionInline(true))
             .build()
     }
