@@ -576,13 +576,17 @@ private fun EdgeProgress() = Box(Modifier.fillMaxWidth().padding(16.dp), content
 /** Reports messages as seen only while the app is really in front. */
 @Composable
 private fun MarkSeen(list: LazyListState, items: List<FeedItem>, onSeen: (List<Long>) -> Unit) {
-    val latestItems by rememberUpdatedState(items)
+    // Looked up by the visible rows' keys, so a scroll frame doesn't walk the whole window.
+    val messages = remember(items) {
+        HashMap<Any, Message>(items.size * 2).apply { for (item in items) if (item is FeedItem.Posted) put(item.key, item.message) }
+    }
+    val latestMessages by rememberUpdatedState(messages)
     val owner = LocalLifecycleOwner.current
     LaunchedEffect(list, owner) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             snapshotFlow {
-                val byKey = list.layoutInfo.visibleItemsInfo.mapTo(HashSet()) { it.key }
-                latestItems.mapNotNull { item -> (item as? FeedItem.Posted)?.message?.takeIf { it.id in byKey && !it.isRead }?.id }
+                val byKey = latestMessages
+                list.layoutInfo.visibleItemsInfo.mapNotNull { info -> byKey[info.key]?.takeIf { !it.isRead }?.id }
             }.distinctUntilChanged().filter { it.isNotEmpty() }.collect(onSeen)
         }
     }
