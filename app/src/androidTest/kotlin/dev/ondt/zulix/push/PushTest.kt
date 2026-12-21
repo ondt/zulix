@@ -2,8 +2,11 @@ package dev.ondt.zulix.push
 
 import android.Manifest
 import android.app.NotificationManager
+import android.content.res.Configuration
+import android.content.res.Resources
 import android.graphics.Color
 import android.service.notification.StatusBarNotification
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.app.NotificationCompat
 import androidx.core.graphics.drawable.toBitmap
 import androidx.datastore.core.DataStore
@@ -16,12 +19,13 @@ import com.goterl.lazysodium.LazySodiumAndroid
 import com.goterl.lazysodium.SodiumAndroid
 import com.goterl.lazysodium.interfaces.Box
 import dev.ondt.zulix.MainActivity
-import dev.ondt.zulix.R
 import dev.ondt.zulix.core.api.zulipHttpClient
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.data.Account
 import dev.ondt.zulix.data.AccountStore
 import dev.ondt.zulix.data.StoredState
+import dev.ondt.zulix.ui.theme.DarkColors
+import dev.ondt.zulix.ui.theme.LightColors
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.toByteArray
@@ -212,18 +216,21 @@ class PushTest {
         registeredReceiver()
         fun direct(id: Long, people: String) = """{"type":"message","message_id":$id,"time":1,"content":"m$id","sender_id":8,
             "sender_full_name":"Aaron","recipient_type":"direct","recipient_user_ids":[$people]}"""
-        val symbol = app.getColor(R.color.notification_conversation)
+        val dark = Resources.getSystem().configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        val colors = if (dark) DarkColors else LightColors
+        val group = colors.iconShade(colors.dmPartnersIcon).toArgb()
+        val channel = colors.recipientBar("#c2c2c2").toArgb() // no saved look for it here
         receiver.receive(push(direct(1, "5,8")))
         assertNull(waitForShown { size == 1 }.single().largeIconColor()) // a person, here without a picture
         receiver.receive(push(direct(2, "5,8,9")))
         receiver.receive(message(3, "one"))
         receiver.receive(message(4, "two"))
         val shown = waitForShown { size == 3 && any { it.texts() == listOf("one", "two") } }
-        assertEquals(symbol, shown.single { it.tag == "dm:8,9" }.largeIconColor())
-        assertEquals(symbol, shown.single { it.tag == "topic:7:lunch" }.largeIconColor())
+        assertEquals(group, shown.single { it.tag == "dm:8,9" }.largeIconColor())
+        assertEquals(channel, shown.single { it.tag == "topic:7:lunch" }.largeIconColor())
         receiver.receive(push("""{"type":"remove","message_ids":[3]}"""))
         val rebuilt = waitForShown { any { it.texts() == listOf("two") } }.single { it.tag == "topic:7:lunch" }
-        assertEquals(symbol, rebuilt.largeIconColor())
+        assertEquals(channel, rebuilt.largeIconColor())
     }
 
     @Test fun clearsWhatYouReadElsewhere() = runTest {

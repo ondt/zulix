@@ -7,6 +7,8 @@ import dagger.Lazy
 import dev.ondt.zulix.core.api.ZulipApi
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.session.ZulipSession
+import dev.ondt.zulix.push.ChannelLooks
+import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.push.PushRegistrar
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CoroutineScope
@@ -53,6 +55,8 @@ class SessionManager @Inject constructor(
     private val databases: MessageDatabases,
     private val userInput: UserInput,
     private val connectivity: AndroidConnectivity,
+    private val channelLooks: ChannelLooks,
+    private val notifications: MessageNotifications,
     private val okHttpClient: OkHttpClient,
     @AppScope private val appScope: CoroutineScope,
 ) {
@@ -70,6 +74,7 @@ class SessionManager @Inject constructor(
                 // Logged out, removed or replaced: that account's messages go.
                 withContext(Dispatchers.IO) { databases.deleteAllExcept(account) }
                 if (account == null) {
+                    notifications.forgetAccount()
                     _state.value = SessionState.LoggedOut(wasRevoked)
                     return@collectLatest
                 }
@@ -94,6 +99,7 @@ class SessionManager @Inject constructor(
                 scope.launch { markReads.keep(session, account) }
                 scope.launch { emojiPreloader.run(session, account.realmUrl, isVisible()) }
                 scope.launch { emojiPicks.keep(session, account) }
+                scope.launch { channelLooks.keep(session) }
                 scope.launch { session.reportPresence(isVisible(), userInput.happened) }
                 scope.launch {
                     // Back on screen while still connected, within LINGER: a connection that's

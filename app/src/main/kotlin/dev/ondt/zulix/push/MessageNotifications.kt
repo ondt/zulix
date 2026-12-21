@@ -7,9 +7,10 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.Icon
@@ -17,7 +18,9 @@ import android.os.Build
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.StyleSpan
+import android.util.Log
 import androidx.annotation.DrawableRes
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationChannelGroupCompat
 import androidx.core.app.NotificationCompat
@@ -26,6 +29,8 @@ import androidx.core.app.Person
 import androidx.core.app.RemoteInput
 import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.IconCompat
 import androidx.core.net.toUri
@@ -41,6 +46,9 @@ import dev.ondt.zulix.MainActivity
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.content.resolveRealmUrl
 import dev.ondt.zulix.core.model.Conversation
+import dev.ondt.zulix.ui.components.channelSymbol
+import dev.ondt.zulix.ui.theme.DarkColors
+import dev.ondt.zulix.ui.theme.LightColors
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
@@ -48,6 +56,7 @@ import kotlinx.serialization.json.Json
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.time.Duration.Companion.seconds
+import androidx.compose.ui.graphics.Color as ComposeColor
 
 /**
  * Why Zulip notified you, which picks the Android channel, so Android's settings set the sound
@@ -80,7 +89,10 @@ enum class NotificationReason(val channelId: String) {
 
 /** One notification per conversation, with its recent messages inside. */
 @Singleton
-class MessageNotifications @Inject constructor(@param:ApplicationContext private val context: Context) {
+class MessageNotifications @Inject constructor(
+    @param:ApplicationContext private val context: Context,
+    private val channelLooks: ChannelLooks = ChannelLooks(context),
+) {
     private val manager = NotificationManagerCompat.from(context)
 
     /**
@@ -168,6 +180,7 @@ class MessageNotifications @Inject constructor(@param:ApplicationContext private
                     .apply { extras.putLong(EXTRA_MESSAGE_ID, messageId) },
             )
             if (oldReason != null && reason != oldReason) manager.cancel(tag, ID)
+            pushShortcut(conversation, title ?: payload.senderName, sender)
             post(tag, build(style, conversation, reason, isSilent = oldReason != null && newReason > oldReason))
         }
     }
@@ -239,8 +252,6 @@ class MessageNotifications @Inject constructor(@param:ApplicationContext private
 
     fun clear(conversation: Conversation) = manager.cancel(tag(conversation), ID)
 
-    fun clearAll() = manager.cancelAll()
-
     fun showTest() = post(
         "test",
         // The channel that pops up, as you're waiting for it.
@@ -267,6 +278,7 @@ class MessageNotifications @Inject constructor(@param:ApplicationContext private
             .setColor(context.getColor(R.color.notification_accent))
             .setStyle(style)
             .setLargeIcon(conversationIcon(conversation, style))
+            .setShortcutId(tag(conversation))
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setWhen(style.messages.last().timestamp)
@@ -330,35 +342,102 @@ class MessageNotifications @Inject constructor(@param:ApplicationContext private
      * person. Setting it also keeps Android from drawing its own pair of faces,
      * where a missing second one becomes a blank figure.
      */
-    private fun conversationIcon(conversation: Conversation, style: NotificationCompat.MessagingStyle): Icon? = when {
-        conversation is Conversation.Topic -> Icon.createWithBitmap(roundIcon(R.drawable.ic_hashtag, sizePx = 104))
+    private fun conversationIcon(conversation: Conversation, style: NotificationCompat.MessagingStyle): Icon? =
+        symbol(conversation)?.let { Icon.createWithBitmap(it.draw(ICON_PX, isRound = true)) }
+            ?: style.messages.last().person?.icon?.toIcon(context)
 
-        conversation is Conversation.Direct && conversation.otherUserIds.size > 1 ->
-            Icon.createWithBitmap(roundIcon(R.drawable.ic_triple_users, sizePx = 128))
-
-        else -> style.messages.last().person?.icon?.toIcon(context)
+    /**
+     * Makes the notification a conversation, which Android 11 and later show with the
+     * shortcut's icon. The launcher lists the latest in its menu for Zulix too: Android keeps
+     * shortcuts hidden from it from working for notifications before Android 13.
+     */
+    private fun pushShortcut(conversation: Conversation, label: String, sender: Person) {
+        val symbol = symbol(conversation)
+        val shortcut = ShortcutInfoCompat.Builder(context, tag(conversation))
+            .setShortLabel(label.ifBlank { context.getString(R.string.app_name) })
+            .setLongLived(true)
+            .setIntent(openIntent(conversation))
+            .apply {
+                if (symbol != null) {
+                    // Android masks it to its own shape, a circle in the shade.
+                    setIcon(IconCompat.createWithAdaptiveBitmap(symbol.draw(ADAPTIVE_ICON_PX, isRound = false)))
+                } else {
+                    setPerson(sender)
+                    sender.icon?.let(::setIcon)
+                }
+            }
+            .build()
+        runCatching { ShortcutManagerCompat.pushDynamicShortcut(context, shortcut) }
+            .onFailure { Log.w("MessageNotifications", "Couldn't add a conversation shortcut: ${it::class.simpleName}") }
     }
 
-    private fun roundIcon(@DrawableRes id: Int, sizePx: Int): Bitmap {
-        val bitmap = createBitmap(ICON_PX, ICON_PX)
-        val canvas = Canvas(bitmap)
-        val half = ICON_PX / 2f
-        canvas.drawCircle(
-            half,
-            half,
-            half,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.notification_conversation) },
+    fun clearAll() = manager.cancelAll()
+
+    /** After logging out: no notification, shortcut or channel look of the account stays. */
+    fun forgetAccount() {
+        manager.cancelAll()
+        val shortcuts = ShortcutManagerCompat.getShortcuts(
+            context,
+            ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or ShortcutManagerCompat.FLAG_MATCH_CACHED,
         )
+        if (shortcuts.isNotEmpty()) ShortcutManagerCompat.removeLongLivedShortcuts(context, shortcuts.map { it.id })
+        ShortcutManagerCompat.removeAllDynamicShortcuts(context)
+        channelLooks.clear()
+    }
+
+    /** A symbol on a tinted circle, in the colors of the system's light or dark theme as it is when posted. */
+    private class Symbol(@param:DrawableRes val id: Int, val color: ComposeColor, val fill: ComposeColor, val sizePx: Int)
+
+    /**
+     * A channel's symbol in its color, as in the channel list, and a group's three dots in the
+     * Direct tab's violet. One person has no symbol: their picture says it.
+     */
+    private fun symbol(conversation: Conversation): Symbol? {
+        val colors = if (isSystemDark()) DarkColors else LightColors
+        return when {
+            conversation is Conversation.Topic -> {
+                val look = channelLooks.of(conversation.channelId)
+                val color = look?.color ?: DEFAULT_CHANNEL_COLOR
+                Symbol(
+                    channelSymbol(isPrivate = look?.isPrivate == true, isWebPublic = look?.isWebPublic == true),
+                    color = colors.channelIcon(color),
+                    fill = colors.recipientBar(color),
+                    sizePx = 104,
+                )
+            }
+
+            conversation is Conversation.Direct && conversation.otherUserIds.size > 1 ->
+                Symbol(R.drawable.ic_dm_groups_3, colors.dmPartnersIcon, colors.iconShade(colors.dmPartnersIcon), sizePx = 120)
+
+            else -> null
+        }
+    }
+
+    private fun isSystemDark() =
+        Resources.getSystem().configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+
+    /**
+     * A round icon fills [sizePx]. An adaptive one is a filled square whose middle 72 of 108
+     * parts Android shows, so the symbol keeps its size against what's seen.
+     */
+    private fun Symbol.draw(sizePx: Int, isRound: Boolean): Bitmap {
+        val bitmap = createBitmap(sizePx, sizePx)
+        val canvas = Canvas(bitmap)
+        val half = sizePx / 2f
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fill.toArgb() }
+        if (isRound) canvas.drawCircle(half, half, half, paint) else canvas.drawPaint(paint)
+        val scale = (if (isRound) sizePx else sizePx * 72 / 108).toFloat() / ICON_PX
+        val symbolPx = (this.sizePx * scale).toInt()
         // Up and to the left a little, because Android puts the app's badge on the bottom right.
-        val start = (ICON_PX - sizePx) / 2 - SYMBOL_SHIFT_PX
+        val start = (sizePx - symbolPx) / 2 - (SYMBOL_SHIFT_PX * scale).toInt()
         context.getDrawable(id)!!.mutate().apply {
-            setTint(Color.WHITE)
-            setBounds(start, start, start + sizePx, start + sizePx)
+            setTint(color.toArgb())
+            setBounds(start, start, start + symbolPx, start + symbolPx)
         }.draw(canvas)
         return bitmap
     }
 
-    private fun openApp(conversation: Conversation?): PendingIntent {
+    private fun openIntent(conversation: Conversation?): Intent {
         val intent = Intent(context, MainActivity::class.java)
             .setAction(Intent.ACTION_VIEW)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -367,13 +446,15 @@ class MessageNotifications @Inject constructor(@param:ApplicationContext private
             intent.setData("conversation:${tag(conversation).hashCode()}".toUri())
                 .putExtra(EXTRA_CONVERSATION, encodeConversation(conversation))
         }
-        return PendingIntent.getActivity(
-            context,
-            0,
-            intent,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
+        return intent
     }
+
+    private fun openApp(conversation: Conversation?): PendingIntent = PendingIntent.getActivity(
+        context,
+        0,
+        openIntent(conversation),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
 
     private fun post(tag: String, notification: Notification) {
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(
@@ -407,7 +488,13 @@ class MessageNotifications @Inject constructor(@param:ApplicationContext private
         private const val OLD_CHANNEL_ID = "messages"
         private const val ID = 1
         private const val ICON_PX = 192
+
+        /** 108 dp at about 2.67 pixels each, so the 72 dp seen are [ICON_PX]. */
+        private const val ADAPTIVE_ICON_PX = 288
         private const val SYMBOL_SHIFT_PX = 7
+
+        /** The web app's color for a channel it knows nothing about. */
+        private const val DEFAULT_CHANNEL_COLOR = "#c2c2c2"
         private const val EXTRA_MESSAGE_ID = "message_id"
 
         /** On a reply that couldn't be sent: what you typed. */

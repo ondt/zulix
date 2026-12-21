@@ -352,12 +352,6 @@ License: ISC (Lucide-ISC.txt)
 Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an Android vector
  drawable.
 
-Files: app/src/main/res/drawable/ic_triple_users.xml
-Source: Zulip 13.5, web/icons/triple-users.svg
-Copyright: 2013-2023 Cole Bemis (https://feathericons.com)
-License: Expat (MIT, Feather-MIT.txt)
-Comment: Converted to an Android vector drawable.
-
 Files: app/src/main/res/drawable/ic_unmute.xml
 Source: Zulip 13.5, web/icons/unmute.svg
 Copyright: 2013-2023 Cole Bemis (https://lucide.dev/icons/bell-ring)

@@ -159,6 +159,9 @@ data class ZulixColors(
         lerpLab(Color(0xFFF9F9F9), toward, amount.light)
     }
 
+    /** The tint behind a symbol in [icon], as a recipient bar is behind its channel's icon. */
+    fun iconShade(icon: Color): Color = channelShade(icon, ChannelShade.BAR)
+
     /** The tint behind a channel's messages headers. */
     fun recipientBar(channelColor: String): Color = channelShade(readable(channelColor), ChannelShade.BAR)
 

@@ -206,16 +206,20 @@ fun Modifier.channelClickable(
     )
 }
 
+/** A channel's symbol: hash, lock or globe. */
+@DrawableRes
+fun channelSymbol(isPrivate: Boolean, isWebPublic: Boolean): Int = when {
+    isWebPublic -> R.drawable.ic_globe
+    isPrivate -> R.drawable.ic_lock
+    else -> R.drawable.ic_hashtag
+}
+
 /** Hash, lock or globe in the channel's color. */
 @Composable
 fun ChannelIcon(channel: Channel?, modifier: Modifier = Modifier, size: Dp = 18.dp) {
     val colors = ZulixTheme.colors
     AppIcon(
-        id = when {
-            channel?.isWebPublic == true -> R.drawable.ic_globe
-            channel?.isPrivate == true -> R.drawable.ic_lock
-            else -> R.drawable.ic_hashtag
-        },
+        id = channelSymbol(isPrivate = channel?.isPrivate == true, isWebPublic = channel?.isWebPublic == true),
         modifier = modifier,
         size = size,
         tint = if (channel == null) colors.textMuted else colors.channelIcon(channel.color),
