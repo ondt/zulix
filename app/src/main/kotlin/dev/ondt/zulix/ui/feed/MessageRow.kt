@@ -28,9 +28,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -106,7 +107,6 @@ fun MessageRow(
 ) {
     val message = item.message
     val colors = ZulixTheme.colors
-    val haptics = LocalHapticFeedback.current
     val background = when (item.tint) {
         MentionTint.GROUP -> colors.groupMentionBackground
         MentionTint.YOU -> colors.directMentionBackground
@@ -118,14 +118,33 @@ fun MessageRow(
         tween(durationMillis = 800),
         label = "unread",
     )
+    Box(modifier.fillMaxWidth()) {
+        MessageRowContent(item, sender, background, onLongPress, onReact, onShowReactors, statusEmoji)
+        // In a layer of its own, so the fade redraws only the strip and not the message.
+        Box(
+            Modifier.matchParentSize().graphicsLayer().drawBehind {
+                drawRect(marker, size = Size(3.dp.toPx(), size.height))
+            },
+        )
+    }
+}
+
+@Composable
+private fun MessageRowContent(
+    item: FeedItem.Posted,
+    sender: User?,
+    background: Color,
+    onLongPress: () -> Unit,
+    onReact: (Emoji) -> Unit,
+    onShowReactors: () -> Unit,
+    statusEmoji: StatusEmoji?,
+) {
+    val message = item.message
+    val haptics = LocalHapticFeedback.current
     Row(
-        modifier
+        Modifier
             .fillMaxWidth()
             .background(background)
-            .drawWithContent {
-                drawContent()
-                drawRect(marker, size = Size(3.dp.toPx(), size.height))
-            }
             .combinedClickable(
                 onClick = {},
                 onLongClick = {
