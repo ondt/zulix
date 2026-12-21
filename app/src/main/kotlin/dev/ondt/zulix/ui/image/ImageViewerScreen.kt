@@ -195,6 +195,8 @@ fun ImageViewerScreen(
     val zooms = remember { mutableStateMapOf<String, Zoom>() }
     val places = remember { HashMap<String, Place>() }
     val aspects = remember { mutableStateMapOf<String, Float>() }
+    // Each page's picture once loaded, in Coil's memory cache.
+    val pictures = remember { mutableStateMapOf<String, MemoryCache.Key>() }
     val scope = rememberCoroutineScope()
     val zoomSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     val zooming = remember { arrayOfNulls<Job>(1) }
@@ -263,12 +265,12 @@ fun ImageViewerScreen(
     LaunchedEffect(nearNewest, keys.lastOrNull(), status) { if (nearNewest) viewModel.extend(older = false) }
 
     // Going back shrinks into the picture of the image shown.
-    LaunchedEffect(morph, currentKey, aspects[currentKey]) {
+    LaunchedEffect(morph, currentKey, aspects[currentKey], pictures[currentKey]) {
         if (morph == null || image == null || currentKey == null) return@LaunchedEffect
         if (currentKey == openedKey && !moved) {
-            morph.shrinksInto(null, 0f)
+            morph.shrinksInto(null, 0f, null)
         } else {
-            morph.shrinksInto(image.spotKey ?: NoSpot, aspects[currentKey] ?: 1f)
+            morph.shrinksInto(image.spotKey ?: NoSpot, aspects[currentKey] ?: 1f, pictures[currentKey])
         }
     }
 
@@ -461,6 +463,7 @@ fun ImageViewerScreen(
                 insets = insets,
                 onTap = { barsHidden = !barsHidden },
                 onAspect = { aspects[key] = it },
+                onPicture = { pictures[key] = it },
                 drag = drag,
             )
         }
@@ -575,6 +578,8 @@ private fun ImagePage(
     insets: WindowInsets,
     onTap: () -> Unit,
     onAspect: (Float) -> Unit,
+    /** The picture's key in Coil's memory cache, once it's loaded. */
+    onPicture: (MemoryCache.Key) -> Unit,
     /** The drag to close, which moves the picture while it's the page shown. */
     drag: DragToClose,
 ) {
@@ -604,7 +609,10 @@ private fun ImagePage(
             model = request,
             contentDescription = title.ifEmpty { stringResource(R.string.image) },
             contentScale = ContentScale.Fit,
-            onState = { state = it },
+            onState = {
+                state = it
+                if (it is AsyncImagePainter.State.Success) it.result.memoryCacheKey?.let(onPicture)
+            },
             modifier = Modifier
                 .fillMaxSize()
                 // On the whole page, so the bars' room takes taps too, moved into the room's pixels

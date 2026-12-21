@@ -219,6 +219,12 @@ internal class ContainerTransform {
 
     internal fun openingOf(screen: Any?): Opening? = screen?.let { opened[it] }
 
+    /**
+     * The picture a screen shows that will shrink into the spot with [key], in Coil's memory
+     * cache: for the spot to show until its own is loaded, so the picture lands on itself.
+     */
+    internal fun pictureFor(key: Any): MemoryCache.Key? = opened.values.lastOrNull { it.key == key }?.cacheKey
+
     /** [screen], still in the back stack, now goes back to the spot of [opening]. */
     internal fun reopen(screen: Any, opening: Opening) {
         if (screen in opened) opened[screen] = opening
@@ -362,17 +368,26 @@ internal class EntryMorph internal constructor(
     /**
      * How open the screen is, eased: 1 when open, 0 at the spot. 1 throughout when there's no
      * spot to go to, as the whole screen then leaves.
+     *
+     * It always reads the animation, even before [resolve] has decided on the spot (in the
+     * drawing of the screen around, which may come after the picture's own): a picture first
+     * drawn before that would otherwise read no state, never be drawn again, and stay full size
+     * until it vanished at the end.
      */
-    val progress: Float get() = if (isRunning && mode == Mode.MORPH) open.value else 1f
+    val progress: Float get() {
+        val value = open.value
+        return if (isRunning && mode == Mode.MORPH) value else 1f
+    }
 
     /**
      * For a screen that shows another picture than the one it opened from: going back, it
      * shrinks into the spot with [key] instead, a picture [aspect] wide over its height, or leaves
      * without one if none is showing. A null [key] goes back to the spot it opened from.
+     * [cacheKey] is the picture shown, once loaded, for the spot to show until it has its own.
      */
-    fun shrinksInto(key: Any?, aspect: Float) {
-        val target = if (key == null) first else Opening(key, first.near, look = null, cacheKey = null, aspect = aspect)
-        if (target.key == opening.key && target.aspect == opening.aspect) return
+    fun shrinksInto(key: Any?, aspect: Float, cacheKey: MemoryCache.Key?) {
+        val target = if (key == null) first else Opening(key, first.near, look = null, cacheKey = cacheKey, aspect = aspect)
+        if (target.key == opening.key && target.aspect == opening.aspect && target.cacheKey == opening.cacheKey) return
         opening = target
         transforms.reopen(screen, target)
     }

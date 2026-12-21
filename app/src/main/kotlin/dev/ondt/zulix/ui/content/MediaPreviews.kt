@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
+import coil3.memory.MemoryCache
 import coil3.network.HttpException
 import coil3.request.ImageRequest
 import coil3.request.crossfade
@@ -82,6 +83,7 @@ import dev.ondt.zulix.data.AudioPlayback
 import dev.ondt.zulix.data.UnsupportedVideoException
 import dev.ondt.zulix.data.VideoFrame
 import dev.ondt.zulix.data.unsupportedVideos
+import dev.ondt.zulix.ui.LocalContainerTransform
 import dev.ondt.zulix.ui.ViewerImage
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
@@ -221,8 +223,9 @@ private fun MediaPreview(image: Image, limit: Dp, em: Dp) {
                 else -> {
                     val context = LocalPlatformContext.current
                     val density = LocalDensity.current
+                    val landing = rememberLanding(toShow, spotKey)
                     val request = remember(url, known == null) {
-                        ImageRequest.Builder(context).data(url).apply {
+                        ImageRequest.Builder(context).data(url).landing(landing).apply {
                             // Without a size from the message, load it no larger than the space, but
                             // never enlarged, so a small image's own size shows once it's here.
                             if (known == null) {
@@ -251,6 +254,30 @@ private fun MediaPreview(image: Image, limit: Dp, em: Dp) {
             }
             if (image.kind.isVideo || isStill) PlayButton(em)
         }
+    }
+}
+
+/**
+ * For the picture the image viewer comes back to ([toShow]), the one the viewer shows, which
+ * shrinks into it. Null for the others, and for a picture the viewer didn't load.
+ */
+@Composable
+private fun rememberLanding(toShow: PictureToShow?, spotKey: String): Landing? {
+    val transforms = LocalContainerTransform.current
+    return remember(spotKey) { toShow?.let { Landing(transforms.pictureFor(spotKey)) } }
+}
+
+private class Landing(val picture: MemoryCache.Key?)
+
+/**
+ * The picture the viewer shrinks into stays hidden until it has landed, and Coil's crossfade only
+ * starts once it's drawn: it would fade in from empty after the landing. Without the crossfade it
+ * shows at once, and until it's loaded the viewer's picture stands in for it.
+ */
+private fun ImageRequest.Builder.landing(landing: Landing?) = apply {
+    if (landing != null) {
+        crossfade(false)
+        landing.picture?.let { placeholderMemoryCacheKey(it) }
     }
 }
 
@@ -460,8 +487,12 @@ internal fun pictureContent(inlines: List<Inline>, style: TextStyle): Map<String
                 val spotKey = pictureSpotKey(url)
                 val spot = rememberMorphSpot(spotKey)
                 val toShow = LocalPictureToShow.current?.takeIf { it.spotKey == spotKey }
+                val landing = rememberLanding(toShow, spotKey)
+                val context = LocalPlatformContext.current
                 AsyncImage(
-                    url.takeUnless { image.isLoading },
+                    remember(url, image.isLoading) {
+                        url.takeUnless { image.isLoading }?.let { ImageRequest.Builder(context).data(it).landing(landing).build() }
+                    },
                     contentDescription = image.title.ifEmpty { stringResource(R.string.image) },
                     contentScale = ContentScale.Fit,
                     onSuccess = { spot.cacheKey = it.result.memoryCacheKey },
