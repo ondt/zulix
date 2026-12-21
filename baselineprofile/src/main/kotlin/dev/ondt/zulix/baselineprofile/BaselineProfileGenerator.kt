@@ -72,7 +72,7 @@ class BaselineProfileGenerator {
         device.find(By.desc("Send"))
         repeat(4) { scrollList(Direction.UP) }
         scrollList()
-        backTo(By.desc("Channel feed"))
+        backTo(By.desc("Show channel feed"))
         backTo(By.text("general"))
 
         // The topic with every kind of message: math, tables, quotes, spoilers, images, reactions.
@@ -93,21 +93,20 @@ class BaselineProfileGenerator {
         device.find(By.clazz(EDIT_TEXT)).text = "Profile run"
         device.find(By.desc("Send")).click()
         device.waitForIdle()
-        backTo(By.desc("Channel feed"))
+        backTo(By.desc("Show channel feed"))
 
         // A poll.
         device.find(By.text("lunch on friday")).click()
         device.find(By.desc("Send"))
         device.findObject(By.desc("Jump to the newest message"))?.click()
         device.wait(Until.hasObject(By.textStartsWith("Where do we go for lunch")), TIMEOUT_MS)
-        backTo(By.desc("Channel feed"))
+        backTo(By.desc("Show channel feed"))
 
-        // A whole channel as one feed.
-        device.find(By.desc("Channel feed")).click()
-        device.wait(Until.gone(By.desc("Channel feed")), TIMEOUT_MS)
+        // A whole channel as one feed, switched to in place: back leaves the channel.
+        device.find(By.desc("Show channel feed")).click()
+        device.find(By.desc("Show topics"))
         device.waitForIdle()
         repeat(2) { scrollList(Direction.UP) }
-        backTo(By.desc("Channel feed"))
         backTo(By.text("random"))
 
         tab("Recent")
