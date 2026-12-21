@@ -471,8 +471,9 @@ class MessageNotifications @Inject constructor(
                 )
             }
 
+            // 0.6 of the circle, as DirectAvatar draws it next to people's pictures.
             conversation is Conversation.Direct && conversation.otherUserIds.size > 1 ->
-                Symbol(R.drawable.ic_dm_groups_3, colors.dmPartnersIcon, colors.iconShade(colors.dmPartnersIcon), sizePx = 120)
+                Symbol(R.drawable.ic_dm_groups_3, colors.dmPartnersIcon, colors.iconShade(colors.dmPartnersIcon), sizePx = ICON_PX * 3 / 5)
 
             else -> null
         }
@@ -553,7 +554,12 @@ class MessageNotifications @Inject constructor(
 
         /** On the one message a bubble's notification keeps once everything in it was read. */
         private const val EXTRA_READ = "read"
-        private const val BUBBLE_HEIGHT_DP = 600
+
+        /**
+         * More than any screen, so Android expands the bubble as tall as it allows: a desired
+         * height above its maximum means the maximum (BubblePositioner.getExpandedViewHeight).
+         */
+        private const val BUBBLE_HEIGHT_DP = 10_000
 
         /** On a reply that couldn't be sent: what you typed. */
         private const val EXTRA_FAILED_TEXT = "failed_text"
