@@ -279,7 +279,7 @@ private class Style(element: Element) {
     fun sides(shorthand: String, side: (String) -> String): FloatArray {
         val result = FloatArray(4)
         values[shorthand]?.let { value ->
-            val parts = value.split(Regex("\\s+")).filter { it.isNotEmpty() }.map(::parseEm)
+            val parts = value.split(WHITESPACE).filter { it.isNotEmpty() }.map(::parseEm)
             val (top, right, bottom, left) = when (parts.size) {
                 1 -> listOf(parts[0], parts[0], parts[0], parts[0])
                 2 -> listOf(parts[0], parts[1], parts[0], parts[1])
@@ -719,7 +719,7 @@ private class KatexLayouter(private val measurer: KatexMeasurer, firstEquation: 
         val width = style.em("width")?.times(context.size) ?: context.container ?: 0f
         val height = Style(parent).em("height")?.times(context.size) ?: parseSvgLength(svg.attr("height"), context.size)
         val items = mutableListOf<Placed>()
-        val viewBox = svg.attr("viewBox").ifEmpty { svg.attr("viewbox") }.split(Regex("[\\s,]+")).filter { it.isNotEmpty() }
+        val viewBox = svg.attr("viewBox").ifEmpty { svg.attr("viewbox") }.split(VIEW_BOX_SEPARATOR).filter { it.isNotEmpty() }
             .map { it.toFloat() }
         for (shape in svg.children()) {
             when (shape.normalName()) {
@@ -869,3 +869,6 @@ private fun Element.classes(): Set<String> = classNames().mapTo(HashSet()) { nam
 }
 
 private fun Element.has(name: String) = name in classes()
+
+private val WHITESPACE = Regex("\\s+")
+private val VIEW_BOX_SEPARATOR = Regex("[\\s,]+")
