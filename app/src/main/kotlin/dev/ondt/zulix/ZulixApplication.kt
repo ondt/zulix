@@ -20,6 +20,7 @@ import dagger.hilt.android.HiltAndroidApp
 import dev.ondt.zulix.data.AppScope
 import dev.ondt.zulix.data.CrashRecorder
 import dev.ondt.zulix.data.CrashStore
+import dev.ondt.zulix.data.DownloadProgress
 import dev.ondt.zulix.data.UploadAuthInterceptor
 import dev.ondt.zulix.data.VideoFrameFetcher
 import dev.ondt.zulix.data.VideoFrameKeyer
@@ -76,7 +77,8 @@ class ZulixApplication :
         // Its own queue, because OkHttp's usual five requests per server would also hold the open
         // event request, and would fetch a page of avatars and emoji nearly one by one.
         val queue = Dispatcher().apply { maxRequestsPerHost = 24 }
-        val client = okHttpClient.newBuilder().dispatcher(queue).addInterceptor(uploadAuth).build()
+        val client =
+            okHttpClient.newBuilder().dispatcher(queue).addInterceptor(uploadAuth).addInterceptor(DownloadProgress.interceptor).build()
         val animated = if (Build.VERSION.SDK_INT >= 28) AnimatedImageDecoder.Factory() else GifDecoder.Factory()
         return ImageLoader.Builder(context)
             .serviceLoaderEnabled(false) // or Coil would add its own animated decoder, without the check below

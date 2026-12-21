@@ -3,6 +3,7 @@ package dev.ondt.zulix.ui.image
 import android.animation.ValueAnimator
 import android.content.ClipData
 import android.os.Build
+import android.text.format.Formatter
 import android.widget.Toast
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
@@ -51,6 +52,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -96,6 +98,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -110,6 +114,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import coil3.compose.LocalPlatformContext
@@ -117,8 +122,11 @@ import coil3.memory.MemoryCache
 import coil3.network.HttpException
 import coil3.request.ErrorResult
 import coil3.request.ImageRequest
+import coil3.request.crossfade
 import dev.ondt.zulix.R
+import dev.ondt.zulix.core.content.sendsLoginTo
 import dev.ondt.zulix.core.session.ConnectionStatus
+import dev.ondt.zulix.data.DownloadProgress
 import dev.ondt.zulix.data.ImageDownloads
 import dev.ondt.zulix.ui.DarkSystemBars
 import dev.ondt.zulix.ui.EntryMorph
@@ -130,7 +138,9 @@ import dev.ondt.zulix.ui.ViewerImage
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.viewerImages
+import dev.ondt.zulix.ui.home.loadingSemantics
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -210,6 +220,28 @@ fun ImageViewerScreen(
         zooming[0] = scope.launch { animate(0f, 1f, animationSpec = zoomSpec) { fraction, _ -> zooms[key] = from.lerp(target, fraction) } }
     }
     val settledKey = keys.getOrNull(pager.settledPage - olderPages)
+    // Which way the last swipe went: 1 to the next page, -1 to the one before.
+    var direction by remember { mutableIntStateOf(1) }
+    var lastSettled by remember { mutableStateOf(settledKey) }
+    LaunchedEffect(settledKey) {
+        val from = keys.indexOf(lastSettled)
+        val to = keys.indexOf(settledKey)
+        if (from >= 0 && to >= 0 && from != to) direction = if (to > from) 1 else -1
+        lastSettled = settledKey
+    }
+    // The small pictures of the pages around, so a swipe rarely meets an empty page. The full
+    // pictures only for the page shown and the next one the swipes are heading to.
+    val imageLoader = LocalPlatformContext.current.let { context -> remember(context) { SingletonImageLoader.get(context) } }
+    val platformContext = LocalPlatformContext.current
+    LaunchedEffect(settledKey, images) {
+        val at = keys.indexOf(settledKey).takeIf { it >= 0 } ?: return@LaunchedEffect
+        for (distance in 1..PREFETCH_THUMBNAILS) {
+            for (index in listOf(at + distance * direction, at - distance * direction)) {
+                val thumbnail = images.getOrNull(index)?.thumbnail ?: continue
+                imageLoader.enqueue(ImageRequest.Builder(platformContext).data(absolute(thumbnail)).build())
+            }
+        }
+    }
     // A page swiped away is fitted again.
     LaunchedEffect(settledKey) { zooms.keys.filter { it != settledKey }.forEach(zooms::remove) }
 
@@ -447,9 +479,13 @@ fun ImageViewerScreen(
                 EndPage(older = index < 0)
                 return@HorizontalPager
             }
+            val distance = index - current
             ImagePage(
                 place = places.getOrPut(key) { Place() },
                 url = absolute(shown.source ?: shown.url),
+                thumbnail = shown.thumbnail?.let(absolute),
+                loadsFull = distance == 0 || distance == direction,
+                isWaiting = status != ConnectionStatus.LIVE,
                 title = shown.title,
                 placeholder = opened?.cacheKey?.takeIf { key == openedKey },
                 fallbackAspect = opened?.aspect?.takeIf { key == openedKey },
@@ -566,6 +602,12 @@ fun ImageViewerScreen(
 private fun ImagePage(
     place: Place,
     url: String,
+    /** The feed's small picture, shown until the full one is loaded. */
+    thumbnail: String?,
+    /** Whether to load the full picture yet: once it's asked for, it goes on loading. */
+    loadsFull: Boolean,
+    /** Whether the server is out of reach. */
+    isWaiting: Boolean,
     title: String,
     placeholder: MemoryCache.Key?,
     fallbackAspect: Float?,
@@ -585,12 +627,26 @@ private fun ImagePage(
 ) {
     val room = place.room
     val context = LocalPlatformContext.current
-    val request = remember(url, placeholder) {
-        ImageRequest.Builder(context).data(url).apply { placeholder?.let { placeholderMemoryCacheKey(it) } }.build()
+    val description = title.ifEmpty { stringResource(R.string.image) }
+    var wantsFull by remember(url) { mutableStateOf(loadsFull) }
+    LaunchedEffect(loadsFull) { if (loadsFull) wantsFull = true }
+    val request = remember(url, placeholder, thumbnail, wantsFull) {
+        if (!wantsFull) return@remember null
+        ImageRequest.Builder(context).data(url).apply {
+            placeholder?.let { placeholderMemoryCacheKey(it) }
+            // Over the small picture, which goes as soon as this one is there.
+            if (thumbnail != null) crossfade(false)
+        }.build()
     }
     var state by remember(request) { mutableStateOf<AsyncImagePainter.State>(AsyncImagePainter.State.Empty) }
-    // Until the picture's own size is known, the one it grows from, then the whole room.
-    val intrinsic = state.painter?.intrinsicSize?.takeIf { it.isSpecified }
+    val thumbnailRequest = remember(thumbnail) {
+        thumbnail?.let { ImageRequest.Builder(context).data(it).crossfade(false).build() }
+    }
+    var thumbnailState by remember(thumbnailRequest) { mutableStateOf<AsyncImagePainter.State>(AsyncImagePainter.State.Empty) }
+    val hasFull = state is AsyncImagePainter.State.Success
+    val hasThumbnail = thumbnailState is AsyncImagePainter.State.Success
+    // Until the picture's own size is known, the small picture's, the one it grows from, then the whole room.
+    val intrinsic = (state.painter ?: thumbnailState.painter)?.intrinsicSize?.takeIf { it.isSpecified }
         ?: fallbackAspect?.takeIf { it > 0f }?.let { Size(it, 1f) } ?: Size.Unspecified
     LaunchedEffect(intrinsic) { if (intrinsic.isSpecified && intrinsic.height > 0f) onAspect(intrinsic.width / intrinsic.height) }
     val pictureSize = fit(intrinsic, room.toSize()).size
@@ -605,16 +661,10 @@ private fun ImagePage(
     }
 
     Box(Modifier.fillMaxSize()) {
-        AsyncImage(
-            model = request,
-            contentDescription = title.ifEmpty { stringResource(R.string.image) },
-            contentScale = ContentScale.Fit,
-            onState = {
-                state = it
-                if (it is AsyncImagePainter.State.Success) it.result.memoryCacheKey?.let(onPicture)
-            },
+        Box(
             modifier = Modifier
                 .fillMaxSize()
+                .semantics { contentDescription = description }
                 // On the whole page, so the bars' room takes taps too, moved into the room's pixels
                 // below. Before the zoom, so they come in the screen's pixels, as the zoom moves the
                 // picture by. Drags and pinches are the whole viewer's ([detectViewerGestures]).
@@ -671,24 +721,112 @@ private fun ImagePage(
                     translationY = shown.offset.y
                     alpha = if (isCurrent()) drag.alpha() else 1f
                 },
-        )
-        when (val shown = state) {
-            // With the message's picture to show while loading, that's enough.
-            is AsyncImagePainter.State.Loading -> if (shown.painter == null) {
-                Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = Color.White) }
+        ) {
+            if (thumbnailRequest != null && !hasFull) {
+                AsyncImage(
+                    model = thumbnailRequest,
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    onState = { thumbnailState = it },
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
-
-            is AsyncImagePainter.State.Error -> Box(Modifier.fillMaxSize(), Alignment.Center) {
+            if (request != null) {
+                AsyncImage(
+                    model = request,
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    onState = {
+                        state = it
+                        if (it is AsyncImagePainter.State.Success) it.result.memoryCacheKey?.let(onPicture)
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        // Something to see: the full picture, the small one, or the message's while loading.
+        val isDrawn = hasFull || hasThumbnail || state.painter != null
+        val error = (state as? AsyncImagePainter.State.Error)?.result
+        val realmUrl = LocalContentEnvironment.current.realmUrl
+        val isGone = remember(error, realmUrl) { error != null && isGone(error, realmUrl) }
+        // The full picture taking a while over the small one is worth a line only after a moment.
+        var isLate by remember(request) { mutableStateOf(false) }
+        LaunchedEffect(request) {
+            delay(STATUS_DELAY_MILLIS)
+            isLate = true
+        }
+        val bytes by remember(url) { DownloadProgress.watch(url) }.collectAsState(null)
+        val isMoving = morph?.isRunning == true
+        when {
+            error != null && !isDrawn -> Box(Modifier.fillMaxSize(), Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(stringResource(R.string.image_failed), color = Color.White)
-                    FailureCause(remember(shown.result) { failureCause(shown.result) })
+                    Text(stringResource(if (isGone) R.string.image_gone else R.string.image_failed), color = Color.White)
+                    FailureCause(remember(error) { failureCause(error) })
                 }
             }
 
-            else -> {}
+            error != null -> if (!isMoving) {
+                StatusLine(insets) {
+                    Text(
+                        stringResource(if (isGone) R.string.image_gone else R.string.image_full_failed),
+                        color = Color.White.copy(alpha = 0.7f),
+                        style = MaterialTheme.typography.bodyMedium,
+                        textAlign = TextAlign.Center,
+                    )
+                    FailureCause(remember(error) { failureCause(error) })
+                }
+            }
+
+            hasFull -> {}
+
+            else -> {
+                if (!isDrawn) Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = Color.White) }
+                if (request != null && (!isDrawn || isLate) && !isMoving) {
+                    StatusLine(insets) {
+                        Text(
+                            loadingText(bytes, isWaiting = isWaiting && bytes == null, full = isDrawn),
+                            Modifier.loadingSemantics(),
+                            color = Color.White.copy(alpha = 0.7f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
         }
     }
 }
+
+/** A quiet line near the bottom, as the startup's progress lines are, above Android's buttons. */
+@Composable
+private fun StatusLine(insets: WindowInsets, content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize().windowInsetsPadding(insets).padding(horizontal = 16.dp, vertical = 24.dp), Alignment.BottomCenter) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) { content() }
+    }
+}
+
+/** What's loading, and how much of it has arrived, with no middle dots. */
+@Composable
+private fun loadingText(bytes: DownloadProgress.Bytes?, isWaiting: Boolean, full: Boolean): String {
+    if (isWaiting) return stringResource(R.string.image_waiting_network)
+    val context = LocalContext.current
+    val received = bytes?.received?.takeIf { it > 0 }?.let { Formatter.formatShortFileSize(context, it) }
+    val total = bytes?.total?.let { Formatter.formatShortFileSize(context, it) }
+    return when {
+        received != null && total != null ->
+            stringResource(if (full) R.string.image_loading_full_of else R.string.image_loading_of, received, total)
+
+        received != null -> stringResource(if (full) R.string.image_loading_full_received else R.string.image_loading_received, received)
+
+        else -> stringResource(if (full) R.string.image_loading_full else R.string.image_loading)
+    }
+}
+
+/** Whether [result] is an upload on your own server that it no longer has. */
+private fun isGone(result: ErrorResult, realmUrl: String): Boolean = (result.throwable as? HttpException)?.response?.code == 404 &&
+    (result.request.data as? String)?.let { sendsLoginTo(it, realmUrl) } == true
 
 /** What a gesture does, from the first finger down to the last one up. */
 private enum class GestureOwner {
@@ -853,6 +991,12 @@ private class Opened(val cacheKey: MemoryCache.Key?, val aspect: Float)
 
 /** A spot no picture has, to leave without shrinking into one. */
 private object NoSpot
+
+/** How many small pictures ahead, each way, are fetched before they're swiped to. */
+private const val PREFETCH_THUMBNAILS = 3
+
+/** How long the full picture may take over the small one before a line says it's loading. */
+private const val STATUS_DELAY_MILLIS = 500L
 
 /** How far up or down, of the screen's height, a picture is let go to close the viewer. */
 private const val DISMISS_DISTANCE = 0.15f

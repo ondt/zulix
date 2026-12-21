@@ -353,7 +353,11 @@ private fun pictureSpotKey(thumbnailUrl: String) = "picture $thumbnailUrl"
 
 /** As above, for [image] in a gallery or in the text. */
 private fun pictureSpotKey(image: Image, inGallery: Boolean, environment: ContentEnvironment) =
-    pictureSpotKey(if (inGallery) galleryPictureUrl(image, environment) else environment.absolute(image.thumbnailUrl))
+    pictureSpotKey(pictureUrl(image, inGallery, environment))
+
+/** The picture the feed shows for [image], in a gallery or in the text. */
+private fun pictureUrl(image: Image, inGallery: Boolean, environment: ContentEnvironment) =
+    if (inGallery) galleryPictureUrl(image, environment) else environment.absolute(image.thumbnailUrl)
 
 /**
  * The picture a gallery shows for [image]: a moving image's still when moving previews are off.
@@ -373,8 +377,16 @@ internal fun viewerImages(messages: List<Message>, environment: ContentEnvironme
     val found = ArrayList<Pair<Image, ViewerImage>>()
     for (message in messages) {
         message.content.blocks.forEachViewerImage { image, inGallery ->
-            val spotKey = pictureSpotKey(image, inGallery, environment)
-            found += image to ViewerImage(image.originalUrl, image.title, message.senderName, spotKey, message.id, image.viewerSource)
+            val picture = pictureUrl(image, inGallery, environment)
+            found += image to ViewerImage(
+                image.originalUrl,
+                image.title,
+                message.senderName,
+                pictureSpotKey(picture),
+                message.id,
+                image.viewerSource,
+                thumbnail = picture.takeUnless { image.isLoading },
+            )
             true
         }
     }

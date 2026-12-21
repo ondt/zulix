@@ -389,6 +389,15 @@
     <string name="image_sender_position"><xliff:g id="sender">%1$s</xliff:g> · <xliff:g id="position">%2$d</xliff:g> of <xliff:g id="count">%3$d</xliff:g></string>
     <string name="image_position"><xliff:g id="position">%1$d</xliff:g> of <xliff:g id="count">%2$d</xliff:g></string>
     <string name="image_failed">Couldn\'t load the image.</string>
+    <string name="image_full_failed">Couldn\'t load the full image.</string>
+    <string name="image_gone">This image is no longer on the server.</string>
+    <string name="image_loading">Loading the image</string>
+    <string name="image_loading_received">Loading the image, <xliff:g id="size">%s</xliff:g></string>
+    <string name="image_loading_of">Loading the image, <xliff:g id="size">%1$s</xliff:g> of <xliff:g id="total">%2$s</xliff:g></string>
+    <string name="image_loading_full">Loading the full image</string>
+    <string name="image_loading_full_received">Loading the full image, <xliff:g id="size">%s</xliff:g></string>
+    <string name="image_loading_full_of">Loading the full image, <xliff:g id="size">%1$s</xliff:g> of <xliff:g id="total">%2$s</xliff:g></string>
+    <string name="image_waiting_network">Waiting for the network</string>
     <!-- Past the end of the image viewer's images while more load. -->
     <string name="loading_older_images">Loading older images…</string>
     <string name="loading_newer_images">Loading newer images…</string>

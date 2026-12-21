@@ -145,7 +145,20 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
             onOpenLink = links::open,
             onOpenVideo = links::openVideo,
             onPlayVideo = { navigate(Screen.VideoPlayer(it.originalUrl, it.title)) },
-            onOpenImage = { navigate(Screen.ImageViewer(listOf(ViewerImage(it.originalUrl, it.title, source = it.viewerSource)))) },
+            onOpenImage = {
+                navigate(
+                    Screen.ImageViewer(
+                        listOf(
+                            ViewerImage(
+                                it.originalUrl,
+                                it.title,
+                                source = it.viewerSource,
+                                thumbnail = if (it.isLoading) null else it.thumbnailUrl,
+                            ),
+                        ),
+                    ),
+                )
+            },
             onOpenInGallery = { navigate(Screen.ImageViewer(listOf(it))) },
         )
     }
