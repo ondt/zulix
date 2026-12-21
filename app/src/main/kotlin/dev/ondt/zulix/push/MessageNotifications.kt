@@ -295,8 +295,6 @@ class MessageNotifications @Inject constructor(
             .setAutoCancel(true)
             .setSilent(isSilent)
             .setContentIntent(openApp(conversation))
-            // Android's suggested actions (open a link, copy a code) show as chips like the replies.
-            .setAllowSystemGeneratedContextualActions(false)
             .addAction(replyAction(conversation))
             .apply { if (failed != null) addAction(retryAction(conversation, failed)) }
             .addExtras(android.os.Bundle().apply { putString(EXTRA_CONVERSATION, encodeConversation(conversation)) })
