@@ -355,7 +355,7 @@ class MessageNotifications @Inject constructor(
      * where a missing second one becomes a blank figure.
      */
     private fun conversationIcon(conversation: Conversation, style: NotificationCompat.MessagingStyle): Icon? =
-        symbol(conversation)?.let { Icon.createWithBitmap(it.draw(ICON_PX, isRound = true)) }
+        symbol(conversation)?.let { Icon.createWithBitmap(it.draw()) }
             ?: style.messages.last().person?.icon?.toIcon(context)
 
     /**
@@ -371,8 +371,9 @@ class MessageNotifications @Inject constructor(
             .setIntent(openIntent(conversation))
             .apply {
                 if (symbol != null) {
-                    // Android masks it to its own shape, a circle in the shade.
-                    setIcon(IconCompat.createWithAdaptiveBitmap(symbol.draw(ADAPTIVE_ICON_PX, isRound = false)))
+                    // A plain round bitmap, as Android masks an adaptive one to the launcher's
+                    // icon shape, which is a rounded square on some phones.
+                    setIcon(IconCompat.createWithBitmap(symbol.draw()))
                 } else {
                     setPerson(sender)
                     sender.icon?.let(::setIcon)
@@ -428,23 +429,16 @@ class MessageNotifications @Inject constructor(
     private fun isSystemDark() =
         Resources.getSystem().configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
 
-    /**
-     * A round icon fills [sizePx]. An adaptive one is a filled square whose middle 72 of 108
-     * parts Android shows, so the symbol keeps its size against what's seen.
-     */
-    private fun Symbol.draw(sizePx: Int, isRound: Boolean): Bitmap {
-        val bitmap = createBitmap(sizePx, sizePx)
+    /** The symbol centered on a filled circle of [ICON_PX], with clear corners. */
+    private fun Symbol.draw(): Bitmap {
+        val bitmap = createBitmap(ICON_PX, ICON_PX)
         val canvas = Canvas(bitmap)
-        val half = sizePx / 2f
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fill.toArgb() }
-        if (isRound) canvas.drawCircle(half, half, half, paint) else canvas.drawPaint(paint)
-        val scale = (if (isRound) sizePx else sizePx * 72 / 108).toFloat() / ICON_PX
-        val symbolPx = (this.sizePx * scale).toInt()
-        // Up and to the left a little, because Android puts the app's badge on the bottom right.
-        val start = (sizePx - symbolPx) / 2 - (SYMBOL_SHIFT_PX * scale).toInt()
+        val half = ICON_PX / 2f
+        canvas.drawCircle(half, half, half, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fill.toArgb() })
+        val start = (ICON_PX - sizePx) / 2
         context.getDrawable(id)!!.mutate().apply {
             setTint(color.toArgb())
-            setBounds(start, start, start + symbolPx, start + symbolPx)
+            setBounds(start, start, start + sizePx, start + sizePx)
         }.draw(canvas)
         return bitmap
     }
@@ -500,10 +494,6 @@ class MessageNotifications @Inject constructor(
         private const val OLD_CHANNEL_ID = "messages"
         private const val ID = 1
         private const val ICON_PX = 192
-
-        /** 108 dp at about 2.67 pixels each, so the 72 dp seen are [ICON_PX]. */
-        private const val ADAPTIVE_ICON_PX = 288
-        private const val SYMBOL_SHIFT_PX = 7
 
         /** The web app's color for a channel it knows nothing about. */
         private const val DEFAULT_CHANNEL_COLOR = "#c2c2c2"
