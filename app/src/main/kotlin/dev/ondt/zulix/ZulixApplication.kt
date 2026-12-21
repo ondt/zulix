@@ -3,6 +3,7 @@ package dev.ondt.zulix
 import android.animation.ValueAnimator
 import android.app.Application
 import android.os.Build
+import android.os.StrictMode
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import coil3.ImageLoader
@@ -56,6 +57,12 @@ class ZulixApplication :
     override fun onCreate() {
         // Before anything else, so that a crash while starting is written down too.
         CrashRecorder.install(this)
+        // Debug builds log disk and network work on the main thread, where it can make frames late.
+        if (BuildConfig.DEBUG) {
+            StrictMode.setThreadPolicy(
+                StrictMode.ThreadPolicy.Builder().detectDiskReads().detectDiskWrites().detectNetwork().penaltyLog().build(),
+            )
+        }
         super.onCreate()
         appScope.launch { crashes.checkAtStart() }
         notifications.createChannels()
