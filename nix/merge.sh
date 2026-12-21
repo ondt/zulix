@@ -1,5 +1,5 @@
 # Merges a finished feature branch into main, bumps the version if the APK changes and runs the check.
-# Usage: merge <branch>. Run from the main checkout, on main, with a clean tree. The branch must already be
+# Usage: merge <minor|patch> <branch>. Run from the main checkout, on main, with a clean tree. The branch must already be
 # rebased onto main. Its worktree in .worktrees/<branch>, if any, and the branch are removed at the end.
 #
 # The version goes up only when the branch changes what the APK is built from. That is whatever the
@@ -7,13 +7,19 @@
 # licenses/, NOTICE, the Gradle files and gradle/), deps.json, the dev key and the toolchain from
 # flake.nix and flake.lock. Tests, tools, docs and other tooling leave it alone. Nix decides, by
 # comparing the derivation before and after the merge; if either side fails to evaluate, it bumps.
+# The caller picks the part: minor when the branch adds a feature (x.y.z -> x.(y+1).0), patch when it
+# tweaks or fixes an existing one (x.y.z -> x.y.(z+1)). The script never guesses.
 set -euo pipefail
 
-if [ $# -ne 1 ]; then
-  echo "Usage: nix run .#merge -- <branch>" >&2
+usage() {
+  echo "Usage: nix run .#merge -- <minor|patch> <branch>" >&2
+  echo "  minor: the branch adds a feature. patch: it tweaks or fixes an existing one." >&2
   exit 1
-fi
-branch=$1
+}
+[ $# -eq 2 ] || usage
+part=$1
+branch=$2
+case $part in minor | patch) ;; *) usage ;; esac
 root=$(git rev-parse --show-toplevel 2>/dev/null) || {
   echo "Run this from inside the Zulix checkout." >&2
   exit 1
@@ -35,7 +41,12 @@ if [ "$before" = "$after" ] && [ "$before" != unknown ]; then
   new=$name
   echo "No app changes, version stays $name."
 else
-  new="${name%.*}.$((${name##*.} + 1))"
+  IFS=. read -r major minor patch <<<"$name"
+  if [ "$part" = minor ]; then
+    new="$major.$((minor + 1)).0"
+  else
+    new="$major.$minor.$((patch + 1))"
+  fi
   sed -i "s/versionCode = $code\$/versionCode = $((code + 1))/; s/versionName = \"$name\"\$/versionName = \"$new\"/" \
     app/build.gradle.kts
   git commit -q -m "Bump the version to $new" app/build.gradle.kts
