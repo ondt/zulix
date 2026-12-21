@@ -1,6 +1,9 @@
 package dev.ondt.zulix.ui.image
 
 import android.animation.ValueAnimator
+import android.content.ClipData
+import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -76,6 +79,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
@@ -85,8 +89,11 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -107,6 +114,8 @@ import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import coil3.compose.LocalPlatformContext
 import coil3.memory.MemoryCache
+import coil3.network.HttpException
+import coil3.request.ErrorResult
 import coil3.request.ImageRequest
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.session.ConnectionStatus
@@ -125,6 +134,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.net.URI
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -660,8 +670,12 @@ private fun ImagePage(
                 Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = Color.White) }
             }
 
-            is AsyncImagePainter.State.Error ->
-                Box(Modifier.fillMaxSize(), Alignment.Center) { Text(stringResource(R.string.image_failed), color = Color.White) }
+            is AsyncImagePainter.State.Error -> Box(Modifier.fillMaxSize(), Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(stringResource(R.string.image_failed), color = Color.White)
+                    FailureCause(remember(shown.result) { failureCause(shown.result) })
+                }
+            }
 
             else -> {}
         }
@@ -777,6 +791,52 @@ private suspend fun PointerInputScope.detectViewerGestures(gestures: () -> Viewe
         // Also when the gesture is cut short, so the picture never stays half dragged.
         drag?.onEnd(if (ended) velocity.calculateVelocity().let { Offset(it.x, it.y) } else Offset.Zero, !ended)
     }
+}
+
+/**
+ * Why an image didn't load, small and grey under the error, for him to report from a phone without
+ * adb. A long press copies it.
+ */
+@Composable
+private fun FailureCause(cause: String) {
+    val clipboard = LocalClipboard.current
+    val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val copied = stringResource(R.string.copied)
+    Text(
+        cause,
+        Modifier
+            .padding(horizontal = 32.dp, vertical = 8.dp)
+            .pointerInput(cause) {
+                detectTapGestures(onLongPress = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(cause, cause))) }
+                    // Android 13 and later show that something was copied themselves.
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) Toast.makeText(context, copied, Toast.LENGTH_SHORT).show()
+                })
+            },
+        style = MaterialTheme.typography.bodySmall,
+        color = Color.White.copy(alpha = 0.7f),
+        textAlign = TextAlign.Center,
+    )
+}
+
+/**
+ * The cause of [result] in one line: "HTTP 404 · /user_uploads/2/ab/x.png", or the exception's
+ * class and message instead of the status ("UnknownHostException: Unable to resolve host … ·
+ * /path"). Only the address's path: its query may carry a signed token. Never headers.
+ */
+private fun failureCause(result: ErrorResult): String {
+    val error = result.throwable
+    val cause = if (error is HttpException) {
+        "HTTP ${error.response.code}"
+    } else {
+        val message = error.message?.lineSequence()?.firstOrNull()?.replace(Regex("""\?\S*"""), "")?.take(200)
+        listOfNotNull(error::class.java.simpleName, message?.takeIf { it.isNotBlank() }).joinToString(": ")
+    }
+    val path = (result.request.data as? String)?.let { runCatching { URI(it).rawPath }.getOrNull() }
+    return listOfNotNull(cause, path?.takeIf { it.isNotEmpty() }).joinToString(" · ")
 }
 
 /** What the viewer opened from: the picture in Coil's memory cache, and its width over its height. */
