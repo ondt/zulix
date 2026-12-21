@@ -14,8 +14,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -65,8 +67,28 @@ import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.video.VideoPlayerScreen
 import kotlinx.coroutines.launch
 
-/** What the activity was asked to show, until it has been shown. */
-data class LaunchRequest(val conversation: Conversation? = null, val loginRedirect: Uri? = null)
+/**
+ * What the activity was asked to show, until it has been shown: a [conversation] from a
+ * notification, or a [screen] a bubble sent here.
+ */
+data class LaunchRequest(val conversation: Conversation? = null, val loginRedirect: Uri? = null, val screen: Screen? = null)
+
+/**
+ * A conversation's bubble: its feed, and what opens over it (images, videos, search in it).
+ * Everything else, another conversation or the app's other screens, opens in the full app.
+ */
+class Bubble(val conversation: Conversation, val openInApp: (Screen) -> Unit) {
+    fun keeps(screen: NavKey, root: NavKey?) = when (screen) {
+        is Screen.Feed -> screen.narrow == (root as? Screen.Feed)?.narrow
+        is Screen.ImageViewer, is Screen.VideoPlayer -> true
+        is Screen.Search -> screen.scope != null
+        else -> false
+    }
+}
+
+/** Pushes spell out the display name of the empty topic ("general chat"); the app knows it by "". */
+fun Conversation.withEmptyTopic(emptyTopicName: String): Conversation =
+    if (this is Conversation.Topic && topic.equals(emptyTopicName, ignoreCase = true)) Conversation.Topic(channelId, "") else this
 
 @Composable
 fun ZulixApp(state: SessionState, request: LaunchRequest?, onRequestHandled: () -> Unit) {
@@ -85,14 +107,37 @@ fun ZulixApp(state: SessionState, request: LaunchRequest?, onRequestHandled: () 
     }
 }
 
+/**
+ * A conversation's bubble. It starts once the server's settings tell the empty topic's name,
+ * which the conversation from a push may spell out.
+ */
 @Composable
-private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, onRequestHandled: () -> Unit) {
+fun BubbleApp(state: SessionState.LoggedIn, conversation: Conversation, openInApp: (Screen) -> Unit) {
+    key(state.account.credentials) {
+        val realm by state.session.state.collectAsStateWithLifecycle()
+        var bubble by remember { mutableStateOf(realm?.let { Bubble(conversation.withEmptyTopic(it.emptyTopicName), openInApp) }) }
+        LaunchedEffect(realm == null) {
+            val emptyName = realm?.emptyTopicName ?: return@LaunchedEffect
+            if (bubble == null) bubble = Bubble(conversation.withEmptyTopic(emptyName), openInApp)
+        }
+        val ready = bubble
+        if (ready == null) {
+            ZulixTheme { Surface(Modifier.fillMaxSize(), color = ZulixTheme.colors.background) {} }
+        } else {
+            LoggedInApp(state, request = null, onRequestHandled = {}, bubble = ready)
+        }
+    }
+}
+
+@Composable
+private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, onRequestHandled: () -> Unit, bubble: Bubble? = null) {
     val realm by state.session.state.collectAsStateWithLifecycle()
-    val backStack = rememberNavBackStack(Screen.Home)
+    val backStack = rememberNavBackStack(bubble?.conversation?.toScreen() ?: Screen.Home)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val transforms = remember { ContainerTransform() }
     fun navigate(screen: NavKey) {
+        if (bubble != null && !bubble.keeps(screen, backStack.firstOrNull())) return bubble.openInApp(screen as Screen)
         if (backStack.lastOrNull() == screen) return
         transforms.willNavigate(screen, backStack)
         backStack.add(screen)
@@ -105,26 +150,25 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
         if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
     }
 
-    AskForNotifications()
+    if (bubble == null) AskForNotifications()
     // For crash reports: which screens were open, by name only.
     LaunchedEffect(backStack) {
         snapshotFlow { backStack.joinToString(" > ") { it::class.simpleName ?: "?" } }.collect { CrashRecorder.screens = it }
     }
     LaunchedEffect(request, realm == null) {
-        val conversation = request?.conversation ?: return@LaunchedEffect
+        val screen = request?.screen
+        val conversation = request?.conversation
+        if (screen == null && conversation == null) return@LaunchedEffect
         // Pushes spell out the display name of the empty topic, so this needs the server's settings first.
         val emptyName = realm?.emptyTopicName ?: return@LaunchedEffect
-        val target = if (conversation is Conversation.Topic && conversation.topic.equals(emptyName, ignoreCase = true)) {
-            Conversation.Topic(conversation.channelId, "")
-        } else {
-            conversation
-        }
         while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
-        navigate(target.toScreen())
+        navigate(screen ?: conversation!!.withEmptyTopic(emptyName).toScreen())
         onRequestHandled()
     }
 
-    val links = remember(state) { LinkOpener(context, scope, state.session.api, state.account.userId, ::navigate) }
+    // From a bubble, the browser and other apps open full screen.
+    val links =
+        remember(state) { LinkOpener(context, scope, state.session.api, state.account.userId, ::navigate, newTask = bubble != null) }
     val use24Hour = use24HourTime(realm?.settings)
     val emojiset = realm?.settings?.emojiset ?: Emojiset.GOOGLE
     val selfGroupIds = realm?.selfGroupIds ?: emptySet()
@@ -215,7 +259,9 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
                                         onReplace,
                                     )
                                 } else {
-                                    FeedScreen(screen, ::back, ::navigate, onReplace)
+                                    // A bubble's own conversation has nowhere to go up to: back closes the bubble.
+                                    val isBubbleRoot = bubble != null && backStack.firstOrNull() == screen
+                                    FeedScreen(screen, if (isBubbleRoot) null else ::back, ::navigate, onReplace)
                                 }
                             }
                             entry<Screen.HomeList> { HomeListScreen(it.view, state.account.serverAddress, ::back, ::navigate) }
@@ -265,7 +311,7 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
                         },
                     )
                 }
-                CrashPrompt()
+                if (bubble == null) CrashPrompt()
             }
         }
     }

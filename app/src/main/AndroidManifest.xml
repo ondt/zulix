@@ -51,6 +51,19 @@
             </intent-filter>
         </activity>
 
+        <!-- A conversation's bubble. Android requires bubbles to be resizeable and embeddable,
+             and Android 10 a new document for each. Its own affinity keeps it apart from the
+             full app's task. -->
+        <activity
+            android:name=".BubbleActivity"
+            android:allowEmbedded="true"
+            android:documentLaunchMode="always"
+            android:exported="false"
+            android:resizeableActivity="true"
+            android:taskAffinity="${applicationId}.bubble"
+            android:theme="@style/Theme.App"
+            android:windowSoftInputMode="adjustResize" />
+
         <service
             android:name=".push.PushService"
             android:exported="false">

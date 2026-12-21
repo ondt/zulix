@@ -25,6 +25,8 @@ class LinkOpener(
     private val api: ZulipApi,
     private val selfUserId: Int,
     private val onNavigate: (Screen) -> Unit,
+    /** Opens other apps in their own task, rather than inside this one (a bubble). */
+    private val newTask: Boolean = false,
 ) {
     private val realmUrl = api.credentials.realmUrl
 
@@ -67,7 +69,7 @@ class LinkOpener(
             if (Build.VERSION.SDK_INT >= 30) intent.addFlags(Intent.FLAG_ACTIVITY_REQUIRE_NON_BROWSER) else return openInBrowser(url)
         }
         try {
-            context.startActivity(intent)
+            context.startActivity(intent.inTask())
         } catch (_: ActivityNotFoundException) {
             openInBrowser(url)
         }
@@ -99,14 +101,16 @@ class LinkOpener(
         if (uri.scheme !in setOf("http", "https", "mailto", "tel")) return toast(context.getString(R.string.open_failed))
         try {
             if (uri.scheme == "http" || uri.scheme == "https") {
-                CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, uri)
+                CustomTabsIntent.Builder().setShowTitle(true).build().apply { intent.inTask() }.launchUrl(context, uri)
             } else {
-                context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, uri))
+                context.startActivity(Intent(Intent.ACTION_VIEW, uri).inTask())
             }
         } catch (_: ActivityNotFoundException) {
             toast(context.getString(R.string.open_failed))
         }
     }
+
+    private fun Intent.inTask(): Intent = if (newTask) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) else this
 
     private fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_LONG).show()
 }

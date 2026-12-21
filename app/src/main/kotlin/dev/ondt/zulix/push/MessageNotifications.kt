@@ -42,6 +42,7 @@ import coil3.request.transformations
 import coil3.toBitmap
 import coil3.transform.CircleCropTransformation
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.ondt.zulix.BubbleActivity
 import dev.ondt.zulix.MainActivity
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.content.resolveRealmUrl
@@ -179,9 +180,12 @@ class MessageNotifications @Inject constructor(
             .build()
         synchronized(this) {
             val active = active(tag)
-            val style = active?.let(NotificationCompat.MessagingStyle::extractMessagingStyleFromNotification) ?: newStyle()
-            if (style.messages.any { it.extras.getLong(EXTRA_MESSAGE_ID) == messageId }) return // delivered twice
-            val oldReason = active?.let { NotificationReason.of(it.channelId) }
+            val activeStyle = active?.let(NotificationCompat.MessagingStyle::extractMessagingStyleFromNotification)
+            if (activeStyle?.messages.orEmpty().any { it.extras.getLong(EXTRA_MESSAGE_ID) == messageId }) return // delivered twice
+            // What a bubble kept after it was read isn't news.
+            val style = activeStyle?.copy { !it.extras.getBoolean(EXTRA_READ) } ?: newStyle()
+            val activeReason = active?.let { NotificationReason.of(it.channelId) }
+            val oldReason = activeReason?.takeIf { style.messages.isNotEmpty() }
             val reason = listOfNotNull(oldReason, newReason).min()
             style.conversationTitle = title
             style.isGroupConversation = title != null
@@ -189,7 +193,7 @@ class MessageNotifications @Inject constructor(
                 NotificationCompat.MessagingStyle.Message(payload.content, payload.time * 1000, sender)
                     .apply { extras.putLong(EXTRA_MESSAGE_ID, messageId) },
             )
-            if (oldReason != null && reason != oldReason) manager.cancel(tag, ID)
+            if (activeReason != null && reason != activeReason) manager.cancel(tag, ID)
             pushShortcut(conversation, title ?: payload.senderName, sender)
             post(tag, build(style, conversation, reason, isSilent = oldReason != null && newReason > oldReason))
         }
@@ -197,7 +201,7 @@ class MessageNotifications @Inject constructor(
 
     /** The messages from others that [conversation]'s notification shows. */
     fun shownMessageIds(conversation: Conversation): List<Long> = activeStyle(tag(conversation))?.messages.orEmpty()
-        .filter { it.person != null }
+        .filter { it.person != null && !it.extras.getBoolean(EXTRA_READ) }
         .map { it.extras.getLong(EXTRA_MESSAGE_ID) }
         .filter { it != 0L }
 
@@ -247,20 +251,44 @@ class MessageNotifications @Inject constructor(
             // A reply that couldn't be sent keeps it as it is, with what it answered.
             if (left.any { it.extras.containsKey(EXTRA_FAILED_TEXT) }) continue
             // Your own replies alone are nothing to be told about.
-            if (left.none { it.person != null }) {
-                manager.cancel(status.tag, ID)
+            if (left.none { it.person != null && !it.extras.getBoolean(EXTRA_READ) }) {
+                retire(status.tag, notification)
             } else {
-                val remaining = NotificationCompat.MessagingStyle(style.user)
-                    .setConversationTitle(style.conversationTitle)
-                    .setGroupConversation(style.isGroupConversation)
-                left.forEach(remaining::addMessage)
                 val reason = NotificationReason.of(notification.channelId) ?: NotificationReason.CHANNEL
-                post(status.tag, build(remaining, conversation, reason, isSilent = true))
+                post(status.tag, build(style.copy { it in left }, conversation, reason, isSilent = true))
             }
         }
     }
 
-    fun clear(conversation: Conversation) = manager.cancel(tag(conversation), ID)
+    fun clear(conversation: Conversation) = synchronized(this) {
+        val tag = tag(conversation)
+        active(tag)?.let { retire(tag, it) }
+    }
+
+    /**
+     * Ends a conversation's notification. Cancelling one shown as a bubble would close the
+     * bubble, so that one stays with only its last message, marked read and hidden from the
+     * shade, until you close the bubble.
+     */
+    private fun retire(tag: String, notification: Notification) {
+        val isBubble = Build.VERSION.SDK_INT >= 29 && notification.flags and Notification.FLAG_BUBBLE != 0
+        val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification)
+        val last = style?.messages?.lastOrNull()
+        val conversation = notification.extras.getString(EXTRA_CONVERSATION)?.let(::decodeConversation)
+        if (!isBubble || last == null || conversation == null) return manager.cancel(tag, ID)
+        val isRetired = style.messages.size == 1 && last.extras.getBoolean(EXTRA_READ) &&
+            NotificationCompat.getBubbleMetadata(notification)?.isNotificationSuppressed == true
+        if (isRetired) return
+        last.extras.putBoolean(EXTRA_READ, true)
+        val reason = NotificationReason.of(notification.channelId) ?: NotificationReason.CHANNEL
+        post(tag, build(style.copy { it === last }, conversation, reason, isSilent = true, isRead = true))
+    }
+
+    private fun NotificationCompat.MessagingStyle.copy(keep: (NotificationCompat.MessagingStyle.Message) -> Boolean) =
+        NotificationCompat.MessagingStyle(user)
+            .setConversationTitle(conversationTitle)
+            .setGroupConversation(isGroupConversation)
+            .also { copy -> messages.filter(keep).forEach(copy::addMessage) }
 
     fun showTest() = post(
         "test",
@@ -281,6 +309,8 @@ class MessageNotifications @Inject constructor(
         conversation: Conversation,
         reason: NotificationReason,
         isSilent: Boolean,
+        /** Kept only for its bubble: hidden from the shade. */
+        isRead: Boolean = false,
     ): Notification {
         val failed = style.messages.lastOrNull { it.person == null }?.extras?.getString(EXTRA_FAILED_TEXT)
         return NotificationCompat.Builder(context, reason.channelId)
@@ -294,10 +324,34 @@ class MessageNotifications @Inject constructor(
             .setWhen(style.messages.last().timestamp)
             .setAutoCancel(true)
             .setSilent(isSilent)
+            .setOnlyAlertOnce(isRead)
             .setContentIntent(openApp(conversation))
+            .setBubbleMetadata(bubble(conversation, isRead))
             .addAction(replyAction(conversation))
             .apply { if (failed != null) addAction(retryAction(conversation, failed)) }
             .addExtras(android.os.Bundle().apply { putString(EXTRA_CONVERSATION, encodeConversation(conversation)) })
+            .build()
+    }
+
+    /**
+     * Lets Android show the conversation as a bubble, where you allow it. Expanding one is left
+     * to you, and Android hides the notification from the shade itself while it's expanded.
+     * Android shows the shortcut's picture on it; the icon here is only required.
+     */
+    private fun bubble(conversation: Conversation, isRead: Boolean): NotificationCompat.BubbleMetadata {
+        // Mutable, as Android requires of a bubble's intent.
+        val intent = PendingIntent.getActivity(
+            context,
+            0,
+            Intent(context, BubbleActivity::class.java)
+                .setAction(Intent.ACTION_VIEW)
+                .setData("conversation:${tag(conversation).hashCode()}".toUri())
+                .putExtra(EXTRA_CONVERSATION, encodeConversation(conversation)),
+            PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        return NotificationCompat.BubbleMetadata.Builder(intent, IconCompat.createWithResource(context, R.mipmap.ic_launcher))
+            .setDesiredHeight(BUBBLE_HEIGHT_DP)
+            .setSuppressNotification(isRead)
             .build()
     }
 
@@ -496,6 +550,10 @@ class MessageNotifications @Inject constructor(
         /** The web app's color for a channel it knows nothing about. */
         private const val DEFAULT_CHANNEL_COLOR = "#c2c2c2"
         private const val EXTRA_MESSAGE_ID = "message_id"
+
+        /** On the one message a bubble's notification keeps once everything in it was read. */
+        private const val EXTRA_READ = "read"
+        private const val BUBBLE_HEIGHT_DP = 600
 
         /** On a reply that couldn't be sent: what you typed. */
         private const val EXTRA_FAILED_TEXT = "failed_text"

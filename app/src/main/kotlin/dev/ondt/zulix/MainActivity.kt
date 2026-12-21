@@ -54,6 +54,7 @@ class MainActivity : ComponentActivity() {
     private fun read(intent: Intent): LaunchRequest? {
         // Reopening from the recent apps list repeats the original intent.
         if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return null
+        if (intent.action == BubbleActivity.ACTION_FROM_BUBBLE) return BubbleHandoff.take()?.let { LaunchRequest(screen = it) }
         val redirect = intent.data?.takeIf(LoginRepository::isLoginRedirect)
         val conversation = MessageNotifications.conversation(intent)
         return if (redirect == null && conversation == null) null else LaunchRequest(conversation, redirect)
