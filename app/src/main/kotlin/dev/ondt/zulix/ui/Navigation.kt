@@ -61,7 +61,8 @@ sealed interface Screen : NavKey {
 
 /**
  * An image for the image viewer: its original's [url] as the message has it, who sent it, the
- * key of the picture in the message the viewer grows out of and shrinks into, and the message.
+ * key of the picture in the message the viewer grows out of and shrinks into, the message, and
+ * the picture to show ([source]) when it isn't the original, as the web app's lightbox shows.
  */
 @Serializable data class ViewerImage(
     val url: String,
@@ -69,6 +70,7 @@ sealed interface Screen : NavKey {
     val sender: String? = null,
     val spotKey: String? = null,
     val messageId: Long? = null,
+    val source: String? = null,
 )
 
 fun Conversation.toScreen() = Screen.Feed(Narrow.InConversation(this))

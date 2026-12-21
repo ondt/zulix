@@ -39,6 +39,7 @@ import dev.ondt.zulix.ui.channel.ChannelScreen
 import dev.ondt.zulix.ui.content.ContentEnvironment
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.rememberContentDirectory
+import dev.ondt.zulix.ui.content.viewerSource
 import dev.ondt.zulix.ui.feed.FeedScreen
 import dev.ondt.zulix.ui.home.CustomizeTabsScreen
 import dev.ondt.zulix.ui.home.HomeListScreen
@@ -144,7 +145,7 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
             onOpenLink = links::open,
             onOpenVideo = links::openVideo,
             onPlayVideo = { navigate(Screen.VideoPlayer(it.originalUrl, it.title)) },
-            onOpenImage = { navigate(Screen.ImageViewer(listOf(ViewerImage(it.originalUrl, it.title)))) },
+            onOpenImage = { navigate(Screen.ImageViewer(listOf(ViewerImage(it.originalUrl, it.title, source = it.viewerSource)))) },
             onOpenInGallery = { navigate(Screen.ImageViewer(listOf(it))) },
         )
     }

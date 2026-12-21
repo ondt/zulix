@@ -116,6 +116,16 @@ data class Image(
      * server's image proxy or not), the video's ID, for YouTube's larger pictures of it.
      */
     val youTubeId: String? = null,
+    /**
+     * The picture the image viewer shows, as the web app's lightbox picks it (lightbox.ts): for an
+     * upload the original, or the server's WebP copy ([isTranscoded]) of one browsers can't show,
+     * such as TIFF or HEIC; for another site's image the copy through the server's image proxy.
+     */
+    val viewerUrl: String = originalUrl,
+    /** [viewerUrl] is the server's WebP copy of an original in [originalContentType]. */
+    val isTranscoded: Boolean = false,
+    /** The original's type, such as "image/heic", when the server says. */
+    val originalContentType: String? = null,
 )
 
 enum class MediaKind {

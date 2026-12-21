@@ -1,5 +1,6 @@
 package dev.ondt.zulix.ui.content
 
+import android.os.Build
 import android.util.LruCache
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -339,12 +340,25 @@ internal fun viewerImages(messages: List<Message>, environment: ContentEnvironme
     for (message in messages) {
         message.forEachViewerImage { image, inGallery ->
             val picture = if (inGallery) galleryPictureUrl(image, environment) else environment.absolute(image.thumbnailUrl)
-            found += image to ViewerImage(image.originalUrl, image.title, message.senderName, pictureSpotKey(picture), message.id)
+            found +=
+                image to
+                ViewerImage(image.originalUrl, image.title, message.senderName, pictureSpotKey(picture), message.id, image.viewerSource)
             true
         }
     }
     return found
 }
+
+/**
+ * The picture the image viewer shows for this image, when it isn't the original. As the web app
+ * does, an HEIC original where the phone can show one (Android 9 on) rather than the server's
+ * WebP copy.
+ */
+internal val Image.viewerSource: String?
+    get() {
+        val ownsHeic = isTranscoded && originalContentType == "image/heic" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+        return viewerUrl.takeIf { it != originalUrl && !ownsHeic }
+    }
 
 /** Whether [viewerImages] finds an image in [message]. */
 internal fun hasViewerImages(message: Message): Boolean {

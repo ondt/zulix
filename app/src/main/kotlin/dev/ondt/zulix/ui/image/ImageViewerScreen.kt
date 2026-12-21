@@ -384,7 +384,7 @@ fun ImageViewerScreen(
                 return@HorizontalPager
             }
             ImagePage(
-                url = absolute(shown.url),
+                url = absolute(shown.source ?: shown.url),
                 title = shown.title,
                 placeholder = opened?.cacheKey?.takeIf { key == openedKey },
                 fallbackAspect = opened?.aspect?.takeIf { key == openedKey },

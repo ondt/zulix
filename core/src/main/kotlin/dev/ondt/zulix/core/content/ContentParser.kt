@@ -204,16 +204,29 @@ private fun parseImage(img: Element, link: String?, title: String, kind: MediaKi
     // As the web app does (postprocess_content.ts): older messages have YouTube's 120x90 picture,
     // newer ones its sharper 320x180 one.
     if (kind == MediaKind.YOUTUBE) src = src.replace(YOUTUBE_SMALL, "/mqdefault.jpg")
+    val original = link ?: img.attr("data-original-src").ifEmpty { img.attr("src") }
+    val isLoading = img.hasClass("image-loading-placeholder")
+    // As lightbox.ts picks the picture: the server's WebP copy of an original that browsers can't
+    // show, the original of an upload, and another site's image through the server's image proxy,
+    // as the src has it.
+    val preview = if (isLoading) "" else src
+    val transcoded = img.attr("data-transcoded-image").ifEmpty { null }?.takeIf { preview.isNotEmpty() }
+    val viewerUrl = img.attr("data-src-fullsize").ifEmpty { null }
+        ?: transcoded?.let { preview.substringBeforeLast('/') + "/" + it }
+        ?: if (original.startsWith("/user_uploads/") || preview.isEmpty()) original else preview
     return Image(
         thumbnailUrl = src,
-        originalUrl = link ?: img.attr("data-original-src").ifEmpty { img.attr("src") },
+        originalUrl = original,
         title = title,
         width = size.getOrNull(0)?.takeIf { size.size == 2 && it > 0 },
         height = size.getOrNull(1)?.takeIf { size.size == 2 && it > 0 },
-        isLoading = img.hasClass("image-loading-placeholder"),
+        isLoading = isLoading,
         kind = kind,
         isAnimated = img.attr("data-animated") == "true",
         youTubeId = if (kind == MediaKind.YOUTUBE) youTubeVideoId(src, dataId) else null,
+        viewerUrl = viewerUrl,
+        isTranscoded = transcoded != null && img.attr("data-src-fullsize").isEmpty(),
+        originalContentType = img.attr("data-original-content-type").ifEmpty { null },
     )
 }
 
