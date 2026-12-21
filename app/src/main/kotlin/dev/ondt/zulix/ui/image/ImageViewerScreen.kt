@@ -768,7 +768,7 @@ private fun ImagePage(
             error != null -> if (!isMoving) {
                 StatusLine(insets) {
                     Text(
-                        stringResource(if (isGone) R.string.image_gone else R.string.image_full_failed),
+                        stringResource(if (isGone) R.string.image_preview_gone else R.string.image_full_failed),
                         color = Color.White.copy(alpha = 0.7f),
                         style = MaterialTheme.typography.bodyMedium,
                         textAlign = TextAlign.Center,
