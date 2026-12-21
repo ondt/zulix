@@ -195,12 +195,8 @@ class FeedViewModel @AssistedInject constructor(
     }
 
     fun setOnScreen(isOnScreen: Boolean) {
-        if (isOnScreen) {
-            openConversation.current.value = conversation
-            conversation?.let(notifications::clear)
-        } else {
-            openConversation.current.update { if (it == conversation) null else it }
-        }
+        openConversation.set(this, conversation.takeIf { isOnScreen })
+        if (isOnScreen) conversation?.let(notifications::clear)
     }
 
     /** After "mark as unread", looking at the messages must not mark them read again. */

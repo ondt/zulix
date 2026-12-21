@@ -267,14 +267,14 @@ class PushTest {
 
     @Test fun staysQuietForTheConversationOnScreen() = runTest {
         registeredReceiver()
-        openConversation.current.value = Conversation.Topic(7, "Lunch")
+        openConversation.set(this, Conversation.Topic(7, "Lunch"))
         receiver.receive(message(1, "seen already"))
         assertStaysEmpty()
     }
 
     @Test fun notifiesInTheBackgroundEvenForTheLastConversationOnScreen() = runTest {
         registeredReceiver()
-        openConversation.current.value = Conversation.Topic(7, "Lunch")
+        openConversation.set(this, Conversation.Topic(7, "Lunch"))
         isAppInFront = false
         receiver.receive(message(1, "while away"))
         waitForShown { size == 1 }

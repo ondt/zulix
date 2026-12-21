@@ -12,6 +12,7 @@ import dev.ondt.zulix.data.AccountStore
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -19,8 +20,9 @@ import kotlin.io.encoding.Base64
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * The conversation on screen right now. It needs no notifications. Set by its feed while
- * resumed, so it's null whenever the app is in the background or the screen is off.
+ * The conversations on screen right now. They need no notifications. Each feed sets its own
+ * while resumed, so there are none whenever the app is in the background or the screen is off.
+ * There can be several: the app and a bubble over it.
  */
 @Singleton
 class OpenConversation(private val isAppInFront: () -> Boolean) {
@@ -28,10 +30,14 @@ class OpenConversation(private val isAppInFront: () -> Boolean) {
         ProcessLifecycleOwner.get().lifecycle.currentStateFlow.value.isAtLeast(Lifecycle.State.RESUMED)
     })
 
-    val current = MutableStateFlow<Conversation?>(null)
+    /** By the feed that shows each. */
+    private val shown = MutableStateFlow<Map<Any, Conversation>>(emptyMap())
+
+    /** What [feed] shows now, or null when it's off screen. */
+    fun set(feed: Any, conversation: Conversation?) = shown.update { if (conversation == null) it - feed else it + (feed to conversation) }
 
     /** Checks that the app is in front too, so a stale value can never hold back a notification. */
-    fun isShowing(conversation: Conversation): Boolean = current.value == conversation && isAppInFront()
+    fun isShowing(conversation: Conversation): Boolean = conversation in shown.value.values && isAppInFront()
 }
 
 /**
