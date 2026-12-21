@@ -13,7 +13,6 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -26,8 +25,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
@@ -103,8 +103,10 @@ fun LongMessage(isUnread: Boolean, background: Color, modifier: Modifier = Modif
     val wasUnread = rememberSaveable { isUnread }
     // 0 condensed, 1 whole, and between while it opens or closes.
     val opened = remember { Animatable(if (isCondensed) 0f else 1f) }
-    // The visible height while it doesn't show whole, or -1 when it does.
-    val shown = remember { mutableIntStateOf(-1) }
+    // Whether it's long enough for the button, and whether some of it is cut off now, both from
+    // the last measuring.
+    val isLong = remember { mutableStateOf(false) }
+    val isCut = remember { mutableStateOf(false) }
     // The value of [opened] the last layout measured with, not a state: the hold in the feed reads
     // it to wait for the layout that adds or drops the part outside the screen.
     val measuredAt = remember { floatArrayOf(opened.value) }
@@ -122,26 +124,47 @@ fun LongMessage(isUnread: Boolean, background: Color, modifier: Modifier = Modif
     Layout({
         Box(
             Modifier
+                // It's laid out only as tall as it shows and clipped there, so what's cut off
+                // takes no touches meant for what's below, and TalkBack doesn't reach it either.
+                .graphicsLayer { clip = isCut.value }
                 .drawWithContent {
-                    val visible = shown.intValue
-                    if (visible < 0) {
-                        drawContent()
-                    } else {
-                        clipRect(bottom = visible.toFloat()) {
-                            this@drawWithContent.drawContent()
-                            // The row's own background over the content, so the content fades into
-                            // exactly what's behind it: full when condensed, gone when whole.
-                            val edge = background.copy(alpha = 1f - fraction().coerceIn(0f, 1f))
-                            drawRect(
-                                Brush.verticalGradient(
-                                    0f to background.copy(alpha = 0f),
-                                    1f to edge,
-                                    startY = visible - fade,
-                                    endY = visible.toFloat(),
-                                ),
-                            )
-                        }
+                    drawContent()
+                    if (!isCut.value) return@drawWithContent
+                    // The row's own background over the content, so the content fades into exactly
+                    // what's behind it: full when condensed, gone when whole.
+                    val edge = background.copy(alpha = 1f - fraction().coerceIn(0f, 1f))
+                    drawRect(
+                        Brush.verticalGradient(
+                            0f to background.copy(alpha = 0f),
+                            1f to edge,
+                            startY = size.height - fade,
+                            endY = size.height,
+                        ),
+                    )
+                }
+                .layout { measurable, constraints ->
+                    val body = measurable.measure(constraints)
+                    val feed = viewport?.invoke()?.takeIf { it > 0 } ?: window.containerSize.height
+                    val cutoff = if (wasUnread) max(35 * em, feed - 12 * em) else max(35 * em, 0.65f * feed)
+                    isLong.value = body.height > cutoff
+                    if (body.height <= cutoff) {
+                        isCut.value = false
+                        return@layout layout(body.width, body.height) { body.place(0, 0) }
                     }
+                    // Shown whole, the content's last margin, s, comes before the button
+                    // (MessageContentView leaves it to the feed).
+                    val condensed = min(body.height, (8.5f * em).roundToInt())
+                    val whole = body.height + InterelementSpace.roundToPx()
+                    // In a feed, only the part on the screen moves; the rest is beyond its edges,
+                    // where the pinned edge keeps it. The button was on the screen when tapped, so
+                    // a feed's height past the condensed height reaches past the screen's other
+                    // edge in both directions.
+                    val span = if (inFeed != null) feed else Int.MAX_VALUE
+                    val at = fraction()
+                    measuredAt[0] = at
+                    val visible = longMessageHeight(condensed, whole, at, span)
+                    isCut.value = visible < body.height
+                    layout(body.width, visible) { body.place(0, 0) }
                 },
         ) {
             content()
@@ -166,28 +189,11 @@ fun LongMessage(isUnread: Boolean, background: Color, modifier: Modifier = Modif
     }, modifier) { measurables, constraints ->
         val loose = constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
         val body = measurables[0].measure(loose)
-        val feed = viewport?.invoke()?.takeIf { it > 0 } ?: window.containerSize.height
-        val cutoff = if (wasUnread) max(35 * em, feed - 12 * em) else max(35 * em, 0.65f * feed)
-        if (body.height <= cutoff) {
-            shown.intValue = -1
-            return@Layout layout(body.width, body.height) { body.place(0, 0) }
-        }
+        if (!isLong.value) return@Layout layout(body.width, body.height) { body.place(0, 0) }
         val toggle = measurables[1].measure(loose)
-        // Shown whole, the content's last margin, s, comes before the button (MessageContentView
-        // leaves it to the feed).
-        val condensed = min(body.height, (8.5f * em).roundToInt())
-        val whole = body.height + InterelementSpace.roundToPx()
-        // In a feed, only the part on the screen moves; the rest is beyond its edges, where the
-        // pinned edge keeps it. The button was on the screen when tapped, so a feed's height past
-        // the condensed height reaches past the screen's other edge in both directions.
-        val span = if (inFeed != null) feed else Int.MAX_VALUE
-        val at = fraction()
-        measuredAt[0] = at
-        val visible = longMessageHeight(condensed, whole, at, span)
-        shown.intValue = if (visible < body.height) visible else -1
-        layout(max(body.width, toggle.width), visible + toggle.height) {
+        layout(max(body.width, toggle.width), body.height + toggle.height) {
             body.place(0, 0)
-            toggle.place(0, visible)
+            toggle.place(0, body.height)
         }
     }
 }
