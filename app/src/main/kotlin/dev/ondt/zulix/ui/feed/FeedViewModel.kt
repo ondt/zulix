@@ -99,17 +99,20 @@ class FeedViewModel @AssistedInject constructor(
         return OpenFeed(session.openFeed(narrow, anchor, scope), scope)
     }
 
-    private fun buildState(realm: RealmState, feed: FeedState, outgoing: List<OutgoingMessage>, typing: Set<Int>) = FeedUiState(
-        realm,
-        feed,
-        feedItems(
+    /** The items last built, whose unchanged ones the next build reuses. Only one build runs at a time. */
+    @Volatile
+    private var lastItems: List<FeedItem> = emptyList()
+
+    private fun buildState(realm: RealmState, feed: FeedState, outgoing: List<OutgoingMessage>, typing: Set<Int>): FeedUiState {
+        val items = feedItems(
             messages = feed.messages,
             outgoing = if (feed.isLoaded && feed.hasNewest) outgoing else emptyList(),
             showRecipients = conversation == null,
             realm = realm,
-        ),
-        typing,
-    )
+        )
+        lastItems = reuseUnchanged(lastItems, items)
+        return FeedUiState(realm, feed, lastItems, typing)
+    }
 
     private fun outgoingHere(outgoing: List<OutgoingMessage>) = outgoing.filter { it.conversation == conversation }
     private fun typingHere(typing: Map<Conversation, Set<Int>>) = conversation?.let(typing::get).orEmpty()

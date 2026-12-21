@@ -87,5 +87,16 @@ fun feedItems(messages: List<Message>, outgoing: List<OutgoingMessage>, showReci
     return items.asReversed()
 }
 
+/**
+ * [next], with each item that equals one in [previous] replaced by that earlier instance. Compose
+ * compares the core types in a row's parameters by identity, so only the rows that changed recompose.
+ */
+fun reuseUnchanged(previous: List<FeedItem>, next: List<FeedItem>): List<FeedItem> {
+    if (previous.isEmpty()) return next
+    val byKey = HashMap<Any, FeedItem>(previous.size * 2)
+    for (item in previous) byKey[item.key] = item
+    return next.map { item -> byKey[item.key]?.takeIf { it == item } ?: item }
+}
+
 /** What the server will decide once it has the message. */
 val OutgoingMessage.isMeMessage get() = content.startsWith("/me ")
