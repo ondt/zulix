@@ -1,5 +1,6 @@
 package dev.ondt.zulix.ui.image
 
+import android.animation.ValueAnimator
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animate
@@ -43,6 +44,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,12 +71,14 @@ import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -116,10 +121,13 @@ import kotlin.math.roundToInt
  * Swiping takes the feed along, so that going back shows the image you were at. The web app's
  * lightbox only pages through the messages it has drawn. Each image is fitted between the top
  * bar and the system's navigation bar, to zoom (up to [Zoom.MAX]) and pan; zoomed, its edges stop
- * at the bars, so all of it can be seen, and a swipe pages on only from an edge. A tap hides the
- * bars, the system's too, and gives the picture the whole screen; another brings them back. The
- * top bar names the image and who sent it, and has the lightbox's Reset zoom (while zoomed),
- * Download and Open.
+ * at the bars, so all of it can be seen, and a swipe pages on only from an edge. Fitted, a drag
+ * that starts more up or down than sideways moves the picture with the finger while the black and
+ * the bars fade; let go far enough or fast enough that way and the viewer closes, shrinking the
+ * picture from there into its place below, else it springs back. Zoomed, drags only pan. A tap
+ * hides the bars, the system's too, and gives the picture the whole screen; another brings them
+ * back. The top bar names the image and who sent it, and has the lightbox's Reset zoom (while
+ * zoomed), Download and Open.
  *
  * Opened from a picture in a message, it grows out of it ([LocalEntryMorph]): the picture moves
  * and resizes between its place in the message and its place here while the black around it and
@@ -182,6 +190,12 @@ fun ImageViewerScreen(
         if (settledKey != null && settledKey != openedKey) moved = true
         if (moved) images.getOrNull(pager.settledPage - olderPages)?.messageId?.let(viewModel::follow)
     }
+    // A fitted picture dragged up or down, to close: how far, and the room it fades over.
+    var dragY by remember { mutableFloatStateOf(0f) }
+    var screenHeight by remember { mutableIntStateOf(1) }
+    val springBack = remember { arrayOfNulls<Job>(1) }
+    val fade = { (1f - abs(dragY) / (screenHeight * DISMISS_FADE)).coerceIn(0f, 1f) }
+
     // Going back, the feed is at the image shown, even where it opened elsewhere for more images.
     val back = {
         image?.messageId?.let { viewModel.follow(it, scroll = moved) }
@@ -227,7 +241,31 @@ fun ImageViewerScreen(
     // The count shows only once both ends are known, so that it doesn't change under you.
     val isCounted = images.size > 1 && (images === given || (gallery?.older == GalleryEnd.DONE && gallery?.newer == GalleryEnd.DONE))
 
-    Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = morph?.progress ?: 1f) }) {
+    val density = LocalDensity.current
+    var isLeaving by remember { mutableStateOf(false) }
+    val onDragEnd = { velocity: Float, cancelled: Boolean ->
+        val far = abs(dragY) > screenHeight * DISMISS_DISTANCE
+        val fast = abs(velocity) > with(density) { DISMISS_VELOCITY.toPx() } && velocity * dragY > 0f
+        when {
+            isLeaving -> {}
+
+            !cancelled && dragY != 0f && (far || fast) -> {
+                isLeaving = true
+                back()
+            }
+
+            !ValueAnimator.areAnimatorsEnabled() -> dragY = 0f
+
+            else -> springBack[0] = scope.launch { animate(dragY, 0f, animationSpec = zoomSpec) { value, _ -> dragY = value } }
+        }
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .onSizeChanged { screenHeight = it.height.coerceAtLeast(1) }
+            .drawBehind { drawRect(Color.Black, alpha = (morph?.progress ?: 1f) * fade()) },
+    ) {
         HorizontalPager(
             pager,
             Modifier.fillMaxSize(),
@@ -263,6 +301,12 @@ fun ImageViewerScreen(
                 insets = insets,
                 onTap = { barsHidden = !barsHidden },
                 onAspect = { aspects[key] = it },
+                dragY = { if (pager.currentPage == page) dragY else 0f },
+                onDrag = {
+                    springBack[0]?.cancel()
+                    dragY += it
+                },
+                onDragEnd = onDragEnd,
             )
         }
         TopAppBar(
@@ -303,7 +347,7 @@ fun ImageViewerScreen(
                 .graphicsLayer {
                     val shown = bars.value
                     translationY = -size.height * (1f - shown)
-                    alpha = shown.coerceIn(0f, 1f)
+                    alpha = shown.coerceIn(0f, 1f) * fade()
                 }
                 .fadingWith(morph, barLayer),
             navigationIcon = { AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back), back, tint = Color.White) },
@@ -374,6 +418,11 @@ private fun ImagePage(
     insets: WindowInsets,
     onTap: () -> Unit,
     onAspect: (Float) -> Unit,
+    /** How far the picture is dragged up or down to close, read while drawing. */
+    dragY: () -> Float,
+    onDrag: (Float) -> Unit,
+    /** The drag to close ended, this fast up or down, in pixels per second, or was cut short. */
+    onDragEnd: (velocity: Float, cancelled: Boolean) -> Unit,
 ) {
     var room by remember { mutableStateOf(IntSize.Zero) }
     val place = remember { Place() }
@@ -416,6 +465,10 @@ private fun ImagePage(
                 .pointerInput(Unit) {
                     detectZoomAndPan(
                         owns = { pan -> !latest.leavesSideways(room.toSize(), picture, pan) },
+                        // Only fitted: zoomed, a drag pans, at an edge too.
+                        closes = { pan -> latest.scale <= Zoom.MIN && abs(pan.y) > abs(pan.x) },
+                        onClosing = onDrag,
+                        onClosingEnd = onDragEnd,
                         onGesture = { centroid, pan, change ->
                             onZoom(latest.transformed(room.toSize(), picture, centroid - place.origin, pan, change))
                         },
@@ -450,7 +503,7 @@ private fun ImagePage(
                     if (moving == null) return@drawWithContent drawContent()
                     // Where the picture is with the zoom below, and where it's drawn instead.
                     val fitted = fit(Size(moving.aspect, 1f), this.size)
-                    val zoomed = Rect(zoom.onScreen(fitted.topLeft, this.size), fitted.size * zoom.scale)
+                    val zoomed = Rect(zoom.onScreen(fitted.topLeft, this.size) + Offset(0f, dragY()), fitted.size * zoom.scale)
                     val now = lerp(moving.spot, zoomed, moving.progress)
                     val scaleX = now.width / zoomed.width
                     val scaleY = now.height / zoomed.height
@@ -463,7 +516,7 @@ private fun ImagePage(
                     scaleX = zoom.scale
                     scaleY = zoom.scale
                     translationX = zoom.offset.x
-                    translationY = zoom.offset.y
+                    translationY = zoom.offset.y + dragY()
                 },
         )
         when (val shown = state) {
@@ -483,40 +536,59 @@ private fun ImagePage(
 /**
  * Pinches and drags, as detectTransformGestures has them, but a drag past the touch slop that
  * [owns] turns down is left to the pager around: that's how a page is swiped away, fitted or from
- * an edge. Two fingers zooming always belong here.
+ * an edge. One that [closes] takes instead moves the picture up or down to close the viewer, and
+ * stays that way to the end. Two fingers zooming always belong here.
  */
 private suspend fun PointerInputScope.detectZoomAndPan(
     owns: (pan: Offset) -> Boolean,
+    closes: (pan: Offset) -> Boolean,
+    onClosing: (dy: Float) -> Unit,
+    onClosingEnd: (velocity: Float, cancelled: Boolean) -> Unit,
     onGesture: (centroid: Offset, pan: Offset, zoom: Float) -> Unit,
 ) = awaitEachGesture {
-    awaitFirstDown(requireUnconsumed = false)
+    val down = awaitFirstDown(requireUnconsumed = false)
     val slop = viewConfiguration.touchSlop
     var zoomed = 1f
     var panned = Offset.Zero
     var decided = false
     var owned = false
-    do {
-        val event = awaitPointerEvent()
-        // The pager took it, or a tap.
-        if (event.changes.any { it.isConsumed }) break
-        val zoom = event.calculateZoom()
-        val pan = event.calculatePan()
-        if (!owned) {
-            zoomed *= zoom
-            panned += pan
-            val fingers = event.changes.count { it.pressed }
-            if (fingers > 1 && abs(1 - zoomed) * event.calculateCentroidSize(useCurrent = false) > slop) {
-                owned = true
-            } else if (!decided && panned.getDistance() > slop) {
-                decided = true
-                owned = owns(panned)
+    var closing = false
+    val velocity = VelocityTracker()
+    velocity.addPosition(down.uptimeMillis, down.position)
+    var ended = false
+    try {
+        do {
+            val event = awaitPointerEvent()
+            // The pager took it, or a tap.
+            if (event.changes.any { it.isConsumed }) break
+            val zoom = event.calculateZoom()
+            val pan = event.calculatePan()
+            event.changes.firstOrNull { it.id == down.id }?.let { velocity.addPosition(it.uptimeMillis, it.position) }
+            if (!owned && !closing) {
+                zoomed *= zoom
+                panned += pan
+                val fingers = event.changes.count { it.pressed }
+                if (fingers > 1 && abs(1 - zoomed) * event.calculateCentroidSize(useCurrent = false) > slop) {
+                    owned = true
+                } else if (!decided && panned.getDistance() > slop) {
+                    decided = true
+                    closing = fingers == 1 && closes(panned)
+                    owned = !closing && owns(panned)
+                }
             }
-        }
-        if (owned) {
-            if (zoom != 1f || pan != Offset.Zero) onGesture(event.calculateCentroid(useCurrent = false), pan, zoom)
-            event.changes.forEach { if (it.positionChanged()) it.consume() }
-        }
-    } while (event.changes.any { it.pressed })
+            if (closing) {
+                if (pan.y != 0f) onClosing(pan.y)
+                event.changes.forEach { if (it.positionChanged()) it.consume() }
+            } else if (owned) {
+                if (zoom != 1f || pan != Offset.Zero) onGesture(event.calculateCentroid(useCurrent = false), pan, zoom)
+                event.changes.forEach { if (it.positionChanged()) it.consume() }
+            }
+        } while (event.changes.any { it.pressed })
+        ended = true
+    } finally {
+        // Also when the gesture is cut short, so the picture never stays half dragged.
+        if (closing) onClosingEnd(if (ended) velocity.calculateVelocity().y else 0f, !ended)
+    }
 }
 
 /** What the viewer opened from: the picture in Coil's memory cache, and its width over its height. */
@@ -524,6 +596,15 @@ private class Opened(val cacheKey: MemoryCache.Key?, val aspect: Float)
 
 /** A spot no picture has, to leave without shrinking into one. */
 private object NoSpot
+
+/** How far up or down, of the screen's height, a picture is let go to close the viewer. */
+private const val DISMISS_DISTANCE = 0.15f
+
+/** Or how fast. */
+private val DISMISS_VELOCITY = 1000.dp
+
+/** Of the screen's height, how far a picture is dragged for the black and the bars to be gone. */
+private const val DISMISS_FADE = 0.5f
 
 /** How many images from an end more are brought there. */
 private const val EXTEND_MARGIN = 3
