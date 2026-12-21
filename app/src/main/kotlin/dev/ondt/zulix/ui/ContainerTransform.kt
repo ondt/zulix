@@ -1,8 +1,10 @@
 package dev.ondt.zulix.ui
 
 import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Transition
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.material3.FloatingActionButtonDefaults
@@ -178,6 +180,12 @@ internal class ContainerTransform {
     /** The screen whose transition NavDisplay is running as a container transform, if any. */
     private var morphing by mutableStateOf<Any?>(null)
 
+    /**
+     * The screen being dragged closed ([EntryMorph.closesByDrag]), which then moves itself all the
+     * way: the transform only holds both screens for [ScreenMotion.DRAG_CLOSE_MILLIS].
+     */
+    internal var dragClosing: Any? = null
+
     internal fun add(spot: MorphSpot) {
         spots += spot
     }
@@ -260,7 +268,13 @@ internal class ContainerTransform {
     @Composable
     private fun Morphing(entry: NavEntry<*>, screen: Any, opening: Opening, transition: Transition<EnterExitState>, back: ScreenBack) {
         val open = transition.animateFloat(
-            transitionSpec = { ScreenMotion.containerSpec(opening = targetState == EnterExitState.Visible) },
+            transitionSpec = {
+                if (dragClosing == screen && targetState != EnterExitState.Visible) {
+                    tween(ScreenMotion.DRAG_CLOSE_MILLIS, easing = LinearEasing)
+                } else {
+                    ScreenMotion.containerSpec(opening = targetState == EnterExitState.Visible)
+                }
+            },
             label = "container transform",
         ) { if (it == EnterExitState.Visible) 1f else 0f }
         val morph = remember(opening, transition) { EntryMorph(screen, opening, this, transition, open, back) }
@@ -272,8 +286,11 @@ internal class ContainerTransform {
                 .onPlaced { morph.coordinates = it }
                 .drawWithContent {
                     val mode = morph.resolve()
-                    // A picture's screen moves the picture itself, reading what resolve() found.
-                    if (mode == Mode.STILL || (mode == Mode.MORPH && opening.look == null)) return@drawWithContent drawContent()
+                    // A picture's screen moves the picture itself, reading what resolve() found, and
+                    // one dragged closed leaves on its own, spot or not.
+                    if (mode == Mode.STILL || (mode == Mode.MORPH && opening.look == null) || dragClosing == screen) {
+                        return@drawWithContent drawContent()
+                    }
                     content.record { this@drawWithContent.drawContent() }
                     if (mode == Mode.WITHOUT_SPOT) {
                         drawWithoutSpot(content, morph.raw)
@@ -359,6 +376,22 @@ internal class EntryMorph internal constructor(
     }
 
     internal fun spot() = transforms.spotFor(opening)
+
+    /** Where the spot is in the screen, once going back found it, or null. */
+    fun spotRect(): Rect? = coordinates?.let(::spotIn)
+
+    /**
+     * The screen is being dragged closed, or no longer: it then moves itself into the spot, or
+     * away without one, and the transform only holds both screens meanwhile. Call before going
+     * back starts.
+     */
+    fun closesByDrag(drag: Boolean) {
+        if (drag) {
+            transforms.dragClosing = screen
+        } else if (transforms.dragClosing == screen) {
+            transforms.dragClosing = null
+        }
+    }
 
     /**
      * Once per transition, when everything is laid out (so in drawing): whether it's a container

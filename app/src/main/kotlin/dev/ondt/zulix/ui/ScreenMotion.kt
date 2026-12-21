@@ -110,6 +110,12 @@ internal object ScreenMotion {
     const val CONTAINER_CLOSE_MILLIS = 400
 
     /**
+     * How long the screens hold still for a screen dragged closed, which moves itself into the
+     * spot with a spring meanwhile: longer than that takes.
+     */
+    const val DRAG_CLOSE_MILLIS = 450
+
+    /**
      * Material 3's emphasized easing, m3_sys_motion_easing_emphasized_path_data: two cubic curves,
      * quick to start and long to settle.
      */

@@ -162,7 +162,7 @@ internal class ScreenBack(private val backScope: CoroutineScope) :
     private var unrelayed: NavigationEvent? = null
     private var preparing: Job? = null
 
-    private enum class Mode { NONE, BUTTON, SCREENS, PASS_ON }
+    private enum class Mode { NONE, BUTTON, SCREENS, PASS_ON, DRAG }
     private var mode = Mode.NONE
 
     val systemBack: NavigationEventHandler<NavigationEventInfo> = SystemBack()
@@ -170,6 +170,8 @@ internal class ScreenBack(private val backScope: CoroutineScope) :
 
     private inner class SystemBack : NavigationEventHandler<NavigationEventInfo>(NavigationEventInfo.None, false) {
         override fun onBackStarted(event: NavigationEvent) {
+            // A screen's own drag back goes on; a back that ends meanwhile ends it ([endDrag]).
+            if (mode == Mode.DRAG) return
             finishSettling()
             if (event.swipeEdge == NavigationEvent.EDGE_NONE) {
                 mode = Mode.BUTTON
@@ -186,10 +188,11 @@ internal class ScreenBack(private val backScope: CoroutineScope) :
             Mode.PASS_ON -> relay.progressed(event)
 
             // A button's progress has no finger behind it: the button goes back as the arrow does.
-            Mode.BUTTON, Mode.NONE -> Unit
+            Mode.BUTTON, Mode.NONE, Mode.DRAG -> Unit
         }
 
         override fun onBackCompleted() {
+            if (mode == Mode.DRAG) return endDrag(goesBack = true)
             val was = mode
             mode = Mode.NONE
             relayStart()
@@ -212,7 +215,7 @@ internal class ScreenBack(private val backScope: CoroutineScope) :
 
                 Mode.PASS_ON -> relay.cancelled()
 
-                Mode.BUTTON, Mode.NONE -> Unit
+                Mode.BUTTON, Mode.NONE, Mode.DRAG -> Unit
             }
         }
     }
@@ -253,6 +256,45 @@ internal class ScreenBack(private val backScope: CoroutineScope) :
         preparing = backScope.launch {
             withTimeoutOrNull(PREPARE_LIMIT) { beforeBack() }
             relayStart()
+        }
+    }
+
+    /**
+     * A drag on the screen on top that may take it back, such as the image viewer's swipe to
+     * close. NavDisplay shows the screen below as for a back gesture, once [beforeBack] has
+     * brought it up to date, but nothing here shrinks or veils anything: the screen draws the drag
+     * itself. Returns false while going back can't start, and then [endDrag] does nothing.
+     */
+    fun startDrag(): Boolean {
+        if (mode != Mode.NONE || backStack.size < 2) return false
+        finishSettling()
+        mode = Mode.DRAG
+        preparing?.cancel()
+        unrelayed = NavigationEvent(touchX = 0f, touchY = 0f, progress = 0f, swipeEdge = NavigationEvent.EDGE_LEFT, frameTimeMillis = 0L)
+        preparing = backScope.launch {
+            withTimeoutOrNull(PREPARE_LIMIT) { beforeBack() }
+            relayStart()
+        }
+        return true
+    }
+
+    /** The drag let go: back to the screen below if [goesBack], else the screen below goes away again. */
+    fun endDrag(goesBack: Boolean) {
+        if (mode != Mode.DRAG) return
+        mode = Mode.NONE
+        when {
+            goesBack -> {
+                relayStart()
+                relay.completed()
+            }
+
+            unrelayed != null -> {
+                // NavDisplay never heard of it.
+                preparing?.cancel()
+                unrelayed = null
+            }
+
+            else -> relay.cancelled()
         }
     }
 
