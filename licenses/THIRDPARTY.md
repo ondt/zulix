@@ -111,7 +111,7 @@ Source: Zulip 13.5, web/icons/dm-groups-3.svg
 Copyright: 2012-2015 Dropbox, Inc., 2015-2023 Kandra Labs, Inc., and contributors
 License: Apache-2.0 (Apache-2.0.txt)
 Comment: Not listed separately in Zulip's docs/THIRDPARTY, so under its "Files: *" entry. Converted
- to an Android vector drawable.
+ to an Android vector drawable and moved 0.53 left to look centered.
 
 Files: app/src/main/res/drawable/ic_download.xml
 Source: Zulip 13.5, web/icons/download.svg
