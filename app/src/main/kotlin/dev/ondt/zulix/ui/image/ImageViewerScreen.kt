@@ -831,9 +831,10 @@ private fun FailureCause(cause: String) {
 }
 
 /**
- * The cause of [result] in one line: "HTTP 404 · /user_uploads/2/ab/x.png", or the exception's
- * class and message instead of the status ("UnknownHostException: Unable to resolve host … ·
- * /path"). Only the address's path: its query may carry a signed token. Never headers.
+ * The cause of [result] over the address's path, on two lines: "HTTP 404" and
+ * "/user_uploads/2/ab/x.png", or the exception's class and message instead of the status
+ * ("UnknownHostException: Unable to resolve host …"). Only the path: its query may carry a signed
+ * token. Never headers.
  */
 private fun failureCause(result: ErrorResult): String {
     val error = result.throwable
@@ -844,7 +845,7 @@ private fun failureCause(result: ErrorResult): String {
         listOfNotNull(error::class.java.simpleName, message?.takeIf { it.isNotBlank() }).joinToString(": ")
     }
     val path = (result.request.data as? String)?.let { runCatching { URI(it).rawPath }.getOrNull() }
-    return listOfNotNull(cause, path?.takeIf { it.isNotEmpty() }).joinToString(" · ")
+    return listOfNotNull(cause, path?.takeIf { it.isNotEmpty() }).joinToString("\n")
 }
 
 /** What the viewer opened from: the picture in Coil's memory cache, and its width over its height. */
