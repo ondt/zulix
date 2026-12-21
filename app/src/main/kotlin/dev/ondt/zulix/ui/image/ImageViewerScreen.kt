@@ -46,6 +46,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -58,6 +59,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,9 +76,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -121,6 +123,7 @@ import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.viewerImages
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -180,6 +183,7 @@ fun ImageViewerScreen(
     val image = images.getOrNull(current)
     val currentKey = keys.getOrNull(current)
     val zooms = remember { mutableStateMapOf<String, Zoom>() }
+    val places = remember { HashMap<String, Place>() }
     val aspects = remember { mutableStateMapOf<String, Float>() }
     val scope = rememberCoroutineScope()
     val zoomSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
@@ -231,6 +235,14 @@ fun ImageViewerScreen(
     val isClosing = morph != null && morph.isRunning && !morph.isOpening && (!isDragBack || isDragClosing)
     // Going back some other way, such as Android's back: the feed is to have the image's message.
     LaunchedEffect(isClosing) { if (isClosing) image?.let { viewModel.follow(it, scroll = false) } }
+    // Until it's done opening, a drag doesn't close it.
+    var hasOpened by remember { mutableStateOf(morph?.isRunning != true) }
+    if (!hasOpened) {
+        LaunchedEffect(morph) {
+            snapshotFlow { morph?.isRunning == true }.first { !it }
+            hasOpened = true
+        }
+    }
 
     // More images near an end, early enough that the next one is usually there.
     val imageCount by rememberUpdatedState(images.size)
@@ -285,7 +297,9 @@ fun ImageViewerScreen(
                 1f
             }
         },
-        canStart = { !isLeaving && morph?.isRunning.let { it != true || isDragBack } },
+        // A drag let go short may still be springing back, going back still under way below:
+        // a new one takes it from there.
+        canStart = { hasOpened && !isLeaving && !isClosing },
         onStart = {
             dragAnimation[0]?.cancel()
             // Still going back from the drag before, while it springs back.
@@ -355,6 +369,41 @@ fun ImageViewerScreen(
         },
     )
 
+    val gestures = ViewerGestures(
+        isPaging = { pager.isScrollInProgress },
+        ownerOf = { pan ->
+            val zoom = currentKey?.let(zooms::get) ?: Zoom()
+            val place = currentKey?.let(places::get)
+            when {
+                isLeaving || isClosing -> GestureOwner.NOBODY
+
+                abs(pan.x) > abs(pan.y) && (place == null || zoom.leavesSideways(place.room.toSize(), place.picture, pan)) ->
+                    GestureOwner.PAGER
+
+                currentKey == null -> GestureOwner.NOBODY
+
+                zoom.scale > Zoom.MIN -> GestureOwner.ZOOM
+
+                drag.canStart() -> GestureOwner.CLOSE
+
+                else -> GestureOwner.NOBODY
+            }
+        },
+        zoomer = zoomer@{
+            val key = currentKey ?: return@zoomer null
+            val place = places[key] ?: return@zoomer null
+            PageZoom(
+                isZoomed = { (zooms[key]?.scale ?: Zoom.MIN) > Zoom.MIN },
+                onZoom = { centroid, pan, change ->
+                    val zoom = zooms[key] ?: Zoom()
+                    setZoom(key, zoom.transformed(place.room.toSize(), place.picture, centroid - place.origin, pan, change))
+                },
+            )
+        },
+        drag = drag,
+    )
+    val latestGestures by rememberUpdatedState(gestures)
+
     Box(
         Modifier
             .fillMaxSize()
@@ -367,7 +416,8 @@ fun ImageViewerScreen(
     ) {
         HorizontalPager(
             pager,
-            Modifier.fillMaxSize(),
+            // Before the pager's own handling, so it sees only what's left to it.
+            Modifier.fillMaxSize().pointerInput(Unit) { detectViewerGestures { latestGestures } },
             pageSpacing = 16.dp,
             beyondViewportPageCount = 1,
             key = { page ->
@@ -386,6 +436,7 @@ fun ImageViewerScreen(
                 return@HorizontalPager
             }
             ImagePage(
+                place = places.getOrPut(key) { Place() },
                 url = absolute(shown.source ?: shown.url),
                 title = shown.title,
                 placeholder = opened?.cacheKey?.takeIf { key == openedKey },
@@ -500,6 +551,7 @@ fun ImageViewerScreen(
  */
 @Composable
 private fun ImagePage(
+    place: Place,
     url: String,
     title: String,
     placeholder: MemoryCache.Key?,
@@ -516,8 +568,7 @@ private fun ImagePage(
     /** The drag to close, which moves the picture while it's the page shown. */
     drag: DragToClose,
 ) {
-    var room by remember { mutableStateOf(IntSize.Zero) }
-    val place = remember { Place() }
+    val room = place.room
     val context = LocalPlatformContext.current
     val request = remember(url, placeholder) {
         ImageRequest.Builder(context).data(url).apply { placeholder?.let { placeholderMemoryCacheKey(it) } }.build()
@@ -530,6 +581,7 @@ private fun ImagePage(
     val pictureSize = fit(intrinsic, room.toSize()).size
     val latest by rememberUpdatedState(zoom)
     val picture by rememberUpdatedState(pictureSize)
+    SideEffect { place.picture = pictureSize }
     // The limits change when the picture's own size arrives after a zoom on the fallback, and as
     // the bars come and go.
     LaunchedEffect(pictureSize, room) {
@@ -545,26 +597,13 @@ private fun ImagePage(
             onState = { state = it },
             modifier = Modifier
                 .fillMaxSize()
-                // On the whole page, so the bars' room takes gestures too, moved into the room's
-                // pixels below. Before the zoom, so they come in the screen's pixels, as the zoom
-                // moves the picture by: it stays under the fingers.
+                // On the whole page, so the bars' room takes taps too, moved into the room's pixels
+                // below. Before the zoom, so they come in the screen's pixels, as the zoom moves the
+                // picture by. Drags and pinches are the whole viewer's ([detectViewerGestures]).
                 .pointerInput(Unit) {
                     detectTapGestures(
                         onTap = { onTap() },
                         onDoubleTap = { onAnimateZoom(latest.toggled(room.toSize(), picture, it - place.origin)) },
-                    )
-                }
-                .pointerInput(Unit) {
-                    detectZoomAndPan(
-                        owns = { pan -> !latest.leavesSideways(room.toSize(), picture, pan) },
-                        // Only fitted: zoomed, a drag pans, at an edge too.
-                        closes = { pan -> latest.scale <= Zoom.MIN && abs(pan.y) > abs(pan.x) && drag.canStart() },
-                        onClosingStart = drag.onStart,
-                        onClosing = drag.onMove,
-                        onClosingEnd = drag.onEnd,
-                        onGesture = { centroid, pan, change ->
-                            onZoom(latest.transformed(room.toSize(), picture, centroid - place.origin, pan, change))
-                        },
                     )
                 }
                 .layout { measurable, constraints ->
@@ -582,7 +621,7 @@ private fun ImagePage(
                     }
                 }
                 .onPlaced { place.coordinates = it }
-                .onSizeChanged { room = it }
+                .onSizeChanged { place.room = it }
                 .drawWithContent {
                     val moving = morph?.takeIf { isCurrent() }?.let { morph ->
                         val progress = drag.intoSpot() ?: morph.progress
@@ -629,63 +668,114 @@ private fun ImagePage(
     }
 }
 
+/** What a gesture does, from the first finger down to the last one up. */
+private enum class GestureOwner {
+    /** Not yet known: the fingers haven't moved far enough, and there's one. */
+    UNDECIDED,
+
+    /** Swipes between the pages: the pager's own handling, which sees the touches untouched. */
+    PAGER,
+
+    /** Zooms and pans the picture shown. */
+    ZOOM,
+
+    /** Drags the picture to close the viewer. */
+    CLOSE,
+
+    /** Nothing, such as a drag up or down while closing is not possible. */
+    NOBODY,
+}
+
+/** The zoom of one page, for a gesture that zooms it. */
+private class PageZoom(val isZoomed: () -> Boolean, val onZoom: (centroid: Offset, pan: Offset, zoom: Float) -> Unit)
+
+/** What [detectViewerGestures] needs of the viewer, as it is when it's asked. */
+private class ViewerGestures(
+    /** Whether the pager is moving, as it is while it settles on a page. */
+    val isPaging: () -> Boolean,
+    /** Who takes a drag of one finger that has gone [pan] so far; never [GestureOwner.UNDECIDED]. */
+    val ownerOf: (pan: Offset) -> GestureOwner,
+    /** The zoom of the page shown, or null on a page without a picture. */
+    val zoomer: () -> PageZoom?,
+    val drag: DragToClose,
+)
+
 /**
- * Pinches and drags, as detectTransformGestures has them, but a drag past the touch slop that
- * [owns] turns down is left to the pager around: that's how a page is swiped away, fitted or from
- * an edge. One that [closes] takes instead moves the picture up or down to close the viewer, and
- * stays that way to the end. Two fingers zooming always belong here.
+ * The viewer's drags and pinches. Each gesture has one owner, decided once, and only the owner
+ * moves anything:
+ * - A touch while the pager still moves is the pager's: it catches the page.
+ * - Two fingers, whenever the second lands, are the zoom's to the end, even when one lifts first.
+ *   A drag to close under way springs back, and a swipe between pages under way settles back on
+ *   the page shown. It zooms only once the fingers have pinched or (zoomed) moved past the touch
+ *   slop, so landing them never nudges a fitted picture.
+ * - One finger past the touch slop goes to [ViewerGestures.ownerOf]: sideways it's the pager's,
+ *   on a zoomed picture only where the drag starts at the edge it moves away from. Zoomed,
+ *   anything else pans, stopping at the edges. Fitted, up or down closes.
+ * All but the pager's take every change of every finger before the pager sees them, also those
+ * of fingers that didn't move, so the pager never starts a drag of its own on them.
  */
-private suspend fun PointerInputScope.detectZoomAndPan(
-    owns: (pan: Offset) -> Boolean,
-    closes: (pan: Offset) -> Boolean,
-    onClosingStart: () -> Unit,
-    onClosing: (pan: Offset) -> Unit,
-    onClosingEnd: (velocity: Offset, cancelled: Boolean) -> Unit,
-    onGesture: (centroid: Offset, pan: Offset, zoom: Float) -> Unit,
-) = awaitEachGesture {
-    val down = awaitFirstDown(requireUnconsumed = false)
+private suspend fun PointerInputScope.detectViewerGestures(gestures: () -> ViewerGestures) = awaitEachGesture {
+    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
     val slop = viewConfiguration.touchSlop
-    var zoomed = 1f
+    var owner = if (gestures().isPaging()) GestureOwner.PAGER else GestureOwner.UNDECIDED
+    var drag: DragToClose? = null
+    var zoom: PageZoom? = null
+    // Before the slop is passed.
     var panned = Offset.Zero
-    var decided = false
-    var owned = false
-    var closing = false
+    var pinched = 1f
+    var isTransforming = false
     val velocity = VelocityTracker()
     velocity.addPosition(down.uptimeMillis, down.position)
     var ended = false
     try {
         do {
-            val event = awaitPointerEvent()
-            // The pager took it, or a tap.
-            if (event.changes.any { it.isConsumed }) break
-            val zoom = event.calculateZoom()
+            val event = awaitPointerEvent(PointerEventPass.Initial)
             val pan = event.calculatePan()
+            val change = event.calculateZoom()
             event.changes.firstOrNull { it.id == down.id }?.let { velocity.addPosition(it.uptimeMillis, it.position) }
-            if (!owned && !closing) {
-                zoomed *= zoom
+            if (event.changes.count { it.pressed } > 1 && owner != GestureOwner.ZOOM) {
+                drag?.onEnd(Offset.Zero, true)
+                drag = null
+                owner = GestureOwner.ZOOM
+                zoom = gestures().zoomer()
+                panned = Offset.Zero
+            } else if (owner == GestureOwner.UNDECIDED) {
                 panned += pan
-                val fingers = event.changes.count { it.pressed }
-                if (fingers > 1 && abs(1 - zoomed) * event.calculateCentroidSize(useCurrent = false) > slop) {
-                    owned = true
-                } else if (!decided && panned.getDistance() > slop) {
-                    decided = true
-                    closing = fingers == 1 && closes(panned)
-                    owned = !closing && owns(panned)
-                    if (closing) onClosingStart()
+                if (panned.getDistance() > slop) {
+                    val current = gestures()
+                    owner = current.ownerOf(panned)
+                    if (owner == GestureOwner.ZOOM) {
+                        zoom = current.zoomer()
+                        isTransforming = true
+                    } else if (owner == GestureOwner.CLOSE) {
+                        drag = current.drag.also { it.onStart() }
+                    }
                 }
             }
-            if (closing) {
-                if (pan != Offset.Zero) onClosing(pan)
-                event.changes.forEach { if (it.positionChanged()) it.consume() }
-            } else if (owned) {
-                if (zoom != 1f || pan != Offset.Zero) onGesture(event.calculateCentroid(useCurrent = false), pan, zoom)
-                event.changes.forEach { if (it.positionChanged()) it.consume() }
+            when (owner) {
+                GestureOwner.ZOOM -> {
+                    val target = zoom
+                    if (!isTransforming && target != null) {
+                        pinched *= change
+                        panned += pan
+                        isTransforming = abs(1 - pinched) * event.calculateCentroidSize(useCurrent = false) > slop ||
+                            (target.isZoomed() && panned.getDistance() > slop)
+                    }
+                    if (isTransforming && target != null && (change != 1f || pan != Offset.Zero)) {
+                        target.onZoom(event.calculateCentroid(useCurrent = false), pan, change)
+                    }
+                }
+
+                GestureOwner.CLOSE -> if (pan != Offset.Zero) drag?.onMove(pan)
+
+                GestureOwner.PAGER, GestureOwner.UNDECIDED, GestureOwner.NOBODY -> Unit
             }
+            if (owner != GestureOwner.PAGER && owner != GestureOwner.UNDECIDED) event.changes.forEach { it.consume() }
         } while (event.changes.any { it.pressed })
         ended = true
     } finally {
         // Also when the gesture is cut short, so the picture never stays half dragged.
-        if (closing) onClosingEnd(if (ended) velocity.calculateVelocity().let { Offset(it.x, it.y) } else Offset.Zero, !ended)
+        drag?.onEnd(if (ended) velocity.calculateVelocity().let { Offset(it.x, it.y) } else Offset.Zero, !ended)
     }
 }
 
@@ -817,11 +907,14 @@ private fun Modifier.fadingWith(morph: EntryMorph?, layer: GraphicsLayer) = if (
 
 /**
  * The picture's room on its page: its place, inside the back gesture's layer, for the spot to be
- * found in, and its top left corner on the screen, for the gestures.
+ * found in, its top left corner on the screen and its size, for the gestures, and the fitted
+ * picture's size in it.
  */
 private class Place {
     var coordinates: LayoutCoordinates? = null
     var origin = Offset.Zero
+    var room by mutableStateOf(IntSize.Zero)
+    var picture = Size.Zero
 }
 
 private class Morphed(val spot: Rect, val aspect: Float, val progress: Float)

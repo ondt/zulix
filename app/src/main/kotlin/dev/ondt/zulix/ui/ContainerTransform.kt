@@ -338,7 +338,16 @@ internal class EntryMorph internal constructor(
     internal var afterGesture = false
         private set
 
-    internal val isRunning get() = transition.currentState != transition.targetState
+    /**
+     * Whether the screen is on its way in or out. A back gesture let go early leaves its own
+     * transition with a stale current state ([EnterExitState.PostExit] on the way back to
+     * [EnterExitState.Visible]) once NavDisplay's transition has snapped back; that counts as done.
+     */
+    internal val isRunning: Boolean get() {
+        if (transition.currentState == transition.targetState) return false
+        val parent = transition.parentTransition ?: return true
+        return transition.targetState != EnterExitState.Visible || parent.currentState != parent.targetState
+    }
     internal val isOpening get() = transition.targetState == EnterExitState.Visible
 
     /** The transform's eased progress: 1 open, 0 at the spot. */
