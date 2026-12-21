@@ -15,7 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -24,6 +24,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
@@ -574,19 +575,22 @@ private fun unbroken(text: String) = buildString {
 private fun Modifier.drawMarks(written: Written, layout: () -> TextLayoutResult?): Modifier = if (written.marks.isEmpty()) {
     this
 } else {
-    drawBehind {
-        val result = layout()?.takeIf { it.layoutInput.text.text == written.text.text } ?: return@drawBehind
-        val size = result.layoutInput.style.fontSize.takeIf { it.isSpecified } ?: 16.sp
-        val em = size.toPx()
-        val px = em * WEB_PX
-        clipRect {
+    drawWithCache {
+        // Built again only when the layout or the size changes, not on every frame it's drawn in.
+        val pieces = ArrayList<DrawScope.() -> Unit>()
+        val result = layout()?.takeIf { it.layoutInput.text.text == written.text.text }
+        if (result != null) {
+            val size = result.layoutInput.style.fontSize.takeIf { it.isSpecified } ?: 16.sp
+            val em = size.toPx()
+            val px = em * WEB_PX
             for (mark in written.marks) {
                 result.forEachPiece(mark.start, mark.end) { line, left, right, isStart, isEnd ->
                     val baseline = result.getLineBaseline(line)
                     when (mark) {
                         is Underline -> {
                             val top = (baseline + 0.2143f * em).roundToInt().toFloat()
-                            drawRect(mark.color, Offset(left, top), Size(right - left, px.roundToInt().coerceAtLeast(1).toFloat()))
+                            val thickness = px.roundToInt().coerceAtLeast(1).toFloat()
+                            pieces += { drawRect(mark.color, Offset(left, top), Size(right - left, thickness)) }
                         }
 
                         is Background -> {
@@ -600,22 +604,24 @@ private fun Modifier.drawMarks(written: Written, layout: () -> TextLayoutResult?
                             val isLtr = result.getParagraphDirection(mark.start) == ResolvedTextDirection.Ltr
                             val roundLeft = if (isLtr) isStart else isEnd
                             val roundRight = if (isLtr) isEnd else isStart
-                            mark.ring?.let {
-                                drawPath(
-                                    rounded(rect.inflate(px / 2), (mark.radius + 0.5f) * px, roundLeft, roundRight),
-                                    it,
-                                    style = Stroke(px),
-                                )
+                            mark.ring?.let { ring ->
+                                val path = rounded(rect.inflate(px / 2), (mark.radius + 0.5f) * px, roundLeft, roundRight)
+                                val stroke = Stroke(px)
+                                pieces += { drawPath(path, ring, style = stroke) }
                             }
                             if (mark.radius == 0f) {
-                                drawRect(mark.color, rect.topLeft, rect.size)
+                                pieces += { drawRect(mark.color, rect.topLeft, rect.size) }
                             } else {
-                                drawPath(rounded(rect, mark.radius * px, roundLeft, roundRight), mark.color)
+                                val path = rounded(rect, mark.radius * px, roundLeft, roundRight)
+                                pieces += { drawPath(path, mark.color) }
                             }
                         }
                     }
                 }
             }
+        }
+        onDrawBehind {
+            if (pieces.isNotEmpty()) clipRect { pieces.forEach { it() } }
         }
     }
 }
