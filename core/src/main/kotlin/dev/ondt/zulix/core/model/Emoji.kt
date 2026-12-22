@@ -1,10 +1,13 @@
 package dev.ondt.zulix.core.model
 
+import kotlinx.serialization.Serializable
+
 /**
  * An emoji as Zulip identifies it. [code] only means something together with
  * [type]: codepoints in hex for [UNICODE], the uploaded emoji's ID for [CUSTOM].
  * Two names can mean the same emoji, so the name doesn't count for equality.
  */
+@Serializable
 class Emoji(val type: String, val code: String, val name: String) {
     /** The characters to draw, or null for an emoji that's an image. */
     val text: String? get() = if (type == UNICODE) emojiText(code) else null
@@ -46,6 +49,7 @@ fun emojiText(code: String): String? {
  * One of the looks the server offers for standard emoji, such as "google" or "twitter",
  * with the name the web app shows for it. [TEXT] shows emoji by name instead of a picture.
  */
+@Serializable
 data class Emojiset(val key: String, val name: String) {
     val isText get() = key == TEXT
 
@@ -99,6 +103,7 @@ data class Reaction(val emoji: Emoji, val userId: Int)
 data class ReactionGroup(val emoji: Emoji, val userIds: List<Int>)
 
 /** An emoji your organization uploaded. */
+@Serializable
 data class CustomEmoji(val id: String, val name: String, val url: String, val isActive: Boolean)
 
 /** An emoji you can pick, with every name it can be found by. */

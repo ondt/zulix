@@ -3,6 +3,7 @@ package dev.ondt.zulix.core.model
 import dev.ondt.zulix.core.content.MessageContent
 import dev.ondt.zulix.core.widget.Submessage
 import dev.ondt.zulix.core.widget.Widgets
+import kotlinx.serialization.Serializable
 import java.time.Instant
 
 object MessageFlag {
@@ -49,6 +50,7 @@ data class Message(
     val showsEdited get() = isEdited || Widgets.isPollEdited(submessages)
 }
 
+@Serializable
 data class User(
     val id: Int,
     val name: String,
@@ -85,6 +87,7 @@ data class User(
     }
 }
 
+@Serializable
 data class Channel(
     val id: Int,
     val name: String,
@@ -109,6 +112,7 @@ data class Channel(
     val isGeneralChatOnly get() = topicsPolicy == TopicsPolicy.ONLY_EMPTY
 }
 
+@Serializable
 data class ChannelFolder(val id: Int, val name: String, val order: Int, val isArchived: Boolean)
 
 enum class TopicVisibility(val apiValue: Int) {
@@ -124,6 +128,7 @@ enum class TopicVisibility(val apiValue: Int) {
 }
 
 /** The subset of account settings this app honors. */
+@Serializable
 data class UserSettings(
     val colorScheme: ColorScheme = ColorScheme.AUTOMATIC,
     val use24HourTime: Boolean? = null,

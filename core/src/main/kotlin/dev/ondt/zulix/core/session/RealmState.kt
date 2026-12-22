@@ -46,6 +46,9 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * Everything the server told us about the account except message history.
  * Immutable: [reduce] applies a server event and returns the next state.
+ *
+ * It's saved on the phone for the next start: a new field goes into [SavedRealm] too, unless it's
+ * worked out from the others.
  */
 data class RealmState(
     val selfUserId: Int,
@@ -456,7 +459,7 @@ private fun RealmState.reduceUnreads(event: Event.UpdateMessage): Unreads {
  * app (unread.ts) and register's list: a mention of you by name always; one of everyone in a
  * channel or topic only where it isn't muted.
  */
-private fun RealmState.isUnreadMention(flags: Collection<String>, conversation: Conversation): Boolean = when {
+internal fun RealmState.isUnreadMention(flags: Collection<String>, conversation: Conversation): Boolean = when {
     "mentioned" in flags -> true
     flags.none { it in MessageFlag.MENTIONS } -> false
     else -> conversation is Conversation.Direct || !isMuted(conversation)

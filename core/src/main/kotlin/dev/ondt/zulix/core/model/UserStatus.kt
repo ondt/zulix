@@ -1,11 +1,14 @@
 package dev.ondt.zulix.core.model
 
+import kotlinx.serialization.Serializable
+
 /**
  * What someone set as their status: a few words, an emoji, or both. The web app shows the emoji
  * after their name and the words in their card, the user list, and the compose box's placeholder.
  * [away] is the server's old name for having turned presence off, kept as it sends it; the web
  * app goes by presence for that.
  */
+@Serializable
 data class UserStatus(val text: String = "", val emoji: Emoji? = null, val away: Boolean = false) {
     val isEmpty: Boolean get() = text.isEmpty() && emoji == null && !away
 

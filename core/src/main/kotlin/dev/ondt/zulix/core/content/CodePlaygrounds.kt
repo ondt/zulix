@@ -1,10 +1,13 @@
 package dev.ondt.zulix.core.content
 
+import kotlinx.serialization.Serializable
+
 /**
  * A code playground the organization set up (realm_playgrounds): code blocks in
  * [pygmentsLanguage] can be opened in it, at [urlTemplate], an RFC 6570 template whose only
  * variable is "code".
  */
+@Serializable
 data class CodePlayground(val id: Int, val name: String, val pygmentsLanguage: String, val urlTemplate: String) {
     /** Where to open [code] in it, as the web app expands the template (playground_links_popover.ts). */
     fun url(code: String): String = expandUriTemplate(urlTemplate, mapOf("code" to code))

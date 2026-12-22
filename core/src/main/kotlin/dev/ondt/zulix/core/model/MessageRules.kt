@@ -1,5 +1,6 @@
 package dev.ondt.zulix.core.model
 
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -12,6 +13,7 @@ import kotlin.time.Duration
  * [groupIds], and [userIds] by themselves. A setting that names one group has only that group,
  * and one made of picked people and groups, which the server calls anonymous, may have both.
  */
+@Serializable
 data class GroupSetting(val groupIds: Set<Int> = emptySet(), val userIds: Set<Int> = emptySet()) {
     companion object {
         val NOBODY = GroupSetting()
@@ -57,6 +59,7 @@ enum class EditHistoryVisibility(val apiValue: String) {
 }
 
 /** A reason to report a message for: [name] is in your language. */
+@Serializable
 data class ReportType(val key: String, val name: String) {
     companion object {
         /** The one that needs an explanation. */
@@ -71,6 +74,7 @@ data class ReportType(val key: String, val name: String) {
  * The organization's settings for what may be done to messages. A limit of null is no limit.
  * What they mean for one message is in MessagePermissions.kt.
  */
+@Serializable
 data class MessageRules(
     val allowEditing: Boolean = false,
     val editLimit: Duration? = null,
@@ -99,6 +103,7 @@ data class MessageRules(
 }
 
 /** A channel's own permissions, which add to the organization's [MessageRules]. */
+@Serializable
 data class ChannelRules(
     val canAdminister: GroupSetting = GroupSetting.NOBODY,
     val canMoveWithin: GroupSetting = GroupSetting.NOBODY,

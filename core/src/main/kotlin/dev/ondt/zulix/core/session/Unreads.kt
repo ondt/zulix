@@ -95,12 +95,18 @@ data class Unreads(
                 val ids = dm.userIds.split(',').map(String::toInt)
                 conversations[Conversation.Direct.of(ids, selfUserId)] = dm.ids.toPersistentHashSet()
             }
+            return of(conversations, api.mentions)
+        }
+
+        /** Unread messages by conversation, and which of them mention you. */
+        fun of(conversations: Map<Conversation, PersistentSet<Long>>, mentions: Collection<Long>): Unreads {
             val nonEmpty = conversations.filterValues { it.isNotEmpty() }
+            val conversationOf = persistentHashMapOf<Long, Conversation>().builder()
+            for ((conversation, ids) in nonEmpty) for (id in ids) conversationOf[id] = conversation
             return Unreads(
                 byConversation = nonEmpty.toPersistentHashMap(),
-                mentions = api.mentions.toPersistentHashSet(),
-                conversationOf = conversations.flatMap { (key, ids) -> ids.map { it to key } }
-                    .toMap().toPersistentHashMap(),
+                mentions = mentions.toPersistentHashSet(),
+                conversationOf = conversationOf.build(),
                 newestOf = nonEmpty.mapValues { it.value.max() }.toPersistentHashMap(),
             )
         }

@@ -1,10 +1,13 @@
 package dev.ondt.zulix.core.model
 
+import kotlinx.serialization.Serializable
+
 /**
  * A group of people that a message can mention, as the server lists it in realm_user_groups.
  * [members] are its direct members; people in its subgroups are members too (see [isUserInGroup]).
  * System groups (role:everyone and the rest) are groups like any other here.
  */
+@Serializable
 data class UserGroup(
     val id: Int,
     val name: String,
