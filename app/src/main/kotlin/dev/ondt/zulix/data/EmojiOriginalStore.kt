@@ -42,6 +42,7 @@ import okhttp3.Request
 import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -71,6 +72,12 @@ class EmojiOriginalStore @Inject constructor(
     @Volatile private var prefsName: String? = null
     private val inFlight: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val fetching = Semaphore(PARALLEL)
+
+    /** One upload at a time, as reading one can take 64 MB ([EmojiOriginals.MAX_PIXELS]). */
+    private val reading = Mutex()
+
+    /** Bytes of uploads fetched by [preload] since the app started. */
+    private val fetchedAhead = AtomicLong()
 
     /** True once what's known for the organization has been read. */
     val isOpen: State<Boolean> get() = _isOpen
@@ -136,7 +143,9 @@ class EmojiOriginalStore @Inject constructor(
 
     /**
      * Fetches the uploads of [urls], in this order, that aren't stored yet, if data is free. First
-     * checks the stored copies are still on disk: the phone may have cleared the cache.
+     * checks the stored copies are still on disk: the phone may have cleared the cache. Stops after
+     * [EmojiOriginals.MAX_PRELOAD_BYTES], and once the emoji cache is half full, so that a large set of
+     * emoji can't push its own copies out and fetch them again each time.
      */
     suspend fun preload(urls: List<String>) = coroutineScope {
         if (prefs == null) return@coroutineScope
@@ -149,13 +158,18 @@ class EmojiOriginalStore @Inject constructor(
         }
         val wanted = EmojiOriginals.toPreload(urls, ::record, cap(), isUnmetered.value)
         if (wanted.isNotEmpty()) Log.d(TAG, "Fetching ${wanted.size} uploads")
-        wanted.map { url -> async { fetch(url) } }.awaitAll()
+        wanted.map { url -> async { fetch(url, isAhead = true) } }.awaitAll()
     }
 
-    private suspend fun fetch(url: String) {
+    private fun hasRoomAhead(): Boolean {
+        val cache = EmojiImages.loader(context).diskCache ?: return false
+        return fetchedAhead.get() < EmojiOriginals.MAX_PRELOAD_BYTES && cache.size < cache.maxSize / 2
+    }
+
+    private suspend fun fetch(url: String, isAhead: Boolean = false) {
         if (!inFlight.add(url)) return
         try {
-            fetching.withPermit { fetchNow(url) }
+            fetching.withPermit { if (!isAhead || withContext(Dispatchers.IO) { hasRoomAhead() }) fetchNow(url, isAhead) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -165,10 +179,11 @@ class EmojiOriginalStore @Inject constructor(
         }
     }
 
-    private suspend fun fetchNow(url: String) {
+    private suspend fun fetchNow(url: String, isAhead: Boolean) {
         val cap = cap()
         val previous = record(url)
         if (!EmojiOriginals.needsFetch(previous, cap)) return
+        val most = EmojiOriginals.maxDownload(url)
         val bytes = runInterruptible(Dispatchers.IO) {
             client.newCall(Request.Builder().url(EmojiOriginals.originalUrl(url)).build()).execute().use { response ->
                 when {
@@ -177,18 +192,19 @@ class EmojiOriginalStore @Inject constructor(
 
                     !response.isSuccessful -> throw java.io.IOException("HTTP ${response.code}")
 
-                    response.body.contentLength() > EmojiOriginals.MAX_DOWNLOAD_BYTES -> ByteArray(0)
+                    response.body.contentLength() > most -> ByteArray(0)
 
                     else -> response.body.source().let { source ->
-                        if (source.request(EmojiOriginals.MAX_DOWNLOAD_BYTES + 1)) ByteArray(0) else source.buffer.readByteArray()
+                        if (source.request(most + 1)) ByteArray(0) else source.buffer.readByteArray()
                     }
                 }
             }
         }
+        if (isAhead && bytes != null) fetchedAhead.addAndGet(bytes.size.toLong())
         val record = when {
             bytes == null -> OriginalRecord.Absent
             bytes.isEmpty() -> OriginalRecord.Heavy(0)
-            else -> withContext(Dispatchers.Default) { store(url, bytes, cap) }
+            else -> reading.withLock { withContext(Dispatchers.Default) { store(url, bytes, cap) } }
         }
         if (previous is OriginalRecord.Ready && (record !is OriginalRecord.Ready || record.stored != previous.stored)) {
             removeCopy(url, previous.stored)
@@ -315,7 +331,7 @@ class EmojiOriginalStore @Inject constructor(
     companion object {
         private const val TAG = "EmojiOriginals"
 
-        /** Uploads can be a few MB each, and each is held whole while it's made smaller. */
+        /** Each upload, up to [EmojiOriginals.maxDownload], is held whole while it's made smaller. */
         private const val PARALLEL = 3
 
         fun get(context: Context): EmojiOriginalStore =

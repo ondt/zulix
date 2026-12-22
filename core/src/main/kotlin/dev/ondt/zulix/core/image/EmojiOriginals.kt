@@ -29,8 +29,20 @@ object EmojiOriginals {
     /** Nor larger than this on its longer side: each frame is read whole before it's scaled. */
     const val ANIMATED_KEEP_SIDE = 640
 
-    /** Larger downloads stop; the server's limit is 5 MiB unless its admin raised it. */
-    const val MAX_DOWNLOAD_BYTES = 16L shl 20
+    /** Larger uploads aren't fetched. The same as what the server takes, unless its admin raised that. */
+    private const val MAX_DOWNLOAD_BYTES = 5L shl 20
+
+    /**
+     * Nor are uploads with more pixels read, however small their file: some formats have to be read
+     * whole before they're scaled, and this many take 64 MB of memory.
+     */
+    const val MAX_PIXELS = 16L * 1000 * 1000
+
+    /** The most fetched ahead of time each time the app runs. The rest come as they're drawn, or the next time. */
+    const val MAX_PRELOAD_BYTES = 32L shl 20
+
+    /** The most to fetch of the upload of the emoji at [url]. GIFs are nearly always animated, and larger ones wouldn't be kept. */
+    fun maxDownload(url: String): Long = if (url.endsWith(".gif", ignoreCase = true)) ANIMATED_KEEP_BYTES else MAX_DOWNLOAD_BYTES
 
     fun originalUrl(url: String) = "$url.original"
 
@@ -52,6 +64,8 @@ object EmojiOriginals {
         val side = detailSide(width, height, isAnimated)
         return when {
             side <= SERVER_SIZE -> OriginalDecision.Small(side)
+
+            width.toLong() * height > MAX_PIXELS -> OriginalDecision.Heavy(side)
 
             isAnimated && (bytes > ANIMATED_KEEP_BYTES || side > ANIMATED_KEEP_SIDE) -> OriginalDecision.Heavy(side)
 
@@ -90,7 +104,8 @@ object EmojiOriginals {
 
     /**
      * Which of [urls] (in the order they're wanted) to fetch ahead of time: only on a network that
-     * doesn't count data, as uploads can add up to tens of MB. Otherwise the server's copies do.
+     * doesn't count data, as uploads can add up to tens of MB (see [MAX_PRELOAD_BYTES]). Otherwise
+     * the server's copies do.
      */
     fun toPreload(urls: List<String>, records: (String) -> OriginalRecord?, cap: Int, isUnmetered: Boolean): List<String> =
         if (!isUnmetered) emptyList() else urls.distinct().filter { needsFetch(records(it), cap) }
@@ -115,7 +130,7 @@ sealed interface OriginalRecord {
     /** No larger than the server's copy where it counts ([EmojiOriginals.detailSide]): it adds nothing. */
     data class Small(val side: Int) : OriginalRecord
 
-    /** Animated, and too large to play from: the server's animated copy is used. */
+    /** Too large to fetch or read, or animated and too large to play from: the server's copy is used. */
     data class Heavy(val side: Int) : OriginalRecord
 
     /**
@@ -127,8 +142,11 @@ sealed interface OriginalRecord {
     fun encode(): String = when (this) {
         // Not "absent": earlier versions also wrote that for copies that were fine.
         Absent -> "none"
+
         is Small -> "small $side"
+
         is Heavy -> "heavy $side"
+
         is Ready -> "ready $side $stored ${if (isAnimated) "animated" else "still"}"
     }
 
