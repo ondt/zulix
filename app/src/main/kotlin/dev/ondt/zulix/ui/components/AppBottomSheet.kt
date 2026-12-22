@@ -4,6 +4,8 @@ import android.view.View
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.material3.BottomSheet
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
@@ -16,6 +18,8 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -62,7 +66,7 @@ fun AppBottomSheet(
                 back.attach(view)
                 onDispose { back.detach() }
             }
-            content()
+            SheetContent(sheetState, content)
         }
     }
 }
@@ -102,6 +106,26 @@ fun SheetWindow(onDismissRequest: () -> Unit, content: @Composable () -> Unit) =
         onDispose { back.detach() }
     }
     CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides back, content = content)
+}
+
+/** Material's bottom sheet, for a [SheetWindow]. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun WindowSheet(
+    modifier: Modifier,
+    sheetState: SheetState,
+    onDismissRequest: () -> Unit,
+    contentWindowInsets: @Composable () -> WindowInsets,
+    containerColor: Color,
+    content: @Composable ColumnScope.() -> Unit,
+) = BottomSheet(
+    modifier,
+    sheetState,
+    onDismissRequest,
+    contentWindowInsets = contentWindowInsets,
+    containerColor = containerColor,
+) {
+    SheetContent(sheetState, content)
 }
 
 @Composable

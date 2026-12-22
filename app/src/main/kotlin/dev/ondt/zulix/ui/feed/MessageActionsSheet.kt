@@ -30,7 +30,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.BottomSheet
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -105,6 +104,7 @@ import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.SheetWindow
+import dev.ondt.zulix.ui.components.WindowSheet
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.MessageLength
 import dev.ondt.zulix.ui.theme.ZulixTheme
@@ -270,7 +270,7 @@ fun MessageActionsSheet(
                 },
         )
         val sides = Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-        BottomSheet(
+        WindowSheet(
             // Before the message in the layout, which needs to know where the sheet is, but drawn over it.
             sides.zIndex(1f).onSizeChanged { place.sheetHeight = it.height },
             sheet,
