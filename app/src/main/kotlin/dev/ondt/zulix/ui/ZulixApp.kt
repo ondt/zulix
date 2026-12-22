@@ -115,7 +115,7 @@ fun ZulixApp(state: SessionState, request: LaunchRequest?, onRequestHandled: () 
         }
 
         // A new login starts with fresh navigation and screens.
-        is SessionState.LoggedIn -> key(state.account.credentials) { LoggedInApp(state, request, onRequestHandled) }
+        is SessionState.LoggedIn -> key(state.key) { LoggedInApp(state, request, onRequestHandled) }
     }
 }
 
@@ -125,7 +125,7 @@ fun ZulixApp(state: SessionState, request: LaunchRequest?, onRequestHandled: () 
  */
 @Composable
 fun BubbleApp(state: SessionState.LoggedIn, conversation: Conversation, openInApp: (Screen) -> Unit) {
-    key(state.account.credentials) {
+    key(state.key) {
         val realm by state.session.state.collectAsStateWithLifecycle()
         var bubble by remember { mutableStateOf(realm?.let { Bubble(conversation.withEmptyTopic(it.emptyTopicName), openInApp) }) }
         LaunchedEffect(realm == null) {

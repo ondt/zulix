@@ -306,7 +306,7 @@ class ZulipSession(
 
     private var featureLevel: Int? = null
 
-    /** Set by [closeQueues], for logging out: no queue is made any more, and nothing is saved. */
+    /** Set by [closeQueues], for logging out, and by [retire]: no queue is made any more, and nothing is saved. */
     private var isClosed = false
 
     /** Whether [state] came from the server since the app started. Until then it's what [openSaved] found, if anything. */
@@ -790,7 +790,7 @@ class ZulipSession(
     }
 
     /** Asks the server to drop queues now rather than at their timeout. Gives up quietly. */
-    private suspend fun deleteQueues(ids: Collection<String>) {
+    suspend fun deleteQueues(ids: Collection<String>) {
         for (id in ids) {
             try {
                 api.deleteQueue(id)
@@ -909,8 +909,12 @@ class ZulipSession(
     }
 
     private suspend fun saveReads(saved: SavedParts) = saving.withLock {
-        val reads = withContext(confined) { if (isClosed) savedReads else pendingRead.toSet() }
-        if (reads == savedReads) return@withLock
+        writeReads(saved, withContext(confined) { if (isClosed) savedReads else pendingRead.toSet() })
+    }
+
+    /** Call it with [saving] held. */
+    private suspend fun writeReads(saved: SavedParts, reads: Set<Long>) {
+        if (reads == savedReads) return
         try {
             val bytes = if (reads.isEmpty()) null else reads.joinToString("\n").encodeToByteArray()
             withContext(savingDispatcher) { saved.write(SavedParts.Part.PENDING_READS, bytes) }
@@ -965,6 +969,37 @@ class ZulipSession(
             ids.distinct()
         }
         deleteQueues(ids)
+    }
+
+    /** What a session leaves when its messages and state are thrown away, see [retire]. */
+    class Leftovers(
+        /** For the store of the next session: no queues, only the changes the server may not know of. */
+        val unsent: SavedQueues,
+        /** Event queues on the server that nothing needs any more. */
+        val queueIds: List<String>,
+    )
+
+    /**
+     * For starting over with nothing saved but the same login: stops making event queues and saving
+     * the state. What the server may not have heard of yet outlives this session: messages marked
+     * read in [SavedParts.Part.PENDING_READS], and the other flags in what this returns. Should the
+     * app end before the messages are deleted, the next start finds those flags in the store, too.
+     */
+    suspend fun retire(): Leftovers {
+        openSaved() // takes up the reads an earlier run left
+        return withContext(confined + NonCancellable) {
+            val saved = store.queues()
+            isClosed = true
+            // Before the server's first answer, those of the last run may not be taken up yet.
+            val flags = (if (isLoaded) emptyList() else saved?.waitingFlags.orEmpty()) + waitingFlags()
+            val unsent = SavedQueues(waitingFlags = flags.associateBy { it.messageId to it.flag }.values.toList())
+            val ids = listOfNotNull(queue?.id, saved?.live?.id) + (draining + saved?.draining.orEmpty()).map { it.id }
+            queue = null
+            draining = emptyList()
+            savedParts?.let { saving.withLock { writeReads(it, pendingRead.toSet()) } }
+            store.saveQueues(unsent)
+            Leftovers(unsent, ids.distinct())
+        }
     }
 
     // region History for the lists of conversations

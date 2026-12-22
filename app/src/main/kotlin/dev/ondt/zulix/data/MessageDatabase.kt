@@ -63,6 +63,11 @@ class MessageDatabases @Inject constructor(@ApplicationContext private val conte
         }
     }
 
+    /** Deletes the messages of [account]. Nothing may have them open. */
+    fun delete(account: Account) {
+        SQLiteDatabase.deleteDatabase(File(folder, fileName(account)))
+    }
+
     private fun fileName(account: Account) = PREFIX + account.fileKey() + ".db"
 
     private companion object {

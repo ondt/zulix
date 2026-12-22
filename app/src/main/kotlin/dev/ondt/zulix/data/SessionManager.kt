@@ -1,5 +1,6 @@
 package dev.ondt.zulix.data
 
+import android.database.sqlite.SQLiteException
 import android.util.Log
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
@@ -7,6 +8,8 @@ import dagger.Lazy
 import dev.ondt.zulix.core.api.ZulipApi
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.session.ZulipSession
+import dev.ondt.zulix.core.store.MessageDb
+import dev.ondt.zulix.core.store.SavedQueues
 import dev.ondt.zulix.push.ChannelLooks
 import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.push.PushRegistrar
@@ -25,15 +28,18 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
+import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.time.Duration.Companion.seconds
@@ -41,7 +47,12 @@ import kotlin.time.Duration.Companion.seconds
 sealed interface SessionState {
     data object Loading : SessionState
     data class LoggedOut(val wasRevoked: Boolean = false) : SessionState
-    data class LoggedIn(val account: Account, val session: ZulipSession) : SessionState
+
+    /** [generation] goes up when the same login starts over, see [SessionManager.resetSavedData]. */
+    data class LoggedIn(val account: Account, val session: ZulipSession, val generation: Int = 0) : SessionState {
+        /** What screens belong to: another login, or one that starts over, gets new ones. */
+        val key get() = account.credentials to generation
+    }
 }
 
 /** Owns the one live [ZulipSession], and keeps it connected while the app is on screen. */
@@ -68,17 +79,34 @@ class SessionManager @Inject constructor(
 
     @Volatile private var latestLogin: SessionState.LoggedIn? = null
 
+    /** Counts the times the saved data was reset, each of which ends the session and starts another. */
+    private val generation = MutableStateFlow(0)
+
+    /** A reset asked for, for the next session to do before it opens anything. */
+    private val reset = AtomicReference<Reset?>(null)
+
+    private class Reset(val account: Account, val unsent: SavedQueues)
+
     private val _state = MutableStateFlow<SessionState>(SessionState.Loading)
     val state: StateFlow<SessionState> = _state
 
     init {
         appScope.launch {
             // Push details change often. Only a different login needs a new session.
-            accounts.account.distinctUntilChangedBy { it?.credentials }.collectLatest { account ->
+            val logins = accounts.account.distinctUntilChangedBy { it?.credentials }
+            combine(logins, generation, ::Pair).collectLatest { (account, generation) ->
                 // Logged out, removed or replaced: that account's messages and state go.
                 withContext(Dispatchers.IO) {
                     databases.deleteAllExcept(account)
                     savedAccounts.deleteAllExcept(account)
+                }
+                // The session before has closed everything by now.
+                val reset = reset.getAndSet(null)?.takeIf { it.account.credentials == account?.credentials }
+                if (reset != null) {
+                    withContext(Dispatchers.IO) {
+                        databases.delete(reset.account)
+                        savedAccounts.deleteState(reset.account)
+                    }
                 }
                 if (account == null) {
                     notifications.forgetAccount()
@@ -88,6 +116,7 @@ class SessionManager @Inject constructor(
                 CrashRecorder.secrets = listOfNotNull(account.apiKey, account.email, account.push?.key)
                 val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
                 val messageDb = databases.open(account)
+                if (reset != null) keepUnsent(messageDb, reset.unsent)
                 val session = ZulipSession(
                     ZulipApi(httpClient, account.credentials),
                     scope,
@@ -111,7 +140,7 @@ class SessionManager @Inject constructor(
                     // longer goes on without, and shows it once it's read.
                     launch { withTimeoutOrNull(SAVED_PATIENCE) { session.openSaved() } }
                 }
-                _state.value = SessionState.LoggedIn(account, session).also { latestLogin = it }
+                _state.value = SessionState.LoggedIn(account, session, generation).also { latestLogin = it }
                 scope.launch { drafts.keep(session) }
                 scope.launch { markReads.keep(session, account) }
                 scope.launch { emojiPreloader.run(session, account.realmUrl, isVisible(), messageMenu.quickReactions) }
@@ -200,6 +229,28 @@ class SessionManager @Inject constructor(
         wasRevoked = false
         accounts.setAccount(account)
         pushRegistrar.get().requestRegistration()
+    }
+
+    /**
+     * Deletes the saved messages and the account's saved state, and loads both again as after a
+     * login, with the same login and its push registration. Drafts and settings stay, as do changes
+     * the server hasn't heard of yet. A message on its way stays as a draft, see [DraftStore].
+     */
+    suspend fun resetSavedData() = withContext(NonCancellable) {
+        val login = _state.value as? SessionState.LoggedIn ?: return@withContext
+        val left = login.session.retire()
+        reset.set(Reset(login.account, left.unsent))
+        generation.update { it + 1 }
+        // Nothing waits for these. Without an answer, the server drops them after a while.
+        appScope.launch { withTimeoutOrNull(10.seconds) { login.session.deleteQueues(left.queueIds) } }
+    }
+
+    private suspend fun keepUnsent(db: MessageDb, unsent: SavedQueues) = withContext(Dispatchers.IO) {
+        try {
+            db.transaction { db.setQueues(unsent) }
+        } catch (e: SQLiteException) {
+            Log.w(TAG, "Couldn't keep the unsent changes", e)
+        }
     }
 
     /** Logs out here even if the server can't be reached. */

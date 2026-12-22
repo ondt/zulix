@@ -27,6 +27,9 @@ class SavedAccounts @Inject constructor(@ApplicationContext private val context:
         for (file in folder.listFiles().orEmpty()) if (file.name.substringBefore('.') != kept) file.delete()
     }
 
+    /** Deletes what [account] looked like, but not what it hasn't told the server yet. */
+    fun deleteState(account: Account) = open(account).write(SavedParts.Part.STATE, null)
+
     private class Files(private val folder: File, private val key: String) : SavedParts {
         private fun file(part: SavedParts.Part) = File(
             folder,
