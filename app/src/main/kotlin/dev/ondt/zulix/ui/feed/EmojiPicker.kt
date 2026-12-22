@@ -4,10 +4,16 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.MutatePriority
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -31,7 +37,9 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -56,15 +64,23 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -73,6 +89,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.api.ZulipException
@@ -91,9 +108,12 @@ import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.FastScrollbar
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.theme.ZulixTheme
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.IOException
+import kotlin.math.abs
+import kotlin.math.sign
 import kotlin.time.Duration.Companion.seconds
 
 private sealed interface Sections {
@@ -219,10 +239,14 @@ private fun EmojiCatalog(all: List<EmojiSection>, grid: LazyGridState, picker: P
     val scope = rememberCoroutineScope()
     // Every section is a heading followed by its emoji.
     val starts = remember(sections) { sections.runningFold(0) { index, section -> index + 1 + section.choices.size }.dropLast(1) }
+    var picked by remember { mutableStateOf<PickedTab?>(null) }
     val selected by remember(starts) {
         derivedStateOf {
-            // The last sections are too short to reach the top.
-            if (grid.canScrollBackward && !grid.canScrollForward) {
+            val tab = picked?.takeIf { it.landed == null || it.landed == grid.position }
+            if (tab != null) {
+                tab.index.coerceAtMost(starts.lastIndex)
+            } else if (grid.canScrollBackward && !grid.canScrollForward) {
+                // The last sections are too short to reach the top.
                 starts.lastIndex
             } else {
                 starts.indexOfLast { it <= grid.firstVisibleItemIndex }.coerceAtLeast(0)
@@ -231,7 +255,14 @@ private fun EmojiCatalog(all: List<EmojiSection>, grid: LazyGridState, picker: P
     }
     val titles = sections.map { stringResource(it.category.title) }
     Column(Modifier.fillMaxSize()) {
-        EmojiTabs(sections.map { it.category }, selected) { scope.launch { grid.scrollToItem(starts[it]) } }
+        EmojiTabs(sections.map { it.category }, selected) { index ->
+            val tab = PickedTab(index)
+            picked = tab
+            scope.launch {
+                grid.scrollToItem(starts[index])
+                if (picked === tab) picked = PickedTab(index, grid.position)
+            }
+        }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             EmojiGrid(grid, columns) {
                 sections.forEach { section ->
@@ -245,17 +276,30 @@ private fun EmojiCatalog(all: List<EmojiSection>, grid: LazyGridState, picker: P
 }
 
 /**
+ * The section chosen last, by its tab. It stays the current one until the list scrolls away from
+ * where it [landed], as the last sections are too short to reach the top. Null until it has got there.
+ */
+private class PickedTab(val index: Int, val landed: Pair<Int, Int>? = null)
+
+private val LazyGridState.position get() = firstVisibleItemIndex to firstVisibleItemScrollOffset
+
+/**
  * A tab for each section, sharing the width so all of them show at once, like in the web app.
  * Only where they would get too narrow, on a small screen or with large text, do they scroll.
  * The current one has the navigation bar's pill behind its icon, which also takes the ripple.
+ * A finger moving sideways over them selects each one it comes to.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EmojiTabs(categories: List<EmojiCategory>, selected: Int, onSelect: (Int) -> Unit) =
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val fits = maxWidth / categories.size >= MIN_TAB_WIDTH * LocalDensity.current.fontScale.coerceAtLeast(1f)
-        val tabWidth = if (fits) maxWidth / categories.size else 48.dp
+        val tabWidth = if (fits) maxWidth / categories.size else SCROLLING_TAB_WIDTH
         val pillWidth = (tabWidth - 4.dp).coerceAtMost(PILL_WIDTH)
+        val scroll = rememberScrollState()
+        var isDragging by remember { mutableStateOf(false) }
+        val dragged =
+            Modifier.dragAcrossTabs(categories.size, selected, scroll.takeIf { !fits }, onSelect, onDragging = { isDragging = it })
         val divider = @Composable { HorizontalDivider(color = ZulixTheme.colors.divider) }
         val tabs = @Composable {
             // The ripple goes on the pill instead of the whole tab.
@@ -267,17 +311,19 @@ private fun EmojiTabs(categories: List<EmojiCategory>, selected: Int, onSelect: 
                     Tab(
                         isSelected,
                         { onSelect(index) },
-                        (if (fits) Modifier.height(48.dp) else Modifier.size(48.dp)).semantics { contentDescription = title },
+                        (if (fits) Modifier.height(48.dp) else Modifier.size(SCROLLING_TAB_WIDTH, 48.dp)).semantics {
+                            contentDescription = title
+                        },
                         selectedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         unselectedContentColor = ZulixTheme.colors.textMuted,
                         interactionSource = interactions,
                     ) {
-                        val pill by animateColorAsState(
-                            if (isSelected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-                            label = "pill",
-                        )
+                        val pill = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
+                        val fading by animateColorAsState(pill, if (isDragging) snap() else spring(), label = "pill")
                         Box(
-                            Modifier.size(pillWidth, PILL_HEIGHT).clip(CircleShape).background(pill)
+                            Modifier.size(pillWidth, PILL_HEIGHT).clip(CircleShape)
+                                // A fade would trail behind the finger.
+                                .background(if (isDragging) pill else fading)
                                 .indication(interactions, ripple()),
                             contentAlignment = Alignment.Center,
                         ) { AppIcon(category.icon, size = 22.dp) }
@@ -288,6 +334,7 @@ private fun EmojiTabs(categories: List<EmojiCategory>, selected: Int, onSelect: 
         if (fits) {
             SecondaryTabRow(
                 selected,
+                dragged,
                 containerColor = Color.Transparent,
                 contentColor = ZulixTheme.colors.text,
                 indicator = {},
@@ -297,16 +344,123 @@ private fun EmojiTabs(categories: List<EmojiCategory>, selected: Int, onSelect: 
         } else {
             SecondaryScrollableTabRow(
                 selected,
+                dragged,
+                scroll,
                 containerColor = Color.Transparent,
                 contentColor = ZulixTheme.colors.text,
-                edgePadding = 8.dp,
+                edgePadding = SCROLLING_TABS_PADDING,
                 indicator = {},
-                minTabWidth = 48.dp,
+                minTabWidth = SCROLLING_TAB_WIDTH,
                 divider = divider,
                 tabs = tabs,
             )
         }
     }
+
+/**
+ * Selects the tab under a finger that moves sideways, from the moment it does until it's lifted,
+ * wherever it goes. One that starts out more down or up than sideways is left to the sheet.
+ *
+ * With [scroll], the tabs don't all fit. The finger selects there too instead of scrolling them,
+ * and moving it to an edge brings in the ones beyond.
+ */
+@Composable
+private fun Modifier.dragAcrossTabs(
+    count: Int,
+    selected: Int,
+    scroll: ScrollState?,
+    onSelect: (Int) -> Unit,
+    onDragging: (Boolean) -> Unit,
+): Modifier {
+    val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val current by rememberUpdatedState(selected)
+    val select by rememberUpdatedState(onSelect)
+    // The first and last tab are where Android's back gesture starts.
+    return systemGestureExclusion().pointerInput(count, scroll, isRtl) {
+        var settling: Job? = null
+        awaitEachGesture {
+            // Before the tabs and their scrolling get to see it.
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            var change = awaitSideways(down) ?: return@awaitEachGesture
+            var last = current
+
+            fun fromStart() = if (isRtl) size.width - change.position.x else change.position.x
+
+            fun selectUnderFinger() {
+                val index = if (scroll == null) {
+                    fromStart() / (size.width / count) // whole pixels, as Material's row shares them
+                } else {
+                    (fromStart() + scroll.value - SCROLLING_TABS_PADDING.toPx()) / SCROLLING_TAB_WIDTH.toPx()
+                }.toInt().coerceIn(0, count - 1)
+                if (index == last) return
+                last = index
+                haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                select(index)
+            }
+
+            // 1 while the finger moves towards the end, -1 towards the start: it may have started at an edge.
+            var heading = 0f
+            // Also keeps the row from centering the selected tab, which would move the tabs under the finger.
+            val scrolling = scroll?.let {
+                scope.launch {
+                    it.scroll(MutatePriority.PreventUserInput) {
+                        var before = withFrameNanos { time -> time }
+                        while (true) {
+                            val now = withFrameNanos { time -> time }
+                            val x = fromStart()
+                            val edge = SCROLLING_TAB_WIDTH.toPx()
+                            val isAtEdge = if (heading > 0) x > size.width - edge else heading < 0 && x < edge
+                            if (isAtEdge && scrollBy(heading * EDGE_SCROLL_SPEED.toPx() * (now - before) / 1e9f) != 0f) selectUnderFinger()
+                            before = now
+                        }
+                    }
+                }
+            }
+            try {
+                settling?.cancel()
+                onDragging(true)
+                heading = sign(change.position.x - down.position.x) * if (isRtl) -1 else 1
+                while (true) {
+                    change.consume()
+                    selectUnderFinger() // where it's lifted too, which a fast finger has moved on to
+                    if (!change.pressed) break
+                    change = awaitPointerEvent(PointerEventPass.Initial).changes.find { it.id == down.id } ?: break
+                    val moved = change.positionChangeIgnoreConsumed().x
+                    if (moved != 0f) heading = sign(moved) * if (isRtl) -1 else 1
+                }
+            } finally {
+                scrolling?.cancel()
+                // Once the last change has been drawn, or it would still fade.
+                settling = scope.launch {
+                    repeat(2) { withFrameNanos {} }
+                    onDragging(false)
+                }
+            }
+        }
+    }
+}
+
+/** The move with which the finger has gone sideways, or null if it's lifted or something else has taken it first. */
+private suspend fun AwaitPointerEventScope.awaitSideways(down: PointerInputChange): PointerInputChange? {
+    while (true) {
+        val change = awaitPointerEvent(PointerEventPass.Initial).changes.find { it.id == down.id }
+        if (change == null || !change.pressed) return null
+        val moved = change.position - down.position
+        if (abs(moved.x) > viewConfiguration.touchSlop && abs(moved.x) > abs(moved.y)) return change
+        // The sheet takes a drag down once everything on it has had the chance.
+        val final = awaitPointerEvent(PointerEventPass.Final).changes.find { it.id == down.id }
+        if (final == null || final.isConsumed) return null
+    }
+}
+
+/** The tabs where they don't all fit. */
+private val SCROLLING_TAB_WIDTH = 48.dp
+private val SCROLLING_TABS_PADDING = 8.dp
+
+/** How far a finger at the edge scrolls them in a second: five tabs. */
+private val EDGE_SCROLL_SPEED = 240.dp
 
 /** The navigation bar's active indicator is 56 by 32 dp; it narrows where the tabs share a small width. */
 private val PILL_WIDTH = 48.dp
