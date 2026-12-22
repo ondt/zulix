@@ -25,6 +25,11 @@ class DemoServer : AutoCloseable {
     private val http = MockWebServer().apply {
         dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest) = handle(request)
+
+            /** The server waits for requests still being answered, so let the open event polls go. */
+            override fun close() {
+                events.add(CLOSED)
+            }
         }
         start()
     }
@@ -210,6 +215,7 @@ class DemoServer : AutoCloseable {
                 val batch = mutableListOf<String>()
                 if (params["dont_block"] != "true") events.poll(20, TimeUnit.SECONDS)?.let(batch::add)
                 events.drainTo(batch)
+                if (batch.remove(CLOSED)) events.add(CLOSED) // for the next poll that waits
                 """{"events":[${batch.joinToString()}]}"""
             }
 
@@ -336,6 +342,9 @@ class DemoServer : AutoCloseable {
     override fun close() = http.close()
 
     companion object {
+        /** Not an event: it ends every [events] poll once the server closes. */
+        private const val CLOSED = ""
+
         const val EMAIL = "matyas@example.com"
         val API_KEY = "k".repeat(32)
     }
