@@ -212,6 +212,9 @@ class ZulipSession(
     /** The messages windows show, parsed. Only on [confined]. */
     internal val cache = MessageCache()
 
+    /** For each [reload] under way, what changed in the store meanwhile, with the op it's as of. Only on [confined]. */
+    private val changedWhileReading = ArrayList<HashMap<Long, Long>>()
+
     init {
         scope.launch(confined) { store.changes.collect(::onChange) }
     }
@@ -219,6 +222,7 @@ class ZulipSession(
     /** After the store committed [change]: what windows hold is read again where it changed. */
     private suspend fun onChange(change: Change) {
         cache.committed(change.upTo)
+        for (changed in changedWhileReading) change.updated.associateWithTo(changed) { change.upTo }
         cache.remove(change.deleted)
         val stale = change.updated.filter { it in cache && cache.isOlderThan(it, change.upTo) }
         if (stale.isNotEmpty()) {
@@ -228,12 +232,24 @@ class ZulipSession(
         windows.toList().forEach { it.onChange(change) }
     }
 
-    /** Reads these messages from the store into [cache], parsing them off [confined]. */
+    /**
+     * Reads these messages from the store into [cache], parsing them off [confined]. Those that
+     * changed in the store meanwhile are read again: [onChange] only does that for held ones.
+     */
     private suspend fun reload(ids: Collection<Long>) {
-        val (rows, seq) = store.readAt { ids.chunked(500).flatMap { get(it) } }
-        val held = rows.associate { it.id to cache[it.id] }
-        val parsed = withContext(dispatcher) { rows.map { MessageCache.Parsed.of(it, held[it.id]) } }
-        cache.put(parsed, seq)
+        val changed = HashMap<Long, Long>()
+        changedWhileReading += changed
+        val seq = try {
+            val (rows, seq) = store.readAt { ids.chunked(500).flatMap { get(it) } }
+            val held = rows.associate { it.id to cache[it.id] }
+            val parsed = withContext(dispatcher) { rows.map { MessageCache.Parsed.of(it, held[it.id]) } }
+            cache.put(parsed, seq)
+            seq
+        } finally {
+            changedWhileReading.removeAll { it === changed }
+        }
+        val stale = ids.filter { (changed[it] ?: 0) > seq && cache.isOlderThan(it, changed.getValue(it)) }
+        if (stale.isNotEmpty()) reload(stale)
     }
 
     /** Makes sure [cache] has these messages, as far as the store does. */
