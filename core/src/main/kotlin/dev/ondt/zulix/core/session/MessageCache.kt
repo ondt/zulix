@@ -47,8 +47,9 @@ internal class MessageCache(private val maxSize: Int = 1500) {
         val ids: Collection<Long> = when (event) {
             is Event.NewMessage -> {
                 val message = event.message.toMessage(selfUserId, event.flags)
-                entries[message.id] = Entry(message, seq)
+                // Before it's added: no feed shows it yet, so it would be the first to go.
                 trim()
+                entries[message.id] = Entry(message, seq)
                 return listOf(message.id)
             }
 

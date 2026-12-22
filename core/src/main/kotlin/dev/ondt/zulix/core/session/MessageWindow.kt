@@ -770,12 +770,28 @@ class MessageWindow internal constructor(
             return
         }
         val (found, seq) = session.store.readAt { ids(RowFilter.of(narrow, realm.selfUserId), lo, hi, false, Int.MAX_VALUE) }
-        session.loadIntoCache(found)
-        arrived.values.removeAll { it <= seq }
-        val shown = found.filter { id -> session.cache[id]?.let { realm.shows(it, narrow) } == true }.toHashSet()
-        if (isSticky) ids.filterTo(shown) { it in session.cache && it in lo..hi }
-        shown += arrived.keys
-        ids = shown.sorted()
+        // Held already as they're read: a feed longer than the cache would lose them again at once.
+        session.cache.pin(found)
+        try {
+            session.loadIntoCache(found)
+            arrived.values.removeAll { it <= seq }
+            val shown = found.filter { id -> session.cache[id]?.let { realm.shows(it, narrow) } == true }.toHashSet()
+            if (isSticky) ids.filterTo(shown) { it in session.cache && it in lo..hi }
+            shown += arrived.keys
+            ids = shown.sorted()
+            holdShown()
+        } finally {
+            session.cache.unpin(found)
+        }
+    }
+
+    /** Has the cache keep the messages shown, and no others for this window. */
+    private fun holdShown() {
+        val now = ids.toHashSet()
+        session.cache.pin(now - pinned)
+        session.cache.unpin(pinned - now)
+        pinned.clear()
+        pinned += now
     }
 
     /** Reads again soon, once for any number of calls meanwhile. */
@@ -952,11 +968,7 @@ class MessageWindow internal constructor(
         val realm = session.state.value
         val messages = ids.mapNotNull { session.cache[it] }.filter { isSticky || narrow.contains(it) }
         ids = messages.map { it.id }
-        val now = ids.toHashSet()
-        session.cache.pin(now - pinned)
-        session.cache.unpin(pinned - now)
-        pinned.clear()
-        pinned += now
+        holdShown()
         val hasNewest = hi == LIVE && (
             liveProven || isAtSavedEnd ||
                 (session.isStoreCurrent && realm != null && session.store.trusted(narrow, realm).find(LIVE) != null)
