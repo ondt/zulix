@@ -7,8 +7,8 @@ import android.net.NetworkCapabilities
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.ondt.zulix.core.session.Connectivity
 import dev.ondt.zulix.data.debug.NetworkKind
-import dev.ondt.zulix.data.debug.Pretend
-import dev.ondt.zulix.data.debug.PretendNetwork
+import dev.ondt.zulix.data.debug.NetworkSimulation
+import dev.ondt.zulix.data.debug.Simulation
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -21,7 +21,7 @@ import javax.inject.Singleton
 @Singleton
 class AndroidConnectivity @Inject constructor(
     @param:ApplicationContext private val context: Context,
-    private val pretend: PretendNetwork,
+    private val simulation: NetworkSimulation,
 ) : Connectivity {
     override val isUnmetered: Flow<Boolean> = callbackFlow {
         val manager = context.getSystemService(ConnectivityManager::class.java)
@@ -40,9 +40,9 @@ class AndroidConnectivity @Inject constructor(
         awaitClose { manager.unregisterNetworkCallback(callback) }
     }.butNotOffline()
 
-    /** Not while the debug page pretends that there's no network. */
+    /** Not while the debug page simulates that there's no network. */
     private fun Flow<Boolean>.butNotOffline() =
-        combine(pretend.modes) { works, pretend -> works && pretend != Pretend.OFFLINE }.distinctUntilChanged()
+        combine(simulation.modes) { works, simulation -> works && simulation != Simulation.OFFLINE }.distinctUntilChanged()
 
     /** For the connection log. Android calls when it changes; nothing is asked. */
     val kind: Flow<NetworkKind> = watch { capabilities, isBlocked ->

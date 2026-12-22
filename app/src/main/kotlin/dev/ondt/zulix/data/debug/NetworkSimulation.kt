@@ -21,8 +21,8 @@ import java.util.concurrent.CopyOnWriteArrayList
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** What the debug page can pretend about the network. [name] is what's saved. */
-enum class Pretend(val delayMillis: Long = 0) {
+/** What the debug page can simulate about the network. [name] is what's saved. */
+enum class Simulation(val delayMillis: Long = 0) {
     NORMAL,
     OFFLINE,
     UNREACHABLE,
@@ -45,12 +45,12 @@ enum class Pretend(val delayMillis: Long = 0) {
  * carries [EXEMPT].
  */
 @Singleton
-class PretendNetwork @Inject constructor(private val options: DebugOptions, @AppScope scope: CoroutineScope) : Interceptor {
-    /** What's pretended now. Always normal while debugging is off. */
-    val mode: Pretend get() = options.effective.value.pretend
+class NetworkSimulation @Inject constructor(private val options: DebugOptions, @AppScope scope: CoroutineScope) : Interceptor {
+    /** What's simulated now. Always normal while debugging is off. */
+    val mode: Simulation get() = options.effective.value.simulation
 
     /** [mode], to follow. */
-    val modes: Flow<Pretend> = options.effective.map { it.pretend }.distinctUntilChanged()
+    val modes: Flow<Simulation> = options.effective.map { it.simulation }.distinctUntilChanged()
 
     /** Whether the options were read from the phone. */
     @Volatile private var isLoaded = false
@@ -99,18 +99,18 @@ class PretendNetwork @Inject constructor(private val options: DebugOptions, @App
             runBlocking { options.loaded() }
             isLoaded = true
         }
-        if (mode != Pretend.NORMAL) pretend(chain.call())
+        if (mode != Simulation.NORMAL) simulate(chain.call())
         return chain.proceed(request)
     }
 
     /** Returns once the request may go ahead. On a background thread, as every request is. */
-    private fun pretend(call: Call) {
+    private fun simulate(call: Call) {
         val began = SystemClock.elapsedRealtime()
         while (true) {
             if (call.isCanceled()) throw IOException("Canceled")
             val mode = mode // may change while it waits
-            if (mode == Pretend.OFFLINE) throw UnknownHostException("Pretending to be offline")
-            if (mode == Pretend.UNREACHABLE) throw ConnectException("Pretending that the server can't be reached")
+            if (mode == Simulation.OFFLINE) throw UnknownHostException("Simulating being offline")
+            if (mode == Simulation.UNREACHABLE) throw ConnectException("Simulating that the server can't be reached")
             val left = mode.delayMillis - (SystemClock.elapsedRealtime() - began)
             if (left <= 0) return
             try {

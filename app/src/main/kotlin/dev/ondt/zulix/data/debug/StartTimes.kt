@@ -45,8 +45,8 @@ data class StartEntry(
     val content: Long? = null,
     /** What the server answered was in what's shown. */
     val server: Long? = null,
-    /** Whether the network was pretended to be worse than it is. */
-    val isPretend: Boolean = false,
+    /** Whether the network was simulated to be worse than it is. */
+    val isSimulated: Boolean = false,
 ) {
     enum class Kind {
         /** Android had to start the app. */
@@ -163,7 +163,7 @@ fun StartContentShown() = LaunchedEffect(Unit) {
 class StartLog @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val logs: DebugLogs,
-    private val pretend: PretendNetwork,
+    private val simulation: NetworkSimulation,
 ) {
     /** Runs until cancelled. */
     suspend fun keep() = logs.whileOn {
@@ -199,7 +199,7 @@ class StartLog @Inject constructor(
             firstFrame = marks.firstFrame?.minus(base),
             content = marks.content?.minus(base),
             server = marks.server?.minus(base),
-            isPretend = pretend.mode != Pretend.NORMAL,
+            isSimulated = simulation.mode != Simulation.NORMAL,
         )
     }
 

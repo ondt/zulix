@@ -15,7 +15,7 @@ import dev.ondt.zulix.core.session.Trouble
 import dev.ondt.zulix.data.debug.ConnectionEntry
 import dev.ondt.zulix.data.debug.ConnectionEntry.What
 import dev.ondt.zulix.data.debug.DebugLogs
-import dev.ondt.zulix.data.debug.Pretend
+import dev.ondt.zulix.data.debug.Simulation
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -74,7 +74,7 @@ private fun Resources.title(entry: ConnectionEntry): String = when (entry.what) 
     What.ON_OTHER_NETWORK -> getString(R.string.connection_other_network)
     What.NO_NETWORK -> getString(R.string.connection_no_network)
     What.NETWORK_BLOCKED -> getString(R.string.connection_blocked)
-    What.PRETENDING -> getString(R.string.connection_pretending, getString((entry.pretend ?: Pretend.NORMAL).title))
+    What.SIMULATING -> getString(R.string.connection_simulating, getString((entry.simulation ?: Simulation.NORMAL).title))
     What.NOT_RECORDED -> getString(R.string.log_not_recorded)
 }
 

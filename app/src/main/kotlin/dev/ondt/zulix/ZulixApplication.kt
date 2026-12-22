@@ -28,7 +28,7 @@ import dev.ondt.zulix.data.OriginalEmoji
 import dev.ondt.zulix.data.UploadAuthInterceptor
 import dev.ondt.zulix.data.VideoFrameFetcher
 import dev.ondt.zulix.data.VideoFrameKeyer
-import dev.ondt.zulix.data.debug.PretendNetwork
+import dev.ondt.zulix.data.debug.NetworkSimulation
 import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.push.PushConfig
 import kotlinx.coroutines.CoroutineScope
@@ -51,7 +51,7 @@ class ZulixApplication :
 
     @Inject lateinit var okHttpClient: OkHttpClient
 
-    @Inject lateinit var pretendNetwork: PretendNetwork
+    @Inject lateinit var networkSimulation: NetworkSimulation
 
     @Inject lateinit var uploadAuth: UploadAuthInterceptor
 
@@ -100,7 +100,7 @@ class ZulixApplication :
     override fun newImageLoader(context: PlatformContext): ImageLoader {
         // Its own queue, because OkHttp's usual five requests per server would also hold the open
         // event request, and would fetch a page of avatars and emoji nearly one by one.
-        val queue = pretendNetwork.follow(Dispatcher().apply { maxRequestsPerHost = 24 })
+        val queue = networkSimulation.follow(Dispatcher().apply { maxRequestsPerHost = 24 })
         val client =
             okHttpClient.newBuilder().dispatcher(queue).addInterceptor(uploadAuth).addInterceptor(DownloadProgress.interceptor).build()
         val animated = if (Build.VERSION.SDK_INT >= 28) AnimatedImageDecoder.Factory() else GifDecoder.Factory()

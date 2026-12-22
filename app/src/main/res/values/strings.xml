@@ -725,7 +725,7 @@
     <string name="connection_other_network">On another kind of network</string>
     <string name="connection_no_network">No network</string>
     <string name="connection_blocked">Android blocks the network for Zulix, as it does in the background</string>
-    <string name="connection_pretending">Pretend network: <xliff:g id="choice">%s</xliff:g></string>
+    <string name="connection_simulating">Network simulation: <xliff:g id="choice">%s</xliff:g></string>
     <string name="push_log">Notifications</string>
     <string name="push_log_summary">Whether they can reach this phone, and why the last ones were shown or not</string>
     <string name="push_log_note">What came from Google, newest first. Kept on this phone only, and deleted when you log out. It has the IDs of messages and channels, but no text, names or topics.</string>
@@ -805,19 +805,19 @@
     <string name="start_part_reading">Reading saved data</string>
     <string name="start_part_drawing">Drawing</string>
     <string name="start_part_waiting">Waiting for the server</string>
-    <string name="start_pretend">with a pretend network, so not in the usual times</string>
-    <string name="pretend_network">Pretend network</string>
-    <string name="pretend_note">Try how Zulix copes with a bad network. Notifications still come as usual. Starting Zulix from scratch sets it back to normal.</string>
-    <string name="pretend_normal">Normal</string>
-    <string name="pretend_offline">Offline</string>
-    <string name="pretend_unreachable">Server not reachable</string>
-    <string name="pretend_slow_1500">Slow server, 1.5 seconds</string>
-    <string name="pretend_slow_5000">Slow server, 5 seconds</string>
-    <string name="pretend_slow_10000">Slow server, 10 seconds</string>
-    <string name="pretend_on">Pretending: <xliff:g id="choice">%s</xliff:g></string>
-    <string name="pretend_end">Back to normal</string>
-    <string name="pretend_next_start">Also for the next start</string>
-    <string name="pretend_next_start_summary">Only once. The start after that is normal again.</string>
+    <string name="start_simulated">with a network simulation, so not in the usual times</string>
+    <string name="network_simulation">Network simulation</string>
+    <string name="simulation_note">Try how Zulix copes with a bad network. Notifications still come as usual. Starting Zulix from scratch sets it back to normal.</string>
+    <string name="simulation_normal">Normal</string>
+    <string name="simulation_offline">Offline</string>
+    <string name="simulation_unreachable">Server not reachable</string>
+    <string name="simulation_slow_1500">Slow server, 1.5 seconds</string>
+    <string name="simulation_slow_5000">Slow server, 5 seconds</string>
+    <string name="simulation_slow_10000">Slow server, 10 seconds</string>
+    <string name="simulation_on">Simulating: <xliff:g id="choice">%s</xliff:g></string>
+    <string name="simulation_end">Back to normal</string>
+    <string name="simulation_next_start">Also for the next start</string>
+    <string name="simulation_next_start_summary">Only once. The start after that is normal again.</string>
     <string name="storage_debug_logs">Debug logs</string>
     <string name="storage_debug_logs_summary">When Zulix connected, got notifications and started, for the debug page.</string>
     <string name="storage">Storage</string>

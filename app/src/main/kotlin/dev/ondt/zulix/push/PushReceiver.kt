@@ -9,7 +9,7 @@ import dev.ondt.zulix.core.content.isSameOrigin
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.data.Account
 import dev.ondt.zulix.data.AccountStore
-import dev.ondt.zulix.data.debug.PretendNetwork
+import dev.ondt.zulix.data.debug.NetworkSimulation
 import dev.ondt.zulix.data.debug.PushEntry
 import dev.ondt.zulix.data.debug.PushLog
 import io.ktor.client.HttpClient
@@ -51,8 +51,8 @@ class OpenConversation(private val isAppInFront: () -> Boolean) {
  * with notifications on without the whole account state, so those share a channel.
  */
 class MessageFlagsLookup @Inject constructor(httpClient: HttpClient) {
-    /** Not held up by a network the debug page only pretends. */
-    private val httpClient = httpClient.config { defaultRequest { header(PretendNetwork.EXEMPT, "1") } }
+    /** Not held up by a network the debug page only simulates. */
+    private val httpClient = httpClient.config { defaultRequest { header(NetworkSimulation.EXEMPT, "1") } }
 
     suspend fun reason(account: Account, payload: PushPayload): NotificationReason {
         val fromPush = NotificationReason.of(payload)

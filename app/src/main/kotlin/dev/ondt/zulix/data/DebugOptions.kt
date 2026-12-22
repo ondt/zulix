@@ -13,7 +13,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.ondt.zulix.R
-import dev.ondt.zulix.data.debug.Pretend
+import dev.ondt.zulix.data.debug.Simulation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -48,10 +48,10 @@ data class DebugSettings(
     /** The main switch. */
     val isOn: Boolean = false,
     val options: Set<DebugOption> = emptySet(),
-    /** What [dev.ondt.zulix.data.debug.PretendNetwork] does. Lasts until the app is started from scratch. */
-    val pretend: Pretend = Pretend.NORMAL,
-    /** Whether [pretend] stays for the next start from scratch, once. */
-    val isPretendForNextStart: Boolean = false,
+    /** What [dev.ondt.zulix.data.debug.NetworkSimulation] does. Lasts until the app is started from scratch. */
+    val simulation: Simulation = Simulation.NORMAL,
+    /** Whether [simulation] stays for the next start from scratch, once. */
+    val isSimulationForNextStart: Boolean = false,
 ) {
     /** Nothing under the main switch differs from how it was at first. */
     val isDefault get() = this == DebugSettings(isOn = isOn)
@@ -86,7 +86,7 @@ class DebugOptions @Inject constructor(@ApplicationContext context: Context, @Ap
     /** All of it as it's stored. Only touched [inOrder]. */
     private var stored = emptyPreferences()
 
-    /** Whether this start has [PRETEND] from the last run, which is stored until the app was on screen. */
+    /** Whether this start has [SIMULATION] from the last run, which is stored until the app was on screen. */
     @Volatile private var isStartUnseen = false
 
     private val loading = inOrder.launch {
@@ -97,8 +97,8 @@ class DebugOptions @Inject constructor(@ApplicationContext context: Context, @Ap
         }
         stored = stored.toMutablePreferences().apply {
             // Only the start it was asked for has it, once.
-            if (this[PRETEND_NEXT_START] == true) isStartUnseen = true else this -= PRETEND
-            this -= PRETEND_NEXT_START
+            if (this[SIMULATION_NEXT_START] == true) isStartUnseen = true else this -= SIMULATION
+            this -= SIMULATION_NEXT_START
         }.toPreferences()
         show()
     }
@@ -109,10 +109,10 @@ class DebugOptions @Inject constructor(@ApplicationContext context: Context, @Ap
         return effective.value
     }
 
-    /** Turning it off ends [DebugSettings.pretend] for good, so that turning it on doesn't bring back a broken network. */
+    /** Turning it off ends [DebugSettings.simulation] for good, so that turning it on doesn't bring back a broken network. */
     fun setOn(isOn: Boolean) = change {
         it[MAIN] = isOn
-        if (!isOn) it.forgetPretend()
+        if (!isOn) it.forgetSimulation()
     }
 
     fun set(option: DebugOption, isOn: Boolean) = change { it[key(option)] = isOn }
@@ -133,18 +133,18 @@ class DebugOptions @Inject constructor(@ApplicationContext context: Context, @Ap
     @Suppress("UNCHECKED_CAST") // it came from the same key
     private fun MutablePreferences.putAny(key: Preferences.Key<*>, value: Any) = set(key as Preferences.Key<Any>, value)
 
-    fun setPretend(mode: Pretend) = change {
-        it[PRETEND] = mode.name
-        if (mode == Pretend.NORMAL) it.forgetPretend()
+    fun setSimulation(mode: Simulation) = change {
+        it[SIMULATION] = mode.name
+        if (mode == Simulation.NORMAL) it.forgetSimulation()
     }
 
-    fun setPretendForNextStart(isWanted: Boolean) = change { it[PRETEND_NEXT_START] = isWanted }
+    fun setSimulationForNextStart(isWanted: Boolean) = change { it[SIMULATION_NEXT_START] = isWanted }
 
     /** For when it would be in the way, as at a logout, with no way to the debug page to end it. */
-    suspend fun endPretend() {
+    suspend fun endSimulation() {
         loading.join()
-        if (_saved.value.pretend == Pretend.NORMAL) return
-        change { it.forgetPretend() }
+        if (_saved.value.simulation == Simulation.NORMAL) return
+        change { it.forgetSimulation() }
         inOrder.launch {}.join() // it holds by then, if it isn't stored yet
     }
 
@@ -155,9 +155,9 @@ class DebugOptions @Inject constructor(@ApplicationContext context: Context, @Ap
         change {} // stores it as it is now, without it
     }
 
-    private fun MutablePreferences.forgetPretend() {
-        this -= PRETEND
-        this -= PRETEND_NEXT_START
+    private fun MutablePreferences.forgetSimulation() {
+        this -= SIMULATION
+        this -= SIMULATION_NEXT_START
     }
 
     private fun change(change: (MutablePreferences) -> Unit) {
@@ -184,8 +184,8 @@ class DebugOptions @Inject constructor(@ApplicationContext context: Context, @Ap
     private fun read(stored: Preferences) = DebugSettings(
         isOn = stored[MAIN] == true,
         options = DebugOption.entries.filterTo(LinkedHashSet()) { stored[key(it)] == true },
-        pretend = Pretend.entries.find { it.name == stored[PRETEND] } ?: Pretend.NORMAL,
-        isPretendForNextStart = stored[PRETEND_NEXT_START] == true,
+        simulation = Simulation.entries.find { it.name == stored[SIMULATION] } ?: Simulation.NORMAL,
+        isSimulationForNextStart = stored[SIMULATION_NEXT_START] == true,
     )
 
     private fun key(option: DebugOption) = booleanPreferencesKey(option.id)
@@ -193,7 +193,7 @@ class DebugOptions @Inject constructor(@ApplicationContext context: Context, @Ap
     private companion object {
         const val TAG = "DebugOptions"
         val MAIN = booleanPreferencesKey("on")
-        val PRETEND = stringPreferencesKey("pretend")
-        val PRETEND_NEXT_START = booleanPreferencesKey("pretend_next_start")
+        val SIMULATION = stringPreferencesKey("simulation")
+        val SIMULATION_NEXT_START = booleanPreferencesKey("simulation_next_start")
     }
 }

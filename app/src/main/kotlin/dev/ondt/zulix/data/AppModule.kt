@@ -14,7 +14,7 @@ import dagger.hilt.components.SingletonComponent
 import dev.ondt.zulix.BuildConfig
 import dev.ondt.zulix.core.api.ZulipPublicApi
 import dev.ondt.zulix.core.api.zulipHttpClient
-import dev.ondt.zulix.data.debug.PretendNetwork
+import dev.ondt.zulix.data.debug.NetworkSimulation
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import kotlinx.coroutines.CoroutineScope
@@ -53,18 +53,18 @@ abstract class AppModule {
 
         @Provides
         @Singleton
-        fun okHttpClient(pretend: PretendNetwork): OkHttpClient =
+        fun okHttpClient(simulation: NetworkSimulation): OkHttpClient =
             // Every other client is made from this one, so what's in it applies to all.
-            OkHttpClient.Builder().addInterceptor(pretend).build().also { pretend.follow(it.dispatcher) }
+            OkHttpClient.Builder().addInterceptor(simulation).build().also { simulation.follow(it.dispatcher) }
 
         @Provides
         @Singleton
-        fun httpClient(okHttp: OkHttpClient, pretend: PretendNetwork): HttpClient = zulipHttpClient(
+        fun httpClient(okHttp: OkHttpClient, simulation: NetworkSimulation): HttpClient = zulipHttpClient(
             // OkHttp's usual five requests per server can all be taken at startup: the open event
             // request, the history, topic previews and the feeds loading in the background. Then
             // a feed you open would wait for one of them.
             OkHttp.create {
-                preconfigured = okHttp.newBuilder().dispatcher(pretend.follow(Dispatcher().apply { maxRequestsPerHost = 12 })).build()
+                preconfigured = okHttp.newBuilder().dispatcher(simulation.follow(Dispatcher().apply { maxRequestsPerHost = 12 })).build()
             },
             userAgent = "Zulix/${BuildConfig.VERSION_NAME} (Android ${Build.VERSION.RELEASE})",
         )

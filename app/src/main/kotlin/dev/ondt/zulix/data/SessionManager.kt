@@ -12,8 +12,8 @@ import dev.ondt.zulix.core.store.MessageDb
 import dev.ondt.zulix.core.store.SavedQueues
 import dev.ondt.zulix.data.debug.ConnectionLog
 import dev.ondt.zulix.data.debug.DebugLogs
-import dev.ondt.zulix.data.debug.Pretend
-import dev.ondt.zulix.data.debug.PretendNetwork
+import dev.ondt.zulix.data.debug.NetworkSimulation
+import dev.ondt.zulix.data.debug.Simulation
 import dev.ondt.zulix.data.debug.StartLog
 import dev.ondt.zulix.data.debug.StartTimes
 import dev.ondt.zulix.push.ChannelLooks
@@ -83,7 +83,7 @@ class SessionManager @Inject constructor(
     private val debugLogs: DebugLogs,
     private val connectionLog: ConnectionLog,
     private val startLog: StartLog,
-    private val pretend: PretendNetwork,
+    private val simulation: NetworkSimulation,
     private val debugOptions: DebugOptions,
     @AppScope private val appScope: CoroutineScope,
 ) {
@@ -124,7 +124,7 @@ class SessionManager @Inject constructor(
                     notifications.forgetAccount()
                     debugLogs.clear()
                     StartTimes.current.value = null // it would count the time you take to log in
-                    debugOptions.endPretend() // or logging in again could fail, with no way to the debug page
+                    debugOptions.endSimulation() // or logging in again could fail, with no way to the debug page
                     _state.value = SessionState.LoggedOut(wasRevoked)
                     return@collectLatest
                 }
@@ -176,13 +176,13 @@ class SessionManager @Inject constructor(
                             }
                         }
                         launch { connectivity.kind.collect(connectionLog::add) }
-                        launch { pretend.modes.dropWhile { it == Pretend.NORMAL }.collect(connectionLog::add) }
+                        launch { simulation.modes.dropWhile { it == Simulation.NORMAL }.collect(connectionLog::add) }
                     }
                 }
                 scope.launch { startLog.keep() }
                 scope.launch {
                     // The server is there again, so nothing waits out its pause first.
-                    pretend.modes.drop(1).collect { if (!it.isCutOff) session.reconnectNow() }
+                    simulation.modes.drop(1).collect { if (!it.isCutOff) session.reconnectNow() }
                 }
                 scope.launch {
                     // From here on, Android may end the app at any time.
@@ -299,7 +299,7 @@ class SessionManager @Inject constructor(
     suspend fun logOut() {
         val account = accounts.account() ?: return
         wasRevoked = false
-        debugOptions.endPretend() // so that the server hears of it
+        debugOptions.endSimulation() // so that the server hears of it
         withContext(NonCancellable) {
             withTimeoutOrNull(10.seconds) { pushRegistrar.get().unregister(account) }
             // While the login still works. Otherwise the server drops them after a day.

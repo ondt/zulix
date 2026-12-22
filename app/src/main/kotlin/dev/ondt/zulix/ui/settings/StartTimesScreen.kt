@@ -141,7 +141,7 @@ fun StartTimesContent(entries: List<StartEntry>?, onBack: () -> Unit, onClear: (
 
 /** Name, time to the first content, and what else there is to say, for each group with any. */
 private fun Resources.medians(entries: List<StartEntry>): List<Triple<String, String, String>> = StartGroup.entries.mapNotNull { group ->
-    val starts = entries.filter { !it.isPretend && it.content != null && group.has(it) }
+    val starts = entries.filter { !it.isSimulated && it.content != null && group.has(it) }
     val content = starts.mapNotNull { it.content }.median() ?: return@mapNotNull null
     val count = getQuantityString(R.plurals.start_count, starts.size, starts.size)
     val server = starts.mapNotNull { it.server }.median()?.let { getString(R.string.start_server, duration(it)) }
@@ -158,7 +158,7 @@ private fun Resources.details(entry: StartEntry): List<String> = listOfNotNull(
     entry.firstFrame?.let { getString(R.string.start_first_frame, duration(it)) },
     entry.server?.let { getString(R.string.start_server, duration(it)) },
 ) + entry.parts().map { (part, time) -> getString(R.string.start_part, getString(part.title), duration(time)) } +
-    listOfNotNull(getString(R.string.start_pretend).takeIf { entry.isPretend })
+    listOfNotNull(getString(R.string.start_simulated).takeIf { entry.isSimulated })
 
 /** The words above it say the same. */
 @Composable

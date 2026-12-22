@@ -53,7 +53,7 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.content.resolveRealmUrl
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.data.AvatarStore
-import dev.ondt.zulix.data.debug.PretendNetwork
+import dev.ondt.zulix.data.debug.NetworkSimulation
 import dev.ondt.zulix.ui.components.channelSymbol
 import dev.ondt.zulix.ui.theme.DarkColors
 import dev.ondt.zulix.ui.theme.LightColors
@@ -663,8 +663,8 @@ class MessageNotifications @Inject constructor(
 
     private suspend fun round(picture: Any?, loader: ImageLoader): Bitmap? {
         val request = ImageRequest.Builder(context).data(picture).size(ICON_PX).allowHardware(false)
-            // Not held up by a network the debug page only pretends.
-            .httpHeaders(NetworkHeaders.Builder().set(PretendNetwork.EXEMPT, "1").build())
+            // Not held up by a network the debug page only simulates.
+            .httpHeaders(NetworkHeaders.Builder().set(NetworkSimulation.EXEMPT, "1").build())
             .transformations(CircleCropTransformation()).build()
         return (loader.execute(request) as? SuccessResult)?.image?.toBitmap()
     }

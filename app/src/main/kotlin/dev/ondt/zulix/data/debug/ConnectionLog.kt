@@ -20,7 +20,7 @@ data class ConnectionEntry(
     val failures: Int? = null,
     val trouble: Trouble? = null,
     val httpStatus: Int? = null,
-    val pretend: Pretend? = null,
+    val simulation: Simulation? = null,
 ) {
     enum class What {
         OPENED_SAVED,
@@ -42,7 +42,7 @@ data class ConnectionEntry(
         ON_OTHER_NETWORK,
         NO_NETWORK,
         NETWORK_BLOCKED,
-        PRETENDING,
+        SIMULATING,
         NOT_RECORDED,
     }
 }
@@ -99,7 +99,8 @@ class ConnectionLog @Inject constructor(private val logs: DebugLogs) {
     fun addVisible(isVisible: Boolean) = add(if (isVisible) What.ON_SCREEN else What.OFF_SCREEN)
 
     /** Without it, the log would tell of trouble that was only asked for. */
-    fun add(pretend: Pretend) = logs.connection.add(ConnectionEntry(System.currentTimeMillis(), What.PRETENDING, pretend = pretend))
+    fun add(simulation: Simulation) =
+        logs.connection.add(ConnectionEntry(System.currentTimeMillis(), What.SIMULATING, simulation = simulation))
 
     private fun add(
         what: What,
