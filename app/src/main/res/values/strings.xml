@@ -753,9 +753,6 @@
     <string name="reset_zoom">Reset zoom</string>
     <string name="image_saved">Saved to Pictures/Zulix</string>
     <string name="image_save_failed">Couldn\'t save the image</string>
-    <!-- Under the image viewer's title: who sent the image, and which of the view's images it is. -->
-    <string name="image_sender_position"><xliff:g id="sender">%1$s</xliff:g> · <xliff:g id="position">%2$d</xliff:g> of <xliff:g id="count">%3$d</xliff:g></string>
-    <string name="image_position"><xliff:g id="position">%1$d</xliff:g> of <xliff:g id="count">%2$d</xliff:g></string>
     <string name="image_failed">Couldn\'t load the image.</string>
     <string name="image_full_failed">Showing a small preview.\nCouldn\'t load the full image.</string>
     <string name="image_preview_gone">Showing a small preview.\nThe full image is no longer on the server.</string>

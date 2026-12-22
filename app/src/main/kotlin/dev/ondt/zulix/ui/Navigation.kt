@@ -119,6 +119,8 @@ sealed interface Screen : NavKey {
     val source: String? = null,
     /** The server's small picture of it, as the feed shows it, to show until [source] or [url] is loaded. */
     val thumbnail: String? = null,
+    /** When the message was sent, in seconds since 1970. */
+    val sentAt: Long? = null,
 )
 
 fun Conversation.toScreen() = Screen.Feed(Narrow.InConversation(this))

@@ -1,0 +1,125 @@
+package dev.ondt.zulix.ui.image
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import dev.ondt.zulix.R
+import dev.ondt.zulix.core.recent.RelativeTime
+import dev.ondt.zulix.ui.content.LocalContentEnvironment
+import dev.ondt.zulix.ui.home.relativeTime
+import kotlinx.coroutines.delay
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/**
+ * Who sent the image shown and how long ago, under the viewer's title. The time is always whole: a
+ * long name is cut instead. With a large font the time has a line of its own. [sentAt] is in seconds
+ * since 1970, null for an image without a message.
+ */
+@Composable
+internal fun SentLine(sender: String, sentAt: Long?) {
+    val style = MaterialTheme.typography.bodySmall.copy(color = Color.White.copy(alpha = 0.7f))
+    val name = @Composable { modifier: Modifier -> Text(sender, modifier, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    if (sentAt == null) return name(Modifier)
+    val ago = sentAgo(Instant.ofEpochSecond(sentAt))
+    // Smaller rather than cut, should even the whole width be too little.
+    val time = @Composable { text: String ->
+        BasicText(
+            text,
+            style = style,
+            maxLines = 1,
+            softWrap = false,
+            autoSize = TextAutoSize.StepBased(minFontSize = 6.sp, maxFontSize = style.fontSize, stepSize = 0.5.sp),
+        )
+    }
+    val whole = Modifier.clearAndSetSemantics { contentDescription = "$sender, $ago" }
+    if (isStacked()) {
+        Column(whole) {
+            name(Modifier)
+            time(ago)
+        }
+    } else {
+        Row(whole) {
+            name(Modifier.weight(1f, fill = false))
+            time(" · $ago")
+        }
+    }
+}
+
+/** How high the viewer's bar is for its title and, if it [hasSender], [SentLine]: more than usual with a large font. */
+@Composable
+internal fun titleBarHeight(hasSender: Boolean): Dp {
+    val type = MaterialTheme.typography
+    val under = if (!hasSender) {
+        0
+    } else if (isStacked()) {
+        2
+    } else {
+        1
+    }
+    val lines = with(LocalDensity.current) { type.titleLarge.lineHeight.toDp() + type.bodySmall.lineHeight.toDp() * under }
+    return maxOf(TopAppBarDefaults.TopAppBarExpandedHeight, lines + 8.dp)
+}
+
+@Composable
+private fun isStacked() = LocalDensity.current.fontScale > 1.15f
+
+/**
+ * "5 min ago" within a day, as the web app has it in its recent conversations, then "Yesterday at
+ * 14:32", then "Dec 4 at 14:32", with the year if it isn't this one. Stays right while it's shown.
+ */
+@Composable
+private fun sentAgo(sentAt: Instant): String {
+    var now by remember(sentAt) { mutableStateOf(Instant.now()) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(sentAt, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                now = Instant.now()
+                // Until it's another whole minute old.
+                delay(60_000 - Duration.between(sentAt, now).toMillis().mod(60_000L))
+            }
+        }
+    }
+    val zone = ZoneId.systemDefault()
+    val ago = RelativeTime.of(sentAt, now, zone)
+
+    // In English like the words around it, whatever the phone's language.
+    fun format(pattern: String) = DateTimeFormatter.ofPattern(pattern, Locale.ENGLISH).format(sentAt.atZone(zone))
+    val date = when (ago) {
+        RelativeTime.Yesterday -> stringResource(R.string.yesterday)
+
+        is RelativeTime.Days, is RelativeTime.Date -> format(
+            if (sentAt.atZone(zone).year == now.atZone(zone).year) "MMM d" else "MMM d, yyyy",
+        )
+
+        else -> return relativeTime(ago)
+    }
+    return stringResource(R.string.date_at_time, date, format(if (LocalContentEnvironment.current.use24HourTime) "HH:mm" else "h:mm a"))
+}

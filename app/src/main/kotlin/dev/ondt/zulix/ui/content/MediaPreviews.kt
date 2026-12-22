@@ -450,6 +450,7 @@ internal fun viewerImages(messages: List<Message>, environment: ContentEnvironme
                 message.id,
                 image.viewerSource,
                 thumbnail = picture.takeUnless { image.isLoading },
+                sentAt = message.sentAt.epochSecond,
             )
             true
         }

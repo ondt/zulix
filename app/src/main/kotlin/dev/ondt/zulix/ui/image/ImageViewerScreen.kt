@@ -112,6 +112,7 @@ import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.center
 import androidx.compose.ui.unit.dp
@@ -343,9 +344,8 @@ fun ImageViewerScreen(
     val context = LocalContext.current
     val saved = stringResource(R.string.image_saved)
     val notSaved = stringResource(R.string.image_save_failed)
-    // The count shows only once both ends are known, so that it doesn't change under you.
-    val isCounted = images.size > 1 && (images === given || (gallery?.older == GalleryEnd.DONE && gallery?.newer == GalleryEnd.DONE))
 
+    val barHeight = titleBarHeight(hasSender = image?.sender != null)
     val density = LocalDensity.current
     var isLeaving by remember { mutableStateOf(false) }
     val drag = DragToClose(
@@ -520,6 +520,7 @@ fun ImageViewerScreen(
                 bars = bars,
                 barsFade = { (1f - dragged() / BAR_FADE).coerceIn(0f, 1f) },
                 insets = insets,
+                titleBarHeight = barHeight,
                 onTap = { barsHidden = !barsHidden },
                 onAspect = { aspects[key] = it },
                 onPicture = { pictures[key] = it },
@@ -534,32 +535,10 @@ fun ImageViewerScreen(
                     ) {
                         Text(image.title.ifEmpty { stringResource(R.string.image) }, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    val sender = image?.sender
-                    val under = when {
-                        image == null -> null
-
-                        isCounted && sender != null -> stringResource(
-                            R.string.image_sender_position,
-                            sender,
-                            current + 1,
-                            images.size,
-                        )
-
-                        isCounted -> stringResource(R.string.image_position, current + 1, images.size)
-
-                        else -> sender
-                    }
-                    if (under != null) {
-                        Text(
-                            under,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.7f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                    image?.sender?.let { SentLine(it, image.sentAt) }
                 }
             },
+            expandedHeight = barHeight,
             modifier = Modifier
                 .graphicsLayer {
                     val shown = bars.value
@@ -645,6 +624,7 @@ private fun ImagePage(
     /** How much of the bars a drag to close leaves: they fade at once as it starts. */
     barsFade: () -> Float,
     insets: WindowInsets,
+    titleBarHeight: Dp,
     onTap: () -> Unit,
     onAspect: (Float) -> Unit,
     /** The picture's key in Coil's memory cache, once it's loaded. */
@@ -714,7 +694,7 @@ private fun ImagePage(
                 .layout { measurable, constraints ->
                     val shown = bars.value.coerceIn(0f, 1f)
                     val left = (insets.getLeft(this, layoutDirection) * shown).roundToInt()
-                    val top = ((insets.getTop(this) + TopAppBarDefaults.TopAppBarExpandedHeight.toPx()) * shown).roundToInt()
+                    val top = ((insets.getTop(this) + titleBarHeight.toPx()) * shown).roundToInt()
                     val right = (insets.getRight(this, layoutDirection) * shown).roundToInt()
                     // The notice's room holds the navigation bar's too.
                     val bottom = (maxOf(insets.getBottom(this).toFloat(), noticeRoom.value) * shown).roundToInt()
