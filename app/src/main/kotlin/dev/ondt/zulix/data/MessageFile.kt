@@ -40,7 +40,7 @@ private fun measure(file: File): MessageFile? = try {
         }
         val schema = db.rows("SELECT name, type FROM sqlite_master WHERE type IN ('table', 'index')") { it.getString(0) to it.getString(1) }
         val tables = schema.map { (name, type) ->
-            MessageFile.Table(name, sizes?.let { it[name] ?: 0 }, if (type == "table") long("SELECT COUNT(*) FROM \"$name\"") else null)
+            MessageFile.Table(name, sizes?.let { it[name] ?: 0L }, if (type == "table") long("SELECT COUNT(*) FROM \"$name\"") else null)
         }
         // By ID, which is the order of time too, so that nothing has to read every message.
         val completeFrom = long("SELECT first FROM span WHERE narrow = ? AND last IS NULL ORDER BY first LIMIT 1", NarrowKey.ALL)
@@ -50,7 +50,7 @@ private fun measure(file: File): MessageFile? = try {
             completeSince = completeFrom?.let { long("SELECT timestamp FROM message WHERE id >= ? ORDER BY id LIMIT 1", "$it") }
                 ?.let(Instant::ofEpochSecond),
             freeBytes = (long("PRAGMA freelist_count") ?: 0) * (long("PRAGMA page_size") ?: 0),
-            tables = tables.sortedWith(compareByDescending<MessageFile.Table> { it.bytes ?: 0 }.thenByDescending { it.rows ?: 0 }),
+            tables = tables.sortedWith(compareByDescending<MessageFile.Table> { it.bytes ?: 0L }.thenByDescending { it.rows ?: 0L }),
         )
     }
 } catch (_: SQLiteException) {
