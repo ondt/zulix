@@ -95,7 +95,7 @@ sealed interface Screen : NavKey {
     /** What's in one part of it. */
     @Serializable data class StorageDetails(val part: StoragePart) : Screen
 
-    /** Saved crash reports, from About. */
+    /** Saved crash reports, from Debug. */
     @Serializable data object CrashReports : Screen
 
     /** One of them, by its file name. */

@@ -128,7 +128,7 @@ fun CrashPrompt(viewModel: CrashReportsViewModel = hiltViewModel()) {
     }
 }
 
-/** From About: the saved reports, newest first. */
+/** From Debug: the saved reports, newest first. */
 @Composable
 fun CrashReportsScreen(onBack: () -> Unit, onOpen: (String) -> Unit, viewModel: CrashReportsViewModel = hiltViewModel()) {
     val all by viewModel.all.collectAsStateWithLifecycle()

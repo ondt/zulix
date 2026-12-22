@@ -327,7 +327,7 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
                             entry<Screen.AppSettings> { AppSettingsScreen(::back, ::navigate) }
                             entry<Screen.NotificationStatus> { NotificationStatusScreen(::back) }
                             entry<Screen.About> {
-                                AboutScreen(::back, onOpenCrashReports = { navigate(Screen.CrashReports) }) { navigate(Screen.Licenses) }
+                                AboutScreen(::back) { navigate(Screen.Licenses) }
                             }
                             entry<Screen.Debug> { DebugScreen(::back, ::navigate) }
                             entry<Screen.Storage> { StorageScreen(::back, onOpen = { navigate(Screen.StorageDetails(it)) }) }

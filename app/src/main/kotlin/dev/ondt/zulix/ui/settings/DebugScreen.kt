@@ -27,6 +27,7 @@ private class DebugPage(
 /** All of them, in order. */
 private val Pages = listOf(
     DebugPage(R.drawable.ic_archive, R.string.storage, R.string.storage_summary, Screen.Storage),
+    DebugPage(R.drawable.ic_exclamation_circle, R.string.crash_reports, R.string.crash_reports_summary, Screen.CrashReports),
 )
 
 @HiltViewModel
