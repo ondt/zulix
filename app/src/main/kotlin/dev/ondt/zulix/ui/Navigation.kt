@@ -3,6 +3,7 @@ package dev.ondt.zulix.ui
 import androidx.navigation3.runtime.NavKey
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Narrow
+import dev.ondt.zulix.data.StoragePart
 import dev.ondt.zulix.ui.compose.QuotedMessage
 import dev.ondt.zulix.ui.home.HomeView
 import kotlinx.serialization.Serializable
@@ -84,6 +85,15 @@ sealed interface Screen : NavKey {
 
     /** What the menu of a message shows first. */
     @Serializable data object MessageMenuSettings : Screen
+
+    /** Tools for looking into the app itself, from Settings. */
+    @Serializable data object Debug : Screen
+
+    /** What the app stores on the phone, from Debug. */
+    @Serializable data object Storage : Screen
+
+    /** What's in one part of it. */
+    @Serializable data class StorageDetails(val part: StoragePart) : Screen
 
     /** Saved crash reports, from About. */
     @Serializable data object CrashReports : Screen

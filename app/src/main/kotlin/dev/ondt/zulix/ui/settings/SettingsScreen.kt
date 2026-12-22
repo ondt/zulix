@@ -175,7 +175,7 @@ class SettingsViewModel @Inject constructor(
 
 /**
  * Settings' first page: who you are, then a page for what your Zulip account keeps, one for
- * what only this phone keeps, notifications, about, and logging out.
+ * what only this phone keeps, notifications, about, logging out, and debug tools.
  */
 @Composable
 fun SettingsScreen(onBack: () -> Unit, onNavigate: (Screen) -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
@@ -257,6 +257,11 @@ fun SettingsContent(
 
         Section {
             OutlinedButton({ isConfirming = true }) { Text(stringResource(R.string.settings_log_out)) }
+        }
+        SectionDivider()
+
+        PageRow(R.drawable.ic_view_source, stringResource(R.string.debug), stringResource(R.string.debug_summary)) {
+            onNavigate(Screen.Debug)
         }
     }
     if (isConfirming) {

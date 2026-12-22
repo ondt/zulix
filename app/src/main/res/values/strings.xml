@@ -613,6 +613,71 @@
         <item quantity="other"><xliff:g id="count">%d</xliff:g> drafts on this phone will be deleted.</item>
     </plurals>
     <string name="settings_version">Version <xliff:g id="version">%s</xliff:g></string>
+    <string name="debug">Debug</string>
+    <string name="debug_summary">Tools for looking into the app itself</string>
+    <string name="storage">Storage</string>
+    <string name="storage_summary">What Zulix keeps on this phone, and how much space it takes up</string>
+    <string name="storage_counting">Counting…</string>
+    <string name="storage_total">Total on this phone</string>
+    <string name="storage_size_and_share"><xliff:g id="size">%1$s</xliff:g>, <xliff:g id="share">%2$s</xliff:g> of the total</string>
+    <string name="storage_messages">Messages</string>
+    <string name="storage_messages_summary">Saved messages, so that conversations open at once.</string>
+    <string name="storage_messages_limit">Up to <xliff:g id="count">%1$s</xliff:g> messages, mostly from the last <xliff:g id="days">%2$s</xliff:g> days.</string>
+    <string name="storage_pictures">Pictures and avatars</string>
+    <string name="storage_pictures_summary">Images from messages and profile pictures you\'ve seen.</string>
+    <string name="storage_emoji">Emoji</string>
+    <string name="storage_emoji_summary">Emoji pictures from the server, such as custom emoji.</string>
+    <string name="storage_video_frames">Video previews</string>
+    <string name="storage_video_frames_summary">The first frames of videos in messages. Videos themselves aren\'t kept.</string>
+    <string name="storage_video_frames_limit">Up to <xliff:g id="count">%s</xliff:g> of them.</string>
+    <string name="storage_account">Saved account state</string>
+    <string name="storage_account_summary">Your login, and the channels, people and settings to start from.</string>
+    <string name="storage_drafts">Drafts</string>
+    <string name="storage_drafts_summary">Messages you haven\'t sent yet.</string>
+    <string name="storage_settings">Settings</string>
+    <string name="storage_settings_summary">What you set in Zulix on this phone.</string>
+    <string name="storage_crash_reports_summary">What went wrong when Zulix crashed.</string>
+    <string name="storage_crash_reports_limit">Up to <xliff:g id="count">%s</xliff:g> reports.</string>
+    <string name="storage_background">Push and background work</string>
+    <string name="storage_background_summary">What Google\'s libraries keep for notifications and waiting work.</string>
+    <string name="storage_app">The app itself</string>
+    <string name="storage_app_summary">The installed app, with its fonts and emoji.</string>
+    <string name="storage_compiled">Compiled code</string>
+    <string name="storage_compiled_summary">Made by Android from the app, so that it runs faster.</string>
+    <string name="storage_other">Other</string>
+    <string name="storage_other_summary">The folders themselves, and anything Zulix doesn\'t recognize.</string>
+    <string name="storage_limit">Caches here grow to about <xliff:g id="size">%s</xliff:g>.</string>
+    <string name="storage_android">As Android counts it</string>
+    <string name="storage_android_app">App</string>
+    <string name="storage_android_data">User data</string>
+    <string name="storage_android_cache">Cache</string>
+    <string name="storage_android_total">Total</string>
+    <string name="storage_android_counted">Counted here: <xliff:g id="size">%s</xliff:g></string>
+    <string name="storage_android_note">These are the numbers of App info in Android\'s settings. Both count the space that files take up on disk, which comes in whole blocks, so it\'s a little more than what\'s in them. Android also counts a few files of its own that apps can\'t see, and files can change between the two counts.</string>
+    <string name="storage_android_unknown">Android didn\'t say how much it counts.</string>
+    <string name="storage_part_gone">Nothing is stored here now.</string>
+    <string name="storage_database">Messages saved</string>
+    <string name="storage_database_complete">All messages since</string>
+    <string name="storage_database_oldest">Oldest message</string>
+    <string name="storage_database_free">Unused space in the file</string>
+    <string name="storage_tables">Tables and indexes</string>
+    <string name="storage_tables_unknown">This version of Android can\'t tell how large each one is.</string>
+    <string name="storage_index">Index</string>
+    <plurals name="storage_rows">
+        <item quantity="one"><xliff:g id="count">%s</xliff:g> row</item>
+        <item quantity="other"><xliff:g id="count">%s</xliff:g> rows</item>
+    </plurals>
+    <string name="storage_apk">In the installed app</string>
+    <string name="storage_apk_code">Program code</string>
+    <string name="storage_apk_libraries">Native libraries</string>
+    <string name="storage_apk_emoji">Emoji pictures</string>
+    <string name="storage_apk_rest">Fonts, icons, texts and the rest</string>
+    <string name="storage_files">Files</string>
+    <string name="storage_largest_files">Largest files</string>
+    <plurals name="storage_more_files">
+        <item quantity="one">And <xliff:g id="count">%1$s</xliff:g> more, <xliff:g id="size">%2$s</xliff:g></item>
+        <item quantity="other">And <xliff:g id="count">%1$s</xliff:g> more, <xliff:g id="size">%2$s</xliff:g></item>
+    </plurals>
     <string name="settings_licenses">Icons from Zulip, including the app icon\'s Z, and from Remix Icon and Material Icons by Google, under the Apache License 2.0; from Lucide by Cole Bemis and Lucide Contributors, under the ISC License; from Feather by Cole Bemis and Ionicons by Ionic, under the MIT License; and from Font Awesome by Dave Gandy, under the SIL Open Font License. Fonts by Adobe, math fonts from KaTeX by Khan Academy and Design Science, and Google\'s emoji from Noto Color Emoji by Google, under the SIL Open Font License. Twitter\'s emoji are Twemoji by Twitter, Inc, Jason Sofonia, Justine De Caires and other contributors (github.com/jdecked/twemoji), under CC-BY 4.0 (creativecommons.org/licenses/by/4.0), drawn at 160 px with fewer colors. Math layout rules from KaTeX and the emoji order from emoji-datasource by Cal Henderson are under the MIT License, and code colors from Zulip\'s Pygments styles by Quansight Labs and the Pygments authors under BSD licenses. Videos and audio play with AndroidX Media3 from the Android Open Source Project, under the Apache License 2.0. This is an independent app, not made by the Zulip project.</string>
 
     <!-- Notifications -->

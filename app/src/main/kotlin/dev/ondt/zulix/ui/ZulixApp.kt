@@ -62,11 +62,14 @@ import dev.ondt.zulix.ui.settings.AppSettingsScreen
 import dev.ondt.zulix.ui.settings.CrashPrompt
 import dev.ondt.zulix.ui.settings.CrashReportScreen
 import dev.ondt.zulix.ui.settings.CrashReportsScreen
+import dev.ondt.zulix.ui.settings.DebugScreen
 import dev.ondt.zulix.ui.settings.LicenseTextScreen
 import dev.ondt.zulix.ui.settings.LicensesScreen
 import dev.ondt.zulix.ui.settings.MessageMenuScreen
 import dev.ondt.zulix.ui.settings.NotificationStatusScreen
 import dev.ondt.zulix.ui.settings.SettingsScreen
+import dev.ondt.zulix.ui.settings.StorageDetailsScreen
+import dev.ondt.zulix.ui.settings.StorageScreen
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.video.VideoPlayerScreen
 import kotlinx.coroutines.launch
@@ -321,6 +324,9 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
                             entry<Screen.About> {
                                 AboutScreen(::back, onOpenCrashReports = { navigate(Screen.CrashReports) }) { navigate(Screen.Licenses) }
                             }
+                            entry<Screen.Debug> { DebugScreen(::back, ::navigate) }
+                            entry<Screen.Storage> { StorageScreen(::back, onOpen = { navigate(Screen.StorageDetails(it)) }) }
+                            entry<Screen.StorageDetails> { StorageDetailsScreen(it.part, ::back) }
                             entry<Screen.CrashReports> { CrashReportsScreen(::back, onOpen = { navigate(Screen.CrashReport(it)) }) }
                             entry<Screen.CrashReport> { CrashReportScreen(it.name, ::back) }
                             entry<Screen.Licenses> { LicensesScreen(::back) { navigate(Screen.LicenseText(it)) } }
