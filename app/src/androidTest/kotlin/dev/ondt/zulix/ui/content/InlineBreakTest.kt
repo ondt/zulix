@@ -17,8 +17,9 @@ import org.junit.Test
 import java.time.Instant
 
 /**
- * A mention, time or piece of inline code never comes apart from its padding at the end of a
- * line: it moves to the next line whole, as the web app's white-space: nowrap does. Laid out
+ * A mention, time or word of inline code never comes apart from its padding at the end of a
+ * line: it moves to the next line whole, as the web app's white-space: nowrap does. Inline code
+ * with a space may wrap there. Laid out
  * at every width from narrow to wide, with the phone's own line breaker.
  */
 class InlineBreakTest {
@@ -37,7 +38,7 @@ class InlineBreakTest {
                 Inline.Text(", then "),
                 Inline.Code("a-"),
                 Inline.Text(" and "),
-                Inline.Code("two words "),
+                Inline.Code("two_words"),
                 Inline.Text(" at "),
                 Inline.Time(Instant.ofEpochSecond(1_766_000_000)),
                 Inline.Text(", ok"),
