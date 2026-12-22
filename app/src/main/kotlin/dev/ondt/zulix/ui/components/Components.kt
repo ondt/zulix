@@ -280,9 +280,10 @@ fun EmptyState(
     text: String? = null,
     action: String? = null,
     onAction: () -> Unit = {},
+    bottomPadding: Dp = 0.dp,
 ) {
     Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp),
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = bottomPadding).padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
     ) {

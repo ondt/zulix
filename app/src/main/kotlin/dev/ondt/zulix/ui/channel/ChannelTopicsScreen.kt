@@ -404,7 +404,13 @@ private fun ChannelTopicsList(
     val error = state?.error
     when {
         state == null || topics == null -> if (error != null) {
-            EmptyState(R.drawable.ic_exclamation_circle, errorMessage(error), action = stringResource(R.string.retry), onAction = onRetry)
+            EmptyState(
+                R.drawable.ic_exclamation_circle,
+                errorMessage(error),
+                action = stringResource(R.string.retry),
+                onAction = onRetry,
+                bottomPadding = bottomPadding,
+            )
         } else {
             LoadingSpinner()
         }
