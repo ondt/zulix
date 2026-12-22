@@ -1,6 +1,7 @@
 package dev.ondt.zulix.ui.feed
 
 import androidx.activity.compose.LocalActivity
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -111,6 +113,7 @@ import dev.ondt.zulix.ui.components.ConnectionNotice
 import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.LoadingSpinner
 import dev.ondt.zulix.ui.components.NoticeMargin
+import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.components.channelClickable
@@ -702,7 +705,8 @@ private fun MessageList(
     // the way up, or further along where the image wouldn't be in view then.
     val height = constraints.maxHeight
     val end = with(LocalDensity.current) { height - (FeedPadding + bottomPadding).roundToPx() }
-    val rowsBefore = (if (feed.isLoadingNewer) 1 else 0) + noteRows
+    val newerError = feed.error?.takeIf { feed.isErrorNewer }
+    val rowsBefore = (if (feed.isLoadingNewer || newerError != null) 1 else 0) + noteRows
     // Before the first layout, so the list never shows where it was first.
     val focus = remember(list) {
         actions.takeFocus().also { focus ->
@@ -744,7 +748,13 @@ private fun MessageList(
             reverseLayout = true,
         ) {
             if (noteRows > 0) item(key = "archived") { ArchivedNote() }
-            if (feed.isLoadingNewer) item(key = "newer") { EdgeProgress() }
+            if (feed.isLoadingNewer) {
+                item(key = "newer") { EdgeProgress() }
+            } else if (newerError != null) {
+                item(key = "newer") {
+                    PagingFailed(R.string.newer_failed, newerError, actions.loadNewer)
+                }
+            }
             items(items, key = { it.key }, contentType = { it::class }) { item ->
                 when (item) {
                     is FeedItem.Posted -> {
@@ -818,18 +828,21 @@ private fun MessageList(
                     )
                 }
             }
-            if (feed.isLoadingOlder) {
-                item(key = "older") { EdgeProgress() }
-            } else if (feed.isCheckingOlder) {
+            val error = feed.error
+            val olderError = error?.takeIf { !feed.isErrorNewer && !feed.hasOldest }
+            if (feed.isLoadingOlder || feed.isCheckingOlder || olderError != null) {
                 // Above the oldest message shown, which stays where it is as older ones come.
-                item(key = "older") { CheckingOlder() }
-            }
-            if (feed.error != null) {
-                item(key = "error") {
-                    TextButton({
-                        actions.retry()
-                        actions.loadOlder()
-                    }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.retry)) }
+                item(key = "older") {
+                    // Trying again leaves the row as tall as it was, or the messages would move up and down again.
+                    var height by remember { mutableIntStateOf(0) }
+                    val asTall = with(LocalDensity.current) { height.toDp() }
+                    Box(Modifier.onSizeChanged { height = it.height }.heightIn(min = asTall), Alignment.Center) {
+                        if (feed.isLoadingOlder || feed.isCheckingOlder || olderError == null) {
+                            LoadingOlder()
+                        } else {
+                            PagingFailed(R.string.older_failed, olderError, actions.loadOlder)
+                        }
+                    }
                 }
             }
         }
@@ -874,15 +887,27 @@ private fun openWithOthers(image: Image, items: List<FeedItem>, environment: Con
     environment.onOpenInGallery(viewed.second)
 }
 
-/** While the server is asked quietly about what's older than the messages saved on the phone. */
+/** While the server is asked about what's older than the messages shown. */
 @Composable
-private fun CheckingOlder() = Text(
+private fun LoadingOlder() = Text(
     stringResource(R.string.loading_older),
     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
     style = MaterialTheme.typography.bodySmall,
     color = ZulixTheme.colors.textMuted,
     textAlign = TextAlign.Center,
 )
+
+/** At an end of the feed that isn't the end of the history. It goes on by itself once the connection is back. */
+@Composable
+private fun PagingFailed(@StringRes text: Int, error: Throwable, onRetry: () -> Unit) = Column(
+    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+) {
+    // The notice about the connection says why, but not why the server refused.
+    val reason = (error as? ZulipException)?.message?.let { " $it" }.orEmpty()
+    RequestError(stringResource(text) + reason, style = MaterialTheme.typography.bodySmall.copy(textAlign = TextAlign.Center))
+    TextButton(onRetry) { Text(stringResource(R.string.retry)) }
+}
 
 /** Below the newest message, where the web app has it too (bookend.hbs). */
 @Composable

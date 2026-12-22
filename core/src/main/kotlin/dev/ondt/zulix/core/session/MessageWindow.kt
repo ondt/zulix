@@ -12,6 +12,7 @@ import dev.ondt.zulix.core.store.NarrowKey
 import dev.ondt.zulix.core.store.RowFilter
 import dev.ondt.zulix.core.store.Span
 import dev.ondt.zulix.core.store.Spans
+import dev.ondt.zulix.core.store.StoreException
 import dev.ondt.zulix.core.store.opening
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -27,6 +28,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 data class FeedState(
@@ -53,6 +56,8 @@ data class FeedState(
     /** Set when the whole conversation was renamed or moved, for example by resolving its topic. */
     val movedTo: Conversation? = null,
     val error: Throwable? = null,
+    /** Whether [error] is about messages newer than what shows, not older ones. */
+    val isErrorNewer: Boolean = false,
 )
 
 /**
@@ -163,6 +168,7 @@ class MessageWindow internal constructor(
                 fetch?.cancel()
                 prefetch?.cancel()
                 check?.cancel()
+                reconnecting?.cancel()
                 session.cache.unpin(pinned)
                 pinned.clear()
             }
@@ -418,7 +424,7 @@ class MessageWindow internal constructor(
             if (wasSaved && !isSaved) return@launch loadOlder().join()
             lo = found.bound ?: span.first
             requery()
-            publish()
+            publish { it.copy(error = null) }
             prefetchNearEdge()
             return@launch
         }
@@ -429,7 +435,7 @@ class MessageWindow internal constructor(
                 if (uncheckedBelow == null) uncheckedBelow = lo
                 lo = found.ids.last()
                 requery()
-                publish()
+                publish { it.copy(error = null) }
                 return@launch
             }
         }
@@ -460,7 +466,7 @@ class MessageWindow internal constructor(
             hi = found.bound ?: LIVE
             isAtSavedEnd = hi == LIVE
             requery()
-            publish()
+            publish { it.copy(error = null) }
             return@launch
         }
         if (span != null) {
@@ -472,7 +478,7 @@ class MessageWindow internal constructor(
                 savedNewest = found.ids.lastOrNull() ?: ids.lastOrNull()
             }
             requery()
-            publish()
+            publish { it.copy(error = null) }
             prefetchNearEdge()
             return@launch
         }
@@ -490,7 +496,7 @@ class MessageWindow internal constructor(
     private fun checkOlder() {
         if (isSaved || check?.isActive == true) return
         val from = uncheckedBelow ?: return
-        _state.update { it.copy(isCheckingOlder = true) }
+        _state.update { it.copy(isCheckingOlder = true, error = null) }
         asked = true
         check = scope.launch(session.confined) {
             val self = coroutineContext.job
@@ -519,6 +525,7 @@ class MessageWindow internal constructor(
                     at = span.first
                 }
                 uncheckedBelow = null
+                retriedInShortTrouble = false
                 requery()
                 publish { it.copy(isCheckingOlder = false) }
                 if (check == self) check = null
@@ -526,7 +533,8 @@ class MessageWindow internal constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(isCheckingOlder = false, error = e) }
+                _state.update { it.copy(isCheckingOlder = false, error = e, isErrorNewer = false) }
+                goOnWhenBack(Fetch.OLDER, e)
             }
         }
     }
@@ -660,6 +668,7 @@ class MessageWindow internal constructor(
                 }
                 requery()
                 opened = true
+                retriedInShortTrouble = false
                 publish {
                     it.copy(
                         isLoaded = true,
@@ -682,10 +691,42 @@ class MessageWindow internal constructor(
                     isAtSavedEnd = false
                     publish()
                 }
-                _state.update { it.copy(error = e, isLoadingOlder = false, isLoadingNewer = false) }
+                _state.update {
+                    it.copy(error = e, isErrorNewer = kind == Fetch.NEWER, isLoadingOlder = false, isLoadingNewer = false)
+                }
+                goOnWhenBack(kind, e)
             } finally {
                 task?.let(session.tasks::end)
             }
+        }
+    }
+
+    /** Waits to go on after [error], at most one at a time. */
+    private var reconnecting: Job? = null
+
+    /** Whether it went on from trouble too short to be told, and nothing came since. */
+    private var retriedInShortTrouble = false
+
+    /**
+     * Goes on with what failed once the connection is back, so that you needn't. Trouble of a few
+     * seconds isn't told ([ZulipSession.status]), so then it asks again once after that time.
+     */
+    private fun goOnWhenBack(kind: Fetch, error: Exception) {
+        if (!prefetches || error !is IOException || error is StoreException) return
+        reconnecting?.cancel()
+        reconnecting = scope.launch(session.confined) {
+            val away = withTimeoutOrNull(if (retriedInShortTrouble) Duration.INFINITE else SHORT_TROUBLE) {
+                session.status.first { it != ConnectionStatus.LIVE }
+            }
+            if (away == null) retriedInShortTrouble = true
+            session.status.first { it == ConnectionStatus.LIVE }
+            // It went on already, because you scrolled or tried again.
+            if (_state.value.error !== error) return@launch
+            if (!opened) return@launch startOpening()
+            // Paging clears the error, together with saying that it loads.
+            if (kind != Fetch.NEWER) loadOlder().join()
+            fetch?.join()
+            if (kind != Fetch.OLDER) loadNewer()
         }
     }
 
@@ -908,6 +949,9 @@ class MessageWindow internal constructor(
     }
 
     internal companion object {
+        /** Longer than the session waits before it tells of trouble. */
+        private val SHORT_TROUBLE = 5.seconds
+
         const val BEFORE = 50
         const val AFTER = 100
         const val PAGE = 100

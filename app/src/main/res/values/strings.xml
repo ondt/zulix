@@ -221,6 +221,8 @@
     <string name="new_topic">New topic</string>
     <string name="topics_empty">No topics yet</string>
     <string name="loading_older">Loading older messages…</string>
+    <string name="older_failed">Older messages can\'t be loaded now.</string>
+    <string name="newer_failed">Newer messages can\'t be loaded now.</string>
 
     <!-- Messages -->
     <!-- The web app's titles of these feeds (filter.ts get_title) -->
