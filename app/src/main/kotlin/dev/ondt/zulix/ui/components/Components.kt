@@ -1,6 +1,7 @@
 package dev.ondt.zulix.ui.components
 
 import androidx.annotation.DrawableRes
+import androidx.annotation.PluralsRes
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
@@ -148,9 +149,15 @@ private const val CROSSFADE_MS = 200
  * grows with the phone's font size instead of clipping the digits.
  */
 @Composable
-fun UnreadCount(count: Int, colors: BadgeColors, modifier: Modifier = Modifier) {
+fun UnreadCount(
+    count: Int,
+    colors: BadgeColors,
+    modifier: Modifier = Modifier,
+    /** What it counts, for TalkBack. */
+    @PluralsRes description: Int = R.plurals.unread_count,
+) {
     if (count == 0) return
-    val description = pluralStringResource(R.plurals.unread_count, count, count)
+    val spoken = pluralStringResource(description, count, count)
     val (height, padding, corner) = with(LocalDensity.current) {
         listOf(18.5.sp.toDp(), 4.sp.toDp(), 4.sp.toDp())
     }
@@ -160,7 +167,7 @@ fun UnreadCount(count: Int, colors: BadgeColors, modifier: Modifier = Modifier) 
             .background(colors.fill)
             .defaultMinSize(minHeight = height)
             .padding(horizontal = padding)
-            .clearAndSetSemantics { contentDescription = description },
+            .clearAndSetSemantics { contentDescription = spoken },
         contentAlignment = Alignment.Center,
     ) {
         Text(if (count > 999) "999+" else "$count", color = colors.text, style = UnreadCountStyle)

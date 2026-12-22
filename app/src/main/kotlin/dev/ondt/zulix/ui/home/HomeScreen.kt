@@ -102,6 +102,7 @@ import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.components.channelClickable
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.content.InlineText
+import dev.ondt.zulix.ui.drafts.DraftsScreen
 import dev.ondt.zulix.ui.fabLook
 import dev.ondt.zulix.ui.feed.FeedScreen
 import dev.ondt.zulix.ui.feed.directNamesWithStatus
@@ -131,7 +132,13 @@ fun HomeScreen(
     val layout by viewModel.layout.collectAsStateWithLifecycle()
     val status by viewModel.status.collectAsStateWithLifecycle()
     val error by viewModel.connectionError.collectAsStateWithLifecycle()
-    HomeContent(serverAddress, state, layout ?: return, status, error, viewModel.presence, onNavigate, backEnabled = isCurrent) { narrow ->
+    val draftCount by viewModel.draftCount.collectAsStateWithLifecycle()
+    HomeContent(
+        serverAddress, state, layout ?: return, status, error, viewModel.presence, onNavigate,
+        backEnabled = isCurrent,
+        draftCount = draftCount,
+        drafts = { DraftsScreen(from = null, onBack = null, onNavigate, onOpen = { onNavigate(it.toScreen()) }) },
+    ) { narrow ->
         FeedScreen(Screen.Feed(narrow), onBack = null, onNavigate, onReplace = onNavigate)
     }
 }
@@ -155,6 +162,8 @@ fun HomeContent(
     presence: Flow<Presence?>,
     onNavigate: (Screen) -> Unit,
     backEnabled: Boolean = true,
+    draftCount: Int = 0,
+    drafts: @Composable () -> Unit = {},
     feed: @Composable (Narrow) -> Unit,
 ) {
     val tabs = layout.tabs
@@ -173,7 +182,7 @@ fun HomeContent(
         floatingActionButton = {
             // Only the lists have it: it shrinks away on the others.
             AnimatedVisibility(
-                state != null && view.narrow == null && view != HomeView.MORE,
+                state != null && view.narrow == null && view != HomeView.DRAFTS && view != HomeView.MORE,
                 enter = scaleIn(motion.fastSpatialSpec()) + fadeIn(motion.fastEffectsSpec()),
                 exit = scaleOut(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec()),
             ) {
@@ -193,6 +202,8 @@ fun HomeContent(
                     viewStates.SaveableStateProvider(tab) {
                         if (tab.narrow != null) {
                             feed(tab.narrow)
+                        } else if (tab == HomeView.DRAFTS) {
+                            drafts()
                         } else {
                             Column(Modifier.fillMaxSize()) {
                                 HomeTopBar(
@@ -204,7 +215,7 @@ fun HomeContent(
                                 Column(Modifier.padding(sides).consumeWindowInsets(sides).fillMaxSize()) {
                                     ConnectionBanner(status)
                                     if (tab == HomeView.MORE) {
-                                        MoreTab(state, layout, onOpen = open, onNavigate)
+                                        MoreTab(state, layout, draftCount, onOpen = open, onNavigate)
                                     } else {
                                         HomeList(
                                             tab,
@@ -373,17 +384,27 @@ private fun HomeNavigation(tabs: List<HomeView>, selected: HomeView, state: Home
 
 /** The views that aren't tabs, in the desktop app's order. */
 @Composable
-private fun MoreTab(state: HomeUiState?, layout: HomeLayout<HomeView>, onOpen: (HomeView) -> Unit, onNavigate: (Screen) -> Unit) =
-    Column(Modifier.fillMaxSize().verticalScroll(rememberTabScrollState())) {
-        layout.onlyUnderMore(HomeView.choosable).forEach { view ->
-            ViewRow(view, Modifier.clickable { onOpen(view) }) {
-                UnreadCount(state.unreadIn(view), ZulixTheme.colors.listBadge, Modifier.padding(end = 12.dp))
+private fun MoreTab(
+    state: HomeUiState?,
+    layout: HomeLayout<HomeView>,
+    draftCount: Int,
+    onOpen: (HomeView) -> Unit,
+    onNavigate: (Screen) -> Unit,
+) = Column(Modifier.fillMaxSize().verticalScroll(rememberTabScrollState())) {
+    layout.onlyUnderMore(HomeView.choosable).forEach { view ->
+        ViewRow(view, Modifier.clickable { onOpen(view) }) {
+            val badge = Modifier.padding(end = 12.dp)
+            if (view == HomeView.DRAFTS) {
+                UnreadCount(draftCount, ZulixTheme.colors.listBadge, badge, description = R.plurals.draft_count)
+            } else {
+                UnreadCount(state.unreadIn(view), ZulixTheme.colors.listBadge, badge)
             }
         }
-        Spacer(Modifier.height(18.dp))
-        MenuRow(R.drawable.ic_edit, stringResource(R.string.customize_tabs), Modifier.clickable { onNavigate(Screen.CustomizeTabs) })
-        MenuRow(R.drawable.ic_gear, stringResource(R.string.settings), Modifier.clickable { onNavigate(Screen.Settings) })
     }
+    Spacer(Modifier.height(18.dp))
+    MenuRow(R.drawable.ic_edit, stringResource(R.string.customize_tabs), Modifier.clickable { onNavigate(Screen.CustomizeTabs) })
+    MenuRow(R.drawable.ic_gear, stringResource(R.string.settings), Modifier.clickable { onNavigate(Screen.Settings) })
+}
 
 @Composable
 fun ConnectionBanner(status: ConnectionStatus) {

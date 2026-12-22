@@ -25,7 +25,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -102,6 +101,7 @@ import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.withoutBottom
 import dev.ondt.zulix.ui.compose.ComposeBox
 import dev.ondt.zulix.ui.compose.EditBox
+import dev.ondt.zulix.ui.compose.SendOptions
 import dev.ondt.zulix.ui.compose.composeTarget
 import dev.ondt.zulix.ui.compose.insertBlock
 import dev.ondt.zulix.ui.content.ContentEnvironment
@@ -145,14 +145,13 @@ fun FeedScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val status by viewModel.status.collectAsStateWithLifecycle()
-    val composeState = rememberTextFieldState(viewModel.draft)
+    val composeState = viewModel.composeText
     val composeFocus = remember { FocusRequester() }
     var composeTakesFocus by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val resources = LocalResources.current
 
     LaunchedEffect(state?.feed?.movedTo) { state?.feed?.movedTo?.let { onReplace(it.toScreen()) } }
-    LaunchedEffect(composeState) { snapshotFlow { composeState.text.toString() }.collect(viewModel::saveDraft) }
     val use24Hour by rememberUpdatedState(LocalContentEnvironment.current.use24HourTime)
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
@@ -175,6 +174,10 @@ fun FeedScreen(
                     )
                     if (result == SnackbarResult.ActionPerformed) effect.retry?.invoke()
                 }
+
+                FeedEffect.KeptAsDraft -> launch { snackbar.showSnackbar(resources.getString(R.string.draft_kept)) }
+
+                FeedEffect.OpenedDraft -> composeTakesFocus = true
 
                 is FeedEffect.ReminderScheduled -> launch {
                     snackbar.showSnackbar(resources.getString(R.string.reminder_scheduled, resources.fullDateTime(effect.at, use24Hour)))
@@ -233,6 +236,18 @@ fun FeedScreen(
                                 viewModel::send,
                                 isQuoting = isQuoting,
                                 focus = composeFocus,
+                                options = {
+                                    val count by viewModel.draftCount.collectAsStateWithLifecycle()
+                                    SendOptions(
+                                        count,
+                                        canStartNew = viewModel::canStartNewMessage,
+                                        onViewDrafts = { onNavigate(Screen.Drafts(conversation)) },
+                                        onStartNew = {
+                                            viewModel.startNewMessage()
+                                            composeTakesFocus = true
+                                        },
+                                    )
+                                },
                             )
                             if (composeTakesFocus) {
                                 val keyboard = LocalSoftwareKeyboardController.current
@@ -392,7 +407,7 @@ fun FeedContent(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = barColor(narrow, state?.realm)),
             )
         },
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = { if (composeBox == null) SnackbarHost(snackbar) },
         containerColor = ZulixTheme.colors.background,
     ) { padding ->
         // With a text box, the bottom is the box's to fill, in its own color.
@@ -426,6 +441,8 @@ fun FeedContent(
                         bottomPadding = if (composeBox == null) padding.bottomBehind(bars) else 0.dp,
                     )
                 }
+                // Above the text box and the keyboard, rather than on or behind them.
+                if (composeBox != null) SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
             }
             if (state != null && composeBox != null) {
                 TypingNotice(state)

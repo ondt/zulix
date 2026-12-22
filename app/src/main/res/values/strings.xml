@@ -386,6 +386,41 @@
         <item quantity="other"><xliff:g id="count">%d</xliff:g> characters over the limit</item>
     </plurals>
 
+    <!-- Drafts, mostly in the web app's words -->
+    <string name="send_options">Send options</string>
+    <string name="draft_save_and_start_new">Save draft and start a new message</string>
+    <string name="view_drafts">View drafts</string>
+    <plurals name="drafts_for_conversation">
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> draft for this conversation</item>
+        <item quantity="other"><xliff:g id="count">%d</xliff:g> drafts for this conversation</item>
+    </plurals>
+    <string name="draft_kept">This content remains saved in your drafts.</string>
+    <string name="drafts">Drafts</string>
+    <plurals name="draft_count">
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> draft</item>
+        <item quantity="other"><xliff:g id="count">%d</xliff:g> drafts</item>
+    </plurals>
+    <string name="drafts_note">Drafts are kept on this phone only.</string>
+    <string name="drafts_empty">No drafts.</string>
+    <string name="drafts_from">Drafts from <xliff:g id="conversation">%s</xliff:g></string>
+    <string name="drafts_from_direct">Drafts from conversation with <xliff:g id="names">%s</xliff:g></string>
+    <string name="drafts_from_self">Drafts from conversation with yourself</string>
+    <string name="drafts_other">Other drafts</string>
+    <string name="draft_copy">Copy draft</string>
+    <string name="draft_open">Open draft</string>
+    <string name="draft_select">Select draft</string>
+    <string name="drafts_select_all">Select all drafts</string>
+    <string name="drafts_selected"><xliff:g id="count">%d</xliff:g> selected</string>
+    <string name="drafts_cancel_selection">Cancel selection</string>
+    <plurals name="drafts_deleted">
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> draft was deleted.</item>
+        <item quantity="other"><xliff:g id="count">%d</xliff:g> drafts were deleted.</item>
+    </plurals>
+    <string name="undo">Undo</string>
+    <string name="drafts_delete_all">Delete all drafts</string>
+    <string name="drafts_delete_all_text">Are you sure you want to delete all drafts? This action cannot be undone.</string>
+    <string name="draft_no_channel">You can\'t open this channel anymore. You can still copy the draft.</string>
+
     <!-- Editing a message in the compose box -->
     <string name="edit_banner">Editing message</string>
     <string name="edit_message_field">Edit message</string>
@@ -569,6 +604,10 @@
     <string name="settings_server">Zulip server, feature level <xliff:g id="level">%d</xliff:g></string>
     <string name="settings_log_out">Log out</string>
     <string name="settings_log_out_confirm">Log out of <xliff:g id="server">%s</xliff:g>? This phone will stop getting notifications.</string>
+    <plurals name="settings_log_out_drafts">
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> draft on this phone will be deleted.</item>
+        <item quantity="other"><xliff:g id="count">%d</xliff:g> drafts on this phone will be deleted.</item>
+    </plurals>
     <string name="settings_version">Version <xliff:g id="version">%s</xliff:g></string>
     <string name="settings_licenses">Icons from Zulip, including the app icon\'s Z, and from Remix Icon and Material Icons by Google, under the Apache License 2.0; from Lucide by Cole Bemis and Lucide Contributors, under the ISC License; from Feather by Cole Bemis and Ionicons by Ionic, under the MIT License; and from Font Awesome by Dave Gandy, under the SIL Open Font License. Fonts by Adobe, math fonts from KaTeX by Khan Academy and Design Science, and Google\'s emoji from Noto Color Emoji by Google, under the SIL Open Font License. Twitter\'s emoji are Twemoji by Twitter, Inc, Jason Sofonia, Justine De Caires and other contributors (github.com/jdecked/twemoji), under CC-BY 4.0 (creativecommons.org/licenses/by/4.0), drawn at 160 px with fewer colors. Math layout rules from KaTeX and the emoji order from emoji-datasource by Cal Henderson are under the MIT License, and code colors from Zulip\'s Pygments styles by Quansight Labs and the Pygments authors under BSD licenses. Videos and audio play with AndroidX Media3 from the Android Open Source Project, under the Apache License 2.0. This is an independent app, not made by the Zulip project.</string>
 

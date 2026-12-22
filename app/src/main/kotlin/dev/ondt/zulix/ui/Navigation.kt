@@ -20,6 +20,9 @@ sealed interface Screen : NavKey {
     /** One of the home screen's lists that aren't feeds, opened from More. */
     @Serializable data class HomeList(val view: HomeView) : Screen
 
+    /** The messages you started writing, first those in the conversation you came [from]. */
+    @Serializable data class Drafts(val from: Conversation? = null) : Screen
+
     @Serializable data class ChannelTopics(val channelId: Int) : Screen
 
     /** With [forward], it chooses where to forward that message. */
@@ -108,4 +111,8 @@ sealed interface Screen : NavKey {
 fun Conversation.toScreen() = Screen.Feed(Narrow.InConversation(this))
 
 /** A view that isn't a tab opens as its own screen: a feed, or the same list the tab shows. */
-fun HomeView.toScreen(): Screen = narrow?.let { Screen.Feed(it) } ?: Screen.HomeList(this)
+fun HomeView.toScreen(): Screen = when {
+    narrow != null -> Screen.Feed(narrow)
+    this == HomeView.DRAFTS -> Screen.Drafts()
+    else -> Screen.HomeList(this)
+}

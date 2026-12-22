@@ -20,6 +20,8 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButtonDefaults
@@ -28,8 +30,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,6 +43,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -53,6 +58,7 @@ import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.ChannelIcon
+import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.feed.StatusEmojiView
 import dev.ondt.zulix.ui.feed.statusEmojiOf
 import dev.ondt.zulix.ui.theme.ZulixTheme
@@ -67,16 +73,63 @@ fun ComposeBox(
     /** A message is being fetched to quote here. */
     isQuoting: Boolean = false,
     focus: FocusRequester = remember { FocusRequester() },
+    /** Beside the send button: [SendOptions]. */
+    options: @Composable () -> Unit = {},
 ) = ComposeArea(state, placeholder.text, placeholder, realm, modifier, focus = focus, header = {
     if (isQuoting) QuotingNotice()
 }) { isTooLong ->
-    ComposeButton(
-        onClick = {
-            onSend(state.text.toString().trim())
-            state.clearText()
-        },
-        enabled = state.text.isNotBlank() && !isTooLong,
-    ) { AppIcon(R.drawable.ic_send, contentDescription = stringResource(R.string.send)) }
+    Row {
+        ComposeButton(
+            onClick = {
+                onSend(state.text.toString().trim())
+                state.clearText()
+            },
+            enabled = state.text.isNotBlank() && !isTooLong,
+        ) { AppIcon(R.drawable.ic_send, contentDescription = stringResource(R.string.send)) }
+        options()
+    }
+}
+
+/**
+ * The menu by the send button, as the web app's on a narrow window (send_later_popover.hbs), where
+ * the button for the drafts moves into it too.
+ */
+@Composable
+fun SendOptions(draftCount: Int, canStartNew: () -> Boolean, onViewDrafts: () -> Unit, onStartNew: () -> Unit) {
+    var isOpen by remember { mutableStateOf(false) }
+    val colors = ZulixTheme.colors
+    Box {
+        val label = stringResource(R.string.send_options)
+        Box(
+            // Narrower than an icon button, to leave the room to the text.
+            Modifier.size(width = 28.dp, height = 44.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .clickable(onClickLabel = null, role = Role.Button) { isOpen = true }
+                .semantics { contentDescription = label },
+            contentAlignment = Alignment.Center,
+        ) { AppIcon(R.drawable.ic_more_vertical, tint = colors.icon) }
+        DropdownMenu(isOpen, { isOpen = false }) {
+            if (canStartNew()) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.draft_save_and_start_new)) },
+                    leadingIcon = { AppIcon(R.drawable.ic_file_check, tint = colors.menuIcon) },
+                    onClick = {
+                        isOpen = false
+                        onStartNew()
+                    },
+                )
+            }
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.view_drafts)) },
+                leadingIcon = { AppIcon(R.drawable.ic_drafts, tint = colors.menuIcon) },
+                trailingIcon = { UnreadCount(draftCount, colors.listBadge, description = R.plurals.drafts_for_conversation) },
+                onClick = {
+                    isOpen = false
+                    onViewDrafts()
+                },
+            )
+        }
+    }
 }
 
 @Composable

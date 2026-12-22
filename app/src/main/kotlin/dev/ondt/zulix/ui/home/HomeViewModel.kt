@@ -11,12 +11,15 @@ import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.InboxFilter
 import dev.ondt.zulix.core.session.Presence
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.data.DraftStore
 import dev.ondt.zulix.data.SessionManager
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -38,6 +41,7 @@ class HomeViewModel @Inject constructor(
     homeTabs: HomeTabs,
     private val inboxSettings: InboxSettings,
     states: HomeStates,
+    drafts: DraftStore,
 ) : ViewModel() {
     private val login = sessions.requireLogin()
     private val session = login.session
@@ -55,6 +59,10 @@ class HomeViewModel @Inject constructor(
             ProcessLifecycleOwner.get().lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { states.keepWarm(login) }
         }
     }
+
+    /** How many drafts there are. */
+    val draftCount: StateFlow<Int> = drafts.drafts.map { it.listed.size }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), drafts.drafts.value.listed.size)
     val status: StateFlow<ConnectionStatus> = session.status
     val connectionError: StateFlow<Throwable?> = session.connectionError
 

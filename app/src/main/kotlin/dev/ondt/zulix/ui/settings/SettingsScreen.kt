@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -51,6 +52,7 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.Account
 import dev.ondt.zulix.data.AccountStore
 import dev.ondt.zulix.data.AppScope
+import dev.ondt.zulix.data.DraftStore
 import dev.ondt.zulix.data.Hints
 import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.push.PushRegistrar
@@ -83,12 +85,17 @@ class SettingsViewModel @Inject constructor(
     private val pushRegistrar: PushRegistrar,
     private val hints: Hints,
     accounts: AccountStore,
+    drafts: DraftStore,
     @param:AppScope private val appScope: CoroutineScope,
 ) : ViewModel() {
     /** The login's account from the first frame, as it was when the screen opened, until the saved one is read. */
     val account: StateFlow<Account?> =
         accounts.account.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), sessions.requireLogin().account)
     val realm: StateFlow<RealmState?> = sessions.requireLogin().session.state
+
+    /** Logging out deletes them. */
+    val draftCount: StateFlow<Int> = drafts.drafts.map { it.listed.size }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), drafts.drafts.value.listed.size)
     val markReadOnScroll: StateFlow<MarkReadOnScroll> = sessions.requireLogin().session.markReadOnScroll
 
     /** The account's own web_mark_read_on_scroll_policy, which "Same as desktop" follows, as it is now. */
@@ -174,6 +181,7 @@ class SettingsViewModel @Inject constructor(
 fun SettingsScreen(onBack: () -> Unit, onNavigate: (Screen) -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
     val account by viewModel.account.collectAsStateWithLifecycle()
     val realm by viewModel.realm.collectAsStateWithLifecycle()
+    val draftCount by viewModel.draftCount.collectAsStateWithLifecycle()
     val showsHint by viewModel.showsPushesWhileOnlineHint.collectAsStateWithLifecycle()
     val areAllowed = rememberNotificationsAllowed()
     account?.let {
@@ -186,6 +194,7 @@ fun SettingsScreen(onBack: () -> Unit, onNavigate: (Screen) -> Unit, viewModel: 
             viewModel::logOut,
             showsPushesWhileOnlineHint = showsHint,
             onDismissPushesWhileOnlineHint = viewModel::dismissPushesWhileOnlineHint,
+            draftCount = draftCount,
         )
     }
 }
@@ -200,6 +209,7 @@ fun SettingsContent(
     onLogOut: () -> Unit,
     showsPushesWhileOnlineHint: Boolean = false,
     onDismissPushesWhileOnlineHint: () -> Unit = {},
+    draftCount: Int = 0,
 ) {
     var isConfirming by remember { mutableStateOf(false) }
     SettingsPage(stringResource(R.string.settings), onBack) {
@@ -252,7 +262,12 @@ fun SettingsContent(
     if (isConfirming) {
         AlertDialog(
             onDismissRequest = { isConfirming = false },
-            text = { Text(stringResource(R.string.settings_log_out_confirm, account.serverAddress)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(stringResource(R.string.settings_log_out_confirm, account.serverAddress))
+                    if (draftCount > 0) Text(pluralStringResource(R.plurals.settings_log_out_drafts, draftCount, draftCount))
+                }
+            },
             confirmButton = {
                 TextButton({
                     isConfirming = false

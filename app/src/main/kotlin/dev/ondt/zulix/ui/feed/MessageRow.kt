@@ -557,7 +557,7 @@ fun RecipientHeader(
  * As in the web app, a little larger than the messages: 1.0714em of the base on a 1.2 line
  * (message_header.css .message-header-contents), so 17sp on 20.5sp.
  */
-private val RecipientBarText
+internal val RecipientBarText
     @Composable get() = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 20.5.sp, fontWeight = FontWeight.SemiBold)
 
 @Composable

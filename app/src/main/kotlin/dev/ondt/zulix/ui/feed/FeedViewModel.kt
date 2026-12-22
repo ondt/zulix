@@ -1,10 +1,12 @@
 package dev.ondt.zulix.ui.feed
 
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.assisted.Assisted
@@ -28,7 +30,9 @@ import dev.ondt.zulix.core.session.MessageWindow
 import dev.ondt.zulix.core.session.MoveNews
 import dev.ondt.zulix.core.session.OutgoingMessage
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.data.Draft
 import dev.ondt.zulix.data.DraftStore
+import dev.ondt.zulix.data.Drafts
 import dev.ondt.zulix.data.EmojiImages
 import dev.ondt.zulix.data.PendingQuote
 import dev.ondt.zulix.data.SessionManager
@@ -63,6 +67,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import java.io.IOException
 import java.time.Instant
+import java.util.UUID
 import kotlin.time.Duration.Companion.milliseconds
 
 data class FeedUiState(
@@ -80,6 +85,12 @@ sealed interface FeedEffect {
     /** With [intoDraft], into the message being written, even while an edit shows in its place. */
     data class InsertText(val text: String, val intoDraft: Boolean = false) : FeedEffect
     data class Failed(val error: Throwable, val retry: (() -> Unit)? = null) : FeedEffect
+
+    /** The message you just discarded is still a draft. */
+    data object KeptAsDraft : FeedEffect
+
+    /** The compose box shows a draft chosen to go on with. */
+    data object OpenedDraft : FeedEffect
     data class ReminderScheduled(val at: Instant) : FeedEffect
 }
 
@@ -226,18 +237,73 @@ class FeedViewModel @AssistedInject constructor(
     /** A quote's Markdown is taking a while to come. */
     val isQuoting: StateFlow<Boolean> field = MutableStateFlow(false)
 
+    /** What you're writing here. Saved in the draft [draftId] as you type. */
+    val composeText = TextFieldState()
+
+    /** The draft in the compose box, once there's enough text for one. */
+    private var draftId: String? = null
+
+    /** When this feed was last on screen. */
+    private var leftAt = Instant.MAX
+
     init {
+        conversation?.let { here ->
+            if (!openChosenDraft(here)) show(drafts.drafts.value.restorable(here))
+            viewModelScope.launch(Dispatchers.Main) { snapshotFlow { composeText.text.toString() }.collect(::saveDraft) }
+        }
         writePendingQuote()
+    }
+
+    private fun show(draft: Draft?): Boolean {
+        draftId = draft?.id
+        composeText.setTextAndPlaceCursorAtEnd(draft?.text.orEmpty())
+        return draft != null
+    }
+
+    /** Goes on with the draft chosen among all drafts, if it's from here. */
+    private fun openChosenDraft(here: Conversation): Boolean {
+        val chosen = drafts.takeOpening(here) ?: return false
+        // The message it couldn't be sent as would otherwise stay, to be sent a second time.
+        drafts.drafts.value.failedMessage(chosen.id)?.let(session::discardOutgoing)
+        _effects.trySend(FeedEffect.OpenedDraft)
+        return show(chosen)
+    }
+
+    /** Brings the compose box up to date with what happened to its draft elsewhere: among all drafts, or in a bubble. */
+    private fun catchUpWithDrafts() {
+        val here = conversation ?: return
+        if (openChosenDraft(here)) return
+        val open = draftId
+        val now = drafts.drafts.value
+        if (open != null) {
+            val draft = now.find(open)
+            if (draft?.text != composeText.text.toString()) show(draft)
+        } else if (composeText.text.isBlank()) {
+            now.restorable(here)?.takeIf { it.updatedAt > leftAt }?.let(::show)
+        }
+    }
+
+    private fun saveDraft(text: String) {
+        draftId = drafts.save(draftId, conversation ?: return, text)
+    }
+
+    /** How many drafts this conversation has, the one in the compose box included. */
+    val draftCount: StateFlow<Int> = drafts.drafts.map(::draftsHere)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), draftsHere(drafts.drafts.value))
+
+    private fun draftsHere(drafts: Drafts) = conversation?.let(drafts::count) ?: 0
+
+    fun canStartNewMessage() = drafts.isSavable(composeText.text)
+
+    /** Leaves the text in its draft and empties the compose box. The draft comes back when the conversation opens again. */
+    fun startNewMessage() {
+        saveDraft(composeText.text.toString())
+        show(null)
     }
 
     /** Writes what another screen left here to quote or forward. */
     private fun writePendingQuote() {
         conversation?.let(drafts::takeQuote)?.let(::write)
-    }
-
-    val draft: String get() = conversation?.let(drafts::get).orEmpty()
-    fun saveDraft(text: String) {
-        conversation?.let { drafts[it] = text }
     }
 
     private fun editHere(edits: List<MessageEdit>) = edits.lastOrNull { it.message.conversation == conversation && !it.isSaved }
@@ -286,8 +352,12 @@ class FeedViewModel @AssistedInject constructor(
         openConversation.set(this, conversation.takeIf { isOnScreen })
         if (isOnScreen) {
             conversation?.let(notifications::clear)
+            catchUpWithDrafts()
             // Forwarding a message to the conversation it's in comes back to this screen.
             writePendingQuote()
+        } else {
+            leftAt = Instant.now()
+            drafts.saveNow()
         }
     }
 
@@ -301,12 +371,19 @@ class FeedViewModel @AssistedInject constructor(
 
     fun send(text: String) {
         val to = conversation ?: return
-        drafts[to] = ""
-        session.send(text, to)
+        val localId = UUID.randomUUID().toString()
+        // Until the server has the message, so that the text survives if it can't be sent.
+        drafts.send(draftId, to, text, localId)
+        draftId = null
+        session.send(text, to, localId)
     }
 
     fun retrySend(localId: String) = session.retrySend(localId)
-    fun discard(localId: String) = session.discardOutgoing(localId)
+
+    fun discard(localId: String) {
+        if (drafts.drafts.value.keeps(localId)) _effects.trySend(FeedEffect.KeptAsDraft)
+        session.discardOutgoing(localId)
+    }
 
     fun markAllRead() = attempt { session.markAllRead(narrow) }
 

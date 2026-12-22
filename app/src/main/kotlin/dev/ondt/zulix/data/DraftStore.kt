@@ -1,28 +1,266 @@
 package dev.ondt.zulix.data
 
+import android.content.Context
+import android.util.Log
+import android.util.LruCache
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.datastore.core.CorruptionException
+import androidx.datastore.core.DataStoreFactory
+import androidx.datastore.core.Serializer
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.dataStoreFile
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ProcessLifecycleOwner
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.ondt.zulix.core.content.MessageContent
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.session.MessageEdit
 import dev.ondt.zulix.core.session.MessageEdits
+import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.ui.compose.QuotedMessage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
+import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+import java.time.Instant
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.time.Duration.Companion.milliseconds
 
 /** A message to quote, or to forward, and its Markdown if that's here already. */
 class PendingQuote(val message: QuotedMessage, val isForward: Boolean = false, val source: String? = null)
 
-/** Unsent text, messages to quote in it, and the text of unsaved edits, kept while the app runs. */
-@Singleton
-class DraftStore @Inject constructor() {
-    private val drafts = ConcurrentHashMap<Conversation, String>()
+/** The drafts of every account, by [Drafts.account]. */
+@Serializable
+private data class StoredDrafts(val accounts: Map<String, List<StoredDraft>> = emptyMap())
 
-    operator fun get(conversation: Conversation): String = drafts[conversation].orEmpty()
+/** In a channel's topic with [channelId] and [topic], or in a direct conversation with [userIds]. */
+@Serializable
+private data class StoredDraft(
+    val id: String,
+    val text: String,
+    val updatedAt: Long,
+    val channelId: Int? = null,
+    val topic: String = "",
+    /** Without yourself. */
+    val userIds: List<Int> = emptyList(),
+) {
+    /** Keeps the text out of logs. */
+    override fun toString() = "StoredDraft($id)"
+}
 
-    operator fun set(conversation: Conversation, text: String) {
-        if (text.isBlank()) drafts.remove(conversation) else drafts[conversation] = text
+private fun Draft.toStored() = when (conversation) {
+    is Conversation.Topic -> StoredDraft(id, text, updatedAt.toEpochMilli(), conversation.channelId, conversation.topic)
+    is Conversation.Direct -> StoredDraft(id, text, updatedAt.toEpochMilli(), userIds = conversation.otherUserIds)
+}
+
+private object StoredDraftsSerializer : Serializer<StoredDrafts> {
+    private val json = Json { ignoreUnknownKeys = true }
+
+    override val defaultValue = StoredDrafts()
+
+    override suspend fun readFrom(input: InputStream): StoredDrafts = try {
+        json.decodeFromString(input.readBytes().decodeToString())
+    } catch (_: SerializationException) {
+        // Without the cause, which quotes the text.
+        throw CorruptionException("The drafts aren't readable")
     }
+
+    override suspend fun writeTo(t: StoredDrafts, output: OutputStream) = output.write(json.encodeToString(t).encodeToByteArray())
+}
+
+/**
+ * Unsent text, messages to quote in it, and the text of unsaved edits.
+ *
+ * Unsent text is kept in drafts, for each account: they're in memory, and go to a file of the
+ * app's own a moment after each change. Drafts are only on the phone, as the web app's are only in
+ * the browser, and the file isn't part of the phone's backups (data_extraction_rules.xml). The
+ * rest is kept while the app runs.
+ */
+@Singleton
+class DraftStore @Inject constructor(@ApplicationContext context: Context, @AppScope private val appScope: CoroutineScope) {
+    private val store = DataStoreFactory.create(
+        serializer = StoredDraftsSerializer,
+        corruptionHandler = ReplaceFileCorruptionHandler { StoredDrafts() },
+        produceFile = { context.dataStoreFile("drafts.json") },
+    )
+
+    private val _drafts = MutableStateFlow(Drafts())
+    val drafts: StateFlow<Drafts> = _drafts.asStateFlow()
+
+    /** Changes the drafts of the account, if one is logged in. */
+    private fun change(change: (Drafts) -> Drafts) = _drafts.update { if (it.account == null) it else change(it) }
+
+    @Volatile private var selfUserId = 0
+
+    /** Drafts as the messages would look, by their text. */
+    val rendered = LruCache<String, MessageContent>(200)
+
+    /** Reads the drafts of [account]. Before any screen can show a compose box. */
+    suspend fun load(account: Account) {
+        selfUserId = account.userId
+        _drafts.value = Drafts("${account.realmUrl} ${account.userId}")
+        try {
+            val saved = store.data.first()
+            change { it.loaded(saved) }
+        } catch (e: IOException) {
+            Log.w(TAG, "Couldn't read the drafts", e) // the next write tries again
+        }
+    }
+
+    /** With those in [saved] too, once. */
+    private fun Drafts.loaded(saved: StoredDrafts): Drafts {
+        if (isLoaded) return this
+        val drafts = saved.accounts[account].orEmpty().filter { find(it.id) == null }.map {
+            Draft(
+                it.id,
+                if (it.channelId != null) Conversation.Topic(it.channelId, it.topic) else Conversation.Direct.of(it.userIds, selfUserId),
+                it.text,
+                Instant.ofEpochMilli(it.updatedAt),
+            )
+        }
+        return copy(all = all + drafts, isLoaded = true)
+    }
+
+    /** Follows the messages being sent by [session], and saves every change. Runs until cancelled. */
+    suspend fun keep(session: ZulipSession): Unit = coroutineScope {
+        launch { session.outgoing.collect { outgoing -> change { it.following(outgoing) } } }
+        launch {
+            _drafts.collect {
+                delay(SAVE_AFTER) // the changes in the meantime go with it
+                write()
+            }
+        }
+        launch {
+            ProcessLifecycleOwner.get().lifecycle.currentStateFlow.collect { if (!it.isAtLeast(Lifecycle.State.STARTED)) write() }
+        }
+    }
+
+    /** Saves now, rather than in a moment. */
+    fun saveNow() {
+        appScope.launch { write() }
+    }
+
+    /** Writes the file only if it would change. */
+    private suspend fun write() {
+        try {
+            store.updateData { saved ->
+                val now = _drafts.updateAndGet { if (it.account == null) it else it.loaded(saved) }
+                val account = now.account ?: return@updateData saved
+                val drafts = now.all.map { it.toStored() }
+                when {
+                    drafts == saved.accounts[account].orEmpty() -> saved
+                    drafts.isEmpty() -> StoredDrafts(saved.accounts - account)
+                    else -> StoredDrafts(saved.accounts + (account to drafts))
+                }
+            }
+        } catch (e: IOException) {
+            Log.w(TAG, "Couldn't save the drafts", e)
+        }
+    }
+
+    /** The login is over. Its drafts stay on the phone for the next one, unless you logged out yourself: see [clear]. */
+    suspend fun close() {
+        write()
+        _drafts.value = Drafts()
+        rendered.evictAll()
+        opening = null
+        quotes.clear()
+        edits.clear()
+        focusOnEditOf = null
+    }
+
+    /** Deletes the account's drafts, and forgets everything else. */
+    suspend fun clear() {
+        change { Drafts(it.account, isLoaded = true) }
+        close()
+    }
+
+    /**
+     * Keeps [text] in the draft [id], or in a new one for [conversation], and returns its ID. As in
+     * the web app (drafts.ts update_draft), a new draft needs more than two characters, one you
+     * have can get shorter, and one left empty is deleted.
+     */
+    fun save(id: String?, conversation: Conversation, text: String, evenShort: Boolean = false): String? {
+        val newId = UUID.randomUUID().toString()
+        var savedId: String? = null
+        change { now ->
+            val old = id?.let(now::find)
+            savedId = null
+            when {
+                old != null && old.text == text -> {
+                    savedId = old.id
+                    now
+                }
+
+                text.isBlank() -> if (old == null) now else now.without(setOf(old.id))
+
+                old != null -> {
+                    savedId = old.id
+                    now.with(old.copy(text = text, updatedAt = Instant.now()))
+                }
+
+                !evenShort && !isSavable(text) -> now
+
+                else -> {
+                    savedId = newId
+                    now.with(Draft(newId, conversation, text, Instant.now()))
+                }
+            }
+        }
+        return savedId
+    }
+
+    /** Whether [text] is long enough for a new draft. */
+    fun isSavable(text: CharSequence) = text.trim().length >= SHORTEST
+
+    /** Keeps [text] while the message [localId] is on its way with it, hidden unless that fails. [onSent] deletes it. */
+    fun send(id: String?, conversation: Conversation, text: String, localId: String) {
+        val saved = save(id, conversation, text, evenShort = true) ?: return
+        change { now ->
+            now.find(saved)?.let { now.with(it.copy(conversation = conversation)).sendingAs(saved, localId) } ?: now
+        }
+    }
+
+    fun onSent(localId: String) = change { it.sent(localId) }
+
+    fun onTopicMoved(from: Conversation.Topic, to: Conversation.Topic) = change { it.moved(from, to) }
+
+    /** Deletes them, and returns them for [restore]. */
+    fun delete(ids: Set<String>): List<Draft> {
+        val deleted = _drafts.value.all.filter { it.id in ids }
+        change { it.without(ids) }
+        return deleted
+    }
+
+    fun restore(deleted: List<Draft>) = change { deleted.fold(it, Drafts::with) }
+
+    /** The draft chosen to go on with. */
+    @Volatile private var opening: String? = null
+
+    /** Puts the draft [id] in its conversation's compose box, the next time that opens. */
+    fun openLater(id: String) {
+        opening = id
+    }
+
+    /** The draft to open in [conversation], once. */
+    fun takeOpening(conversation: Conversation): Draft? =
+        opening?.let(_drafts.value::find)?.takeIf { it.conversation == conversation }?.also { opening = null }
 
     private val quotes = ConcurrentHashMap<Conversation, PendingQuote>()
 
@@ -63,10 +301,11 @@ class DraftStore @Inject constructor() {
     /** Whether to open the keyboard for [edit], once. */
     fun takeEditFocus(edit: MessageEdit): Boolean = (focusOnEditOf == edit.message.id).also { if (it) focusOnEditOf = null }
 
-    fun clear() {
-        drafts.clear()
-        quotes.clear()
-        edits.clear()
-        focusOnEditOf = null
+    private companion object {
+        const val TAG = "DraftStore"
+
+        /** One more than drafts.ts MINIMUM_MESSAGE_LENGTH_TO_SAVE_DRAFT, which a draft has to exceed. */
+        const val SHORTEST = 3
+        val SAVE_AFTER = 200.milliseconds
     }
 }

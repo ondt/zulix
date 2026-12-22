@@ -19,6 +19,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -95,9 +96,15 @@ class SessionManager @Inject constructor(
                         Log.d(TAG, it)
                         CrashRecorder.log.add(it)
                     },
+                    onTopicMoved = drafts::onTopicMoved,
+                    onSent = drafts::onSent,
                 )
-                markReads.restore(session, account)
+                coroutineScope {
+                    launch { drafts.load(account) }
+                    launch { markReads.restore(session, account) }
+                }
                 _state.value = SessionState.LoggedIn(account, session).also { latestLogin = it }
+                scope.launch { drafts.keep(session) }
                 scope.launch { markReads.keep(session, account) }
                 scope.launch { emojiPreloader.run(session, account.realmUrl, isVisible()) }
                 scope.launch { emojiPicks.keep(session, account) }
@@ -124,6 +131,7 @@ class SessionManager @Inject constructor(
                 } finally {
                     withContext(NonCancellable) {
                         scope.coroutineContext[Job]?.cancelAndJoin() // a write under way finishes first
+                        drafts.close()
                         withContext(Dispatchers.IO) { messageDb.close() }
                     }
                 }
