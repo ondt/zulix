@@ -46,8 +46,8 @@ import kotlin.time.Duration.Companion.seconds
  * organization's custom emoji first, then the whole standard set you chose, in the picker's order,
  * and where data is free, the uploads of the custom emoji, for drawing them above 64 px (see
  * [EmojiOriginalStore]). Then the ones the picker shows first are decoded into the memory cache. Google's and Twitter's
- * sets come with the app, so there's next to nothing standard to fetch: flags in Google's set, and
- * whatever a newer server has that the app doesn't.
+ * sets come with the app, so the only standard ones to fetch are those a newer server has
+ * and the app doesn't.
  *
  * Once a set is complete for a server's emoji data (whose address changes when the server's
  * emoji do), that's noted, and later starts only check a few pictures are still on disk.

@@ -23,6 +23,8 @@ list fall under its `Files: *` entry: Apache-2.0, copyright Dropbox, Kandra Labs
 | Source Sans 3 and Source Code Pro by Adobe | 3 fonts | OFL-1.1 |
 | KaTeX fonts | 20 fonts | OFL-1.1 |
 | Noto Color Emoji by Google | 1620 pictures | OFL-1.1 |
+| Flags from Noto Emoji by Google | 262 pictures | Public domain, shading by an Apache-2.0 program |
+| Octopus from Noto Emoji by Google | 1 picture | Apache-2.0 |
 | Twemoji | 1882 pictures | CC-BY-4.0 |
 | emoji-datasource, through Zulip | the emoji picker's catalog | MIT |
 | Pygments styles, through Zulip | code colors | BSD-3-Clause as Zulip lists it |
@@ -593,7 +595,26 @@ Source: Noto Color Emoji 2.047, https://github.com/googlefonts/noto-emoji
 Copyright: 2022 Google Inc.
 License: OFL-1.1 (NotoColorEmoji-OFL.md)
 Comment: The font's bitmaps, taken out of it by tools/generate-bundled-emoji.py and saved as WebP
- at 128 px. Country flags are left out.
+ at 128 px. The flags and the octopus are not from the font, see the next two entries.
+
+Files: app/src/main/assets/emoji/google/1f1e*.webp
+       app/src/main/assets/emoji/google/1f1f*.webp
+       app/src/main/assets/emoji/google/1f3f4-e00*.webp
+Source: https://github.com/googlefonts/noto-emoji at commit b3e3051a0880,
+ third_party/region-flags/png and waveflag.c
+Copyright: none on the flags; waveflag.c is 2014 Google Inc.
+License: the flags are in the public domain or otherwise exempt from copyright, says
+ third_party/region-flags/LICENSE there; waveflag.c is under Apache-2.0 (Apache-2.0.txt)
+Comment: Waved and shaded by Noto's waveflag.c, changed to give pictures twice as large, scaled to
+ 160 px, reduced to at most 256 colors and saved as WebP by tools/generate-bundled-emoji.py.
+
+Files: app/src/main/assets/emoji/google/1f419.webp
+Source: https://github.com/googlefonts/noto-emoji at tag v2017-05-18-cook-color-fix,
+ svg/emoji_u1f419.svg
+Copyright: 2014 Google Inc.
+License: Apache-2.0 (Apache-2.0.txt)
+Comment: The octopus Zulip uses in every emoji set. Drawn at 160 px from the SVG by
+ tools/generate-bundled-emoji.py, reduced to at most 256 colors and saved as WebP.
 
 Files: app/src/main/assets/emoji/twitter/*
 Source: Twemoji 16.0.1, https://github.com/jdecked/twemoji

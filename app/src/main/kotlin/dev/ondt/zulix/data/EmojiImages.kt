@@ -31,9 +31,10 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * Where emoji pictures come from: Google's set at 128 px and Twitter's at 160 px come with the app
- * (made by tools/generate-bundled-emoji.py), and the server's pictures are kept in a disk cache of
- * their own, so that photos and avatars, which fill the app's usual cache, never push them out.
+ * Where emoji pictures come from: Google's set at 128 px (its flags and the octopus at 160 px) and
+ * Twitter's at 160 px come with the app (made by tools/generate-bundled-emoji.py), and the server's
+ * pictures are kept in a disk cache of their own, so that photos and avatars, which fill the app's
+ * usual cache, never push them out.
  */
 object EmojiImages {
     @Volatile private var loader: ImageLoader? = null

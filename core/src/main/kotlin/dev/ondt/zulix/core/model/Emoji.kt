@@ -76,7 +76,7 @@ data class Emojiset(val key: String, val name: String) {
         /**
          * [urls] with a copy that comes with the app tried before each of the server's pictures,
          * for the codes [bundled] has under that picture's set. Those are the same pictures at
-         * higher resolution. The server's stays next in line, in case the copy can't be read.
+         * higher resolution (except Sark's flag, where the server wrongly has Saudi Arabia's). The server's stays next in line, in case the copy can't be read.
          */
         fun bundledFirst(
             urls: List<String>,
@@ -84,7 +84,7 @@ data class Emojiset(val key: String, val name: String) {
             bundledUrl: (set: String, code: String) -> String,
         ): List<String> = urls.flatMap { url ->
             val (set, code) = SET_PICTURE.find(url)?.destructured ?: return@flatMap listOf(url)
-            if (code != OCTOPUS && code in bundled[set].orEmpty()) listOf(bundledUrl(set, code), url) else listOf(url)
+            if (code in bundled[set].orEmpty()) listOf(bundledUrl(set, code), url) else listOf(url)
         }.distinct()
 
         private val SET_PICTURE = Regex("/static/generated/emoji/images-([a-z]+)-64/([0-9a-f-]+)\\.png$")
