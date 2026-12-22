@@ -1,6 +1,8 @@
 package dev.ondt.zulix.ui.components
 
 import android.view.View
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
@@ -12,6 +14,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -26,6 +30,9 @@ import androidx.navigationevent.NavigationEventInput
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.navigationevent.findViewTreeNavigationEventDispatcherOwner
 import dev.ondt.zulix.ui.theme.ZulixTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /**
  * Material's modal bottom sheet, which Android's back closes.
@@ -44,7 +51,7 @@ fun AppBottomSheet(
     sheetState: SheetState = rememberModalBottomSheetState(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val back = remember { WindowBack() }
+    val back = rememberWindowBack()
     // Before the sheet, so that it's disposed after the sheet's own handler has left it.
     DisposableEffect(back) { onDispose { back.dispose() } }
     CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides back) {
@@ -79,7 +86,7 @@ fun SheetWindow(onDismissRequest: () -> Unit, content: @Composable () -> Unit) =
 ) {
     val view = LocalView.current
     val isDark = ZulixTheme.colors.isDark
-    val back = remember { WindowBack() }
+    val back = rememberWindowBack()
     SideEffect {
         val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
         // The sheet has its own animation, and what's behind it must not move or fade with the window.
@@ -97,6 +104,12 @@ fun SheetWindow(onDismissRequest: () -> Unit, content: @Composable () -> Unit) =
     CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides back, content = content)
 }
 
+@Composable
+private fun rememberWindowBack(): WindowBack {
+    val scope = rememberCoroutineScope()
+    return remember { WindowBack(scope) }
+}
+
 /**
  * Android's back for what's in a window of its own, from that window's back dispatcher to one of
  * this, as [dev.ondt.zulix.ui.ScreenBack] does for the screens.
@@ -106,31 +119,71 @@ fun SheetWindow(onDismissRequest: () -> Unit, content: @Composable () -> Unit) =
  * but there's no finger to follow, so only its end is passed on: a sheet closes as it does on a
  * tap outside it, not with its predictive back, and a long press let go without going back leaves
  * it as it was. A back gesture is passed on as it comes, so the sheet follows the finger.
+ *
+ * TODO: Pass a cancelled gesture on at once, without [settle], when a stable Material 3 grows the
+ *  sheet back itself. Its BottomSheet means to (the catch of CancellationException around its
+ *  PredictiveBackHandler's progress), but starts that animation in the coroutine the cancel has
+ *  just cancelled, so the sheet stayed shrunk. It still does in 1.5.0 and 1.6.0-alpha03.
  */
 @Stable
-internal class WindowBack : NavigationEventDispatcherOwner {
+internal class WindowBack(private val scope: CoroutineScope) : NavigationEventDispatcherOwner {
     override val navigationEventDispatcher = NavigationEventDispatcher()
     private var isButton = false
+
+    /** Where the gesture is, as last passed on. */
+    private var gesture: NavigationEvent? = null
+
+    /** Runs after a gesture is let go, until its cancel is passed on. */
+    private var settling: Job? = null
 
     private val windowBack = object : NavigationEventHandler<NavigationEventInfo>(NavigationEventInfo.None, false) {
         override fun onBackStarted(event: NavigationEvent) {
             isButton = event.swipeEdge == NavigationEvent.EDGE_NONE
-            if (!isButton) relay.started(event)
+            if (isButton) return
+            endSettling()
+            gesture = event
+            relay.started(event)
         }
 
         override fun onBackProgressed(event: NavigationEvent) {
-            if (!isButton) relay.progressed(event)
+            if (isButton) return
+            gesture = event
+            relay.progressed(event)
         }
 
         override fun onBackCompleted() {
             isButton = false
+            endSettling()
+            gesture = null
             relay.completed()
         }
 
         override fun onBackCancelled() {
-            if (!isButton) relay.cancelled()
+            if (!isButton) settle()
             isButton = false
         }
+    }
+
+    /** Takes the gesture back to its start, so that the sheet grows back, and only then cancels it. */
+    private fun settle() {
+        val from = gesture ?: return relay.cancelled()
+        settling = scope.launch {
+            animate(from.progress, 0f, animationSpec = spring(visibilityThreshold = SETTLED)) { progress, _ ->
+                relay.progressed(NavigationEvent(from.swipeEdge, progress.coerceIn(0f, 1f), from.touchX, from.touchY))
+            }
+            // The sheet takes progress in a coroutine of its own, which the cancel ends.
+            repeat(2) { withFrameNanos {} }
+            endSettling()
+        }
+    }
+
+    /** Passes on the cancel [settle] still holds back, if any: another back is coming, or it's done. */
+    private fun endSettling() {
+        val job = settling ?: return
+        settling = null
+        gesture = null
+        relay.cancelled()
+        job.cancel()
     }
 
     private inner class Relay : NavigationEventInput() {
@@ -158,10 +211,16 @@ internal class WindowBack : NavigationEventDispatcherOwner {
     fun detach() {
         windowBack.remove()
         isButton = false
+        endSettling()
     }
 
     fun dispose() {
         detach()
         navigationEventDispatcher.dispose()
+    }
+
+    private companion object {
+        /** Material's curve is steep at the start of a gesture, so the last bit of progress still shows. */
+        const val SETTLED = 0.0005f
     }
 }
