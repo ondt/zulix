@@ -713,18 +713,23 @@ class MessageStore(
         return minOf(newest, spanState[NarrowKey.ALL]?.list?.lastOrNull()?.last ?: newest)
     }
 
-    /** What changed since the newest saved message. On [confined]. Throws if the server can't be reached. */
-    suspend fun catchUp(api: ZulipApi, selfUserId: Int) {
-        if (caughtUp) return
+    /**
+     * What changed since the newest saved message. On [confined]. Says how many newer ones came, or
+     * null if it was done already. Throws if the server can't be reached.
+     */
+    suspend fun catchUp(api: ZulipApi, selfUserId: Int): Int? {
+        if (caughtUp) return null
+        val new = HashSet<Long>()
         val (meta, newest) = read { meta to resumeFrom }
         if (meta == null || newest == null) {
             tasks.during(Task.LoadingNewMessages(isFirst = true)) {
-                fetchNewest(api, selfUserId, older = null)
+                new += fetchNewest(api, selfUserId, older = null)
             }
         } else {
             tasks.during(Task.LoadingNewMessages(isFirst = false)) {
                 val result = fetch(api, Anchor.At(newest), limits.refresh, limits.catchUp, includeAnchor = true)
                 tasks.show(Task.LoadingNewMessages(isFirst = false, received = result.messages.messages.size))
+                result.messages.messages.mapNotNullTo(new) { message -> message.id.takeIf { it > newest } }
                 val low = result.low ?: newest
                 refreshedFrom = low
                 if (result.messages.foundNewest) {
@@ -740,15 +745,17 @@ class MessageStore(
                     refreshedFrom = null // what's current starts at the newest batch instead
                     saved.older?.let { older -> write(older.first..older.last, null, selfUserId) { it.copy(older = null) } }
                     tasks.show(Task.LoadingNewMessages(isFirst = false))
-                    fetchNewest(api, selfUserId, Stretch(saved.from, high, saved.isComplete))
+                    new += fetchNewest(api, selfUserId, Stretch(saved.from, high, saved.isComplete)).filter { it > newest }
                 }
             }
         }
         caughtUp = true
         _caughtUpFlow.value = true
+        return new.size
     }
 
-    private suspend fun fetchNewest(api: ZulipApi, selfUserId: Int, older: Stretch?) {
+    /** Returns the IDs of the messages that came. */
+    private suspend fun fetchNewest(api: ZulipApi, selfUserId: Int, older: Stretch?): List<Long> {
         val result = fetch(api, Anchor.Newest, limits.firstBatch, 0, includeAnchor = true)
         tasks.show(Task.LoadingNewMessages(isFirst = older == null, received = result.messages.messages.size))
         val low = result.low ?: 0
@@ -758,6 +765,7 @@ class MessageStore(
         write(range, result, selfUserId, proven = low..LIVE) {
             HistoryMeta(from = low, older = older, unchecked = it.unchecked, prunedAt = it.prunedAt).bridged()
         }
+        return result.messages.messages.map { it.id }
     }
 
     /**

@@ -36,6 +36,9 @@ object Times {
 
     fun time(instant: Instant, use24Hour: Boolean): String = pattern(if (use24Hour) "HH:mm" else "h:mm a").format(instant.atZone(zone))
 
+    fun timeWithSeconds(instant: Instant, use24Hour: Boolean): String =
+        pattern(if (use24Hour) "HH:mm:ss" else "h:mm:ss a").format(instant.atZone(zone))
+
     fun dateAndTime(instant: Instant, use24Hour: Boolean): String = pattern("EEE, ").format(instant.atZone(zone)) +
         formatter("medium date") { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(it) }.format(instant.atZone(zone)) +
         ", " + time(instant, use24Hour)

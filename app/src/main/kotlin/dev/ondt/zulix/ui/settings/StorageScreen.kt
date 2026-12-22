@@ -297,6 +297,7 @@ private fun partName(part: StoragePart) = stringResource(
         StoragePart.DRAFTS -> R.string.storage_drafts
         StoragePart.SETTINGS -> R.string.storage_settings
         StoragePart.CRASH_REPORTS -> R.string.crash_reports
+        StoragePart.DEBUG_LOGS -> R.string.storage_debug_logs
         StoragePart.BACKGROUND -> R.string.storage_background
         StoragePart.APP -> R.string.storage_app
         StoragePart.COMPILED -> R.string.storage_compiled
@@ -317,6 +318,7 @@ private fun partSummary(usage: PartUsage): String {
             StoragePart.DRAFTS -> R.string.storage_drafts_summary
             StoragePart.SETTINGS -> R.string.storage_settings_summary
             StoragePart.CRASH_REPORTS -> R.string.storage_crash_reports_summary
+            StoragePart.DEBUG_LOGS -> R.string.storage_debug_logs_summary
             StoragePart.BACKGROUND -> R.string.storage_background_summary
             StoragePart.APP -> R.string.storage_app_summary
             StoragePart.COMPILED -> R.string.storage_compiled_summary

@@ -15,6 +15,7 @@ import androidx.datastore.preferences.preferencesDataStoreFile
 import coil3.SingletonImageLoader
 import coil3.disk.DiskCache
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.ondt.zulix.data.debug.DebugLogs
 import dev.ondt.zulix.push.ChannelLooks
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,6 +39,7 @@ enum class StoragePart {
     DRAFTS,
     SETTINGS,
     CRASH_REPORTS,
+    DEBUG_LOGS,
     BACKGROUND,
     APP,
     COMPILED,
@@ -131,6 +133,7 @@ class AppStorage @Inject constructor(
         context.preferencesDataStoreFile("any").parentFile?.let { Place(StoragePart.SETTINGS, it) },
         Place(StoragePart.SETTINGS, File(context.dataDir, "shared_prefs")),
         Place(StoragePart.CRASH_REPORTS, CrashRecorder.folder(context)),
+        Place(StoragePart.DEBUG_LOGS, DebugLogs.folder(context)),
         Place(StoragePart.COMPILED, context.codeCacheDir),
         Place(StoragePart.COMPILED, protectedStorage().codeCacheDir),
     ).sortedByDescending { it.file.path.length } // the closest place wins

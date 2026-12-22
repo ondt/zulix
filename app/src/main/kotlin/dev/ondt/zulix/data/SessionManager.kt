@@ -10,6 +10,9 @@ import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.core.store.MessageDb
 import dev.ondt.zulix.core.store.SavedQueues
+import dev.ondt.zulix.data.debug.ConnectionLog
+import dev.ondt.zulix.data.debug.DebugLogs
+import dev.ondt.zulix.data.debug.Pretend
 import dev.ondt.zulix.data.debug.PretendNetwork
 import dev.ondt.zulix.push.ChannelLooks
 import dev.ondt.zulix.push.MessageNotifications
@@ -33,7 +36,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
@@ -75,6 +78,8 @@ class SessionManager @Inject constructor(
     private val channelLooks: ChannelLooks,
     private val notifications: MessageNotifications,
     private val okHttpClient: OkHttpClient,
+    private val debugLogs: DebugLogs,
+    private val connectionLog: ConnectionLog,
     private val pretend: PretendNetwork,
     private val debugOptions: DebugOptions,
     @AppScope private val appScope: CoroutineScope,
@@ -114,6 +119,7 @@ class SessionManager @Inject constructor(
                 }
                 if (account == null) {
                     notifications.forgetAccount()
+                    debugLogs.clear()
                     debugOptions.endPretend() // or logging in again could fail, with no way to the debug page
                     _state.value = SessionState.LoggedOut(wasRevoked)
                     return@collectLatest
@@ -137,6 +143,7 @@ class SessionManager @Inject constructor(
                     onTopicMoved = drafts::onTopicMoved,
                     onSent = drafts::onSent,
                     savedParts = savedAccounts.open(account),
+                    onConnection = connectionLog::add,
                 )
                 coroutineScope {
                     launch { drafts.load(account) }
@@ -154,8 +161,16 @@ class SessionManager @Inject constructor(
                 scope.launch { channelLooks.keep(session) }
                 scope.launch { session.reportPresence(isVisible(), userInput.happened) }
                 scope.launch {
-                    isVisible().first { it }
-                    debugOptions.onStartSeen()
+                    debugLogs.whileOn {
+                        launch {
+                            isVisible().dropWhile { !it }.collect {
+                                connectionLog.addVisible(it)
+                                if (it) debugOptions.onStartSeen()
+                            }
+                        }
+                        launch { connectivity.kind.collect(connectionLog::add) }
+                        launch { pretend.modes.dropWhile { it == Pretend.NORMAL }.collect(connectionLog::add) }
+                    }
                 }
                 scope.launch {
                     // The server is there again, so nothing waits out its pause first.

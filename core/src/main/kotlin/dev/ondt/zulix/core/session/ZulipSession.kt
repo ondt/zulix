@@ -91,6 +91,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.DurationUnit
+import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
 /** What the app says about the connection. Brief trouble isn't worth telling, so it shows as [LIVE]. */
@@ -159,6 +160,8 @@ class ZulipSession(
     private val onSent: (String) -> Unit = {},
     /** Where [state] is kept for the next start to open from, or null to always ask the server first. */
     private val savedParts: SavedParts? = null,
+    /** Hears what happens to the connection, for a log. Called on [confined], so it mustn't block. */
+    private val onConnection: (ConnectionEvent) -> Unit = {},
 ) {
     internal val confined = dispatcher.limitedParallelism(1)
 
@@ -388,6 +391,13 @@ class ZulipSession(
             /** Counts the times the app came back on screen. */
             val returns = MutableStateFlow(0)
 
+            // For [onConnection]: since when there has been no connection, or null while there is one,
+            // with the failures since then and which kinds of them were told.
+            var downSince: Long? = now()
+            var failuresSince = 0
+            val told = HashSet<Trouble>()
+            var isResumed = true
+
             /** After longer trouble, or time away, what shows is old, whatever the next try brings. */
             fun noteAbsence(since: Long?) {
                 if (since != null && now() - since > ABSENCE.inWholeMilliseconds) isBehind = true
@@ -452,7 +462,10 @@ class ZulipSession(
                     val startedAt = now()
                     var step = "register"
                     try {
-                        val current = queue ?: register()
+                        val current = queue ?: run {
+                            isResumed = false
+                            register().also { onConnection(ConnectionEvent.Registered((now() - startedAt).milliseconds)) }
+                        }
                         step = if (resuming) "events (answer at once)" else "events (long poll)"
                         // Right after (re)connecting, ask for an immediate answer to learn that we're live.
                         val events = coroutineScope {
@@ -484,6 +497,13 @@ class ZulipSession(
                             )
                         // Before the next request tells the server these events can go.
                         if (saveQueues() && store.missesWrites) recoverStore()
+                        downSince?.let {
+                            onConnection(ConnectionEvent.Connected(isResumed, events.size, (now() - it).milliseconds, failuresSince))
+                            downSince = null
+                            failuresSince = 0
+                            told.clear()
+                        }
+                        isResumed = true
                         troubleSince?.let { debugLog("Connection: live again, ${now() - it} ms after the first of $failures failures") }
                         absent?.cancel()
                         // The lists show saved messages, which may lack the newest until then.
@@ -502,7 +522,10 @@ class ZulipSession(
                         failed.value++
                         if (e is ZulipException && e.httpStatus == 401) throw e
                         resuming = true
+                        val wasConnected = downSince == null
+                        if (wasConnected) downSince = now()
                         if (e is ZulipException && e.code == "BAD_EVENT_QUEUE_ID") {
+                            onConnection(ConnectionEvent.QueueExpired(isEarlier = false))
                             debugLog("Connection: the server dropped queue ${queue?.id}, starting over")
                             // The server dropped us, for example after a long time away: start over.
                             queue = null
@@ -514,6 +537,13 @@ class ZulipSession(
                             continue
                         }
                         failures++
+                        failuresSince++
+                        val trouble = Trouble.of(e, online.value)
+                        if (told.add(trouble)) {
+                            val at = if (wasConnected) ConnectionEvent.Failed.Step.WAITING else ConnectionEvent.Failed.Step.CONNECTING
+                            val status = (e as? ZulipException)?.httpStatus
+                            onConnection(ConnectionEvent.Failed(at, trouble, status, (now() - startedAt).milliseconds))
+                        }
                         val since = troubleSince ?: now().also { troubleSince = it }
                         if (telling == null) {
                             telling = launch {
@@ -564,6 +594,7 @@ class ZulipSession(
                     }
                 }
             } finally {
+                onConnection(ConnectionEvent.Closed)
                 leftAt = troubleSince ?: now()
                 forgetTrouble()
                 store.stopPruning()
@@ -751,6 +782,7 @@ class ZulipSession(
      * queue are applied twice, which leaves the store as it was.
      */
     private suspend fun applyDrained(drained: List<Drained>) {
+        val startedAt = now()
         val state = _state.value ?: return tasks.end(Task.CatchingUp())
         val changes = drained.sumOf { it.events?.size ?: 0 }
         if (changes > 0) tasks.show(Task.CatchingUp(changes))
@@ -783,6 +815,8 @@ class ZulipSession(
         // Once the store has applied them all, which this waits for.
         saveQueues()
         tasks.end(Task.CatchingUp())
+        if (drained.any { it.events == null }) onConnection(ConnectionEvent.QueueExpired(isEarlier = true))
+        if (drained.any { it.events != null }) onConnection(ConnectionEvent.ChangesApplied(changes, (now() - startedAt).milliseconds))
         val existing = drained.filter { it.exists }.map { it.queue.id }
         if (existing.isNotEmpty()) scope.launch(confined) { deleteQueues(existing) }
     }
@@ -864,6 +898,11 @@ class ZulipSession(
 
     private suspend fun open(saved: SavedParts) {
         val started = api.timeSource.markNow()
+        openFrom(saved, started)
+        onConnection(ConnectionEvent.Opened(isFromSaved, started.elapsedNow()))
+    }
+
+    private suspend fun openFrom(saved: SavedParts, started: TimeMark) {
         try {
             val (bytes, reads) = withContext(savingDispatcher) {
                 saved.read(SavedParts.Part.STATE) to saved.read(SavedParts.Part.PENDING_READS)?.decodeToString()
@@ -1070,7 +1109,10 @@ class ZulipSession(
                 var failures = 0
                 while (true) {
                     try {
-                        store.catchUp(api, self)
+                        val startedAt = now()
+                        store.catchUp(api, self)?.let {
+                            onConnection(ConnectionEvent.MessagesCaughtUp(it, (now() - startedAt).milliseconds))
+                        }
                         break
                     } catch (e: CancellationException) {
                         throw e

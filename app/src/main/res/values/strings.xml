@@ -669,6 +669,64 @@
     <string name="off">Off</string>
     <string name="yes">Yes</string>
     <string name="no">No</string>
+    <string name="duration_seconds"><xliff:g id="seconds">%s</xliff:g> s</string>
+    <string name="duration_minutes"><xliff:g id="minutes">%1$d</xliff:g> min <xliff:g id="seconds">%2$d</xliff:g> s</string>
+    <string name="duration_hours"><xliff:g id="hours">%1$d</xliff:g> h <xliff:g id="minutes">%2$d</xliff:g> min</string>
+    <string name="log_clear">Clear</string>
+    <string name="log_clear_title">Clear this log?</string>
+    <string name="log_empty">Nothing recorded yet.</string>
+    <string name="log_not_recorded">Debugging was off until now, so nothing was recorded</string>
+    <string name="log_after">after <xliff:g id="time">%s</xliff:g></string>
+    <string name="log_took">took <xliff:g id="time">%s</xliff:g></string>
+    <string name="trouble_no_network">no network</string>
+    <string name="trouble_timeout">no answer in time</string>
+    <string name="trouble_not_found">the server\'s address wasn\'t found</string>
+    <string name="trouble_unreachable">the server can\'t be reached</string>
+    <string name="trouble_not_secure">no secure connection</string>
+    <string name="trouble_broken">the connection broke</string>
+    <string name="trouble_busy">the server asked to wait</string>
+    <string name="trouble_server_error">the server had an error</string>
+    <string name="trouble_refused">the server refused</string>
+    <string name="trouble_unreadable">the answer made no sense</string>
+    <string name="trouble_other">something else went wrong</string>
+    <string name="connection_log">Connection log</string>
+    <string name="connection_log_summary">When Zulix connected, lost the connection and caught up</string>
+    <string name="connection_log_note">Newest first. Kept on this phone only, and deleted when you log out. It has no messages, names or server address.</string>
+    <string name="connection_opened_saved">Opened with what was saved</string>
+    <string name="connection_opened_without_saved">Opened with nothing saved</string>
+    <string name="connection_registered">Got the account\'s current state</string>
+    <string name="connection_connected">Connected</string>
+    <string name="connection_resumed">Connected again, nothing missed</string>
+    <string name="connection_failed">Couldn\'t connect: <xliff:g id="reason">%s</xliff:g></string>
+    <string name="connection_lost">Connection lost: <xliff:g id="reason">%s</xliff:g></string>
+    <string name="connection_request_open">the request was open for <xliff:g id="time">%s</xliff:g></string>
+    <string name="connection_queue_expired">The server stopped keeping changes for this phone, so Zulix starts over</string>
+    <string name="connection_earlier_queue_expired">The server no longer had the changes since last time</string>
+    <plurals name="connection_changes">
+        <item quantity="one">Caught up with <xliff:g id="count">%d</xliff:g> change since last time</item>
+        <item quantity="other">Caught up with <xliff:g id="count">%d</xliff:g> changes since last time</item>
+    </plurals>
+    <plurals name="connection_messages">
+        <item quantity="one">Caught up with <xliff:g id="count">%d</xliff:g> new message</item>
+        <item quantity="other">Caught up with <xliff:g id="count">%d</xliff:g> new messages</item>
+    </plurals>
+    <plurals name="connection_changes_at_once">
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> change was waiting</item>
+        <item quantity="other"><xliff:g id="count">%d</xliff:g> changes were waiting</item>
+    </plurals>
+    <plurals name="connection_failures">
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> failed try</item>
+        <item quantity="other"><xliff:g id="count">%d</xliff:g> failed tries</item>
+    </plurals>
+    <string name="connection_closed">Disconnected, as Zulix wasn\'t on screen</string>
+    <string name="connection_on_screen">Zulix came on screen</string>
+    <string name="connection_off_screen">Zulix left the screen</string>
+    <string name="connection_wifi">On Wi-Fi</string>
+    <string name="connection_mobile">On mobile data</string>
+    <string name="connection_other_network">On another kind of network</string>
+    <string name="connection_no_network">No network</string>
+    <string name="connection_blocked">Android blocks the network for Zulix, as it does in the background</string>
+    <string name="connection_pretending">Pretend network: <xliff:g id="choice">%s</xliff:g></string>
     <string name="pretend_network">Pretend network</string>
     <string name="pretend_note">Try how Zulix copes with a bad network. Notifications still come as usual. Starting Zulix from scratch sets it back to normal.</string>
     <string name="pretend_normal">Normal</string>
@@ -681,6 +739,8 @@
     <string name="pretend_end">Back to normal</string>
     <string name="pretend_next_start">Also for the next start</string>
     <string name="pretend_next_start_summary">Only once. The start after that is normal again.</string>
+    <string name="storage_debug_logs">Debug logs</string>
+    <string name="storage_debug_logs_summary">When Zulix connected and lost the connection, for the debug page.</string>
     <string name="storage">Storage</string>
     <string name="storage_summary">What Zulix keeps on this phone, and how much space it takes up</string>
     <string name="storage_counting">Counting…</string>

@@ -6,6 +6,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.ondt.zulix.core.session.Connectivity
+import dev.ondt.zulix.data.debug.NetworkKind
 import dev.ondt.zulix.data.debug.Pretend
 import dev.ondt.zulix.data.debug.PretendNetwork
 import kotlinx.coroutines.channels.awaitClose
@@ -42,6 +43,17 @@ class AndroidConnectivity @Inject constructor(
     /** Not while the debug page pretends that there's no network. */
     private fun Flow<Boolean>.butNotOffline() =
         combine(pretend.modes) { works, pretend -> works && pretend != Pretend.OFFLINE }.distinctUntilChanged()
+
+    /** For the connection log. Android calls when it changes; nothing is asked. */
+    val kind: Flow<NetworkKind> = watch { capabilities, isBlocked ->
+        when {
+            capabilities == null -> NetworkKind.NONE
+            isBlocked -> NetworkKind.BLOCKED
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> NetworkKind.WIFI
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> NetworkKind.MOBILE_DATA
+            else -> NetworkKind.OTHER
+        }
+    }
 
     /**
      * Online once the default network reaches the internet (Android checked it) and isn't
