@@ -323,7 +323,6 @@ fun FeedScreen(
         val latest = state?.items?.find { it.key == message.id } as? FeedItem.Posted
         val shown = remember(current) { mutableStateOf(latest ?: FeedItem.Posted(message, showSender = true)) }
         if (latest != null) SideEffect { shown.value = latest }
-        SideEffect { current.navigate = onNavigate }
         val text = copyText(message, realm)
         CompositionLocalProvider(LocalWidgetHost provides viewModel.widgets) {
             MessageActionsSheet(
@@ -334,19 +333,22 @@ fun FeedScreen(
                 quickReactions = remember(current) { viewModel.menu.quickReactions.value },
                 tiles = remember(current) { viewModel.menu.tiles.value },
                 onReact = { viewModel.toggleReaction(message, it) },
-                newEmojiChoices = viewModel::newEmojiChoices,
+                newEmojiPicker = { viewModel.emojiPicker(message, realm) },
                 onAction = { action ->
-                    val with = MessageActionScope(message, realm, text, viewModel, current, clipboard) {
+                    val with = MessageActionScope(message, realm, text, viewModel, current, clipboard, onNavigate) {
                         viewModel.actionDialog = it
                     }
                     viewModel.run(action, with)
                 },
-                onCustomize = { current.navigate(Screen.MessageMenuSettings) },
+                onCustomize = {
+                    current.leave()
+                    onNavigate(Screen.MessageMenuSettings)
+                },
                 onDismiss = {
-                    viewModel.pressed = null
-                    current.emojiChoices?.sections?.close()
-                    current.closed.complete()
-                    viewModel.menu.refresh()
+                    if (viewModel.pressed === current) {
+                        viewModel.pressed = null
+                        viewModel.menu.refresh()
+                    }
                 },
             )
         }

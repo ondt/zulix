@@ -47,6 +47,9 @@ import kotlinx.coroutines.launch
  * there, which back never reaches while the sheet is open: back did nothing. So each sheet gets a
  * [WindowBack], which its window's back reaches, and the sheet's handler, and any in its content,
  * stand on that.
+ *
+ * As what an open sheet turns into, it's no window of its own but the content of that sheet: see
+ * [SheetTurn]. Its state has to come from [rememberFullSheetState] for that.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -55,6 +58,7 @@ fun AppBottomSheet(
     sheetState: SheetState = rememberModalBottomSheetState(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    if (inTurningSheet(onDismissRequest, content)) return
     val back = rememberWindowBack()
     // Before the sheet, so that it's disposed after the sheet's own handler has left it.
     DisposableEffect(back) { onDispose { back.dispose() } }

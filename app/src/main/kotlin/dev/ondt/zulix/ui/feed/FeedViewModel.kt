@@ -21,7 +21,6 @@ import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.content.messageLink
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
-import dev.ondt.zulix.core.model.EmojiSection
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.Reminder
@@ -37,7 +36,6 @@ import dev.ondt.zulix.core.store.StoredMessage
 import dev.ondt.zulix.data.Draft
 import dev.ondt.zulix.data.DraftStore
 import dev.ondt.zulix.data.Drafts
-import dev.ondt.zulix.data.EmojiImages
 import dev.ondt.zulix.data.PendingQuote
 import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.push.MessageNotifications
@@ -47,7 +45,6 @@ import dev.ondt.zulix.push.TestNotificationNote
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.UnseenFailures
 import dev.ondt.zulix.ui.components.ServerContent
-import dev.ondt.zulix.ui.components.ServerRequest
 import dev.ondt.zulix.ui.compose.QuotedMessage
 import dev.ondt.zulix.ui.compose.forward
 import dev.ondt.zulix.ui.compose.quote
@@ -462,13 +459,17 @@ class FeedViewModel @AssistedInject constructor(
     /** The message whose menu is open. */
     var pressed by mutableStateOf<PressedMessage?>(null)
 
-    /** For the emoji picker the message's menu turns into. */
-    fun newEmojiChoices() = EmojiChoices(session, viewModelScope)
+    /** The emoji picker for [message], for its menu to turn into. */
+    fun emojiPicker(message: Message, realm: RealmState): @Composable (dismiss: () -> Unit) -> Unit {
+        val choices = EmojiChoices(session, viewModelScope)
+        val yours = message.reactions.filter { it.userId == realm.selfUserId }.mapTo(HashSet()) { it.emoji }
+        return { dismiss -> EmojiPickerSheet(realm, yours, choices, { toggleReaction(message, it) }, dismiss) }
+    }
 
     /** The message, and the reaction held, whose people show. */
     var reactorsOf by mutableStateOf<Pair<Long, Emoji>?>(null)
 
-    /** The open dialog or sheet of a message action. */
+    /** The open dialog of a message action, or a reminder's sheet. */
     var actionDialog by mutableStateOf<(@Composable (dismiss: () -> Unit) -> Unit)?>(null)
 
     /** For what a dialog asks of the server. [failure] tells of an error after the dialog or the feed was left. */
@@ -563,7 +564,7 @@ class FeedViewModel @AssistedInject constructor(
         setOnScreen(false)
     }
 
-    /** Runs [action] here, so that it still does what it waits for the menu to close for if the screen turns meanwhile. */
+    /** Runs [action] here, so that it goes on if the screen turns meanwhile. */
     fun run(action: MessageAction, with: MessageActionScope) {
         viewModelScope.launch { action.run(with) }
     }

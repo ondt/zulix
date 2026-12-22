@@ -52,7 +52,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -111,6 +110,7 @@ import dev.ondt.zulix.ui.components.FastScrollbar
 import dev.ondt.zulix.ui.components.ServerContent
 import dev.ondt.zulix.ui.components.ServerContentView
 import dev.ondt.zulix.ui.components.errorMessage
+import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -159,7 +159,7 @@ fun EmojiPickerSheet(
     }
 
     val scope = rememberCoroutineScope()
-    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheet = rememberFullSheetState()
     AppBottomSheet(::close, sheet) {
         EmojiPicker(realm, yours, choices) { emoji ->
             onPick(emoji)
@@ -171,9 +171,8 @@ fun EmojiPickerSheet(
     }
 }
 
-/** What's in the sheet, for a sheet that shows something else before. */
 @Composable
-internal fun EmojiPicker(realm: RealmState, yours: Set<Emoji>, choices: EmojiChoices, onPick: (Emoji) -> Unit) =
+private fun EmojiPicker(realm: RealmState, yours: Set<Emoji>, choices: EmojiChoices, onPick: (Emoji) -> Unit) =
     BoxWithConstraints(Modifier.fillMaxWidth().fillMaxHeight(0.8f)) {
         val columns = columnsFor(maxWidth)
         var query by rememberSaveable { mutableStateOf("") }

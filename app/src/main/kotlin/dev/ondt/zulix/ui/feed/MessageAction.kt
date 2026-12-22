@@ -42,8 +42,9 @@ import kotlin.time.Duration.Companion.seconds
  *    sent_by, copy_link; copy_text, select_text. Its [id] is what Settings saves, so it never changes.
  * 2. Port its condition from get_actions_popover_content_context (web/src/popover_menus_data.ts)
  *    as [isShown]. An action that shows as one of two (Star and Unstar) picks with [lookFor].
- * 3. Say what it does in [run], with what [MessageActionScope] offers. A question, a form or a
- *    list goes through [MessageActionScope.show].
+ * 3. Say what it does in [run], with what [MessageActionScope] offers. A form or a list is
+ *    a sheet and goes through [MessageActionScope.show], a question is a dialog, through
+ *    [MessageActionScope.ask].
  */
 enum class MessageAction(
     val id: String,
@@ -112,7 +113,7 @@ enum class MessageAction(
         run = {
             val (message, viewModel) = message to viewModel
             val request = viewModel.dialogRequest(R.string.delete_message_failed)
-            show { DeleteMessageDialog(message, request, viewModel, it) }
+            ask { DeleteMessageDialog(message, request, viewModel, it) }
         },
     ),
 
@@ -124,7 +125,7 @@ enum class MessageAction(
         run = {
             val viewModel = viewModel
             val report = MessageReport(message, viewModel.dialogRequest(R.string.unseen_report))
-            show { ReportMessageDialog(report, viewModel, it) }
+            ask { ReportMessageDialog(report, viewModel, it) }
         },
     ),
 
@@ -156,7 +157,7 @@ enum class MessageAction(
             val viewModel = viewModel
             val form = ReminderForm(message, viewModel.dialogRequest(R.string.unseen_remind))
             val maxNoteLength = realm.messageRules.maxReminderNoteLength
-            show { RemindSheet(form, maxNoteLength, viewModel, it) }
+            show(R.string.remind_title) { RemindSheet(form, maxNoteLength, viewModel, it) }
         },
     ),
 
@@ -173,7 +174,6 @@ enum class MessageAction(
         },
         isShown = { canToggleLinkPreviews(message) },
         run = {
-            afterMenu()
             viewModel.setLinkPreviewsHidden(message, !message.hidesLinkPreviews)
         },
     ),
@@ -196,7 +196,6 @@ enum class MessageAction(
         // The web app has no look for a collapsed /me message.
         isShown = { !message.isMeMessage },
         run = {
-            afterMenu()
             when {
                 message.isCollapsed -> viewModel.setCollapsed(message, false)
                 length.isCutShort -> length.showAll()
@@ -212,7 +211,7 @@ enum class MessageAction(
         isShown = { !realm.canEditContent(message, now) },
         run = {
             val source = viewModel.source(message)
-            show { dismiss -> SourceSheet(source, ::copy, dismiss) }
+            show(R.string.source_title) { dismiss -> SourceSheet(source, ::copy, dismiss) }
         },
     ),
 
@@ -223,7 +222,7 @@ enum class MessageAction(
         isShown = { realm.canViewReadReceipts },
         run = {
             val readers = viewModel.readReceipts(message)
-            show { dismiss -> ReadReceiptsSheet(message, realm, readers, dismiss) }
+            show(R.string.read_receipts) { dismiss -> ReadReceiptsSheet(message, realm, readers, dismiss) }
         },
     ),
 
@@ -266,7 +265,7 @@ enum class MessageAction(
         run = {
             val message = message
             val text = text
-            show { dismiss -> SelectTextSheet(message, text, dismiss) }
+            show(R.string.action_select_text) { dismiss -> SelectTextSheet(message, text, dismiss) }
         },
     ),
 
@@ -277,7 +276,7 @@ enum class MessageAction(
         isShown = { DebugOption.MESSAGE_DETAILS in debugOptions },
         run = {
             val (message, viewModel) = message to viewModel
-            show { dismiss -> MessageDetailsSheet(message, viewModel::saved, ::copy, dismiss) }
+            show(R.string.message_details) { dismiss -> MessageDetailsSheet(message, viewModel::saved, ::copy, dismiss) }
         },
     ),
 
@@ -340,7 +339,7 @@ class MessageActionTarget(
         }
 }
 
-/** What an action works with. It runs at once, while the menu closes. */
+/** What an action works with. It runs at once, while the menu closes or turns into what the action shows. */
 class MessageActionScope(
     val message: Message,
     val realm: RealmState,
@@ -349,29 +348,28 @@ class MessageActionScope(
     val viewModel: FeedViewModel,
     private val pressed: PressedMessage,
     private val clipboard: Clipboard,
-    private val onShow: (@Composable (dismiss: () -> Unit) -> Unit) -> Unit,
+    private val onOpen: (Screen) -> Unit,
+    private val onAsk: (@Composable (dismiss: () -> Unit) -> Unit) -> Unit,
 ) {
     /** How much of it the feed shows. */
     val length: MessageLength get() = pressed.length
 
     suspend fun copy(text: String) = clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, text)))
 
-    /** For what changes the message's height, which shows once the message is back in its row. */
-    suspend fun afterMenu() = pressed.closed.join()
-
-    /** Opens [screen] once the menu has closed. */
-    suspend fun open(screen: Screen) {
-        afterMenu()
-        pressed.navigate(screen)
+    /** Opens [screen], with the menu leaving meanwhile. */
+    fun open(screen: Screen) {
+        pressed.leave()
+        onOpen(screen)
     }
 
     /**
-     * Shows a dialog or a sheet over the feed once the menu has closed, until it calls dismiss. It
-     * stays as the screen turns, so make its state outside [content] or save it, and don't let
-     * [content] use this scope, which belongs to the screen as it was.
+     * Turns the menu into a sheet of its own, until it calls dismiss. TalkBack says [title] for it.
+     * Call it before anything the action waits for. The sheet stays as the screen turns, so make its
+     * state outside [content] or save it, and don't let [content] use this scope, which belongs to
+     * the screen as it was.
      */
-    suspend fun show(content: @Composable (dismiss: () -> Unit) -> Unit) {
-        afterMenu()
-        onShow(content)
-    }
+    fun show(@StringRes title: Int, content: @Composable (dismiss: () -> Unit) -> Unit) = pressed.turn.turn(title, content)
+
+    /** Shows a dialog over the feed, until it calls dismiss, while the menu closes. What holds for [show] holds for its [content]. */
+    fun ask(content: @Composable (dismiss: () -> Unit) -> Unit) = onAsk(content)
 }

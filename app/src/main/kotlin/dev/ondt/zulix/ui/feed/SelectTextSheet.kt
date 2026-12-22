@@ -24,7 +24,6 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -54,6 +53,7 @@ import dev.ondt.zulix.core.content.Block
 import dev.ondt.zulix.core.content.CodePlaygrounds
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.ui.components.AppBottomSheet
+import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.LocalIsSelectable
 import dev.ondt.zulix.ui.content.LocalMessageContext
@@ -79,7 +79,7 @@ val Message.hasSelectableText: Boolean
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SelectTextSheet(message: Message, text: String, onDismiss: () -> Unit) {
-    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheet = rememberFullSheetState()
     val scope = rememberCoroutineScope()
     val scroll = rememberScrollState()
     val selection = remember { SelectionState() }

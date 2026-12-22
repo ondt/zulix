@@ -1,5 +1,6 @@
 package dev.ondt.zulix.ui.feed
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,7 +18,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,6 +40,7 @@ import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.ServerContent
 import dev.ondt.zulix.ui.components.ServerContentView
 import dev.ondt.zulix.ui.components.errorMessage
+import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.filledButtonColors
 import kotlinx.coroutines.launch
@@ -57,7 +58,7 @@ fun SourceSheet(source: ServerContent<String>, copy: suspend (String) -> Unit, o
         source.close()
         onDismiss()
     }
-    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheet = rememberFullSheetState()
     val scope = rememberCoroutineScope()
     fun close(first: suspend () -> Unit = {}) {
         scope.launch {
@@ -75,14 +76,17 @@ fun SourceSheet(source: ServerContent<String>, copy: suspend (String) -> Unit, o
         )
         HorizontalDivider(color = ZulixTheme.colors.divider)
         // The buttons keep their place below a long text, which scrolls.
-        ServerContentView(source, Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(min = 96.dp), isCompact = true) { text ->
-            SelectionContainer(Modifier.verticalScroll(rememberScrollState())) {
-                Text(
-                    text,
-                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = ZulixTheme.colors.text,
-                )
+        // The sheet grows smoothly to its height as it comes in.
+        Box(Modifier.weight(1f, fill = false).animateContentSize()) {
+            ServerContentView(source, Modifier.fillMaxWidth().heightIn(min = 96.dp), isCompact = true) { text ->
+                SelectionContainer(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(
+                        text,
+                        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = ZulixTheme.colors.text,
+                    )
+                }
             }
         }
         HorizontalDivider(color = ZulixTheme.colors.divider)

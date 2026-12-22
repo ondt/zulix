@@ -1,5 +1,6 @@
 package dev.ondt.zulix.ui.feed
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -15,7 +16,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,6 +47,7 @@ import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.ServerContent
 import dev.ondt.zulix.ui.components.ServerContentView
 import dev.ondt.zulix.ui.components.errorMessage
+import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.home.loadingSemantics
 import dev.ondt.zulix.ui.theme.ZulixTheme
@@ -80,9 +81,9 @@ fun ReadReceiptsSheet(message: Message, realm: RealmState, readers: ServerConten
     }
 
     // Opens in full, as the list's height is limited below.
-    AppBottomSheet(::close, rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    AppBottomSheet(::close, rememberFullSheetState()) {
         val ids = readers.value
-        Column(Modifier.fillMaxWidth().padding(start = SidePadding, end = SidePadding, bottom = 8.dp)) {
+        Column(Modifier.fillMaxWidth().padding(start = SidePadding, end = SidePadding, bottom = 8.dp).animateContentSize()) {
             Text(
                 stringResource(R.string.read_receipts),
                 Modifier.semantics { heading() },
@@ -98,14 +99,17 @@ fun ReadReceiptsSheet(message: Message, realm: RealmState, readers: ServerConten
         if (note != null || ids?.isEmpty() == true) {
             Box(Modifier.padding(bottom = SidePadding))
         } else {
-            ServerContentView(
-                readers,
-                Modifier.fillMaxWidth().heightIn(min = MinHeight),
-                failure = stringResource(R.string.read_receipts_failed),
-                isCompact = true,
-            ) {
-                HorizontalDivider(color = ZulixTheme.colors.divider)
-                Readers(it, realm)
+            // The sheet grows smoothly to the people's height as they come in.
+            Box(Modifier.animateContentSize()) {
+                ServerContentView(
+                    readers,
+                    Modifier.fillMaxWidth().heightIn(min = MinHeight),
+                    failure = stringResource(R.string.read_receipts_failed),
+                    isCompact = true,
+                ) {
+                    HorizontalDivider(color = ZulixTheme.colors.divider)
+                    Readers(it, realm)
+                }
             }
         }
     }
