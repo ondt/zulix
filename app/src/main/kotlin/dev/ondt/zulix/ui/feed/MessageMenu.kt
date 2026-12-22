@@ -150,6 +150,6 @@ class MessageMenu @Inject constructor(@ApplicationContext context: Context, @App
 
         /** Skips actions this version doesn't have, for example after going back to an older one. */
         fun parseTiles(saved: String): List<MessageAction> =
-            saved.split(',').mapNotNull { id -> MessageAction.entries.find { it.id == id } }.distinct().take(MessageAction.MAX_TILES)
+            saved.split(',').mapNotNull { id -> MessageAction.choosable.find { it.id == id } }.distinct().take(MessageAction.MAX_TILES)
     }
 }

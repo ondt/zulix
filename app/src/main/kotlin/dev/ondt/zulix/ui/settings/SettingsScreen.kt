@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -20,6 +21,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -34,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -260,7 +263,7 @@ fun SettingsContent(
         }
         SectionDivider()
 
-        PageRow(R.drawable.ic_view_source, stringResource(R.string.debug), stringResource(R.string.debug_summary)) {
+        PageRow(R.drawable.ic_bug_report, stringResource(R.string.debug), stringResource(R.string.debug_summary)) {
             onNavigate(Screen.Debug)
         }
     }
@@ -369,6 +372,20 @@ internal fun PageRow(@DrawableRes icon: Int, title: String, summary: String, onC
         Text(title, style = MaterialTheme.typography.bodyLarge)
         Text(summary, style = MaterialTheme.typography.bodyMedium, color = ZulixTheme.colors.textMuted)
     }
+}
+
+/** Turns something on and off, with a line on what it does if the name doesn't say. */
+@Composable
+internal fun SwitchRow(title: String, isOn: Boolean, onChange: (Boolean) -> Unit, summary: String? = null) = Row(
+    Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(isOn, role = Role.Switch, onValueChange = onChange),
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Column(Modifier.weight(1f)) {
+        Text(title)
+        summary?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = ZulixTheme.colors.textMuted) }
+    }
+    Switch(isOn, onCheckedChange = null)
 }
 
 /** A one-time note, gone for good once dismissed. */

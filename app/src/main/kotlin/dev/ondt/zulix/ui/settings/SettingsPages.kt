@@ -11,11 +11,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -86,15 +84,7 @@ fun AccountSettingsContent(
     Section {
         SectionHeading(stringResource(R.string.settings_notifications))
         val isOn = realm.settings.pushesWhileOnline
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                .toggleable(isOn, role = Role.Switch, onValueChange = onSetPushesWhileOnline),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(stringResource(R.string.settings_pushes_while_online), Modifier.weight(1f))
-            Switch(isOn, onCheckedChange = null)
-        }
+        SwitchRow(stringResource(R.string.settings_pushes_while_online), isOn, onSetPushesWhileOnline)
         if (!isOn) Text(stringResource(R.string.settings_pushes_while_online_off), style = small, color = muted)
         pushesWhileOnlineError?.let {
             Text(stringResource(R.string.settings_pushes_while_online_error, errorMessage(it)), color = ZulixTheme.colors.error)

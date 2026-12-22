@@ -18,7 +18,7 @@ list fall under its `Files: *` entry: Apache-2.0, copyright Dropbox, Kandra Labs
 | Lucide, through Zulip | 33 drawables | ISC (some icons derived from Feather, MIT) |
 | Feather, through Zulip | 20 drawables | MIT (Expat) |
 | Ionicons, through Zulip | 2 drawables | MIT (Expat) |
-| Material Icons and Symbols by Google | 6 drawables | Apache-2.0 |
+| Material Icons and Symbols by Google | 8 drawables | Apache-2.0 |
 | Font Awesome 4.7 | 14 drawables | OFL-1.1 |
 | Source Sans 3 and Source Code Pro by Adobe | 3 fonts | OFL-1.1 |
 | KaTeX fonts | 20 fonts | OFL-1.1 |
@@ -495,6 +495,12 @@ Google's Material Icons, https://github.com/google/material-design-icons, under 
 (the same text as Zulip's, in Apache-2.0.txt).
 
 ```text
+Files: app/src/main/res/drawable/ic_bug_report.xml
+Source: Material Icons Outlined, bug_report (src/action/bug_report/materialiconsoutlined/24px.svg)
+Copyright: Google LLC
+License: Apache-2.0 (Apache-2.0.txt)
+Comment: Path unchanged.
+
 Files: app/src/main/res/drawable/ic_filter_alt.xml
 Source: Material Icons Outlined, filter_alt (src/action/filter_alt/materialiconsoutlined/24px.svg)
 Copyright: Google LLC

@@ -30,6 +30,7 @@ import dev.ondt.zulix.core.session.MessageWindow
 import dev.ondt.zulix.core.session.MoveNews
 import dev.ondt.zulix.core.session.OutgoingMessage
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.data.DebugOptions
 import dev.ondt.zulix.data.Draft
 import dev.ondt.zulix.data.DraftStore
 import dev.ondt.zulix.data.Drafts
@@ -38,6 +39,7 @@ import dev.ondt.zulix.data.PendingQuote
 import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.push.OpenConversation
+import dev.ondt.zulix.push.TestNotification
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.compose.QuotedMessage
 import dev.ondt.zulix.ui.compose.forward
@@ -107,8 +109,8 @@ class FeedViewModel @AssistedInject constructor(
     private val openConversation: OpenConversation,
     private val notifications: MessageNotifications,
     val menu: MessageMenu,
-    /** Empty in release. */
-    val extraActions: Set<@JvmSuppressWildcards ExtraMessageAction>,
+    val debugOptions: DebugOptions,
+    private val testNotification: TestNotification,
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
@@ -524,7 +526,5 @@ class FeedViewModel @AssistedInject constructor(
         viewModelScope.launch { action.run(with) }
     }
 
-    fun run(action: ExtraMessageAction, message: Message) {
-        viewModelScope.launch { action.run(message) }
-    }
+    suspend fun showTestNotification(message: Message) = testNotification.show(message)
 }

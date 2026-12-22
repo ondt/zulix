@@ -31,8 +31,8 @@ import kotlin.time.Duration.Companion.seconds
  * Everything the menu of a message can do, in the menu's order, which is the web app's
  * (web/templates/popovers/message_actions_popover.hbs at 13.5). What the web app has elsewhere or
  * not at all (Star, Copy text) has a place of its own. [MessageActionsSheet] shows the ones chosen
- * in Settings as tiles and the rest as a list, and Settings offers all of them as tiles, so an
- * action is here only once it works.
+ * in Settings as tiles and the rest as a list, and Settings offers all but the debug one as
+ * tiles, so an action is here only once it works.
  *
  * To add one:
  * 1. Add an entry at its place in the full order: quote, forward; edit, move, delete, report;
@@ -254,10 +254,19 @@ enum class MessageAction(
             show { dismiss -> SelectTextSheet(message, text, dismiss) }
         },
     ),
+
+    /** Only once it's turned on in Settings, under Debug, and never a tile. */
+    TEST_NOTIFICATION(
+        "test_notification",
+        Group.DEBUG,
+        Look(R.string.action_test_notification, R.drawable.ic_bug_report),
+        isShown = { offersTestNotification },
+        run = { viewModel.showTestNotification(message) },
+    ),
     ;
 
     /** Groups have a line between them in the list. */
-    enum class Group { REPLY, CHANGE, STAR, LATER, DETAILS, TEXT }
+    enum class Group { REPLY, CHANGE, STAR, LATER, DETAILS, TEXT, DEBUG }
 
     /** [short] is for a tile, which has room for about two words. */
     class Look(@param:StringRes val label: Int, @param:DrawableRes val icon: Int, @param:StringRes val short: Int = label)
@@ -265,6 +274,9 @@ enum class MessageAction(
     companion object {
         /** What fits in one row on a phone 360 dp wide. */
         const val MAX_TILES = 4
+
+        /** What Settings offers as tiles. */
+        val choosable = entries - TEST_NOTIFICATION
 
         val defaultTiles = listOf(QUOTE, COPY_TEXT, STAR, MARK_UNREAD)
     }
@@ -278,6 +290,8 @@ class MessageActionTarget(
     val now: Instant,
     /** Whether it's a long message with the rest of it behind "Show more". */
     val isCutShort: Boolean,
+    /** Whether [MessageAction.TEST_NOTIFICATION] is turned on. */
+    val offersTestNotification: Boolean,
 ) {
     /**
      * The web app's should_display_add_reaction_option, but for its hover button, which a phone hasn't

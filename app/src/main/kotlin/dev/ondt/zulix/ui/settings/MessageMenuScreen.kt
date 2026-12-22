@@ -223,7 +223,7 @@ fun MessageMenuContent(
         name = { stringResource(it.look.label) },
         icon = { AppIcon(it.look.icon, size = 20.dp, tint = ZulixTheme.colors.icon) },
     )
-    val rest = MessageAction.entries - tiles.toSet()
+    val rest = MessageAction.choosable - tiles.toSet()
     if (rest.isNotEmpty()) {
         Section { Text(stringResource(R.string.quick_actions_rest), style = small, color = muted) }
         rest.forEach { action ->

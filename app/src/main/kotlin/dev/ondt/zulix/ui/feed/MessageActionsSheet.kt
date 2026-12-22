@@ -233,11 +233,11 @@ fun MessageActionsSheet(
     text: String,
     quickReactions: List<Emoji>,
     tiles: List<MessageAction>,
-    extraActions: Collection<ExtraMessageAction>,
+    /** Whether [MessageAction.TEST_NOTIFICATION] is turned on. */
+    offersTestNotification: Boolean,
     onReact: (Emoji) -> Unit,
     onMoreEmoji: () -> Unit,
     onAction: (MessageAction) -> Unit,
-    onExtraAction: (ExtraMessageAction) -> Unit,
     onCustomize: () -> Unit,
     onDismiss: () -> Unit,
 ) = SheetWindow(onDismiss) { backShrinking ->
@@ -318,11 +318,10 @@ fun MessageActionsSheet(
         ) {
             val maxHeight = with(density) { (height - top - cardMin - gap).toDp() } - HandleHeight
             MenuContent(
-                pressed, realm, quickReactions, tiles, extraActions,
+                pressed, realm, quickReactions, tiles, offersTestNotification,
                 onReact = { close(now = { onReact(it) }) },
                 onMoreEmoji = { close(then = onMoreEmoji) },
                 onAction = { close(now = { onAction(it) }) },
-                onExtraAction = { close(now = { onExtraAction(it) }) },
                 onCustomize = { close(then = onCustomize) },
                 Modifier.heightIn(max = maxHeight),
             )
@@ -540,17 +539,16 @@ private fun MenuContent(
     realm: RealmState,
     quickReactions: List<Emoji>,
     chosenTiles: List<MessageAction>,
-    extraActions: Collection<ExtraMessageAction>,
+    offersTestNotification: Boolean,
     onReact: (Emoji) -> Unit,
     onMoreEmoji: () -> Unit,
     onAction: (MessageAction) -> Unit,
-    onExtraAction: (ExtraMessageAction) -> Unit,
     onCustomize: () -> Unit,
     modifier: Modifier,
 ) {
     val message = pressed.message
     // As they were when the menu opened, so nothing moves under your finger.
-    val target = remember { MessageActionTarget(message, realm, Instant.now(), pressed.length.isCutShort) }
+    val target = remember { MessageActionTarget(message, realm, Instant.now(), pressed.length.isCutShort, offersTestNotification) }
     val shown = remember { MessageAction.entries.filter { it.isShown(target) } }
     val tiles = remember { chosenTiles.filter { it in shown } }
     val groups = remember { (shown - tiles.toSet()).groupBy { it.group }.values.toList() }
@@ -572,12 +570,6 @@ private fun MenuContent(
                 ListRow(look.icon, stringResource(look.label), color ?: ZulixTheme.colors.menuIcon, color ?: ZulixTheme.colors.text) {
                     onAction(it)
                 }
-            }
-            GroupDivider()
-        }
-        if (extraActions.isNotEmpty()) {
-            extraActions.forEach {
-                ListRow(it.icon, stringResource(it.label), ZulixTheme.colors.menuIcon, ZulixTheme.colors.text) { onExtraAction(it) }
             }
             GroupDivider()
         }

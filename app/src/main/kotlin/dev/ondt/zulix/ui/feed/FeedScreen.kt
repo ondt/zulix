@@ -299,7 +299,7 @@ fun FeedScreen(
                 text = text,
                 quickReactions = remember(current) { viewModel.menu.quickReactions.value },
                 tiles = remember(current) { viewModel.menu.tiles.value },
-                extraActions = viewModel.extraActions,
+                offersTestNotification = remember(current) { viewModel.debugOptions.testNotification.value },
                 onReact = { viewModel.toggleReaction(message, it) },
                 onMoreEmoji = { viewModel.reactingTo = message },
                 onAction = { action ->
@@ -308,7 +308,6 @@ fun FeedScreen(
                     }
                     viewModel.run(action, with)
                 },
-                onExtraAction = { viewModel.run(it, message) },
                 onCustomize = { current.navigate(Screen.MessageMenuSettings) },
                 onDismiss = {
                     viewModel.pressed = null
