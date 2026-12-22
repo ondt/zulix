@@ -135,7 +135,9 @@ import coil3.request.CachePolicy
 import coil3.request.ErrorResult
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
+import coil3.request.allowHardware
 import coil3.request.crossfade
+import coil3.request.maxBitmapSize
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.content.sendsLoginTo
 import dev.ondt.zulix.core.session.ConnectionStatus
@@ -159,7 +161,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.net.URI
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /**
  * The images of a view, to swipe between. Opened from a feed, it's a second view of that feed
@@ -854,7 +858,8 @@ private fun ImagePage(
  * The picture at [url] in its own size, to zoom into, or null for the one fitted to the screen
  * ([full]) to stay. It takes tens of megabytes, so it's loaded only once you zoom in, it goes when
  * the pager leaves the page, and Coil's memory cache doesn't keep it. Its file is in Coil's disk cache
- * by then. Coil makes it 4096 px on its longer side at most. If it can't be loaded, or it was no
+ * by then. Coil makes it 4096 px on its longer side at most, but a long one, such as a screenshot
+ * of a whole page, may have as many pixels as 4096 x 4096. If it can't be loaded, or it was no
  * larger, the fitted one stays. So does a moving one, which would start over and is drawn sharp anyway.
  */
 @Composable
@@ -866,9 +871,17 @@ private fun rememberSharpPicture(url: String, full: SuccessResult?, isZoomed: Bo
     val loads = isWanted && full != null && full.isSampled && full.image is BitmapImage
     var sharp by remember(url, loads) { mutableStateOf<Painter?>(null) }
     LaunchedEffect(url, loads) {
-        if (!loads) return@LaunchedEffect
-        val request = ImageRequest.Builder(context).data(url).size(coil3.size.Size.ORIGINAL).memoryCachePolicy(CachePolicy.DISABLED).build()
-        val image = (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image
+        if (!loads || full == null) return@LaunchedEffect
+        val request = ImageRequest.Builder(context).data(url).size(coil3.size.Size.ORIGINAL).memoryCachePolicy(CachePolicy.DISABLED)
+        val aspect = full.image.width.toFloat() / full.image.height
+        if (maxOf(aspect, 1 / aspect) > LONG_ASPECT) {
+            // The pixels a square one may have, in this one's shape. Not every graphics chip takes a
+            // hardware bitmap that long; Android draws an ordinary one in parts.
+            request.maxBitmapSize(
+                coil3.size.Size(ceil(MAX_SHARP_SIDE * sqrt(aspect)).toInt(), ceil(MAX_SHARP_SIDE / sqrt(aspect)).toInt()),
+            ).allowHardware(false)
+        }
+        val image = (SingletonImageLoader.get(context).execute(request.build()) as? SuccessResult)?.image
         if (image != null && image.size <= MAX_DRAWN_BYTES) sharp = image.asPainter(context)
     }
     return sharp
@@ -1112,6 +1125,12 @@ private const val PREFETCH_THUMBNAILS = 3
 
 /** How long the full picture may take over the small one before a line says it's loading. */
 private const val STATUS_DELAY_MILLIS = 500L
+
+/** The most pixels Coil lets a bitmap's side have, and the side of the square whose pixels a long one may have. */
+private const val MAX_SHARP_SIDE = 4096
+
+/** How many times longer than wide, or wider than long, a picture is to count as long. */
+private const val LONG_ASPECT = 3f
 
 /** Android refuses to draw a larger bitmap, and throws. Only a 16-bit picture gets there. */
 private const val MAX_DRAWN_BYTES = 100L * 1024 * 1024
