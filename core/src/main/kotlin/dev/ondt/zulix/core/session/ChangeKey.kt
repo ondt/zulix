@@ -2,11 +2,15 @@ package dev.ondt.zulix.core.session
 
 import dev.ondt.zulix.core.api.Event
 import dev.ondt.zulix.core.api.ZulipException
+import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.MessageFlag
+import dev.ondt.zulix.core.model.TopicVisibility
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonPrimitive
 
 /** The one thing a waiting change sets, such as the star of a message. Two changes of the same thing have equal keys. */
 @Serializable
@@ -15,12 +19,18 @@ internal sealed interface ChangeKey {
     @Serializable
     @SerialName("flag")
     data class Flag(val messageId: Long, val flag: String) : ChangeKey
+
+    /** Whether you mute, unmute or follow a topic: [TopicVisibility.apiValue]. */
+    @Serializable
+    @SerialName("topic")
+    data class Topic(val topic: Conversation.Topic) : ChangeKey
 }
 
 /** The message whose flags or reactions it changes, if it's one of those. */
 internal val ChangeKey.messageId: Long?
     get() = when (this) {
         is ChangeKey.Flag -> messageId
+        is ChangeKey.Topic -> null
     }
 
 /** The events that say each of these has that value, as the server would send them: flags together, the rest one by one. */
@@ -30,6 +40,7 @@ internal fun eventsOf(values: Map<ChangeKey, JsonElement>): List<Event> {
     for ((key, value) in values) {
         when (key) {
             is ChangeKey.Flag -> flags.getOrPut(key.flag to value.isOn, ::ArrayList) += key.messageId
+            is ChangeKey.Topic -> events += Event.UserTopic(key.topic.channelId, key.topic.topic, value.int)
         }
     }
     for ((change, ids) in flags) events += Event.UpdateFlags(if (change.second) "add" else "remove", change.first, ids)
@@ -39,6 +50,7 @@ internal fun eventsOf(values: Map<ChangeKey, JsonElement>): List<Event> {
 /** What [event] says the server now has, for the changes that may wait for it. */
 internal fun Event.saidValues(): Map<ChangeKey, JsonElement> = when (this) {
     is Event.UpdateFlags -> JsonPrimitive(op == "add").let { value -> messages.associate { ChangeKey.Flag(it, flag) to value } }
+    is Event.UserTopic -> mapOf(ChangeKey.Topic(Conversation.Topic(channelId, topic)) to JsonPrimitive(visibilityPolicy))
     else -> emptyMap()
 }
 
@@ -50,6 +62,8 @@ internal fun Event.without(keys: Set<ChangeKey>): Event? = when (this) {
 
 internal val JsonElement.isOn get() = this == ON
 
+internal val JsonElement.int get() = jsonPrimitive.int
+
 internal val ON = JsonPrimitive(true)
 internal val OFF = JsonPrimitive(false)
 internal fun onOrOff(isOn: Boolean) = if (isOn) ON else OFF
@@ -59,6 +73,7 @@ enum class ChangeKind {
     STAR,
     COLLAPSE,
     LINK_PREVIEWS,
+    TOPIC_VISIBILITY,
     OTHER,
 }
 
@@ -70,6 +85,8 @@ internal val ChangeKey.kind: ChangeKind
             MessageFlag.HIDE_LINK_PREVIEWS -> ChangeKind.LINK_PREVIEWS
             else -> ChangeKind.OTHER
         }
+
+        is ChangeKey.Topic -> ChangeKind.TOPIC_VISIBILITY
     }
 
 /** The server refused a change of yours, which was undone. */

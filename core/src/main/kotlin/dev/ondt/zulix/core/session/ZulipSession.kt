@@ -173,6 +173,7 @@ class ZulipSession(
         savedParts?.let { parts -> SavedChanges(parts) { debugLog("Waiting changes: not read or written: $it") } },
         beforeStore = { store.inOrder(it) },
         state = { _state.value },
+        isDraining = { draining.isNotEmpty() },
         show = ::apply,
     )
 
@@ -699,6 +700,7 @@ class ZulipSession(
         waiting.hearState { key ->
             when (key) {
                 is ChangeKey.Flag -> if (key.flag == MessageFlag.STARRED) onOrOff(key.messageId in told.starred) else null
+                is ChangeKey.Topic -> JsonPrimitive(told.visibility(key.topic).apiValue)
             }
         }
         val state = watch.over(told).let { it.copy(unreads = it.unreads.remove(readHere)) }
@@ -2143,20 +2145,13 @@ class ZulipSession(
 
     /**
      * Mutes, unmutes or follows a topic, or sets it back to its channel's default, on every device of
-     * yours. Shows at once, and undoes that if the server refuses.
+     * yours, as one of the [WaitingChanges]. Returns once the server has it, or throws why it refused.
      */
-    suspend fun setTopicVisibility(topic: Conversation.Topic, visibility: TopicVisibility) = withContext(confined + NonCancellable) {
-        val previous = _state.value?.visibility(topic) ?: return@withContext
-        if (previous == visibility) return@withContext
-        fun show(value: TopicVisibility) = apply(Event.UserTopic(topic.channelId, topic.topic, value.apiValue))
-        show(visibility)
-        try {
-            api.setTopicVisibility(topic.channelId, topic.topic, visibility.apiValue)
-        } catch (e: Exception) {
-            if (_state.value?.visibility(topic) == visibility) show(previous)
-            throw e
+    suspend fun setTopicVisibility(topic: Conversation.Topic, visibility: TopicVisibility) =
+        waiting.setAndWait(listOf(ChangeKey.Topic(topic)), JsonPrimitive(visibility.apiValue)) {
+            // Nothing to change while there's no state.
+            JsonPrimitive((_state.value?.visibility(topic) ?: visibility).apiValue)
         }
-    }
 
     private suspend fun changeSetting(name: String, value: JsonPrimitive, current: (UserSettings) -> JsonPrimitive) =
         withContext(confined + NonCancellable) {

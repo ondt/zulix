@@ -5,6 +5,7 @@ import dev.ondt.zulix.core.api.UnreadableAnswerException
 import dev.ondt.zulix.core.api.ZulipApi
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.model.MessageFlag
+import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.store.LocalChanges
 import dev.ondt.zulix.core.store.MessageFlags
 import dev.ondt.zulix.core.store.StoredMessage
@@ -29,6 +30,7 @@ import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -77,6 +79,8 @@ internal class WaitingChanges(
     /** Runs a block on the store's thread, after what it was asked before and before what it's asked next. */
     private val beforeStore: (() -> Unit) -> Unit,
     private val state: () -> RealmState?,
+    /** Whether events of an earlier queue are still to come, which may say that a topic was renamed. */
+    private val isDraining: () -> Boolean,
     private val show: (Event) -> Unit,
 ) : LocalChanges {
     /** One change. Its value is [wanted] here and [onServer] there, as far as the app knows. */
@@ -265,7 +269,11 @@ internal class WaitingChanges(
     private fun next(): List<Change>? {
         // Without a state, a refusal couldn't be undone.
         if (isClosed || isStopped || state() == null) return null
-        val due = waiting.values.filter { !it.isSending && !it.isResting && (it.isUncertain || it.wanted != it.onServer) }
+        val due =
+            waiting.values.filter {
+                !(it.key is ChangeKey.Topic && isDraining()) && !it.isSending && !it.isResting &&
+                    (it.isUncertain || it.wanted != it.onServer)
+            }
         val first = due.minByOrNull { it.failures } ?: return null
         val flag = (first.key as? ChangeKey.Flag)?.flag ?: return listOf(first)
         return due.filter { (it.key as? ChangeKey.Flag)?.flag == flag && it.wanted == first.wanted && it.batch == first.batch }.take(
@@ -313,6 +321,7 @@ internal class WaitingChanges(
     private suspend fun request(keys: List<ChangeKey>, value: JsonElement) {
         when (val key = keys.first()) {
             is ChangeKey.Flag -> api.updateFlag(keys.map { it.messageId!! }, key.flag, value.isOn)
+            is ChangeKey.Topic -> api.setTopicVisibility(key.topic.channelId, key.topic.topic, value.int)
         }
     }
 
@@ -429,6 +438,7 @@ internal class WaitingChanges(
             save()
             return event
         }
+        if (event is Event.UpdateMessage) follow(event)
         val outdated = HashSet<ChangeKey>()
         var isNews = false
         for ((key, value) in event.saidValues()) {
@@ -443,10 +453,27 @@ internal class WaitingChanges(
         return if (outdated.isEmpty()) event else event.without(outdated)
     }
 
+    /** When a whole topic moves, the server takes its visibility along, so a change of it goes to the topic's new place. */
+    private fun follow(event: Event.UpdateMessage) {
+        if (event.propagateMode != "change_all") return
+        val (from, to) = event.topicMove() ?: return
+        if (from == to) return
+        val change = waiting[ChangeKey.Topic(from)] ?: return
+        val moved = ChangeKey.Topic(to)
+        val there = JsonPrimitive(state()?.visibility(to)?.apiValue ?: return)
+        settle(change)
+        if (moved !in waiting) waiting[moved] = Change(moved, change.wanted, there).also { it.isUncertain = true }
+        eventsOf(mapOf(change.key to JsonPrimitive(TopicVisibility.INHERIT.apiValue))).forEach(show)
+        showPending()
+        save()
+        wake()
+    }
+
     /** Whether register says what the server has, which is newer than any event of an earlier queue. */
     private val ChangeKey.isInRegister: Boolean
         get() = when (this) {
             is ChangeKey.Flag -> flag == MessageFlag.STARRED
+            is ChangeKey.Topic -> true
         }
 
     /**
@@ -489,6 +516,8 @@ internal class WaitingChanges(
                             val bit = MessageFlags.bit(key.flag) ?: 0
                             row.copy(flags = if (value.isOn) row.flags or bit else row.flags and bit.inv())
                         }
+
+                        is ChangeKey.Topic -> row
                     }
                 }
             }

@@ -87,5 +87,6 @@ private val ChangeKind.failureText
         ChangeKind.COLLAPSE -> R.string.unseen_collapse
         ChangeKind.LINK_PREVIEWS -> R.string.unseen_link_previews
         ChangeKind.STAR -> R.string.unseen_star
+        ChangeKind.TOPIC_VISIBILITY -> R.string.unseen_topic_visibility
         ChangeKind.OTHER -> R.string.unseen_change
     }

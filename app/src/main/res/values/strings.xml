@@ -967,6 +967,7 @@
     <string name="unseen_collapse">Couldn\'t collapse or expand the message: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_link_previews">Couldn\'t change the message\'s link previews: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_star">Couldn\'t star or unstar the message: <xliff:g id="reason">%s</xliff:g></string>
+    <string name="unseen_topic_visibility">Couldn\'t change the topic\'s notifications: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_change">Couldn\'t save a change: <xliff:g id="reason">%s</xliff:g></string>
     <string name="error_offline">Can\'t reach the server. Check your connection.</string>
     <string name="error_unexpected">Something went wrong: <xliff:g id="detail">%s</xliff:g></string>
