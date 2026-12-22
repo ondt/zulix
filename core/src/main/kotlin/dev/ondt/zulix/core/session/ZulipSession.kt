@@ -1272,6 +1272,8 @@ class ZulipSession(
 
             is Event.Submessage -> onSubmessage(event, after.selfUserId)
 
+            is Event.ChannelChanged -> if (event.historyPublicToSubscribers != null) probed -= event.channelId
+
             is Event.Ignored -> if (event.error != null) onUnparseableEvent(event)
 
             else -> Unit

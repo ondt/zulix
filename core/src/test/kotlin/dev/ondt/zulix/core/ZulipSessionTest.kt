@@ -67,7 +67,7 @@ class ZulipSessionTest {
         server.push("""{"type":"update_message_flags","op":"add","flag":"starred","messages":[5],"all":false}""")
         server.push("""{"type":"update_message_flags","op":"remove","flag":"starred","messages":[3],"all":false}""")
         server.push("""{"type":"delete_message","message_ids":[4],"message_type":"stream","stream_id":7,"topic":"lunch"}""")
-        server.push("""{"type":"stream","op":"update","stream_id":9,"name":"secret","property":"history_public_to_subscribers","value":true}""")
+        server.push("""{"type":"stream","op":"update","stream_id":9,"name":"secret","property":"invite_only","value":true,"history_public_to_subscribers":true}""")
         settle()
         assertEquals(setOf(5L), state.starred)
         assertTrue(state.channels.getValue(9).historyPublicToSubscribers)

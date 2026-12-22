@@ -318,9 +318,9 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
     )
 
     is Event.ChannelChanged -> channels[event.channelId]?.let {
-        copy(channels = channels.put(it.id, it.with(event.property, event.value)))
+        copy(channels = channels.put(it.id, it.with(event)))
     } ?: otherChannels[event.channelId]?.let {
-        copy(otherChannels = otherChannels.put(it.id, it.with(event.property, event.value)))
+        copy(otherChannels = otherChannels.put(it.id, it.with(event)))
     } ?: this
 
     is Event.ChannelFolderAdded -> copy(folders = folders.put(event.folder.id, event.folder.toFolder()))
@@ -497,6 +497,9 @@ internal fun Event.UpdateMessage.isResolvingOnly(to: Conversation.Topic): Boolea
     return from.removePrefix(RESOLVED_TOPIC_PREFIX) == to.topic.removePrefix(RESOLVED_TOPIC_PREFIX)
 }
 
+private fun Channel.with(event: Event.ChannelChanged): Channel = with(event.property, event.value)
+    .let { it.copy(historyPublicToSubscribers = event.historyPublicToSubscribers ?: it.historyPublicToSubscribers) }
+
 private fun Channel.with(property: String, value: JsonElement): Channel = when (property) {
     "name" -> copy(name = value.string ?: name)
     "description" -> copy(description = value.string ?: description)
@@ -507,7 +510,6 @@ private fun Channel.with(property: String, value: JsonElement): Channel = when (
     "is_archived" -> copy(isArchived = value.boolean ?: isArchived)
     "is_recently_active" -> copy(isRecentlyActive = value.boolean ?: isRecentlyActive)
     "folder_id" -> copy(folderId = (value as? JsonPrimitive)?.intOrNull)
-    "history_public_to_subscribers" -> copy(historyPublicToSubscribers = value.boolean ?: historyPublicToSubscribers)
     "topics_policy" -> copy(topicsPolicy = TopicsPolicy.of(value.string) ?: topicsPolicy)
     "can_administer_channel_group" -> copy(rules = rules.copy(canAdminister = GroupSetting.of(value)))
     "can_move_messages_within_channel_group" -> copy(rules = rules.copy(canMoveWithin = GroupSetting.of(value)))

@@ -97,7 +97,13 @@ sealed interface Event {
 
     /** A personal channel setting (color, mute, pin) or a property of the channel itself. */
     @Serializable
-    data class ChannelChanged(@SerialName("stream_id") val channelId: Int, val property: String, val value: JsonElement = JsonNull) : Event
+    data class ChannelChanged(
+        @SerialName("stream_id") val channelId: Int,
+        val property: String,
+        val value: JsonElement = JsonNull,
+        /** Whether subscribers can now read what was sent before they joined. Only comes with "invite_only". */
+        @SerialName("history_public_to_subscribers") val historyPublicToSubscribers: Boolean? = null,
+    ) : Event
 
     /** Channels that you can now see, whether or not you're subscribed. */
     @Serializable
