@@ -30,6 +30,14 @@ sealed interface Narrow {
     @Serializable
     data object Starred : Narrow
 
+    /** Every direct message, of all conversations. */
+    @Serializable
+    data object AllDirect : Narrow
+
+    /** Everything [userId] wrote that reached you. */
+    @Serializable
+    data class SentBy(val userId: Int) : Narrow
+
     /** Whether the feed shows a single conversation, so every message has the same recipient. */
     val isConversation get() = this is InConversation
 
@@ -44,6 +52,8 @@ sealed interface Narrow {
         Mentions -> message.isMentioned
         Reactions -> message.reactions.isNotEmpty()
         Starred -> MessageFlag.STARRED in message.flags
+        AllDirect -> message.conversation is Conversation.Direct
+        is SentBy -> message.senderId == userId
     }
 
     fun toApi(selfUserId: Int): JsonArray = buildJsonArray {
@@ -77,6 +87,10 @@ sealed interface Narrow {
             }
 
             Starred -> term("is", JsonPrimitive("starred"))
+
+            AllDirect -> term("is", JsonPrimitive("dm"))
+
+            is SentBy -> term("sender", JsonPrimitive(narrow.userId))
         }
     }
 }

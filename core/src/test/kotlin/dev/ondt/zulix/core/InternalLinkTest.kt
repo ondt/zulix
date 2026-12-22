@@ -25,7 +25,8 @@ class InternalLinkTest {
 
     @Test fun ignoresOtherServersAndUnknownSearches() {
         assertNull(parse("https://elsewhere.example.com/#narrow/channel/7"))
-        assertNull(parse("/#narrow/sender/5"))
+        assertNull(parse("/#narrow/search/lunch"))
+        assertNull(parse("/#narrow/channel/7/sender/5"))
         assertNull(parse("https://example.com/"))
     }
 

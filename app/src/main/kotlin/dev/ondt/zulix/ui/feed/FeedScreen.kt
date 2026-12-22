@@ -573,6 +573,17 @@ private fun FeedTitle(narrow: Narrow, realm: RealmState?, channel: Channel?, onN
 
         Narrow.Starred -> title(stringResource(R.string.starred))
 
+        Narrow.AllDirect -> title(stringResource(R.string.direct_message_feed))
+
+        is Narrow.SentBy -> title(
+            if (narrow.userId == realm?.selfUserId) {
+                stringResource(R.string.messages_sent_by_you)
+            } else {
+                val person = realm?.let { conversationTitle(Conversation.Direct.of(listOf(narrow.userId), it.selfUserId), it) }
+                stringResource(R.string.messages_sent_by, person.orEmpty())
+            },
+        )
+
         is Narrow.InChannel -> Column {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(channel?.name.orEmpty(), Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -596,7 +607,8 @@ private fun FeedTitle(narrow: Narrow, realm: RealmState?, channel: Channel?, onN
 
 @Composable
 private fun FeedMenu(narrow: Narrow, actions: FeedActions, onNavigate: (Screen) -> Unit) {
-    if (narrow == Narrow.Starred || narrow == Narrow.Mentions || narrow == Narrow.Reactions) return
+    // As the web app's can_mark_messages_read.
+    if (narrow == Narrow.Starred || narrow == Narrow.Mentions || narrow == Narrow.Reactions || narrow is Narrow.SentBy) return
     var isOpen by remember { mutableStateOf(false) }
     Box {
         AppIconButton(R.drawable.ic_more_vertical, stringResource(R.string.more_options), { isOpen = true })

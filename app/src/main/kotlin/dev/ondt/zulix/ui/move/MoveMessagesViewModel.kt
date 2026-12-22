@@ -49,7 +49,8 @@ import java.time.Instant
 /** The form for this message, opened from a feed of [narrow]. Null for a direct message, which can't be moved. */
 fun Message.moveMessages(narrow: Narrow): Screen.MoveMessages? = (conversation as? Conversation.Topic)?.let {
     // The web app's views that may have only some messages of a topic (filter.ts contains_no_partial_conversations).
-    val isPartial = narrow == Narrow.Mentions || narrow == Narrow.Starred || narrow == Narrow.Reactions
+    val isPartial = narrow == Narrow.Mentions || narrow == Narrow.Starred || narrow == Narrow.Reactions ||
+        narrow is Narrow.SentBy
     Screen.MoveMessages(it, id, senderId, sentAt.epochSecond, suggestsOne = isPartial)
 }
 

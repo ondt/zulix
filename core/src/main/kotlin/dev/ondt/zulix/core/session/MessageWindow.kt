@@ -239,7 +239,7 @@ class MessageWindow internal constructor(
     /**
      * The first unread message of the narrow, from the unread list register gave and events
      * keep current, as the server's first_unread would: in the narrows that list covers.
-     * Starred and reactions ask the store. Where the list left out older unread messages and
+     * Starred, reactions and what a person sent ask the store. Where the list left out older unread messages and
      * nothing is found, only the server knows.
      */
     private suspend fun firstUnread(realm: RealmState): Long? {
@@ -255,7 +255,10 @@ class MessageWindow internal constructor(
 
             Narrow.CombinedFeed -> unreads.byConversation.filterKeys { !realm.isMuted(it) }.values.flatten().minOrNull()
 
-            Narrow.Starred, Narrow.Reactions -> {
+            Narrow.AllDirect ->
+                unreads.byConversation.filterKeys { it is Conversation.Direct }.values.flatten().minOrNull()
+
+            Narrow.Starred, Narrow.Reactions, is Narrow.SentBy -> {
                 val filter = RowFilter.of(narrow, realm.selfUserId)
                 val spans = known(realm).list
                 session.store.readAt {

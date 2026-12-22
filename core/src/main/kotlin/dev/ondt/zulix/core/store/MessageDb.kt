@@ -96,6 +96,8 @@ sealed interface RowFilter {
 
     /** Messages of [senderId] with reactions. */
     data class Reactions(val senderId: Int) : RowFilter
+    data class SentBy(val senderId: Int) : RowFilter
+    data object AllDirect : RowFilter
     data object All : RowFilter
 
     companion object {
@@ -105,6 +107,8 @@ sealed interface RowFilter {
             Narrow.Mentions -> Mentions
             Narrow.Starred -> Starred
             Narrow.Reactions -> Reactions(selfUserId)
+            is Narrow.SentBy -> SentBy(narrow.userId)
+            Narrow.AllDirect -> AllDirect
             Narrow.CombinedFeed -> All
         }
     }

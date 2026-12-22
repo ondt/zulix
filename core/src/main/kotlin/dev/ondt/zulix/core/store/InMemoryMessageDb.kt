@@ -213,6 +213,8 @@ class InMemoryMessageDb : MessageDb {
         RowFilter.Mentions -> message.flags and MessageFlags.MENTIONS != 0
         RowFilter.Starred -> message.flags and MessageFlags.STARRED != 0
         is RowFilter.Reactions -> message.senderId == senderId && message.reactions.isNotEmpty()
+        is RowFilter.SentBy -> message.senderId == senderId
+        RowFilter.AllDirect -> message.conversation is Conversation.Direct
         RowFilter.All -> true
     }
 

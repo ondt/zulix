@@ -199,6 +199,10 @@
     <string name="loading_older">Loading older messages…</string>
 
     <!-- Messages -->
+    <!-- The web app's titles of these feeds (filter.ts get_title) -->
+    <string name="direct_message_feed">Direct message feed</string>
+    <string name="messages_sent_by_you">Messages sent by you</string>
+    <string name="messages_sent_by">Messages sent by %1$s</string>
     <string name="feed_empty">Nothing here yet</string>
     <string name="channel_gone">This channel doesn\'t exist, or you are not allowed to view it.</string>
     <string name="channel_archived">This channel has been archived.</string>
@@ -244,6 +248,9 @@
     <string name="action_message_details">Show message details</string>
     <string name="message_details">Message details</string>
     <string name="action_test_notification">Show test notification</string>
+    <!-- The web app's user card has this -->
+    <string name="action_sent_by">View messages sent</string>
+    <string name="action_sent_by_short">Messages sent</string>
     <string name="action_copy_link">Copy link to message</string>
     <string name="action_copy_link_short">Copy link</string>
     <string name="action_quote">Quote message</string>

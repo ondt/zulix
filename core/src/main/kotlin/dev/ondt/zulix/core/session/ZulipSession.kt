@@ -1980,8 +1980,10 @@ class ZulipSession(
 
         Narrow.Starred -> realm.starred.filter { it in realm.unreads }
 
-        // Only the store knows what was reacted to.
-        Narrow.Reactions -> store.readAt {
+        Narrow.AllDirect -> realm.unreads.byConversation.filterKeys { it is Conversation.Direct }.values.flatten()
+
+        // Only the store knows what was reacted to, and who wrote what.
+        Narrow.Reactions, is Narrow.SentBy -> store.readAt {
             ids(RowFilter.of(narrow, realm.selfUserId), 0, LIVE, false, Int.MAX_VALUE, unreadOnly = true)
         }.first
     }

@@ -665,6 +665,8 @@ class SqliteMessageDb(private val context: Context, path: String?, private val s
         RowFilter.Mentions -> "flags & ${MessageFlags.MENTIONS} != 0" to emptyArray()
         RowFilter.Starred -> "flags & 2 != 0" to emptyArray()
         is RowFilter.Reactions -> "reactions IS NOT NULL AND sender_id = ?" to arrayOf("$senderId")
+        is RowFilter.SentBy -> "sender_id = ?" to arrayOf("$senderId")
+        RowFilter.AllDirect -> "channel_id IS NULL" to emptyArray()
         RowFilter.All -> "1" to emptyArray()
     }
 

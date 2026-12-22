@@ -225,7 +225,7 @@ fun HomeContent(
                                     tab,
                                     onBack = null,
                                     onSearch = { onNavigate(Screen.Search()) },
-                                    actions = { ViewActions(tab, state) },
+                                    actions = { ViewActions(tab, state, onNavigate) },
                                 )
                                 Box(Modifier.padding(sides).consumeWindowInsets(sides).fillMaxSize()) {
                                     if (tab == HomeView.MORE) {
@@ -289,7 +289,7 @@ fun HomeListContent(
     onNavigate: (Screen) -> Unit,
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
 ) = Scaffold(
-    topBar = { HomeTopBar(view, onBack, onSearch = { onNavigate(Screen.Search()) }, actions = { ViewActions(view, state) }) },
+    topBar = { HomeTopBar(view, onBack, onSearch = { onNavigate(Screen.Search()) }, actions = { ViewActions(view, state, onNavigate) }) },
     floatingActionButton = { if (state != null) NewMessageButton(onNavigate) },
     snackbarHost = { SnackbarHost(snackbar) },
     containerColor = ZulixTheme.colors.background,
@@ -375,14 +375,21 @@ private fun HomeTopBar(view: HomeView, onBack: (() -> Unit)?, onSearch: () -> Un
         colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulixTheme.colors.navigation),
     )
 
-/** A list's own actions at the end of its top bar: the Inbox's filter menu and Recent's sort menu. */
+/** A list's own actions at the end of its top bar: the Inbox's filter menu, Recent's sort menu and every direct message in one feed. */
 @Composable
-private fun ViewActions(view: HomeView, state: HomeUiState?) {
+private fun ViewActions(view: HomeView, state: HomeUiState?, onNavigate: (Screen) -> Unit) {
     if (view == HomeView.INBOX && state != null) {
         val viewModel: HomeViewModel = hiltViewModel()
         InboxFilterMenu(state.inboxFilter, viewModel::setInboxFilter)
     }
     if (view == HomeView.RECENT && state != null) RecentSortMenu()
+    if (view == HomeView.DIRECT) {
+        AppIconButton(
+            R.drawable.ic_all_messages,
+            stringResource(R.string.direct_message_feed),
+            { onNavigate(Screen.Feed(Narrow.AllDirect)) },
+        )
+    }
 }
 
 private fun HomeUiState?.unreadIn(view: HomeView): Int = when (view) {

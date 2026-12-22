@@ -170,6 +170,7 @@ object NarrowKey {
     const val MENTIONS = "mentions"
     const val STARRED = "starred"
     const val REACTIONS = "reactions"
+    const val DIRECT = "direct"
 
     fun of(narrow: Narrow): String = when (narrow) {
         is Narrow.InConversation -> MessageCodec.key(narrow.conversation)
@@ -178,6 +179,8 @@ object NarrowKey {
         Narrow.Mentions -> MENTIONS
         Narrow.Starred -> STARRED
         Narrow.Reactions -> REACTIONS
+        Narrow.AllDirect -> DIRECT
+        is Narrow.SentBy -> "from${narrow.userId}"
     }
 
     fun channel(channelId: Int) = "c$channelId"

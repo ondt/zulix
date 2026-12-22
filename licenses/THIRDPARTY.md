@@ -297,6 +297,13 @@ License: ISC (Lucide-ISC.txt)
 Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an Android vector
  drawable.
 
+Files: app/src/main/res/drawable/ic_message_square.xml
+Source: Zulip 13.5, web/icons/message-square.svg
+Copyright: 2013-2023 Cole Bemis (https://feathericons.com)
+License: Expat (MIT, Feather-MIT.txt)
+Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an Android vector
+ drawable.
+
 Files: app/src/main/res/drawable/ic_minus.xml
 Source: Zulip 13.5, web/icons/minus.svg
 Copyright: 2013-2023 Cole Bemis, Lucide Contributors 2025 (https://lucide.dev/icons/minus)

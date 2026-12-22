@@ -21,6 +21,7 @@ fun parseInternalLink(url: String, realmUrl: String, selfUserId: Int): InternalL
     var direct: Conversation.Direct? = null
     var messageId: Long? = null
     var flag: String? = null
+    var senderId: Int? = null
     for ((operator, operand) in parts.chunked(2).filter { it.size == 2 }.map { it[0] to it[1] }) {
         when (operator) {
             "channel", "stream" -> channelId = operand.substringBefore('-').toIntOrNull() ?: return null
@@ -38,15 +39,21 @@ fun parseInternalLink(url: String, realmUrl: String, selfUserId: Int): InternalL
 
             "is" -> flag = operand
 
+            "sender", "from" -> senderId = if (operand == "me") selfUserId else operand.substringBefore('-').toIntOrNull() ?: return null
+
             else -> return null // a search this app can't show yet
         }
     }
+    // Together with anything else, that's a search.
+    if (senderId != null && (channelId != null || topic != null || direct != null || flag != null)) return null
     val narrow = when {
+        senderId != null -> Narrow.SentBy(senderId)
         channelId != null && topic != null -> Narrow.InConversation(Conversation.Topic(channelId, topic))
         channelId != null -> Narrow.InChannel(channelId)
         direct != null -> Narrow.InConversation(direct)
         flag == "starred" -> Narrow.Starred
         flag == "mentioned" -> Narrow.Mentions
+        flag == "dm" || flag == "private" -> Narrow.AllDirect
         else -> return null
     }
     return InternalLink(narrow, messageId)
