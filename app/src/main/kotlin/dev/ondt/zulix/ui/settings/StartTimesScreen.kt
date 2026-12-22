@@ -2,31 +2,37 @@ package dev.ondt.zulix.ui.settings
 
 import android.content.res.Resources
 import androidx.annotation.StringRes
-import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -108,6 +114,7 @@ fun StartTimesContent(entries: List<StartEntry>?, onBack: () -> Unit, onClear: (
             medians + "\n\n" + logText(all, { it.at }, resources::title, resources::details)
         }
     }
+    val columns = rememberColumns(entries.orEmpty())
     LogPage(stringResource(R.string.start_times), onBack, copy, onClear.takeUnless { entries.isNullOrEmpty() }) {
         item { PageNote(stringResource(R.string.start_times_note)) }
         if (entries == null) return@LogPage
@@ -126,15 +133,17 @@ fun StartTimesContent(entries: List<StartEntry>?, onBack: () -> Unit, onClear: (
                 SectionDivider()
             }
         }
-        item { Section { Legend() } }
-        // One that took much longer than the rest is cut off rather than making the others too short to compare.
-        val typical = entries.map { it.total }.filter { it > 0 }.median() ?: 1
-        val scale = minOf(entries.maxOf { it.total }, typical * 3).coerceAtLeast(1)
+        // The longest that isn't far from the usual fills the width. Longer ones are cut off, or the rest would be too short to compare.
+        val totals = entries.map { it.total }.filter { it > 0 }
+        val typical = totals.median() ?: 1
+        val scale = totals.filter { it <= typical * 2 }.maxOrNull() ?: 1
         logRows(entries, { it.at }) { entry ->
-            Column {
-                LogRow(entry.at, resources.title(entry), resources.details(entry))
-                if (entry.kind != StartEntry.Kind.NOT_RECORDED) PartsBar(entry, scale)
+            if (entry.kind == StartEntry.Kind.NOT_RECORDED) {
+                LogRow(entry.at, resources.title(entry), emptyList())
+            } else {
+                Start(entry, scale, columns)
             }
+            SectionDivider()
         }
     }
 }
@@ -154,53 +163,150 @@ private fun Resources.title(entry: StartEntry): String {
     return if (entry.content == null) name else getString(R.string.start_title, name, duration(entry.content))
 }
 
-private fun Resources.details(entry: StartEntry): List<String> = listOfNotNull(
+private fun Resources.points(entry: StartEntry): List<String> = listOfNotNull(
     entry.firstFrame?.let { getString(R.string.start_first_frame, duration(it)) },
     entry.server?.let { getString(R.string.start_server, duration(it)) },
-) + entry.parts().map { (part, time) -> getString(R.string.start_part, getString(part.title), duration(time)) } +
-    listOfNotNull(getString(R.string.start_simulated).takeIf { entry.isSimulated })
+)
 
-/** The words above it say the same. */
+private fun Resources.simulated(entry: StartEntry) = listOfNotNull(getString(R.string.start_simulated).takeIf { entry.isSimulated })
+
+/** All of it in words, for copying. */
+private fun Resources.details(entry: StartEntry): List<String> =
+    points(entry) + entry.parts().map { (part, time) -> getString(R.string.start_part, getString(part.title), duration(time)) } +
+        simulated(entry)
+
+/** How wide the names of the parts and their times get, so that the bars of all starts line up. */
+private class PartColumns(val names: Dp, val times: Dp)
+
 @Composable
-private fun PartsBar(entry: StartEntry, scale: Long) {
-    val parts = entry.parts()
-    val total = entry.total
-    if (total <= 0) return
-    Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp).clearAndSetSemantics {}) {
-        Row(
-            Modifier.fillMaxWidth((total.toFloat() / scale).coerceIn(0.01f, 1f)).height(12.dp).clip(RoundedCornerShape(3.dp)),
-        ) {
-            for ((part, time) in parts) Box(Modifier.weight(time.toFloat()).fillMaxHeight().background(color(part)))
+private fun rememberColumns(entries: List<StartEntry>): PartColumns {
+    val resources = LocalResources.current
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.bodyMedium
+    return remember(entries, resources, density, measurer, style) {
+        fun widest(texts: List<String>) = with(density) { (texts.maxOfOrNull { measurer.measure(it, style).size.width } ?: 0).toDp() }
+        PartColumns(
+            names = widest(StartPart.entries.map { resources.getString(it.title) }),
+            times = widest(entries.flatMap { it.parts() }.map { (_, time) -> resources.duration(time) }.distinct()),
+        )
+    }
+}
+
+/** One start, with each of its parts on a line of its own, beginning where the one before ended. TalkBack reads it as one. */
+@Composable
+private fun Start(entry: StartEntry, scale: Long, columns: PartColumns) {
+    val resources = LocalResources.current
+    BoxWithConstraints(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp).semantics(mergeDescendants = true) {},
+    ) {
+        // Large text leaves too little next to it, so the bars go below it.
+        val isBeside = maxWidth - columns.names - columns.times - PART_GAP * 2 >= NARROWEST_BARS
+        Column {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    resources.title(entry).withUnbrokenTimes(),
+                    Modifier.weight(1f).alignByBaseline(),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Text(
+                    clock(entry.at),
+                    Modifier.alignByBaseline(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = ZulixTheme.colors.textMuted,
+                )
+            }
+            val summary = (resources.points(entry) + resources.simulated(entry)).joinToString(", ")
+            if (summary.isNotEmpty()) Muted(summary.replaceFirstChar { it.uppercase() }.withUnbrokenTimes())
+            Spacer(Modifier.height(8.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(if (isBeside) 4.dp else 8.dp)) {
+                var begin = 0L
+                for ((part, time) in entry.parts()) {
+                    PartLine(part, begin, time, scale, columns.takeIf { isBeside })
+                    begin += time
+                }
+            }
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/** With [columns], the bar is between the name and the time, else below them. */
 @Composable
-private fun Legend() = FlowRow(
-    horizontalArrangement = Arrangement.spacedBy(16.dp),
-    verticalArrangement = Arrangement.spacedBy(6.dp),
-) {
-    for (part in StartPart.entries) {
-        Row(
-            Modifier.semantics(mergeDescendants = true) {},
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.size(12.dp).background(color(part), RoundedCornerShape(3.dp)))
-            Text(stringResource(part.title), style = MaterialTheme.typography.bodyMedium)
+private fun PartLine(part: StartPart, begin: Long, time: Long, scale: Long, columns: PartColumns?) {
+    val name = @Composable { modifier: Modifier ->
+        Text(stringResource(part.title), modifier, style = MaterialTheme.typography.bodyMedium, color = ZulixTheme.colors.textMuted)
+    }
+    val duration = @Composable { modifier: Modifier ->
+        Text(
+            LocalResources.current.duration(time),
+            modifier,
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.End,
+            maxLines = 1,
+        )
+    }
+    if (columns != null) {
+        Row(horizontalArrangement = Arrangement.spacedBy(PART_GAP), verticalAlignment = Alignment.CenterVertically) {
+            name(Modifier.width(columns.names))
+            PartBar(part, begin, time, scale, Modifier.weight(1f))
+            duration(Modifier.width(columns.times))
+        }
+    } else {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(PART_GAP)) {
+                name(Modifier.weight(1f))
+                duration(Modifier)
+            }
+            PartBar(part, begin, time, scale, Modifier.fillMaxWidth())
         }
     }
 }
 
-/** From the storage page's bar, whose colors any two of can be told apart, for people with color blindness too. */
+/**
+ * [scale] is the time that fills the width. A part that goes on beyond it ends in a point there.
+ * Waiting for the server is hatched, as it isn't Zulix's own work.
+ */
 @Composable
-private fun color(part: StartPart): Color {
-    val isDark = ZulixTheme.colors.isDark
-    return when (part) {
-        StartPart.STARTING -> if (isDark) Color(0xFF8F8F8F) else Color(0xFF8A8A8A)
-        StartPart.READING -> if (isDark) Color(0xFFA33EA3) else Color(0xFFB927A1)
-        StartPart.DRAWING -> if (isDark) Color(0xFFF2E2A6) else Color(0xFFECAB13)
-        StartPart.WAITING -> if (isDark) Color(0xFF2F5FEE) else Color(0xFF2F6FEE)
+private fun PartBar(part: StartPart, begin: Long, time: Long, scale: Long, modifier: Modifier) {
+    val color = if (part == StartPart.WAITING) BarColors.current.waiting else BarColors.current.work
+    Canvas(modifier.height(12.dp)) {
+        val isCut = begin + time > scale
+        val narrowest = (if (isCut) 14.dp else 3.dp).toPx()
+        val left = (size.width * begin / scale).coerceAtMost(size.width - narrowest).coerceAtLeast(0f)
+        val right = if (isCut) size.width else (size.width * (begin + time) / scale).coerceAtLeast(left + narrowest)
+        val isHatched = part == StartPart.WAITING
+        val line = 1.5.dp.toPx()
+        // An outline is drawn half on each side of its path.
+        val inset = if (isHatched) line / 2 else 0f
+        val bounds = Rect(left + inset, inset, right - inset, size.height - inset)
+        val shape = if (isCut) pointed(bounds, 6.dp.toPx()) else rounded(bounds, 3.dp.toPx())
+        if (!isHatched) return@Canvas drawPath(shape, color)
+        clipPath(shape) {
+            var x = left - size.height
+            while (x < right) {
+                drawLine(color, Offset(x, size.height), Offset(x + size.height, 0f), line)
+                x += 7.dp.toPx()
+            }
+        }
+        drawPath(shape, color, style = Stroke(line))
     }
 }
+
+private fun rounded(bounds: Rect, radius: Float) = Path().apply { addRoundRect(RoundRect(bounds, CornerRadius(radius))) }
+
+private fun pointed(bounds: Rect, point: Float) = Path().apply {
+    moveTo(bounds.left, bounds.top)
+    lineTo(bounds.right - point, bounds.top)
+    lineTo(bounds.right, bounds.center.y)
+    lineTo(bounds.right - point, bounds.bottom)
+    lineTo(bounds.left, bounds.bottom)
+    close()
+}
+
+/** Keeps each number on the same line as its unit. */
+private fun String.withUnbrokenTimes() = replace(Regex("(?<=\\d) "), "\u00A0")
+
+private val PART_GAP = 8.dp
+
+/** With less room for them than this, the bars go below the names. */
+private val NARROWEST_BARS = 96.dp
