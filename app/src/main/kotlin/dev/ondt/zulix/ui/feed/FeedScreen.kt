@@ -749,9 +749,9 @@ private fun MessageList(
         ) {
             if (noteRows > 0) item(key = "archived") { ArchivedNote() }
             if (feed.isLoadingNewer) {
-                item(key = "newer") { EdgeProgress() }
+                item(key = NEWER_ROW) { EdgeProgress() }
             } else if (newerError != null) {
-                item(key = "newer") {
+                item(key = NEWER_ROW) {
                     PagingFailed(R.string.newer_failed, newerError, actions.loadNewer)
                 }
             }
@@ -926,8 +926,9 @@ private fun EdgeProgress() = Box(Modifier.fillMaxWidth().padding(16.dp), content
 
 /**
  * Keeps the rows on screen where they are when others come below them. The list does so itself,
- * but for two things: many rows at once, as after a time without a connection, since it looks
- * through only about 100 either way for the row it's held to; and the room under the last message
+ * but for three things: many rows at once, as after a time without a connection, since it looks
+ * through only about 100 either way for the row it's held to; the line below the newest message while
+ * more load, which it would hold instead of that message; and the room under the last message
  * of a run, which gets smaller when the run goes on ([edgeRoom]). The list holds the row's bottom
  * edge, so its text would move by that. [before] is how many rows the list has before [items].
  */
@@ -941,11 +942,18 @@ private fun HoldPlace(list: LazyListState, items: List<FeedItem>, before: Int, v
         previous[0] = items
         // A message that's opening or closing has its own place.
         if (viewport.holdAmong(items, before) || old === items) return@SideEffect
-        val index = list.firstVisibleItemIndex
-        val key = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.key ?: return@SideEffect
-        if (items.getOrNull(index - before)?.key == key) return@SideEffect
+        val visible = list.layoutInfo.visibleItemsInfo
+        val first = visible.firstOrNull { it.index == list.firstVisibleItemIndex } ?: return@SideEffect
+        // With the line for newer ones at the bottom, the message above it is the one to hold.
+        val isAboveLine = first.key == NEWER_ROW
+        val row = if (isAboveLine) visible.firstOrNull { it.index == first.index + 1 } ?: return@SideEffect else first
+        val index = row.index
+        val key = row.key
+        if (!isAboveLine && items.getOrNull(index - before)?.key == key) return@SideEffect
         val now = items.indexOfFirst { it.key == key } + before
-        if (now < before) return@SideEffect
+        // Gone, or nothing came below it.
+        if (now < before || (isAboveLine && now == before)) return@SideEffect
+        val offset = if (isAboveLine) -row.offset else list.firstVisibleItemScrollOffset
         val wasEdge = old.firstOrNull { it.key == key }?.isBottomEdge
         val isEdge = items[now - before].isBottomEdge
         val shrunkBy = if (wasEdge == null || isEdge == null || wasEdge == isEdge) {
@@ -956,11 +964,14 @@ private fun HoldPlace(list: LazyListState, items: List<FeedItem>, before: Int, v
             -room
         }
         // Asking for a place ends a scroll under way, during which a few pixels don't show.
-        if (abs(now - index) >= FAR || (shrunkBy != 0 && !list.isScrollInProgress)) {
-            list.requestScrollToItem(now, list.firstVisibleItemScrollOffset - shrunkBy)
+        if (isAboveLine || abs(now - index) >= FAR || (shrunkBy != 0 && !list.isScrollInProgress)) {
+            list.requestScrollToItem(now, offset - shrunkBy)
         }
     }
 }
+
+/** The key of the line below the newest message while more load, or if they can't. */
+private const val NEWER_ROW = "newer"
 
 /** Fewer rows than a list looks through by itself for the one it's held to. */
 private const val FAR = 90
