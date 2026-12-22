@@ -47,8 +47,11 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
@@ -67,6 +70,9 @@ import dev.ondt.zulix.ui.theme.ZulixTheme
 private val SheetPadding = 20.dp
 private val AvatarSize = 40.dp
 private val RowPadding = 8.dp
+
+/** Above and below the caption. */
+private val CaptionPadding = 8.dp
 
 /** The gap between a picture and the text beside it. */
 private val TextGap = 16.dp
@@ -106,21 +112,23 @@ fun ReactorsSheet(message: Message, held: Emoji, realm: RealmState, onDismiss: (
     // Opens in full, as its height is limited below.
     AppBottomSheet(onDismiss, rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         ReactionTabs(groups, everyone.size.takeIf { hasAll }, group?.first, realm) { chosen = it }
-        HorizontalDivider(color = ZulixTheme.colors.divider)
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             // The same height on every tab, with room for everyone, so that the sheet doesn't jump between them.
             val most = if (maxHeight < 480.dp) maxHeight else maxHeight * 0.7f
             val height = peopleHeight(everyone.size).coerceAtMost(most)
-            key(group?.first) {
-                LazyColumn(
-                    Modifier.fillMaxWidth().height(height),
-                    contentPadding = PaddingValues(bottom = RowPadding),
-                ) {
-                    item(key = "heading") { Heading(group?.first, group?.second?.size ?: everyone.size, realm) }
-                    if (group != null) {
-                        items(group.second, key = { it.userId }) { Person(it, realm) }
-                    } else {
-                        items(everyone, key = { (reactor, _) -> reactor.userId }) { (reactor, emoji) -> Person(reactor, realm, emoji) }
+            Column(Modifier.fillMaxWidth().height(height)) {
+                PeopleCaption(
+                    group?.let { ":${it.first.name}:" } ?: stringResource(R.string.reactors_all_title),
+                    group?.second?.size ?: everyone.size,
+                )
+                HorizontalDivider(color = ZulixTheme.colors.divider)
+                key(group?.first) {
+                    LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(vertical = RowPadding)) {
+                        if (group != null) {
+                            items(group.second, key = { it.userId }) { Person(it, realm) }
+                        } else {
+                            items(everyone, key = { (reactor, _) -> reactor.userId }) { (reactor, emoji) -> Person(reactor, realm, emoji) }
+                        }
                     }
                 }
             }
@@ -128,13 +136,13 @@ fun ReactorsSheet(message: Message, held: Emoji, realm: RealmState, onDismiss: (
     }
 }
 
-/** The height of the list with [people] on it, each on one line, and at least [MIN_PEOPLE]. */
+/** The height of the caption and the list with [people] on it, each on one line, and at least [MIN_PEOPLE]. */
 @Composable
 private fun peopleHeight(people: Int): Dp = with(LocalDensity.current) {
     val type = MaterialTheme.typography
     fun row(content: Dp) = maxOf(content, AvatarSize) + RowPadding * 2
-    val heading = row(type.titleMedium.lineHeight.toDp() + type.bodySmall.lineHeight.toDp())
-    heading + row(type.bodyLarge.lineHeight.toDp()) * people.coerceAtLeast(MIN_PEOPLE) + RowPadding
+    val caption = type.bodySmall.lineHeight.toDp() + CaptionPadding * 2
+    caption + row(type.bodyLarge.lineHeight.toDp()) * people.coerceAtLeast(MIN_PEOPLE) + RowPadding * 2
 }
 
 @Composable
@@ -215,32 +223,25 @@ private fun TabText(text: String, isChosen: Boolean, modifier: Modifier = Modifi
     style = MaterialTheme.typography.bodyLarge,
 )
 
-/** Names what the list shows, a reaction or everyone (null), and counts its people. */
+/**
+ * Says what a list of [people] on a sheet is: "[name] · 3 people". A line of small text with no
+ * picture, above the list and its divider, so that it doesn't read as one of the people.
+ */
 @Composable
-private fun Heading(emoji: Emoji?, count: Int, realm: RealmState) = Row(
-    Modifier.fillMaxWidth().semantics(mergeDescendants = true) { heading() }.padding(horizontal = SheetPadding, vertical = RowPadding),
-    horizontalArrangement = Arrangement.spacedBy(TextGap),
-    verticalAlignment = Alignment.CenterVertically,
-) {
-    val hasPicture = emoji != null && !realm.showsEmojiAsText && (emoji.text != null || realm.emojiUrls(emoji).isNotEmpty())
-    if (emoji != null && hasPicture) EmojiView(emoji, realm, AvatarSize)
-    if (emoji == null) {
-        Box(Modifier.size(AvatarSize), contentAlignment = Alignment.Center) {
-            AppIcon(R.drawable.ic_smile, size = 32.dp, tint = ZulixTheme.colors.menuIcon)
-        }
-    }
-    Column(Modifier.weight(1f).heightIn(min = AvatarSize), verticalArrangement = Arrangement.Center) {
-        Text(
-            if (emoji == null) stringResource(R.string.reactors_all_title) else ":${emoji.name}:",
-            color = ZulixTheme.colors.textStrong,
-            style = MaterialTheme.typography.titleMedium,
-        )
-        Text(
-            pluralStringResource(R.plurals.reactors_people, count, count),
-            color = ZulixTheme.colors.textMuted,
-            style = MaterialTheme.typography.bodySmall,
-        )
-    }
+internal fun PeopleCaption(name: String, people: Int) {
+    val count = pluralStringResource(R.plurals.reactors_people, people, people)
+    Text(
+        buildAnnotatedString {
+            withStyle(SpanStyle(color = ZulixTheme.colors.text, fontWeight = FontWeight.SemiBold)) { append(name) }
+            append(" · $count")
+        },
+        Modifier.fillMaxWidth().padding(horizontal = SheetPadding, vertical = CaptionPadding).semantics {
+            heading()
+            contentDescription = "$name, $count"
+        },
+        color = ZulixTheme.colors.textMuted,
+        style = MaterialTheme.typography.bodySmall,
+    )
 }
 
 /** Someone who reacted, on the tab with everyone with all their [emoji]. */
