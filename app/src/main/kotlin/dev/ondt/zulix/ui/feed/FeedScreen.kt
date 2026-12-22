@@ -64,6 +64,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -169,6 +170,7 @@ fun FeedScreen(
     var composeTakesFocus by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val resources = LocalResources.current
+    val context = LocalContext.current
 
     LaunchedEffect(state?.feed?.movedTo) { state?.feed?.movedTo?.let { onReplace(it.toScreen()) } }
     val use24Hour by rememberUpdatedState(LocalContentEnvironment.current.use24HourTime)
@@ -202,6 +204,17 @@ fun FeedScreen(
 
                 is FeedEffect.ReminderScheduled -> launch {
                     snackbar.showSnackbar(resources.getString(R.string.reminder_scheduled, resources.fullDateTime(effect.at, use24Hour)))
+                }
+
+                is FeedEffect.TestedNotification -> launch {
+                    snackbar.currentSnackbarData?.dismiss() // the last test's
+                    val settings = effect.note.settings(context)
+                    val result = snackbar.showSnackbar(
+                        resources.getString(effect.note.text),
+                        actionLabel = settings?.let { resources.getString(R.string.settings) },
+                        duration = if (settings == null) SnackbarDuration.Short else SnackbarDuration.Long,
+                    )
+                    if (result == SnackbarResult.ActionPerformed) settings?.let(context::startActivity)
                 }
             }
         }

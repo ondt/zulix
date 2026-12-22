@@ -21,6 +21,7 @@ import dagger.hilt.android.HiltAndroidApp
 import dev.ondt.zulix.data.AppScope
 import dev.ondt.zulix.data.CrashRecorder
 import dev.ondt.zulix.data.CrashStore
+import dev.ondt.zulix.data.DebugOption
 import dev.ondt.zulix.data.DebugOptions
 import dev.ondt.zulix.data.DownloadProgress
 import dev.ondt.zulix.data.OriginalEmoji
@@ -31,6 +32,9 @@ import dev.ondt.zulix.data.debug.PretendNetwork
 import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.push.PushConfig
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
@@ -74,6 +78,11 @@ class ZulixApplication :
         super.onCreate()
         appScope.launch { crashes.checkAtStart() }
         notifications.createChannels()
+        appScope.launch {
+            debugOptions.loaded()
+            debugOptions.effective.map { DebugOption.TEST_NOTIFICATION in it }.distinctUntilChanged().drop(1)
+                .collect { isOn -> if (!isOn) notifications.deleteTestChannel() }
+        }
         // Here rather than in the activity, because a push can start the app without one.
         if (FirebaseApp.getApps(this).isEmpty()) {
             FirebaseApp.initializeApp(

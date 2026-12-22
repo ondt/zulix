@@ -895,6 +895,15 @@
     <string name="notification_channel_wildcard_description">Messages that mention @all, @everyone, @channel or @topic</string>
     <string name="notification_channel_channels">Channels and followed topics</string>
     <string name="notification_channel_channels_description">New messages in topics you follow and in channels you get notifications for</string>
+    <string name="notification_channel_test">Test notifications</string>
+    <string name="notification_channel_test_description">The ones you ask for in the message menu, for debugging</string>
+    <string name="test_notification_blocked">Android is blocking Zulix\'s notifications</string>
+    <string name="test_notification_off">Test notifications are turned off in Android\'s settings</string>
+    <string name="test_notification_no_pop_up">Android\'s settings keep test notifications from popping up</string>
+    <string name="test_notification_do_not_disturb">Do Not Disturb is on, so it may not pop up</string>
+    <string name="test_notification_real_sound">A real one would only make a sound, not pop up</string>
+    <string name="test_notification_real_silent">A real one would be silent and not pop up</string>
+    <string name="test_notification_real_off">A real one wouldn\'t show: its kind is turned off in Android\'s settings</string>
     <string name="notification_group_dm">Group DM</string>
     <string name="notification_reply">Reply</string>
     <string name="notification_reply_retry">Try again</string>

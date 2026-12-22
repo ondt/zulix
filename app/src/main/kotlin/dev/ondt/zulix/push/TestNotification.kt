@@ -1,17 +1,50 @@
 package dev.ondt.zulix.push
 
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
+import android.provider.Settings
+import androidx.annotation.StringRes
+import androidx.core.app.NotificationManagerCompat
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.data.SessionManager
 import javax.inject.Inject
 
+/** What to know about a test notification: why it may not have popped up, or that a real one wouldn't have. */
+enum class TestNotificationNote(@param:StringRes val text: Int, private val settings: String? = null) {
+    BLOCKED(R.string.test_notification_blocked, Settings.ACTION_APP_NOTIFICATION_SETTINGS),
+    OFF(R.string.test_notification_off, Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS),
+    NO_POP_UP(R.string.test_notification_no_pop_up, Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS),
+    DO_NOT_DISTURB(R.string.test_notification_do_not_disturb, Settings.ACTION_ZEN_MODE_PRIORITY_SETTINGS),
+    REAL_ONLY_SOUNDS(R.string.test_notification_real_sound),
+    REAL_IS_SILENT(R.string.test_notification_real_silent),
+    REAL_IS_OFF(R.string.test_notification_real_off),
+    ;
+
+    /** Android's page to change it on, if it kept the test from popping up. */
+    fun settings(context: Context): Intent? = settings?.let {
+        Intent(it)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            .putExtra(Settings.EXTRA_CHANNEL_ID, MessageNotifications.TEST_CHANNEL_ID)
+    }
+}
+
 /**
- * Shows a message's notification as its push would, from what's stored, through the same code.
+ * Shows a message's notification as its push would, from what's stored, through the same code,
+ * but always popping up.
  * Nothing goes to the server: no push registration, and nothing is marked read unless you tap
  * that action. In the message menu once it's turned on in Settings, under Debug.
  */
-class TestNotification @Inject constructor(private val sessions: SessionManager, private val notifications: MessageNotifications) {
-    suspend fun show(message: Message) {
+class TestNotification @Inject constructor(
+    @param:ApplicationContext private val context: Context,
+    private val sessions: SessionManager,
+    private val notifications: MessageNotifications,
+) {
+    suspend fun show(message: Message): TestNotificationNote? {
+        if (!notifications.areAllowed()) return TestNotificationNote.BLOCKED
         val (account, session) = sessions.requireLogin()
         val topic = message.conversation as? Conversation.Topic
         val payload = PushPayload(
@@ -31,7 +64,22 @@ class TestNotification @Inject constructor(private val sessions: SessionManager,
                 ?.let { (it.otherUserIds + account.userId).sorted() }
                 .orEmpty(),
         )
-        notifications.show(payload) { NotificationReason.of(payload, message.flags) }
+        notifications.showAsTest(payload)
+        return note(notifications.importance(NotificationReason.of(payload, message.flags), message.conversation))
+    }
+
+    private fun note(realImportance: Int): TestNotificationNote? {
+        val importance = notifications.testImportance()
+        val filter = context.getSystemService(NotificationManager::class.java).currentInterruptionFilter
+        return when {
+            importance == NotificationManagerCompat.IMPORTANCE_NONE -> TestNotificationNote.OFF
+            importance < NotificationManagerCompat.IMPORTANCE_HIGH -> TestNotificationNote.NO_POP_UP
+            filter > NotificationManager.INTERRUPTION_FILTER_ALL -> TestNotificationNote.DO_NOT_DISTURB
+            realImportance == NotificationManagerCompat.IMPORTANCE_NONE -> TestNotificationNote.REAL_IS_OFF
+            realImportance < NotificationManagerCompat.IMPORTANCE_DEFAULT -> TestNotificationNote.REAL_IS_SILENT
+            realImportance < NotificationManagerCompat.IMPORTANCE_HIGH -> TestNotificationNote.REAL_ONLY_SOUNDS
+            else -> null
+        }
     }
 
     /** As the server cuts it: 200 characters, then an ellipsis. */

@@ -43,6 +43,7 @@ import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.push.OpenConversation
 import dev.ondt.zulix.push.TestNotification
+import dev.ondt.zulix.push.TestNotificationNote
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.UnseenFailures
 import dev.ondt.zulix.ui.components.ServerContent
@@ -105,6 +106,7 @@ sealed interface FeedEffect {
     /** The compose box shows a draft chosen to go on with. */
     data object OpenedDraft : FeedEffect
     data class ReminderScheduled(val at: Instant) : FeedEffect
+    data class TestedNotification(val note: TestNotificationNote) : FeedEffect
 }
 
 /** Most quotes are there sooner, and saying so would only flicker. */
@@ -571,5 +573,7 @@ class FeedViewModel @AssistedInject constructor(
         viewModelScope.launch { action.run(with) }
     }
 
-    suspend fun showTestNotification(message: Message) = testNotification.show(message)
+    suspend fun showTestNotification(message: Message) {
+        testNotification.show(message)?.let { _effects.send(FeedEffect.TestedNotification(it)) }
+    }
 }

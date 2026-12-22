@@ -175,22 +175,10 @@ class MessageNotifications @Inject constructor(
         val messageId = payload.messageId ?: return null
         val conversation = payload.conversation
         val tag = tag(conversation)
-        val title = when (conversation) {
-            is Conversation.Topic -> "#${payload.channelName ?: "channel"} > ${conversation.topic}"
-
-            // Groups can't list everyone: the push only has the other people's IDs.
-            is Conversation.Direct ->
-                if (conversation.otherUserIds.size > 1) context.getString(R.string.notification_group_dm) else null
+        val (sender, newReason) = coroutineScope {
+            val sender = async { sender(payload) }
+            reason().let { sender.await() to it }
         }
-        val (avatar, newReason) = coroutineScope {
-            val avatar = async { avatar(payload) }
-            reason().let { avatar.await() to it }
-        }
-        val sender = Person.Builder()
-            .setName(payload.senderName)
-            .setKey(payload.senderId.toString())
-            .setIcon(avatar?.let(IconCompat::createWithBitmap))
-            .build()
         synchronized(this) {
             val active = active(tag)
             val activeStyle = active?.let(NotificationCompat.MessagingStyle::extractMessagingStyleFromNotification)
@@ -200,18 +188,71 @@ class MessageNotifications @Inject constructor(
             val activeReason = active?.let { NotificationReason.of(it.channelId) }
             val oldReason = activeReason?.takeIf { style.messages.isNotEmpty() }
             val reason = listOfNotNull(oldReason, newReason).min()
-            style.conversationTitle = title
-            style.isGroupConversation = title != null
-            style.addMessage(
-                NotificationCompat.MessagingStyle.Message(payload.content, payload.time * 1000, sender)
-                    .apply { extras.putLong(EXTRA_MESSAGE_ID, messageId) },
-            )
+            style.add(payload, messageId, sender)
             if (activeReason != null && reason != activeReason) manager.cancel(tag, ID)
-            pushShortcut(conversation, title ?: payload.senderName, sender)
+            pushShortcut(conversation, (style.conversationTitle ?: payload.senderName).toString(), sender)
             val isSilent = oldReason != null && newReason > oldReason
-            post(tag, build(style, conversation, reason, isSilent))
+            post(tag, build(style, conversation, reason.channelId, isSilent))
             return Posted(reason, isSilent)
         }
+    }
+
+    /**
+     * Shows [payload] as [show] would, but so that it always pops up, however often it's asked for:
+     * in [TEST_CHANNEL_ID], and apart from the conversation's real notification, which it leaves
+     * as it is.
+     */
+    suspend fun showAsTest(payload: PushPayload) {
+        val messageId = payload.messageId ?: return
+        val conversation = payload.conversation
+        val tag = testTag(conversation)
+        val sender = sender(payload)
+        synchronized(this) {
+            manager.createNotificationChannel(
+                NotificationChannelCompat.Builder(TEST_CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_HIGH)
+                    .setName(context.getString(R.string.notification_channel_test))
+                    .setDescription(context.getString(R.string.notification_channel_test_description))
+                    .build(),
+            )
+            val style = activeStyle(tag)?.copy { it.extras.getLong(EXTRA_MESSAGE_ID) != messageId } ?: newStyle()
+            style.add(payload, messageId, sender)
+            pushShortcut(conversation, (style.conversationTitle ?: payload.senderName).toString(), sender)
+            post(tag, build(style, conversation, TEST_CHANNEL_ID, isSilent = false))
+        }
+    }
+
+    /** Takes the test ones with it. Android remembers what was set for the channel, should it come back. */
+    fun deleteTestChannel() = manager.deleteNotificationChannel(TEST_CHANNEL_ID)
+
+    /** How much Android's settings let test ones stand out. */
+    fun testImportance() = manager.getNotificationChannelCompat(TEST_CHANNEL_ID)?.importance ?: NotificationManagerCompat.IMPORTANCE_NONE
+
+    /** The same for real ones for [reason] in [conversation], which can have settings of its own. */
+    fun importance(reason: NotificationReason, conversation: Conversation): Int {
+        val channel = manager.getNotificationChannelCompat(reason.channelId, tag(conversation))
+        val isGroupOff = manager.getNotificationChannelGroupCompat(GROUP_ID)?.isBlocked == true
+        return channel?.importance?.takeUnless { isGroupOff } ?: NotificationManagerCompat.IMPORTANCE_NONE
+    }
+
+    private suspend fun sender(payload: PushPayload) = Person.Builder()
+        .setName(payload.senderName)
+        .setKey(payload.senderId.toString())
+        .setIcon(avatar(payload)?.let(IconCompat::createWithBitmap))
+        .build()
+
+    private fun NotificationCompat.MessagingStyle.add(payload: PushPayload, messageId: Long, sender: Person) {
+        conversationTitle = when (val conversation = payload.conversation) {
+            is Conversation.Topic -> "#${payload.channelName ?: "channel"} > ${conversation.topic}"
+
+            // Groups can't list everyone: the push only has the other people's IDs.
+            is Conversation.Direct ->
+                if (conversation.otherUserIds.size > 1) context.getString(R.string.notification_group_dm) else null
+        }
+        isGroupConversation = conversationTitle != null
+        addMessage(
+            NotificationCompat.MessagingStyle.Message(payload.content, payload.time * 1000, sender)
+                .apply { extras.putLong(EXTRA_MESSAGE_ID, messageId) },
+        )
     }
 
     /** Whether Android lets the app show notifications at all. */
@@ -221,11 +262,13 @@ class MessageNotifications @Inject constructor(
     fun isOff(reason: NotificationReason) =
         manager.getNotificationChannelCompat(reason.channelId)?.importance == NotificationManagerCompat.IMPORTANCE_NONE
 
-    /** The messages from others that [conversation]'s notification shows. */
-    fun shownMessageIds(conversation: Conversation): List<Long> = activeStyle(tag(conversation))?.messages.orEmpty()
+    /** The messages from others that [conversation]'s notification shows, and a test one. */
+    fun shownMessageIds(conversation: Conversation): List<Long> = listOf(tag(conversation), testTag(conversation))
+        .flatMap { activeStyle(it)?.messages.orEmpty() }
         .filter { it.person != null && !it.extras.getBoolean(EXTRA_READ) }
         .map { it.extras.getLong(EXTRA_MESSAGE_ID) }
         .filter { it != 0L }
+        .distinct()
 
     /**
      * Adds a reply sent from the notification as yours, as Android asks of messaging apps, so
@@ -233,12 +276,17 @@ class MessageNotifications @Inject constructor(
      * A reply that went through doesn't bring back a notification closed meanwhile.
      */
     fun showReply(conversation: Conversation, text: String, isSent: Boolean): Unit = synchronized(this) {
-        val tag = tag(conversation)
+        val hasTest = active(testTag(conversation)) != null
+        // Either may be the one replied from, and Android shows that one as busy until it's posted again.
+        if (hasTest) showReply(testTag(conversation), conversation, text, isSent)
+        if (!hasTest || active(tag(conversation)) != null) showReply(tag(conversation), conversation, text, isSent)
+    }
+
+    private fun showReply(tag: String, conversation: Conversation, text: String, isSent: Boolean) {
         val active = active(tag)
         val old = active?.let(NotificationCompat.MessagingStyle::extractMessagingStyleFromNotification)
         if (old == null && isSent) return
-        val reason = NotificationReason.of(active?.channelId)
-            ?: if (conversation is Conversation.Direct) NotificationReason.DIRECT_MESSAGE else NotificationReason.CHANNEL
+        val reason = if (conversation is Conversation.Direct) NotificationReason.DIRECT_MESSAGE else NotificationReason.CHANNEL
         val style = NotificationCompat.MessagingStyle(old?.user ?: you())
             .setConversationTitle(old?.conversationTitle)
             .setGroupConversation(old?.isGroupConversation ?: false)
@@ -258,7 +306,7 @@ class MessageNotifications @Inject constructor(
                 .apply { if (!isSent) extras.putString(EXTRA_FAILED_TEXT, text) },
         )
         // A failure alerts, in case the shade was closed before it came.
-        post(tag, build(style, conversation, reason, isSilent = isSent))
+        post(tag, build(style, conversation, active?.channelId ?: reason.channelId, isSilent = isSent))
     }
 
     /** Drops messages read on another device, and whole conversations once nothing is left. Returns how many messages went. */
@@ -278,16 +326,14 @@ class MessageNotifications @Inject constructor(
             if (left.none { it.person != null && !it.extras.getBoolean(EXTRA_READ) }) {
                 retire(status.tag, notification)
             } else {
-                val reason = NotificationReason.of(notification.channelId) ?: NotificationReason.CHANNEL
-                post(status.tag, build(style.copy { it in left }, conversation, reason, isSilent = true))
+                post(status.tag, build(style.copy { it in left }, conversation, notification.channelId, isSilent = true))
             }
         }
         count
     }
 
     fun clear(conversation: Conversation) = synchronized(this) {
-        val tag = tag(conversation)
-        active(tag)?.let { retire(tag, it) }
+        for (tag in listOf(tag(conversation), testTag(conversation))) active(tag)?.let { retire(tag, it) }
     }
 
     /**
@@ -305,8 +351,7 @@ class MessageNotifications @Inject constructor(
             NotificationCompat.getBubbleMetadata(notification)?.isNotificationSuppressed == true
         if (isRetired) return
         last.extras.putBoolean(EXTRA_READ, true)
-        val reason = NotificationReason.of(notification.channelId) ?: NotificationReason.CHANNEL
-        post(tag, build(style.copy { it === last }, conversation, reason, isSilent = true, isRead = true))
+        post(tag, build(style.copy { it === last }, conversation, notification.channelId, isSilent = true, isRead = true))
     }
 
     private fun NotificationCompat.MessagingStyle.copy(keep: (NotificationCompat.MessagingStyle.Message) -> Boolean) =
@@ -332,14 +377,17 @@ class MessageNotifications @Inject constructor(
     private fun build(
         style: NotificationCompat.MessagingStyle,
         conversation: Conversation,
-        reason: NotificationReason,
+        channelId: String,
         isSilent: Boolean,
         /** Kept only for its bubble: hidden from the shade. */
         isRead: Boolean = false,
     ): Notification {
         val failed = style.messages.lastOrNull { it.person == null }?.extras?.getString(EXTRA_FAILED_TEXT)
         val unread = style.messages.count { it.person != null && !it.extras.getBoolean(EXTRA_READ) }
-        return NotificationCompat.Builder(context, reason.channelId)
+        val isTest = channelId == TEST_CHANNEL_ID
+        // Android doesn't pop up what's over a day old. A real one comes when its message is new.
+        val time = if (isTest) System.currentTimeMillis() else style.messages.last().timestamp
+        return NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(context.getColor(R.color.notification_accent))
             .setStyle(style)
@@ -347,15 +395,16 @@ class MessageNotifications @Inject constructor(
             .setShortcutId(tag(conversation))
             .setLocusId(locusId(conversation))
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            .setPublicVersion(publicVersion(reason, unread, style.messages.last().timestamp))
+            .setPublicVersion(publicVersion(channelId, unread, time))
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setWhen(style.messages.last().timestamp)
+            .setWhen(time)
             .setAutoCancel(true)
             .setSilent(isSilent)
             .setOnlyAlertOnce(isRead)
             .setContentIntent(openApp(conversation))
-            .setBubbleMetadata(bubble(conversation, isRead))
+            // Android doesn't pop up a bubble, and the real one may have the conversation's.
+            .setBubbleMetadata(if (isTest) null else bubble(conversation, isRead))
             .addAction(replyAction(conversation))
             .apply { if (failed != null) addAction(retryAction(conversation, failed)) }
             .addExtras(android.os.Bundle().apply { putString(EXTRA_CONVERSATION, encodeConversation(conversation)) })
@@ -385,9 +434,9 @@ class MessageNotifications @Inject constructor(
      * What a locked screen shows when it hides sensitive content: only how many messages came.
      * Channel, topic and people's names stay hidden too, as they often tell what it's about.
      */
-    private fun publicVersion(reason: NotificationReason, unread: Int, time: Long): Notification {
+    private fun publicVersion(channelId: String, unread: Int, time: Long): Notification {
         val count = unread.coerceAtLeast(1)
-        return NotificationCompat.Builder(context, reason.channelId)
+        return NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(context.getColor(R.color.notification_accent))
             .setContentTitle(context.resources.getQuantityString(R.plurals.notification_public_messages, count, count))
@@ -625,6 +674,9 @@ class MessageNotifications @Inject constructor(
 
         /** The one channel of earlier versions. */
         private const val OLD_CHANNEL_ID = "messages"
+
+        /** For [showAsTest]. Made when it's first needed, and gone once the debug page turns it off. */
+        const val TEST_CHANNEL_ID = "test"
         private const val ID = 1
         private const val ICON_PX = AvatarStore.NOTIFICATION_PIXELS
 
@@ -652,6 +704,8 @@ class MessageNotifications @Inject constructor(
             is Conversation.Topic -> "topic:${conversation.channelId}:${conversation.topic.lowercase()}"
             is Conversation.Direct -> "dm:${conversation.otherUserIds.joinToString(",")}"
         }
+
+        private fun testTag(conversation: Conversation) = "test:${tag(conversation)}"
 
         /** The conversation's locus: what Android matches a bubble with the screen that shows it by. */
         fun locusId(conversation: Conversation) = LocusIdCompat(tag(conversation))
