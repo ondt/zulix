@@ -129,6 +129,8 @@ class MessageStore(
      * that answers before the server heard doesn't make them unread again. Asked on [confined].
      */
     private val pendingRead: () -> Set<Long> = { emptySet() },
+    /** Other flags changed here that the server hasn't confirmed, which a fetch doesn't undo either. Asked on [confined]. */
+    private val waitingFlags: () -> List<WaitingFlag> = { emptyList() },
     /** Where the catch-up shows that it's under way. */
     private val tasks: Tasks = Tasks(),
 ) {
@@ -856,7 +858,7 @@ class MessageStore(
             throw e
         }
         val missed = missed.toList()
-        val rows = parsed.markedRead(readBefore + pendingRead())
+        val rows = parsed.changedHere(readBefore + pendingRead())
         release()
         read(writes = true) { transaction { write(rows, missed) } }
     }
@@ -893,7 +895,7 @@ class MessageStore(
         }
         // Back on confined: the events that came while parsing are in missed too.
         val missed = fetched?.missed?.toList().orEmpty()
-        val messages = fetched?.let { parsed?.markedRead(it.readBefore + pendingRead()) }
+        val messages = fetched?.let { parsed?.changedHere(it.readBefore + pendingRead()) }
         fetched?.release()
         read(writes = true) {
             transaction {
@@ -1402,13 +1404,23 @@ class MessageStore(
      */
     suspend fun saveFetched(messages: List<ApiMessage>, selfUserId: Int) {
         if (messages.isEmpty()) return
-        val rows = withContext(parsing) { messages.map { StoredMessage.from(it, selfUserId) } }.markedRead(pendingRead())
+        val rows = withContext(parsing) { messages.map { StoredMessage.from(it, selfUserId) } }.changedHere(pendingRead())
         read(writes = true) { upsert(rows) }
     }
 
-    /** With the read flag on those marked read here, whatever the server said. */
-    private fun List<StoredMessage>.markedRead(ids: Set<Long>): List<StoredMessage> =
-        if (ids.isEmpty()) this else map { if (it.id in ids) it.copy(flags = it.flags or MessageFlags.READ) else it }
+    /** With the read flag on those marked read here ([read]), and [waitingFlags], whatever the server said. On [confined]. */
+    private fun List<StoredMessage>.changedHere(read: Set<Long>): List<StoredMessage> {
+        val waiting = waitingFlags().groupBy { it.messageId }
+        if (read.isEmpty() && waiting.isEmpty()) return this
+        return map { row ->
+            val start = if (row.id in read) row.flags or MessageFlags.READ else row.flags
+            val flags = waiting[row.id].orEmpty().fold(start) { flags, change ->
+                val bit = MessageFlags.bit(change.flag) ?: 0
+                if (change.isOn) flags or bit else flags and bit.inv()
+            }
+            if (flags == row.flags) row else row.copy(flags = flags)
+        }
+    }
 
     /**
      * The saved messages with reactions, and which of [ids] are saved. Only the continuous
