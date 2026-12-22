@@ -88,5 +88,6 @@ private val ChangeKind.failureText
         ChangeKind.LINK_PREVIEWS -> R.string.unseen_link_previews
         ChangeKind.STAR -> R.string.unseen_star
         ChangeKind.TOPIC_VISIBILITY -> R.string.unseen_topic_visibility
+        ChangeKind.SETTING -> R.string.unseen_setting
         ChangeKind.OTHER -> R.string.unseen_change
     }

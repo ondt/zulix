@@ -701,6 +701,7 @@ class ZulipSession(
             when (key) {
                 is ChangeKey.Flag -> if (key.flag == MessageFlag.STARRED) onOrOff(key.messageId in told.starred) else null
                 is ChangeKey.Topic -> JsonPrimitive(told.visibility(key.topic).apiValue)
+                is ChangeKey.Setting -> snapshot.userSettings[key.name]
             }
         }
         val state = watch.over(told).let { it.copy(unreads = it.unreads.remove(readHere)) }
@@ -2131,14 +2132,12 @@ class ZulipSession(
     }
 
     /**
-     * Draws standard emoji with another [dev.ondt.zulix.core.model.Emojiset], on every device of yours.
-     * Shows at once, and undoes that if the server refuses.
+     * Draws standard emoji with another [dev.ondt.zulix.core.model.Emojiset], on every device of yours, as [changeSetting] does.
      */
     suspend fun setEmojiset(key: String) = changeSetting("emojiset", JsonPrimitive(key)) { JsonPrimitive(it.emojiset) }
 
     /**
-     * The web app's "Send mobile notifications even if I'm online", on every device of yours.
-     * Shows at once, and undoes that if the server refuses.
+     * The web app's "Send mobile notifications even if I'm online", on every device of yours, as [changeSetting] does.
      */
     suspend fun setPushesWhileOnline(enabled: Boolean) =
         changeSetting("enable_online_push_notifications", JsonPrimitive(enabled)) { JsonPrimitive(it.pushesWhileOnline) }
@@ -2153,20 +2152,9 @@ class ZulipSession(
             JsonPrimitive((_state.value?.visibility(topic) ?: visibility).apiValue)
         }
 
+    /** Changes a setting of the account, as one of the [WaitingChanges]. Returns once the server has it, or throws why it refused. */
     private suspend fun changeSetting(name: String, value: JsonPrimitive, current: (UserSettings) -> JsonPrimitive) =
-        withContext(confined + NonCancellable) {
-            val previous = _state.value?.settings?.let(current) ?: return@withContext
-            if (previous == value) return@withContext
-            fun show(value: JsonPrimitive) = apply(Event.UserSettingUpdated(name, value))
-            show(value)
-            try {
-                api.updateSettings(name to value.content)
-            } catch (e: Exception) {
-                // Unless it changed again meanwhile, for example from another device.
-                if (_state.value?.settings?.let(current) == value) show(previous)
-                throw e
-            }
-        }
+        waiting.setAndWait(listOf(ChangeKey.Setting(name)), value) { _state.value?.settings?.let(current) ?: value }
 
     private var emojiNames: Map<String, List<String>>? = null
 

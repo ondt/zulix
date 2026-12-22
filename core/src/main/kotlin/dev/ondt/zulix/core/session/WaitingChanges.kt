@@ -31,6 +31,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonPrimitive
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -322,6 +323,7 @@ internal class WaitingChanges(
         when (val key = keys.first()) {
             is ChangeKey.Flag -> api.updateFlag(keys.map { it.messageId!! }, key.flag, value.isOn)
             is ChangeKey.Topic -> api.setTopicVisibility(key.topic.channelId, key.topic.topic, value.int)
+            is ChangeKey.Setting -> api.updateSettings(key.name to value.jsonPrimitive.content)
         }
     }
 
@@ -473,7 +475,7 @@ internal class WaitingChanges(
     private val ChangeKey.isInRegister: Boolean
         get() = when (this) {
             is ChangeKey.Flag -> flag == MessageFlag.STARRED
-            is ChangeKey.Topic -> true
+            is ChangeKey.Topic, is ChangeKey.Setting -> true
         }
 
     /**
@@ -517,7 +519,7 @@ internal class WaitingChanges(
                             row.copy(flags = if (value.isOn) row.flags or bit else row.flags and bit.inv())
                         }
 
-                        is ChangeKey.Topic -> row
+                        is ChangeKey.Topic, is ChangeKey.Setting -> row
                     }
                 }
             }

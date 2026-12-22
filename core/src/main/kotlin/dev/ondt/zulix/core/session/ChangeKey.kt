@@ -24,13 +24,18 @@ internal sealed interface ChangeKey {
     @Serializable
     @SerialName("topic")
     data class Topic(val topic: Conversation.Topic) : ChangeKey
+
+    /** One of the account's settings, by the API's name for it. */
+    @Serializable
+    @SerialName("setting")
+    data class Setting(val name: String) : ChangeKey
 }
 
 /** The message whose flags or reactions it changes, if it's one of those. */
 internal val ChangeKey.messageId: Long?
     get() = when (this) {
         is ChangeKey.Flag -> messageId
-        is ChangeKey.Topic -> null
+        is ChangeKey.Topic, is ChangeKey.Setting -> null
     }
 
 /** The events that say each of these has that value, as the server would send them: flags together, the rest one by one. */
@@ -41,6 +46,7 @@ internal fun eventsOf(values: Map<ChangeKey, JsonElement>): List<Event> {
         when (key) {
             is ChangeKey.Flag -> flags.getOrPut(key.flag to value.isOn, ::ArrayList) += key.messageId
             is ChangeKey.Topic -> events += Event.UserTopic(key.topic.channelId, key.topic.topic, value.int)
+            is ChangeKey.Setting -> events += Event.UserSettingUpdated(key.name, value)
         }
     }
     for ((change, ids) in flags) events += Event.UpdateFlags(if (change.second) "add" else "remove", change.first, ids)
@@ -51,6 +57,7 @@ internal fun eventsOf(values: Map<ChangeKey, JsonElement>): List<Event> {
 internal fun Event.saidValues(): Map<ChangeKey, JsonElement> = when (this) {
     is Event.UpdateFlags -> JsonPrimitive(op == "add").let { value -> messages.associate { ChangeKey.Flag(it, flag) to value } }
     is Event.UserTopic -> mapOf(ChangeKey.Topic(Conversation.Topic(channelId, topic)) to JsonPrimitive(visibilityPolicy))
+    is Event.UserSettingUpdated -> mapOf(ChangeKey.Setting(property) to value)
     else -> emptyMap()
 }
 
@@ -74,6 +81,7 @@ enum class ChangeKind {
     COLLAPSE,
     LINK_PREVIEWS,
     TOPIC_VISIBILITY,
+    SETTING,
     OTHER,
 }
 
@@ -87,6 +95,8 @@ internal val ChangeKey.kind: ChangeKind
         }
 
         is ChangeKey.Topic -> ChangeKind.TOPIC_VISIBILITY
+
+        is ChangeKey.Setting -> ChangeKind.SETTING
     }
 
 /** The server refused a change of yours, which was undone. */
