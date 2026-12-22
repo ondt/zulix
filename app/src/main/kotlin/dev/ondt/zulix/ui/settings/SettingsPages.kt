@@ -37,7 +37,10 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.Account
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.absoluteUrl
+import dev.ondt.zulix.ui.components.BusyLabel
 import dev.ondt.zulix.ui.components.EmojiImage
+import dev.ondt.zulix.ui.components.RequestError
+import dev.ondt.zulix.ui.components.ServerRequest
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.theme.ZulixTheme
 
@@ -233,14 +236,13 @@ private fun markReadName(policy: MarkReadOnScroll) = stringResource(
 @Composable
 fun NotificationStatusScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
     val account by viewModel.account.collectAsStateWithLifecycle()
-    val test by viewModel.test.collectAsStateWithLifecycle()
     val areAllowed = rememberNotificationsAllowed()
     val context = LocalContext.current
     account?.let {
         NotificationStatusContent(
             it,
             areAllowed,
-            test,
+            viewModel.test,
             onBack,
             viewModel::sendTest,
             viewModel::retryRegistration,
@@ -258,7 +260,7 @@ fun NotificationStatusScreen(onBack: () -> Unit, viewModel: SettingsViewModel = 
 fun NotificationStatusContent(
     account: Account,
     areNotificationsAllowed: Boolean,
-    test: TestResult?,
+    test: ServerRequest,
     onBack: () -> Unit,
     onSendTest: () -> Unit,
     onRetry: () -> Unit,
@@ -284,14 +286,13 @@ fun NotificationStatusContent(
 
             PushStatus.OK -> {
                 Text(stringResource(R.string.settings_push_ok))
-                OutlinedButton(onSendTest) { Text(stringResource(R.string.settings_send_test)) }
+                OutlinedButton(onSendTest, enabled = !test.isRunning) {
+                    BusyLabel(stringResource(R.string.settings_send_test), test.isRunning)
+                }
             }
         }
-        when (test) {
-            null -> Unit
-            TestResult.Sent -> Text(stringResource(R.string.settings_test_sent), color = ZulixTheme.colors.textMuted)
-            is TestResult.Failed -> Text(errorMessage(test.error), color = ZulixTheme.colors.error)
-        }
+        if (test.isDone) Text(stringResource(R.string.settings_test_sent), color = ZulixTheme.colors.textMuted)
+        test.error?.let { RequestError(errorMessage(it)) }
     }
 }
 

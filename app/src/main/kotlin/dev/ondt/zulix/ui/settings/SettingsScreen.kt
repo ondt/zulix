@@ -67,6 +67,7 @@ import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.Avatar
+import dev.ondt.zulix.ui.components.ServerRequest
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -78,11 +79,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.IOException
 import javax.inject.Inject
-
-sealed interface TestResult {
-    data object Sent : TestResult
-    data class Failed(val error: Throwable) : TestResult
-}
 
 /** Serves Settings and each of its pages; every page gets its own. */
 @HiltViewModel
@@ -108,7 +104,9 @@ class SettingsViewModel @Inject constructor(
     val desktopMarkReadOnScroll: StateFlow<MarkReadOnScroll?> = realm
         .map { it?.settings?.desktopMarkReadOnScroll }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), realm.value?.settings?.desktopMarkReadOnScroll)
-    val test = MutableStateFlow<TestResult?>(null)
+
+    /** The test notification. */
+    val test = ServerRequest(viewModelScope)
 
     /** Why the last emoji set change failed, if it did. */
     val emojisetError = MutableStateFlow<Throwable?>(null)
@@ -158,17 +156,8 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun sendTest() {
-        test.value = null
-        viewModelScope.launch {
-            test.value = try {
-                pushRegistrar.sendTest()
-                TestResult.Sent
-            } catch (e: IOException) {
-                TestResult.Failed(e)
-            } catch (e: ZulipException) {
-                TestResult.Failed(e)
-            }
-        }
+        test.reset()
+        test.start(pushRegistrar::sendTest)
     }
 
     fun retryRegistration() = pushRegistrar.requestRegistration()
