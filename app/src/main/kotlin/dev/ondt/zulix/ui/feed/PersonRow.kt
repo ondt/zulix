@@ -30,30 +30,41 @@ internal object PersonRowSizes {
     val VerticalPadding = 8.dp
     val Avatar = 40.dp
 
+    /** With more below the name, so that it's clear whose it is. */
+    val TallVerticalPadding = 12.dp
+
     /** The gap between the picture and the name. */
     val TextGap = 16.dp
 }
 
-/** Someone in a sheet that lists people: their picture and name, with more [beside] or [below] the name. */
+/**
+ * Someone in a sheet that lists people: their picture and name, with more [beside] or [below] the
+ * name. With something below it, the picture is by the name's line, as in a message, not in the
+ * middle of the row.
+ */
 @Composable
 internal fun PersonRow(
     person: Reactor,
     realm: RealmState,
     beside: @Composable RowScope.() -> Unit = {},
-    below: @Composable ColumnScope.() -> Unit = {},
+    below: (@Composable ColumnScope.() -> Unit)? = null,
 ) = Row(
     Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}
-        .padding(horizontal = PersonRowSizes.SidePadding, vertical = PersonRowSizes.VerticalPadding),
+        .padding(
+            horizontal = PersonRowSizes.SidePadding,
+            vertical = if (below == null) PersonRowSizes.VerticalPadding else PersonRowSizes.TallVerticalPadding,
+        ),
     horizontalArrangement = Arrangement.spacedBy(PersonRowSizes.TextGap),
-    verticalAlignment = Alignment.CenterVertically,
+    verticalAlignment = if (below == null) Alignment.CenterVertically else Alignment.Top,
 ) {
+    val picture = if (below == null) Modifier else Modifier.padding(top = 2.dp)
     // Someone you muted has no picture, as in the recent conversations.
     if (person.isMuted) {
-        Box(Modifier.size(PersonRowSizes.Avatar), contentAlignment = Alignment.Center) {
+        Box(picture.size(PersonRowSizes.Avatar), contentAlignment = Alignment.Center) {
             AppIcon(R.drawable.ic_user, size = 24.dp, tint = ZulixTheme.colors.text.copy(alpha = 0.7f))
         }
     } else {
-        Avatar(realm.users[person.userId]?.avatarUrl?.let { absoluteUrl(it) }, PersonRowSizes.Avatar)
+        Avatar(realm.users[person.userId]?.avatarUrl?.let { absoluteUrl(it) }, PersonRowSizes.Avatar, picture)
     }
     Column(Modifier.weight(1f)) {
         Text(
@@ -62,7 +73,7 @@ internal fun PersonRow(
             overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.bodyLarge,
         )
-        below()
+        below?.invoke(this)
     }
     beside()
 }

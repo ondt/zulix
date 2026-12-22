@@ -3,9 +3,7 @@ package dev.ondt.zulix.ui.feed
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -58,22 +56,17 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.emojiByReactor
 import dev.ondt.zulix.core.session.reactorsByEmoji
 import dev.ondt.zulix.ui.components.AppBottomSheet
-import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.theme.ZulixTheme
 
 private val SheetPadding = PersonRowSizes.SidePadding
-private val AvatarSize = PersonRowSizes.Avatar
 private val RowPadding = PersonRowSizes.VerticalPadding
 
-/** The gap between a picture and the text beside it. */
-private val TextGap = PersonRowSizes.TextGap
-
-/** On the "All" tab: how large a person's emoji are, and how many fit beside the name. More go below it. */
+/** On the "All" tab: how large a person's emoji are, and how many fit beside the name. */
 private val PersonEmojiSize = 24.dp
 private val PersonEmojiGap = 4.dp
 private const val MAX_EMOJI_BESIDE_NAME = 5
 
-/** From this font size on, all go below the name, which needs the width. */
+/** From this font size on, none fit beside the name, which needs the width. */
 private const val LARGE_FONT = 1.3f
 
 /** The list has room for this many people even with fewer, for those with many emoji on the "All" tab. */
@@ -101,6 +94,14 @@ fun ReactorsSheet(message: Message, held: Emoji, realm: RealmState, onDismiss: (
     // When the chosen reaction goes, everyone is shown, and stays if it comes back.
     LaunchedEffect(group?.first) { chosen = group?.first }
 
+    // Everyone's emoji go below their name if anyone's don't fit beside it. Then they stay there, so
+    // that the list doesn't change its look while it's open.
+    val needsBelow = realm.showsEmojiAsText || LocalDensity.current.fontScale >= LARGE_FONT ||
+        everyone.any { (_, emoji) -> emoji.size > MAX_EMOJI_BESIDE_NAME }
+    var wasBelow by remember { mutableStateOf(needsBelow) }
+    LaunchedEffect(needsBelow) { if (needsBelow) wasBelow = true }
+    val isBelow = needsBelow || wasBelow
+
     // Opens in full, as its height is limited below.
     AppBottomSheet(onDismiss, rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         ReactionTabs(groups, everyone.size.takeIf { hasAll }, group?.first, realm, onShowName = { named = it }) {
@@ -111,13 +112,19 @@ fun ReactorsSheet(message: Message, held: Emoji, realm: RealmState, onDismiss: (
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             // The same height on every tab, with room for everyone, so that the sheet doesn't jump between them.
             val most = if (maxHeight < 480.dp) maxHeight else maxHeight * 0.7f
-            val height = peopleHeight(everyone.size).coerceAtMost(most)
+            val height = peopleHeight(everyone.size, isBelow).coerceAtMost(most)
             key(group?.first) {
                 LazyColumn(Modifier.fillMaxWidth().height(height), contentPadding = PaddingValues(vertical = RowPadding)) {
                     if (group != null) {
-                        items(group.second, key = { it.userId }) { Person(it, realm) }
+                        items(group.second, key = { it.userId }) { PersonRow(it, realm) }
                     } else {
-                        items(everyone, key = { (reactor, _) -> reactor.userId }) { (reactor, emoji) -> Person(reactor, realm, emoji) }
+                        items(everyone, key = { (reactor, _) -> reactor.userId }) { (reactor, emoji) ->
+                            if (isBelow) {
+                                PersonRow(reactor, realm, below = { PersonEmoji(emoji, realm, Modifier.padding(top = PersonEmojiGap)) })
+                            } else {
+                                PersonRow(reactor, realm, beside = { PersonEmoji(emoji, realm) })
+                            }
+                        }
                     }
                 }
             }
@@ -126,11 +133,19 @@ fun ReactorsSheet(message: Message, held: Emoji, realm: RealmState, onDismiss: (
     }
 }
 
-/** The height of the list with [people] on it, each on one line, and at least [MIN_PEOPLE]. */
+/**
+ * The height of the list with [people] on it, and at least [MIN_PEOPLE], each with their name on one
+ * line and, if [isBelow], a line of emoji below it.
+ */
 @Composable
-private fun peopleHeight(people: Int): Dp = with(LocalDensity.current) {
-    fun row(content: Dp) = maxOf(content, AvatarSize) + RowPadding * 2
-    row(MaterialTheme.typography.bodyLarge.lineHeight.toDp()) * people.coerceAtLeast(MIN_PEOPLE) + RowPadding * 2
+private fun peopleHeight(people: Int, isBelow: Boolean): Dp = with(LocalDensity.current) {
+    val name = MaterialTheme.typography.bodyLarge.lineHeight.toDp()
+    val row = if (isBelow) {
+        name + PersonEmojiGap + PersonEmojiSize + PersonRowSizes.TallVerticalPadding * 2
+    } else {
+        maxOf(name, PersonRowSizes.Avatar) + RowPadding * 2
+    }
+    row * people.coerceAtLeast(MIN_PEOPLE) + RowPadding * 2
 }
 
 @Composable
@@ -222,19 +237,6 @@ private fun TabText(text: String, isChosen: Boolean, modifier: Modifier = Modifi
     overflow = TextOverflow.Ellipsis,
     style = MaterialTheme.typography.bodyLarge,
 )
-
-/** Someone who reacted, on the tab with everyone with all their [emoji]. */
-@Composable
-private fun Person(reactor: Reactor, realm: RealmState, emoji: List<Emoji> = emptyList()) {
-    val isBelow = realm.showsEmojiAsText || emoji.size > MAX_EMOJI_BESIDE_NAME ||
-        LocalDensity.current.fontScale >= LARGE_FONT
-    PersonRow(
-        reactor,
-        realm,
-        beside = { if (!isBelow && emoji.isNotEmpty()) PersonEmoji(emoji, realm) },
-        below = { if (isBelow && emoji.isNotEmpty()) PersonEmoji(emoji, realm, Modifier.padding(top = PersonEmojiGap)) },
-    )
-}
 
 @Composable
 private fun PersonEmoji(emoji: List<Emoji>, realm: RealmState, modifier: Modifier = Modifier) {
