@@ -56,6 +56,9 @@ class PushTest {
     private val bouncerPublic = ByteArray(Box.PUBLICKEYBYTES)
     private val bouncerSecret = ByteArray(Box.SECRETKEYBYTES)
     private val realm = "https://chat.example.com"
+
+    /** Newer Android versions drop notifications for messages from weeks ago. */
+    private val now = System.currentTimeMillis() / 1000
     private val accounts = AccountStore(MemoryStore())
     private val notifications = MessageNotifications(app)
     private var isAppInFront = true
@@ -150,7 +153,7 @@ class PushTest {
     }
 
     private suspend fun message(id: Long, text: String, topic: String = "lunch") = push(
-        """{"type":"message","message_id":$id,"time":1700000000,"content":"$text","sender_id":8,"sender_full_name":"Aaron",
+        """{"type":"message","message_id":$id,"time":$now,"content":"$text","sender_id":8,"sender_full_name":"Aaron",
         "recipient_type":"channel","channel_id":7,"channel_name":"design","topic":"$topic"}""",
     )
 
@@ -214,7 +217,7 @@ class PushTest {
 
     @Test fun theLargeIconTellsGroupsFromPeople() = runTest {
         registeredReceiver()
-        fun direct(id: Long, people: String) = """{"type":"message","message_id":$id,"time":1,"content":"m$id","sender_id":8,
+        fun direct(id: Long, people: String) = """{"type":"message","message_id":$id,"time":$now,"content":"m$id","sender_id":8,
             "sender_full_name":"Aaron","recipient_type":"direct","recipient_user_ids":[$people]}"""
         val dark = Resources.getSystem().configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         val colors = if (dark) DarkColors else LightColors
@@ -249,7 +252,7 @@ class PushTest {
         registeredReceiver()
         receiver.receive(
             push(
-                """{"type":"message","message_id":4,"time":1,"content":"hi","sender_id":8,"sender_full_name":"Aaron",
+                """{"type":"message","message_id":4,"time":$now,"content":"hi","sender_id":8,"sender_full_name":"Aaron",
             "recipient_type":"direct","recipient_user_ids":[5,8]}""",
             ),
         )
