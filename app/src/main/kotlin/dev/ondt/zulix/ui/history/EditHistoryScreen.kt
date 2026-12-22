@@ -26,6 +26,8 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -62,6 +64,8 @@ import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.EmptyState
+import dev.ondt.zulix.ui.components.ServerContent
+import dev.ondt.zulix.ui.components.ServerContentView
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.content.InterelementSpace
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
@@ -92,14 +96,6 @@ fun editHistoryAction(message: Message, realm: RealmState): Int = when {
 
 private val RealmState.showsMovesOnly get() = messageRules.editHistory == EditHistoryVisibility.MOVES
 
-data class EditHistoryState(
-    val isEdited: Boolean,
-    val isMoved: Boolean,
-    /** Newest first, or null until they're here. */
-    val versions: List<MessageVersion>? = null,
-    val error: Throwable? = null,
-)
-
 @HiltViewModel(assistedFactory = EditHistoryViewModel.Factory::class)
 class EditHistoryViewModel @AssistedInject constructor(@Assisted private val screen: Screen.EditHistory, sessions: SessionManager) :
     ViewModel() {
@@ -110,48 +106,39 @@ class EditHistoryViewModel @AssistedInject constructor(@Assisted private val scr
 
     private val session = sessions.requireLogin().session
     val realm: StateFlow<RealmState?> = session.state
-    private val _state = MutableStateFlow(EditHistoryState(screen.isEdited, screen.isMoved))
-    val state: StateFlow<EditHistoryState> = _state.asStateFlow()
+
+    /** Whether the message was edited and whether it was moved, as of now. */
+    var isEdited by mutableStateOf(screen.isEdited)
+        private set
+    var isMoved by mutableStateOf(screen.isMoved)
+        private set
 
     private var conversation = screen.conversation
-    private var loading: Job? = null
+
+    /** Newest first. */
+    val versions = ServerContent(viewModelScope, session.status) {
+        val movesOnly = session.state.filterNotNull().first().showsMovesOnly
+        val history = session.api.messageHistory(screen.messageId)
+        val channelId = (conversation as? Conversation.Topic)?.channelId
+        withContext(Dispatchers.Default) { messageVersions(history, channelId, movesOnly).reversed() }
+    }
 
     init {
-        load()
         // Like the web app, an open history follows further edits and moves (message_events.ts update_messages).
         viewModelScope.launch {
             var last = session.store.message(screen.messageId)?.let { it.editedAt to it.movedAt }
             session.store.changes.collect { change ->
-                if (screen.messageId in change.deleted) return@collect load()
+                // Also when it went somewhere you can't read it.
+                if (screen.messageId in change.deleted) return@collect versions.startOver()
                 if (screen.messageId !in change.updated) return@collect
                 val message = session.store.message(screen.messageId) ?: return@collect
                 val now = message.editedAt to message.movedAt
                 if (now == last && message.conversation == conversation) return@collect
                 last = now
                 conversation = message.conversation
-                _state.value = _state.value.copy(isEdited = message.editedAt != null, isMoved = message.movedAt != null)
-                load()
-            }
-        }
-    }
-
-    fun load() {
-        loading?.cancel()
-        _state.value = _state.value.copy(error = null)
-        loading = viewModelScope.launch {
-            try {
-                val movesOnly = session.state.filterNotNull().first().showsMovesOnly
-                val history = session.api.messageHistory(screen.messageId)
-                val channelId = (conversation as? Conversation.Topic)?.channelId
-                val versions = withContext(Dispatchers.Default) { messageVersions(history, channelId, movesOnly).reversed() }
-                _state.value = _state.value.copy(versions = versions)
-            } catch (e: UnreadableAnswerException) {
-                _state.value = _state.value.copy(error = e)
-            } catch (e: ZulipException) {
-                // The message was deleted, or is somewhere you can't read it.
-                _state.value = _state.value.copy(versions = null, error = e)
-            } catch (e: IOException) {
-                _state.value = _state.value.copy(error = e)
+                isEdited = message.editedAt != null
+                isMoved = message.movedAt != null
+                versions.load()
             }
         }
     }
@@ -168,13 +155,12 @@ fun EditHistoryScreen(
     onBack: () -> Unit,
     viewModel: EditHistoryViewModel = hiltViewModel<EditHistoryViewModel, EditHistoryViewModel.Factory> { it.create(screen) },
 ) {
-    val state by viewModel.state.collectAsStateWithLifecycle()
     val realm = viewModel.realm.collectAsStateWithLifecycle().value
     Scaffold(
         topBar = {
             val title = when {
-                realm?.showsMovesOnly == true || !state.isEdited -> R.string.move_history
-                state.isMoved -> R.string.edit_and_move_history
+                realm?.showsMovesOnly == true || !viewModel.isEdited -> R.string.move_history
+                viewModel.isMoved -> R.string.edit_and_move_history
                 else -> R.string.edit_history
             }
             TopAppBar(
@@ -185,35 +171,28 @@ fun EditHistoryScreen(
         },
         containerColor = ZulixTheme.colors.background,
     ) { padding ->
-        val versions = state.versions
-        val error = state.error
-        when {
-            versions != null && realm != null -> LazyColumn(
-                // Beside the navigation bar on a phone on its side.
-                Modifier.fillMaxSize().padding(
-                    start = padding.calculateStartPadding(LocalLayoutDirection.current),
-                    end = padding.calculateEndPadding(LocalLayoutDirection.current),
-                ),
-                contentPadding = PaddingValues(
-                    top = padding.calculateTopPadding() + VersionGap,
-                    bottom = padding.calculateBottomPadding() + VersionGap,
-                ),
+        val history = viewModel.versions
+        // Beside the navigation bar on a phone on its side.
+        val sides = PaddingValues(
+            start = padding.calculateStartPadding(LocalLayoutDirection.current),
+            top = padding.calculateTopPadding(),
+            end = padding.calculateEndPadding(LocalLayoutDirection.current),
+        )
+        ServerContentView(
+            history,
+            // The list goes behind the bar at the bottom.
+            Modifier.padding(if (history.value == null) padding else sides).fillMaxSize(),
+            failure = stringResource(R.string.edit_history_failed),
+        ) { versions ->
+            if (realm == null) return@ServerContentView
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(top = VersionGap, bottom = padding.calculateBottomPadding() + VersionGap),
                 verticalArrangement = Arrangement.spacedBy(VersionGap),
             ) {
                 // From the oldest, so that what's on screen stays as newer ones come in above it.
                 items(versions.size, key = { versions.size - it }) { Version(versions[it], realm) }
             }
-
-            error != null -> EmptyState(
-                R.drawable.ic_exclamation_circle,
-                stringResource(R.string.edit_history_failed),
-                Modifier.padding(padding),
-                text = errorMessage(error),
-                action = stringResource(R.string.retry),
-                onAction = viewModel::load,
-            )
-
-            else -> Box(Modifier.padding(padding).fillMaxSize().loadingSemantics(), Alignment.Center) { CircularProgressIndicator() }
         }
     }
 }
