@@ -207,8 +207,11 @@ private data class InlineIcon(
         val painter = painterResource(id)
         Canvas(Modifier.fillMaxSize()) {
             val em = size.height / this@InlineIcon.size
-            // The placeholder sits on the baseline; move the icon to where its middle belongs.
-            translate(left = before * em, top = (this@InlineIcon.size / 2 - middle) * em) {
+            // The placeholder sits on the baseline; move the icon to where its middle belongs, by whole
+            // pixels: Compose draws a vector as a bitmap, which anything less would blur.
+            val left = (before * em).roundToInt().toFloat()
+            val top = ((this@InlineIcon.size / 2 - middle) * em).roundToInt().toFloat()
+            translate(left, top) {
                 with(painter) { draw(Size(this@InlineIcon.size * aspect * em, size.height), colorFilter = ColorFilter.tint(color)) }
             }
         }
