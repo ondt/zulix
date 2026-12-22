@@ -672,7 +672,9 @@ class ZulipSession(
         takeUp(saved)
         // As if the event had come that said so.
         val gone = (shown?.channels?.keys.orEmpty() + shown?.otherChannels?.keys.orEmpty()).filter { state.channel(it) == null }
-        if (gone.isNotEmpty()) store.onChannels(Event.ChannelsDeleted(gone)) { false }
+        if (gone.isNotEmpty()) {
+            store.onChannels(Event.ChannelsDeleted(gone), { false }) { shown?.channel(it)?.historyPublicToSubscribers }
+        }
         // Without a queue from before, there's no knowing what changed meanwhile.
         if (isFirst && draining.isEmpty()) {
             missedEvents = true
@@ -766,7 +768,8 @@ class ZulipSession(
                     store.onDrainedEvent(event, state.selfUserId, _state.value ?: state, applied = counted) ?: counted()
                     // To a queue made without the archived_channels capability, an archived channel was deleted.
                     val isGone = event !is Event.ChannelsDeleted || event.channelIds.none { state.channel(it) != null }
-                    if (isGone) store.onChannels(event) { state.channels[it]?.isPrivate == true }
+                    // The state is newer than the event, so what the channel was before isn't known.
+                    if (isGone) store.onChannels(event, { state.channels[it]?.isPrivate == true }) { null }
                     (event as? Event.UpdateMessage)?.topicMove()?.let { (from, to) -> onTopicMoved(from, to) }
                 }
             }
@@ -1241,7 +1244,7 @@ class ZulipSession(
         val after = before.reduce(event)
         _state.value = after
         val seq = store.onEvent(event, after.selfUserId) { after.channels[it]?.historyPublicToSubscribers } ?: 0
-        store.onChannels(event) { before.channels[it]?.isPrivate == true }
+        store.onChannels(event, { before.channels[it]?.isPrivate == true }) { before.channel(it)?.historyPublicToSubscribers }
         cache.apply(event, after.selfUserId, seq)
         if (lookingUp.isNotEmpty()) changedWhileLookingUp += event.messageIds().filter { it in lookingUp }
         when (event) {
@@ -1518,8 +1521,7 @@ class ZulipSession(
                 PROBE_SIZE,
                 0,
                 includeAnchor = true,
-                realm.selfUserId,
-                live = true,
+                realm,
             )
         } catch (e: CancellationException) {
             throw e

@@ -12,7 +12,6 @@ import dev.ondt.zulix.core.store.NarrowKey
 import dev.ondt.zulix.core.store.RowFilter
 import dev.ondt.zulix.core.store.Span
 import dev.ondt.zulix.core.store.Spans
-import dev.ondt.zulix.core.store.isEventFed
 import dev.ondt.zulix.core.store.opening
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -497,7 +496,6 @@ class MessageWindow internal constructor(
                 while (true) {
                     val realm = session.state.filterNotNull().first()
                     val shown = ids.count { it < at }
-                    val live = isEventFed(narrow) { realm.channels.containsKey(it) }
                     val fetched = session.store.fetchNarrow(
                         session.api,
                         narrow,
@@ -505,8 +503,7 @@ class MessageWindow internal constructor(
                         shown + PAGE,
                         0,
                         includeAnchor = false,
-                        realm.selfUserId,
-                        live,
+                        realm,
                     )
                     val span = fetched.proven ?: if (fetched.result.foundOldest) Span(0, at - 1) else break
                     proven = proven.add(span)
@@ -613,8 +610,7 @@ class MessageWindow internal constructor(
 
     private suspend fun prefetchFrom(at: Anchor, before: Int, after: Int, realm: RealmState) {
         asked = true
-        val live = isEventFed(narrow) { realm.channels.containsKey(it) }
-        val fetched = session.store.fetchNarrow(session.api, narrow, at, before, after, includeAnchor = false, realm.selfUserId, live)
+        val fetched = session.store.fetchNarrow(session.api, narrow, at, before, after, includeAnchor = false, realm)
         val span = fetched.proven ?: throw IllegalStateException("Nothing proven")
         proven = proven.add(span)
         if (span.isLive) liveProven = true
@@ -631,8 +627,7 @@ class MessageWindow internal constructor(
             task?.let(session.tasks::show)
             try {
                 val realm = session.state.filterNotNull().first()
-                val live = isEventFed(narrow) { realm.channels.containsKey(it) }
-                val fetched = session.store.fetchNarrow(session.api, narrow, at, before, after, includeAnchor, realm.selfUserId, live)
+                val fetched = session.store.fetchNarrow(session.api, narrow, at, before, after, includeAnchor, realm)
                 val result = fetched.result
                 val returned = result.messages.map { it.id }
                 val span = fetched.proven

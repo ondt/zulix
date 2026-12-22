@@ -111,8 +111,7 @@ class MoveIntoNarrowTest {
             0,
             10,
             includeAnchor = true,
-            selfUserId = 5,
-            live = true,
+            session.state.value!!,
         )
         settle()
         assertEquals(Spans.of(Span(15, LIVE)), spans["t7:old"])

@@ -187,7 +187,11 @@ object NarrowKey {
 data class ChannelHistory(
     /** Whether subscribers can read what was sent before they joined. */
     val isPublicToSubscribers: Boolean,
-    /** Every message sent to the channel from this ID on reached you, or null if that isn't known. */
+    /**
+     * Every message sent to the channel from this ID on reached you, or null if that isn't known.
+     * In a channel whose history is protected you only ever see messages that did, so there it
+     * says from where the store kept them: it dropped the older ones when you lost the channel.
+     */
     val receivedFrom: Long?,
 )
 
@@ -198,6 +202,7 @@ data class ChannelHistory(
  * an `is:` term, only ever gives messages you received. So does a channel whose history is
  * protected. A channel whose history subscribers can read also has messages from before you
  * joined, which never reached you; only from a known [ChannelHistory.receivedFrom] on did they all.
+ * That mark holds for a protected channel too, if you lost it and got it back.
  */
 fun received(narrow: Narrow, channel: (Int) -> ChannelHistory?): Spans {
     val channelId = when (narrow) {
@@ -206,8 +211,8 @@ fun received(narrow: Narrow, channel: (Int) -> ChannelHistory?): Spans {
         else -> null
     } ?: return Spans.of(Span(0, LIVE))
     val history = channel(channelId) ?: return Spans.EMPTY
-    if (!history.isPublicToSubscribers) return Spans.of(Span(0, LIVE))
-    return history.receivedFrom?.let { Spans.of(Span(it, LIVE)) } ?: Spans.EMPTY
+    history.receivedFrom?.let { return Spans.of(Span(it, LIVE)) }
+    return if (history.isPublicToSubscribers) Spans.EMPTY else Spans.of(Span(0, LIVE))
 }
 
 /**

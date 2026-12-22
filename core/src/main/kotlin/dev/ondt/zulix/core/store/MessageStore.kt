@@ -1064,8 +1064,8 @@ class MessageStore(
     /**
      * Fetches messages of [narrow] for a feed and saves them, like a fetch of all messages:
      * events that came meanwhile are applied again on top, and messages marked read here stay
-     * read. The range it proves becomes a span of the narrow, open at the top if [live], which
-     * says events keep the narrow current. A fetch of a whole channel that reached the newest
+     * read. The range it proves becomes a span of the narrow, open at the top if events keep
+     * the narrow current. A fetch of a whole channel that reached the newest
      * without messages from before you joined shows that every message from its lowest on
      * reached you. Saved messages of the narrow in that range that didn't come are fetched by
      * ID: gone ones go, moved ones move. Returns once that's all saved. On [confined].
@@ -1077,9 +1077,11 @@ class MessageStore(
         before: Int,
         after: Int,
         includeAnchor: Boolean,
-        selfUserId: Int,
-        live: Boolean,
+        realm: RealmState,
     ): NarrowFetch {
+        val selfUserId = realm.selfUserId
+        val live = isEventFed(narrow, realm.channels::containsKey)
+        val isProtected = narrow is Narrow.InChannel && realm.channels[narrow.channelId]?.historyPublicToSubscribers == false
         val fetched = tracked { api.messages(narrow, selfUserId, anchor, before, after, includeAnchor) }
         val result = fetched.messages
         val span = proven((anchor as? Anchor.At)?.messageId, includeAnchor, before, after, result, live)
@@ -1090,7 +1092,9 @@ class MessageStore(
             if (span != null && narrow != Narrow.CombinedFeed) updateSpans(key) { it.add(span) }
             // Those that didn't come there aren't ones you can see.
             if (narrow == Narrow.Starred && span != null) starredMissing = starredMissing.filterTo(HashSet()) { it !in span }
-            if (narrow is Narrow.InChannel && span != null && result.foundNewest && live) {
+            // A protected channel needs the mark only where older messages were dropped.
+            val needsMark = narrow is Narrow.InChannel && (!isProtected || narrow.channelId in receivedState)
+            if (narrow is Narrow.InChannel && needsMark && span != null && result.foundNewest && live) {
                 // Every message of the channel in the span came, and those that never reached you
                 // say so: every one after the newest of those reached you.
                 val notReceived = rows.filter { it.flags and MessageFlags.HISTORICAL != 0 }.maxOfOrNull { it.id }
@@ -1117,20 +1121,26 @@ class MessageStore(
      * as they go. Call it on [confined] with the events, in order. Leaving a channel ends the
      * spans that events kept current, as no events come any more; leaving a private one takes
      * away what you could only read while in it, the messages from before you joined. A
-     * channel whose history becomes readable or unreadable to subscribers no longer says
-     * which messages reached you. A deleted channel takes its messages along.
+     * channel whose history becomes readable to subscribers has messages nobody asked for yet. A
+     * deleted channel takes its messages along; that is also what the server says of a private
+     * one you can no longer see. If you get that back, and its history is protected, the server
+     * still shows you what reached you before, which the store then lacks.
+     *
+     * [historyPublic] tells whether a channel's history was public to subscribers before the
+     * event, or null if that isn't known.
      */
-    fun onChannels(event: Event, isPrivate: (Int) -> Boolean): Long? {
+    fun onChannels(event: Event, isPrivate: (Int) -> Boolean, historyPublic: (Int) -> Boolean?): Long? {
         val effect: MessageDb.() -> Unit = when (event) {
             is Event.SubscriptionsRemoved -> {
                 val left = event.subscriptions.map { it.id to isPrivate(it.id) }
+                val protected = event.subscriptions.map { it.id }.filterTo(HashSet()) { historyPublic(it) == false }
                 (
                     {
                         val newest = newestId() ?: 0
                         markTopicListsStale(left.map { it.first })
                         changedTopics += left.map { it.first }
                         for ((channelId, private) in left) {
-                            setReceived(channelId, null)
+                            if (channelId !in protected) setReceived(channelId, null)
                             for (key in channelKeys(channelId)) {
                                 if (private) updateSpans(key) { Spans.EMPTY } else updateSpans(key) { it.close(newest) }
                             }
@@ -1151,8 +1161,10 @@ class MessageStore(
             is Event.SubscriptionsAdded -> {
                 // Events of its messages came only from now on, so what was fetched before may be stale.
                 val joined = event.subscriptions.map { it.id }
+                val open = event.subscriptions.filter { it.historyPublicToSubscribers }.map { it.id }
                 (
                     {
+                        for (channelId in open) setReceived(channelId, null)
                         markTopicListsStale(joined)
                         changedTopics += joined
                         for (channelId in joined) for (key in channelKeys(channelId)) updateSpans(key) { it.markUnchecked(0, LIVE) }
@@ -1160,22 +1172,30 @@ class MessageStore(
                     )
             }
 
-            is Event.ChannelChanged -> if (event.property != "history_public_to_subscribers") {
+            is Event.ChannelChanged -> if (event.historyPublicToSubscribers != true || historyPublic(event.channelId) == true) {
                 return null
             } else {
-                ({ setReceived(event.channelId, null) })
+                {
+                    setReceived(event.channelId, null)
+                    for (key in channelKeys(event.channelId)) updateSpans(key) { Spans.EMPTY }
+                }
             }
 
             is Event.ChannelsDeleted -> {
-                {
-                    for (channelId in event.channelIds) {
-                        setReceived(channelId, null)
-                        setTopicList(channelId, null)
-                        changedTopics += channelId
-                        for (key in channelKeys(channelId)) updateSpans(key) { Spans.EMPTY }
-                        delete(ids(RowFilter.InChannel(channelId), 0, LIVE, false, Int.MAX_VALUE))
+                // Joining a public one again takes the mark away.
+                val open = event.channelIds.filterTo(HashSet()) { historyPublic(it) == true }
+                (
+                    {
+                        val next = (newestId() ?: 0) + 1
+                        for (channelId in event.channelIds) {
+                            setReceived(channelId, next.takeIf { channelId !in open })
+                            setTopicList(channelId, null)
+                            changedTopics += channelId
+                            for (key in channelKeys(channelId)) updateSpans(key) { Spans.EMPTY }
+                            delete(ids(RowFilter.InChannel(channelId), 0, LIVE, false, Int.MAX_VALUE))
+                        }
                     }
-                }
+                    )
             }
 
             else -> return null

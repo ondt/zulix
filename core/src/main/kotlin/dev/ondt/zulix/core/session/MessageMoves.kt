@@ -8,7 +8,6 @@ import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.store.LIVE
 import dev.ondt.zulix.core.store.ShownTopics
-import dev.ondt.zulix.core.store.isEventFed
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
@@ -190,8 +189,7 @@ class MessageMoves internal constructor(private val session: ZulipSession) {
             AROUND,
             AROUND,
             includeAnchor = true,
-            realm.selfUserId,
-            live = isEventFed(narrow) { it in realm.channels },
+            realm,
         ).result
     }
 
