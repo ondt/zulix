@@ -104,6 +104,9 @@ sealed interface Screen : NavKey {
     /** What became of the last pushes, from Debug. */
     @Serializable data object PushLog : Screen
 
+    /** How long the last starts took, from Debug. */
+    @Serializable data object StartTimes : Screen
+
     /** Saved crash reports, from Debug. */
     @Serializable data object CrashReports : Screen
 

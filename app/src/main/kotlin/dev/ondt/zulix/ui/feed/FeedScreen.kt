@@ -95,6 +95,7 @@ import dev.ondt.zulix.core.model.Reminder
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.canWriteIn
+import dev.ondt.zulix.data.debug.StartContentShown
 import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.ui.MessagePlace
 import dev.ondt.zulix.ui.Screen
@@ -484,6 +485,7 @@ private fun FeedScaffold(
                 val noticeRoom = with(LocalDensity.current) { noticeRoom().roundToPx() }
                 val feed = state?.feed
                 val error = feed?.error
+                if (feed?.isLoaded == true) StartContentShown()
                 when {
                     isGone -> EmptyState(R.drawable.ic_exclamation_circle, stringResource(R.string.channel_gone))
 

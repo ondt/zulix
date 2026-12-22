@@ -13,6 +13,7 @@ import dev.ondt.zulix.core.api.ZulipApi
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.data.AccountStore
 import dev.ondt.zulix.data.AppScope
+import dev.ondt.zulix.data.debug.StartTimes
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -37,6 +38,7 @@ class NotificationReplyReceiver : BroadcastReceiver() {
     }
 
     override fun onReceive(context: Context, intent: Intent) {
+        StartTimes.runsWithoutScreen()
         val conversation = MessageNotifications.conversation(intent) ?: return
         val text = when (intent.action) {
             ACTION_REPLY -> RemoteInput.getResultsFromIntent(intent)?.getCharSequence(KEY_TEXT)?.toString()

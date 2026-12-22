@@ -25,6 +25,7 @@ import dev.ondt.zulix.data.AccountStore
 import dev.ondt.zulix.data.PushRegistration
 import dev.ondt.zulix.data.debug.PushEntry
 import dev.ondt.zulix.data.debug.PushLog
+import dev.ondt.zulix.data.debug.StartTimes
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -217,6 +218,10 @@ class PushRegistrationWorker @AssistedInject constructor(
     @Assisted params: WorkerParameters,
     private val registrar: PushRegistrar,
 ) : CoroutineWorker(context, params) {
+    init {
+        StartTimes.runsWithoutScreen()
+    }
+
     override suspend fun doWork(): Result = try {
         registrar.register()
         Result.success()

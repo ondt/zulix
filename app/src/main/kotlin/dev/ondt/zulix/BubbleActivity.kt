@@ -12,6 +12,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.data.SessionState
 import dev.ondt.zulix.data.UserInput
+import dev.ondt.zulix.data.debug.StartTimes
 import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.ui.BubbleApp
 import dev.ondt.zulix.ui.Screen
@@ -29,6 +30,7 @@ class BubbleActivity : ComponentActivity() {
     @Inject lateinit var userInput: UserInput
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        StartTimes.runsWithoutScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val conversation = MessageNotifications.conversation(intent) ?: return finish()

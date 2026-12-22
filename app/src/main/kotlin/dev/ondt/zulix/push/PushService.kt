@@ -6,6 +6,7 @@ import com.google.firebase.messaging.RemoteMessage
 import dagger.hilt.android.AndroidEntryPoint
 import dev.ondt.zulix.data.debug.PushEntry
 import dev.ondt.zulix.data.debug.PushLog
+import dev.ondt.zulix.data.debug.StartTimes
 import kotlinx.coroutines.runBlocking
 import javax.inject.Inject
 
@@ -17,6 +18,11 @@ class PushService : FirebaseMessagingService() {
     @Inject lateinit var receiver: PushReceiver
 
     @Inject lateinit var log: PushLog
+
+    override fun onCreate() {
+        StartTimes.runsWithoutScreen()
+        super.onCreate()
+    }
 
     @Deprecated("Zulip's bouncer still needs registration tokens")
     override fun onNewToken(token: String) {

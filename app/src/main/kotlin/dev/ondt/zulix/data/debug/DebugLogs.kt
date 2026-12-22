@@ -40,13 +40,17 @@ class DebugLogs @Inject constructor(
     val pushes = log("pushes", PushEntry.serializer(), keep = 200) {
         PushEntry(System.currentTimeMillis(), PushEntry.What.NOT_RECORDED)
     }
-    private val all = listOf(connection, pushes)
+    val starts = log("starts", StartEntry.serializer(), keep = 20) {
+        StartEntry(System.currentTimeMillis(), StartEntry.Kind.NOT_RECORDED)
+    }
+    private val all = listOf(connection, pushes, starts)
 
     init {
         scope.launch {
             options.loaded()
             options.effective.map { it.isOn }.distinctUntilChanged().collect { now ->
                 val before = isOn.value
+                StartTimes.isOff = !now
                 if (now && before == false) all.forEach { it.resume() }
                 if (!now && before == true) all.forEach { it.flush() }
                 isOn.value = now

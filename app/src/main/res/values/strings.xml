@@ -786,6 +786,27 @@
     <string name="push_google_at">at Google <xliff:g id="time">%s</xliff:g></string>
     <string name="push_on_the_way"><xliff:g id="time">%s</xliff:g> on the way</string>
     <string name="push_lowered">Google lowered its priority, which can delay it</string>
+    <string name="start_times">Start times</string>
+    <string name="start_times_summary">How long the last starts took, and on what</string>
+    <string name="start_times_note">The last 20 starts, newest first. A cold start is one where Android had to start Zulix. In a warm one it was still running in the background. Going back to Zulix while its screen is still there isn\'t counted.</string>
+    <string name="start_times_empty">No starts recorded yet. Close Zulix and open it again.</string>
+    <string name="start_median">Usual time to the first content</string>
+    <plurals name="start_count">
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> start</item>
+        <item quantity="other">median of <xliff:g id="count">%d</xliff:g> starts</item>
+    </plurals>
+    <string name="start_cold">Cold start</string>
+    <string name="start_cold_without_saved">Cold start with nothing saved</string>
+    <string name="start_warm">Warm start</string>
+    <string name="start_title"><xliff:g id="kind">%1$s</xliff:g>, <xliff:g id="time">%2$s</xliff:g></string>
+    <string name="start_first_frame">first frame after <xliff:g id="time">%s</xliff:g></string>
+    <string name="start_server">up to date after <xliff:g id="time">%s</xliff:g></string>
+    <string name="start_part"><xliff:g id="part">%1$s</xliff:g> <xliff:g id="time">%2$s</xliff:g></string>
+    <string name="start_part_starting">Starting the app</string>
+    <string name="start_part_reading">Reading saved data</string>
+    <string name="start_part_drawing">Drawing</string>
+    <string name="start_part_waiting">Waiting for the server</string>
+    <string name="start_pretend">with a pretend network, so not in the usual times</string>
     <string name="pretend_network">Pretend network</string>
     <string name="pretend_note">Try how Zulix copes with a bad network. Notifications still come as usual. Starting Zulix from scratch sets it back to normal.</string>
     <string name="pretend_normal">Normal</string>
@@ -799,7 +820,7 @@
     <string name="pretend_next_start">Also for the next start</string>
     <string name="pretend_next_start_summary">Only once. The start after that is normal again.</string>
     <string name="storage_debug_logs">Debug logs</string>
-    <string name="storage_debug_logs_summary">When Zulix connected and got notifications, for the debug page.</string>
+    <string name="storage_debug_logs_summary">When Zulix connected, got notifications and started, for the debug page.</string>
     <string name="storage">Storage</string>
     <string name="storage_summary">What Zulix keeps on this phone, and how much space it takes up</string>
     <string name="storage_counting">Counting…</string>

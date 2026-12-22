@@ -17,6 +17,7 @@ import dev.ondt.zulix.data.LoginRepository
 import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.data.SessionState
 import dev.ondt.zulix.data.UserInput
+import dev.ondt.zulix.data.debug.StartTimes
 import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.ui.LaunchRequest
 import dev.ondt.zulix.ui.ZulixApp
@@ -31,6 +32,7 @@ class MainActivity : ComponentActivity() {
     private var request by mutableStateOf<LaunchRequest?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        StartTimes.begin(this)
         val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -41,6 +43,7 @@ class MainActivity : ComponentActivity() {
             val state by sessions.state.collectAsStateWithLifecycle()
             ZulixApp(state, request, onRequestHandled = { request = null })
         }
+        StartTimes.watchFirstFrame(this)
     }
 
     private var locus: LocusIdCompat? = null

@@ -100,6 +100,7 @@ import dev.ondt.zulix.core.recent.hasFolders
 import dev.ondt.zulix.core.recent.participants
 import dev.ondt.zulix.core.session.PresenceStatus
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.data.debug.StartContentShown
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.absoluteUrl
@@ -196,6 +197,7 @@ fun RecentList(
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val ui = state ?: return
+    StartContentShown()
     val query by viewModel.query.collectAsStateWithLifecycle()
     val now by produceState(Instant.now()) {
         // Desktop redraws its times every minute or so; so does this.

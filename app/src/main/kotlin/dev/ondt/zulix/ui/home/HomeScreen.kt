@@ -88,6 +88,7 @@ import dev.ondt.zulix.core.session.InboxFilter
 import dev.ondt.zulix.core.session.Presence
 import dev.ondt.zulix.core.session.PresenceStatus
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.data.debug.StartContentShown
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.TabCrossfade
 import dev.ondt.zulix.ui.Times
@@ -189,6 +190,7 @@ fun HomeContent(
     val motion = MaterialTheme.motionScheme
     val snackbar = remember { SnackbarHostState() }
 
+    if (view == HomeView.DRAFTS || view == HomeView.MORE) StartContentShown()
     Scaffold(
         bottomBar = { HomeNavigation(tabs, view, state) { tab -> if (tab == view) reselected.tryEmit(tab) else chosen = tab } },
         floatingActionButton = {
@@ -352,6 +354,7 @@ private fun HomeList(
 
         view == HomeView.DIRECT -> DirectTab(state, presence, listPadding, onNavigate)
     }
+    if (state != null && view != HomeView.RECENT) StartContentShown() // Recent may come a moment later
 }
 
 /**
