@@ -22,6 +22,7 @@ import dev.ondt.zulix.data.AppScope
 import dev.ondt.zulix.data.CrashRecorder
 import dev.ondt.zulix.data.CrashStore
 import dev.ondt.zulix.data.DownloadProgress
+import dev.ondt.zulix.data.OriginalEmoji
 import dev.ondt.zulix.data.UploadAuthInterceptor
 import dev.ondt.zulix.data.VideoFrameFetcher
 import dev.ondt.zulix.data.VideoFrameKeyer
@@ -94,6 +95,9 @@ class ZulixApplication :
                 // First frames of videos in messages, read with the same login as images.
                 add(VideoFrameKeyer())
                 add(VideoFrameFetcher.Factory(this@ZulixApplication, client, java.io.File(cacheDir, "video_frames")))
+                // For EmojiImages.loader, which is built from this one.
+                add(OriginalEmoji.Keyer)
+                add(OriginalEmoji.Fetcher)
                 // With animations turned off on the phone, the ordinary decoder shows the first frame.
                 add(
                     Decoder.Factory { result, options, loader ->

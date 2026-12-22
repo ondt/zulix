@@ -125,7 +125,8 @@ sealed interface OriginalRecord {
     data class Ready(val side: Int, val stored: Int, val isAnimated: Boolean) : OriginalRecord
 
     fun encode(): String = when (this) {
-        Absent -> "absent"
+        // Not "absent": earlier versions also wrote that for copies that were fine.
+        Absent -> "none"
         is Small -> "small $side"
         is Heavy -> "heavy $side"
         is Ready -> "ready $side $stored ${if (isAnimated) "animated" else "still"}"
@@ -137,7 +138,7 @@ sealed interface OriginalRecord {
             val parts = text.split(' ')
             val numbers = parts.drop(1).mapNotNull { it.toIntOrNull() }
             return when (parts[0]) {
-                "absent" -> Absent
+                "none" -> Absent
 
                 "small" -> numbers.singleOrNull()?.let(::Small)
 

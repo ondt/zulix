@@ -46,15 +46,14 @@ object EmojiImages {
      * which are kept in its disk cache. Shares the memory cache with the app's usual loader.
      */
     fun loader(context: Context): ImageLoader = loader ?: synchronized(this) {
-        loader ?: SingletonImageLoader.get(context).let { usual ->
-            usual.newBuilder()
-                .diskCache {
-                    DiskCache.Builder().directory(context.applicationContext.cacheDir.resolve("emoji").toOkioPath())
-                        .maxSizeBytes(DISK_CACHE_BYTES).build()
-                }
-                .components(usual.components.newBuilder().add(OriginalEmoji.Keyer).add(OriginalEmoji.Fetcher).build())
-                .build()
-        }.also { loader = it }
+        // Its own components stay as they are: adding to those of the built loader, which end in that
+        // loader's engine, would load everything with that one and its disk cache.
+        loader ?: SingletonImageLoader.get(context).newBuilder()
+            .diskCache {
+                DiskCache.Builder().directory(context.applicationContext.cacheDir.resolve("emoji").toOkioPath())
+                    .maxSizeBytes(DISK_CACHE_BYTES).build()
+            }
+            .build().also { loader = it }
     }
 
     /** For each set that comes with the app, by key, the codes of the standard emoji it has a picture for. */
@@ -148,7 +147,8 @@ object EmojiImages {
 
 /**
  * A custom emoji's upload, as stored by [EmojiOriginalStore]: still ones made [stored] px square,
- * animated ones as they were uploaded. Read from the emoji disk cache only, never the network.
+ * animated ones as they were uploaded. Read from the emoji disk cache only, never the network, so
+ * only [EmojiImages.loader] finds it.
  */
 data class OriginalEmoji(val url: String, val stored: Int, val isAnimated: Boolean) {
     /** Its copy has gone from the disk cache, so it's fetched again. */
