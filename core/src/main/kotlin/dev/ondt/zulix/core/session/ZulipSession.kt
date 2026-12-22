@@ -1839,7 +1839,10 @@ class ZulipSession(
 
     // region Sending
 
-    /** Sends in the background, surviving navigation. Watch [outgoing] for failures. */
+    /**
+     * Sends in the background, surviving navigation. Watch [outgoing] for failures. It isn't one of the
+     * [WaitingChanges], which are sent again after a lost answer: a message would then come twice, or hours later.
+     */
     fun send(content: String, to: Conversation, localId: String = UUID.randomUUID().toString()) {
         val message = OutgoingMessage(localId, to, content)
         _outgoing.update { it + message }
@@ -2071,7 +2074,11 @@ class ZulipSession(
 
     /**
      * Sends [event] to the widget of the message, as the web app does (POST /submessage). It shows
-     * at once, and goes again if the server refuses it. Finishes even if the caller goes away.
+     * at once, and goes again if it can't be sent. Finishes even if the caller goes away.
+     *
+     * It isn't one of the [WaitingChanges]: the server keeps every event it gets, and checking a
+     * task twice unchecks it, so a lost answer can't be made good by sending again. A vote alone could be,
+     * but it may be for an option that's itself still on its way.
      */
     suspend fun sendWidgetEvent(messageId: Long, event: JsonObject) = withContext(confined + NonCancellable) {
         loadIntoCache(listOf(messageId))
