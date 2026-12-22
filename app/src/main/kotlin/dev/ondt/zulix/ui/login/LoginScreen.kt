@@ -68,6 +68,9 @@ import dev.ondt.zulix.core.content.resolveRealmUrl
 import dev.ondt.zulix.data.LoginException
 import dev.ondt.zulix.data.LoginRepository
 import dev.ondt.zulix.ui.components.Avatar
+import dev.ondt.zulix.ui.components.BusyLabel
+import dev.ondt.zulix.ui.components.RequestError
+import dev.ondt.zulix.ui.components.ServerRequest
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.filledButtonColors
@@ -86,8 +89,9 @@ data class LoginUiState(val server: ServerSettings? = null, val isBusy: Boolean 
 
 @HiltViewModel
 class LoginViewModel @Inject constructor(private val logins: LoginRepository) : ViewModel() {
-    private val _uiState = MutableStateFlow(LoginUiState())
-    val uiState: StateFlow<LoginUiState> = _uiState.asStateFlow()
+    private var server by mutableStateOf<ServerSettings?>(null)
+    private val request = ServerRequest(viewModelScope)
+    val uiState: LoginUiState get() = LoginUiState(server, request.isRunning, request.error)
 
     /** A login page to open in the browser, without its existing logins if [isPrivate]. */
     data class LoginPage(val url: Uri, val isPrivate: Boolean)
@@ -96,22 +100,21 @@ class LoginViewModel @Inject constructor(private val logins: LoginRepository) : 
     val pages = _pages.receiveAsFlow()
 
     fun findServer(typed: String) = attempt {
-        val server = logins.findServer(typed)
-        _uiState.update { it.copy(server = server) }
+        server = logins.findServer(typed)
     }
 
     fun logInWithPassword(username: String, password: String) {
-        val server = _uiState.value.server ?: return
+        val server = server ?: return
         attempt { logins.logInWithPassword(server, username.trim(), password) }
     }
 
     fun logInWithApiKey(email: String, apiKey: String) {
-        val server = _uiState.value.server ?: return
+        val server = server ?: return
         attempt { logins.logInWithApiKey(server, email, apiKey) }
     }
 
     fun logInWithBrowser(method: ExternalAuthMethod, isPrivate: Boolean) {
-        val server = _uiState.value.server ?: return
+        val server = server ?: return
         attempt { _pages.send(LoginPage(logins.startBrowserLogin(server, method), isPrivate)) }
     }
 
@@ -119,34 +122,22 @@ class LoginViewModel @Inject constructor(private val logins: LoginRepository) : 
         if (LoginRepository.isLoginRedirect(redirect)) attempt { logins.finishBrowserLogin(redirect!!) }
     }
 
-    fun onNoBrowser(message: String) = _uiState.update { it.copy(error = LoginException(message)) }
+    fun onNoBrowser(message: String) = attempt { throw LoginException(message) }
 
     fun changeServer() {
-        _uiState.value = LoginUiState()
+        server = null
+        request.reset()
     }
 
     private fun attempt(action: suspend () -> Unit) {
-        if (_uiState.value.isBusy) return
-        _uiState.update { it.copy(isBusy = true, error = null) }
-        viewModelScope.launch {
-            val error = try {
-                action()
-                null
-            } catch (e: IOException) {
-                e
-            } catch (e: ZulipException) {
-                e
-            } catch (e: LoginException) {
-                e
-            }
-            _uiState.update { it.copy(isBusy = false, error = error) }
-        }
+        request.reset()
+        request.start(action)
     }
 }
 
 @Composable
 fun LoginScreen(wasRevoked: Boolean, redirect: Uri?, onRedirectHandled: () -> Unit, viewModel: LoginViewModel = hiltViewModel()) {
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val state = viewModel.uiState
     // An auth tab hands the result straight back to this app. Browsers without one redirect to
     // zulip://, which arrives as [redirect], and Android may ask which Zulip app should take it.
     val browser = rememberLauncherForActivityResult(AuthTabIntent.AuthenticateUserResultContract()) {
@@ -212,7 +203,7 @@ fun LoginContent(
 
 @Composable
 private fun Problem(state: LoginUiState) {
-    state.error?.let { Text(if (it is LoginException) it.message!! else errorMessage(it), color = ZulixTheme.colors.error) }
+    state.error?.let { RequestError(errorMessage(it)) }
 }
 
 @Composable
@@ -237,11 +228,7 @@ private fun ServerStep(state: LoginUiState, wasRevoked: Boolean, onFindServer: (
         enabled = address.isNotBlank() && !state.isBusy,
         colors = filledButtonColors(),
     ) {
-        if (state.isBusy) {
-            CircularProgressIndicator(Modifier.size(20.dp), LocalContentColor.current, strokeWidth = 2.dp)
-        } else {
-            Text(stringResource(R.string.login_continue))
-        }
+        BusyLabel(stringResource(R.string.login_continue), state.isBusy, LocalContentColor.current)
     }
 }
 
@@ -366,11 +353,7 @@ private fun CredentialsForm(
         onKeyboardAction = { submit() },
     )
     OutlinedButton(::submit, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !state.isBusy) {
-        if (state.isBusy) {
-            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-        } else {
-            Text(stringResource(R.string.login_submit))
-        }
+        BusyLabel(stringResource(R.string.login_submit), state.isBusy)
     }
 }
 
