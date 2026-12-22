@@ -34,12 +34,12 @@ import kotlin.time.Duration.Companion.seconds
  * (web/templates/popovers/message_actions_popover.hbs at 13.5). What the web app has elsewhere or
  * not at all (Star, Copy text) has a place of its own. [MessageActionsSheet] shows the ones chosen
  * in Settings as tiles and the rest as a list, and Settings offers all but the debug one as
- * tiles, so an action is here only once it works. [SENT_BY] is in the web app's user card.
+ * tiles, so an action is here only once it works.
  *
  * To add one:
  * 1. Add an entry at its place in the full order: quote, forward; edit, move, delete, report;
  *    star; mark_unread, remind, link_previews, collapse; view_source, read_receipts, edit_history,
- *    sent_by, copy_link; copy_text, select_text. Its [id] is what Settings saves, so it never changes.
+ *    copy_link; copy_text, select_text. Its [id] is what Settings saves, so it never changes.
  * 2. Port its condition from get_actions_popover_content_context (web/src/popover_menus_data.ts)
  *    as [isShown]. An action that shows as one of two (Star and Unstar) picks with [lookFor].
  * 3. Say what it does in [run], with what [MessageActionScope] offers. A form or a list is
@@ -233,13 +233,6 @@ enum class MessageAction(
         lookFor = { Look(editHistoryAction(message, realm), R.drawable.ic_past_time, R.string.action_edit_history_short) },
         isShown = { realm.canViewEditHistory(message) },
         run = { open(message.editHistory()) },
-    ),
-
-    SENT_BY(
-        "sent_by",
-        Group.DETAILS,
-        Look(R.string.action_sent_by, R.drawable.ic_message_square, R.string.action_sent_by_short),
-        run = { open(Screen.Feed(Narrow.SentBy(message.senderId))) },
     ),
 
     COPY_LINK(

@@ -277,9 +277,6 @@
     <string name="action_message_details">Show message details</string>
     <string name="message_details">Message details</string>
     <string name="action_test_notification">Show test notification</string>
-    <!-- The web app's user card has this -->
-    <string name="action_sent_by">View messages sent</string>
-    <string name="action_sent_by_short">Messages sent</string>
     <string name="action_copy_link">Copy link to message</string>
     <string name="action_copy_link_short">Copy link</string>
     <string name="action_quote">Quote message</string>
