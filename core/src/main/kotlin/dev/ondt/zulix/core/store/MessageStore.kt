@@ -43,8 +43,11 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.util.Collections
 import java.util.IdentityHashMap
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * How much history to keep, and how fast to fetch it. The defaults are the web app's
@@ -68,6 +71,8 @@ data class HistoryLimits(
     val cap: Int = 30000,
     /** Of each conversation opened lately, the newest this many are kept whatever the limits. */
     val openedKept: Int = 500,
+    /** Pruning waits until nothing was read for a screen or fetched for this long. */
+    val quiet: Duration = 30.seconds,
 )
 
 /** What one commit of the [MessageStore] changed, for what shows messages to follow. */
@@ -96,9 +101,9 @@ class StoreException(cause: Exception) : IOException("The saved messages can't b
  *
  * A start fetches what's new since the newest saved message, together with the last
  * [HistoryLimits.refresh] saved ones in case they changed. Then the history grows backwards
- * in batches until it reaches the limits, and is pruned to them. Events keep it current,
- * including those a lasting event queue held while the app wasn't running. When events were
- * missed, [markGap] has the saved history fetched again, batch by batch, but only on networks
+ * in batches until it reaches the limits. About once a day it's pruned to them, while nothing
+ * else goes on. Events keep it current, including those a lasting event queue held while the
+ * app wasn't running. When events were missed, [markGap] has the saved history fetched again, batch by batch, but only on networks
  * that don't count data. Every fetched range replaces what was saved in that range, so
  * messages that were deleted, moved, edited or reacted to meanwhile come right.
  *
@@ -135,6 +140,11 @@ class MessageStore(
     private val pendingRead: () -> Set<Long> = { emptySet() },
     /** Other flags changed here that the server hasn't confirmed, which a fetch doesn't undo either. Asked on [confined]. */
     private val waitingFlags: () -> List<WaitingFlag> = { emptyList() },
+    /**
+     * Asked on [confined] before pruning, for the messages open screens show, which stay. From
+     * then on, the screens may only count on those, and on what [trusted] says.
+     */
+    private val hold: () -> Set<Long> = { emptySet() },
     /** Where the catch-up shows that it's under way. */
     private val tasks: Tasks = Tasks(),
 ) {
@@ -394,7 +404,7 @@ class MessageStore(
 
     /** Runs [block] on the store after everything asked before it, and returns once its transaction is over. */
     private suspend fun <T> read(writes: Boolean = false, runsAgain: Boolean = !writes, block: MessageDb.() -> T): T =
-        readAt(writes, runsAgain, block).first
+        ask(writes, runsAgain, block).first
 
     /**
      * Runs [block] on the store after everything asked before it, and returns once its
@@ -402,7 +412,12 @@ class MessageStore(
      * Throws [StoreException] if the database can't be read or written, for example because the
      * phone's storage is full.
      */
-    suspend fun <T> readAt(writes: Boolean = false, runsAgain: Boolean = !writes, block: MessageDb.() -> T): Pair<T, Long> {
+    suspend fun <T> readAt(block: MessageDb.() -> T): Pair<T, Long> {
+        reads.incrementAndGet()
+        return ask(writes = false, runsAgain = true, block)
+    }
+
+    private suspend fun <T> ask(writes: Boolean, runsAgain: Boolean, block: MessageDb.() -> T): Pair<T, Long> {
         val result = CompletableDeferred<T>()
         var value: Result<T>? = null
         val op = Op(writes, run = { value = runCatching { block() } }, runsAgain, isWaitedFor = true) { failure ->
@@ -604,6 +619,7 @@ class MessageStore(
             (
                 {
                     setFlags(ids, bit, on)
+                    if (bit == MessageFlags.STARRED) touches.incrementAndGet()
                     if (bit == MessageFlags.STARRED && ids != null) {
                         starredMissing = if (on) starredMissing + missing(ids) else starredMissing - ids.toSet()
                     }
@@ -650,7 +666,6 @@ class MessageStore(
     private var resumeFrom: Long? = null
     private var refreshedFrom: Long? = null
     private var job: Job? = null
-    private var isPruned = false
 
     /** Whether this start's catch-up is done, so the lists show what the server has. */
     val isCaughtUp get() = caughtUp
@@ -673,7 +688,7 @@ class MessageStore(
         missedByFetch.clear() // of fetches that were cancelled
         caughtUp = false
         _caughtUpFlow.value = false
-        isPruned = false
+        pruning?.cancel()
         refreshedFrom = null
         // Before any event of the new queue can save a newer message. Where the last catch-up isn't
         // done, or fetches came first, what's missing starts further back.
@@ -741,17 +756,19 @@ class MessageStore(
         // With nothing older worth keeping, whatever is saved goes.
         val range = if (older == null) 0..Long.MAX_VALUE else low..Long.MAX_VALUE
         write(range, result, selfUserId, proven = low..LIVE) {
-            HistoryMeta(from = low, older = older, unchecked = it.unchecked).bridged()
+            HistoryMeta(from = low, older = older, unchecked = it.unchecked, prunedAt = it.prunedAt).bridged()
         }
     }
 
     /**
-     * Fetches older history in the background until the limits are reached, prunes, and
-     * fetches again what a gap left unchecked. Does nothing until [catchUp] is done or while
-     * it's already running. A failure waits for the next call.
+     * Fetches older history in the background until the limits are reached, and fetches again
+     * what a gap left unchecked. Then, and about once a day, prunes. Does nothing until
+     * [catchUp] is done or while it's already running. A failure waits for the next call.
      */
     fun continueInBackground(api: ZulipApi, selfUserId: Int) {
-        if (!caughtUp || job?.isActive == true || isSettled()) return
+        if (!caughtUp) return
+        pruneWhenIdle()
+        if (job?.isActive == true || isSettled()) return
         job = scope.launch(confined) {
             try {
                 while (true) {
@@ -759,9 +776,9 @@ class MessageStore(
                     if (meta.isComplete) break
                     delay(limits.delay)
                     fetchOlder(api, selfUserId, meta)
+                    hasGrown = true
                 }
-                prune()
-                isPruned = true
+                pruneWhenIdle()
                 repair(api, selfUserId)
             } catch (e: CancellationException) {
                 throw e
@@ -774,7 +791,7 @@ class MessageStore(
     /** Whether everything is fetched that should be, for now. */
     fun isSettled(): Boolean {
         val meta = meta ?: return false
-        return caughtUp && isPruned && meta.isComplete && meta.older == null && meta.unchecked == null
+        return caughtUp && meta.isComplete && meta.older == null && meta.unchecked == null
     }
 
     private suspend fun fetchOlder(api: ZulipApi, selfUserId: Int, meta: HistoryMeta) {
@@ -806,6 +823,54 @@ class MessageStore(
         return read { this@MessageStore.meta }!!
     }
 
+    private var pruning: Job? = null
+
+    /** Whether older history came since the last pruning, which may be a lot at once. */
+    private var hasGrown = false
+
+    /** Counts what may need messages that [prune] is about to delete: fetches, and messages that were moved or starred. */
+    private val touches = AtomicLong()
+
+    /** Counts what screens read. */
+    private val reads = AtomicLong()
+
+    /**
+     * [prune]s once a day, or after older history came, when nothing was read for a screen or
+     * fetched for [HistoryLimits.quiet]. If days went by without such a moment, it doesn't wait
+     * for one any more, so that the limits hold in the end for an app that's only open briefly.
+     */
+    private fun pruneWhenIdle() {
+        val meta = meta ?: return
+        if (pruning?.isActive == true || !meta.isComplete || meta.older != null) return
+        if (!hasGrown && now() - meta.prunedAt in 0..<PRUNE_AFTER) return
+        pruning = scope.launch(confined) {
+            try {
+                // The days count from the first time it's due.
+                if (meta.prunedAt == 0L) {
+                    val due = now() - PRUNE_AFTER
+                    read(writes = true) { this@MessageStore.meta?.let { update(it.copy(prunedAt = due)) } }
+                }
+                do {
+                    val isOverdue = now() - (read { this@MessageStore.meta }?.prunedAt ?: return@launch) > PRUNE_OVERDUE
+                    do {
+                        val asOf = touches.get() + reads.get()
+                        delay(if (isOverdue) PRUNE_PAUSE else limits.quiet)
+                    } while (fetches > 0 || missedByFetch.isNotEmpty() || (!isOverdue && touches.get() + reads.get() != asOf))
+                } while (!prune())
+                hasGrown = false
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                onError(e)
+            }
+        }
+    }
+
+    /** Call when the app goes away: what's left to prune waits for the next [continueInBackground]. */
+    fun stopPruning() {
+        pruning?.cancel()
+    }
+
     /**
      * Keeps the newest [HistoryLimits.maximum] messages, and of those beyond the first
      * [HistoryLimits.minimum], only ones from the last [HistoryLimits.days]. Of the messages
@@ -813,41 +878,65 @@ class MessageStore(
      * [HistoryLimits.cap]. Whatever those say, the newest [HistoryLimits.openedKept] of each
      * conversation opened lately stay, and starred messages do. Spans are cut to what stays:
      * a conversation's at its oldest message kept, the others' above everything pruned.
+     *
+     * It goes in short steps, so that whatever a screen asks for meanwhile waits for one at
+     * most. The first cuts the history and the spans, so what's still to be deleted is only
+     * more than the store promises to have, and stopping anywhere does no harm. Once a fetch
+     * went out, or a message was moved or starred, the rest may be wanted after all: returns
+     * false, to start again from the top.
      */
-    private suspend fun prune() = read(writes = true) {
-        transaction {
-            val meta = meta ?: return@transaction
-            // Every question about the size is answered from this, without reading the messages.
-            val all = allIds()
-            val cut = if (meta.isComplete && meta.older == null) cutFor(all, meta.from) else meta.from
-            val opened = opened(OPENED_KEPT)
-            val keptOfOpened = opened.associateWith { ids(RowFilter.InConversation(it), 0, LIVE, true, limits.openedKept) }
-            val kept = keptOfOpened.values.flatten().toHashSet()
-            kept += idsWithFlags(MessageFlags.STARRED, set = true)
-            fun unkept(from: Long, until: Long) = (all.indexFrom(from)..<all.indexFrom(until)).map { all[it] }.filter { it !in kept }
-            var from = cut
-            // Beyond the history's limits, and outside it all but the newest few.
-            val pruned = (unkept(meta.from, cut) + unkept(0, cut).dropLast(limits.extra)).toHashSet()
-            // And never more than the cap, the oldest going first.
-            val over = all.size - pruned.size - limits.cap
-            if (over > 0) {
-                val oldest = all.asSequence().filter { it !in kept && it !in pruned }.take(over).toList()
-                pruned += oldest
-                oldest.lastOrNull()?.let { if (it >= from) from = it + 1 }
-            }
-            delete(pruned)
-            if (from != meta.from) {
-                val next = meta.copy(from = from).checked(meta.from..<from)
-                setMeta(next)
-                this@MessageStore.meta = next
-                updateSpans(NarrowKey.ALL) { it.clipBelow(from) }
-            }
-            val highest = pruned.maxOrNull() ?: return@transaction
-            for (narrow in spanState.keys - NarrowKey.ALL - NarrowKey.STARRED) {
-                val oldestKept = keptOfOpened[narrow]?.lastOrNull()
-                updateSpans(narrow) { it.clipBelow(if (oldestKept != null) minOf(oldestKept, highest + 1) else highest + 1) }
-            }
+    private suspend fun prune(): Boolean {
+        val shown = hold()
+        val asOf = touches.get()
+        val rest = read(writes = true) { if (touches.get() == asOf) transaction { cutToLimits(shown) } else null } ?: return false
+        for (step in rest.chunked(PRUNE_STEP)) {
+            delay(PRUNE_PAUSE)
+            if (!read(writes = true) { (touches.get() == asOf).also { if (it) delete(step) } }) return false
         }
+        val at = now()
+        read(writes = true) { meta?.let { update(it.copy(prunedAt = at)) } }
+        return true
+    }
+
+    private fun MessageDb.update(next: HistoryMeta) {
+        setMeta(next)
+        this@MessageStore.meta = next
+    }
+
+    /** The first step of [prune]. Returns the messages it leaves to be deleted. */
+    private fun MessageDb.cutToLimits(shown: Set<Long>): List<Long> {
+        val meta = meta ?: return emptyList()
+        // Every question about the size is answered from this, without reading the messages.
+        val all = allIds()
+        val cut = if (meta.isComplete && meta.older == null) cutFor(all, meta.from) else meta.from
+        val opened = opened(OPENED_KEPT)
+        val keptOfOpened = opened.associateWith { ids(RowFilter.InConversation(it), 0, LIVE, true, limits.openedKept) }
+        val kept = keptOfOpened.values.flatten().toHashSet()
+        kept += idsWithFlags(MessageFlags.STARRED, set = true)
+        kept += shown
+        fun unkept(from: Long, until: Long) = (all.indexFrom(from)..<all.indexFrom(until)).map { all[it] }.filter { it !in kept }
+        var from = cut
+        // Beyond the history's limits, and outside it all but the newest few.
+        val pruned = (unkept(meta.from, cut) + unkept(0, cut).dropLast(limits.extra)).toHashSet()
+        // And never more than the cap, the oldest going first.
+        val over = all.size - pruned.size - limits.cap
+        if (over > 0) {
+            val oldest = all.asSequence().filter { it !in kept && it !in pruned }.take(over).toList()
+            pruned += oldest
+            oldest.lastOrNull()?.let { if (it >= from) from = it + 1 }
+        }
+        if (from != meta.from) {
+            update(meta.copy(from = from).checked(meta.from..<from))
+            updateSpans(NarrowKey.ALL) { it.clipBelow(from) }
+        }
+        val oldestFirst = pruned.sorted()
+        val highest = oldestFirst.lastOrNull() ?: return emptyList()
+        for (narrow in spanState.keys - NarrowKey.ALL - NarrowKey.STARRED) {
+            val oldestKept = keptOfOpened[narrow]?.lastOrNull()
+            updateSpans(narrow) { it.clipBelow(if (oldestKept != null) minOf(oldestKept, highest + 1) else highest + 1) }
+        }
+        delete(oldestFirst.take(PRUNE_STEP))
+        return oldestFirst.drop(PRUNE_STEP)
     }
 
     /** Where the history has to start to keep to the limits: [from] or a later one of [all], every saved message's ID. */
@@ -947,8 +1036,21 @@ class MessageStore(
     private suspend fun fetch(api: ZulipApi, anchor: Anchor, before: Int, after: Int, includeAnchor: Boolean): Fetched =
         tracked { api.history(anchor, before, after, includeAnchor) }
 
+    /** How many [fetchNarrow]s are under way, until who asked has what they prove. Only on [confined]. */
+    private var fetches = 0
+
+    private inline fun <T> fetching(fetch: () -> T): T {
+        fetches++
+        try {
+            return fetch()
+        } finally {
+            fetches--
+        }
+    }
+
     /** Makes a request, gathering what the events that come meanwhile do. On [confined]. */
     private suspend fun tracked(request: suspend () -> MessagesResult): Fetched {
+        touches.incrementAndGet()
         val missed = ArrayList<MessageDb.() -> Unit>()
         missedByFetch += missed
         val readBefore = pendingRead().toSet()
@@ -975,6 +1077,7 @@ class MessageStore(
     }
 
     private fun Fetched.release() {
+        touches.incrementAndGet() // it's saved from here on
         missedByFetch.remove(missed)
     }
 
@@ -1122,7 +1225,7 @@ class MessageStore(
         after: Int,
         includeAnchor: Boolean,
         realm: RealmState,
-    ): NarrowFetch {
+    ): NarrowFetch = fetching {
         val selfUserId = realm.selfUserId
         val live = isEventFed(narrow, realm.channels::containsKey)
         val isProtected = narrow is Narrow.InChannel && realm.channels[narrow.channelId]?.historyPublicToSubscribers == false
@@ -1157,7 +1260,7 @@ class MessageStore(
                 .filter { it !in returned }
             if (stale.isNotEmpty()) checkById(api, stale, selfUserId)
         }
-        return NarrowFetch(result, span)
+        NarrowFetch(result, span)
     }
 
     /**
@@ -1425,6 +1528,7 @@ class MessageStore(
      * not, so the mark from which every message of the channel reached you goes up past them.
      */
     private fun MessageDb.moveIn(move: MovingIn) {
+        touches.incrementAndGet()
         val to = move.to
         val topicKey = MessageCodec.key(to)
         val from = move.from
@@ -1543,6 +1647,7 @@ class MessageStore(
     suspend fun saveFetched(messages: List<ApiMessage>, selfUserId: Int) {
         if (messages.isEmpty()) return
         val rows = withContext(parsing) { messages.map { StoredMessage.from(it, selfUserId) } }.changedHere(pendingRead())
+        touches.incrementAndGet()
         read(writes = true) { upsert(rows) }
     }
 
@@ -1640,6 +1745,14 @@ class MessageStore(
 
         /** How many conversations opened lately are remembered. */
         const val OPENED_KEPT = 20
+
+        /** How long after a pruning the next is due, and after how long it no longer waits for a quiet moment. */
+        val PRUNE_AFTER = 1.days.inWholeMilliseconds
+        val PRUNE_OVERDUE = 3.days.inWholeMilliseconds
+
+        /** How many messages one step deletes, and the pause after it. */
+        const val PRUNE_STEP = 200
+        val PRUNE_PAUSE = 100.milliseconds
     }
 }
 

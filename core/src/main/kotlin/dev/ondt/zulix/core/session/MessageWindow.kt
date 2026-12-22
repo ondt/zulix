@@ -867,6 +867,17 @@ class MessageWindow internal constructor(
         publish()
     }
 
+    /**
+     * The messages shown, which the store keeps while it prunes others. What this window's
+     * fetches showed past them no longer counts, as those may go.
+     */
+    internal fun hold(): List<Long> {
+        proven = if (hi < lo) Spans.EMPTY else proven.intersect(Spans.of(Span(lo, hi)))
+        if (hi != LIVE) liveProven = false
+        prefetched.clear()
+        return ids
+    }
+
     /** The cache read messages shown again. */
     internal fun republish() {
         if (opened) publish()

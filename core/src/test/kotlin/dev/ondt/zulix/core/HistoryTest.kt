@@ -42,6 +42,7 @@ import org.junit.Test
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /** The message history saved on the phone. You are user 5; channel 7 is "design". */
@@ -153,7 +154,7 @@ class HistoryTest {
     @Test fun resumesWhereItStopped() = test(store = saved({ messages(1L..100) }, 81L..100, HistoryMeta(from = 81)), prepare = {
         messages(1L..105) // five new since
     }) {
-        settle()
+        settle(1.minutes)
         assertEquals(listOf(Triple("100", 4, 10), Triple("81", 20, 0), Triple("61", 20, 0), Triple("41", 20, 0), Triple("21", 20, 0)), asked)
         // Then pruned to the maximum.
         assertEquals((6L..105).toList(), saved)
@@ -206,7 +207,7 @@ class HistoryTest {
     @Test fun dropsAGapTooLongToFill() = test(store = saved({ messages(1L..30) }, 1L..30, complete), prepare = {
         messages(1L..300)
     }) {
-        settle()
+        settle(1.minutes)
         assertEquals(listOf("30", "newest", "291", "271", "251", "231", "211"), asked.map { it.first })
         assertEquals((201L..300).toList(), saved) // the old ones were beyond the limits anyway
         assertNull(session.store.meta()!!.older)
@@ -360,7 +361,7 @@ class HistoryTest {
     }
 
     @Test fun pruningCutsTheSpan() = test(prepare = { messages(1L..200, hoursApart = 48.0) }) {
-        settle()
+        settle(1.minutes)
         val from = session.store.meta()!!.from
         assertTrue(from > 100)
         assertEquals(Spans.of(Span(from, LIVE)), allSpan)
@@ -485,7 +486,7 @@ class HistoryTest {
         store = saved({ messages(1L..80, hoursApart = 24.0 * 5) }, 1L..80, complete),
         prepare = { messages(1L..80, hoursApart = 24.0 * 5) },
     ) {
-        settle()
+        settle(1.minutes)
         // 37 messages five days apart are within 180 days, fewer than the minimum of 50.
         assertEquals((31L..80).toList(), saved)
         assertEquals(31L, session.store.meta()!!.from)
@@ -512,7 +513,7 @@ class HistoryTest {
         store = keptByPruning(complete),
         prepare = { keptStarred() },
     ) {
-        settle()
+        settle(1.minutes)
         assertEquals(listOf(6L, 7, 8, 10) + (31L..80), saved)
         assertEquals(31L, session.store.meta()!!.from)
         assertEquals(Spans.of(Span(6, LIVE)), session.store.spans.value["t7:old"])
@@ -524,7 +525,7 @@ class HistoryTest {
         store = keptByPruning(HistoryMeta(from = 31, isComplete = true)),
         prepare = { keptStarred() },
     ) {
-        settle()
+        settle(1.minutes)
         assertEquals(listOf(6L, 7, 8, 10) + (26L..80), saved)
     }
 
@@ -533,7 +534,7 @@ class HistoryTest {
         store = keptByPruning(complete),
         prepare = { keptStarred() },
     ) {
-        settle()
+        settle(1.minutes)
         assertEquals(listOf(6L, 7, 8, 10) + (40L..80), saved)
         assertEquals(40L, session.store.meta()!!.from)
     }

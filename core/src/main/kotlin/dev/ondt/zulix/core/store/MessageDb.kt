@@ -32,6 +32,8 @@ data class HistoryMeta(
      * that haven't been fetched again since. Null when every saved message is known current.
      */
     val unchecked: Unchecked? = null,
+    /** When the history was last pruned, in milliseconds. 0 if it never was. */
+    val prunedAt: Long = 0,
 )
 
 /** Every message from [first] to [last] is saved. */

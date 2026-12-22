@@ -177,7 +177,7 @@ class ZulipSession(
     val store = MessageStore(
         messageDb, scope, confined, storeDispatcher, dispatcher, now, historyLimits, onHistoryError,
         connectivity.isUnmetered, pendingRead = { pendingRead },
-        waitingFlags = ::waitingFlags, tasks = tasks,
+        waitingFlags = ::waitingFlags, hold = { windows.flatMapTo(HashSet()) { it.hold() } }, tasks = tasks,
     )
 
     private val _state = MutableStateFlow<RealmState?>(null)
@@ -566,6 +566,7 @@ class ZulipSession(
             } finally {
                 leftAt = troubleSince ?: now()
                 forgetTrouble()
+                store.stopPruning()
                 // Those of connecting. The history's go on without, as it does.
                 for (task in listOf(Task.OpeningSaved, Task.Connecting, Task.LoadingAccount(), Task.CatchingUp())) tasks.end(task)
             }
