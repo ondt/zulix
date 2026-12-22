@@ -36,6 +36,7 @@ import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.IconCompat
 import androidx.core.net.toUri
+import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
@@ -49,6 +50,7 @@ import dev.ondt.zulix.MainActivity
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.content.resolveRealmUrl
 import dev.ondt.zulix.core.model.Conversation
+import dev.ondt.zulix.data.AvatarStore
 import dev.ondt.zulix.ui.components.channelSymbol
 import dev.ondt.zulix.ui.theme.DarkColors
 import dev.ondt.zulix.ui.theme.LightColors
@@ -58,6 +60,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import androidx.compose.ui.graphics.Color as ComposeColor
 
@@ -573,12 +576,26 @@ class MessageNotifications @Inject constructor(
     private fun activeStyle(tag: String): NotificationCompat.MessagingStyle? =
         active(tag)?.let(NotificationCompat.MessagingStyle::extractMessagingStyleFromNotification)
 
-    /** Round, as Android would otherwise show it square. A late avatar isn't worth a late notification. */
-    private suspend fun avatar(payload: PushPayload): Bitmap? = withTimeoutOrNull(2.seconds) {
+    /**
+     * Round, as Android would otherwise show it square. The sharp one ([AvatarStore]) if it's on the
+     * phone, else the usual one, and then the sharp one is fetched for the next notification. A late
+     * avatar isn't worth a late notification.
+     */
+    private suspend fun avatar(payload: PushPayload): Bitmap? {
         val url = payload.senderAvatarUrl?.let { resolveRealmUrl(payload.realmUrl, it) }
-        val request = ImageRequest.Builder(context).data(url).size(ICON_PX).allowHardware(false)
+        val avatars = AvatarStore.get(context)
+        val sharp = avatars.sharp(url, ICON_PX)
+        if (sharp != null) {
+            withTimeoutOrNull(500.milliseconds) { if (avatars.isStored(sharp)) round(sharp, avatars.loader) else null }?.let { return it }
+            avatars.fetchAhead(sharp)
+        }
+        return withTimeoutOrNull(2.seconds) { round(url, SingletonImageLoader.get(context)) }
+    }
+
+    private suspend fun round(picture: Any?, loader: ImageLoader): Bitmap? {
+        val request = ImageRequest.Builder(context).data(picture).size(ICON_PX).allowHardware(false)
             .transformations(CircleCropTransformation()).build()
-        (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image?.toBitmap()
+        return (loader.execute(request) as? SuccessResult)?.image?.toBitmap()
     }
 
     companion object {
@@ -587,7 +604,7 @@ class MessageNotifications @Inject constructor(
         /** The one channel of earlier versions. */
         private const val OLD_CHANNEL_ID = "messages"
         private const val ID = 1
-        private const val ICON_PX = 192
+        private const val ICON_PX = AvatarStore.NOTIFICATION_PIXELS
 
         /** The web app's color for a channel it knows nothing about. */
         private const val DEFAULT_CHANNEL_COLOR = "#c2c2c2"
