@@ -30,6 +30,7 @@ import dev.ondt.zulix.core.session.nextMoveLimit
 import dev.ondt.zulix.core.store.ShownTopics
 import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.ui.Screen
+import dev.ondt.zulix.ui.components.ServerRequest
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -107,27 +108,19 @@ class MoveMessagesViewModel @AssistedInject constructor(@Assisted private val sc
 
     var unsubscribed by mutableStateOf<Unsubscribed?>(null)
         private set
-    var isSubscribing by mutableStateOf(false)
-        private set
-    var subscribeError by mutableStateOf<Throwable?>(null)
-        private set
+    val subscribing = ServerRequest(viewModelScope)
 
     private var goneNow by mutableStateOf<Gone?>(null)
 
     /** Not what your own move does. */
-    val gone: Gone? get() = goneNow.takeUnless { isMoving || isDone }
+    val gone: Gone? get() = goneNow.takeUnless { moving.isRunning || moving.isDone }
 
-    private var moving: Deferred<Throwable?>? = null
+    val moving = ServerRequest(viewModelScope)
+    private var started: Deferred<Throwable?>? = null
     private var lastMove: MessageMove? = null
-    var isMoving by mutableStateOf(false)
-        private set
-    var isDone by mutableStateOf(false)
-        private set
-    var error by mutableStateOf<Throwable?>(null)
-        private set
 
     /** The server would move only some of the messages, and asks whether to. */
-    var partly by mutableStateOf<MovePartlyAllowedException?>(null)
+    val partly: MovePartlyAllowedException? get() = moving.error as? MovePartlyAllowedException
 
     init {
         viewModelScope.launch { moves.place(screen.messageId, from).collect { place = it } }
@@ -174,7 +167,7 @@ class MoveMessagesViewModel @AssistedInject constructor(@Assisted private val sc
 
     private suspend fun findUnsubscribed(channelId: Int, mode: PropagateMode?) {
         if (unsubscribed?.channelId != channelId) unsubscribed = null
-        subscribeError = null
+        subscribing.reset()
         if (channelId == from.channelId || mode == null) return
         val subscribed = subscribers[channelId] ?: try {
             session.api.subscribers(channelId).toSet().also { subscribers[channelId] = it }
@@ -190,21 +183,11 @@ class MoveMessagesViewModel @AssistedInject constructor(@Assisted private val sc
 
     fun subscribe(people: Unsubscribed) {
         val channel = realm.value?.channel(people.channelId) ?: return
-        if (isSubscribing) return
-        isSubscribing = true
-        subscribeError = null
-        viewModelScope.launch {
-            try {
-                session.api.subscribe(channel.name, people.userIds)
-                subscribers[people.channelId] = subscribers[people.channelId].orEmpty() + people.userIds
-                if (unsubscribed?.channelId == people.channelId) unsubscribed = null
-            } catch (e: IOException) {
-                subscribeError = e
-            } catch (e: ZulipException) {
-                subscribeError = e
-            } finally {
-                isSubscribing = false
-            }
+        subscribing.reset()
+        subscribing.start {
+            session.api.subscribe(channel.name, people.userIds)
+            subscribers[people.channelId] = subscribers[people.channelId].orEmpty() + people.userIds
+            if (unsubscribed?.channelId == people.channelId) unsubscribed = null
         }
     }
 
@@ -250,24 +233,16 @@ class MoveMessagesViewModel @AssistedInject constructor(@Assisted private val sc
     }
 
     private fun start(move: MessageMove) {
-        if (isMoving || isDone) return
-        isMoving = true
-        error = null
-        partly = null
-        lastMove = move
-        val moving = moves.start(move).also { moving = it }
-        viewModelScope.launch {
-            when (val problem = moving.await()) {
-                null -> isDone = true
-                is MovePartlyAllowedException -> partly = problem
-                else -> error = problem
-            }
-            isMoving = false
-            this@MoveMessagesViewModel.moving = null
+        moving.start {
+            lastMove = move
+            // The session's own, which also tells the feeds how it went.
+            val answer = moves.start(move).also { started = it }.await()
+            started = null
+            answer?.let { throw it }
         }
     }
 
     override fun onCleared() {
-        moving?.let(moves::leave)
+        started?.let(moves::leave)
     }
 }

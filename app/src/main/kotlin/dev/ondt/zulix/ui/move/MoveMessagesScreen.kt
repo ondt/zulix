@@ -92,6 +92,10 @@ import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.ChannelIcon
+import dev.ondt.zulix.ui.components.RequestButton
+import dev.ondt.zulix.ui.components.RequestError
+import dev.ondt.zulix.ui.components.RequestErrorBanner
+import dev.ondt.zulix.ui.components.ServerRequest
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.compose.composeTarget
 import dev.ondt.zulix.ui.compose.folded
@@ -117,18 +121,23 @@ fun MoveMessagesScreen(
     onClose: () -> Unit,
     viewModel: MoveMessagesViewModel = hiltViewModel<MoveMessagesViewModel, MoveMessagesViewModel.Factory> { it.create(screen) },
 ) {
-    LaunchedEffect(viewModel.isDone) { if (viewModel.isDone) onClose() }
+    LaunchedEffect(viewModel.moving.isDone) { if (viewModel.moving.isDone) onClose() }
     val realm = viewModel.realm.collectAsStateWithLifecycle().value ?: return
     val check = viewModel.check(realm)
     val gone = viewModel.gone
-    val isBusy = viewModel.isMoving || viewModel.isDone
+    val isBusy = viewModel.moving.isRunning || viewModel.moving.isDone
     MoveScaffold(
         canConfirm = check.canMove && viewModel.mode != null && gone == null,
         isBusy = isBusy,
         error = when {
             gone is Gone.Deleted -> stringResource(R.string.move_deleted)
+
             gone is Gone.Moved -> stringResource(R.string.move_moved_already, composeTarget(gone.to, realm))
-            else -> viewModel.error?.let { errorMessage(it) }
+
+            // A dialog asks about that one.
+            viewModel.partly != null -> null
+
+            else -> viewModel.moving.error?.let { errorMessage(it) }
         },
         onConfirm = viewModel::confirm,
         onClose = onClose,
@@ -143,7 +152,7 @@ fun MoveMessagesScreen(
             )
             if (check.problem == MoveProblem.CHANNEL_TIME_UP) Problem(stringResource(R.string.move_channel_time_up))
             viewModel.unsubscribed?.takeIf { it.channelId == viewModel.form.channelId }?.let { people ->
-                UnsubscribedWarning(people, realm, viewModel.isSubscribing, viewModel.subscribeError) { viewModel.subscribe(people) }
+                UnsubscribedWarning(people, realm, viewModel.subscribing) { viewModel.subscribe(people) }
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -160,7 +169,7 @@ fun MoveMessagesScreen(
             Notice(R.string.move_notify_old, form.notifyOldTopic, isEnabled = !isBusy) { form.notifyOldTopic = it }
         }
     }
-    viewModel.partly?.let { PartlyDialog(it, viewModel::confirmPartly, onDismiss = { viewModel.partly = null }) }
+    viewModel.partly?.let { PartlyDialog(it, viewModel::confirmPartly, onDismiss = viewModel.moving::reset) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -179,13 +188,7 @@ private fun MoveScaffold(
             navigationIcon = { AppIconButton(R.drawable.ic_close, stringResource(R.string.cancel), onClose) },
             actions = {
                 // In the bar, so that the keyboard never covers it.
-                TextButton(onConfirm, enabled = canConfirm && !isBusy) {
-                    if (isBusy) {
-                        CircularProgressIndicator(Modifier.size(20.dp).loadingSemantics(), strokeWidth = 2.dp)
-                    } else {
-                        Text(stringResource(R.string.move_confirm))
-                    }
-                }
+                RequestButton(stringResource(R.string.move_confirm), isBusy, onConfirm, enabled = canConfirm)
             },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulixTheme.colors.navigation),
         )
@@ -196,15 +199,7 @@ private fun MoveScaffold(
         Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize().imePadding(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // Above what scrolls, so it's in view wherever you are.
-        if (error != null) {
-            Text(
-                error,
-                Modifier.fillMaxWidth().background(ZulixTheme.colors.errorBackground).padding(horizontal = 16.dp, vertical = 12.dp)
-                    .semantics { liveRegion = LiveRegionMode.Polite },
-                color = ZulixTheme.colors.error,
-            )
-        }
+        if (error != null) RequestErrorBanner(error)
         Column(
             Modifier.verticalScroll(rememberScrollState()).widthIn(max = 640.dp).fillMaxWidth().padding(16.dp),
             Arrangement.spacedBy(20.dp),
@@ -438,13 +433,7 @@ private fun MessageCount(mode: PropagateMode?, place: TopicPlace?) {
 }
 
 @Composable
-private fun UnsubscribedWarning(
-    people: Unsubscribed,
-    realm: RealmState,
-    isSubscribing: Boolean,
-    error: Throwable?,
-    onSubscribe: () -> Unit,
-) {
+private fun UnsubscribedWarning(people: Unsubscribed, realm: RealmState, request: ServerRequest, onSubscribe: () -> Unit) {
     val channel = realm.channel(people.channelId) ?: return
     val isFew = people.userIds.size <= FEW
     val names = people.userIds.map(realm::userName).sortedWith(String.CASE_INSENSITIVE_ORDER).joinToString()
@@ -455,15 +444,14 @@ private fun UnsubscribedWarning(
             else -> people.userIds.size.let { pluralStringResource(R.plurals.move_many_not_subscribed, it, it, channel.name) }
         },
     ) {
-        if (error != null) Problem(stringResource(R.string.move_subscribe_failed, errorMessage(error)))
+        request.error?.let { Problem(stringResource(R.string.move_subscribe_failed, errorMessage(it))) }
         if (realm.canSubscribeOthers(channel)) {
-            TextButton(onSubscribe, Modifier.align(Alignment.End), enabled = !isSubscribing) {
-                if (isSubscribing) {
-                    CircularProgressIndicator(Modifier.size(20.dp).loadingSemantics(), strokeWidth = 2.dp)
-                } else {
-                    Text(stringResource(if (isFew) R.string.move_subscribe_few else R.string.move_subscribe_all))
-                }
-            }
+            RequestButton(
+                stringResource(if (isFew) R.string.move_subscribe_few else R.string.move_subscribe_all),
+                request.isRunning,
+                onSubscribe,
+                Modifier.align(Alignment.End),
+            )
         }
     }
 }
@@ -483,12 +471,7 @@ private fun Warning(text: String, content: @Composable ColumnScope.() -> Unit = 
 
 /** Why it can't be moved like this. */
 @Composable
-private fun Problem(text: String, modifier: Modifier = Modifier) = Text(
-    text,
-    modifier.semantics { liveRegion = LiveRegionMode.Polite },
-    color = ZulixTheme.colors.error,
-    style = MaterialTheme.typography.bodySmall,
-)
+private fun Problem(text: String, modifier: Modifier = Modifier) = RequestError(text, modifier, MaterialTheme.typography.bodySmall)
 
 /** Asks whether to move the messages that aren't too old, as the web app's handle_message_move_failure_due_to_time_limit. */
 @Composable
