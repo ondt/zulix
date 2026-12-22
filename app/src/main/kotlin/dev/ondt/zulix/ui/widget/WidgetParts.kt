@@ -3,6 +3,7 @@ package dev.ondt.zulix.ui.widget
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,6 +38,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,10 +47,12 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.hintText
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -261,13 +265,19 @@ internal fun WidgetField(
     )
     val style = LocalTextStyle.current.copy(color = ZulixTheme.colors.text)
     val longPress = LocalWidgetLongPress.current
+    val currentLongPress by rememberUpdatedState(longPress)
     val requester = remember { FocusRequester() }
     var isFocused by remember { mutableStateOf(false) }
     // A height set from outside (a bar stretching it to its line) reaches the field itself.
     Box(modifier, propagateMinConstraints = true) {
         BasicTextField(
             value, onValueChange,
-            Modifier.fillMaxWidth().heightIn(min = barHeight()).focusRequester(requester).onFocusChanged { isFocused = it.isFocused },
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = barHeight())
+                .focusRequester(requester)
+                .onFocusChanged { isFocused = it.isFocused }
+                .semantics { hintText = placeholder },
             textStyle = style,
             singleLine = true,
             cursorBrush = SolidColor(ZulixTheme.colors.text),
@@ -289,12 +299,13 @@ internal fun WidgetField(
         }
         // Until you're typing in it, a long press is the message's, like anywhere else on it; a tap
         // starts typing. Once you are, the field's own long press (selecting, pasting) is back.
+        // It takes only touches: anything with semantics here, even empty ones, would hide the
+        // field under it from TalkBack.
         if (!isFocused && longPress != null) {
             Box(
-                Modifier
-                    .matchParentSize()
-                    .combinedClickable(interactionSource = null, indication = null, onLongClick = longPress) { requester.requestFocus() }
-                    .clearAndSetSemantics {},
+                Modifier.matchParentSize().pointerInput(requester) {
+                    detectTapGestures(onLongPress = { currentLongPress?.invoke() }) { requester.requestFocus() }
+                },
             )
         }
     }
