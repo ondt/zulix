@@ -33,6 +33,11 @@ import kotlin.time.Duration.Companion.seconds
 data class FeedState(
     /** Oldest first. */
     val messages: List<Message> = emptyList(),
+    /**
+     * The topic of the newest of [messages], as its name is written now. Conversations
+     * compare without case, so only this tells that a topic's name changed in case.
+     */
+    val newestTopic: String? = null,
     val isLoaded: Boolean = false,
     val hasOldest: Boolean = false,
     val hasNewest: Boolean = false,
@@ -703,7 +708,10 @@ class MessageWindow internal constructor(
             liveProven ||
                 (session.isStoreCurrent && realm != null && session.store.trusted(narrow, realm).find(LIVE) != null)
             )
-        _state.update { change(it).copy(messages = messages, hasOldest = lo <= 0 && hi >= lo, hasNewest = hasNewest) }
+        val newestTopic = (messages.lastOrNull()?.conversation as? Conversation.Topic)?.topic
+        _state.update {
+            change(it).copy(messages = messages, newestTopic = newestTopic, hasOldest = lo <= 0 && hi >= lo, hasNewest = hasNewest)
+        }
     }
 
     private companion object {

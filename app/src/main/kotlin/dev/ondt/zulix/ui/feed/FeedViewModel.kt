@@ -97,7 +97,6 @@ class FeedViewModel @AssistedInject constructor(
     private val account = sessions.requireLogin().account
     private val session = sessions.requireLogin().session
     val narrow: Narrow = screen.narrow
-    val conversation: Conversation? = (narrow as? Narrow.InConversation)?.conversation
     val status: StateFlow<ConnectionStatus> = session.status
 
     private class OpenFeed(val feed: MessageWindow, val scope: CoroutineScope)
@@ -105,6 +104,13 @@ class FeedViewModel @AssistedInject constructor(
     private val openFeed = MutableStateFlow(
         open(screen.messageId?.let(Anchor::At) ?: Anchor.FirstUnread),
     )
+
+    /** With the topic's name as its messages have it, since a change of case only keeps you here. */
+    val conversation: Conversation?
+        get() {
+            val opened = (narrow as? Narrow.InConversation)?.conversation ?: return null
+            return openFeed.value.feed.state.value.messages.lastOrNull()?.conversation?.takeIf { it == opened } ?: opened
+        }
 
     /** A feed you have as a tab comes from the session already loaded. */
     private fun open(anchor: Anchor): OpenFeed {

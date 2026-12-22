@@ -185,7 +185,8 @@ fun FeedScreen(
     }
     CompositionLocalProvider(LocalWidgetHost provides viewModel.widgets, LocalContentEnvironment provides feedEnvironment) {
         FeedContent(
-            narrow = viewModel.narrow, state = state, status = status, snackbar = snackbar,
+            narrow = viewModel.conversation?.let(Narrow::InConversation) ?: viewModel.narrow,
+            state = state, status = status, snackbar = snackbar,
             actions = remember(viewModel) {
                 FeedActions(
                     viewModel::loadOlder, viewModel::loadNewer, viewModel::retry, viewModel::jumpToNewest,
