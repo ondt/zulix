@@ -39,6 +39,7 @@ import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SheetState
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -172,6 +173,7 @@ fun RecentSortMenu(viewModel: RecentViewModel = hiltViewModel()) {
 
 // region List
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RecentList(
     listPadding: PaddingValues,
@@ -180,8 +182,15 @@ fun RecentList(
     viewModel: RecentViewModel = hiltViewModel(),
 ) {
     val resources = LocalResources.current
+    var menuFor by remember { mutableStateOf<Conversation?>(null) }
+    val sheet = rememberModalBottomSheetState()
     LaunchedEffect(viewModel) {
         viewModel.failures.collect { error ->
+            // The menu stays open after a choice, and would cover the snackbar.
+            launch {
+                sheet.hide()
+                menuFor = null
+            }
             launch { snackbar.showSnackbar((error as? ZulipException)?.message ?: resources.getString(R.string.error_offline)) }
         }
     }
@@ -197,7 +206,6 @@ fun RecentList(
     }
     // Presence is only asked for while direct messages are shown.
     val presence = if (ui.filters.includeDms) viewModel.presence.collectAsStateWithLifecycle(null).value else null
-    var menuFor by remember { mutableStateOf<Conversation?>(null) }
     val zone = remember { ZoneId.systemDefault() }
     LazyColumn(Modifier.fillMaxSize(), rememberTabListState(), listPadding) {
         item(key = "controls", contentType = "controls") { Controls(ui, query, viewModel) }
@@ -226,7 +234,7 @@ fun RecentList(
         }
     }
     val menuRow = ui.rows.find { it.conversation == menuFor }
-    if (menuRow != null) TopicSheet(menuRow, ui.realm, viewModel) { menuFor = null }
+    if (menuRow != null) TopicSheet(menuRow, ui.realm, viewModel, sheet) { menuFor = null }
 }
 
 // endregion
@@ -475,9 +483,8 @@ private val dev.ondt.zulix.ui.theme.ZulixColors.filterFieldBorder: Color
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TopicSheet(row: RecentConversation, realm: RealmState, viewModel: RecentViewModel, onDismiss: () -> Unit) {
+private fun TopicSheet(row: RecentConversation, realm: RealmState, viewModel: RecentViewModel, sheet: SheetState, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
-    val sheet = rememberModalBottomSheetState()
     val clipboard = LocalClipboard.current
     fun close(then: suspend () -> Unit = {}) {
         scope.launch {
