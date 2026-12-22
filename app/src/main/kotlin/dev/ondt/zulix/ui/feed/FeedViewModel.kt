@@ -291,6 +291,8 @@ class FeedViewModel @AssistedInject constructor(
 
     fun setStarred(message: Message, starred: Boolean) = attempt { session.setStarred(message.id, starred) }
 
+    fun setCollapsed(message: Message, collapsed: Boolean) = attempt { session.setCollapsed(message.id, collapsed) }
+
     fun toggleReaction(message: Message, emoji: Emoji) = attempt { session.toggleReaction(message.id, emoji) }
 
     /** For polls and to-do lists: a vote, an option, a task and so on, shown at once and taken back if refused. */

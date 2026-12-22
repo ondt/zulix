@@ -339,7 +339,7 @@ class ZulipSession(
                             events
                         }
                         if (isClosed) awaitCancellation()
-                        for (json in events) apply(Event.parse(ZulipJson, json))
+                        for (json in events) applyFromServer(Event.parse(ZulipJson, json))
                         queueCurrent.value = true
                         queue =
                             Queue(
@@ -1455,6 +1455,67 @@ class ZulipSession(
     suspend fun markUnread(messageIds: Collection<Long>) = api.updateFlag(messageIds, MessageFlag.READ, add = false)
 
     suspend fun setStarred(messageId: Long, starred: Boolean) = api.updateFlag(listOf(messageId), MessageFlag.STARRED, starred)
+
+    /** Collapses a message to a bar, or shows it again, as [changeFlag] does. */
+    suspend fun setCollapsed(messageId: Long, collapsed: Boolean) = changeFlag(messageId, MessageFlag.COLLAPSED, collapsed)
+
+    /** A flag you changed that the server hasn't confirmed yet: how you want it, and how the server has it. */
+    private class FlagChange(var wanted: Boolean, var onServer: Boolean)
+
+    /** By message and flag. Only on [confined]. */
+    private val flagChanges = HashMap<Pair<Long, String>, FlagChange>()
+
+    /**
+     * Sets a flag of a message, or takes it off. Shows at once, and undoes that if the server
+     * refuses. Requests for the same flag go one after the other, so the last change you make
+     * wins. Finishes even if the caller goes away.
+     */
+    private suspend fun changeFlag(messageId: Long, flag: String, on: Boolean) = withContext(confined + NonCancellable) {
+        loadIntoCache(listOf(messageId))
+        val message = cache[messageId] ?: return@withContext
+        fun show(on: Boolean) = apply(Event.UpdateFlags(if (on) "add" else "remove", flag, listOf(messageId)))
+        val key = messageId to flag
+        val running = flagChanges[key]
+        if (running != null) {
+            // The call that waits for the server sends this one next.
+            running.wanted = on
+            show(on)
+            return@withContext
+        }
+        if (flag in message.flags == on) return@withContext
+        val change = FlagChange(wanted = on, onServer = !on)
+        flagChanges[key] = change
+        show(on)
+        try {
+            while (change.wanted != change.onServer) {
+                val next = change.wanted
+                api.updateFlag(listOf(messageId), flag, next)
+                change.onServer = next
+            }
+        } catch (e: Exception) {
+            if (change.wanted != change.onServer) {
+                show(change.onServer)
+                throw e
+            }
+        } finally {
+            flagChanges -= key
+        }
+    }
+
+    /**
+     * Applies an event of the live queue. One about a flag you have changed again since doesn't
+     * show: it would undo what you see until the server has your last change too.
+     */
+    private fun applyFromServer(event: Event) {
+        if (event !is Event.UpdateFlags || flagChanges.isEmpty()) return apply(event)
+        val isOn = event.op == "add"
+        val outdated = event.messages.filter { id ->
+            val change = flagChanges[id to event.flag] ?: return@filter false
+            change.onServer = isOn
+            change.wanted != isOn
+        }
+        apply(if (outdated.isEmpty()) event else event.copy(messages = event.messages - outdated.toSet()))
+    }
 
     // endregion
 

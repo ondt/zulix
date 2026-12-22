@@ -1,0 +1,10 @@
+<!-- Zulip's web/icons/expand.svg (13.5): a Lucide icon, under the ISC License. Details in
+     licenses/THIRDPARTY.md. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="16"
+    android:viewportHeight="16">
+    <path android:fillColor="#FF000000"
+        android:pathData="M4.195 9.529c.26-.26.683-.26.943 0L8 12.39l2.862-2.861a.667.667 0 1 1 .943.942L8.47 13.805a.667.667 0 0 1-.942 0L4.195 10.47a.667.667 0 0 1 0-.942Zm3.334-7.334c.26-.26.682-.26.942 0l3.334 3.334a.667.667 0 1 1-.943.942L8 3.61 5.138 6.471a.667.667 0 0 1-.943-.942L7.53 2.195Z" />
+</vector>

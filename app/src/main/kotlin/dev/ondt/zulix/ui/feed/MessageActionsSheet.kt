@@ -92,6 +92,7 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.SheetWindow
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
+import dev.ondt.zulix.ui.content.MessageLength
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -102,7 +103,7 @@ import kotlin.math.roundToInt
 
 /** A message whose menu is open, from the long press until the menu has closed. */
 @Stable
-class PressedMessage(val message: Message) {
+class PressedMessage(val message: Message, val length: MessageLength) {
     /** Completes when the menu has closed. */
     val closed = Job()
 
@@ -219,7 +220,7 @@ fun MessageActionsSheet(
         ) {
             val maxHeight = with(density) { (height - top - cardMin - gap).toDp() } - HandleHeight
             MenuContent(
-                pressed.message, realm, quickReactions, tiles, extraActions,
+                pressed, realm, quickReactions, tiles, extraActions,
                 onReact = { close(now = { onReact(it) }) },
                 onMoreEmoji = { close(then = onMoreEmoji) },
                 onAction = { close(now = { onAction(it) }) },
@@ -278,7 +279,11 @@ private fun PressedCard(
     val background = messageBackground(item)
     val outline = if (ZulixTheme.colors.isDark) Color.White.copy(alpha = 0.1f) else Color.Transparent
     val time = Times.time(item.message.sentAt, LocalContentEnvironment.current.use24HourTime)
-    val description = stringResource(R.string.message_in_menu, item.message.senderName, time, text)
+    val description = if (item.message.isCollapsed) {
+        "${item.message.senderName}, $time"
+    } else {
+        stringResource(R.string.message_in_menu, item.message.senderName, time, text)
+    }
     val senderLine = senderLineHeight(item)
     var windowTop by remember { mutableFloatStateOf(0f) }
     var isCut by remember { mutableStateOf(false) }
@@ -332,7 +337,12 @@ private fun PressedCard(
             ) {
                 // The pictures' places belong to the row, for the image viewer.
                 CompositionLocalProvider(LocalContainerTransform provides remember { ContainerTransform() }) {
-                    WholeMessage(item, realm.users[item.message.senderId], realm.statusEmojiOf(item.message.senderId))
+                    WholeMessage(
+                        item,
+                        realm.users[item.message.senderId],
+                        realm.statusEmojiOf(item.message.senderId),
+                        staysCollapsed = true,
+                    )
                 }
             }
             // It only shows the message: a tap closes the menu, as beside it.
@@ -349,7 +359,7 @@ private val HandleHeight = 48.dp
 
 @Composable
 private fun MenuContent(
-    message: Message,
+    pressed: PressedMessage,
     realm: RealmState,
     quickReactions: List<Emoji>,
     chosenTiles: List<MessageAction>,
@@ -361,8 +371,9 @@ private fun MenuContent(
     onCustomize: () -> Unit,
     modifier: Modifier,
 ) {
+    val message = pressed.message
     // As they were when the menu opened, so nothing moves under your finger.
-    val target = remember { MessageActionTarget(message, realm, Instant.now()) }
+    val target = remember { MessageActionTarget(message, realm, Instant.now(), pressed.length.isCutShort) }
     val shown = remember { MessageAction.entries.filter { it.isShown(target) } }
     val tiles = remember { chosenTiles.filter { it in shown } }
     val groups = remember { (shown - tiles.toSet()).groupBy { it.group }.values.toList() }

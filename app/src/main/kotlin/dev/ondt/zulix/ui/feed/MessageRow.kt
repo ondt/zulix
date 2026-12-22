@@ -65,12 +65,14 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.errorMessage
+import dev.ondt.zulix.ui.content.CollapsibleMessage
 import dev.ondt.zulix.ui.content.InterelementSpace
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.LocalMessageContext
 import dev.ondt.zulix.ui.content.LongMessage
 import dev.ondt.zulix.ui.content.MessageContentView
 import dev.ondt.zulix.ui.content.MessageContext
+import dev.ondt.zulix.ui.content.MessageLength
 import dev.ondt.zulix.ui.history.editHistory
 import dev.ondt.zulix.ui.history.editHistoryAction
 import dev.ondt.zulix.ui.home.nameStyle
@@ -107,9 +109,12 @@ private val SenderToContent = InterelementSpace / 2
 fun MessageRow(
     item: FeedItem.Posted,
     sender: User?,
+    length: MessageLength,
     onLongPress: () -> Unit,
     onReact: (Emoji) -> Unit,
     onShowReactors: (Emoji) -> Unit,
+    /** "Show more" of a collapsed message. */
+    onExpand: () -> Unit,
     modifier: Modifier = Modifier,
     statusEmoji: StatusEmoji? = null,
     /** What a tap on EDITED or MOVED opens. */
@@ -128,7 +133,7 @@ fun MessageRow(
     Box(modifier.fillMaxWidth()) {
         MessageRowContent(
             item, sender, background, onLongPress, onReact, onShowReactors, statusEmoji,
-            history = history, onOpenReminder = onOpenReminder,
+            history = history, onOpenReminder = onOpenReminder, length = length, onExpand = onExpand,
         )
         // In a layer of its own, so the fade redraws only the strip and not the message.
         Box(
@@ -152,21 +157,27 @@ internal fun messageBackground(item: FeedItem.Posted): Color = when (item.tint) 
 
 /**
  * The message as [MessageRow] draws it, for showing it over the feed: always with its sender, all
- * of it however long it is, and without the unread strip. With [isContentHidden], only who sent it and when.
+ * of it however long it is, and without the unread strip. With [isContentHidden], only who sent it and
+ * when. A collapsed one stays the bar it is in the feed if [staysCollapsed].
  */
 @Composable
-internal fun WholeMessage(item: FeedItem.Posted, sender: User?, statusEmoji: StatusEmoji?, isContentHidden: Boolean = false) =
-    MessageRowContent(
-        item.copy(showSender = true, isTopEdge = true, isBottomEdge = true),
-        sender,
-        messageBackground(item),
-        onLongPress = {},
-        onReact = {},
-        onShowReactors = {},
-        statusEmoji,
-        isWhole = true,
-        isContentHidden = isContentHidden,
-    )
+internal fun WholeMessage(
+    item: FeedItem.Posted,
+    sender: User?,
+    statusEmoji: StatusEmoji?,
+    isContentHidden: Boolean = false,
+    staysCollapsed: Boolean = false,
+) = MessageRowContent(
+    item.copy(showSender = true, isTopEdge = true, isBottomEdge = true),
+    sender,
+    messageBackground(item),
+    onLongPress = {},
+    onReact = {},
+    onShowReactors = {},
+    statusEmoji,
+    isCollapsed = staysCollapsed && item.message.isCollapsed,
+    isContentHidden = isContentHidden,
+)
 
 /** How much further down the content of [item] starts in [WholeMessage] than in its row. */
 @Composable
@@ -186,7 +197,10 @@ private fun MessageRowContent(
     onReact: (Emoji) -> Unit,
     onShowReactors: (Emoji) -> Unit,
     statusEmoji: StatusEmoji?,
-    isWhole: Boolean = false,
+    /** Null shows all of it. */
+    length: MessageLength? = null,
+    isCollapsed: Boolean = item.message.isCollapsed,
+    onExpand: () -> Unit = {},
     history: EditHistoryLink? = null,
     onOpenReminder: (Reminder) -> Unit = {},
     isContentHidden: Boolean = false,
@@ -229,10 +243,12 @@ private fun MessageRowContent(
             ) {
                 if (!message.isMeMessage && !isContentHidden) {
                     val top = if (item.showSender) Modifier.padding(top = SenderToContent) else Modifier
-                    if (isWhole) {
-                        Box(top) { MessageBody(message, onLongPress) }
-                    } else {
-                        LongMessage(isUnread = !message.isRead, background = background, top) { MessageBody(message, onLongPress) }
+                    CollapsibleMessage(isCollapsed, onExpand, background, top) {
+                        if (length == null) {
+                            MessageBody(message, onLongPress)
+                        } else {
+                            LongMessage(length, background) { MessageBody(message, onLongPress) }
+                        }
                     }
                 }
                 if (item.reactions.isNotEmpty()) ReactionRow(item.reactions, onReact, onShowReactors)

@@ -105,7 +105,9 @@ import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.LocalFeedViewportHeight
 import dev.ondt.zulix.ui.content.LocalMessageInFeed
 import dev.ondt.zulix.ui.content.LocalPictureToShow
+import dev.ondt.zulix.ui.content.MessageLength
 import dev.ondt.zulix.ui.content.PictureToShow
+import dev.ondt.zulix.ui.content.rememberMessageLength
 import dev.ondt.zulix.ui.content.viewerImages
 import dev.ondt.zulix.ui.home.ChannelLabel
 import dev.ondt.zulix.ui.home.ConnectionBanner
@@ -194,9 +196,11 @@ fun FeedScreen(
                     viewModel::toggleReaction, onShowReactors = { message, emoji -> reactorsOf = message.id to emoji },
                     takeFocus = viewModel::takeFocus,
                     onOpenReminder = viewModel::openReminder,
+                    expand = { viewModel.setCollapsed(it, false) },
                 )
             },
-            onBack = onBack, onNavigate = onNavigate, onLongPress = { pressed = PressedMessage(it) }, onShowTopics = onShowTopics,
+            onBack = onBack, onNavigate = onNavigate, onShowTopics = onShowTopics,
+            onLongPress = { message, length -> pressed = PressedMessage(message, length) },
             pressed = pressed, opened = screen,
             composeBox = viewModel.conversation?.let { conversation ->
                 { realm ->
@@ -242,7 +246,7 @@ fun FeedScreen(
                 onReact = { viewModel.toggleReaction(message, it) },
                 onMoreEmoji = { reactingTo = message },
                 onAction = { action ->
-                    val with = MessageActionScope(message, realm, text, viewModel, clipboard, current.closed, onNavigate) {
+                    val with = MessageActionScope(message, realm, text, viewModel, current.length, clipboard, current.closed, onNavigate) {
                         viewModel.actionDialog = it
                     }
                     scope.launch { action.run(with) }
@@ -313,6 +317,8 @@ class FeedActions(
     /** The image the image viewer showed last, once, for the list to show it as it comes back. */
     val takeFocus: () -> ViewedImage? = { null },
     val onOpenReminder: (Reminder) -> Unit = {},
+    /** Shows a collapsed message again. */
+    val expand: (Message) -> Unit = {},
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -324,7 +330,7 @@ fun FeedContent(
     actions: FeedActions,
     onBack: (() -> Unit)?,
     onNavigate: (Screen) -> Unit,
-    onLongPress: (Message) -> Unit,
+    onLongPress: (Message, MessageLength) -> Unit,
     onShowTopics: (() -> Unit)? = null,
     /** The message whose menu is open, which the menu shows in place of its row. */
     pressed: PressedMessage? = null,
@@ -485,7 +491,7 @@ private fun MessageList(
     state: FeedUiState,
     actions: FeedActions,
     onNavigate: (Screen) -> Unit,
-    onLongPress: (Message) -> Unit,
+    onLongPress: (Message, MessageLength) -> Unit,
     pressed: PressedMessage?,
     opened: Screen.Feed?,
     bottomPadding: Dp,
@@ -551,6 +557,7 @@ private fun MessageList(
             items(items, key = { it.key }, contentType = { it::class }) { item ->
                 when (item) {
                     is FeedItem.Posted -> {
+                        val length = rememberMessageLength(isUnread = !item.message.isRead)
                         val inFeed = remember(viewport, item.key) { viewport.message(item.key) }
                         val toShow = remember(viewport, item.key) {
                             focus?.takeIf { it.messageId == item.message.id }?.spotKey
@@ -567,9 +574,11 @@ private fun MessageList(
                             MessageRow(
                                 item,
                                 realm.users[item.message.senderId],
-                                { onLongPress(item.message) },
+                                length,
+                                { onLongPress(item.message, length) },
                                 onReact = { actions.toggleReaction(item.message, it) },
                                 onShowReactors = { actions.onShowReactors(item.message, it) },
+                                onExpand = { actions.expand(item.message) },
                                 modifier = if (pressed?.message?.id == item.message.id) Modifier.pressedRow(pressed) else Modifier,
                                 statusEmoji = realm.statusEmojiOf(item.message.senderId),
                                 history = editHistoryLink(item.message, realm, onNavigate),

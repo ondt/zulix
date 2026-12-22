@@ -169,7 +169,7 @@ fun RealmState.canViewEditHistory(message: Message): Boolean = when (messageRule
  * can_toggle_link_previews). Which of the two is in its [MessageFlag.HIDE_LINK_PREVIEWS].
  * This may parse the message's HTML.
  */
-fun canToggleLinkPreviews(message: Message): Boolean = MessageFlag.COLLAPSED !in message.flags && hasLinkPreview(message.html)
+fun canToggleLinkPreviews(message: Message): Boolean = !message.isCollapsed && hasLinkPreview(message.html)
 
 /**
  * Whether [setting] includes you (settings_data.ts user_has_permission_for_group_setting). Some

@@ -32,3 +32,18 @@ fun pinnedPosition(edge: PinnedEdge, index: Int, offset: Int, size: Int, itemCou
     PinnedEdge.BOTTOM -> ListPosition(index, -offset)
     PinnedEdge.TOP -> if (index + 1 < itemCount) ListPosition(index + 1, -(offset + size)) else null
 }
+
+/**
+ * Which edge of the row at [offset], [size] tall, to keep in place so that it stays in view as it
+ * changes size: [preferred] if that's on the screen, and otherwise the other one if that is.
+ * [viewportEnd] is the top of the list, in the same coordinates.
+ */
+fun visibleEdge(preferred: PinnedEdge, offset: Int, size: Int, viewportEnd: Int): PinnedEdge {
+    val isTopShown = offset + size <= viewportEnd
+    val isBottomShown = offset >= 0
+    return when {
+        isTopShown == isBottomShown -> preferred
+        isTopShown -> PinnedEdge.TOP
+        else -> PinnedEdge.BOTTOM
+    }
+}

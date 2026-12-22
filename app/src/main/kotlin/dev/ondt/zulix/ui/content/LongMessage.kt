@@ -6,16 +6,21 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -39,11 +44,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.content.longMessageHeight
 import dev.ondt.zulix.ui.theme.ZulixTheme
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlin.math.max
@@ -70,6 +77,12 @@ interface MessageInFeed {
 
     /** As [keepTop], keeping the bottom of the message in place instead, so it grows and shrinks upwards. */
     fun keepBottom(isChanging: () -> Boolean = { false }, onScrolled: () -> Unit = {})
+
+    /**
+     * For a message that shrinks to a line or two: as [keepBottom] if its bottom is on the screen,
+     * or as [keepTop] if only its top is. With neither, its bottom goes to the bottom of the feed.
+     */
+    fun shrinkInView(isChanging: () -> Boolean = { false }, onScrolled: () -> Unit = {})
 }
 
 /** The message being drawn, where it's in a feed, or null. */
@@ -116,6 +129,198 @@ internal fun Modifier.pictureToShow(picture: PictureToShow?): Modifier = if (pic
 }
 
 /**
+ * How much of a long message its row in a feed shows. The choice is kept per message while the
+ * feed is open, and not saved, as in the web app.
+ */
+@Stable
+class MessageLength internal constructor(isCondensed: Boolean, internal val wasUnread: Boolean) {
+    internal var isCondensed by mutableStateOf(isCondensed)
+
+    /** Whether it's long enough for the button, from the last measuring. */
+    internal var isLong by mutableStateOf(false)
+
+    /** Whether some of it is behind "Show more" now. */
+    val isCutShort get() = isLong && isCondensed
+
+    /** As a tap on "Show more". */
+    fun showAll() {
+        isCondensed = false
+    }
+
+    internal companion object {
+        val Saver =
+            listSaver<MessageLength, Boolean>(
+                { listOf(it.isCondensed, it.wasUnread) },
+                { (condensed, unread) -> MessageLength(condensed, unread) },
+            )
+    }
+}
+
+/** [isUnread] is whether the message is now: the first time counts. */
+@Composable
+fun rememberMessageLength(isUnread: Boolean): MessageLength =
+    rememberSaveable(saver = MessageLength.Saver) { MessageLength(isCondensed = true, wasUnread = isUnread) }
+
+/**
+ * A message's content opening from a smaller height and closing to it, over 300ms with Material's
+ * emphasized easing: for "Show more", "Show less" and collapsing alike.
+ */
+@Stable
+private class Fold(isOpen: Boolean, private val scope: CoroutineScope) {
+    /** Where it is, or is going. */
+    var isOpen by mutableStateOf(isOpen)
+        private set
+    private val end get() = if (isOpen) 1f else 0f
+    private val opened = Animatable(end)
+
+    // Set when a drag cut the change short: it shows finished in the very next layout, before
+    // [opened] has stopped and snapped there.
+    private var isFinishedEarly by mutableStateOf(false)
+
+    // The value of [fraction] the last layout measured with, not a state: the hold in the feed
+    // reads it to wait for the layout that adds or drops the part outside the screen.
+    private var measuredAt = end
+
+    /** 0 closed, 1 open, and between on the way. */
+    val fraction get() = if (isFinishedEarly) end else opened.value
+
+    /** Whether it's fully closed or open, without following it on the way. */
+    val isClosed by derivedStateOf { fraction == 0f }
+    val isWhole by derivedStateOf { fraction == 1f }
+
+    /** Whether it's where it was going. */
+    val isSettled by derivedStateOf { fraction == end }
+
+    /** For a layout that shows it settled without asking for the [height]. */
+    fun onSettled() {
+        measuredAt = end
+    }
+
+    /** The height to show now. See [longMessageHeight]. */
+    fun height(closed: Int, open: Int, span: Int): Int {
+        measuredAt = fraction
+        return longMessageHeight(closed, open, measuredAt, span)
+    }
+
+    /** Opens or closes it at once. */
+    fun jump(isOpen: Boolean) {
+        this.isOpen = isOpen
+        isFinishedEarly = true
+        scope.launch { opened.snapTo(end) }
+    }
+
+    /**
+     * Opens or closes it, starting from the height it has. [hold] keeps an edge in place in the
+     * feed meanwhile. With [startsNow], the very next layout already has the first step of it.
+     */
+    fun move(isOpen: Boolean, startsNow: Boolean = false, hold: (isChanging: () -> Boolean, onScrolled: () -> Unit) -> Unit) {
+        val start = fraction
+        this.isOpen = isOpen
+        isFinishedEarly = false
+        hold({ opened.isRunning || measuredAt != end }, { jump(isOpen) })
+        // Started here, so it's running from the first frame the hold looks at.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            if (startsNow) opened.snapTo(start.coerceIn(FIRST_STEP, 1f - FIRST_STEP))
+            opened.animateTo(end, tween(LENGTH_MILLIS, easing = EmphasizedEasing))
+        }
+    }
+
+    private companion object {
+        const val FIRST_STEP = 0.001f
+    }
+}
+
+/**
+ * Clips content laid out shorter than it is, while [isCut], and fades it out at the edge.
+ *
+ * It's laid out only as tall as it shows, so what's cut off takes no touches meant for what's
+ * below, and TalkBack doesn't reach it either. The fade is [background], the row's own, over the
+ * content, so the content fades into exactly what's behind it: full when closed, gone when open.
+ */
+private fun Modifier.cutEdge(fold: Fold, background: Color, isCut: () -> Boolean) = this
+    .graphicsLayer { clip = isCut() }
+    .drawWithContent {
+        drawContent()
+        if (!isCut()) return@drawWithContent
+        val edge = background.copy(alpha = 1f - fold.fraction.coerceIn(0f, 1f))
+        drawRect(
+            Brush.verticalGradient(
+                0f to background.copy(alpha = 0f),
+                1f to edge,
+                startY = size.height - 60.dp.toPx(),
+                endY = size.height,
+            ),
+        )
+    }
+
+/**
+ * A message's [content], or only a "Show more" bar while it's collapsed, as in the web app
+ * (condense.ts update_collapsed_view, message_row.css .message_content.collapsed). Unlike the
+ * length of a long message ([LongMessage], which goes inside), this is kept on the server, so
+ * [isCollapsed] may change at any time, from another device too.
+ *
+ * It opens and closes with the motion of "Show more" and "Show less", at the same edges: opening
+ * keeps the message's start in place and closing its end. A message closed from its menu may have
+ * its end below the screen, though. Then its start stays in place, or if that isn't on the screen
+ * either, the bar ends up at the bottom of the feed, so it never closes out of sight.
+ *
+ * While it's collapsed, its content isn't there at all. A picture the image viewer comes back to
+ * ([LocalPictureToShow]) stays hidden, with the bar in its place, as in a closed spoiler.
+ */
+@Composable
+fun CollapsibleMessage(
+    isCollapsed: Boolean,
+    onExpand: () -> Unit,
+    background: Color,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val fold = remember { Fold(isOpen = !isCollapsed, scope) }
+    val inFeed = LocalMessageInFeed.current
+    if (fold.isOpen == isCollapsed) {
+        // Before the layout that follows, so the row still has its old size.
+        SideEffect {
+            if (fold.isOpen != isCollapsed) return@SideEffect
+            if (isCollapsed) {
+                fold.move(isOpen = false, startsNow = true) { isChanging, onScrolled -> inFeed?.shrinkInView(isChanging, onScrolled) }
+            } else {
+                fold.move(isOpen = true) { isChanging, onScrolled -> inFeed?.keepTop(isChanging, onScrolled) }
+            }
+        }
+    }
+    // The content goes, or the bar does, so nothing measures the last step.
+    if (fold.isSettled) SideEffect { fold.onSettled() }
+    val hasBar = isCollapsed || !fold.isWhole
+    val bar = lengthToggleHeight()
+    val feedHeight = feedHeight()
+    val toShow = LocalPictureToShow.current?.takeIf { isCollapsed && it.isPending }
+    Column(modifier) {
+        if (!isCollapsed || !fold.isClosed) {
+            Box(
+                Modifier.cutEdge(fold, background) { hasBar }.layout { measurable, constraints ->
+                    val body = measurable.measure(constraints)
+                    if (!hasBar) return@layout layout(body.width, body.height) { body.place(0, 0) }
+                    // The bar covers the end of it on the way, so the height is right at both ends.
+                    val span = if (inFeed != null) feedHeight() else Int.MAX_VALUE
+                    val shown = fold.height(bar.roundToPx(), body.height, span) - bar.roundToPx()
+                    layout(body.width, shown.coerceAtLeast(0)) { body.place(0, 0) }
+                },
+            ) { content() }
+        }
+        if (hasBar) LengthToggle(isCondensed = true, Modifier.pictureToShow(toShow), onExpand)
+    }
+}
+
+/** The height of the feed, or of the window outside one, to read while measuring. */
+@Composable
+private fun feedHeight(): () -> Int {
+    val viewport = LocalFeedViewportHeight.current
+    val window = LocalWindowInfo.current
+    return { viewport?.invoke()?.takeIf { it > 0 } ?: window.containerSize.height }
+}
+
+/**
  * A message's [content], condensed behind "Show more" when it's long, as the web app does
  * (condense.ts condense_and_collapse, message_row.css .message_content.condensed):
  * - Long is taller than 35em of the text, or than 0.65 of the feed's height where that's more. A
@@ -123,8 +328,7 @@ internal fun Modifier.pictureToShow(picture: PictureToShow?): Modifier = if (pic
  *   new message isn't cut short while it's being read.
  * - Condensed, it shows its first 8.5em, fading out over the last 60dp into [background], the
  *   opaque color of the row behind it, with "Show more" below. Shown whole, it has "Show less"
- *   below. The choice is kept per message while the feed is open, and not saved, as in the web
- *   app.
+ *   below. [length] keeps which.
  * - "Show more" and "Show less" open and close it over 300ms with Material's emphasized easing,
  *   with the button at the edge of what shows; the fade at the edge goes as it opens and comes
  *   back as it closes. The web app does it at once; with animations off in the system's settings,
@@ -145,56 +349,34 @@ internal fun Modifier.pictureToShow(picture: PictureToShow?): Modifier = if (pic
  *   off when its middle is.
  */
 @Composable
-fun LongMessage(isUnread: Boolean, background: Color, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    var isCondensed by rememberSaveable { mutableStateOf(true) }
-    val wasUnread = rememberSaveable { isUnread }
-    // 0 condensed, 1 whole, and between while it opens or closes.
-    val opened = remember { Animatable(if (isCondensed) 0f else 1f) }
-    // Whether it's long enough for the button, and whether some of it is cut off now, both from
-    // the last measuring.
-    val isLong = remember { mutableStateOf(false) }
+fun LongMessage(length: MessageLength, background: Color, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val fold = remember { Fold(isOpen = !length.isCondensed, scope) }
+    // Whether some of it is cut off now, from the last measuring.
     val isCut = remember { mutableStateOf(false) }
-    // The value of [opened] the last layout measured with, not a state: the hold in the feed reads
-    // it to wait for the layout that adds or drops the part outside the screen.
-    val measuredAt = remember { floatArrayOf(opened.value) }
-    // Set when a drag cut the change short: it shows finished in the very next layout, before
-    // [opened] has stopped and snapped there.
-    val cutShort = remember { mutableStateOf(false) }
-    val fraction = { if (cutShort.value) (if (isCondensed) 0f else 1f) else opened.value }
-    val viewport = LocalFeedViewportHeight.current
-    val window = LocalWindowInfo.current
-    val density = LocalDensity.current
-    val em = with(density) { (LocalTextStyle.current.fontSize.takeIf { it.isSp } ?: 16.sp).toPx() }
-    val fade = with(density) { 60.dp.toPx() }
+    val feedHeight = feedHeight()
+    val em = with(LocalDensity.current) { (LocalTextStyle.current.fontSize.takeIf { it.isSp } ?: 16.sp).toPx() }
     val inFeed = LocalMessageInFeed.current
     val pictureToShow = LocalPictureToShow.current
-    val scope = rememberCoroutineScope()
+    val isCondensed = length.isCondensed
+    if (fold.isOpen == isCondensed) {
+        // Before the layout that follows, so the row still has its old size.
+        SideEffect {
+            if (fold.isOpen != isCondensed) return@SideEffect
+            fold.move(isOpen = !isCondensed) { isChanging, onScrolled ->
+                if (isCondensed) inFeed?.keepBottom(isChanging, onScrolled) else inFeed?.keepTop(isChanging, onScrolled)
+            }
+        }
+    }
     Layout({
         Box(
             Modifier
-                // It's laid out only as tall as it shows and clipped there, so what's cut off
-                // takes no touches meant for what's below, and TalkBack doesn't reach it either.
-                .graphicsLayer { clip = isCut.value }
-                .drawWithContent {
-                    drawContent()
-                    if (!isCut.value) return@drawWithContent
-                    // The row's own background over the content, so the content fades into exactly
-                    // what's behind it: full when condensed, gone when whole.
-                    val edge = background.copy(alpha = 1f - fraction().coerceIn(0f, 1f))
-                    drawRect(
-                        Brush.verticalGradient(
-                            0f to background.copy(alpha = 0f),
-                            1f to edge,
-                            startY = size.height - fade,
-                            endY = size.height,
-                        ),
-                    )
-                }
+                .cutEdge(fold, background) { isCut.value }
                 .layout { measurable, constraints ->
                     val body = measurable.measure(constraints)
-                    val feed = viewport?.invoke()?.takeIf { it > 0 } ?: window.containerSize.height
-                    val cutoff = if (wasUnread) max(35 * em, feed - 12 * em) else max(35 * em, 0.65f * feed)
-                    isLong.value = body.height > cutoff
+                    val feed = feedHeight()
+                    val cutoff = if (length.wasUnread) max(35 * em, feed - 12 * em) else max(35 * em, 0.65f * feed)
+                    length.isLong = body.height > cutoff
                     if (body.height <= cutoff) {
                         isCut.value = false
                         return@layout layout(body.width, body.height) { body.place(0, 0) }
@@ -203,49 +385,29 @@ fun LongMessage(isUnread: Boolean, background: Color, modifier: Modifier = Modif
                     // (MessageContentView leaves it to the feed).
                     val condensed = min(body.height, (8.5f * em).roundToInt())
                     val whole = body.height + InterelementSpace.roundToPx()
-                    if (isCondensed && pictureToShow?.isPending == true) {
+                    if (length.isCondensed && pictureToShow?.isPending == true) {
                         val middle = body[PictureMiddle]
                         if (middle != AlignmentLine.Unspecified && middle > condensed) {
-                            isCondensed = false
-                            cutShort.value = true
-                            scope.launch { opened.snapTo(1f) }
+                            length.isCondensed = false
+                            fold.jump(isOpen = true)
                         }
                     }
                     // In a feed, only the part on the screen moves; the rest is beyond its edges,
                     // where the pinned edge keeps it. The button was on the screen when tapped, so
                     // a feed's height past the condensed height reaches past the screen's other
                     // edge in both directions.
-                    val span = if (inFeed != null) feed else Int.MAX_VALUE
-                    val at = fraction()
-                    measuredAt[0] = at
-                    val visible = longMessageHeight(condensed, whole, at, span)
+                    val visible = fold.height(condensed, whole, span = if (inFeed != null) feed else Int.MAX_VALUE)
                     isCut.value = visible < body.height
                     layout(body.width, visible) { body.place(0, 0) }
                 },
         ) {
             content()
         }
-        LengthToggle(isCondensed) {
-            val condensing = !isCondensed
-            isCondensed = condensing
-            val target = if (condensing) 0f else 1f
-            val isChanging = { opened.isRunning || measuredAt[0] != target }
-            cutShort.value = false
-            val onScrolled = {
-                cutShort.value = true
-                scope.launch { opened.snapTo(target) }
-                Unit
-            }
-            if (condensing) inFeed?.keepBottom(isChanging, onScrolled) else inFeed?.keepTop(isChanging, onScrolled)
-            // Started here, so it's running from the first frame the hold looks at.
-            scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                opened.animateTo(target, tween(LENGTH_MILLIS, easing = EmphasizedEasing))
-            }
-        }
+        LengthToggle(isCondensed) { length.isCondensed = !length.isCondensed }
     }, modifier) { measurables, constraints ->
         val loose = constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
         val body = measurables[0].measure(loose)
-        if (!isLong.value) return@Layout layout(body.width, body.height) { body.place(0, 0) }
+        if (!length.isLong) return@Layout layout(body.width, body.height) { body.place(0, 0) }
         val toggle = measurables[1].measure(loose)
         layout(max(body.width, toggle.width), body.height + toggle.height) {
             body.place(0, 0)
@@ -263,20 +425,23 @@ private const val LENGTH_MILLIS = 300
 /** Material's emphasized easing as a cubic Bézier (MotionTokens.EasingEmphasizedCubicBezier). */
 private val EmphasizedEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
+@Composable
+private fun lengthToggleHeight(): Dp =
+    with(LocalDensity.current) { (LocalTextStyle.current.fontSize.takeIf { it.isSp } ?: 16.sp).toDp() } * 1.714f
+
 /**
  * The web app's "Show more" and "Show less" (message_row.css .message_length_toggle): the width of
  * the message, 1.714em tall, 4px rounding, in all small caps of the text's size, in its colors.
  */
 @Composable
-private fun LengthToggle(isCondensed: Boolean, onClick: () -> Unit) {
+private fun LengthToggle(isCondensed: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val dark = ZulixTheme.colors.isDark
     val style = LocalTextStyle.current
-    val height = with(LocalDensity.current) { (style.fontSize.takeIf { it.isSp } ?: 16.sp).toDp() } * 1.714f
     val shape = RoundedCornerShape(4.dp)
     Box(
-        Modifier
+        modifier
             .fillMaxWidth()
-            .height(height)
+            .height(lengthToggleHeight())
             .clip(shape)
             .background(Color.hsl(240f, 0.44f, 0.56f, if (dark) 0.15f else 0.08f))
             .clickable(role = Role.Button, onClick = onClick),

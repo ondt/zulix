@@ -18,6 +18,7 @@ import dev.ondt.zulix.core.session.canReport
 import dev.ondt.zulix.core.session.canViewEditHistory
 import dev.ondt.zulix.core.session.canViewReadReceipts
 import dev.ondt.zulix.ui.Screen
+import dev.ondt.zulix.ui.content.MessageLength
 import dev.ondt.zulix.ui.history.editHistory
 import dev.ondt.zulix.ui.history.editHistoryAction
 import dev.ondt.zulix.ui.move.moveMessages
@@ -149,6 +150,33 @@ enum class MessageAction(
         },
     ),
 
+    /**
+     * Like the web app's toggle_collapse (condense.ts), it shows a message that's cut short, whether
+     * it's collapsed or only long. A collapsed one is then as long as it was before.
+     */
+    COLLAPSE(
+        "collapse",
+        Group.LATER,
+        Look(R.string.action_collapse, R.drawable.ic_collapse, R.string.action_collapse_short),
+        lookFor = {
+            if (message.isCollapsed || isCutShort) {
+                Look(R.string.action_expand, R.drawable.ic_expand, R.string.action_expand_short)
+            } else {
+                COLLAPSE.look
+            }
+        },
+        // The web app has no look for a collapsed /me message.
+        isShown = { !message.isMeMessage },
+        run = {
+            afterMenu()
+            when {
+                message.isCollapsed -> viewModel.setCollapsed(message, false)
+                length.isCutShort -> length.showAll()
+                else -> viewModel.setCollapsed(message, true)
+            }
+        },
+    ),
+
     VIEW_SOURCE(
         "view_source",
         Group.DETAILS,
@@ -209,6 +237,8 @@ class MessageActionTarget(
     val realm: RealmState,
     /** For the time limits in the organization's rules, as in [dev.ondt.zulix.core.session.canDelete]. */
     val now: Instant,
+    /** Whether it's a long message with the rest of it behind "Show more". */
+    val isCutShort: Boolean,
 ) {
     /**
      * The web app's should_display_add_reaction_option, but for its hover button, which a phone hasn't
@@ -229,12 +259,17 @@ class MessageActionScope(
     /** The message as plain text. */
     val text: String,
     val viewModel: FeedViewModel,
+    /** How much of it the feed shows. */
+    val length: MessageLength,
     private val clipboard: Clipboard,
     private val menuClosed: Job,
     private val onNavigate: (Screen) -> Unit,
     private val onShow: (@Composable (dismiss: () -> Unit) -> Unit) -> Unit,
 ) {
     suspend fun copy(text: String) = clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, text)))
+
+    /** For what changes the message's height, which shows once the message is back in its row. */
+    suspend fun afterMenu() = menuClosed.join()
 
     /** Opens [screen] once the menu has closed. */
     suspend fun open(screen: Screen) {

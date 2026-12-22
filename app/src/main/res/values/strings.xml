@@ -286,6 +286,10 @@
     <string name="reminder_from">Notification Bot to you</string>
     <string name="reminder_failed">This message could not be sent at the scheduled time.</string>
     <string name="reminder_delete">Delete reminder</string>
+    <string name="action_collapse">Collapse message</string>
+    <string name="action_collapse_short">Collapse</string>
+    <string name="action_expand">Expand message</string>
+    <string name="action_expand_short">Expand</string>
     <string name="action_view_source">View original message</string>
     <string name="action_view_source_short">View original</string>
     <string name="action_customize">Customize this menu</string>

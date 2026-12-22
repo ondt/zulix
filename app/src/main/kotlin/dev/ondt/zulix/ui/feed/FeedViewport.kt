@@ -6,6 +6,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.layout.LayoutCoordinates
 import dev.ondt.zulix.core.content.PinnedEdge
 import dev.ondt.zulix.core.content.pinnedPosition
+import dev.ondt.zulix.core.content.visibleEdge
 import dev.ondt.zulix.ui.content.MessageInFeed
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -44,6 +45,16 @@ internal class FeedViewport(private val list: LazyListState, private val scope: 
     fun message(key: Any) = object : MessageInFeed {
         override fun keepTop(isChanging: () -> Boolean, onScrolled: () -> Unit) = hold(key, PinnedEdge.TOP, isChanging, onScrolled)
         override fun keepBottom(isChanging: () -> Boolean, onScrolled: () -> Unit) = hold(key, PinnedEdge.BOTTOM, isChanging, onScrolled)
+        override fun shrinkInView(isChanging: () -> Boolean, onScrolled: () -> Unit) {
+            val edge = visibleEdge(key, PinnedEdge.BOTTOM) ?: return
+            hold(key, edge, isChanging, onScrolled, bringsBottomUp = edge == PinnedEdge.BOTTOM)
+        }
+    }
+
+    private fun visibleEdge(key: Any, preferred: PinnedEdge): PinnedEdge? {
+        val info = list.layoutInfo
+        val row = info.visibleItemsInfo.firstOrNull { it.key == key } ?: return null
+        return visibleEdge(preferred, row.offset, row.size, info.viewportEndOffset)
     }
 
     /**
@@ -62,13 +73,15 @@ internal class FeedViewport(private val list: LazyListState, private val scope: 
      * drag has already put it (a drag scrolls as its touches come in, before the frame's
      * callbacks), so what [onScrolled] changes at once grows or shrinks from that edge too and
      * nothing on the screen jumps. That last request doesn't stop the drag: it holds a higher
-     * priority than the stop request makes. A scroll that was still settling when you tapped, such
+     * priority than the stop request makes. With [bringsBottomUp], a row whose bottom is below the
+     * feed's is held with its bottom at the feed's instead. A scroll that was still settling when you tapped, such
      * as the end of a fling, is stopped instead; taking it for yours would end the change at once.
      */
-    private fun hold(key: Any, edge: PinnedEdge, isChanging: () -> Boolean, onScrolled: () -> Unit) {
+    private fun hold(key: Any, edge: PinnedEdge, isChanging: () -> Boolean, onScrolled: () -> Unit, bringsBottomUp: Boolean = false) {
         val info = list.layoutInfo
         val row = info.visibleItemsInfo.firstOrNull { it.key == key } ?: return
-        val position = pinnedPosition(edge, row.index, row.offset, row.size, info.totalItemsCount) ?: return
+        val offset = if (bringsBottomUp) row.offset.coerceAtLeast(0) else row.offset
+        val position = pinnedPosition(edge, row.index, offset, row.size, info.totalItemsCount) ?: return
         holding?.cancel()
         // For the next layout, should the frame come before the loop below starts. This also
         // stops a fling that's still settling.
