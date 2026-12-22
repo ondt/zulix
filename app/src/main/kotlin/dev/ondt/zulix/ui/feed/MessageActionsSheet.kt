@@ -2,7 +2,6 @@ package dev.ondt.zulix.ui.feed
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,13 +40,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,12 +58,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.layout.AlignmentLine
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -77,6 +90,7 @@ import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.zIndex
@@ -107,20 +121,59 @@ class PressedMessage(val message: Message, val length: MessageLength) {
     /** Completes when the menu has closed. */
     val closed = Job()
 
-    /** The top of its row in the feed, on the screen, or NaN if it was never there. */
-    internal var rowTop by mutableFloatStateOf(Float.NaN)
+    /** Its row in the feed, or null while the feed doesn't show it. */
+    internal var row: PressedRow? by mutableStateOf(null)
+
+    /** Where the text starts in the row, from the row's top. */
+    internal var rowBody by mutableIntStateOf(0)
+
+    /** The row as it's drawn now. */
+    internal var picture: GraphicsLayer? by mutableStateOf(null)
 
     /** Whether the menu shows the message, so its row is an empty space. */
     internal var isLifted: State<Boolean>? by mutableStateOf(null)
 }
 
+/** Where a row is, on the screen, and between which heights the feed shows it, where it cuts it off. */
+internal data class PressedRow(val position: Offset, val size: IntSize, val cutAbove: Float?, val cutBelow: Float?)
+
 /** The row of the message whose menu is open: the menu draws it instead, starting where the row is. */
-internal fun Modifier.pressedRow(pressed: PressedMessage) = this
-    .onGloballyPositioned { pressed.rowTop = it.positionOnScreen().y }
-    .graphicsLayer { alpha = if (pressed.isLifted?.value == true) 0f else 1f }
+@Composable
+internal fun Modifier.pressedRow(pressed: PressedMessage): Modifier {
+    val picture = rememberGraphicsLayer()
+    DisposableEffect(pressed, picture) {
+        pressed.picture = picture
+        onDispose {
+            pressed.row = null
+            pressed.picture = null
+        }
+    }
+    return onGloballyPositioned {
+        val position = it.positionOnScreen()
+        val top = it.positionInWindow().y
+        val bottom = top + it.size.height
+        val shown = it.boundsInWindow()
+        pressed.row = PressedRow(
+            position,
+            it.size,
+            cutAbove = (position.y + shown.top - top).takeIf { shown.top > top },
+            cutBelow = (position.y + shown.bottom - top).takeIf { shown.bottom < bottom },
+        ).takeIf { !shown.isEmpty }
+    }.graphicsLayer { alpha = if (pressed.isLifted?.value == true) 0f else 1f }
+        .drawWithContent {
+            picture.record { this@drawWithContent.drawContent() }
+            drawLayer(picture)
+        }
+        .layout { measurable, constraints ->
+            val row = measurable.measure(constraints)
+            pressed.rowBody = row[BodyTop].takeIf { it != AlignmentLine.Unspecified } ?: 0
+            layout(row.width, row.height) { row.place(0, 0) }
+        }
+}
 
 private val CardMargin = 8.dp
-private val CardShape = RoundedCornerShape(16.dp)
+private val CardCorner = 16.dp
+private val CardShadow = 8.dp
 
 /** Between the message and the sheet, and above the message. */
 private val CardGap = 12.dp
@@ -131,8 +184,8 @@ private val CardMinHeight = 100.dp
 private val CardFade = 36.dp
 private const val SCRIM_ALPHA = 0.62f
 
-/** The row goes a moment after the message starts moving: its window may draw a frame later than the feed's. */
-private const val ROW_HIDDEN = 0.03f
+/** From here on the row counts as lifted: the message has moved by less than a pixel or so. */
+private const val LIFTED = 0.001f
 
 /**
  * The menu of a message: a sheet with quick reactions, the actions chosen as tiles and the rest as
@@ -144,6 +197,9 @@ private const val ROW_HIDDEN = 0.03f
  * the message moves between its row and that edge and the feed dims with it; above that, it stays
  * on the edge, and where there's no more room it's cut short from the bottom, down to
  * [CardMinHeight], which the sheet always leaves free.
+ *
+ * At its row, the message looks exactly as the row does, and it turns into a card on the way: see
+ * [PressedCard].
  *
  * [quickReactions] and [tiles] have to stay the same while it's open.
  */
@@ -170,6 +226,9 @@ fun MessageActionsSheet(
     val sheet = rememberModalBottomSheetState()
     var isClosing by remember { mutableStateOf(false) }
 
+    /** Waits until the feed has drawn the row again, under the message that's back over it. */
+    suspend fun showRow() = repeat(2) { withFrameNanos {} }
+
     /** Runs [now], closes the menu, and then runs [then]. Only once, however often you tap. */
     fun close(now: () -> Unit = {}, then: () -> Unit = {}) {
         if (isClosing) return
@@ -177,13 +236,14 @@ fun MessageActionsSheet(
         now()
         scope.launch {
             sheet.hide()
+            showRow()
             onDismiss()
             then()
         }
     }
 
     LaunchedEffect(sheet) {
-        // The window comes up with the message exactly over its row, so the row can go unnoticed once it moves.
+        // The window comes up with the message exactly over its row, so the row can go unnoticed.
         repeat(2) { withFrameNanos {} }
         sheet.show()
     }
@@ -196,7 +256,7 @@ fun MessageActionsSheet(
         val cardMin = min(with(density) { (CardMinHeight * fontScale.coerceAtLeast(1f)).roundToPx() }, height * 3 / 10)
         val place = remember(sheet) { SheetPlace(sheet) }
         SideEffect { place.windowHeight = height }
-        val isLifted = remember(place) { derivedStateOf { place.lift > ROW_HIDDEN } }
+        val isLifted = remember(place) { derivedStateOf { place.lift > LIFTED } }
         SideEffect { pressed.isLifted = isLifted }
 
         val closeLabel = stringResource(R.string.dismiss)
@@ -214,7 +274,16 @@ fun MessageActionsSheet(
             // Before the message in the layout, which needs to know where the sheet is, but drawn over it.
             sides.zIndex(1f).onSizeChanged { place.sheetHeight = it.height },
             sheet,
-            onDismiss,
+            onDismissRequest = {
+                // It's closed already, by a swipe or back.
+                if (!isClosing) {
+                    isClosing = true
+                    scope.launch {
+                        showRow()
+                        onDismiss()
+                    }
+                }
+            },
             contentWindowInsets = { WindowInsets(0) },
             containerColor = ZulixTheme.colors.navigation,
         ) {
@@ -262,7 +331,20 @@ private class SheetPlace(private val sheet: SheetState) {
         }
 }
 
-/** The message, on its way between its row and the sheet: see [MessageActionsSheet]. */
+/**
+ * The message, on its way between its row and the sheet: see [MessageActionsSheet].
+ *
+ * It's laid out once, as wide as its row, and scaled down a little for the card's margins, so its
+ * lines never break anew. As it rises, its text goes straight from its place in the row to its
+ * place in the card; the card's height, margins, corners, outline and shadow grow; and what only
+ * the card has, such as the sender of a message that follows another, fades in. What only the row
+ * has goes the other way: a picture of the row, its text exactly over the card's, fades out. It
+ * has the unread strip, "Show more", an opened spoiler and so on. All this happens as it's laid
+ * out and drawn, without composing it again.
+ *
+ * Where the feed cuts the row off, at the top bar or the text box, the message comes out from
+ * behind them. If the row isn't on the screen anymore, the card fades in its place instead.
+ */
 @Composable
 private fun PressedCard(
     pressed: PressedMessage,
@@ -284,69 +366,110 @@ private fun PressedCard(
     } else {
         stringResource(R.string.message_in_menu, item.message.senderName, time, text)
     }
-    val senderLine = senderLineHeight(item)
-    var windowTop by remember { mutableFloatStateOf(0f) }
+    var window by remember { mutableStateOf(Offset.Zero) }
+    // Of the finished card, before it's scaled.
+    var cardHeight by remember { mutableIntStateOf(0) }
     var isCut by remember { mutableStateOf(false) }
-    fun bottom() = min(place.edge, place.opened).roundToInt() - gap
+    fun bottom() = min(place.edge, place.opened) - gap
+
+    /** 0 is the row, 1 the card. */
+    fun rise() = if (pressed.row == null) 1f else place.lift
     Box(
-        modifier.fillMaxSize().onGloballyPositioned { windowTop = it.positionOnScreen().y }.layout { measurable, constraints ->
-            val card = measurable.measure(constraints.copy(minHeight = 0))
-            layout(constraints.maxWidth, constraints.maxHeight) {
-                val open = (bottom() - card.height).toFloat()
-                // Its text exactly over the row's, as far as the row is in the window.
-                val row = (pressed.rowTop - windowTop - (CardPadding + senderLine).toPx()).coerceIn(0f, constraints.maxHeight.toFloat())
-                val lift = place.lift
-                card.place(
-                    ((constraints.maxWidth - card.width) / 2f - CardMargin.toPx() * (1f - lift)).roundToInt(),
-                    lerp(if (row.isNaN()) open else row, open, lift).roundToInt(),
-                )
-            }
+        modifier.fillMaxSize().onGloballyPositioned { window = it.positionOnScreen() }.drawWithContent {
+            val row = pressed.row
+            clipRect(
+                left = -window.x,
+                top = row?.cutAbove?.let { lerp(it - window.y, 0f, rise()) } ?: 0f,
+                right = size.width + window.x,
+                bottom = row?.cutBelow?.let { lerp(it - window.y, size.height, rise()) } ?: size.height,
+            ) { this@drawWithContent.drawContent() }
         },
     ) {
-        Box(
-            Modifier.padding(horizontal = CardMargin)
+        Layout(
+            {
+                // The pictures' places belong to the row, for the image viewer.
+                CompositionLocalProvider(LocalContainerTransform provides remember { ContainerTransform() }) {
+                    Box {
+                        WholeMessage(
+                            item,
+                            realm.users[item.message.senderId],
+                            realm.statusEmojiOf(item.message.senderId),
+                            staysCollapsed = true,
+                            senderAlpha = ::rise,
+                        )
+                    }
+                }
+                Box(Modifier.graphicsLayer { alpha = 1f - rise() }.drawBehind { pressed.picture?.let { drawLayer(it) } })
+                // It only shows the message: a tap closes the menu, as beside it.
+                Box(Modifier.clickable(interactionSource = null, indication = null, onClick = onClick))
+            },
+            Modifier
+                .layout { measurable, constraints ->
+                    val card = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+                    layout(constraints.maxWidth, constraints.maxHeight) {
+                        card.placeWithLayer(0, 0) {
+                            val row = pressed.row?.position?.minus(window)
+                            val rise = rise()
+                            val scale = 1f - 2 * CardMargin.toPx() / card.width
+                            val open = Offset((constraints.maxWidth - card.width * scale) / 2, bottom() - cardHeight * scale)
+                            val now = lerp(row ?: open, open, rise)
+                            transformOrigin = TransformOrigin(0f, 0f)
+                            translationX = now.x
+                            translationY = now.y
+                            scaleX = lerp(1f, scale, rise)
+                            scaleY = scaleX
+                            alpha = if (row == null) place.lift else 1f
+                            shape = RoundedCornerShape(CardCorner * rise)
+                            clip = true
+                            shadowElevation = CardShadow.toPx() * rise
+                        }
+                    }
+                }
                 .clearAndSetSemantics {
                     contentDescription = description
                     traversalIndex = -1f
                 }
-                .graphicsLayer {
-                    shape = CardShape
-                    clip = true
-                    shadowElevation = 8.dp.toPx() * place.lift
-                }
-                .background(background)
-                .border(1.dp, outline, CardShape),
-        ) {
-            Box(
-                Modifier
-                    .drawWithContent {
-                        drawContent()
-                        if (isCut) {
-                            val start = size.height - CardFade.toPx()
-                            drawRect(Brush.verticalGradient(listOf(background.copy(alpha = 0f), background), start, size.height))
-                        }
+                .drawWithContent {
+                    drawRect(background)
+                    drawContent()
+                    val rise = rise()
+                    if (isCut) {
+                        val start = size.height - CardFade.toPx()
+                        val end = background.copy(alpha = rise)
+                        drawRect(Brush.verticalGradient(listOf(background.copy(alpha = 0f), end), start, size.height))
                     }
-                    // All of it is laid out once, and only the height that shows changes.
-                    .layout { measurable, constraints ->
-                        val message = measurable.measure(Constraints.fixedWidth(constraints.maxWidth))
-                        val room = (bottom() - top).coerceAtLeast(0)
-                        isCut = message.height > room
-                        layout(message.width, min(message.height, room)) { message.place(0, 0) }
-                    }
-                    .padding(vertical = CardPadding),
-            ) {
-                // The pictures' places belong to the row, for the image viewer.
-                CompositionLocalProvider(LocalContainerTransform provides remember { ContainerTransform() }) {
-                    WholeMessage(
-                        item,
-                        realm.users[item.message.senderId],
-                        realm.statusEmojiOf(item.message.senderId),
-                        staysCollapsed = true,
+                    val line = 1.dp.toPx()
+                    drawRoundRect(
+                        outline,
+                        Offset(line / 2, line / 2),
+                        Size(size.width - line, size.height - line),
+                        CornerRadius((CardCorner.toPx() * rise - line / 2).coerceAtLeast(0f)),
+                        Stroke(line),
+                        alpha = rise,
                     )
-                }
+                },
+        ) { (whole, picture, touch), constraints ->
+            // All of it is laid out once, and only the part that shows changes.
+            val row = pressed.row
+            val width = row?.size?.width ?: constraints.maxWidth
+            val message = whole.measure(Constraints.fixedWidth(width))
+            val rise = rise()
+            val padding = CardPadding.toPx()
+            val full = (message.height + 2 * padding).roundToInt()
+            val room = ((bottom() - top) / (1f - 2 * CardMargin.toPx() / width)).roundToInt().coerceAtLeast(0)
+            isCut = full > room
+            cardHeight = min(full, room)
+            val height = lerp(row?.size?.height ?: cardHeight, cardHeight, rise)
+            val body = message[BodyTop].takeIf { it != AlignmentLine.Unspecified } ?: 0
+            val rowStart = body - pressed.rowBody
+            val start = lerp(-rowStart.toFloat(), padding, rise).roundToInt()
+            val rowPicture = picture.measure(Constraints.fixed(width, row?.size?.height ?: 0))
+            val cover = touch.measure(Constraints.fixed(width, height))
+            layout(width, height) {
+                message.place(0, start)
+                rowPicture.place(0, start + rowStart)
+                cover.place(0, 0)
             }
-            // It only shows the message: a tap closes the menu, as beside it.
-            Box(Modifier.matchParentSize().clickable(interactionSource = null, indication = null, onClick = onClick))
         }
     }
 }

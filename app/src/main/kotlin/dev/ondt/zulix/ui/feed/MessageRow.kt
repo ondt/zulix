@@ -38,6 +38,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.HorizontalAlignmentLine
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -85,9 +87,14 @@ import dev.ondt.zulix.ui.home.recipientBarName
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.widget.MessageBody
 import java.time.LocalDate
+import kotlin.math.min
 
 private val AvatarSize = 36.dp
 private val Gutter = 12.dp
+private val StarSize = 13.dp
+
+/** Before the star of a message without a sender line. */
+private val StarGap = 6.dp
 
 /**
  * Above the first and below the last message of a run, and between the ones inside it. Between two
@@ -172,6 +179,11 @@ internal fun WholeMessage(
     statusEmoji: StatusEmoji?,
     isContentHidden: Boolean = false,
     staysCollapsed: Boolean = false,
+    /**
+     * For a message whose row has no sender: how much of the picture, name and time shows, read as
+     * it's drawn. The text then keeps the width it has in the row, so its lines break the same.
+     */
+    senderAlpha: (() -> Float)? = null,
 ) = MessageRowContent(
     item.copy(showSender = true, isTopEdge = true, isBottomEdge = true),
     sender,
@@ -182,15 +194,15 @@ internal fun WholeMessage(
     statusEmoji,
     isCollapsed = staysCollapsed && item.message.isCollapsed,
     isContentHidden = isContentHidden,
+    senderAlpha = senderAlpha.takeIf { !item.showSender && !item.message.isMeMessage },
 )
 
-/** How much further down the content of [item] starts in [WholeMessage] than in its row. */
-@Composable
-internal fun senderLineHeight(item: FeedItem.Posted): Dp {
-    if (item.showSender || item.message.isMeMessage) return 0.dp
-    val line = with(LocalDensity.current) { MaterialTheme.typography.bodyLarge.lineHeight.toDp() }
-    val rowTop = messagePadding(item.isTopEdge, item.isBottomEdge).calculateTopPadding()
-    return line + SenderToContent + messagePadding(isTopEdge = true, isBottomEdge = true).calculateTopPadding() - rowTop
+/** Where a message's text starts, for the same message drawn elsewhere to start in the same place. */
+internal val BodyTop = HorizontalAlignmentLine(::min)
+
+private fun Modifier.bodyTop() = layout { measurable, constraints ->
+    val body = measurable.measure(constraints)
+    layout(body.width, body.height, mapOf(BodyTop to 0)) { body.place(0, 0) }
 }
 
 @Composable
@@ -209,6 +221,7 @@ private fun MessageRowContent(
     history: EditHistoryLink? = null,
     onOpenReminder: (Reminder) -> Unit = {},
     isContentHidden: Boolean = false,
+    senderAlpha: (() -> Float)? = null,
 ) {
     val message = withPreviewsAsChosen(item.message)
     val haptics = LocalHapticFeedback.current
@@ -245,9 +258,10 @@ private fun MessageRowContent(
                 meMessage = message.content.takeIf { message.isMeMessage && !isContentHidden },
                 statusEmoji = statusEmoji,
                 noticeActions = history.takeIf { !item.isSaving }?.let { EditNoticeActions(it, longPress) },
+                senderAlpha = senderAlpha,
             ) {
                 if (!message.isMeMessage && !isContentHidden) {
-                    val top = if (item.showSender) Modifier.padding(top = SenderToContent) else Modifier
+                    val top = (if (item.showSender) Modifier.padding(top = SenderToContent) else Modifier).bodyTop()
                     CollapsibleMessage(isCollapsed, onExpand, background, top) {
                         if (length == null) {
                             MessageBody(message, onLongPress)
@@ -345,12 +359,15 @@ private fun MessageLayout(
     meAlpha: Float = 1f,
     statusEmoji: StatusEmoji? = null,
     noticeActions: EditNoticeActions? = null,
+    /** See [WholeMessage]. */
+    senderAlpha: (() -> Float)? = null,
     content: @Composable () -> Unit,
 ) {
     val colors = ZulixTheme.colors
+    val senderFade = if (senderAlpha == null) Modifier else Modifier.graphicsLayer { alpha = senderAlpha() }
     Row {
         if (showSender || meMessage != null) {
-            Avatar(avatarUrl?.let { absoluteUrl(it) }, AvatarSize, Modifier.padding(top = 2.dp))
+            Avatar(avatarUrl?.let { absoluteUrl(it) }, AvatarSize, senderFade.padding(top = 2.dp))
             Spacer(Modifier.width(10.dp))
         } else {
             // The web app's "edited" grid area: centered on the first line, with 5.5px to spare at its end.
@@ -362,7 +379,7 @@ private fun MessageLayout(
         CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.bodyLarge.copy(color = colors.text)) {
             Column(Modifier.weight(1f)) {
                 if (showSender || meMessage != null) {
-                    Row(if (meMessage != null) Modifier.padding(top = meMessageTop()) else Modifier) {
+                    Row(if (meMessage != null) Modifier.padding(top = meMessageTop()).bodyTop() else senderFade) {
                         if (meMessage != null) {
                             Row(Modifier.weight(1f).alignByBaseline()) {
                                 Box(Modifier.weight(1f, fill = false).alignByBaseline().alpha(meAlpha)) {
@@ -396,7 +413,7 @@ private fun MessageLayout(
                             AppIcon(
                                 R.drawable.ic_star_filled,
                                 Modifier.padding(start = 8.dp, top = 5.dp),
-                                13.dp,
+                                StarSize,
                                 colors.star,
                                 stringResource(R.string.starred),
                             )
@@ -410,13 +427,17 @@ private fun MessageLayout(
                         )
                     }
                 }
-                content()
+                if (senderAlpha != null && isStarred) {
+                    Column(Modifier.padding(end = StarSize + StarGap)) { content() }
+                } else {
+                    content()
+                }
             }
         }
         if (!showSender && meMessage == null &&
             isStarred
         ) {
-            AppIcon(R.drawable.ic_star_filled, Modifier.padding(start = 6.dp, top = 4.dp), 13.dp, colors.star)
+            AppIcon(R.drawable.ic_star_filled, Modifier.padding(start = StarGap, top = 4.dp), StarSize, colors.star)
         }
     }
 }
