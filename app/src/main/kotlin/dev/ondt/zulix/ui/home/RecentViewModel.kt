@@ -58,6 +58,11 @@ class RecentViewModel @Inject constructor(sessions: SessionManager, private val 
     /** The filter field's text, which isn't kept, as in the web app. */
     val query: StateFlow<String> = _query.asStateFlow()
 
+    private val _areFiltersOpen = MutableStateFlow(false)
+
+    /** Whether the rows with the filters show. Closed at every start of the app. */
+    val areFiltersOpen: StateFlow<Boolean> = _areFiltersOpen.asStateFlow()
+
     private val _sort = MutableStateFlow(RecentSort())
 
     /** Newest first until you choose otherwise; not kept, as in the web app. */
@@ -83,6 +88,18 @@ class RecentViewModel @Inject constructor(sessions: SessionManager, private val 
 
     fun setQuery(query: String) {
         _query.value = query
+    }
+
+    /** Closing them keeps the filters but clears the text: nobody would see why it hides rows. */
+    fun toggleFilters() {
+        if (_areFiltersOpen.value) _query.value = ""
+        _areFiltersOpen.update { !it }
+    }
+
+    /** Back to the defaults, with no text. */
+    fun resetFilters() {
+        _query.value = ""
+        settings.reset()
     }
 
     fun chooseSort(column: RecentSortBy) = _sort.update { it.choose(column) }

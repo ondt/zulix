@@ -273,7 +273,7 @@ class AppTest {
         start()
         waitFor("flaky CI")
         tap("Recent")
-        waitFor("Filter topics")
+        waitFor(hasContentDescription("Filters")) // Recent's top bar
         waitFor("flaky CI")
         shoot("recent")
         tap("Channels")
@@ -385,7 +385,7 @@ class AppTest {
     private fun startInRecent() {
         start()
         tap("Recent")
-        waitFor("Filter topics")
+        waitFor(hasContentDescription("Filters")) // Recent's top bar
     }
 
     /** Where the conversation's back arrow is, a little while into going back. */
@@ -715,7 +715,7 @@ class AppTest {
         waitFor("flaky CI")
         fun tab(label: String) = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and hasText(label)
         compose.onNode(tab("Recent")).performClick()
-        waitFor("Filter topics")
+        waitFor(hasContentDescription("Filters")) // Recent's top bar
         hold(hasText("flaky CI", substring = true))
         waitFor(isDialog())
         compose.waitForIdle()

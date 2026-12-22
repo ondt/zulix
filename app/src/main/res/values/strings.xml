@@ -96,6 +96,9 @@
     <string name="direct_empty">No direct messages yet</string>
 
     <!-- Recent conversations, in the web app's words -->
+    <string name="recent_filters">Filters</string>
+    <string name="recent_filters_set">Filters: <xliff:g id="filters">%s</xliff:g></string>
+    <string name="recent_reset_filters">Reset filters</string>
     <string name="recent_no_matches">No conversations match your filters.</string>
     <string name="recent_view_followed">Followed topics</string>
     <string name="recent_view_followed_text">Only topics you follow</string>

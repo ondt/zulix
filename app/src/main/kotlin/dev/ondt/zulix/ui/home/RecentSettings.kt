@@ -64,6 +64,8 @@ class RecentSettings @Inject constructor(@ApplicationContext context: Context, @
 
     fun change(change: (SavedRecentFilters) -> SavedRecentFilters) = _filters.update { it?.let(change) }
 
+    fun reset() = change { SavedRecentFilters() }
+
     private fun read(saved: Preferences) = SavedRecentFilters(
         view = RecentView.of(saved[VIEW]),
         includeDms = saved[INCLUDE_DMS] ?: false,

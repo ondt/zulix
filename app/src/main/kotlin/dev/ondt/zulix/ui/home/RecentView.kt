@@ -1,6 +1,11 @@
 package dev.ondt.zulix.ui.home
 
 import android.content.ClipData
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,12 +34,16 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
@@ -91,6 +100,7 @@ import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.recent.FolderFilter
 import dev.ondt.zulix.core.recent.RecentConversation
+import dev.ondt.zulix.core.recent.RecentFilters
 import dev.ondt.zulix.core.recent.RecentSortBy
 import dev.ondt.zulix.core.recent.RecentView
 import dev.ondt.zulix.core.recent.RelativeTime
@@ -112,12 +122,15 @@ import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.PresenceDot
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.errorMessage
+import dev.ondt.zulix.ui.components.foldState
 import dev.ondt.zulix.ui.content.InlineText
 import dev.ondt.zulix.ui.feed.directNamesWithStatus
 import dev.ondt.zulix.ui.feed.namesWithStatus
 import dev.ondt.zulix.ui.theme.ZulixTheme
+import dev.ondt.zulix.ui.theme.filledButtonColors
 import dev.ondt.zulix.ui.toScreen
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
@@ -126,6 +139,37 @@ import java.time.ZoneId
 // same views, filters, sorts and data, each row on two lines instead of the table's one.
 
 // region Top bar
+
+/**
+ * Opens and closes the rows with the filters. While they're closed, a dot says that some filter
+ * isn't at its default, and TalkBack hears which.
+ */
+@Composable
+fun RecentFiltersButton(viewModel: RecentViewModel = hiltViewModel()) {
+    val areOpen by viewModel.areFiltersOpen.collectAsStateWithLifecycle()
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val set = state?.let { setFilters(it.filters, it.realm) }.orEmpty()
+    val description =
+        if (set.isEmpty()) stringResource(R.string.recent_filters) else stringResource(R.string.recent_filters_set, set.joinToString())
+    IconButton(viewModel::toggleFilters, Modifier.foldState(isFolded = !areOpen)) {
+        BadgedBox(badge = { if (!areOpen && set.isNotEmpty()) Badge(containerColor = ZulixTheme.colors.brandText) }) {
+            AppIcon(R.drawable.ic_filter_alt, contentDescription = description)
+        }
+    }
+}
+
+/** The names of the filters that aren't at their defaults, in the order of [Controls]. */
+@Composable
+private fun setFilters(filters: RecentFilters, realm: RealmState): List<String> {
+    val default = RecentFilters()
+    return listOfNotNull(
+        if (filters.view != default.view) stringResource(filters.view.label) else null,
+        if (filters.folder != default.folder) folderName(filters.folder, realm) else null,
+        if (filters.includeDms) stringResource(R.string.recent_include_dms) else null,
+        if (filters.unread) stringResource(R.string.recent_unread) else null,
+        if (filters.participated) stringResource(R.string.recent_participated) else null,
+    )
+}
 
 /** The sort menu at the end of the top bar: the web app sorts by its table's headers. */
 @Composable
@@ -210,8 +254,23 @@ fun RecentList(
     // Presence is only asked for while direct messages are shown.
     val presence = if (ui.filters.includeDms) viewModel.presence.collectAsStateWithLifecycle(null).value else null
     val zone = remember { ZoneId.systemDefault() }
-    LazyColumn(Modifier.fillMaxSize(), rememberTabListState(), listPadding) {
-        item(key = "controls", contentType = "controls") { Controls(ui, query, viewModel) }
+    val areFiltersOpen by viewModel.areFiltersOpen.collectAsStateWithLifecycle()
+    val listState = rememberTabListState()
+    LaunchedEffect(viewModel, listState) {
+        viewModel.areFiltersOpen.drop(1).collect { if (it) listState.animateScrollToItem(0) }
+    }
+    val motion = MaterialTheme.motionScheme
+    LazyColumn(Modifier.fillMaxSize(), listState, listPadding) {
+        item(key = "controls", contentType = "controls") {
+            // Never without a height: the list would take the first row for its top, and open the filters out of view.
+            Box(Modifier.fillMaxWidth().heightIn(min = 1.dp)) {
+                AnimatedVisibility(
+                    areFiltersOpen,
+                    enter = expandVertically(motion.fastSpatialSpec()) + fadeIn(motion.fastEffectsSpec()),
+                    exit = shrinkVertically(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec()),
+                ) { Controls(ui, query, viewModel) }
+            }
+        }
         if (ui.rows.isEmpty()) {
             item(key = "empty", contentType = "empty") {
                 // Not EmptyState, which scrolls by itself: the list scrolls here.
@@ -222,6 +281,11 @@ fun RecentList(
                         style = MaterialTheme.typography.titleMedium,
                         textAlign = TextAlign.Center,
                     )
+                    if (ui.hasAny && (ui.filters != RecentFilters() || query.isNotEmpty())) {
+                        Button(viewModel::resetFilters, Modifier.padding(top = 8.dp), colors = filledButtonColors()) {
+                            Text(stringResource(R.string.recent_reset_filters))
+                        }
+                    }
                 }
             }
         }
@@ -245,7 +309,7 @@ fun RecentList(
 // region Controls
 
 /**
- * Three rows that scroll with the list: the view and the folder, the web app's three filters,
+ * Three rows that scroll with the list while [RecentFiltersButton] has them open: the view and the folder, the web app's three filters,
  * then its "Filter topics" field. 16dp side margins; 12dp above, between and below the rows.
  * A chip row scrolls sideways when it doesn't fit, with the 16dp at both of its ends, rather
  * than squeezing its chips. The chips are drawn 32dp tall without Material's 48dp layout

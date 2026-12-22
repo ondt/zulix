@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,25 +21,19 @@ import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.session.InboxFilter
 import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.theme.ZulixTheme
 
 /**
  * The web app's Inbox filter menu (the dropdown left of its filter field, inbox_view.hbs), as a
- * button in the top bar. Its icon is the current choice's; away from the default it sits on the
- * selected tab's pill, so you can tell the Inbox is leaving something out.
+ * button in the top bar. Its icon is the current choice's, so you can tell what the Inbox lists.
  */
 @Composable
 internal fun InboxFilterMenu(current: InboxFilter, onChoose: (InboxFilter) -> Unit) {
     var isOpen by remember { mutableStateOf(false) }
     val description = stringResource(R.string.inbox_filter, stringResource(current.label))
     Box {
-        val icon = @Composable { AppIcon(current.icon, contentDescription = description) }
-        if (current == InboxFilter.DEFAULT) {
-            IconButton({ isOpen = true }) { icon() }
-        } // Material's secondaryContainer, ZulixColors.inputPill.
-        else {
-            FilledTonalIconButton({ isOpen = true }) { icon() }
-        }
+        AppIconButton(current.icon, description, { isOpen = true })
         DropdownMenu(isOpen, { isOpen = false }) {
             // In the web app's order, the current one in bold, with a check as in Recent's sort menu.
             for (option in InboxFilter.entries) {
