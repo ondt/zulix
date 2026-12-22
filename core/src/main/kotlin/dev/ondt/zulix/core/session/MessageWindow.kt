@@ -414,28 +414,38 @@ class MessageWindow internal constructor(
         while (span == null && prefetch?.isActive == true) {
             _state.update { it.copy(isLoadingOlder = true, error = null) }
             prefetch?.join()
-            _state.update { it.copy(isLoadingOlder = false) }
-            if (!opened || fetch?.isActive == true || lo <= 0) return@launch
-            span = known(session.state.value ?: return@launch).find(lo - 1)
+            val now = session.state.value
+            if (!opened || fetch?.isActive == true || lo <= 0 || now == null) {
+                _state.update { it.copy(isLoadingOlder = fetch?.isActive == true && it.isLoadingOlder) }
+                return@launch
+            }
+            // The line about it goes only as the messages come, or the feed would move twice.
+            span = known(now).find(lo - 1)
         }
         if (span != null) {
             val found = page(realm, span.first, lo - 1, descending = true, PAGE)
             // It settled meanwhile, so what's known may be less than it was.
-            if (wasSaved && !isSaved) return@launch loadOlder().join()
+            if (wasSaved && !isSaved) {
+                _state.update { it.copy(isLoadingOlder = false) }
+                return@launch loadOlder().join()
+            }
             lo = found.bound ?: span.first
             requery()
-            publish { it.copy(error = null) }
+            publish { it.copy(isLoadingOlder = false, error = null) }
             prefetchNearEdge()
             return@launch
         }
         if (isSaved) {
             val found = page(realm, 0, lo - 1, descending = true, PAGE)
-            if (!isSaved) return@launch loadOlder().join()
+            if (!isSaved) {
+                _state.update { it.copy(isLoadingOlder = false) }
+                return@launch loadOlder().join()
+            }
             if (found.ids.isNotEmpty()) {
                 if (uncheckedBelow == null) uncheckedBelow = lo
                 lo = found.ids.last()
                 requery()
-                publish { it.copy(error = null) }
+                publish { it.copy(isLoadingOlder = false, error = null) }
                 return@launch
             }
         }
@@ -453,32 +463,41 @@ class MessageWindow internal constructor(
         while (span == null && hi != LIVE && prefetch?.isActive == true) {
             _state.update { it.copy(isLoadingNewer = true, error = null) }
             prefetch?.join()
-            _state.update { it.copy(isLoadingNewer = false) }
-            if (!opened || fetch?.isActive == true || hi == LIVE) return@launch
-            span = known(session.state.value ?: return@launch).find(hi + 1)
+            val now = session.state.value
+            if (!opened || fetch?.isActive == true || hi == LIVE || now == null) {
+                _state.update { it.copy(isLoadingNewer = fetch?.isActive == true && it.isLoadingNewer) }
+                return@launch
+            }
+            span = known(now).find(hi + 1)
         }
         if (span == null && isSaved && hi != LIVE) {
             // Only what's saved: what lies between is checked once the server answers.
             val found = page(realm, hi + 1, LIVE, descending = false, PAGE)
-            if (!isSaved) return@launch loadNewer().join() // it settled meanwhile
+            if (!isSaved) { // it settled meanwhile
+                _state.update { it.copy(isLoadingNewer = false) }
+                return@launch loadNewer().join()
+            }
             savedNewest = found.ids.lastOrNull() ?: ids.lastOrNull()
             uncheckedBelow = (savedNewest ?: lo) + 1
             hi = found.bound ?: LIVE
             isAtSavedEnd = hi == LIVE
             requery()
-            publish { it.copy(error = null) }
+            publish { it.copy(isLoadingNewer = false, error = null) }
             return@launch
         }
         if (span != null) {
             val found = page(realm, hi + 1, span.last, descending = false, PAGE)
-            if (wasSaved && !isSaved) return@launch loadNewer().join()
+            if (wasSaved && !isSaved) {
+                _state.update { it.copy(isLoadingNewer = false) }
+                return@launch loadNewer().join()
+            }
             hi = found.bound ?: span.last
             if (isSaved) {
                 isAtSavedEnd = hi == LIVE
                 savedNewest = found.ids.lastOrNull() ?: ids.lastOrNull()
             }
             requery()
-            publish { it.copy(error = null) }
+            publish { it.copy(isLoadingNewer = false, error = null) }
             prefetchNearEdge()
             return@launch
         }
