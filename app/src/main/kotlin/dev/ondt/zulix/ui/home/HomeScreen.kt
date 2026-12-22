@@ -41,6 +41,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -184,6 +186,7 @@ fun HomeContent(
     val reselected = remember { MutableSharedFlow<HomeView>(extraBufferCapacity = 1) }
     val tabSwitch = rememberTabSwitch(view, backTo = start, enabled = backEnabled && view != start) { chosen = start }
     val motion = MaterialTheme.motionScheme
+    val snackbar = remember { SnackbarHostState() }
 
     Scaffold(
         bottomBar = { HomeNavigation(tabs, view, state) { tab -> if (tab == view) reselected.tryEmit(tab) else chosen = tab } },
@@ -197,6 +200,7 @@ fun HomeContent(
                 NewMessageButton(onNavigate)
             }
         },
+        snackbarHost = { SnackbarHost(snackbar) },
         containerColor = ZulixTheme.colors.background,
     ) { padding ->
         // Each tab brings its own top bar, so only the tabs below it are taken care of here.
@@ -232,6 +236,7 @@ fun HomeContent(
                                             error,
                                             presence,
                                             PaddingValues(bottom = noticeRoom()),
+                                            snackbar,
                                             onNavigate,
                                             onOpenView = { other -> if (other in tabs) chosen = other else open(other) },
                                         )
@@ -279,9 +284,11 @@ fun HomeListContent(
     presence: Flow<Presence?>,
     onBack: () -> Unit,
     onNavigate: (Screen) -> Unit,
+    snackbar: SnackbarHostState = remember { SnackbarHostState() },
 ) = Scaffold(
     topBar = { HomeTopBar(view, onBack, onSearch = { onNavigate(Screen.Search()) }, actions = { ViewActions(view, state) }) },
     floatingActionButton = { if (state != null) NewMessageButton(onNavigate) },
+    snackbarHost = { SnackbarHost(snackbar) },
     containerColor = ZulixTheme.colors.background,
 ) { padding ->
     val bars = padding.behindGestureBar()
@@ -294,6 +301,7 @@ fun HomeListContent(
             error,
             presence,
             PaddingValues(bottom = padding.bottomBehind(bars) + noticeRoom()),
+            snackbar,
             onNavigate,
         )
         ConnectionNotice(
@@ -326,6 +334,7 @@ private fun HomeList(
     error: Throwable?,
     presence: Flow<Presence?>,
     listPadding: PaddingValues,
+    snackbar: SnackbarHostState,
     onNavigate: (Screen) -> Unit,
     /** Another list, as a tab if it is one. */
     onOpenView: (HomeView) -> Unit = { onNavigate(it.toScreen()) },
@@ -336,7 +345,7 @@ private fun HomeList(
 
         view == HomeView.INBOX -> InboxTab(state, listPadding, onNavigate, onOpenView)
 
-        view == HomeView.RECENT -> RecentList(listPadding, onNavigate)
+        view == HomeView.RECENT -> RecentList(listPadding, snackbar, onNavigate)
 
         view == HomeView.CHANNELS -> ChannelsTab(state.channels, listPadding, onNavigate)
 

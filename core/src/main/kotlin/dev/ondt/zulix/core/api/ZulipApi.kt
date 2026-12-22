@@ -479,7 +479,7 @@ class ZulipApi(
 
     /** Mutes, unmutes or follows a topic for you, or sets it back to its channel's default. Since feature level 170. */
     suspend fun setTopicVisibility(channelId: Int, topic: String, policy: Int) {
-        call<JsonObject>(HttpMethod.Post, "users/me/user_topics") {
+        call<JsonObject>(HttpMethod.Post, "user_topics") {
             form("stream_id" to channelId.toString(), "topic" to topic, "visibility_policy" to policy.toString())
         }
     }

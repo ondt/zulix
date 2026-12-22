@@ -46,12 +46,12 @@ class RecentSessionTest {
     @Test fun topicVisibilityShowsAtOnceAndGoesToTheServer() = test { server, session ->
         session.setTopicVisibility(lunch, TopicVisibility.FOLLOWED)
         assertEquals(TopicVisibility.FOLLOWED, session.state.value!!.visibility(lunch))
-        val request = server.requests.last { it.first == "POST users/me/user_topics" }.second
+        val request = server.requests.last { it.first == "POST user_topics" }.second
         assertEquals(mapOf("stream_id" to "7", "topic" to "lunch", "visibility_policy" to "3"), request)
     }
 
     @Test fun topicVisibilityComesBackWhenTheServerRefuses() = test({
-        failures += "POST users/me/user_topics" to FakeServer.HttpResponseSpec(400, """{"result":"error","msg":"no","code":"BAD_REQUEST"}""")
+        failures += "POST user_topics" to FakeServer.HttpResponseSpec(400, """{"result":"error","msg":"no","code":"BAD_REQUEST"}""")
     }) { _, session ->
         val result = runCatching { session.setTopicVisibility(lunch, TopicVisibility.MUTED) }
         assertTrue(result.isFailure)

@@ -3,6 +3,7 @@ package dev.ondt.zulix.ui.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.content.topicLink
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.TopicVisibility
@@ -17,6 +18,7 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.SessionManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -28,9 +30,11 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.IOException
 import javax.inject.Inject
 
 data class RecentUiState(
@@ -92,9 +96,22 @@ class RecentViewModel @Inject constructor(sessions: SessionManager, private val 
     /** As the web app's count does: the whole conversation, read. */
     fun markRead(conversation: Conversation) = session.markConversationRead(conversation)
 
-    /** A refusal shows by the icon going back to what it was. */
+    private val _failures = Channel<Exception>(Channel.BUFFERED)
+
+    /** What failed to reach the server, for a snackbar. */
+    val failures = _failures.receiveAsFlow()
+
+    /** After a refusal the icon goes back to what it was. */
     fun setVisibility(topic: Conversation.Topic, visibility: TopicVisibility) {
-        viewModelScope.launch { runCatching { session.setTopicVisibility(topic, visibility) } }
+        viewModelScope.launch {
+            try {
+                session.setTopicVisibility(topic, visibility)
+            } catch (e: IOException) {
+                _failures.send(e)
+            } catch (e: ZulipException) {
+                _failures.send(e)
+            }
+        }
     }
 
     fun link(row: RecentConversation): String? {

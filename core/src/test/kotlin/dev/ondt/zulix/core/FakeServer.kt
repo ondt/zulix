@@ -326,7 +326,7 @@ class FakeServer(dispatcher: CoroutineDispatcher, timeSource: TimeSource = TimeS
 
             "POST messages/flags/narrow" -> json("""{"processed_count":1,"updated_count":1,"first_processed_id":1,"last_processed_id":3,"found_oldest":true,"found_newest":true}""")
 
-            "POST messages/flags", "PATCH settings", "POST users/me/presence", "POST users/me/user_topics", "POST messages/10/reactions", "DELETE messages/10/reactions",
+            "POST messages/flags", "PATCH settings", "POST users/me/presence", "POST user_topics", "POST messages/10/reactions", "DELETE messages/10/reactions",
             "POST submessage",
             -> json("{}")
 

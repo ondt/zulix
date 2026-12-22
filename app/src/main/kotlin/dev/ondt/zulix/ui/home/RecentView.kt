@@ -40,10 +40,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -64,6 +66,7 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -80,6 +83,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ondt.zulix.R
+import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.content.Inline
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.TopicVisibility
@@ -169,7 +173,18 @@ fun RecentSortMenu(viewModel: RecentViewModel = hiltViewModel()) {
 // region List
 
 @Composable
-fun RecentList(listPadding: PaddingValues, onNavigate: (Screen) -> Unit, viewModel: RecentViewModel = hiltViewModel()) {
+fun RecentList(
+    listPadding: PaddingValues,
+    snackbar: SnackbarHostState,
+    onNavigate: (Screen) -> Unit,
+    viewModel: RecentViewModel = hiltViewModel(),
+) {
+    val resources = LocalResources.current
+    LaunchedEffect(viewModel) {
+        viewModel.failures.collect { error ->
+            launch { snackbar.showSnackbar((error as? ZulipException)?.message ?: resources.getString(R.string.error_offline)) }
+        }
+    }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val ui = state ?: return
     val query by viewModel.query.collectAsStateWithLifecycle()
