@@ -202,9 +202,8 @@ abstract class MessageDbContract {
         assertEquals(6, db.count(15))
         assertEquals(20L, db.newestId())
         assertEquals(15L, db.oldest(15)?.id)
-        assertEquals(18L, db.nthNewestId(2))
-        assertNull(db.nthNewestId(11))
-        assertEquals(17L, db.firstIdSince(12, 1_700_000_017))
+        assertEquals(18L, db.allIds().let { it[it.size - 3] })
+        assertEquals(1_700_000_017L, db.timestamp(17))
     }
 
     @Test fun keepsSpansMetaAndQueues() {

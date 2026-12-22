@@ -222,11 +222,11 @@ interface MessageDb {
     /** The oldest message with an ID of at least [from]. */
     fun oldest(from: Long): StoredMessage?
 
-    /** The ID of the [n]th newest message, counting from 0, or null if there are fewer. */
-    fun nthNewestId(n: Int): Long?
+    /** Every saved message's ID, sorted. Reads only an index, so it takes a small part of what going over the messages does. */
+    fun allIds(): LongArray
 
-    /** The smallest ID, of at least [from], of a message sent at or after [timestamp], in seconds. */
-    fun firstIdSince(from: Long, timestamp: Long): Long?
+    /** When a saved message was sent, in seconds, or null if it isn't saved. */
+    fun timestamp(id: Long): Long?
 
     /**
      * The newest message of every conversation, or of those with these [keys], newest first,

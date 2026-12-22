@@ -794,7 +794,11 @@ class MessageStore(
     /** Marks the history complete once it holds as much as the limits ask. */
     private suspend fun checkLimits(meta: HistoryMeta): HistoryMeta {
         if (meta.isComplete) return meta
-        val (count, oldest) = read { count(meta.from) to oldest(meta.from)?.timestamp }
+        val (count, oldest) = read {
+            val all = allIds()
+            val first = all.indexFrom(meta.from)
+            all.size - first to all.getOrNull(first)?.let { timestamp(it) }
+        }
         val reached = count >= limits.maximum || (count >= limits.minimum && oldest != null && oldest < cutoff())
         if (!reached) return meta
         // An older stretch beyond the limits would only be pruned.
@@ -810,59 +814,64 @@ class MessageStore(
      * conversation opened lately stay, and starred messages do. Spans are cut to what stays:
      * a conversation's at its oldest message kept, the others' above everything pruned.
      */
-    private suspend fun prune() {
-        val cut = read {
-            val meta = meta ?: return@read null
-            if (!meta.isComplete || meta.older != null) return@read null
-            val count = count(meta.from)
-            var cut = meta.from
-            if (count > limits.maximum) cut = maxOf(cut, nthNewestId(limits.maximum - 1) ?: cut)
-            if (count > limits.minimum) {
-                val keepMinimum = nthNewestId(limits.minimum - 1) ?: cut
-                val keepRecent = firstIdSince(meta.from, cutoff()) ?: Long.MAX_VALUE
-                cut = maxOf(cut, minOf(keepMinimum, keepRecent))
+    private suspend fun prune() = read(writes = true) {
+        transaction {
+            val meta = meta ?: return@transaction
+            // Every question about the size is answered from this, without reading the messages.
+            val all = allIds()
+            val cut = if (meta.isComplete && meta.older == null) cutFor(all, meta.from) else meta.from
+            val opened = opened(OPENED_KEPT)
+            val keptOfOpened = opened.associateWith { ids(RowFilter.InConversation(it), 0, LIVE, true, limits.openedKept) }
+            val kept = keptOfOpened.values.flatten().toHashSet()
+            kept += idsWithFlags(MessageFlags.STARRED, set = true)
+            fun unkept(from: Long, until: Long) = (all.indexFrom(from)..<all.indexFrom(until)).map { all[it] }.filter { it !in kept }
+            var from = cut
+            // Beyond the history's limits, and outside it all but the newest few.
+            val pruned = (unkept(meta.from, cut) + unkept(0, cut).dropLast(limits.extra)).toHashSet()
+            // And never more than the cap, the oldest going first.
+            val over = all.size - pruned.size - limits.cap
+            if (over > 0) {
+                val oldest = all.asSequence().filter { it !in kept && it !in pruned }.take(over).toList()
+                pruned += oldest
+                oldest.lastOrNull()?.let { if (it >= from) from = it + 1 }
             }
-            cut.takeIf { it > meta.from && count(cut) < count }
-        }
-        read(writes = true) {
-            transaction {
-                val meta = meta ?: return@transaction
-                val opened = opened(OPENED_KEPT)
-                val keptOfOpened = opened.associateWith { ids(RowFilter.InConversation(it), 0, LIVE, true, limits.openedKept) }
-                val kept = keptOfOpened.values.flatten().toHashSet()
-                kept += idsWithFlags(MessageFlags.STARRED, set = true)
-                val pruned = ArrayList<Long>()
-                var from = meta.from
-                if (cut != null) {
-                    pruned += ids(RowFilter.All, meta.from, cut - 1, false, Int.MAX_VALUE).filter { it !in kept }
-                    from = cut
-                }
-                // Outside the history: the newest few.
-                val extra = ids(RowFilter.All, 0, from - 1, true, Int.MAX_VALUE).filter { it !in kept }
-                pruned += extra.drop(limits.extra)
-                delete(pruned)
-                // And never more than the cap, the oldest going first.
-                val over = count(0) - limits.cap
-                if (over > 0) {
-                    val oldest = ids(RowFilter.All, 0, LIVE, false, over + kept.size).filter { it !in kept }.take(over)
-                    delete(oldest)
-                    pruned += oldest
-                    oldest.maxOrNull()?.let { if (it >= from) from = it + 1 }
-                }
-                if (from != meta.from) {
-                    val next = meta.copy(from = from).checked(meta.from..<from)
-                    setMeta(next)
-                    this@MessageStore.meta = next
-                    updateSpans(NarrowKey.ALL) { it.clipBelow(from) }
-                }
-                val highest = pruned.maxOrNull() ?: return@transaction
-                for (narrow in spanState.keys - NarrowKey.ALL - NarrowKey.STARRED) {
-                    val oldestKept = keptOfOpened[narrow]?.lastOrNull()
-                    updateSpans(narrow) { it.clipBelow(if (oldestKept != null) minOf(oldestKept, highest + 1) else highest + 1) }
-                }
+            delete(pruned)
+            if (from != meta.from) {
+                val next = meta.copy(from = from).checked(meta.from..<from)
+                setMeta(next)
+                this@MessageStore.meta = next
+                updateSpans(NarrowKey.ALL) { it.clipBelow(from) }
+            }
+            val highest = pruned.maxOrNull() ?: return@transaction
+            for (narrow in spanState.keys - NarrowKey.ALL - NarrowKey.STARRED) {
+                val oldestKept = keptOfOpened[narrow]?.lastOrNull()
+                updateSpans(narrow) { it.clipBelow(if (oldestKept != null) minOf(oldestKept, highest + 1) else highest + 1) }
             }
         }
     }
+
+    /** Where the history has to start to keep to the limits: [from] or a later one of [all], every saved message's ID. */
+    private fun MessageDb.cutFor(all: LongArray, from: Long): Long {
+        val first = all.indexFrom(from)
+        val count = all.size - first
+        var cut = first
+        if (count > limits.maximum) cut = all.size - limits.maximum
+        if (count > limits.minimum) {
+            // IDs grow with time, but for imported messages, so this needs only a few of the times.
+            val cutoff = cutoff()
+            var low = first
+            var high = all.size - limits.minimum
+            while (low < high) {
+                val middle = (low + high) ushr 1
+                if ((timestamp(all[middle]) ?: 0) >= cutoff) high = middle else low = middle + 1
+            }
+            cut = maxOf(cut, low)
+        }
+        return if (cut > first) all[cut] else from
+    }
+
+    /** The index of the first ID of at least [id] in sorted IDs, or their number if there's none. */
+    private fun LongArray.indexFrom(id: Long): Int = binarySearch(id).let { if (it < 0) -it - 1 else it }
 
     /**
      * Call when events were missed, because no event queue was there to hold them, with the

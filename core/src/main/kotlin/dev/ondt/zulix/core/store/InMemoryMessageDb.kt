@@ -173,10 +173,9 @@ class InMemoryMessageDb : MessageDb {
 
     @Synchronized override fun oldest(from: Long): StoredMessage? = messages.ceilingEntry(from)?.value
 
-    @Synchronized override fun nthNewestId(n: Int): Long? = messages.descendingKeySet().asSequence().drop(n).firstOrNull()
+    @Synchronized override fun allIds(): LongArray = messages.keys.toLongArray()
 
-    @Synchronized override fun firstIdSince(from: Long, timestamp: Long): Long? =
-        messages.tailMap(from, true).values.firstOrNull { it.timestamp >= timestamp }?.id
+    @Synchronized override fun timestamp(id: Long): Long? = messages[id]?.timestamp
 
     @Synchronized override fun newestByConversation(keys: Collection<String>?): List<StoredMessage> =
         (if (keys == null) newest.values else keys.mapNotNull(newest::get))

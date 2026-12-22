@@ -509,10 +509,15 @@ class SqliteMessageDb(private val context: Context, path: String?, private val s
 
     override fun oldest(from: Long): StoredMessage? = messages("WHERE id >= ? ORDER BY id LIMIT 1", arrayOf("$from")).firstOrNull()
 
-    override fun nthNewestId(n: Int): Long? = longOrNull("SELECT id FROM message ORDER BY id DESC LIMIT 1 OFFSET ?", arrayOf("$n"))
+    // SQLite would go over the messages themselves unless told not to.
+    override fun allIds(): LongArray = db.rawQuery("SELECT id FROM message INDEXED BY message_conversation", null).use { cursor ->
+        LongArray(cursor.count) {
+            cursor.moveToPosition(it)
+            cursor.getLong(0)
+        }.apply { sort() }
+    }
 
-    override fun firstIdSince(from: Long, timestamp: Long): Long? =
-        longOrNull("SELECT MIN(id) FROM message WHERE id >= ? AND timestamp >= ?", arrayOf("$from", "$timestamp"))
+    override fun timestamp(id: Long): Long? = longOrNull("SELECT timestamp FROM message WHERE id = ?", arrayOf("$id"))
 
     override fun newestByConversation(keys: Collection<String>?): List<StoredMessage> {
         val columns = SELECTED.replace("content", "NULL").replace("submessages", "NULL")
