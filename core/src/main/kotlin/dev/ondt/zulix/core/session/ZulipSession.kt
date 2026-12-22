@@ -16,6 +16,7 @@ import dev.ondt.zulix.core.model.MessageFlag
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.Reaction
 import dev.ondt.zulix.core.model.TopicVisibility
+import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.model.UserSettings
 import dev.ondt.zulix.core.model.WEB_EMOJI_ROW
 import dev.ondt.zulix.core.model.WEB_FREQUENT_ROWS
@@ -236,6 +237,27 @@ class ZulipSession(
 
     /** Who is around. Collecting this is what asks the server, so stop when nobody can see it. */
     val presence: Flow<Presence?> = PresenceWatcher(this, now).presence
+
+    private val _lastActive = MutableStateFlow<Map<Int, Instant>>(emptyMap())
+
+    /** When people were last active, by user ID, as [findLastActive] last heard. */
+    val lastActive: StateFlow<Map<Int, Instant>> = _lastActive.asStateFlow()
+
+    /**
+     * Asks the server when [user] was last active, for someone who isn't around now. Counts from when
+     * they joined if they never were since, or if the server has nothing on them, which it answers with
+     * an error (presence.ts status_from_raw, user_card_popover.ts fetch_presence_for_popover).
+     */
+    suspend fun findLastActive(user: User) {
+        val seen = try {
+            api.lastSeen(user.id).presence.let { it.activeAt ?: it.latest?.timestamp }
+        } catch (e: ZulipException) {
+            if (e.httpStatus != 400) throw e
+            null
+        }
+        val at = listOfNotNull(seen, user.joinedAt).maxOrNull() ?: return
+        _lastActive.update { it + (user.id to Instant.ofEpochSecond(at)) }
+    }
 
     private val presenceReporter = PresenceReporter(this, now)
 

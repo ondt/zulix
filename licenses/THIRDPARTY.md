@@ -404,6 +404,20 @@ License: Apache-2.0 (Apache-2.0.txt)
 Comment: Not listed separately in Zulip's docs/THIRDPARTY, so under its "Files: *" entry. Converted
  to an Android vector drawable.
 
+Files: app/src/main/res/drawable/ic_message_square.xml
+Source: Zulip 13.5, web/icons/message-square.svg
+Copyright: 2013-2023 Cole Bemis (https://feathericons.com)
+License: Expat (MIT, Feather-MIT.txt)
+Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an Android vector
+ drawable.
+
+Files: app/src/main/res/drawable/ic_send_dm.xml
+Source: Zulip 13.5, web/icons/send-dm.svg
+Copyright: 2013-2024 Cole Bemis (https://feathericons.com)
+License: Expat (MIT, Feather-MIT.txt)
+Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an Android vector
+ drawable.
+
 Files: app/src/main/res/drawable/ic_smile.xml
 Source: Zulip 13.5, web/icons/smile.svg
 Copyright: 2013-2023 Cole Bemis (https://feathericons.com)

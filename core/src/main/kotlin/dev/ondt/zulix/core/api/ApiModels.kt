@@ -12,6 +12,7 @@ import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.GroupSetting
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.MessageRules
+import dev.ondt.zulix.core.model.ProfileValue
 import dev.ondt.zulix.core.model.Reaction
 import dev.ondt.zulix.core.model.Reminder
 import dev.ondt.zulix.core.model.ReportType
@@ -19,6 +20,7 @@ import dev.ondt.zulix.core.model.TopicsPolicy
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.model.UserGroup
 import dev.ondt.zulix.core.model.UserStatus
+import dev.ondt.zulix.core.model.profileField
 import dev.ondt.zulix.core.widget.Submessage
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -28,6 +30,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
 import java.time.Instant
+import java.time.OffsetDateTime
+import java.time.format.DateTimeParseException
 import kotlin.time.Duration.Companion.seconds
 
 @Serializable
@@ -110,6 +114,9 @@ data class InitialSnapshot(
     @SerialName("realm_playgrounds") val playgrounds: List<ApiRealmPlayground> = emptyList(),
     /** Your reminders that weren't sent yet. */
     val reminders: List<ApiReminder> = emptyList(),
+    /** What people can say about themselves, in the organization's order. */
+    @SerialName("custom_profile_fields") val profileFields: List<ApiProfileField> = emptyList(),
+    @SerialName("realm_default_external_accounts") val externalAccounts: Map<String, ApiExternalAccount> = emptyMap(),
     @SerialName("realm_allow_message_editing") val allowEditing: Boolean = false,
     // Null is no limit.
     @SerialName("realm_message_content_edit_limit_seconds") val editLimitSeconds: Int? = null,
@@ -122,6 +129,8 @@ data class InitialSnapshot(
     @SerialName("realm_can_move_messages_between_topics_group") val canMoveBetweenTopics: JsonElement? = null,
     @SerialName("realm_can_move_messages_between_channels_group") val canMoveBetweenChannels: JsonElement? = null,
     @SerialName("realm_can_add_subscribers_group") val canAddSubscribers: JsonElement? = null,
+    @SerialName("realm_direct_message_permission_group") val directMessagePermission: JsonElement? = null,
+    @SerialName("realm_direct_message_initiator_group") val directMessageInitiators: JsonElement? = null,
     @SerialName("realm_message_edit_history_visibility_policy") val editHistory: String = "none",
     @SerialName("realm_enable_read_receipts") val hasReadReceipts: Boolean = false,
     @SerialName("realm_moderation_request_channel_id") val moderationRequestChannelId: Int = MessageRules.NO_CHANNEL,
@@ -140,6 +149,8 @@ data class InitialSnapshot(
         canMoveBetweenTopics = GroupSetting.of(canMoveBetweenTopics),
         canMoveBetweenChannels = GroupSetting.of(canMoveBetweenChannels),
         canAddSubscribers = GroupSetting.of(canAddSubscribers),
+        directMessagePermission = GroupSetting.of(directMessagePermission),
+        directMessageInitiators = GroupSetting.of(directMessageInitiators),
         editHistory = EditHistoryVisibility.of(editHistory) ?: EditHistoryVisibility.NONE,
         hasReadReceipts = hasReadReceipts,
         moderationRequestChannelId = moderationRequestChannelId,
@@ -204,9 +215,57 @@ data class ApiUser(
     val email: String = "",
     val role: Int = User.ROLE_MEMBER,
     @SerialName("bot_owner_id") val botOwnerId: Int? = null,
+    /** Null if you may not see it. */
+    @SerialName("delivery_email") val deliveryEmail: String? = null,
+    @SerialName("timezone") val timeZone: String = "",
+    @SerialName("date_joined") val dateJoined: String? = null,
+    @SerialName("is_system_bot") val isSystemBot: Boolean = false,
+    @SerialName("is_imported_stub") val isImportedStub: Boolean = false,
+    /** Since feature level 490, and only sent when true. */
+    @SerialName("is_deleted") val isDeleted: Boolean = false,
+    /** By the field's ID. Bots have none. */
+    @SerialName("profile_data") val profile: Map<String, ApiProfileValue> = emptyMap(),
 ) {
-    fun toUser(isActive: Boolean = this.isActive) = User(id, fullName, avatarUrl, isBot, isActive, email, role, botOwnerId)
+    fun toUser(isActive: Boolean = this.isActive) = User(
+        id, fullName, avatarUrl, isBot, isActive, email, role, botOwnerId,
+        deliveryEmail = deliveryEmail,
+        timeZone = timeZone,
+        joinedAt = dateJoined?.let(::seconds),
+        isSystemBot = isSystemBot,
+        isImportedStub = isImportedStub,
+        isDeleted = isDeleted,
+        profile = profile.entries.mapNotNull { (id, value) -> value.toProfileValue()?.let { id.toInt() to it } }.toMap(),
+    )
+
+    private fun seconds(date: String): Long? = try {
+        OffsetDateTime.parse(date).toEpochSecond()
+    } catch (_: DateTimeParseException) {
+        null
+    }
 }
+
+@Serializable
+data class ApiProfileValue(val value: String? = null, @SerialName("rendered_value") val renderedValue: String? = null) {
+    /** Null if it was cleared. */
+    fun toProfileValue(): ProfileValue? = value?.let { ProfileValue(it, renderedValue) }
+}
+
+@Serializable
+data class ApiProfileField(
+    val id: Int,
+    val name: String,
+    val type: Int,
+    /** JSON, or empty. */
+    @SerialName("field_data") val data: String = "",
+    /** Only sent when true. */
+    @SerialName("display_in_profile_summary") val isOnCard: Boolean = false,
+) {
+    fun toProfileField(accountUrls: Map<String, String>) = profileField(id, name, type, isOnCard, data, accountUrls)
+}
+
+/** A kind of account the server knows, such as GitHub. */
+@Serializable
+data class ApiExternalAccount(@SerialName("url_pattern") val urlPattern: String = "")
 
 /** A user's status (https://zulip.com/api/get-user-status). Each field is there only when set. */
 @Serializable
@@ -469,3 +528,14 @@ data class PushDeviceStatus(
     @SerialName("push_registration_error_code") val errorCode: String? = null,
     @SerialName("push_token_last_updated_timestamp") val lastUpdated: Long? = null,
 )
+
+/** When one person was last around. */
+@Serializable
+data class LastSeenResult(val presence: LastSeen) {
+    @Serializable
+    data class LastSeen(
+        @SerialName("active_timestamp") val activeAt: Long? = null,
+        /** The nearest an older server has to it. */
+        @SerialName("aggregated") val latest: ApiPresence.Latest? = null,
+    )
+}

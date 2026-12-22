@@ -1,5 +1,6 @@
 package dev.ondt.zulix.ui.feed
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
@@ -40,16 +41,17 @@ internal object PersonRowSizes {
 /**
  * Someone in a sheet that lists people: their picture and name, with more [beside] or [below] the
  * name. With something below it, the picture is by the name's line, as in a message, not in the
- * middle of the row.
+ * middle of the row. A tap opens their card with [onOpen].
  */
 @Composable
 internal fun PersonRow(
     person: Reactor,
     realm: RealmState,
+    onOpen: () -> Unit,
     beside: @Composable RowScope.() -> Unit = {},
     below: (@Composable ColumnScope.() -> Unit)? = null,
 ) = Row(
-    Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}
+    Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.person_open_short), onClick = onOpen)
         .padding(
             horizontal = PersonRowSizes.SidePadding,
             vertical = if (below == null) PersonRowSizes.VerticalPadding else PersonRowSizes.TallVerticalPadding,

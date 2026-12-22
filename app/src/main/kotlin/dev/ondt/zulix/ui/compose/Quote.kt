@@ -32,7 +32,7 @@ fun forward(message: QuotedMessage, source: String, link: String, realm: RealmSt
         is Conversation.Direct -> {
             val people = (conversation.otherUserIds + realm.selfUserId).distinct()
             val others = people.filter { it != message.senderId }.ifEmpty { people }
-            val mentions = others.map(realm::silentMention).sortedWith(Collator.getInstance())
+            val mentions = others.map { realm.mention(it, isSilent = true) }.sortedWith(Collator.getInstance())
             // In English, like the words around it.
             " to " + ListFormatter.getInstance(Locale.ENGLISH).format(mentions)
         }
@@ -49,10 +49,11 @@ private fun quoteBlock(source: String): String {
 }
 
 /** people.ts get_mention_syntax: with the ID where the name alone doesn't say who it is. */
-private fun RealmState.silentMention(userId: Int): String {
+fun RealmState.mention(userId: Int, isSilent: Boolean): String {
     val name = userName(userId)
     val isAmbiguous = userId !in users || name in WILDCARDS || users.values.count { it.name == name } > 1
-    return if (isAmbiguous) "@_**$name|$userId**" else "@_**$name**"
+    val start = if (isSilent) "@_**" else "@**"
+    return if (isAmbiguous) "$start$name|$userId**" else "$start$name**"
 }
 
 private val WILDCARDS = setOf("all", "everyone", "stream", "channel", "topic")

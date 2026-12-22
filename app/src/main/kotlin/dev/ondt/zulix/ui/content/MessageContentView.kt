@@ -90,6 +90,7 @@ import dev.ondt.zulix.core.content.resolveRealmUrl
 import dev.ondt.zulix.core.content.spacingBeforeItem
 import dev.ondt.zulix.core.content.spacingBetween
 import dev.ondt.zulix.core.content.trailingSpaces
+import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emojiset
 import dev.ondt.zulix.data.EmojiImages
 import dev.ondt.zulix.ui.ViewerImage
@@ -115,6 +116,8 @@ data class ContentEnvironment(
     /** The organization's code playgrounds, offered on code blocks in their languages. */
     val codePlaygrounds: CodePlaygrounds = CodePlaygrounds.NONE,
     val onOpenLink: (String) -> Unit = {},
+    /** Opens someone's card, in a message or other place of this conversation, if any. */
+    val onOpenPerson: (userId: Int, conversation: Conversation?) -> Unit = { _, _ -> },
     val onOpenImage: (Image) -> Unit = {},
     /** Opens the image viewer at an image of a message, with the other images of the feed it's in. */
     val onOpenInGallery: (ViewerImage) -> Unit = {},

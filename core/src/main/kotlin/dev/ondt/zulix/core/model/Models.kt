@@ -63,6 +63,20 @@ data class User(
     val role: Int = ROLE_MEMBER,
     /** Whose bot it is. Null for people, and for bots without an owner. */
     val botOwnerId: Int? = null,
+    /** The real address. Null if this person doesn't let you see it. */
+    val deliveryEmail: String? = null,
+    /** Such as "Europe/Berlin". Empty if the server doesn't know it. */
+    val timeZone: String = "",
+    /** In seconds. */
+    val joinedAt: Long? = null,
+    /** A bot of the server itself, such as Notification Bot. */
+    val isSystemBot: Boolean = false,
+    /** Imported from another chat, and never logged in here. */
+    val isImportedStub: Boolean = false,
+    /** Not only deactivated: nothing of the account is left but its messages. */
+    val isDeleted: Boolean = false,
+    /** What they filled in, by the ID of the [ProfileField]. */
+    val profile: Map<Int, ProfileValue> = emptyMap(),
 ) {
     val isGuest get() = role == ROLE_GUEST
 
@@ -80,6 +94,7 @@ data class User(
     val isInaccessible get() = name == "Unknown user" && email.startsWith("user$id@")
 
     companion object {
+        const val ROLE_OWNER = 100
         const val ROLE_ADMINISTRATOR = 200
         const val ROLE_MODERATOR = 300
         const val ROLE_MEMBER = 400

@@ -1,0 +1,28 @@
+package dev.ondt.zulix.ui.person
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.ViewModel
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.ondt.zulix.core.model.Conversation
+import dev.ondt.zulix.core.session.ZulipSession
+import dev.ondt.zulix.data.DraftStore
+import javax.inject.Inject
+
+/** Whose card is open, and in the login of which [session]. */
+class OpenCard(
+    val session: ZulipSession,
+    val userId: Int,
+    /** Where the message was that it was opened from, if it was one. */
+    val conversation: Conversation?,
+)
+
+/** Keeps the open card as the screen turns. */
+@HiltViewModel
+class PersonCardViewModel @Inject constructor(private val drafts: DraftStore) : ViewModel() {
+    var card by mutableStateOf<OpenCard?>(null)
+
+    /** Opens the keyboard in [conversation], with [mention] added to what you're writing there. Show it next, unless it shows already. */
+    fun writeIn(conversation: Conversation, mention: String = "") = drafts.writeIn(conversation, mention)
+}

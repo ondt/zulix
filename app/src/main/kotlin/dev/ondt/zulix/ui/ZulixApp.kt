@@ -57,6 +57,9 @@ import dev.ondt.zulix.ui.image.ImageViewerScreen
 import dev.ondt.zulix.ui.login.LoginScreen
 import dev.ondt.zulix.ui.move.MoveMessagesScreen
 import dev.ondt.zulix.ui.newconversation.NewConversationScreen
+import dev.ondt.zulix.ui.person.OpenCard
+import dev.ondt.zulix.ui.person.PersonCard
+import dev.ondt.zulix.ui.person.PersonCardViewModel
 import dev.ondt.zulix.ui.search.SearchScreen
 import dev.ondt.zulix.ui.settings.AboutScreen
 import dev.ondt.zulix.ui.settings.AccountSettingsScreen
@@ -184,9 +187,15 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
         onRequestHandled()
     }
 
+    val people = hiltViewModel<PersonCardViewModel>()
+    fun openPerson(userId: Int, conversation: Conversation? = null) {
+        people.card = OpenCard(state.session, userId, conversation)
+    }
+
     // From a bubble, the browser and other apps open full screen.
-    val links =
-        remember(state) { LinkOpener(context, scope, state.session.api, state.account.userId, ::navigate, newTask = bubble != null) }
+    val links = remember(state) {
+        LinkOpener(context, scope, state.session.api, state.account.userId, ::navigate, ::openPerson, newTask = bubble != null)
+    }
     val use24Hour = use24HourTime(realm?.settings)
     val emojiset = realm?.settings?.emojiset ?: Emojiset.GOOGLE
     val selfGroupIds = realm?.selfGroupIds ?: emptySet()
@@ -205,6 +214,7 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
             codePlaygrounds = codePlaygrounds,
             mediaPreviewSize = mediaPreviewSize, animatesImagePreviews = animatesImagePreviews,
             onOpenLink = links::open,
+            onOpenPerson = ::openPerson,
             onOpenVideo = links::openVideo,
             onPlayVideo = { navigate(Screen.VideoPlayer(it.originalUrl, it.title)) },
             onOpenImage = {
@@ -351,6 +361,10 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
                             entry<Screen.MessageMenuSettings> { MessageMenuScreen(::back) }
                         },
                     )
+                }
+                realm?.takeIf { people.card?.session === state.session }?.let {
+                    val here = { ((backStack.lastOrNull() as? Screen.Feed)?.narrow as? Narrow.InConversation)?.conversation }
+                    PersonCard(people, it, here, ::navigate)
                 }
                 if (bubble == null) CrashPrompt()
             }

@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.Placeholder
@@ -46,6 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
@@ -59,6 +61,7 @@ import dev.ondt.zulix.data.EmojiImages
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.EmojiImage
 import dev.ondt.zulix.ui.components.checkStyle
+import dev.ondt.zulix.ui.components.quietTap
 import dev.ondt.zulix.ui.components.sharpIconMask
 import dev.ondt.zulix.ui.theme.CodeColors
 import dev.ondt.zulix.ui.theme.SourceCode
@@ -116,7 +119,7 @@ fun InlineText(
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     Text(
         written.text.selectable(copySeparator),
-        modifier.drawMarks(written) { layout },
+        modifier.drawMarks(written) { layout }.opensPeople(written) { layout },
         inlineContent = inlineContent + pictures,
         style = math.lineStyle(lineStyle),
         maxLines = maxLines,
@@ -184,7 +187,10 @@ private const val LEFT_TO_RIGHT_ISOLATE = '\u2066'
 private const val POP_DIRECTIONAL_ISOLATE = '\u2069'
 
 /** The text with what [drawMarks] draws on it, and the icons in it. */
-private class Written(val text: AnnotatedString, val marks: List<Mark>, val icons: Set<InlineIcon>)
+private class Written(val text: AnnotatedString, val marks: List<Mark>, val icons: Set<InlineIcon>, val people: List<MentionedPerson>)
+
+/** Where a mention of someone is in the text. */
+private class MentionedPerson(val userId: Int, val start: Int, val end: Int)
 
 /**
  * An icon in the text, as the web app draws its icon font there: [size] em of the text square,
@@ -270,6 +276,7 @@ private class InlineWriter(
     private val marks = mutableListOf<Mark>()
     private val icons = mutableSetOf<InlineIcon>()
     private val emoji = mutableListOf<IntRange>()
+    private val people = mutableListOf<MentionedPerson>()
     private val directory = environment.directory
     private val alertWords = environment.alertWords.takeIf { message.hasAlertWord && !it.isEmpty }
     private var inLink = false
@@ -283,7 +290,7 @@ private class InlineWriter(
         writeAll(inlines)
         // An empty table cell, which copying a row still counts.
         if (isSelectable && out.length == 0) glue(WORD_JOINER)
-        return Written(out.toAnnotatedString(), marks, icons)
+        return Written(out.toAnnotatedString(), marks, icons, people)
     }
 
     /** What [write] writes is copied as [text]. */
@@ -546,6 +553,7 @@ private class InlineWriter(
         val style = SpanStyle(color = color, fontWeight = if (isYou) FontWeight.SemiBold else null)
         val user = mention.userId?.takeIf { mention.kind == Inline.MentionKind.USER }?.let { directory.users[it] }
             ?.takeUnless { it.isInaccessible }
+        val start = out.length
         background(BoxFont.TEXT, if (isGroup) colors.groupMentionChip else colors.directMentionChip, padding = Padding.MENTION) {
             val text = mentionText(mention, user)
             copiedAs(text) { out.withStyle(style) { append(unbroken(text)) } }
@@ -565,6 +573,7 @@ private class InlineWriter(
                 )
             }
         }
+        if (!isGroup) mention.userId?.let { people += MentionedPerson(it, start, out.length) }
     }
 
     /**
@@ -690,6 +699,40 @@ private fun Modifier.drawMarks(written: Written, layout: () -> TextLayoutResult?
             if (pieces.isNotEmpty()) clipRect { pieces.forEach { it() } }
         }
     }
+}
+
+/**
+ * A tap on a mention opens the person's card, in a message of a feed. A long press opens the
+ * message's menu as anywhere on it, which a link would keep for itself, so a mention isn't one.
+ */
+@Composable
+private fun Modifier.opensPeople(written: Written, layout: () -> TextLayoutResult?): Modifier {
+    val conversation = LocalMessageContext.current.conversation
+    if (written.people.isEmpty() || conversation == null || LocalIsSelectable.current) return this
+    val open = LocalContentEnvironment.current.onOpenPerson
+    val slop = with(LocalDensity.current) { MentionSlop.toPx() }
+    return quietTap { at -> layout()?.personAt(at, written, slop)?.let { { open(it, conversation) } } }
+}
+
+/** How far beside a mention a tap still counts as on it. Lines are too close for the usual 48dp. */
+private val MentionSlop = 10.dp
+
+/** Whose mention is at [at], or the nearest one within [slop]. */
+private fun TextLayoutResult.personAt(at: Offset, written: Written, slop: Float): Int? {
+    if (layoutInput.text.text != written.text.text) return null
+    var nearest: Int? = null
+    var distance = slop
+    for (person in written.people) {
+        forEachPiece(person.start, person.end) { line, left, right, _, _ ->
+            val beside = maxOf(left - at.x, at.x - right, 0f)
+            val above = maxOf(getLineTop(line) - at.y, at.y - getLineBottom(line), 0f)
+            if (maxOf(beside, above) < distance) {
+                distance = maxOf(beside, above)
+                nearest = person.userId
+            }
+        }
+    }
+    return nearest
 }
 
 private fun rounded(rect: Rect, radius: Float, left: Boolean, right: Boolean) = Path().apply {

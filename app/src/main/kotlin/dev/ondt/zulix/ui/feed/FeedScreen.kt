@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -70,6 +71,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -129,6 +131,7 @@ import dev.ondt.zulix.ui.compose.NoPostingNotice
 import dev.ondt.zulix.ui.compose.SendOptions
 import dev.ondt.zulix.ui.compose.composeTarget
 import dev.ondt.zulix.ui.compose.insertBlock
+import dev.ondt.zulix.ui.compose.insertWord
 import dev.ondt.zulix.ui.content.ContentEnvironment
 import dev.ondt.zulix.ui.content.FeedChanges
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
@@ -154,6 +157,7 @@ import dev.ondt.zulix.ui.widget.copyText
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import kotlin.math.abs
@@ -191,6 +195,12 @@ fun FeedScreen(
                     (edit?.let(viewModel::editText) ?: composeState).insertBlock(effect.text)
                     // Ready to add to, as in the web app.
                     if (effect.intoDraft) composeTakesFocus = true
+                }
+
+                is FeedEffect.Write -> {
+                    val edit = viewModel.edit.value?.takeIf { it.source != null }
+                    if (effect.mention.isNotEmpty()) (edit?.let(viewModel::editText) ?: composeState).insertWord(effect.mention)
+                    if (edit == null) composeTakesFocus = true
                 }
 
                 is FeedEffect.Failed -> launch {
@@ -299,7 +309,10 @@ fun FeedScreen(
                             )
                             if (composeTakesFocus) {
                                 val keyboard = LocalSoftwareKeyboardController.current
+                                val window = LocalWindowInfo.current
                                 LaunchedEffect(Unit) {
+                                    // A card or sheet that just closed has the keyboard until its window is gone.
+                                    snapshotFlow { window.isWindowFocused }.first { it }
                                     composeFocus.requestFocus()
                                     keyboard?.show()
                                     composeTakesFocus = false
@@ -574,7 +587,15 @@ private fun barColor(narrow: Narrow, channel: Channel?) = with(ZulixTheme.colors
 @Composable
 private fun FeedTitle(narrow: Narrow, realm: RealmState?, channel: Channel?, onNavigate: (Screen) -> Unit) {
     @Composable
-    fun title(text: String) = Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    fun title(text: String, modifier: Modifier = Modifier) = Text(text, modifier, maxLines = 1, overflow = TextOverflow.Ellipsis)
+
+    // Someone's name opens their card.
+    @Composable
+    fun personTitle(text: String, userId: Int) {
+        val open = LocalContentEnvironment.current.onOpenPerson
+        val label = stringResource(R.string.person_open_short)
+        title(text, modifier = Modifier.clickable(onClickLabel = label) { open(userId, null) }.heightIn(min = 48.dp).wrapContentHeight())
+    }
     when (narrow) {
         Narrow.CombinedFeed -> title(stringResource(R.string.combined_feed))
 
@@ -586,13 +607,14 @@ private fun FeedTitle(narrow: Narrow, realm: RealmState?, channel: Channel?, onN
 
         Narrow.AllDirect -> title(stringResource(R.string.direct_message_feed))
 
-        is Narrow.SentBy -> title(
+        is Narrow.SentBy -> personTitle(
             if (narrow.userId == realm?.selfUserId) {
                 stringResource(R.string.messages_sent_by_you)
             } else {
                 val person = realm?.let { conversationTitle(Conversation.Direct.of(listOf(narrow.userId), it.selfUserId), it) }
                 stringResource(R.string.messages_sent_by, person.orEmpty())
             },
+            narrow.userId,
         )
 
         is Narrow.InChannel -> Column {
@@ -604,7 +626,11 @@ private fun FeedTitle(narrow: Narrow, realm: RealmState?, channel: Channel?, onN
         }
 
         is Narrow.InConversation -> when (val conversation = narrow.conversation) {
-            is Conversation.Direct -> title(realm?.let { conversationTitle(conversation, it) }.orEmpty())
+            is Conversation.Direct -> {
+                val name = realm?.let { conversationTitle(conversation, it) }.orEmpty()
+                val people = realm?.let { conversation.recipientIds(it.selfUserId) }
+                if (people?.size == 1) personTitle(name, people.single()) else title(name)
+            }
 
             is Conversation.Topic -> Column {
                 Box(Modifier.channelClickable(conversation.channelId, onNavigate, generalChatOnly = channel?.isGeneralChatOnly == true)) {

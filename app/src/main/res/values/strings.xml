@@ -163,6 +163,58 @@
     <string name="unknown_channel">Unknown channel</string>
     <string name="mentioned">You were mentioned</string>
     <string name="muted">Muted</string>
+    <!-- Someone's card: the web app's user_card_popover.hbs -->
+    <string name="person_open">Open card of <xliff:g id="name">%s</xliff:g></string>
+    <string name="person_open_short">Open card</string>
+    <string name="person_system_bot">System bot</string>
+    <string name="person_bot_role">Bot (<xliff:g id="role">%s</xliff:g>)</string>
+    <string name="role_owner">Owner</string>
+    <string name="role_administrator">Administrator</string>
+    <string name="role_moderator">Moderator</string>
+    <string name="role_member">Member</string>
+    <string name="role_guest">Guest</string>
+    <string name="person_no_status_text">No status text</string>
+    <string name="person_send_dm">Send direct message</string>
+    <string name="person_send_dm_short">Send DM</string>
+    <string name="person_view_dms">View direct messages</string>
+    <string name="person_view_dms_short">View DMs</string>
+    <string name="person_view_own_dms">View messages with yourself</string>
+    <string name="person_messages_sent">View messages sent</string>
+    <string name="person_messages_sent_short">Messages sent</string>
+    <string name="person_mention">Mention</string>
+    <string name="person_copy_mention">Copy mention syntax</string>
+    <string name="person_copy_mention_short">Copy mention</string>
+    <string name="person_active_now">Active now</string>
+    <string name="person_loading">Loading…</string>
+    <plurals name="person_active_minutes_ago">
+        <item quantity="one">Active %d minute ago</item>
+        <item quantity="other">Active %d minutes ago</item>
+    </plurals>
+    <plurals name="person_active_hours_ago">
+        <item quantity="one">Active an hour ago</item>
+        <item quantity="other">Active %d hours ago</item>
+    </plurals>
+    <string name="person_active_yesterday">Active yesterday</string>
+    <plurals name="person_active_days_ago">
+        <item quantity="one">Active %d day ago</item>
+        <item quantity="other">Active %d days ago</item>
+    </plurals>
+    <string name="person_active_date">Active <xliff:g id="date">%s</xliff:g></string>
+    <string name="person_local_time"><xliff:g id="time">%s</xliff:g> local time</string>
+    <string name="person_time_ahead"><xliff:g id="local_time">%1$s</xliff:g>, <xliff:g id="difference">%2$s</xliff:g> ahead</string>
+    <string name="person_time_behind"><xliff:g id="local_time">%1$s</xliff:g>, <xliff:g id="difference">%2$s</xliff:g> behind</string>
+    <string name="person_hours"><xliff:g id="hours">%d</xliff:g> h</string>
+    <string name="person_minutes"><xliff:g id="minutes">%d</xliff:g> min</string>
+    <string name="person_hours_minutes"><xliff:g id="hours">%1$d</xliff:g> h <xliff:g id="minutes">%2$d</xliff:g> min</string>
+    <string name="person_deactivated">This user has been deactivated.</string>
+    <string name="person_bot_deactivated">This bot has been deactivated.</string>
+    <string name="person_deleted">This user has been deleted.</string>
+    <string name="person_imported">This user has not activated their imported account.</string>
+    <string name="person_bot_owner">Bot owner</string>
+    <string name="person_email">Email</string>
+    <string name="person_copy_email">Copy email</string>
+    <string name="person_copy">Copy</string>
+    <string name="person_copy_url">Copy URL</string>
     <string name="presence_active">Active</string>
     <string name="presence_idle">Idle</string>
     <string name="presence_offline">Offline</string>

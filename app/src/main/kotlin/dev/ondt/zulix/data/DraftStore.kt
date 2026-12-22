@@ -22,10 +22,13 @@ import dev.ondt.zulix.ui.compose.QuotedMessage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
@@ -182,6 +185,7 @@ class DraftStore @Inject constructor(@ApplicationContext context: Context, @AppS
         rendered.evictAll()
         opening = null
         quotes.clear()
+        writings.value = emptyMap()
         edits.clear()
         focusOnEditOf = null
     }
@@ -272,6 +276,18 @@ class DraftStore @Inject constructor(@ApplicationContext context: Context, @AppS
 
     /** The message to quote in [conversation], once. */
     fun takeQuote(conversation: Conversation): PendingQuote? = quotes.remove(conversation)
+
+    private val writings = MutableStateFlow<Map<Conversation, String>>(emptyMap())
+
+    /**
+     * Opens the keyboard in [conversation]'s compose box, with [mention] added where the cursor is, at
+     * once if the conversation is on screen, or else the next time it is.
+     */
+    fun writeIn(conversation: Conversation, mention: String = "") = writings.update { it + (conversation to mention) }
+
+    /** What [writeIn] was given for [conversation], each once. */
+    fun writingsIn(conversation: Conversation): Flow<String> = writings.mapNotNull { it[conversation] }
+        .onEach { writings.update { all -> all - conversation } }
 
     private val edits = ConcurrentHashMap<Long, TextFieldState>()
 

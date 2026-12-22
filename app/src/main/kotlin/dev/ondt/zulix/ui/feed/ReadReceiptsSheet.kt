@@ -108,7 +108,11 @@ fun ReadReceiptsSheet(message: Message, realm: RealmState, readers: ServerConten
                     isCompact = true,
                 ) {
                     HorizontalDivider(color = ZulixTheme.colors.divider)
-                    Readers(it, realm)
+                    val environment = LocalContentEnvironment.current
+                    Readers(it, realm) { id ->
+                        close()
+                        environment.onOpenPerson(id, message.conversation)
+                    }
                 }
             }
         }
@@ -146,7 +150,7 @@ private fun ReadBy(count: Int) {
 }
 
 @Composable
-private fun Readers(ids: List<Int>, realm: RealmState) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+private fun Readers(ids: List<Int>, realm: RealmState, onOpen: (Int) -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
     val people = remember(ids, realm.users, realm.mutedUserIds) {
         // You're here by name too, as in the web app.
         ids.map { realm.reactor(it).copy(isYou = false) }.sortedWith(
@@ -157,6 +161,6 @@ private fun Readers(ids: List<Int>, realm: RealmState) = BoxWithConstraints(Modi
         Modifier.fillMaxWidth().heightIn(min = MinHeight, max = if (maxHeight < 480.dp) maxHeight else maxHeight * 0.7f),
         contentPadding = PaddingValues(vertical = PersonRowSizes.VerticalPadding),
     ) {
-        items(people, key = { it.userId }) { PersonRow(it, realm) }
+        items(people, key = { it.userId }) { PersonRow(it, realm, { onOpen(it.userId) }) }
     }
 }

@@ -34,7 +34,8 @@ object Times {
 
     fun day(instant: Instant): LocalDate = instant.atZone(zone).toLocalDate()
 
-    fun time(instant: Instant, use24Hour: Boolean): String = pattern(if (use24Hour) "HH:mm" else "h:mm a").format(instant.atZone(zone))
+    fun time(instant: Instant, use24Hour: Boolean, zone: ZoneId = this.zone): String =
+        pattern(if (use24Hour) "HH:mm" else "h:mm a").format(instant.atZone(zone))
 
     fun timeWithSeconds(instant: Instant, use24Hour: Boolean): String =
         pattern(if (use24Hour) "HH:mm:ss" else "h:mm:ss a").format(instant.atZone(zone))

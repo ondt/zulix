@@ -497,6 +497,12 @@ class ZulipApi(
     suspend fun presence(): PresenceResult = call(HttpMethod.Get, "realm/presence")
 
     /**
+     * When one person was last around, however long ago. The server refuses for bots, and for people
+     * it has never seen.
+     */
+    suspend fun lastSeen(userId: Int): LastSeenResult = call(HttpMethod.Get, "users/$userId/presence")
+
+    /**
      * Tells the server you're active now. [newUserInput] says you touched or typed
      * something since the last report, which only feeds the server's activity statistics.
      */
@@ -609,13 +615,13 @@ class ZulipApi(
             "message", "update_message", "update_message_flags", "delete_message",
             "subscription", "stream", "channel_folder", "realm_user", "user_topic", "muted_users",
             "user_settings", "typing", "reaction", "realm_emoji", "user_group", "submessage", "alert_words", "realm",
-            "user_status", "realm_playgrounds", "reminders",
+            "user_status", "realm_playgrounds", "reminders", "custom_profile_fields",
         )
         private val FETCH_TYPES = listOf(
             "message", "update_message_flags", "subscription", "channel_folders",
             "realm", "realm_user", "user_topic", "muted_users", "user_settings", "recent_private_conversations",
             "realm_emoji", "starred_messages", "realm_user_groups", "alert_words",
-            "user_status", "realm_playgrounds", "reminders",
+            "user_status", "realm_playgrounds", "reminders", "custom_profile_fields",
         )
     }
 }

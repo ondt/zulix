@@ -6,6 +6,7 @@ import dev.ondt.zulix.core.model.ChannelFolder
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.CustomEmoji
 import dev.ondt.zulix.core.model.MessageRules
+import dev.ondt.zulix.core.model.ProfileField
 import dev.ondt.zulix.core.model.Reminder
 import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.model.User
@@ -85,6 +86,8 @@ internal class SavedRealm(
     private val codePlaygrounds: List<CodePlayground>,
     private val messageRules: MessageRules,
     private val reminders: List<Reminder>,
+    private val profileFields: List<ProfileField>,
+    private val accountUrls: Map<String, String>,
 ) {
     @Serializable
     class SavedVisibility(val channelId: Int, val topic: String, val visibility: TopicVisibility)
@@ -136,6 +139,8 @@ internal class SavedRealm(
             codePlaygrounds = codePlaygrounds,
             messageRules = messageRules,
             reminders = reminders.filter { it.hasFailed || it.at.toEpochMilli() > now }.associateBy { it.id }.toPersistentHashMap(),
+            profileFields = profileFields,
+            accountUrls = accountUrls,
         ).withUserGroups(userGroups.associateBy { it.id }.toPersistentHashMap())
     }
 
@@ -223,6 +228,8 @@ internal class SavedRealm(
                 codePlaygrounds = codePlaygrounds,
                 messageRules = messageRules,
                 reminders = reminders.values.toList(),
+                profileFields = profileFields,
+                accountUrls = accountUrls,
             )
         }
     }

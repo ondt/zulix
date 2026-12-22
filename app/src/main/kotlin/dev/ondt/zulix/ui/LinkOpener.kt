@@ -12,6 +12,7 @@ import dev.ondt.zulix.core.api.ZulipApi
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.content.isSameOrigin
 import dev.ondt.zulix.core.content.parseInternalLink
+import dev.ondt.zulix.core.content.parseUserLink
 import dev.ondt.zulix.core.content.resolveRealmUrl
 import dev.ondt.zulix.ui.components.errorMessage
 import kotlinx.coroutines.CoroutineScope
@@ -26,6 +27,7 @@ class LinkOpener(
     private val api: ZulipApi,
     private val selfUserId: Int,
     private val onNavigate: (Screen) -> Unit,
+    private val onOpenPerson: (Int) -> Unit,
     /** Opens other apps in their own task, rather than inside this one (a bubble). */
     private val newTask: Boolean = false,
 ) {
@@ -33,6 +35,7 @@ class LinkOpener(
 
     fun open(link: String) {
         parseInternalLink(link, realmUrl, selfUserId)?.let { return onNavigate(Screen.Feed(it.narrow, it.messageId)) }
+        parseUserLink(link, realmUrl)?.let { return onOpenPerson(it) }
         val url = resolveRealmUrl(realmUrl, link)
         val path = runCatching { URI(url).path }.getOrNull().orEmpty()
         if (isSameOrigin(url, realmUrl) && path.startsWith("/user_uploads/")) openUpload(path) else openInBrowser(url)

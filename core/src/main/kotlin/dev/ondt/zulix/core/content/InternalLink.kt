@@ -59,6 +59,14 @@ fun parseInternalLink(url: String, realmUrl: String, selfUserId: Int): InternalL
     return InternalLink(narrow, messageId)
 }
 
+/** The person a link such as `/#user/11` or `/#user/11/profile` is to, or null for anything else. */
+fun parseUserLink(url: String, realmUrl: String): Int? {
+    val fragment = url.substringAfter("#user/", missingDelimiterValue = "").ifEmpty { return null }
+    val base = url.substringBefore("#")
+    if (base.isNotEmpty() && base != "/" && !isSameOrigin(base, realmUrl)) return null
+    return fragment.substringBefore('/').toIntOrNull()
+}
+
 /** The shareable link to a message. */
 fun messageLink(realmUrl: String, conversation: Conversation, messageId: Long, selfUserId: Int): String {
     val place = when (conversation) {

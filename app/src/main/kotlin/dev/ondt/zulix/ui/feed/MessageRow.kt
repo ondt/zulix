@@ -42,8 +42,12 @@ import androidx.compose.ui.layout.HorizontalAlignmentLine
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
@@ -73,6 +77,7 @@ import dev.ondt.zulix.ui.components.ArchivedMark
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.errorMessage
+import dev.ondt.zulix.ui.components.quietTap
 import dev.ondt.zulix.ui.content.CollapsibleMessage
 import dev.ondt.zulix.ui.content.InterelementSpace
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
@@ -156,6 +161,7 @@ fun MessageRow(
         MessageRowContent(
             item, sender, background, onLongPress, onReact, onShowReactors, statusEmoji,
             history = history, onOpenReminder = onOpenReminder, length = length, onExpand = onExpand, canReact = canReact,
+            opensPeople = true,
         )
         // In a layer of its own, so the fade redraws only the strip and not the message.
         Box(
@@ -230,8 +236,12 @@ private fun MessageRowContent(
     isContentHidden: Boolean = false,
     hasRoomForStar: Boolean = false,
     canReact: Boolean = true,
+    /** Whether a tap on the sender or a mention opens the person's card. */
+    opensPeople: Boolean = false,
 ) {
     val message = withPreviewsAsChosen(item.message)
+    val environment = LocalContentEnvironment.current
+    val openPerson: ((Int) -> Unit)? = if (opensPeople) ({ environment.onOpenPerson(it, message.conversation) }) else null
     val haptics = LocalHapticFeedback.current
     val longPress = {
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -248,15 +258,17 @@ private fun MessageRowContent(
                 indication = null,
                 interactionSource = null,
             )
+            .then(if (openPerson != null) Modifier.personActions(message, openPerson) else Modifier)
             .padding(messagePadding(item.isTopEdge, item.isBottomEdge)),
     ) {
-        CompositionLocalProvider(LocalMessageContext provides MessageContext.of(message.flags, isMentionTinted = item.tint != null)) {
+        val context = MessageContext.of(message.flags, isMentionTinted = item.tint != null, message.conversation.takeIf { opensPeople })
+        CompositionLocalProvider(LocalMessageContext provides context) {
             MessageLayout(
                 showSender = item.showSender,
                 name = message.senderName,
                 avatarUrl = message.senderAvatarUrl ?: sender?.avatarUrl,
                 isBot = sender?.isBot == true,
-                time = Times.time(message.sentAt, LocalContentEnvironment.current.use24HourTime),
+                time = Times.time(message.sentAt, environment.use24HourTime),
                 isStarred = message.isStarred,
                 notice = when {
                     item.isSaving -> R.string.edit_saving_notice
@@ -268,6 +280,7 @@ private fun MessageRowContent(
                 statusEmoji = statusEmoji,
                 noticeActions = history.takeIf { !item.isSaving }?.let { EditNoticeActions(it, longPress) },
                 hasRoomForStar = hasRoomForStar,
+                onOpenSender = openPerson?.let { { it(message.senderId) } },
             ) {
                 if (!message.isMeMessage && !isContentHidden) {
                     val top = (if (item.showSender) Modifier.padding(top = SenderToContent) else Modifier).bodyTop()
@@ -285,6 +298,31 @@ private fun MessageRowContent(
         }
     }
 }
+
+/** For TalkBack, to which the whole message is one thing: the cards that taps on its sender and mentions open. */
+@Composable
+private fun Modifier.personActions(message: Message, onOpen: (Int) -> Unit): Modifier {
+    val resources = LocalResources.current
+    val unknown = stringResource(R.string.widget_unknown_user)
+    val directory = LocalContentEnvironment.current.directory
+    return semantics {
+        val mentioned = MentionedUser.findAll(message.html).mapNotNull { it.groupValues[1].toIntOrNull() }
+        val people = (sequenceOf(message.senderId) + mentioned).distinct().take(MAX_PERSON_ACTIONS)
+        customActions = people.map { id ->
+            val name = directory.users[id]?.name ?: if (id == message.senderId) message.senderName else unknown
+            CustomAccessibilityAction(resources.getString(R.string.person_open, name)) {
+                onOpen(id)
+                true
+            }
+        }.toList()
+    }
+}
+
+/** A person's mention in the HTML; those of groups and of everyone have no number there. */
+private val MentionedUser = Regex("data-user-id=\"(\\d+)\"")
+
+/** A message that mentions a whole team would make a long menu. */
+private const val MAX_PERSON_ACTIONS = 8
 
 /**
  * [message] without its link previews if you hid them. When that changes, here or on another
@@ -370,12 +408,16 @@ private fun MessageLayout(
     noticeActions: EditNoticeActions? = null,
     /** Leaves the room beside the text that the star takes in a message without a sender line. */
     hasRoomForStar: Boolean = false,
+    /** What a tap on the picture and the name does. */
+    onOpenSender: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val colors = ZulixTheme.colors
+    // A long press is the row's, as everywhere on it.
+    val opensSender = if (onOpenSender != null) Modifier.quietTap { onOpenSender } else Modifier
     Row {
         if (showSender || meMessage != null) {
-            Avatar(avatarUrl?.let { absoluteUrl(it) }, AvatarSize, Modifier.padding(top = 2.dp))
+            Avatar(avatarUrl?.let { absoluteUrl(it) }, AvatarSize, Modifier.padding(top = 2.dp).then(opensSender))
             Spacer(Modifier.width(10.dp))
         } else {
             // The web app's "edited" grid area: centered on the first line, with 5.5px to spare at its end.
@@ -399,7 +441,7 @@ private fun MessageLayout(
                             Row(Modifier.weight(1f).alignByBaseline()) {
                                 Text(
                                     name,
-                                    Modifier.weight(1f, fill = false).alignByBaseline(),
+                                    Modifier.weight(1f, fill = false).alignByBaseline().then(opensSender),
                                     fontWeight = FontWeight.SemiBold,
                                     color = colors.textStrong,
                                     maxLines = 1,

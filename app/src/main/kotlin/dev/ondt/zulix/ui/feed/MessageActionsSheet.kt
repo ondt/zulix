@@ -737,7 +737,7 @@ private val MoreEmojiCircle = 40.dp
  * the tall ones would be, so that neither look far off.
  */
 @Composable
-private fun TileRow(tiles: List<MessageAction>, modifier: Modifier, tile: @Composable (MessageAction, shift: () -> Int) -> Unit) {
+internal fun <T> TileRow(tiles: List<T>, modifier: Modifier, tile: @Composable (T, shift: () -> Int) -> Unit) {
     var shift by remember { mutableIntStateOf(0) }
     Layout({ tiles.forEach { tile(it) { shift } } }, modifier.fillMaxWidth()) { measurables, constraints ->
         val gap = TileGap.roundToPx()
@@ -761,7 +761,7 @@ private val IconInset = 1.5.dp
 
 /** Its content is centered by what's seen, from the top of the icon to the label's baseline, and starts [shift] down. */
 @Composable
-private fun Tile(look: MessageAction.Look, isDestructive: Boolean, shift: () -> Int, onClick: () -> Unit) = Box(
+internal fun Tile(look: MessageAction.Look, isDestructive: Boolean, shift: () -> Int, onClick: () -> Unit) = Box(
     Modifier.clip(RoundedCornerShape(16.dp)).background(ZulixTheme.colors.sheetField).clickable(role = Role.Button, onClick = onClick),
 ) {
     val colors = ZulixTheme.colors
@@ -789,7 +789,7 @@ private fun Tile(look: MessageAction.Look, isDestructive: Boolean, shift: () -> 
 }
 
 @Composable
-private fun ListRow(@DrawableRes icon: Int, label: String, iconColor: Color, textColor: Color, onClick: () -> Unit) = Row(
+internal fun ListRow(@DrawableRes icon: Int, label: String, iconColor: Color, textColor: Color, onClick: () -> Unit) = Row(
     Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 20.dp, vertical = 14.dp),
     Arrangement.spacedBy(16.dp),
     Alignment.CenterVertically,

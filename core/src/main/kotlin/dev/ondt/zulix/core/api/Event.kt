@@ -3,6 +3,7 @@ package dev.ondt.zulix.core.api
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -149,8 +150,21 @@ sealed interface Event {
             @SerialName("new_email") val newEmail: String? = null,
             val role: Int? = null,
             @SerialName("bot_owner_id") val botOwnerId: Int? = null,
+            @SerialName("delivery_email") val deliveryEmail: String? = null,
+            @SerialName("timezone") val timeZone: String? = null,
+            @SerialName("custom_profile_field") val profileChange: ProfileChange? = null,
+            /** You may no longer see their address: null where it's just not what changed. */
+            @Transient val hidesDeliveryEmail: Boolean = false,
         )
+
+        /** Without a [value] it was cleared. */
+        @Serializable
+        data class ProfileChange(val id: Int, val value: String? = null, @SerialName("rendered_value") val renderedValue: String? = null)
     }
+
+    /** What people can say about themselves changed: always the whole list. */
+    @Serializable
+    data class ProfileFields(val fields: List<ApiProfileField> = emptyList()) : Event
 
     @Serializable
     data class UserGroupAdded(val group: ApiUserGroup) : Event
@@ -283,6 +297,7 @@ sealed interface Event {
                 "user_group" to "remove" -> UserGroupRemoved.serializer()
                 "user_settings" to "update" -> UserSettingUpdated.serializer()
                 "muted_users" to null -> MutedUsers.serializer()
+                "custom_profile_fields" to null -> ProfileFields.serializer()
                 "user_status" to null -> UserStatus.serializer()
                 "alert_words" to null -> AlertWords.serializer()
                 "realm_playgrounds" to null -> RealmPlaygrounds.serializer()
@@ -294,7 +309,13 @@ sealed interface Event {
                 else -> return Ignored(type)
             }
             return try {
-                json.decodeFromJsonElement(serializer, event)
+                val parsed = json.decodeFromJsonElement(serializer, event)
+                // Decoding doesn't tell null from a missing field.
+                if (parsed is UserUpdated && (event["person"] as? JsonObject)?.get("delivery_email") is JsonNull) {
+                    parsed.copy(person = parsed.person.copy(hidesDeliveryEmail = true))
+                } else {
+                    parsed
+                }
             } catch (e: IllegalArgumentException) { // a SerializationException is one too
                 Ignored(type, e) // one odd event must not stop the rest
             }

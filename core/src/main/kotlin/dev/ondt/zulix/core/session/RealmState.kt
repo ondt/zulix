@@ -18,6 +18,8 @@ import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.MessageFlag
 import dev.ondt.zulix.core.model.MessageRules
 import dev.ondt.zulix.core.model.Narrow
+import dev.ondt.zulix.core.model.ProfileField
+import dev.ondt.zulix.core.model.ProfileValue
 import dev.ondt.zulix.core.model.RESOLVED_TOPIC_PREFIX
 import dev.ondt.zulix.core.model.Reminder
 import dev.ondt.zulix.core.model.TopicVisibility
@@ -108,6 +110,10 @@ data class RealmState(
     val messageRules: MessageRules = MessageRules(),
     /** Your reminders that weren't sent yet, by ID. */
     val reminders: PersistentMap<Int, Reminder> = persistentHashMapOf(),
+    /** What people can say about themselves, in the organization's order. */
+    val profileFields: List<ProfileField> = emptyList(),
+    /** The addresses of the kinds of accounts [profileFields] can ask for; as of register, by the server's name for them. */
+    val accountUrls: Map<String, String> = emptyMap(),
 ) {
     /** The reminders you have for a message, the next one first. */
     fun remindersFor(messageId: Long): List<Reminder> = reminders.values.filter { it.messageId == messageId }.sortedBy { it.at }
@@ -188,6 +194,7 @@ data class RealmState(
 
     companion object {
         fun from(snapshot: InitialSnapshot): RealmState = with(snapshot) {
+            val accountUrls = externalAccounts.mapValues { it.value.urlPattern }
             val allUsers = crossRealmBots.map { it.toUser() } +
                 nonActiveUsers.map { it.toUser(isActive = false) } + users.map { it.toUser() }
             RealmState(
@@ -228,6 +235,8 @@ data class RealmState(
                 codePlaygrounds = playgrounds.map { it.toCodePlayground() },
                 messageRules = messageRules(),
                 reminders = reminders.map { it.toReminder() }.associateBy { it.id }.toPersistentHashMap(),
+                profileFields = profileFields.map { it.toProfileField(accountUrls) },
+                accountUrls = accountUrls,
             ).withUserGroups(userGroups.map { it.toUserGroup() }.associateBy { it.id }.toPersistentHashMap())
         }
     }
@@ -368,6 +377,9 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
                         email = event.person.newEmail ?: it.email,
                         role = event.person.role ?: it.role,
                         botOwnerId = event.person.botOwnerId ?: it.botOwnerId,
+                        deliveryEmail = if (event.person.hidesDeliveryEmail) null else event.person.deliveryEmail ?: it.deliveryEmail,
+                        timeZone = event.person.timeZone ?: it.timeZone,
+                        profile = it.profile.with(event.person.profileChange),
                     ),
                 ),
             )
@@ -380,6 +392,8 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
             state.withUserGroups(userGroups.mapGroups { it.withMembers(it.members - event.person.id) })
         }
     }
+
+    is Event.ProfileFields -> copy(profileFields = event.fields.map { it.toProfileField(accountUrls) })
 
     is Event.UserStatus -> {
         val status = (userStatus[event.userId] ?: UserStatus())
@@ -452,6 +466,12 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
 
 /** Longest first, as the web app sorts them, so a longer phrase wins over a word inside it. */
 private fun sortedAlertWords(words: List<String>) = words.sortedByDescending { it.length }
+
+private fun Map<Int, ProfileValue>.with(change: Event.UserUpdated.ProfileChange?): Map<Int, ProfileValue> = when {
+    change == null -> this
+    change.value == null -> this - change.id
+    else -> this + (change.id to ProfileValue(change.value, change.renderedValue))
+}
 
 private fun UserGroup.withMembers(members: Set<Int>) = if (members == this.members) this else copy(members = members)
 
@@ -571,6 +591,10 @@ private fun MessageRules.with(name: String, value: JsonElement): MessageRules = 
     "can_move_messages_between_channels_group" -> copy(canMoveBetweenChannels = GroupSetting.of(value))
 
     "can_add_subscribers_group" -> copy(canAddSubscribers = GroupSetting.of(value))
+
+    "direct_message_permission_group" -> copy(directMessagePermission = GroupSetting.of(value))
+
+    "direct_message_initiator_group" -> copy(directMessageInitiators = GroupSetting.of(value))
 
     "message_edit_history_visibility_policy" -> copy(editHistory = EditHistoryVisibility.of(value.string) ?: editHistory)
 

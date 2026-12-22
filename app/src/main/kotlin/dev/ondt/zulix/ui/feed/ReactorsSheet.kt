@@ -58,6 +58,7 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.emojiByReactor
 import dev.ondt.zulix.core.session.reactorsByEmoji
 import dev.ondt.zulix.ui.components.AppBottomSheet
+import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.theme.ZulixTheme
 
 private val SheetPadding = PersonRowSizes.SidePadding
@@ -104,6 +105,14 @@ fun ReactorsSheet(message: Message, held: Emoji, realm: RealmState, onDismiss: (
     LaunchedEffect(needsBelow) { if (needsBelow) wasBelow = true }
     val isBelow = needsBelow || wasBelow
 
+    val environment = LocalContentEnvironment.current
+
+    // In place of this sheet, rather than one over the other.
+    fun open(person: Reactor) {
+        onDismiss()
+        environment.onOpenPerson(person.userId, message.conversation)
+    }
+
     // Opens in full, as its height is limited below.
     AppBottomSheet(onDismiss, rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         ReactionTabs(groups, everyone.size.takeIf { hasAll }, group?.first, realm, onShowName = { named = it }) {
@@ -118,13 +127,18 @@ fun ReactorsSheet(message: Message, held: Emoji, realm: RealmState, onDismiss: (
             key(group?.first) {
                 LazyColumn(Modifier.fillMaxWidth().height(height), contentPadding = PaddingValues(vertical = RowPadding)) {
                     if (group != null) {
-                        items(group.second, key = { it.userId }) { PersonRow(it, realm) }
+                        items(group.second, key = { it.userId }) { PersonRow(it, realm, { open(it) }) }
                     } else {
                         items(everyone, key = { (reactor, _) -> reactor.userId }) { (reactor, emoji) ->
                             if (isBelow) {
-                                PersonRow(reactor, realm, below = { PersonEmoji(emoji, realm, Modifier.padding(top = PersonEmojiGap)) })
+                                PersonRow(
+                                    reactor,
+                                    realm,
+                                    { open(reactor) },
+                                    below = { PersonEmoji(emoji, realm, Modifier.padding(top = PersonEmojiGap)) },
+                                )
                             } else {
-                                PersonRow(reactor, realm, beside = { PersonEmoji(emoji, realm) })
+                                PersonRow(reactor, realm, { open(reactor) }, beside = { PersonEmoji(emoji, realm) })
                             }
                         }
                     }

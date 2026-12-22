@@ -9,6 +9,7 @@ import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.MessageFlag
 import dev.ondt.zulix.core.model.MessageRules
 import dev.ondt.zulix.core.model.TopicsPolicy
+import dev.ondt.zulix.core.model.isUserInGroup
 import java.time.Instant
 import kotlin.time.Duration
 import kotlin.time.toKotlinDuration
@@ -127,6 +128,18 @@ fun RealmState.canPostIn(channel: Channel): Boolean = when {
 fun RealmState.canWriteIn(conversation: Conversation): Boolean =
     (conversation as? Conversation.Topic)?.let { channel(it.channelId) }?.let(::canPostIn) != false
 
+/**
+ * Whether you may write to [userId] alone (compose_validate.ts user_can_send_direct_message).
+ * [hasConversation] says whether the two of you have written before: if not, it counts as
+ * starting a conversation.
+ */
+fun RealmState.canDirectMessage(userId: Int, hasConversation: Boolean): Boolean {
+    val allowed = messageRules.directMessagePermission
+    val isBot = userId != selfUserId && users[userId]?.isBot == true
+    val mayWrite = isBot || allows(allowed) || includes(allowed, userId)
+    return mayWrite && (hasConversation || isBot || allows(messageRules.directMessageInitiators))
+}
+
 /** Whether you may read [channel], subscribed or not (stream_data.ts has_content_access). */
 fun RealmState.canRead(channel: Channel): Boolean = channel.isWebPublic || channel.id in channels ||
     (users[selfUserId]?.isGuest != true && (!channel.isPrivate || canJoinPrivate(channel)))
@@ -188,6 +201,10 @@ fun canToggleLinkPreviews(message: Message): Boolean = !message.isCollapsed && h
  */
 private fun RealmState.allows(setting: GroupSetting, guests: Boolean = true): Boolean = (guests || users[selfUserId]?.isGuest != true) &&
     (selfUserId in setting.userIds || setting.groupIds.any { it in selfGroupIds })
+
+/** Whether [setting] includes someone else. */
+private fun RealmState.includes(setting: GroupSetting, userId: Int): Boolean =
+    userId in setting.userIds || setting.groupIds.any { isUserInGroup(userGroups, it, userId) }
 
 private fun RealmState.channelOf(message: Message): Channel? = (message.conversation as? Conversation.Topic)?.let { channel(it.channelId) }
 

@@ -99,6 +99,9 @@ data class ViewedImage(val messageId: Long, val spotKey: String?)
 sealed interface FeedEffect {
     /** With [intoDraft], into the message being written, even while an edit shows in its place. */
     data class InsertText(val text: String, val intoDraft: Boolean = false) : FeedEffect
+
+    /** Opens the keyboard in the compose box, with [mention] added at the cursor. */
+    data class Write(val mention: String) : FeedEffect
     data class Failed(val error: Throwable, val retry: (() -> Unit)? = null) : FeedEffect
 
     /** The message you just discarded is still a draft. */
@@ -385,13 +388,19 @@ class FeedViewModel @AssistedInject constructor(
         open(Anchor.Newest, old.opening + 1)
     }
 
+    private var writings: Job? = null
+
     fun setOnScreen(isOnScreen: Boolean) {
         openConversation.set(this, conversation.takeIf { isOnScreen })
+        writings?.cancel()
         if (isOnScreen) {
             conversation?.let(notifications::clear)
             catchUpWithDrafts()
             // Forwarding a message to the conversation it's in comes back to this screen.
             writePendingQuote()
+            writings = conversation?.let { here ->
+                viewModelScope.launch { drafts.writingsIn(here).collect { _effects.send(FeedEffect.Write(it)) } }
+            }
         } else {
             leftAt = Instant.now()
             drafts.saveNow()

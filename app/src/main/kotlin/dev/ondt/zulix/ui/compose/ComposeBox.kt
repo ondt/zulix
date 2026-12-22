@@ -263,6 +263,16 @@ private fun TextFieldState.complete(query: Query, suggestion: Suggestion) = edit
     selection = TextRange(query.start + suggestion.insertion.length)
 }
 
+/** Adds [text] where the cursor is, with a space on either side of it where there's none (compose_ui.ts insert_syntax_and_focus). */
+fun TextFieldState.insertWord(text: String) = edit {
+    val before = if (selection.min > 0 && !asCharSequence()[selection.min - 1].isWhitespace()) " " else ""
+    val after = if (selection.max < length && asCharSequence()[selection.max].isWhitespace()) "" else " "
+    val start = selection.min
+    replace(start, selection.max, before + text + after)
+    // Past the space after it.
+    selection = TextRange((start + before.length + text.length + 1).coerceAtMost(length))
+}
+
 /** Adds a block of text on its own lines, with the cursor after it. */
 fun TextFieldState.insertBlock(block: String) = edit {
     val before = if (length > 0 && asCharSequence().last() != '\n') "\n" else ""
