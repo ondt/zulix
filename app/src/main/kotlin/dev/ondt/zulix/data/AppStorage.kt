@@ -9,6 +9,7 @@ import android.os.storage.StorageManager
 import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
+import android.system.StructStat
 import android.util.Log
 import androidx.datastore.preferences.preferencesDataStoreFile
 import coil3.SingletonImageLoader
@@ -145,6 +146,12 @@ class AppStorage @Inject constructor(
         val files = ArrayList<StoredFile>()
     }
 
+    private fun group(file: File): Int? = try {
+        Os.lstat(file.path).st_gid
+    } catch (_: ErrnoException) {
+        null
+    }
+
     private fun count(): StorageReport {
         val places = places()
         val tallies = StoragePart.entries.associateWith { Tally() }
@@ -166,7 +173,7 @@ class AppStorage @Inject constructor(
             kind: Kind,
             partOf: (File) -> StoragePart?,
             within: StoragePart = StoragePart.OTHER,
-            kindOf: (File) -> Kind? = { null },
+            kindOf: (File, StructStat) -> Kind? = { _, _ -> null },
         ) {
             // Never follows links. Whatever is gone by now or can't be read is left out.
             val stat = try {
@@ -175,7 +182,7 @@ class AppStorage @Inject constructor(
                 return
             }
             val isFolder = OsConstants.S_ISDIR(stat.st_mode)
-            val itsKind = kindOf(file) ?: kind
+            val itsKind = kindOf(file, stat) ?: kind
             val part = partOf(file) ?: within
             add(shown, part, itsKind, stat.st_blocks * BLOCK, isFolder)
             if (!isFolder) return
@@ -191,9 +198,18 @@ class AppStorage @Inject constructor(
         }
 
         // Its cache folders and the rest of its data, for each of the two storages Android gives it.
+        // Android tells them apart by the group a file belongs to, not by its folder: SQLite makes the
+        // messages' files in the cache folder with the group of the rest.
         for ((storage, name) in listOf(context to "", protectedStorage() to "device-protected/")) {
             val caches = setOf(storage.cacheDir, storage.codeCacheDir)
-            walk(storage.dataDir, name + "data", Kind.DATA, partOf) { if (it in caches) Kind.CACHE else null }
+            val cacheGroup = group(storage.cacheDir)?.takeIf { it != group(storage.dataDir) }
+            walk(storage.dataDir, name + "data", Kind.DATA, partOf) { file, stat ->
+                when {
+                    cacheGroup != null -> if (stat.st_gid == cacheGroup) Kind.CACHE else Kind.DATA
+                    file in caches -> Kind.CACHE
+                    else -> null
+                }
+            }
         }
 
         // Shared storage. Not through getExternalFilesDir and the like, which would make the folders.
@@ -201,7 +217,7 @@ class AppStorage @Inject constructor(
             for ((folder, kind) in listOf("data" to Kind.DATA, "media" to Kind.DATA, "obb" to Kind.APP)) {
                 val file = File(root, "Android/$folder/${context.packageName}")
                 val cache = File(file, "cache").takeIf { folder == "data" }
-                walk(file, "shared/$folder", kind, partOf) { if (it == cache) Kind.CACHE else null }
+                walk(file, "shared/$folder", kind, partOf) { folderOrFile, _ -> if (folderOrFile == cache) Kind.CACHE else null }
             }
         }
 
