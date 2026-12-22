@@ -18,6 +18,7 @@ import dev.ondt.zulix.core.session.canReport
 import dev.ondt.zulix.core.session.canToggleLinkPreviews
 import dev.ondt.zulix.core.session.canViewEditHistory
 import dev.ondt.zulix.core.session.canViewReadReceipts
+import dev.ondt.zulix.data.DebugOption
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.compose.QuotedMessage
 import dev.ondt.zulix.ui.content.MessageLength
@@ -255,18 +256,27 @@ enum class MessageAction(
         },
     ),
 
-    /** Only once it's turned on in Settings, under Debug, and never a tile. */
     TEST_NOTIFICATION(
         "test_notification",
         Group.DEBUG,
         Look(R.string.action_test_notification, R.drawable.ic_bug_report),
-        isShown = { offersTestNotification },
+        isShown = { DebugOption.TEST_NOTIFICATION in debugOptions },
         run = { viewModel.showTestNotification(message) },
     ),
     ;
 
     /** Groups have a line between them in the list. */
-    enum class Group { REPLY, CHANGE, STAR, LATER, DETAILS, TEXT, DEBUG }
+    enum class Group {
+        REPLY,
+        CHANGE,
+        STAR,
+        LATER,
+        DETAILS,
+        TEXT,
+
+        /** Each shows only with its [DebugOption] on, and is never a tile. */
+        DEBUG,
+    }
 
     /** [short] is for a tile, which has room for about two words. */
     class Look(@param:StringRes val label: Int, @param:DrawableRes val icon: Int, @param:StringRes val short: Int = label)
@@ -276,7 +286,7 @@ enum class MessageAction(
         const val MAX_TILES = 4
 
         /** What Settings offers as tiles. */
-        val choosable = entries - TEST_NOTIFICATION
+        val choosable = entries.filter { it.group != Group.DEBUG }
 
         val defaultTiles = listOf(QUOTE, COPY_TEXT, STAR, MARK_UNREAD)
     }
@@ -290,8 +300,8 @@ class MessageActionTarget(
     val now: Instant,
     /** Whether it's a long message with the rest of it behind "Show more". */
     val isCutShort: Boolean,
-    /** Whether [MessageAction.TEST_NOTIFICATION] is turned on. */
-    val offersTestNotification: Boolean,
+    /** What's turned on in Settings, under Debug. */
+    val debugOptions: Set<DebugOption>,
 ) {
     /**
      * The web app's should_display_add_reaction_option, but for its hover button, which a phone hasn't

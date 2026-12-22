@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavKey
@@ -36,6 +37,7 @@ import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emojiset
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.data.CrashRecorder
+import dev.ondt.zulix.data.LocalDebugOptions
 import dev.ondt.zulix.data.SessionState
 import dev.ondt.zulix.ui.channel.ChannelScreen
 import dev.ondt.zulix.ui.content.ContentEnvironment
@@ -63,6 +65,7 @@ import dev.ondt.zulix.ui.settings.CrashPrompt
 import dev.ondt.zulix.ui.settings.CrashReportScreen
 import dev.ondt.zulix.ui.settings.CrashReportsScreen
 import dev.ondt.zulix.ui.settings.DebugScreen
+import dev.ondt.zulix.ui.settings.DebugViewModel
 import dev.ondt.zulix.ui.settings.LicenseTextScreen
 import dev.ondt.zulix.ui.settings.LicensesScreen
 import dev.ondt.zulix.ui.settings.MessageMenuScreen
@@ -139,6 +142,7 @@ fun BubbleApp(state: SessionState.LoggedIn, conversation: Conversation, openInAp
 
 @Composable
 private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, onRequestHandled: () -> Unit, bubble: Bubble? = null) {
+    val debugOptions by hiltViewModel<DebugViewModel>().on.collectAsStateWithLifecycle()
     val realm by state.session.state.collectAsStateWithLifecycle()
     val backStack = rememberNavBackStack(bubble?.conversation?.toScreen() ?: Screen.Home)
     val context = LocalContext.current
@@ -222,6 +226,7 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
             LocalContentEnvironment provides environment,
             LocalContainerTransform provides transforms,
             LocalStartup provides startup,
+            LocalDebugOptions provides debugOptions,
         ) {
             Surface(Modifier.fillMaxSize(), color = ZulixTheme.colors.background) {
                 val systemBack = rememberScreenBack(backStack) { homeStates.freshen(state) }

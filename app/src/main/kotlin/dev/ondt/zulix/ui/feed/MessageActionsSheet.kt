@@ -104,6 +104,7 @@ import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.Reaction
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.EmojiImages
+import dev.ondt.zulix.data.LocalDebugOptions
 import dev.ondt.zulix.ui.ContainerTransform
 import dev.ondt.zulix.ui.LocalContainerTransform
 import dev.ondt.zulix.ui.Screen
@@ -233,8 +234,6 @@ fun MessageActionsSheet(
     text: String,
     quickReactions: List<Emoji>,
     tiles: List<MessageAction>,
-    /** Whether [MessageAction.TEST_NOTIFICATION] is turned on. */
-    offersTestNotification: Boolean,
     onReact: (Emoji) -> Unit,
     onMoreEmoji: () -> Unit,
     onAction: (MessageAction) -> Unit,
@@ -318,7 +317,7 @@ fun MessageActionsSheet(
         ) {
             val maxHeight = with(density) { (height - top - cardMin - gap).toDp() } - HandleHeight
             MenuContent(
-                pressed, realm, quickReactions, tiles, offersTestNotification,
+                pressed, realm, quickReactions, tiles,
                 onReact = { close(now = { onReact(it) }) },
                 onMoreEmoji = { close(then = onMoreEmoji) },
                 onAction = { close(now = { onAction(it) }) },
@@ -539,7 +538,6 @@ private fun MenuContent(
     realm: RealmState,
     quickReactions: List<Emoji>,
     chosenTiles: List<MessageAction>,
-    offersTestNotification: Boolean,
     onReact: (Emoji) -> Unit,
     onMoreEmoji: () -> Unit,
     onAction: (MessageAction) -> Unit,
@@ -548,7 +546,8 @@ private fun MenuContent(
 ) {
     val message = pressed.message
     // As they were when the menu opened, so nothing moves under your finger.
-    val target = remember { MessageActionTarget(message, realm, Instant.now(), pressed.length.isCutShort, offersTestNotification) }
+    val debugOptions = LocalDebugOptions.current
+    val target = remember { MessageActionTarget(message, realm, Instant.now(), pressed.length.isCutShort, debugOptions) }
     val shown = remember { MessageAction.entries.filter { it.isShown(target) } }
     val tiles = remember { chosenTiles.filter { it in shown } }
     val groups = remember { (shown - tiles.toSet()).groupBy { it.group }.values.toList() }
