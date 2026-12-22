@@ -7,6 +7,7 @@ import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.model.Message
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,6 +18,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import java.time.Instant
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -63,7 +65,12 @@ data class MessageEdit(
  * The messages you're editing. They live as long as the session, so leaving the conversation loses
  * nothing and a save goes on. What you typed isn't here: the screens keep it by [MessageEdit.id].
  */
-class MessageEdits internal constructor(private val api: ZulipApi, private val scope: CoroutineScope, private val now: () -> Long) {
+class MessageEdits internal constructor(
+    private val api: ZulipApi,
+    private val scope: CoroutineScope,
+    private val status: StateFlow<ConnectionStatus>,
+    private val now: () -> Long,
+) {
     private val _all = MutableStateFlow<List<MessageEdit>>(emptyList())
 
     /** The one you chose last is at the end. */
@@ -85,12 +92,12 @@ class MessageEdits internal constructor(private val api: ZulipApi, private val s
     }
 
     /** Asks for the source again after that failed. */
-    fun retry(id: Long) {
-        change(id) { it.copy(error = null) }
-        load(id)
-    }
+    fun retry(id: Long) = load(id)
 
-    fun cancel(id: Long) = _all.update { edits -> edits.filterNot { it.id == id } }
+    fun cancel(id: Long) {
+        loads.remove(id)?.cancel()
+        _all.update { edits -> edits.filterNot { it.id == id } }
+    }
 
     /** Saves [text], unless it's what the message has already. Watch [all] for how it goes. */
     fun save(id: Long, text: String) {
@@ -184,11 +191,17 @@ class MessageEdits internal constructor(private val api: ZulipApi, private val s
         }
     }
 
+    /** The latest request for the source of each edit. */
+    private val loads = ConcurrentHashMap<Long, Job>()
+
     private fun load(id: Long) {
         val edit = find(id) ?: return
-        scope.launch {
+        val job = scope.launch {
             try {
-                val source = api.messageSource(edit.message.id)
+                val source = status.untilAnswered({ e -> change(id) { it.copy(error = e) } }) {
+                    change(id) { it.copy(error = null) }
+                    api.messageSource(edit.message.id)
+                }
                 change(id) { it.copy(source = source, openedAt = Instant.ofEpochMilli(now())) }
             } catch (e: CancellationException) {
                 throw e
@@ -196,6 +209,7 @@ class MessageEdits internal constructor(private val api: ZulipApi, private val s
                 change(id) { it.copy(error = e) }
             }
         }
+        loads.put(id, job)?.cancel()
     }
 
     private fun find(id: Long) = _all.value.find { it.id == id }

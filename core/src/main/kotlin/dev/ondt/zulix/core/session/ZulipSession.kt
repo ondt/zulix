@@ -1827,7 +1827,7 @@ class ZulipSession(
     }
 
     /** The messages you're editing. */
-    val edits = MessageEdits(api, scope, now)
+    val edits = MessageEdits(api, scope, status, now)
 
     /** Moving messages to another topic or channel. */
     val moves = MessageMoves(this)
