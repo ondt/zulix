@@ -52,6 +52,7 @@ class MainActivity : ComponentActivity() {
     fun showLocus(id: LocusIdCompat) {
         locus = id
         ActivityCompat.setLocusContext(this, id, null)
+        reportLocus()
     }
 
     /** Ends [showLocus], unless another screen set its own since. */
@@ -59,6 +60,15 @@ class MainActivity : ComponentActivity() {
         if (locus != id) return
         locus = null
         ActivityCompat.setLocusContext(this, null, null)
+        reportLocus()
+    }
+
+    /**
+     * Android sends a task's locus on to the bubbles only with its next window layout, which
+     * a screen change inside Compose doesn't cause. Setting the window's attributes again does.
+     */
+    private fun reportLocus() {
+        window.attributes = window.attributes
     }
 
     override fun onUserInteraction() {
