@@ -1,5 +1,6 @@
 package dev.ondt.zulix.ui.content
 
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.createFontFamilyResolver
@@ -56,8 +57,10 @@ class InlineBreakTest {
                 placeholders = written.placeholders,
             )
             for (pill in written.pills) {
-                val alone = measurer.measure(written.text.subSequence(pill.first, pill.last + 1), style).size.width
-                // Longer than a line, so it has to break; an icon in it isn't measured here, hence the margin.
+                val icons = written.placeholders.filter { it.start in pill }
+                    .map { AnnotatedString.Range(it.item, it.start - pill.first, it.end - pill.first) }
+                val alone = measurer.measure(written.text.subSequence(pill.first, pill.last + 1), style, placeholders = icons).size.width
+                // Longer than a line, so it has to break; the comma after it, which can't start a line, needs room too.
                 if (alone + 32 > width) continue
                 val firstLine = layout.getLineForOffset(pill.first)
                 val lastLine = layout.getLineForOffset(pill.last)
