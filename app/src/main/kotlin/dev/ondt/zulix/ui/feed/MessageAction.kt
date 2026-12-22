@@ -210,7 +210,10 @@ enum class MessageAction(
         Group.DETAILS,
         Look(R.string.action_view_source, R.drawable.ic_view_source, R.string.action_view_source_short),
         isShown = { !realm.canEditContent(message, now) },
-        run = { show { dismiss -> SourceSheet(message, viewModel::source, ::copy, dismiss) } },
+        run = {
+            val source = viewModel.source(message)
+            show { dismiss -> SourceSheet(source, ::copy, dismiss) }
+        },
     ),
 
     READ_RECEIPTS(
@@ -218,7 +221,10 @@ enum class MessageAction(
         Group.DETAILS,
         Look(R.string.action_read_receipts, R.drawable.ic_readreceipts, R.string.read_receipts),
         isShown = { realm.canViewReadReceipts },
-        run = { show { dismiss -> ReadReceiptsSheet(message, realm, viewModel::readReceipts, dismiss) } },
+        run = {
+            val readers = viewModel.readReceipts(message)
+            show { dismiss -> ReadReceiptsSheet(message, realm, readers, dismiss) }
+        },
     ),
 
     EDIT_HISTORY(

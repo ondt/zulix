@@ -42,6 +42,7 @@ import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.push.OpenConversation
 import dev.ondt.zulix.push.TestNotification
 import dev.ondt.zulix.ui.Screen
+import dev.ondt.zulix.ui.components.ServerContent
 import dev.ondt.zulix.ui.components.ServerRequest
 import dev.ondt.zulix.ui.compose.QuotedMessage
 import dev.ondt.zulix.ui.compose.forward
@@ -440,9 +441,6 @@ class FeedViewModel @AssistedInject constructor(
     val moveNews: StateFlow<MoveNews?> = session.moves.news
     fun take(news: MoveNews): Boolean = session.moves.take(news)
 
-    /** Asks the server who has read a message. */
-    suspend fun readReceipts(messageId: Long): List<Int> = session.api.readReceipts(messageId)
-
     /** What you changed on the screen in the messages. */
     val changes = FeedChanges()
 
@@ -475,6 +473,12 @@ class FeedViewModel @AssistedInject constructor(
     }
 
     suspend fun deleteReminder(reminder: Reminder) = session.api.deleteReminder(reminder.id)
+    /** The user IDs of who has read [message]. */
+    fun readReceipts(message: Message) = ServerContent(viewModelScope, status) { session.api.readReceipts(message.id) }
+
+    /** The Markdown [message] was written in. */
+    fun source(message: Message) = ServerContent(viewModelScope, status) { session.api.messageSource(message.id) }
+
 
     /** Opens one of the reminders under a message. */
     fun openReminder(reminder: Reminder) {
@@ -514,9 +518,6 @@ class FeedViewModel @AssistedInject constructor(
             }
         }
     }
-
-    /** The Markdown [message] was written in. */
-    suspend fun source(message: Message): String = session.api.messageSource(message.id)
 
     /** [message] as the phone keeps it, or null if it doesn't. */
     suspend fun saved(message: Message): StoredMessage? = try {

@@ -377,7 +377,6 @@
 
     <!-- The Markdown a message was written in -->
     <string name="source_title">Original message</string>
-    <string name="source_loading">Loading the original message</string>
     <string name="source_copy">Copy and close</string>
     <string name="close">Close</string>
 

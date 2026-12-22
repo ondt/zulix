@@ -44,6 +44,8 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.canViewReadReceipts
 import dev.ondt.zulix.core.session.reactor
 import dev.ondt.zulix.ui.components.AppBottomSheet
+import dev.ondt.zulix.ui.components.ServerContent
+import dev.ondt.zulix.ui.components.ServerContentView
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.home.loadingSemantics
@@ -61,37 +63,25 @@ private val MinHeight = 168.dp
 
 /**
  * Who has read [message], by name, as the web app's read_receipts.ts shows it. The web app asks
- * the server again every minute while it's open; this asks once, and again after a failure when
- * told to. The server leaves out the sender, people who don't share it, and anyone muted.
+ * the server again every minute while it's open; this asks until it gets an answer. The server leaves out the sender, people who don't share it, and anyone muted.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ReadReceiptsSheet(message: Message, realm: RealmState, load: suspend (messageId: Long) -> List<Int>, onDismiss: () -> Unit) {
+fun ReadReceiptsSheet(message: Message, realm: RealmState, readers: ServerContent<List<Int>>, onDismiss: () -> Unit) {
+    fun close() {
+        readers.close()
+        onDismiss()
+    }
+
     val note = when {
         realm.users[message.senderId]?.email == NOTIFICATION_BOT -> stringResource(R.string.read_receipts_notification_bot)
         !realm.canViewReadReceipts -> stringResource(R.string.read_receipts_disabled)
         else -> null
     }
-    var attempt by remember { mutableIntStateOf(0) }
-    var readers by remember { mutableStateOf<List<Int>?>(null) }
-    var error by remember { mutableStateOf<Throwable?>(null) }
-    if (note == null) {
-        LaunchedEffect(message.id, attempt) {
-            error = null
-            try {
-                readers = load(message.id)
-            } catch (e: IOException) {
-                error = e
-            } catch (e: ZulipException) {
-                error = e
-            }
-        }
-    }
 
     // Opens in full, as the list's height is limited below.
-    AppBottomSheet(onDismiss, rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        val ids = readers
-        val failure = error
+    AppBottomSheet(::close, rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        val ids = readers.value
         Column(Modifier.fillMaxWidth().padding(start = SidePadding, end = SidePadding, bottom = 8.dp)) {
             Text(
                 stringResource(R.string.read_receipts),
@@ -105,22 +95,17 @@ fun ReadReceiptsSheet(message: Message, realm: RealmState, load: suspend (messag
                 ids != null -> ReadBy(ids.size)
             }
         }
-        when {
-            note != null || ids?.isEmpty() == true -> Box(Modifier.padding(bottom = SidePadding))
-
-            ids != null -> {
+        if (note != null || ids?.isEmpty() == true) {
+            Box(Modifier.padding(bottom = SidePadding))
+        } else {
+            ServerContentView(
+                readers,
+                Modifier.fillMaxWidth().heightIn(min = MinHeight),
+                failure = stringResource(R.string.read_receipts_failed),
+                isCompact = true,
+            ) {
                 HorizontalDivider(color = ZulixTheme.colors.divider)
-                Readers(ids, realm)
-            }
-
-            failure != null -> Column(Modifier.fillMaxWidth().heightIn(min = MinHeight).padding(horizontal = SidePadding)) {
-                Text(stringResource(R.string.read_receipts_failed), color = ZulixTheme.colors.error)
-                Text(errorMessage(failure), Modifier.padding(top = 4.dp), color = ZulixTheme.colors.textMuted)
-                TextButton({ attempt++ }, Modifier.padding(vertical = 8.dp).align(Alignment.End)) { Text(stringResource(R.string.retry)) }
-            }
-
-            else -> Box(Modifier.fillMaxWidth().heightIn(min = MinHeight).loadingSemantics(), Alignment.Center) {
-                CircularProgressIndicator()
+                Readers(it, realm)
             }
         }
     }
