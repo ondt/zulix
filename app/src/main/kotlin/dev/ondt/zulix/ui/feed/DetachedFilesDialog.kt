@@ -25,6 +25,8 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.model.EditHistoryVisibility
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.ui.components.RequestButton
+import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.launch
 import java.io.IOException
@@ -37,49 +39,28 @@ import java.io.IOException
 fun DetachedFilesDialog(viewModel: FeedViewModel, realm: RealmState) {
     val files by viewModel.detachedFiles.collectAsStateWithLifecycle()
     if (files.isEmpty()) return
-    var isDeleting by remember { mutableStateOf(false) }
-    var hasFailed by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
+    val request = viewModel.detachedFilesRequest
     val hasHistory = realm.messageRules.editHistory != EditHistoryVisibility.NONE
     AlertDialog(
-        onDismissRequest = { if (!isDeleting) viewModel.keepDetachedFiles() },
+        onDismissRequest = { if (!request.isRunning) viewModel.keepDetachedFiles() },
         title = { Text(stringResource(R.string.detached_title)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) {
                 Text(stringResource(if (hasHistory) R.string.detached_text_history else R.string.detached_text))
                 files.forEach { Text("• ${it.name}") }
-                if (hasFailed) {
-                    Text(
-                        stringResource(R.string.detached_failed),
-                        Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                        color = ZulixTheme.colors.error,
-                    )
-                }
+                if (request.error != null) RequestError(stringResource(R.string.detached_failed))
             }
         },
         confirmButton = {
-            TextButton(
-                {
-                    scope.launch {
-                        isDeleting = true
-                        hasFailed = false
-                        try {
-                            viewModel.deleteDetachedFiles()
-                        } catch (_: IOException) {
-                            hasFailed = true
-                        } catch (_: ZulipException) {
-                            hasFailed = true
-                        } finally {
-                            isDeleting = false
-                        }
-                    }
-                },
-                enabled = !isDeleting,
-                colors = ButtonDefaults.textButtonColors(contentColor = ZulixTheme.colors.error),
-            ) { Text(stringResource(R.string.detached_delete)) }
+            RequestButton(
+                stringResource(R.string.detached_delete),
+                request.isRunning,
+                viewModel::deleteDetachedFiles,
+                color = ZulixTheme.colors.error,
+            )
         },
         dismissButton = {
-            TextButton(viewModel::keepDetachedFiles, enabled = !isDeleting) { Text(stringResource(R.string.detached_keep)) }
+            TextButton(viewModel::keepDetachedFiles, enabled = !request.isRunning) { Text(stringResource(R.string.detached_keep)) }
         },
     )
 }

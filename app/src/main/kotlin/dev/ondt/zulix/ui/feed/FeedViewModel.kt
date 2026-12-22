@@ -351,8 +351,17 @@ class FeedViewModel @AssistedInject constructor(
 
     /** Files that an edit left in no message, to ask whether to delete them. */
     val detachedFiles: StateFlow<List<ApiAttachment>> = session.edits.detached
-    suspend fun deleteDetachedFiles() = session.edits.deleteDetached()
-    fun keepDetachedFiles() = session.edits.keepDetached()
+    val detachedFilesRequest = ServerRequest(viewModelScope)
+
+    fun deleteDetachedFiles() {
+        detachedFilesRequest.reset()
+        detachedFilesRequest.start(session.edits::deleteDetached)
+    }
+
+    fun keepDetachedFiles() {
+        detachedFilesRequest.reset()
+        session.edits.keepDetached()
+    }
 
     fun loadOlder() = openFeed.value.feed.loadOlder()
     fun loadNewer() = openFeed.value.feed.loadNewer()
