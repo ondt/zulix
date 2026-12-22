@@ -415,13 +415,15 @@ private fun QuickReactionRow(message: Message, realm: RealmState, emoji: List<Em
     BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp)) {
         // Fewer where a row has no room for all, on a phone narrower than 360 dp.
         val places = ((maxWidth / ReactionSize).toInt() - 1).coerceIn(1, QuickReactions.COUNT)
-        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+        // As much around the emoji as in the picker, where there's room.
+        val size = (maxWidth / (places + 1)).coerceIn(ReactionSize, MaxReactionSize)
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             emoji.take(places).forEach {
                 val isYours = Reaction(it, realm.selfUserId) in message.reactions
-                EmojiButton(it, realm, isYours, onClick = { onReact(it) })
+                EmojiButton(it, realm, isYours, onClick = { onReact(it) }, Modifier.size(size))
             }
             // Fewer of your own choice stay where they would be in a full row.
-            repeat(places - emoji.size) { Spacer(Modifier.size(ReactionSize)) }
+            repeat(places - emoji.size) { Spacer(Modifier.size(size)) }
             AppIconButton(
                 R.drawable.ic_smile,
                 stringResource(R.string.emoji_more),
@@ -433,6 +435,7 @@ private fun QuickReactionRow(message: Message, realm: RealmState, emoji: List<Em
     }
 
 private val ReactionSize = 48.dp
+private val MaxReactionSize = 56.dp
 
 @Composable
 private fun Tile(look: MessageAction.Look, isDestructive: Boolean, modifier: Modifier, onClick: () -> Unit) = Column(

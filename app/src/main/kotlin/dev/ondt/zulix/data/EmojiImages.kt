@@ -116,7 +116,7 @@ object EmojiImages {
         return ceil(max(emojiOnly, NAME_POPUP_DP * metrics.density)).toInt()
     }
 
-    /** The side of an emoji in the emoji picker, in dp. */
+    /** The side of an emoji in the emoji picker and among the quick reactions, in dp. */
     const val PICKER_DP = 38f
 
     /** The picker's cells are at least this wide, beside margins of [PICKER_MARGIN_DP]. */

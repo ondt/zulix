@@ -374,7 +374,6 @@ private fun LazyGridScope.emoji(choices: List<EmojiChoice>, section: EmojiCatego
             onClick = { picker.onPick(emoji) },
             modifier = Modifier.fillMaxWidth().aspectRatio(1f),
             onLongClick = { picker.onShowName(emoji) },
-            emojiSize = EmojiImages.PICKER_DP.dp,
         )
     }
 
@@ -420,27 +419,28 @@ internal fun Modifier.emojiClickable(role: Role, onClick: () -> Unit, onShowName
     )
 }
 
+/** An emoji to react with, in the picker or a message's menu, at the same size in both. */
 @Composable
 fun EmojiButton(
     emoji: Emoji,
     realm: RealmState,
     isYours: Boolean,
     onClick: () -> Unit,
-    /** Its size, 48 dp unless given. */
-    modifier: Modifier = Modifier.size(48.dp),
+    /** Gives its size. */
+    modifier: Modifier,
     onLongClick: (() -> Unit)? = null,
-    emojiSize: Dp = 28.dp,
-) {
+) = Box(modifier, contentAlignment = Alignment.Center) {
+    // Beside the emoji rather than around it, so the circle doesn't cut the corners off a square one.
     Box(
-        modifier.clip(CircleShape)
+        Modifier.matchParentSize().clip(CircleShape)
             .background(if (isYours) ZulixTheme.colors.countBadge else Color.Transparent)
             .emojiClickable(Role.Button, onClick, onShowName = onLongClick)
             .semantics {
                 contentDescription = emoji.name
                 selected = isYours
             },
-        contentAlignment = Alignment.Center,
-    ) { EmojiView(emoji, realm, emojiSize) }
+    )
+    EmojiView(emoji, realm, EmojiImages.PICKER_DP.dp)
 }
 
 private val EmojiCategory.title
