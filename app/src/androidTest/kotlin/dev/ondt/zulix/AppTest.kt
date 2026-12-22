@@ -337,7 +337,7 @@ class AppTest {
         tap("flaky CI")
         waitFor("Found it.")
         compose.onAllNodesWithText("Found it.", substring = true).onFirst().performTouchInput { longClick() }
-        waitFor("Quote and reply")
+        waitFor("Quote")
         Thread.sleep(300)
         compose.waitForIdle()
     }
@@ -582,7 +582,7 @@ class AppTest {
     private fun inConversation() = compose.onAllNodes(hasContentDescription("Back")).fetchSemanticsNodes().isNotEmpty()
     private fun openMessageMenu() {
         hold(hasText("Found it.", substring = true))
-        waitFor(hasText("Quote and reply") and hasAnyAncestor(isDialog()))
+        waitFor(hasText("Quote") and hasAnyAncestor(isDialog()))
         compose.waitForIdle()
     }
 
@@ -625,7 +625,7 @@ class AppTest {
         start()
         openConversation()
         openMessageMenu()
-        val item = hasText("Quote and reply") and hasAnyAncestor(isDialog())
+        val item = hasText("Quote") and hasAnyAncestor(isDialog())
         val before = bounds(item)
         fun press() {
             topWindowBack { dispatchOnBackStarted(backEvent(0f, BackEventCompat.EDGE_NONE)) }
@@ -656,7 +656,7 @@ class AppTest {
         start()
         openConversation()
         openMessageMenu()
-        val item = hasText("Quote and reply") and hasAnyAncestor(isDialog())
+        val item = hasText("Quote") and hasAnyAncestor(isDialog())
         val before = bounds(item)
         compose.mainClock.autoAdvance = false
         topWindowBack { dispatchOnBackStarted(backEvent(0f)) }

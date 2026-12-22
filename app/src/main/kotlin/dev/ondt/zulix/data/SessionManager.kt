@@ -10,6 +10,7 @@ import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.push.ChannelLooks
 import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.push.PushRegistrar
+import dev.ondt.zulix.ui.feed.MessageMenu
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -52,6 +53,7 @@ class SessionManager @Inject constructor(
     private val emojiPreloader: EmojiPreloader,
     private val emojiPicks: EmojiPickStore,
     private val markReads: MarkReadStore,
+    private val messageMenu: MessageMenu,
     private val databases: MessageDatabases,
     private val userInput: UserInput,
     private val connectivity: AndroidConnectivity,
@@ -99,6 +101,7 @@ class SessionManager @Inject constructor(
                 scope.launch { markReads.keep(session, account) }
                 scope.launch { emojiPreloader.run(session, account.realmUrl, isVisible()) }
                 scope.launch { emojiPicks.keep(session, account) }
+                scope.launch { messageMenu.follow(session, account) }
                 scope.launch { channelLooks.keep(session) }
                 scope.launch { session.reportPresence(isVisible(), userInput.happened) }
                 scope.launch {

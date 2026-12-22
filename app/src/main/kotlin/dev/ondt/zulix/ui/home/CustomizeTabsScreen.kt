@@ -148,18 +148,27 @@ private fun Help(text: String) = Text(
     color = ZulixTheme.colors.textMuted,
 )
 
-private fun <T> List<T>.moved(from: Int, to: Int) = toMutableList().apply { add(to, removeAt(from)) }
+internal fun <T> List<T>.moved(from: Int, to: Int) = toMutableList().apply { add(to, removeAt(from)) }
 
 @Composable
 internal fun ViewRow(view: HomeView, modifier: Modifier = Modifier, end: @Composable RowScope.() -> Unit = {}) =
     MenuRow(view.icon, stringResource(view.title), modifier, end)
 
 @Composable
-internal fun MenuRow(icon: Int, title: String, modifier: Modifier = Modifier, end: @Composable RowScope.() -> Unit = {}) = Row(
+internal fun MenuRow(icon: Int, title: String, modifier: Modifier = Modifier, end: @Composable RowScope.() -> Unit = {}) =
+    MenuRow({ AppIcon(icon, size = 20.dp, tint = ZulixTheme.colors.icon) }, title, modifier, end)
+
+@Composable
+internal fun MenuRow(
+    icon: @Composable () -> Unit,
+    title: String,
+    modifier: Modifier = Modifier,
+    end: @Composable RowScope.() -> Unit = {},
+) = Row(
     modifier.fillMaxWidth().background(ZulixTheme.colors.row).heightIn(min = 52.dp).padding(start = 16.dp, end = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    AppIcon(icon, size = 20.dp, tint = ZulixTheme.colors.icon)
+    icon()
     Text(title, Modifier.weight(1f).padding(start = 14.dp, end = 8.dp), style = MaterialTheme.typography.bodyLarge)
     end()
 }

@@ -52,6 +52,9 @@ sealed interface Screen : NavKey {
 
     @Serializable data object CustomizeTabs : Screen
 
+    /** What the menu of a message shows first. */
+    @Serializable data object MessageMenuSettings : Screen
+
     /** Saved crash reports, from About. */
     @Serializable data object CrashReports : Screen
 

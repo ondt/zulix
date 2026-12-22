@@ -42,6 +42,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,6 +56,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -113,6 +115,7 @@ import dev.ondt.zulix.ui.search.searchScope
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.toScreen
 import dev.ondt.zulix.ui.widget.LocalWidgetHost
+import dev.ondt.zulix.ui.widget.copyText
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
@@ -159,7 +162,9 @@ fun FeedScreen(
         }
     }
 
-    var selected by remember { mutableStateOf<Message?>(null) }
+    var pressed by remember { mutableStateOf<PressedMessage?>(null) }
+    // A dialog or sheet of a message action.
+    var actionDialog by remember { mutableStateOf<(@Composable (dismiss: () -> Unit) -> Unit)?>(null) }
     var reactingTo by remember { mutableStateOf<Message?>(null) }
     var reactorsOf by remember { mutableStateOf<Pair<Long, Emoji>?>(null) }
     // The image viewer opened from here follows this feed.
@@ -178,7 +183,8 @@ fun FeedScreen(
                     takeFocus = viewModel::takeFocus,
                 )
             },
-            onBack = onBack, onNavigate = onNavigate, onLongPress = { selected = it }, onShowTopics = onShowTopics,
+            onBack = onBack, onNavigate = onNavigate, onLongPress = { pressed = PressedMessage(it) }, onShowTopics = onShowTopics,
+            pressed = pressed,
             composeBox = viewModel.conversation?.let { conversation ->
                 { realm ->
                     ComposeBox(composeState, composePlaceholder(conversation, realm), realm, onSend = viewModel::send)
@@ -188,27 +194,47 @@ fun FeedScreen(
     }
 
     val realm = state?.realm ?: return
-    selected?.let { message ->
-        MessageActionsSheet(
-            message = message,
-            realm = realm,
-            onReact = { viewModel.toggleReaction(message, it) },
-            onMoreEmoji = { reactingTo = message },
-            canQuote = viewModel.conversation != null,
-            link = viewModel.link(message),
-            onQuote = { viewModel.quote(message) },
-            onStar = { viewModel.setStarred(message, !message.isStarred) },
-            onMarkUnread = { viewModel.markUnreadFrom(message) },
-            onOpenConversation = { onNavigate(Screen.Feed(Narrow.InConversation(message.conversation), message.id)) },
-            onDismiss = { selected = null },
-            extraActions = viewModel.extraActions,
-            onExtraAction = { viewModel.run(it, message) },
-        )
+    val scope = rememberCoroutineScope()
+    val clipboard = LocalClipboard.current
+    pressed?.let { current ->
+        val message = current.message
+        // As it is now, with the reactions and the star it gets meanwhile, or as it was if it's gone.
+        val latest = state?.items?.find { it.key == message.id } as? FeedItem.Posted
+        val shown = remember(current) { mutableStateOf(latest ?: FeedItem.Posted(message, showSender = true)) }
+        if (latest != null) SideEffect { shown.value = latest }
+        val text = copyText(message, realm)
+        CompositionLocalProvider(LocalWidgetHost provides viewModel.widgets) {
+            MessageActionsSheet(
+                pressed = current,
+                item = latest ?: shown.value,
+                realm = realm,
+                text = text,
+                quickReactions = remember(current) { viewModel.menu.quickReactions.value },
+                tiles = remember(current) { viewModel.menu.tiles.value },
+                extraActions = viewModel.extraActions,
+                onReact = { viewModel.toggleReaction(message, it) },
+                onMoreEmoji = { reactingTo = message },
+                onAction = { action ->
+                    val with = MessageActionScope(message, realm, text, viewModel, clipboard, current.closed, onNavigate) {
+                        actionDialog = it
+                    }
+                    scope.launch { action.run(with) }
+                },
+                onExtraAction = { viewModel.run(it, message) },
+                onCustomize = { onNavigate(Screen.MessageMenuSettings) },
+                onDismiss = {
+                    pressed = null
+                    current.closed.complete()
+                    viewModel.menu.refresh()
+                },
+            )
+        }
     }
+    actionDialog?.let { dialog -> dialog { actionDialog = null } }
     reactingTo?.let { message ->
         EmojiPickerSheet(
-            message,
             realm,
+            remember(message) { message.reactions.filter { it.userId == realm.selfUserId }.mapTo(HashSet()) { it.emoji } },
             viewModel.lastEmojiSections,
             viewModel::emojiSections,
             { viewModel.toggleReaction(message, it) },
@@ -271,6 +297,8 @@ fun FeedContent(
     onNavigate: (Screen) -> Unit,
     onLongPress: (Message) -> Unit,
     onShowTopics: (() -> Unit)? = null,
+    /** The message whose menu is open, which the menu shows in place of its row. */
+    pressed: PressedMessage? = null,
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
     composeBox: (@Composable (RealmState) -> Unit)? = null,
 ) {
@@ -321,6 +349,7 @@ fun FeedContent(
                         actions,
                         onNavigate,
                         onLongPress,
+                        pressed,
                         bottomPadding = if (composeBox == null) padding.bottomBehind(bars) else 0.dp,
                     )
                 }
@@ -425,6 +454,7 @@ private fun MessageList(
     actions: FeedActions,
     onNavigate: (Screen) -> Unit,
     onLongPress: (Message) -> Unit,
+    pressed: PressedMessage?,
     bottomPadding: Dp,
 ) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val items = state.items
@@ -453,7 +483,7 @@ private fun MessageList(
         }
     }
 
-    MarkSeen(list, items, actions.onSeen)
+    MarkSeen(list, items, isPaused = pressed != null, actions.onSeen)
     LoadAtEdges(list, actions)
     FollowNewest(list, items, feed.hasNewest)
 
@@ -501,6 +531,7 @@ private fun MessageList(
                                 { onLongPress(item.message) },
                                 onReact = { actions.toggleReaction(item.message, it) },
                                 onShowReactors = { actions.onShowReactors(item.message, it) },
+                                modifier = if (pressed?.message?.id == item.message.id) Modifier.pressedRow(pressed) else Modifier,
                                 statusEmoji = realm.statusEmojiOf(item.message.senderId),
                             )
                         }
@@ -585,17 +616,24 @@ private fun EdgeProgress() = Box(Modifier.fillMaxWidth().padding(16.dp), content
 
 /** Reports messages as seen only while the app is really in front. */
 @Composable
-private fun MarkSeen(list: LazyListState, items: List<FeedItem>, onSeen: (List<Long>) -> Unit) {
+private fun MarkSeen(
+    list: LazyListState,
+    items: List<FeedItem>,
+    /** While a message's menu covers the feed: hiding the keyboard for it brings more messages into the list. */
+    isPaused: Boolean,
+    onSeen: (List<Long>) -> Unit,
+) {
     // Looked up by the visible rows' keys, so a scroll frame doesn't walk the whole window.
     val messages = remember(items) {
         HashMap<Any, Message>(items.size * 2).apply { for (item in items) if (item is FeedItem.Posted) put(item.key, item.message) }
     }
     val latestMessages by rememberUpdatedState(messages)
+    val paused by rememberUpdatedState(isPaused)
     val owner = LocalLifecycleOwner.current
     LaunchedEffect(list, owner) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             snapshotFlow {
-                val byKey = latestMessages
+                val byKey = if (paused) emptyMap() else latestMessages
                 list.layoutInfo.visibleItemsInfo.mapNotNull { info -> byKey[info.key]?.takeIf { !it.isRead }?.id }
             }.distinctUntilChanged().filter { it.isNotEmpty() }.collect(onSeen)
         }

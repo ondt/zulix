@@ -1,0 +1,152 @@
+package dev.ondt.zulix.ui.feed
+
+import android.content.ClipData
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.Clipboard
+import dev.ondt.zulix.R
+import dev.ondt.zulix.core.model.Conversation
+import dev.ondt.zulix.core.model.Message
+import dev.ondt.zulix.core.model.Narrow
+import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.ui.Screen
+import kotlinx.coroutines.Job
+import java.time.Instant
+
+/**
+ * Everything the menu of a message can do, in the menu's order, which is the web app's
+ * (web/templates/popovers/message_actions_popover.hbs at 13.5). What the web app has elsewhere or
+ * not at all (Star, Copy text) has a place of its own. [MessageActionsSheet] shows the ones chosen
+ * in Settings as tiles and the rest as a list, and Settings offers all of them as tiles, so an
+ * action is here only once it works.
+ *
+ * To add one:
+ * 1. Add an entry at its place in the full order: quote, forward; edit, move, delete, report;
+ *    star; mark_unread, remind, link_previews, collapse; view_source, read_receipts, edit_history,
+ *    copy_link; copy_text, select_text. Its [id] is what Settings saves, so it never changes.
+ * 2. Port its condition from get_actions_popover_content_context (web/src/popover_menus_data.ts)
+ *    as [isShown]. An action that shows as one of two (Star and Unstar) picks with [lookFor].
+ * 3. Say what it does in [run], with what [MessageActionScope] offers. A question, a form or a
+ *    list goes through [MessageActionScope.show].
+ */
+enum class MessageAction(
+    val id: String,
+    val group: Group,
+    /** How Settings shows it, and the menu too unless [lookFor] says otherwise. */
+    val look: Look,
+    val lookFor: MessageActionTarget.() -> Look = { look },
+    /** Drawn in red. It should ask before it does anything. */
+    val isDestructive: Boolean = false,
+    val isShown: MessageActionTarget.() -> Boolean = { true },
+    val run: suspend MessageActionScope.() -> Unit,
+) {
+    QUOTE(
+        "quote",
+        Group.REPLY,
+        Look(R.string.action_quote, R.drawable.ic_quote_message, R.string.action_quote_short),
+        run = {
+            if (viewModel.conversation == message.conversation) {
+                viewModel.quote(message)
+            } else {
+                viewModel.quoteInConversation(message)
+                open(Screen.Feed(Narrow.InConversation(message.conversation), message.id))
+            }
+        },
+    ),
+
+    STAR(
+        "star",
+        Group.STAR,
+        Look(R.string.action_star, R.drawable.ic_star),
+        lookFor = { if (message.isStarred) Look(R.string.action_unstar, R.drawable.ic_star_filled) else STAR.look },
+        run = { viewModel.setStarred(message, !message.isStarred) },
+    ),
+
+    MARK_UNREAD(
+        "mark_unread",
+        Group.LATER,
+        Look(R.string.action_mark_unread, R.drawable.ic_mark_as_unread, R.string.action_mark_unread_short),
+        // The server keeps no unread messages in channels you aren't subscribed to.
+        isShown = {
+            val conversation = message.conversation
+            message.isRead && (conversation !is Conversation.Topic || conversation.channelId in realm.channels)
+        },
+        run = { viewModel.markUnreadFrom(message) },
+    ),
+
+    COPY_LINK(
+        "copy_link",
+        Group.DETAILS,
+        Look(R.string.action_copy_link, R.drawable.ic_link_alt, R.string.action_copy_link_short),
+        run = { copy(viewModel.link(message)) },
+    ),
+
+    COPY_TEXT(
+        "copy_text",
+        Group.TEXT,
+        Look(R.string.action_copy, R.drawable.ic_copy),
+        run = { copy(text) },
+    ),
+    ;
+
+    /** Groups have a line between them in the list. */
+    enum class Group { REPLY, CHANGE, STAR, LATER, DETAILS, TEXT }
+
+    /** [short] is for a tile, which has room for about two words. */
+    class Look(@param:StringRes val label: Int, @param:DrawableRes val icon: Int, @param:StringRes val short: Int = label)
+
+    companion object {
+        /** What fits in one row on a phone 360 dp wide. */
+        const val MAX_TILES = 4
+
+        val defaultTiles = listOf(QUOTE, COPY_TEXT, STAR, MARK_UNREAD)
+    }
+}
+
+/** What decides whether an action is shown, and as what. */
+class MessageActionTarget(
+    val message: Message,
+    val realm: RealmState,
+    /** For the time limits in the organization's rules, as in [dev.ondt.zulix.core.session.canDelete]. */
+    val now: Instant,
+) {
+    /**
+     * The web app's should_display_add_reaction_option, but for its hover button, which a phone hasn't
+     * got. The server doesn't list the channels archived before the app connected, so one it didn't list counts as archived.
+     */
+    val canReact: Boolean
+        get() {
+            val conversation = message.conversation
+            return !message.isMeMessage &&
+                (conversation !is Conversation.Topic || realm.channel(conversation.channelId)?.isArchived == false)
+        }
+}
+
+/** What an action works with. It runs at once, while the menu closes. */
+class MessageActionScope(
+    val message: Message,
+    val realm: RealmState,
+    /** The message as plain text. */
+    val text: String,
+    val viewModel: FeedViewModel,
+    private val clipboard: Clipboard,
+    private val menuClosed: Job,
+    private val onNavigate: (Screen) -> Unit,
+    private val onShow: (@Composable (dismiss: () -> Unit) -> Unit) -> Unit,
+) {
+    suspend fun copy(text: String) = clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, text)))
+
+    /** Opens [screen] once the menu has closed. */
+    suspend fun open(screen: Screen) {
+        menuClosed.join()
+        onNavigate(screen)
+    }
+
+    /** Shows a dialog or a sheet over the feed once the menu has closed, until it calls dismiss. */
+    suspend fun show(content: @Composable (dismiss: () -> Unit) -> Unit) {
+        menuClosed.join()
+        onShow(content)
+    }
+}

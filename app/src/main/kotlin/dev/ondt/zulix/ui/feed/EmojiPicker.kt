@@ -80,7 +80,6 @@ import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.EmojiCategory
 import dev.ondt.zulix.core.model.EmojiChoice
 import dev.ondt.zulix.core.model.EmojiSection
-import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.allChoices
 import dev.ondt.zulix.core.model.search
 import dev.ondt.zulix.core.model.wholeRows
@@ -110,8 +109,9 @@ private class Picker(val realm: RealmState, val yours: Set<Emoji>, val onPick: (
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EmojiPickerSheet(
-    message: Message,
     realm: RealmState,
+    /** The ones to show as chosen. */
+    yours: Set<Emoji>,
     /** What to show while [load] works, if it has answered before. */
     last: List<EmojiSection>?,
     /** Gets the sections, with Frequently used counted in rows as long as the picker's. */
@@ -121,7 +121,6 @@ fun EmojiPickerSheet(
 ) {
     val scope = rememberCoroutineScope()
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val yours = remember(message) { message.reactions.filter { it.userId == realm.selfUserId }.mapTo(HashSet()) { it.emoji } }
     AppBottomSheet(onDismiss, sheet) {
         EmojiPicker(realm, yours, last, load) { emoji ->
             onPick(emoji)

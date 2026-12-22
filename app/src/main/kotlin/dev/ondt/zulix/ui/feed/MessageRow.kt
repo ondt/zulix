@@ -107,11 +107,7 @@ fun MessageRow(
 ) {
     val message = item.message
     val colors = ZulixTheme.colors
-    val background = when (item.tint) {
-        MentionTint.GROUP -> colors.groupMentionBackground
-        MentionTint.YOU -> colors.directMentionBackground
-        null -> if (message.conversation is Conversation.Direct) colors.directMessageBackground else colors.messageBackground
-    }
+    val background = messageBackground(item)
     // The web app's blue strip, fading once a message counts as read.
     val marker by animateColorAsState(
         if (message.isRead) Color.Transparent else colors.unreadMarker,
@@ -130,6 +126,42 @@ fun MessageRow(
 }
 
 @Composable
+internal fun messageBackground(item: FeedItem.Posted): Color = when (item.tint) {
+    MentionTint.GROUP -> ZulixTheme.colors.groupMentionBackground
+
+    MentionTint.YOU -> ZulixTheme.colors.directMentionBackground
+
+    null -> with(ZulixTheme.colors) {
+        if (item.message.conversation is Conversation.Direct) directMessageBackground else messageBackground
+    }
+}
+
+/**
+ * The message as [MessageRow] draws it, for showing it over the feed: always with its sender, all
+ * of it however long it is, and without the unread strip.
+ */
+@Composable
+internal fun WholeMessage(item: FeedItem.Posted, sender: User?, statusEmoji: StatusEmoji?) = MessageRowContent(
+    item.copy(showSender = true, isTopEdge = true, isBottomEdge = true),
+    sender,
+    messageBackground(item),
+    onLongPress = {},
+    onReact = {},
+    onShowReactors = {},
+    statusEmoji,
+    isWhole = true,
+)
+
+/** How much further down the content of [item] starts in [WholeMessage] than in its row. */
+@Composable
+internal fun senderLineHeight(item: FeedItem.Posted): Dp {
+    if (item.showSender || item.message.isMeMessage) return 0.dp
+    val line = with(LocalDensity.current) { MaterialTheme.typography.bodyLarge.lineHeight.toDp() }
+    val rowTop = messagePadding(item.isTopEdge, item.isBottomEdge).calculateTopPadding()
+    return line + SenderToContent + messagePadding(isTopEdge = true, isBottomEdge = true).calculateTopPadding() - rowTop
+}
+
+@Composable
 private fun MessageRowContent(
     item: FeedItem.Posted,
     sender: User?,
@@ -138,6 +170,7 @@ private fun MessageRowContent(
     onReact: (Emoji) -> Unit,
     onShowReactors: (Emoji) -> Unit,
     statusEmoji: StatusEmoji?,
+    isWhole: Boolean = false,
 ) {
     val message = item.message
     val haptics = LocalHapticFeedback.current
@@ -169,12 +202,11 @@ private fun MessageRowContent(
                 statusEmoji = statusEmoji,
             ) {
                 if (!message.isMeMessage) {
-                    LongMessage(
-                        isUnread = !message.isRead,
-                        background = background,
-                        if (item.showSender) Modifier.padding(top = SenderToContent) else Modifier,
-                    ) {
-                        MessageBody(message, onLongPress)
+                    val top = if (item.showSender) Modifier.padding(top = SenderToContent) else Modifier
+                    if (isWhole) {
+                        Box(top) { MessageBody(message, onLongPress) }
+                    } else {
+                        LongMessage(isUnread = !message.isRead, background = background, top) { MessageBody(message, onLongPress) }
                     }
                 }
                 if (item.reactions.isNotEmpty()) ReactionRow(item.reactions, onReact, onShowReactors)

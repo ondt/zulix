@@ -73,6 +73,7 @@ class FeedViewModel @AssistedInject constructor(
     private val drafts: DraftStore,
     private val openConversation: OpenConversation,
     private val notifications: MessageNotifications,
+    val menu: MessageMenu,
     /** Empty in release. */
     val extraActions: Set<@JvmSuppressWildcards ExtraMessageAction>,
 ) : ViewModel() {
@@ -140,6 +141,7 @@ class FeedViewModel @AssistedInject constructor(
 
     init {
         openFeeds.add(screen, this)
+        menu.refresh()
     }
 
     /**
@@ -178,6 +180,10 @@ class FeedViewModel @AssistedInject constructor(
 
     private val _effects = Channel<FeedEffect>(Channel.BUFFERED)
     val effects = _effects.receiveAsFlow()
+
+    init {
+        conversation?.let(drafts::takeQuote)?.let(::quote)
+    }
 
     val draft: String get() = conversation?.let(drafts::get).orEmpty()
     fun saveDraft(text: String) {
@@ -244,6 +250,9 @@ class FeedViewModel @AssistedInject constructor(
         val source = session.api.messageSource(message.id)
         _effects.send(FeedEffect.InsertText(quote(message, source, link(message, self))))
     }
+
+    /** Quotes [message] in its conversation's own compose box, for a feed without one. Open that conversation next. */
+    fun quoteInConversation(message: Message) = drafts.quoteLater(message)
 
     fun link(message: Message): String = link(message, account.userId)
 

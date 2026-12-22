@@ -182,6 +182,9 @@ fun AppSettingsContent(
     PageRow(R.drawable.ic_edit, stringResource(R.string.customize_tabs), stringResource(R.string.settings_customize_tabs_summary)) {
         onNavigate(Screen.CustomizeTabs)
     }
+    PageRow(R.drawable.ic_smile, stringResource(R.string.message_menu), stringResource(R.string.message_menu_summary)) {
+        onNavigate(Screen.MessageMenuSettings)
+    }
 }
 
 /**

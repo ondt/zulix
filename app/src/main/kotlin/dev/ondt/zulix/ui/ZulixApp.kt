@@ -61,6 +61,7 @@ import dev.ondt.zulix.ui.settings.CrashReportScreen
 import dev.ondt.zulix.ui.settings.CrashReportsScreen
 import dev.ondt.zulix.ui.settings.LicenseTextScreen
 import dev.ondt.zulix.ui.settings.LicensesScreen
+import dev.ondt.zulix.ui.settings.MessageMenuScreen
 import dev.ondt.zulix.ui.settings.NotificationStatusScreen
 import dev.ondt.zulix.ui.settings.SettingsScreen
 import dev.ondt.zulix.ui.theme.ZulixTheme
@@ -308,6 +309,7 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
                             entry<Screen.Licenses> { LicensesScreen(::back) { navigate(Screen.LicenseText(it)) } }
                             entry<Screen.LicenseText> { LicenseTextScreen(it.name, ::back) }
                             entry<Screen.CustomizeTabs> { CustomizeTabsScreen(::back) }
+                            entry<Screen.MessageMenuSettings> { MessageMenuScreen(::back) }
                         },
                     )
                 }

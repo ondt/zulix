@@ -137,13 +137,13 @@ class ReactionsTest {
     @Test fun theMessageMenuReacts() {
         openTopic()
         hold(hasText("Found it.", substring = true))
-        waitFor("Quote and reply")
+        waitFor("Quote")
         shoot("menu")
         tap(hasContentDescription("tada"))
         waitFor(hasContentDescription("tada, 1 reaction"))
-        waitForGone(hasText("Quote and reply"))
+        waitForGone(hasText("Quote"))
         hold(hasText("Found it.", substring = true))
-        waitFor("Quote and reply")
+        waitFor("Quote")
         compose.onNode(hasContentDescription("tada")).assertIsSelected()
     }
 
@@ -225,7 +225,7 @@ class ReactionsTest {
         waitFor(hasContentDescription("+1, 2 reactions"))
         shoot("chips_dark")
         hold(hasText("Found it.", substring = true))
-        waitFor("Quote and reply")
+        waitFor("Quote")
         shoot("menu_dark")
     }
 

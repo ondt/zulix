@@ -227,11 +227,16 @@
     <string name="mark_all_read">Mark all messages as read</string>
     <string name="action_copy">Copy text</string>
     <string name="action_copy_link">Copy link to message</string>
-    <string name="action_quote">Quote and reply</string>
+    <string name="action_copy_link_short">Copy link</string>
+    <string name="action_quote">Quote message</string>
+    <string name="action_quote_short">Quote</string>
     <string name="action_star">Star</string>
     <string name="action_unstar">Unstar</string>
     <string name="action_mark_unread">Mark as unread from here</string>
     <string name="action_open_conversation">Go to conversation</string>
+    <string name="action_mark_unread_short">Mark unread</string>
+    <string name="action_customize">Customize this menu</string>
+    <string name="message_in_menu"><xliff:g id="sender">%1$s</xliff:g>, <xliff:g id="time">%2$s</xliff:g>: <xliff:g id="text">%3$s</xliff:g></string>
     <plurals name="reaction_count">
         <item quantity="one"><xliff:g id="emoji">%1$s</xliff:g>, <xliff:g id="count">%2$d</xliff:g> reaction</item>
         <item quantity="other"><xliff:g id="emoji">%1$s</xliff:g>, <xliff:g id="count">%2$d</xliff:g> reactions</item>
@@ -300,13 +305,31 @@
     <string name="move_up">Move up</string>
     <string name="move_down">Move down</string>
     <string name="reset">Reset</string>
+    <string name="message_menu">Message menu</string>
+    <string name="message_menu_summary">What shows first when you hold a message</string>
+    <string name="quick_reactions">Quick reactions</string>
+    <string name="quick_reactions_default">Zulip\'s default set</string>
+    <string name="quick_reactions_yours">Your most used</string>
+    <string name="quick_reactions_yours_summary">In downloaded messages, and all your reactions from this phone</string>
+    <string name="quick_reactions_everyone">Everyone\'s most used</string>
+    <string name="quick_reactions_everyone_summary">In downloaded messages only</string>
+    <string name="quick_reactions_custom">Custom</string>
+    <string name="quick_reactions_custom_summary">The ones you choose, in your order</string>
+    <string name="quick_reactions_custom_help">Up to <xliff:g id="count">%d</xliff:g>. Tap one to replace it.</string>
+    <string name="quick_reactions_add">Add an emoji</string>
+    <string name="quick_reactions_replace">replace it</string>
+    <string name="quick_reactions_note">The default set fills up the most used ones when there are too few.</string>
+    <string name="quick_actions">Quick actions</string>
+    <string name="quick_actions_help">Up to <xliff:g id="count">%d</xliff:g> show as buttons at the top of the menu. One that doesn\'t apply to a message leaves its room to the others.</string>
+    <string name="quick_actions_rest">Only in the list below them</string>
+    <string name="move_action">Move <xliff:g id="action">%s</xliff:g></string>
 
     <string name="settings_account">Zulip account</string>
     <string name="settings_account_summary">Emoji theme and notifications, for all your Zulip apps</string>
     <string name="settings_account_note">Saved in your Zulip account, so these also change desktop and your other Zulip apps.</string>
     <string name="settings_account_follows">Zulix also follows your account\'s theme, time format and other display settings. Change those in Zulip on the web or desktop.</string>
     <string name="settings_app">This app</string>
-    <string name="settings_app_summary">Marking as read and tabs, only on this phone</string>
+    <string name="settings_app_summary">Marking as read, tabs and the message menu, only on this phone</string>
     <string name="settings_app_note">Kept only on this phone, so these change Zulix here and nothing else.</string>
     <string name="settings_about">About Zulix</string>
     <string name="settings_about_summary">Version <xliff:g id="version">%s</xliff:g>, credits and licenses</string>
