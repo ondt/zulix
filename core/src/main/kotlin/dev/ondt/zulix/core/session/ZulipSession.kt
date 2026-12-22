@@ -19,7 +19,9 @@ import dev.ondt.zulix.core.model.UserSettings
 import dev.ondt.zulix.core.model.WEB_EMOJI_ROW
 import dev.ondt.zulix.core.model.WEB_FREQUENT_ROWS
 import dev.ondt.zulix.core.model.emojiSections
+import dev.ondt.zulix.core.model.everyonesMostUsedEmoji
 import dev.ondt.zulix.core.model.frequentEmoji
+import dev.ondt.zulix.core.model.yourMostUsedEmoji
 import dev.ondt.zulix.core.store.Change
 import dev.ondt.zulix.core.store.HistoryLimits
 import dev.ondt.zulix.core.store.InMemoryMessageDb
@@ -1579,6 +1581,42 @@ class ZulipSession(
         val realm = _state.filterNotNull().first()
         val picks = _emojiPicks.value
         frequentEmoji(reactionsToCount(realm, picks), realm.selfUserId, picks, rowLength, rows)
+    }
+
+    /**
+     * The emoji you react with most, or with [everyone] the ones everybody does, you included,
+     * over the saved messages. Your own also count where this app no longer has the message.
+     */
+    suspend fun mostUsedEmoji(everyone: Boolean): List<Emoji> = withContext(confined) {
+        val realm = _state.filterNotNull().first()
+        val picks = _emojiPicks.value
+        val reactions = reactionsToCount(realm, picks)
+        usable(realm, if (everyone) everyonesMostUsedEmoji(reactions) else yourMostUsedEmoji(reactions, realm.selfUserId, picks))
+    }
+
+    /** Those of [emoji] you can still react with, by their current names. */
+    suspend fun usableEmoji(emoji: List<Emoji>): List<Emoji> = withContext(confined) { usable(_state.filterNotNull().first(), emoji) }
+
+    /**
+     * It asks the server nothing. So until the picker has the standard emoji's names, one with no
+     * name of its own (see [EmojiPick.emoji]) is left out.
+     */
+    private fun usable(realm: RealmState, emoji: List<Emoji>): List<Emoji> {
+        val names = emojiNames
+        return emoji.mapNotNull {
+            when {
+                it.type == Emoji.CUSTOM ->
+                    realm.customEmoji[it.code]?.takeIf { custom -> custom.isActive }?.let { custom ->
+                        Emoji(Emoji.CUSTOM, custom.id, custom.name)
+                    }
+
+                it.type != Emoji.UNICODE -> Emoji.zulip.takeIf { zulip -> zulip == it }
+
+                names != null -> names[it.code]?.firstOrNull()?.let { name -> Emoji(Emoji.UNICODE, it.code, name) }
+
+                else -> Emoji.popular.find { popular -> popular == it } ?: it.takeIf { it.name != it.code }
+            }
+        }
     }
 
     /** Everything you can react with, with Frequently used in at most [rows] rows of [rowLength]. */

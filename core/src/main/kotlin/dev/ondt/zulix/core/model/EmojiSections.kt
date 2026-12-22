@@ -133,3 +133,24 @@ fun frequentEmoji(
         .takeWhile { (index, scored) -> scored.second >= if (index % rowLength == 0) 1.5 else 0.5 }
         .map { it.value.first }
 }
+
+/**
+ * The emoji you react with, the most used first, by the same [reactions] and [picks] as
+ * [frequentEmoji], but with nobody else's reactions and nothing extra for the popular emoji.
+ */
+fun yourMostUsedEmoji(reactions: Map<Long, List<Reaction>>, selfUserId: Int, picks: Collection<EmojiPick> = emptyList()): List<Emoji> {
+    val yours = reactions.mapValues { (_, onMessage) -> onMessage.filter { it.userId == selfUserId }.map { it.emoji } }
+    return mostUsed(
+        yours.entries.map { it.toPair() } + picks.filter { it.messageId !in reactions }.map { it.messageId to listOf(it.emoji) },
+    )
+}
+
+/** The emoji everyone together has reacted with most in [reactions], where each person's reaction counts the same. */
+fun everyonesMostUsedEmoji(reactions: Map<Long, List<Reaction>>): List<Emoji> =
+    mostUsed(reactions.map { (messageId, onMessage) -> messageId to onMessage.map { it.emoji } })
+
+/** Of two used as often, the one used on the newer message goes first. */
+private fun mostUsed(uses: List<Pair<Long, List<Emoji>>>): List<Emoji> =
+    uses.flatMap { (messageId, emoji) -> emoji.map { it to messageId } }.groupBy({ it.first }, { it.second }).entries
+        .sortedWith(compareByDescending<Map.Entry<Emoji, List<Long>>> { it.value.size }.thenByDescending { it.value.max() })
+        .map { it.key }
