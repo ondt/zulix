@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -55,9 +56,12 @@ fun PresenceDot(status: () -> PresenceStatus?, background: Color, modifier: Modi
             PresenceStatus.DEACTIVATED -> R.string.presence_deactivated
         },
     )
-    Canvas(modifier.size(size + RingWidth * 2).semantics { contentDescription = description }) {
+    // Whole pixels, so the dot's edges are the same on all sides.
+    val (dot, ring) = with(LocalDensity.current) { size.roundToPx() to RingWidth.roundToPx() }
+    val whole = with(LocalDensity.current) { (dot + ring * 2).toDp() }
+    Canvas(modifier.size(whole).semantics { contentDescription = description }) {
         drawCircle(background)
-        drawPresence(shown, colors, background, radius = size.toPx() / 2)
+        drawPresence(shown, colors, background, radius = dot / 2f)
     }
 }
 
