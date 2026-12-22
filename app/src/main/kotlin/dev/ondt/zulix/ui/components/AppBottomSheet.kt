@@ -1,6 +1,7 @@
 package dev.ondt.zulix.ui.components
 
 import android.view.View
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.ColumnScope
@@ -13,8 +14,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.Dialog
@@ -71,9 +75,12 @@ fun AppBottomSheet(
  * A window over the whole screen for a sheet that shows more than itself, which Material's modal
  * bottom sheet has no place for. It draws nothing of its own, no scrim either, and gives back to
  * its content, as [AppBottomSheet] does.
+ *
+ * [content] gets how much of its shrinking for a back gesture Material's sheet has done, from 0 to
+ * 1, for what moves along with it: the sheet keeps that to itself.
  */
 @Composable
-fun SheetWindow(onDismissRequest: () -> Unit, content: @Composable () -> Unit) = Dialog(
+fun SheetWindow(onDismissRequest: () -> Unit, content: @Composable (backShrinking: () -> Float) -> Unit) = Dialog(
     onDismissRequest,
     // Back goes to the sheet's own handler.
     DialogProperties(
@@ -101,7 +108,7 @@ fun SheetWindow(onDismissRequest: () -> Unit, content: @Composable () -> Unit) =
         back.attach(view)
         onDispose { back.detach() }
     }
-    CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides back, content = content)
+    CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides back) { content { back.shrinking } }
 }
 
 @Composable
@@ -133,14 +140,22 @@ internal class WindowBack(private val scope: CoroutineScope) : NavigationEventDi
     /** Where the gesture is, as last passed on. */
     private var gesture: NavigationEvent? = null
 
+    /** How much the gesture has shrunk the sheet, from 0 to 1. After it went through, it goes back to 0 as the sheet moves on. */
+    var shrinking by mutableFloatStateOf(0f)
+        private set
+
     /** Runs after a gesture is let go, until its cancel is passed on. */
     private var settling: Job? = null
+
+    /** Runs after a gesture went through, until [shrinking] is back at 0. */
+    private var returning: Job? = null
 
     private val windowBack = object : NavigationEventHandler<NavigationEventInfo>(NavigationEventInfo.None, false) {
         override fun onBackStarted(event: NavigationEvent) {
             isButton = event.swipeEdge == NavigationEvent.EDGE_NONE
             if (isButton) return
             endSettling()
+            returning?.cancel()
             gesture = event
             relay.started(event)
         }
@@ -156,6 +171,7 @@ internal class WindowBack(private val scope: CoroutineScope) : NavigationEventDi
             endSettling()
             gesture = null
             relay.completed()
+            returning = scope.launch { animate(shrinking, 0f, animationSpec = spring()) { value, _ -> shrinking = value.coerceIn(0f, 1f) } }
         }
 
         override fun onBackCancelled() {
@@ -190,10 +206,22 @@ internal class WindowBack(private val scope: CoroutineScope) : NavigationEventDi
         override fun onHasEnabledHandlersChanged(hasEnabledHandlers: Boolean) {
             windowBack.isBackEnabled = hasEnabledHandlers
         }
-        fun started(event: NavigationEvent) = dispatchOnBackStarted(event)
-        fun progressed(event: NavigationEvent) = dispatchOnBackProgressed(event)
+        fun started(event: NavigationEvent) {
+            shrinking = SheetBackEasing.transform(event.progress)
+            dispatchOnBackStarted(event)
+        }
+
+        fun progressed(event: NavigationEvent) {
+            shrinking = SheetBackEasing.transform(event.progress)
+            dispatchOnBackProgressed(event)
+        }
+
         fun completed() = dispatchOnBackCompleted()
-        fun cancelled() = dispatchOnBackCancelled()
+
+        fun cancelled() {
+            shrinking = 0f
+            dispatchOnBackCancelled()
+        }
     }
 
     private val relay = Relay()
@@ -222,5 +250,8 @@ internal class WindowBack(private val scope: CoroutineScope) : NavigationEventDi
     private companion object {
         /** Material's curve is steep at the start of a gesture, so the last bit of progress still shows. */
         const val SETTLED = 0.0005f
+
+        /** That curve, from its PredictiveBackEasing. */
+        val SheetBackEasing = CubicBezierEasing(0.1f, 0.1f, 0f, 1f)
     }
 }

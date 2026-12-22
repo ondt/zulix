@@ -221,7 +221,7 @@ fun MessageActionsSheet(
     onExtraAction: (ExtraMessageAction) -> Unit,
     onCustomize: () -> Unit,
     onDismiss: () -> Unit,
-) = SheetWindow(onDismiss) {
+) = SheetWindow(onDismiss) { backShrinking ->
     val scope = rememberCoroutineScope()
     val sheet = rememberModalBottomSheetState()
     var isClosing by remember { mutableStateOf(false) }
@@ -254,7 +254,7 @@ fun MessageActionsSheet(
         val gap = with(density) { CardGap.roundToPx() }
         // On a short screen with large text the menu needs the room more.
         val cardMin = min(with(density) { (CardMinHeight * fontScale.coerceAtLeast(1f)).roundToPx() }, height * 3 / 10)
-        val place = remember(sheet) { SheetPlace(sheet) }
+        val place = remember(sheet) { SheetPlace(sheet, backShrinking) }
         SideEffect { place.windowHeight = height }
         val isLifted = remember(place) { derivedStateOf { place.lift > LIFTED } }
         SideEffect { pressed.isLifted = isLifted }
@@ -313,7 +313,7 @@ fun MessageActionsSheet(
 /** Where the sheet is, from the top of the window, in pixels. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Stable
-private class SheetPlace(private val sheet: SheetState) {
+private class SheetPlace(private val sheet: SheetState, private val backShrinking: () -> Float) {
     var windowHeight by mutableIntStateOf(0)
     var sheetHeight by mutableIntStateOf(0)
 
@@ -329,7 +329,17 @@ private class SheetPlace(private val sheet: SheetState) {
             val travel = windowHeight - opened
             return if (sheetHeight == 0 || travel <= 0f) 0f else ((windowHeight - edge) / travel).coerceIn(0f, 1f)
         }
+
+    /** How much of its shrinking a back gesture has done, from 0 to 1. None is left once the sheet is out of sight. */
+    val shrinking: Float get() = backShrinking() * lift
+
+    /** How much further down the edge shows while the sheet shrinks by [height] at its full height: towards a point below the window. */
+    fun lowering(height: Float): Float = if (sheetHeight == 0) 0f else height * shrinking * (edge + sheetHeight) / sheetHeight
 }
+
+/** How much narrower and shorter Material's sheet gets by the end of a back gesture. */
+private val BackNarrowing = 48.dp
+private val BackLowering = 24.dp
 
 /**
  * The message, on its way between its row and the sheet: see [MessageActionsSheet].
@@ -410,8 +420,11 @@ private fun PressedCard(
                         card.placeWithLayer(0, 0) {
                             val row = pressed.row?.position?.minus(window)
                             val rise = rise()
-                            val scale = 1f - 2 * CardMargin.toPx() / card.width
-                            val open = Offset((constraints.maxWidth - card.width * scale) / 2, bottom() - cardHeight * scale)
+                            // A back gesture shrinks it along with the sheet, still on the sheet's edge.
+                            val narrower = 2 * CardMargin.toPx() + BackNarrowing.toPx() * place.shrinking
+                            val scale = 1f - narrower / card.width
+                            val edge = bottom() + place.lowering(BackLowering.toPx())
+                            val open = Offset((constraints.maxWidth - card.width * scale) / 2, edge - cardHeight * scale)
                             val now = lerp(row ?: open, open, rise)
                             transformOrigin = TransformOrigin(0f, 0f)
                             translationX = now.x
