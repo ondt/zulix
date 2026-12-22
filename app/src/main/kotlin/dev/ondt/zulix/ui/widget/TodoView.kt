@@ -15,12 +15,7 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -33,11 +28,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -45,7 +38,6 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.widget.Task
 import dev.ondt.zulix.core.widget.TodoList
 import dev.ondt.zulix.ui.theme.ZulixTheme
-import kotlinx.serialization.json.JsonObject
 
 /**
  * A to-do list as the web app draws it (todo_widget.ts, widgets/todo_widget.hbs): the title,
@@ -54,35 +46,34 @@ import kotlinx.serialization.json.JsonObject
  * or add one. Without [send], it only shows.
  */
 @Composable
-internal fun TodoView(list: TodoList, send: ((JsonObject) -> Unit)?) {
-    var editing by rememberSaveable { mutableStateOf(false) }
-    var draft by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(editing) { if (editing) focus.requestFocus() }
+internal fun TodoView(list: TodoList, send: SendWidgetEvent?) {
+    val draft = rememberWidgetDraft()
+    val focus = rememberEditFocus()
     val title = list.title ?: stringResource(R.string.todo_task_list)
 
     Column(verticalArrangement = Arrangement.spacedBy(WidgetGap)) {
         WidgetHeader(
-            text = title, canEdit = send != null && list.isYours, isEditing = send != null && list.isYours && editing,
+            text = title, canEdit = send != null && list.isYours, isEditing = send != null && list.isYours && draft.isEditing == true,
             editLabel = stringResource(R.string.todo_edit_title), placeholder = stringResource(R.string.todo_add_title),
-            draft = draft, onDraft = { draft = it },
+            draft = draft.heading, onDraft = { draft.heading = it },
             onEdit = {
-                draft = TextFieldValue(title, TextRange(title.length))
-                editing = true
+                draft.edit(title)
+                focus.request()
             },
-            onCancel = { editing = false },
+            onCancel = draft::stopEditing,
             onSave = {
-                list.titleEvent(draft.text)?.let { send?.invoke(it) }
-                editing = false
+                val text = draft.heading.text
+                draft.stopEditing()
+                list.titleEvent(text)?.let { send?.invoke(it) { draft.giveBackHeading(text) } }
             },
-            focus = focus,
+            focus = focus.requester,
         )
         if (list.tasks.isNotEmpty()) {
             Column {
-                list.tasks.forEach { task -> TaskRow(task, send?.let { { it(list.strikeEvent(task.key)) } }) }
+                list.tasks.forEach { task -> TaskRow(task, send?.let { { it(list.strikeEvent(task.key)) {} } }) }
             }
         }
-        if (send != null) NewTask(list, send)
+        if (send != null) NewTask(list, draft, send)
     }
 }
 
@@ -138,18 +129,17 @@ private val CheckboxSize = 20.dp
 /** The web app's add-task bar: a task, its description, and "Add task", which a task the list has can't be added with. */
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
-private fun NewTask(list: TodoList, send: (JsonObject) -> Unit) {
-    var name by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
-    var description by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
+private fun NewTask(list: TodoList, draft: WidgetDraft, send: SendWidgetEvent) {
     val nameFocus = remember { FocusRequester() }
     val descriptionFocus = remember { FocusRequester() }
-    val task = name.text.trim()
+    val task = draft.entry.text.trim()
     val isDuplicate = task.isNotEmpty() && list.hasTask(task)
     fun add() {
-        list.newTaskEvent(name.text, description.text)?.let {
-            send(it)
-            name = TextFieldValue()
-            description = TextFieldValue()
+        val name = draft.entry.text
+        val description = draft.description.text
+        list.newTaskEvent(name, description)?.let {
+            draft.clearEntry()
+            send(it) { draft.giveBackEntry(name, description) }
             nameFocus.requestFocus()
         }
     }
@@ -160,15 +150,15 @@ private fun NewTask(list: TodoList, send: (JsonObject) -> Unit) {
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             WidgetField(
-                name,
-                { name = it },
+                draft.entry,
+                { draft.entry = it },
                 stringResource(R.string.todo_new_task),
                 Modifier.weight(1f).widthIn(min = 130.dp).fillMaxRowHeight().focusRequester(nameFocus),
                 ImeAction.Next,
             ) { descriptionFocus.requestFocus() }
             WidgetField(
-                description,
-                { description = it },
+                draft.description,
+                { draft.description = it },
                 stringResource(R.string.todo_description),
                 Modifier.weight(1f).widthIn(min = 130.dp).fillMaxRowHeight().focusRequester(descriptionFocus),
                 ImeAction.Done,

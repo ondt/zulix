@@ -14,6 +14,7 @@ import dev.ondt.zulix.core.content.Block
 import dev.ondt.zulix.core.content.MessageContent
 import dev.ondt.zulix.core.content.MessageParts
 import dev.ondt.zulix.core.model.Message
+import dev.ondt.zulix.ui.widget.WidgetDraft
 
 /**
  * What you changed on the screen in the messages of a feed, for as long as the feed is open.
@@ -34,10 +35,23 @@ class FeedChanges {
     }
 
     /** Saves this, and fills it again if it's new. If it isn't, what's here is what was saved, or newer. */
-    fun saver() = listSaver<FeedChanges, LongArray>(
-        save = { messages.mapNotNull { (id, changes) -> changes.save()?.let { longArrayOf(id) + it } } },
+    fun saver() = listSaver<FeedChanges, Any>(
+        save = {
+            // A message's numbers, and after them what you typed in it, if anything.
+            messages.flatMap { (id, changes) ->
+                val numbers = changes.save() ?: return@flatMap emptyList()
+                listOfNotNull(longArrayOf(id) + numbers, changes.widget.save()?.toTypedArray())
+            }
+        },
         restore = { saved ->
-            if (messages.isEmpty()) saved.associateTo(messages) { it[0] to MessageChanges.restore(it.copyOfRange(1, it.size)) }
+            if (messages.isEmpty()) {
+                saved.forEachIndexed { index, numbers ->
+                    if (numbers !is LongArray) return@forEachIndexed
+                    val changes = MessageChanges.restore(numbers.copyOfRange(1, numbers.size))
+                    (saved.getOrNull(index + 1) as? Array<*>)?.let { texts -> changes.widget.restore(texts.map { it as String }) }
+                    messages[numbers[0]] = changes
+                }
+            }
             this
         },
     )
@@ -45,14 +59,16 @@ class FeedChanges {
 
 /**
  * What you changed on the screen in a message of a feed: how much of a long one shows, spoilers you
- * opened, and code, tables and formulas you scrolled. Its row and its menu, which draws the message
- * a second time, share it.
+ * opened, code, tables and formulas you scrolled, and what you typed in a poll or to-do list. Its row
+ * and its menu, which draws the message a second time, share it.
  */
 @Stable
 class MessageChanges internal constructor(val length: MessageLength) {
     // By the keys of [MessageParts].
     private val spoilers = HashMap<Long, MutableState<Boolean>>()
     private val scrolls = HashMap<Long, ScrollState>()
+
+    val widget = WidgetDraft()
 
     /** Whether the spoiler with this [key] is open. */
     internal fun spoiler(key: Long): MutableState<Boolean> = spoilers.getOrPut(key) { mutableStateOf(false) }
@@ -63,7 +79,11 @@ class MessageChanges internal constructor(val length: MessageLength) {
     internal fun save(): LongArray? {
         val open = spoilers.filterValues { it.value }.keys
         val scrolled = scrolls.filterValues { it.value > 0 }
-        if (length.isCondensed && !(length.wasUnread && length.isTall) && open.isEmpty() && scrolled.isEmpty()) return null
+        if (length.isCondensed && !(length.wasUnread && length.isTall) && open.isEmpty() && scrolled.isEmpty() &&
+            widget.save() == null
+        ) {
+            return null
+        }
         val flags = (if (length.isCondensed) 0L else WHOLE) or (if (length.wasUnread) UNREAD else 0L)
         return longArrayOf(flags, open.size.toLong()) + open + scrolled.flatMap { (key, state) -> listOf(key, state.value.toLong()) }
     }

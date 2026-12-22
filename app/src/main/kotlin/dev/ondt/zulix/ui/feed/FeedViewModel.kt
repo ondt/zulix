@@ -400,7 +400,16 @@ class FeedViewModel @AssistedInject constructor(
     val widgets = WidgetHost(
         session.state,
         session.localSubmessages,
-        send = { messageId, event -> attempt { session.sendWidgetEvent(messageId, event) } },
+        send = { messageId, event, onFailed ->
+            attempt {
+                try {
+                    session.sendWidgetEvent(messageId, event)
+                } catch (e: Exception) {
+                    onFailed()
+                    throw e
+                }
+            }
+        },
         reply = { to, content -> session.send(content, to) },
     )
 

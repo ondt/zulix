@@ -16,33 +16,23 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.widget.Poll
 import dev.ondt.zulix.core.widget.PollOption
 import dev.ondt.zulix.ui.theme.ZulixTheme
-import kotlinx.serialization.json.JsonObject
 
 /**
  * A poll as the web app draws it (poll_widget.ts, widgets/poll_widget.hbs): the question, with a
@@ -51,37 +41,36 @@ import kotlinx.serialization.json.JsonObject
  * or takes your vote back. Without [send], it only shows.
  */
 @Composable
-internal fun PollView(poll: Poll, names: (List<Int>) -> String, send: ((JsonObject) -> Unit)?) {
-    // Null until you start or stop editing: the web app opens the field for an author whose poll has no question.
-    var editing by rememberSaveable { mutableStateOf<Boolean?>(null) }
-    val isEditing = send != null && poll.isYours && (editing ?: poll.asksForQuestion)
-    var draft by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(editing) { if (editing == true) focus.requestFocus() }
+internal fun PollView(poll: Poll, names: (List<Int>) -> String, send: SendWidgetEvent?) {
+    val draft = rememberWidgetDraft()
+    // Until you start or stop editing, the web app opens the field for an author whose poll has no question.
+    val isEditing = send != null && poll.isYours && (draft.isEditing ?: poll.asksForQuestion)
+    val focus = rememberEditFocus()
 
     fun save() {
-        poll.questionEvent(draft.text)?.let { send?.invoke(it) }
-        editing = false
+        val text = draft.heading.text
+        draft.stopEditing()
+        poll.questionEvent(text)?.let { send?.invoke(it) { draft.giveBackHeading(text) } }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(WidgetGap)) {
         WidgetHeader(
             text = poll.question, canEdit = send != null && poll.isYours, isEditing = isEditing,
             editLabel = stringResource(R.string.poll_edit_question), placeholder = stringResource(R.string.poll_add_question),
-            draft = draft, onDraft = { draft = it },
+            draft = draft.heading, onDraft = { draft.heading = it },
             onEdit = {
-                draft = TextFieldValue(poll.question, TextRange(poll.question.length))
-                editing = true
+                draft.edit(poll.question)
+                focus.request()
             },
-            onCancel = { editing = false }, onSave = ::save, focus = focus,
+            onCancel = draft::stopEditing, onSave = ::save, focus = focus.requester,
         )
         if (poll.isWaitingForQuestion) Text(stringResource(R.string.poll_please_wait), color = ZulixTheme.colors.textMuted)
         if (poll.options.isNotEmpty()) {
             Column {
-                poll.options.forEach { option -> OptionRow(option, names, send?.let { { it(poll.voteEvent(option.key)) } }) }
+                poll.options.forEach { option -> OptionRow(option, names, send?.let { { it(poll.voteEvent(option.key)) {} } }) }
             }
         }
-        if (send != null) NewOption(poll, send)
+        if (send != null) NewOption(poll, draft, send)
     }
 }
 
@@ -140,14 +129,14 @@ private fun VoteCount(count: Int, isYours: Boolean, modifier: Modifier) {
 /** The web app's option bar: a field and "Add option", which an option the poll has can't be added with. */
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
-private fun NewOption(poll: Poll, send: (JsonObject) -> Unit) {
-    var option by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
-    val text = option.text.trim()
+private fun NewOption(poll: Poll, draft: WidgetDraft, send: SendWidgetEvent) {
+    val text = draft.entry.text.trim()
     val isPresent = text.isNotEmpty() && poll.hasOption(text)
     fun add() {
-        poll.newOptionEvent(option.text)?.let {
-            send(it)
-            option = TextFieldValue()
+        val option = draft.entry.text
+        poll.newOptionEvent(option)?.let {
+            draft.clearEntry()
+            send(it) { draft.giveBackEntry(option) }
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -157,8 +146,8 @@ private fun NewOption(poll: Poll, send: (JsonObject) -> Unit) {
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             WidgetField(
-                option,
-                { option = it },
+                draft.entry,
+                { draft.entry = it },
                 stringResource(R.string.poll_new_option),
                 Modifier.weight(1f).widthIn(min = 160.dp).fillMaxRowHeight(),
                 ImeAction.Done,

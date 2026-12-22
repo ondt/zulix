@@ -38,8 +38,8 @@ import kotlinx.serialization.json.JsonObject
 class WidgetHost(
     val realm: StateFlow<RealmState?>,
     val local: StateFlow<Map<Long, List<LocalSubmessage>>>,
-    /** Sends a widget event of yours for a message; the session shows it at once and handles failure. */
-    val send: ((messageId: Long, event: JsonObject) -> Unit)? = null,
+    /** Sends a widget event of yours for a message; the session shows it at once. If it can't be sent, onFailed runs. */
+    val send: ((messageId: Long, event: JsonObject, onFailed: () -> Unit) -> Unit)? = null,
     /** Sends a message, as a bot's buttons do; it shows in the feed while on its way, like one you typed. */
     val reply: ((to: Conversation, content: String) -> Unit)? = null,
 ) {
@@ -54,6 +54,11 @@ val LocalWidgetHost = staticCompositionLocalOf<WidgetHost?> { null }
  * parts that take taps (options, tasks, buttons, fields) don't keep the message's menu away.
  */
 internal val LocalWidgetLongPress = compositionLocalOf<(() -> Unit)?> { null }
+
+/** Sends an event for one widget. If it can't be sent, onFailed runs, also when the widget isn't on the screen anymore. */
+internal fun interface SendWidgetEvent {
+    operator fun invoke(event: JsonObject, onFailed: () -> Unit)
+}
 
 private val noLocal = MutableStateFlow<Map<Long, List<LocalSubmessage>>>(emptyMap())
 private val noRealm = MutableStateFlow<RealmState?>(null)
@@ -72,7 +77,7 @@ fun MessageBody(message: Message, onLongPress: () -> Unit) {
     val widget = remember(message.senderId, message.submessages, mine, self) {
         Widgets.of(message.senderId, message.submessages, self, mine)
     }
-    val send: ((JsonObject) -> Unit)? = host?.send?.let { { event -> it(message.id, event) } }
+    val send: SendWidgetEvent? = host?.send?.let { send -> SendWidgetEvent { event, onFailed -> send(message.id, event, onFailed) } }
     val haptics = LocalHapticFeedback.current
     val longPress = remember(onLongPress, haptics) {
         {
