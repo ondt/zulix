@@ -52,9 +52,11 @@ internal val JsonElement.isOn get() = this == ON
 
 internal val ON = JsonPrimitive(true)
 internal val OFF = JsonPrimitive(false)
+internal fun onOrOff(isOn: Boolean) = if (isOn) ON else OFF
 
 /** What you changed, for telling that the server refused it. */
 enum class ChangeKind {
+    STAR,
     COLLAPSE,
     LINK_PREVIEWS,
     OTHER,
@@ -63,6 +65,7 @@ enum class ChangeKind {
 internal val ChangeKey.kind: ChangeKind
     get() = when (this) {
         is ChangeKey.Flag -> when (flag) {
+            MessageFlag.STARRED -> ChangeKind.STAR
             MessageFlag.COLLAPSED -> ChangeKind.COLLAPSE
             MessageFlag.HIDE_LINK_PREVIEWS -> ChangeKind.LINK_PREVIEWS
             else -> ChangeKind.OTHER

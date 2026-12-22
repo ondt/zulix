@@ -4,6 +4,7 @@ import dev.ondt.zulix.core.api.Event
 import dev.ondt.zulix.core.api.UnreadableAnswerException
 import dev.ondt.zulix.core.api.ZulipApi
 import dev.ondt.zulix.core.api.ZulipException
+import dev.ondt.zulix.core.model.MessageFlag
 import dev.ondt.zulix.core.store.LocalChanges
 import dev.ondt.zulix.core.store.MessageFlags
 import dev.ondt.zulix.core.store.StoredMessage
@@ -445,8 +446,27 @@ internal class WaitingChanges(
     /** Whether register says what the server has, which is newer than any event of an earlier queue. */
     private val ChangeKey.isInRegister: Boolean
         get() = when (this) {
-            is ChangeKey.Flag -> false
+            is ChangeKey.Flag -> flag == MessageFlag.STARRED
         }
+
+    /**
+     * What register says the server has: [value] of each change, or null where it doesn't tell. A
+     * request under way may still change that, and says so itself.
+     */
+    fun hearState(value: (ChangeKey) -> JsonElement?) {
+        for (change in waiting.values.toList()) {
+            if (change.isSending) continue
+            change.onServer = value(change.key) ?: continue
+            change.isUncertain = false
+            if (change.wanted == change.onServer) settle(change)
+        }
+        save()
+    }
+
+    /** [state] with your changes. */
+    fun over(state: RealmState): RealmState = state.with(waiting.mapValues { it.value.wanted })
+
+    private fun RealmState.with(values: Map<ChangeKey, JsonElement>) = eventsOf(values).fold(this) { state, event -> state.reduce(event) }
 
     /** [LocalChanges.Watch], also for a new state. */
     inner class Watch(
@@ -454,6 +474,9 @@ internal class WaitingChanges(
         val known: HashMap<ChangeKey, JsonElement>,
     ) : LocalChanges.Watch {
         private fun values() = known + waiting.mapValues { it.value.wanted }
+
+        /** [state], which register just told, as you left it. */
+        fun over(state: RealmState): RealmState = state.with(values())
 
         override fun over(rows: List<StoredMessage>): List<StoredMessage> {
             val ids = rows.mapTo(HashSet()) { it.id }

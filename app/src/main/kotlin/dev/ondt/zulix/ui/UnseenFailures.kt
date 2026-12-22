@@ -86,5 +86,6 @@ private val ChangeKind.failureText
     get() = when (this) {
         ChangeKind.COLLAPSE -> R.string.unseen_collapse
         ChangeKind.LINK_PREVIEWS -> R.string.unseen_link_previews
+        ChangeKind.STAR -> R.string.unseen_star
         ChangeKind.OTHER -> R.string.unseen_change
     }

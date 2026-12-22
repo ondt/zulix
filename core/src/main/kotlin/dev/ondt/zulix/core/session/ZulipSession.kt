@@ -662,6 +662,7 @@ class ZulipSession(
         tasks.show(Task.LoadingAccount(Task.LoadingAccount.Phase.Waiting))
         val times = RegisterTimes(api.timeSource)
         val confirmed = LinkedHashSet<Long>().also { confirmedReads = it }
+        val watch = waiting.watch()
         val snapshot = try {
             api.register(idleQueueTimeout = if (lasting) LASTING_QUEUE.inWholeSeconds.toInt() else null) { progress ->
                 times.on(progress)
@@ -679,6 +680,7 @@ class ZulipSession(
             tasks.update(Task.LoadingAccount())
             if (e !is CancellationException) debugLog("Register: failed ${times.failed()}")
             confirmedReads = null
+            watch.end()
             throw e
         }
         confirmedReads = null
@@ -693,7 +695,14 @@ class ZulipSession(
         if (shown != null) wasShown = true
         // Messages read here that the server didn't know of yet when it made this stay read.
         val readHere = pendingRead + confirmed
-        val state = RealmState.from(snapshot).let { it.copy(unreads = it.unreads.remove(readHere)) }
+        val told = RealmState.from(snapshot)
+        waiting.hearState { key ->
+            when (key) {
+                is ChangeKey.Flag -> if (key.flag == MessageFlag.STARRED) onOrOff(key.messageId in told.starred) else null
+            }
+        }
+        val state = watch.over(told).let { it.copy(unreads = it.unreads.remove(readHere)) }
+        watch.end()
         _state.value = state
         val isFirst = !isRegistered
         isRegistered = true
@@ -937,7 +946,7 @@ class ZulipSession(
             val queues = store.queues()
             val current = realm?.takeIf { it.featureLevel == queues?.featureLevel }?.let { withStored(it) }
             if (current == null || _state.value != null || isClosed) return
-            _state.value = current.copy(unreads = current.unreads.remove(pendingRead))
+            _state.value = waiting.over(current).let { it.copy(unreads = it.unreads.remove(pendingRead)) }
             isFromSaved = true
             store.resumeHere()
             takeUp(queues)
@@ -2017,7 +2026,8 @@ class ZulipSession(
         }
     }
 
-    suspend fun setStarred(messageId: Long, starred: Boolean) = api.updateFlag(listOf(messageId), MessageFlag.STARRED, starred)
+    /** Stars a message, or takes the star off, as [setFlag] does. */
+    suspend fun setStarred(messageId: Long, starred: Boolean) = setFlag(messageId, MessageFlag.STARRED, starred)
 
     /** Collapses a message to a bar, or shows it again, as [setFlag] does. */
     suspend fun setCollapsed(messageId: Long, collapsed: Boolean) = setFlag(messageId, MessageFlag.COLLAPSED, collapsed)
@@ -2031,10 +2041,10 @@ class ZulipSession(
      * refused. The change doesn't need the caller to stay for that.
      */
     private suspend fun setFlag(messageId: Long, flag: String, on: Boolean) {
-        val value = if (on) ON else OFF
+        val value = onOrOff(on)
         waiting.setAndWait(listOf(ChangeKey.Flag(messageId, flag)), value, prepare = { loadIntoCache(listOf(messageId)) }) {
             // One that's gone has nothing to change.
-            cache[messageId]?.let { if (flag in it.flags) ON else OFF } ?: value
+            cache[messageId]?.let { onOrOff(flag in it.flags) } ?: value
         }
     }
 
