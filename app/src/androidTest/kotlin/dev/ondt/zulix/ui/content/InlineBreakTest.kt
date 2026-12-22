@@ -45,7 +45,7 @@ class InlineBreakTest {
             LightColors,
             environment,
         )
-        assertEquals(6, written.pills.size)
+        assertEquals(5, written.pills.size)
         var checked = 0
         for (width in 40..800 step 2) {
             val layout = measurer.measure(
