@@ -15,6 +15,7 @@ compose-bom = "2026.12.00"
 activity = "1.13.1"
 core-ktx = "1.20.0"
 splashscreen = "1.2.0"
+exifinterface = "1.4.2"
 lifecycle = "2.11.1"
 # TODO: When a Navigation 3 release adds predictivePopTransformSpec, use it for ui/ScreenBack.kt's
 # drawing of the back gesture.
@@ -50,6 +51,7 @@ androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "core-ktx
 androidx-core-splashscreen = { module = "androidx.core:core-splashscreen", version.ref = "splashscreen" }
 androidx-datastore = { module = "androidx.datastore:datastore", version.ref = "datastore" }
 androidx-datastore-preferences = { module = "androidx.datastore:datastore-preferences", version.ref = "datastore" }
+androidx-exifinterface = { module = "androidx.exifinterface:exifinterface", version.ref = "exifinterface" }
 androidx-hilt-compiler = { module = "androidx.hilt:hilt-compiler", version.ref = "androidx-hilt" }
 androidx-hilt-viewmodel-compose = { module = "androidx.hilt:hilt-lifecycle-viewmodel-compose", version.ref = "androidx-hilt" }
 androidx-hilt-work = { module = "androidx.hilt:hilt-work", version.ref = "androidx-hilt" }

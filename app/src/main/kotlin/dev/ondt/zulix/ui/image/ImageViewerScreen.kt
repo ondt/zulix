@@ -2,6 +2,7 @@ package dev.ondt.zulix.ui.image
 
 import android.animation.ValueAnimator
 import android.content.ClipData
+import android.graphics.RectF
 import android.os.Build
 import android.text.format.Formatter
 import android.widget.Toast
@@ -124,6 +125,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import coil3.BitmapImage
+import coil3.ImageLoader
+import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
@@ -135,9 +138,7 @@ import coil3.request.CachePolicy
 import coil3.request.ErrorResult
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
-import coil3.request.allowHardware
 import coil3.request.crossfade
-import coil3.request.maxBitmapSize
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.content.sendsLoginTo
 import dev.ondt.zulix.core.session.ConnectionStatus
@@ -155,15 +156,16 @@ import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.viewerImages
 import dev.ondt.zulix.ui.home.loadingSemantics
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.net.URI
 import kotlin.math.abs
-import kotlin.math.ceil
 import kotlin.math.roundToInt
-import kotlin.math.sqrt
 
 /**
  * The images of a view, to swipe between. Opened from a feed, it's a second view of that feed
@@ -668,7 +670,7 @@ private fun ImagePage(
     var thumbnailState by remember(thumbnailRequest) { mutableStateOf<AsyncImagePainter.State>(AsyncImagePainter.State.Empty) }
     val full = (state as? AsyncImagePainter.State.Success)?.result
     val hasFull = full != null
-    val sharp = rememberSharpPicture(url, full, isZoomed = zoom.scale > Zoom.MIN, isSettled = isSettled)
+    val sharp = rememberSharpPicture(url, full, zoom, place, isSettled)
     val hasThumbnail = thumbnailState is AsyncImagePainter.State.Success
     // Until the picture's own size is known, the small picture's, the one it grows from, then the whole room.
     val intrinsic = (state.painter ?: thumbnailState.painter)?.intrinsicSize?.takeIf { it.isSpecified }
@@ -714,6 +716,7 @@ private fun ImagePage(
                     val right = (insets.getRight(this, layoutDirection) * shown).roundToInt()
                     // The notice's room holds the navigation bar's too.
                     val bottom = (maxOf(insets.getBottom(this).toFloat(), noticeRoom.value) * shown).roundToInt()
+                    place.page = IntSize(constraints.maxWidth, constraints.maxHeight)
                     val width = (constraints.maxWidth - left - right).coerceAtLeast(0)
                     val height = (constraints.maxHeight - top - bottom).coerceAtLeast(0)
                     val placeable = measurable.measure(Constraints.fixed(width, height))
@@ -782,7 +785,17 @@ private fun ImagePage(
                         // a pixel here is 8 at the largest zoom.
                         val fitted = fit(intrinsic, size).size
                         val at = Alignment.Center.align(fitted.roundToIntSize(), size.roundToIntSize(), layoutDirection)
-                        translate(at.x.toFloat(), at.y.toFloat()) { with(sharp) { draw(fitted) } }
+                        when (sharp) {
+                            is Sharp.Whole -> translate(at.x.toFloat(), at.y.toFloat()) { with(sharp.painter) { draw(fitted) } }
+
+                            is Sharp.Part -> translate(at.x.toFloat(), at.y.toFloat()) {
+                                with(sharp.part) {
+                                    drawOver(fitted) {
+                                        translate(-at.x.toFloat(), -at.y.toFloat()) { this@drawWithContent.drawContent() }
+                                    }
+                                }
+                            }
+                        }
                     },
                 )
             }
@@ -854,37 +867,84 @@ private fun ImagePage(
     }
 }
 
+/** What a zoomed page shows in more detail than the picture fitted to the screen: all of it, or a part. */
+private sealed interface Sharp {
+    class Whole(val painter: Painter) : Sharp
+
+    class Part(val part: PicturePart) : Sharp
+}
+
 /**
- * The picture at [url] in its own size, to zoom into, or null for the one fitted to the screen
- * ([full]) to stay. It takes tens of megabytes, so it's loaded only once you zoom in, it goes when
- * the pager leaves the page, and Coil's memory cache doesn't keep it. Its file is in Coil's disk cache
- * by then. Coil makes it 4096 px on its longer side at most, but a long one, such as a screenshot
- * of a whole page, may have as many pixels as 4096 x 4096. If it can't be loaded, or it was no
- * larger, the fitted one stays. So does a moving one, which would start over and is drawn sharp anyway.
+ * The picture at [url] in more detail, to zoom into, or null for the one fitted to the screen
+ * ([full]) to stay. It's loaded only once you zoom in and goes when the pager leaves the page, and
+ * Coil's memory cache doesn't keep it. Its file is in Coil's disk cache by then.
+ *
+ * A picture of up to [MAX_WHOLE_SIDE] on a side is loaded whole, so that it's sharp wherever it's
+ * moved. Of a larger one, only the part on the screen is, again and again as you move, one decode at
+ * a time and always for where you're then ([PictureParts]).
+ *
+ * One Android decodes no parts of is loaded whole, scaled down to that size by Coil. If it can't be
+ * loaded, or it was no larger, the fitted one stays. So does a moving one, which would start over and
+ * is drawn sharp anyway.
  */
 @Composable
-private fun rememberSharpPicture(url: String, full: SuccessResult?, isZoomed: Boolean, isSettled: Boolean): Painter? {
+private fun rememberSharpPicture(url: String, full: SuccessResult?, zoom: Zoom, place: Place, isSettled: Boolean): Sharp? {
     val context = LocalPlatformContext.current
+    val isZoomed = zoom.scale > Zoom.MIN
+    val latestZoom by rememberUpdatedState(zoom)
     // Kept when zoomed out again, until the page is left.
     var isWanted by remember(url, isSettled) { mutableStateOf(false) }
     LaunchedEffect(url, isSettled, isZoomed) { if (isSettled && isZoomed) isWanted = true }
     val loads = isWanted && full != null && full.isSampled && full.image is BitmapImage
-    var sharp by remember(url, loads) { mutableStateOf<Painter?>(null) }
+    var sharp by remember(url, loads) { mutableStateOf<Sharp?>(null) }
     LaunchedEffect(url, loads) {
-        if (!loads || full == null) return@LaunchedEffect
-        val request = ImageRequest.Builder(context).data(url).size(coil3.size.Size.ORIGINAL).memoryCachePolicy(CachePolicy.DISABLED)
-        val aspect = full.image.width.toFloat() / full.image.height
-        if (maxOf(aspect, 1 / aspect) > LONG_ASPECT) {
-            // The pixels a square one may have, in this one's shape. Not every graphics chip takes a
-            // hardware bitmap that long; Android draws an ordinary one in parts.
-            request.maxBitmapSize(
-                coil3.size.Size(ceil(MAX_SHARP_SIDE * sqrt(aspect)).toInt(), ceil(MAX_SHARP_SIDE / sqrt(aspect)).toInt()),
-            ).allowHardware(false)
+        if (!loads) return@LaunchedEffect
+        val loader = SingletonImageLoader.get(context)
+        val parts = PictureParts.open(loader, url)
+        try {
+            if (parts == null || maxOf(parts.size.width, parts.size.height) <= MAX_WHOLE_SIDE) {
+                sharp = loadWhole(context, loader, url)
+                // A 16-bit one may be too large to draw whole.
+                if (sharp != null || parts == null) return@LaunchedEffect
+            }
+            var part: PicturePart? = null
+            snapshotFlow { latestZoom to place.visible(latestZoom, parts.size) }.conflate().collect { (at, visible) ->
+                val density = visible.width() / place.page.width
+                if (sharp is Sharp.Whole || at.scale <= Zoom.MIN || part?.covers(visible, density) == true) return@collect
+                val next = withContext(PictureParts.thread) { runCatching { parts.decode(visible, density) }.getOrNull() }
+                val last = part
+                if (next == null) {
+                    if (last == null) sharp = loadWhole(context, loader, url)
+                    return@collect
+                }
+                part = next
+                sharp = Sharp.Part(next)
+                // The last one may still be on its way to the screen.
+                repeat(2) { withFrameNanos {} }
+                last?.recycle()
+            }
+        } finally {
+            if (parts != null) withContext(NonCancellable + PictureParts.thread) { parts.close() }
         }
-        val image = (SingletonImageLoader.get(context).execute(request.build()) as? SuccessResult)?.image
-        if (image != null && image.size <= MAX_DRAWN_BYTES) sharp = image.asPainter(context)
     }
     return sharp
+}
+
+private suspend fun loadWhole(context: PlatformContext, loader: ImageLoader, url: String): Sharp.Whole? {
+    val request = ImageRequest.Builder(context).data(url).size(coil3.size.Size.ORIGINAL).memoryCachePolicy(CachePolicy.DISABLED).build()
+    val image = (loader.execute(request) as? SuccessResult)?.image
+    return image?.takeIf { it.size <= MAX_DRAWN_BYTES }?.let { Sharp.Whole(it.asPainter(context)) }
+}
+
+/** What the page shows of a picture of [size] at [zoom], in the picture's pixels: also what's under the bars. */
+private fun Place.visible(zoom: Zoom, size: Size): RectF {
+    val room = room.toSize()
+    val fitted = fit(size, room)
+    val perPixel = size.width / (fitted.width * zoom.scale)
+    val corner = zoom.onScreen(fitted.topLeft, room) + origin
+    return RectF(-corner.x, -corner.y, page.width - corner.x, page.height - corner.y).apply {
+        set(left * perPixel, top * perPixel, right * perPixel, bottom * perPixel)
+    }
 }
 
 /** A quiet line near the bottom, as the startup's progress lines are, above Android's buttons. */
@@ -1126,11 +1186,8 @@ private const val PREFETCH_THUMBNAILS = 3
 /** How long the full picture may take over the small one before a line says it's loading. */
 private const val STATUS_DELAY_MILLIS = 500L
 
-/** The most pixels Coil lets a bitmap's side have, and the side of the square whose pixels a long one may have. */
-private const val MAX_SHARP_SIDE = 4096
-
-/** How many times longer than wide, or wider than long, a picture is to count as long. */
-private const val LONG_ASPECT = 3f
+/** The most pixels Coil lets a bitmap's side have. A picture this large takes 64 MB. */
+private const val MAX_WHOLE_SIDE = 4096
 
 /** Android refuses to draw a larger bitmap, and throws. Only a 16-bit picture gets there. */
 private const val MAX_DRAWN_BYTES = 100L * 1024 * 1024
@@ -1257,13 +1314,14 @@ private fun Modifier.fadingWith(morph: EntryMorph?, layer: GraphicsLayer) = if (
 
 /**
  * The picture's room on its page: its place, inside the back gesture's layer, for the spot to be
- * found in, its top left corner on the screen and its size, for the gestures, and the fitted
- * picture's size in it.
+ * found in, its top left corner on the page and its size, for the gestures, the page's size, and the
+ * fitted picture's size in it.
  */
 private class Place {
     var coordinates: LayoutCoordinates? = null
-    var origin = Offset.Zero
+    var origin by mutableStateOf(Offset.Zero)
     var room by mutableStateOf(IntSize.Zero)
+    var page by mutableStateOf(IntSize.Zero)
     var picture = Size.Zero
 }
 
