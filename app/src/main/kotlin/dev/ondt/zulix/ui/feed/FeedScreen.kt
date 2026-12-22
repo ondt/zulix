@@ -334,7 +334,7 @@ fun FeedScreen(
                 quickReactions = remember(current) { viewModel.menu.quickReactions.value },
                 tiles = remember(current) { viewModel.menu.tiles.value },
                 onReact = { viewModel.toggleReaction(message, it) },
-                onMoreEmoji = { viewModel.pickReaction(message) },
+                newEmojiChoices = viewModel::newEmojiChoices,
                 onAction = { action ->
                     val with = MessageActionScope(message, realm, text, viewModel, current, clipboard) {
                         viewModel.actionDialog = it
@@ -344,6 +344,7 @@ fun FeedScreen(
                 onCustomize = { current.navigate(Screen.MessageMenuSettings) },
                 onDismiss = {
                     viewModel.pressed = null
+                    current.emojiChoices?.sections?.close()
                     current.closed.complete()
                     viewModel.menu.refresh()
                 },
@@ -352,15 +353,6 @@ fun FeedScreen(
     }
     DetachedFilesDialog(viewModel, realm)
     viewModel.actionDialog?.let { dialog -> dialog { viewModel.actionDialog = null } }
-    viewModel.reactingTo?.let { (message, choices) ->
-        EmojiPickerSheet(
-            realm,
-            remember(message) { message.reactions.filter { it.userId == realm.selfUserId }.mapTo(HashSet()) { it.emoji } },
-            choices,
-            { viewModel.toggleReaction(message, it) },
-            { viewModel.reactingTo = null },
-        )
-    }
     viewModel.reactorsOf?.let { (id, emoji) ->
         // Looked up each time, so the list stays current. It closes when the last reaction goes.
         val message = state?.feed?.messages?.find { it.id == id && it.reactions.isNotEmpty() }

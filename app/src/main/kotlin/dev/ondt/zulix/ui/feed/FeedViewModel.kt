@@ -462,14 +462,8 @@ class FeedViewModel @AssistedInject constructor(
     /** The message whose menu is open. */
     var pressed by mutableStateOf<PressedMessage?>(null)
 
-    /** The message the emoji picker is open for. */
-    var reactingTo by mutableStateOf<Reacting?>(null)
-
-    data class Reacting(val message: Message, val choices: EmojiChoices)
-
-    fun pickReaction(message: Message) {
-        reactingTo = Reacting(message, EmojiChoices(session, viewModelScope))
-    }
+    /** For the emoji picker the message's menu turns into. */
+    fun newEmojiChoices() = EmojiChoices(session, viewModelScope)
 
     /** The message, and the reaction held, whose people show. */
     var reactorsOf by mutableStateOf<Pair<Long, Emoji>?>(null)

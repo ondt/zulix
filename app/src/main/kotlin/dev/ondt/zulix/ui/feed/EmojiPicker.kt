@@ -171,8 +171,9 @@ fun EmojiPickerSheet(
     }
 }
 
+/** What's in the sheet, for a sheet that shows something else before. */
 @Composable
-private fun EmojiPicker(realm: RealmState, yours: Set<Emoji>, choices: EmojiChoices, onPick: (Emoji) -> Unit) =
+internal fun EmojiPicker(realm: RealmState, yours: Set<Emoji>, choices: EmojiChoices, onPick: (Emoji) -> Unit) =
     BoxWithConstraints(Modifier.fillMaxWidth().fillMaxHeight(0.8f)) {
         val columns = columnsFor(maxWidth)
         var query by rememberSaveable { mutableStateOf("") }

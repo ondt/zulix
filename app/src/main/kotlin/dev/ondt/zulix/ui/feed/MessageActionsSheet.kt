@@ -1,8 +1,14 @@
 package dev.ondt.zulix.ui.feed
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -38,7 +44,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SheetState
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -54,6 +62,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -75,6 +84,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.AlignmentLine
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInWindow
@@ -89,6 +99,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.style.TextAlign
@@ -149,8 +160,14 @@ class PressedMessage(val message: Message, internal val changes: MessageChanges)
     /** The row as it's drawn now. */
     internal var picture: GraphicsLayer? by mutableStateOf(null)
 
-    /** Whether the menu shows the message, so its row is an empty space. */
-    internal var isLifted: State<Boolean>? by mutableStateOf(null)
+    /** How much of its row the feed shows, from 0 to 1: nothing while the menu shows the message instead. */
+    internal var rowAlpha: State<Float>? by mutableStateOf(null)
+
+    /** The emoji picker's, from the first touch of the button for it. */
+    internal var emojiChoices: EmojiChoices? by mutableStateOf(null)
+
+    /** Whether the menu has turned into the emoji picker. */
+    internal var isPicking by mutableStateOf(false)
 }
 
 /** Where a row is, on the screen, and between which heights the feed shows it, where it cuts it off. */
@@ -178,7 +195,7 @@ internal fun Modifier.pressedRow(pressed: PressedMessage): Modifier {
             cutAbove = (position.y + shown.top - top).takeIf { shown.top > top },
             cutBelow = (position.y + shown.bottom - top).takeIf { shown.bottom < bottom },
         ).takeIf { !shown.isEmpty }
-    }.graphicsLayer { alpha = if (pressed.isLifted?.value == true) 0f else 1f }
+    }.graphicsLayer { alpha = pressed.rowAlpha?.value ?: 1f }
         .drawWithContent {
             picture.record { this@drawWithContent.drawContent() }
             drawLayer(picture)
@@ -206,6 +223,15 @@ private const val SCRIM_ALPHA = 0.62f
 /** From here on the row counts as lifted: the message has moved by less than a pixel or so. */
 private const val LIFTED = 0.001f
 
+/** How long the menu takes to turn into the emoji picker, and the parts of that in which one fades out and the other in. */
+private const val TURN_MILLIS = 250
+private const val MENU_FADE = 0.3f
+private const val PICKER_FADE_START = 0.15f
+private const val PICKER_FADE = 0.45f
+
+/** Material's emphasized decelerate: it sets off at once, as what comes is there already. */
+private val TurnEasing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+
 /**
  * The menu of a message: a sheet with quick reactions, the actions chosen as tiles and the rest as
  * a list, and above it the message itself, bright over the dimmed feed.
@@ -219,6 +245,8 @@ private const val LIFTED = 0.001f
  *
  * At its row, the message looks exactly as the row does, and it turns into a card on the way: see
  * [PressedCard].
+ *
+ * The button for more emoji turns the menu into the emoji picker, in the same sheet: see [MenuOrPicker].
  *
  * [quickReactions] and [tiles] have to stay the same while it's open. It stays open as the screen
  * turns.
@@ -235,13 +263,20 @@ fun MessageActionsSheet(
     quickReactions: List<Emoji>,
     tiles: List<MessageAction>,
     onReact: (Emoji) -> Unit,
-    onMoreEmoji: () -> Unit,
+    /** Makes what the emoji picker shows. [onDismiss] has to close it. */
+    newEmojiChoices: () -> EmojiChoices,
     onAction: (MessageAction) -> Unit,
     onCustomize: () -> Unit,
     onDismiss: () -> Unit,
 ) = SheetWindow(onDismiss) { backShrinking ->
     val scope = rememberCoroutineScope()
-    val sheet = rememberModalBottomSheetState()
+    val menuSheet = rememberModalBottomSheetState()
+    // The picker's has no half-open stop, and starts out open, where the menu was.
+    val pickerSheet = rememberBottomSheetState(SheetValue.Expanded, setOf(SheetValue.Hidden, SheetValue.Expanded))
+    val sheet = if (pressed.isPicking) pickerSheet else menuSheet
+    // From the menu, 0, to the emoji picker, 1.
+    val turning = remember { Animatable(if (pressed.isPicking) 1f else 0f) }
+    LaunchedEffect(pressed.isPicking) { if (pressed.isPicking) turning.animateTo(1f, tween(TURN_MILLIS, easing = LinearEasing)) }
 
     /** Waits until the feed has drawn the row again, under the message that's back over it. */
     suspend fun showRow() = repeat(2) { withFrameNanos {} }
@@ -260,7 +295,7 @@ fun MessageActionsSheet(
         }
     }
 
-    LaunchedEffect(sheet) {
+    LaunchedEffect(Unit) {
         // The screen turned while it was closing.
         if (pressed.isClosing) {
             onDismiss()
@@ -270,7 +305,7 @@ fun MessageActionsSheet(
         // The window comes up with the message exactly over its row, so the row can go unnoticed.
         repeat(2) { withFrameNanos {} }
         // After the screen turned, it's open already.
-        if (!sheet.isVisible) sheet.show()
+        if (!pressed.isPicking && !menuSheet.isVisible) menuSheet.show()
     }
     BoxWithConstraints(Modifier.fillMaxSize().semantics { isTraversalGroup = true }) {
         val density = LocalDensity.current
@@ -279,12 +314,13 @@ fun MessageActionsSheet(
         val gap = with(density) { CardGap.roundToPx() }
         // On a short screen with large text the menu needs the room more.
         val cardMin = min(with(density) { (CardMinHeight * fontScale.coerceAtLeast(1f)).roundToPx() }, height * 3 / 10)
-        val place = remember(sheet) { SheetPlace(sheet, backShrinking) }
+        val place = remember { SheetPlace(menuSheet, pickerSheet, turning::value, backShrinking) }
         SideEffect { place.windowHeight = height }
-        val isLifted = remember(place) { derivedStateOf { place.lift > LIFTED } }
-        DisposableEffect(pressed, isLifted) {
-            pressed.isLifted = isLifted
-            onDispose { pressed.isLifted = null }
+        // The row comes back in the dimmed feed as the message fades out for the picker.
+        val rowAlpha = remember(place) { derivedStateOf { if (place.lift > LIFTED) turning.value else 1f } }
+        DisposableEffect(pressed, rowAlpha) {
+            pressed.rowAlpha = rowAlpha
+            onDispose { pressed.rowAlpha = null }
         }
 
         val closeLabel = stringResource(R.string.dismiss)
@@ -316,13 +352,37 @@ fun MessageActionsSheet(
             containerColor = ZulixTheme.colors.navigation,
         ) {
             val maxHeight = with(density) { (height - top - cardMin - gap).toDp() } - HandleHeight
-            MenuContent(
-                pressed, realm, quickReactions, tiles,
-                onReact = { close(now = { onReact(it) }) },
-                onMoreEmoji = { close(then = onMoreEmoji) },
-                onAction = { close(now = { onAction(it) }) },
-                onCustomize = { close(then = onCustomize) },
-                Modifier.heightIn(max = maxHeight),
+            val react = { emoji: Emoji -> close(now = { onReact(emoji) }) }
+            val prepare = { if (pressed.emojiChoices == null) pressed.emojiChoices = newEmojiChoices() }
+            MenuOrPicker(
+                place,
+                turning::value,
+                pressed.isPicking,
+                menu = {
+                    MenuContent(
+                        pressed, realm, quickReactions, tiles, react,
+                        onTouchMoreEmoji = prepare,
+                        onMoreEmoji = {
+                            if (!pressed.isClosing && !pressed.isPicking) {
+                                prepare()
+                                place.beforeTurn()
+                                pressed.isPicking = true
+                            }
+                        },
+                        onAction = { close(now = { onAction(it) }) },
+                        onCustomize = { close(then = onCustomize) },
+                        Modifier.heightIn(max = maxHeight),
+                    )
+                },
+                picker = pressed.emojiChoices?.let { choices ->
+                    {
+                        val message = pressed.message
+                        val yours = remember(message) {
+                            message.reactions.filter { it.userId == realm.selfUserId }.mapTo(HashSet()) { it.emoji }
+                        }
+                        EmojiPicker(realm, yours, choices, react)
+                    }
+                },
             )
         }
         // The list scrolls behind the buttons of 3-button navigation, which need a plain ground.
@@ -333,16 +393,96 @@ fun MessageActionsSheet(
                 .graphicsLayer { alpha = place.lift }
                 .background(ZulixTheme.colors.navigation.copy(alpha = 0.9f)),
         )
-        PressedCard(pressed, item, realm, text, place, top, gap, onClick = { close() }, sides)
+        val showsCard by remember { derivedStateOf { turning.value < MENU_FADE } }
+        if (showsCard) {
+            val fading = Modifier.graphicsLayer { alpha = menuAlpha(turning.value) }
+            PressedCard(pressed, item, realm, text, place, top, gap, onClick = { close() }, sides.then(fading))
+        }
+    }
+}
+
+private fun menuAlpha(turning: Float) = (1f - turning / MENU_FADE).coerceAtLeast(0f)
+
+/**
+ * What's in the sheet: the menu, or the emoji picker once [isPicking].
+ *
+ * One turns into the other as [turning] goes from 0 to 1. The sheet starts as tall as what showed
+ * of it, so its edge doesn't jump, and grows to the picker's height, while the menu fades out and
+ * the picker in. Both are laid out only once for that. The [picker] can be there before, so that
+ * composing it doesn't hold up the turn: it's laid out then, but neither shows nor can be reached.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MenuOrPicker(
+    place: SheetPlace,
+    turning: () -> Float,
+    isPicking: Boolean,
+    menu: @Composable () -> Unit,
+    picker: @Composable (() -> Unit)?,
+) {
+    val showsMenu by remember { derivedStateOf { turning() < MENU_FADE } }
+    val title = stringResource(R.string.emoji_more)
+    Layout(
+        contents = listOf(
+            { if (showsMenu) Box(if (isPicking) Modifier.clearAndSetSemantics {} else Modifier) { menu() } },
+            {
+                if (picker != null) {
+                    // As Material's modal sheet has it: above the keyboard too.
+                    Box(Modifier.semantics { paneTitle = title }.windowInsetsPadding(BottomSheetDefaults.standardWindowInsets)) { picker() }
+                }
+            },
+        ),
+    ) { (menus, pickers), constraints ->
+        val loose = constraints.copy(minHeight = 0)
+        val from = menus.firstOrNull()?.measure(loose)
+        val to = pickers.firstOrNull()?.measure(loose)
+        val height = if (isPicking && to != null) {
+            lerp(place.heightBefore, to.height, TurnEasing.transform(turning()))
+        } else {
+            from?.height ?: 0
+        }
+        if (!isPicking) place.contentHeight = height
+        layout(constraints.maxWidth, height) {
+            from?.placeWithLayer(0, 0) { alpha = menuAlpha(turning()) }
+            if (isPicking) to?.placeWithLayer(0, 0) { alpha = ((turning() - PICKER_FADE_START) / PICKER_FADE).coerceIn(0f, 1f) }
+        }
     }
 }
 
 /** Where the sheet is, from the top of the window, in pixels. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Stable
-private class SheetPlace(private val sheet: SheetState, private val backShrinking: () -> Float) {
+private class SheetPlace(
+    private val menu: SheetState,
+    private val picker: SheetState,
+    private val turning: () -> Float,
+    private val backShrinking: () -> Float,
+) {
     var windowHeight by mutableIntStateOf(0)
     var sheetHeight by mutableIntStateOf(0)
+
+    /** The menu's, without the sheet's handle. */
+    var contentHeight = 0
+
+    /** How much of the menu showed when it turned into the picker, how open it was, and where the message ended. */
+    var heightBefore = 0
+        private set
+    private var liftBefore = 1f
+    private var cardEdgeBefore by mutableStateOf<Float?>(null)
+
+    /** The picker's is only there once the sheet has been laid out with it. */
+    private val sheet get() = if (picker.hasExpandedState) picker else menu
+
+    /** The menu turns into the picker now, from where it is. */
+    fun beforeTurn() {
+        val hidden = (edge + sheetHeight - windowHeight).coerceAtLeast(0f)
+        heightBefore = (contentHeight - hidden.roundToInt()).coerceAtLeast(0)
+        liftBefore = lift
+        cardEdgeBefore = cardEdge
+    }
+
+    /** The edge the message stands on. It stays where it is while the picker opens. */
+    val cardEdge: Float get() = cardEdgeBefore ?: min(edge, opened)
 
     /** The sheet's top edge. Its state has none before the first layout. */
     val edge: Float get() = if (sheetHeight == 0) windowHeight.toFloat() else sheet.requireOffset()
@@ -354,7 +494,9 @@ private class SheetPlace(private val sheet: SheetState, private val backShrinkin
     val lift: Float
         get() {
             val travel = windowHeight - opened
-            return if (sheetHeight == 0 || travel <= 0f) 0f else ((windowHeight - edge) / travel).coerceIn(0f, 1f)
+            val lift = if (sheetHeight == 0 || travel <= 0f) 0f else ((windowHeight - edge) / travel).coerceIn(0f, 1f)
+            // A menu that was still opening gets the rest of the way as it turns into the picker.
+            return if (picker.hasExpandedState) lift * lerp(liftBefore, 1f, turning()) else lift
         }
 
     /** How much of its shrinking a back gesture has done, from 0 to 1. None is left once the sheet is out of sight. */
@@ -410,7 +552,7 @@ private fun PressedCard(
     var isCut by remember { mutableStateOf(false) }
     // Where the row's picture starts in the card.
     var pictureTop by remember { mutableIntStateOf(0) }
-    fun bottom() = min(place.edge, place.opened) - gap
+    fun bottom() = place.cardEdge - gap
 
     /** 0 is the row, 1 the card. */
     fun rise() = if (pressed.row == null) 1f else place.lift
@@ -539,6 +681,7 @@ private fun MenuContent(
     quickReactions: List<Emoji>,
     chosenTiles: List<MessageAction>,
     onReact: (Emoji) -> Unit,
+    onTouchMoreEmoji: () -> Unit,
     onMoreEmoji: () -> Unit,
     onAction: (MessageAction) -> Unit,
     onCustomize: () -> Unit,
@@ -552,7 +695,7 @@ private fun MenuContent(
     val tiles = remember { chosenTiles.filter { it in shown } }
     val groups = remember { (shown - tiles.toSet()).groupBy { it.group }.values.toList() }
     Column(modifier.verticalScroll(rememberScrollState())) {
-        if (target.canReact) QuickReactionRow(message, realm, quickReactions, onReact, onMoreEmoji)
+        if (target.canReact) QuickReactionRow(message, realm, quickReactions, onReact, onTouchMoreEmoji, onMoreEmoji)
         if (tiles.isNotEmpty()) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(IntrinsicSize.Min),
@@ -580,27 +723,46 @@ private fun MenuContent(
 
 /** On the emoji picker's columns, on phones where it has as many as this row has places. */
 @Composable
-private fun QuickReactionRow(message: Message, realm: RealmState, emoji: List<Emoji>, onReact: (Emoji) -> Unit, onMoreEmoji: () -> Unit) =
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(start = ReactionMargin, end = ReactionMargin, top = 4.dp, bottom = 8.dp)) {
-        // Fewer where a row has no room for all, on a phone narrower than 360 dp.
-        val places = ((maxWidth / MinReactionPlace).toInt() - 1).coerceIn(1, QuickReactions.COUNT)
-        val size = (maxWidth / (places + 1)).coerceIn(MinReactionPlace, MaxReactionPlace)
-        Row(Modifier.fillMaxWidth(), Arrangement.Center, Alignment.CenterVertically) {
-            emoji.take(places).forEach {
-                val isYours = Reaction(it, realm.selfUserId) in message.reactions
-                EmojiButton(it, realm, isYours, onClick = { onReact(it) }, EmojiImages.QUICK_REACTION_DP.dp, Modifier.size(size))
-            }
-            // Fewer of your own choice stay where they would be in a full row.
-            repeat(places - emoji.size) { Spacer(Modifier.size(size)) }
-            MoreEmojiButton(onMoreEmoji, Modifier.size(size))
+private fun QuickReactionRow(
+    message: Message,
+    realm: RealmState,
+    emoji: List<Emoji>,
+    onReact: (Emoji) -> Unit,
+    onTouchMoreEmoji: () -> Unit,
+    onMoreEmoji: () -> Unit,
+) = BoxWithConstraints(Modifier.fillMaxWidth().padding(start = ReactionMargin, end = ReactionMargin, top = 4.dp, bottom = 8.dp)) {
+    // Fewer where a row has no room for all, on a phone narrower than 360 dp.
+    val places = ((maxWidth / MinReactionPlace).toInt() - 1).coerceIn(1, QuickReactions.COUNT)
+    val size = (maxWidth / (places + 1)).coerceIn(MinReactionPlace, MaxReactionPlace)
+    Row(Modifier.fillMaxWidth(), Arrangement.Center, Alignment.CenterVertically) {
+        emoji.take(places).forEach {
+            val isYours = Reaction(it, realm.selfUserId) in message.reactions
+            EmojiButton(it, realm, isYours, onClick = { onReact(it) }, EmojiImages.QUICK_REACTION_DP.dp, Modifier.size(size))
+        }
+        // Fewer of your own choice stay where they would be in a full row.
+        repeat(places - emoji.size) { Spacer(Modifier.size(size)) }
+        MoreEmojiButton(onTouchMoreEmoji, onMoreEmoji, Modifier.size(size))
+    }
+}
+
+/**
+ * A circle smaller than what can be tapped, which [modifier] gives the size of. The ripple stays on
+ * the circle. [onTouch] comes as a finger touches it, before it's clear that it's a tap.
+ */
+@Composable
+private fun MoreEmojiButton(onTouch: () -> Unit, onClick: () -> Unit, modifier: Modifier) {
+    val interactions = remember { MutableInteractionSource() }
+    val touch by rememberUpdatedState(onTouch)
+    val touches = Modifier.pointerInput(Unit) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false)
+            touch()
         }
     }
-
-/** A circle smaller than what can be tapped, which [modifier] gives the size of. The ripple stays on the circle. */
-@Composable
-private fun MoreEmojiButton(onClick: () -> Unit, modifier: Modifier) {
-    val interactions = remember { MutableInteractionSource() }
-    Box(modifier.clickable(interactions, indication = null, role = Role.Button, onClick = onClick), Alignment.Center) {
+    Box(
+        modifier.then(touches).clickable(interactions, indication = null, role = Role.Button, onClick = onClick),
+        Alignment.Center,
+    ) {
         Box(
             Modifier.size(MoreEmojiCircle).clip(CircleShape).background(ZulixTheme.colors.sheetField).indication(interactions, ripple()),
             Alignment.Center,
