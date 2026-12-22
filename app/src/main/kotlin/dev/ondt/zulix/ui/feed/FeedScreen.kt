@@ -50,6 +50,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
@@ -105,15 +106,13 @@ import dev.ondt.zulix.ui.compose.SendOptions
 import dev.ondt.zulix.ui.compose.composeTarget
 import dev.ondt.zulix.ui.compose.insertBlock
 import dev.ondt.zulix.ui.content.ContentEnvironment
+import dev.ondt.zulix.ui.content.FeedChanges
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.LocalFeedViewportHeight
 import dev.ondt.zulix.ui.content.LocalMessageChanges
 import dev.ondt.zulix.ui.content.LocalMessageInFeed
 import dev.ondt.zulix.ui.content.LocalPictureToShow
-import dev.ondt.zulix.ui.content.MessageLength
 import dev.ondt.zulix.ui.content.PictureToShow
-import dev.ondt.zulix.ui.content.rememberMessageChanges
-import dev.ondt.zulix.ui.content.rememberMessageLength
 import dev.ondt.zulix.ui.content.viewerImages
 import dev.ondt.zulix.ui.home.ChannelLabel
 import dev.ondt.zulix.ui.home.ConnectionBanner
@@ -199,6 +198,7 @@ fun FeedScreen(
         }
     }
 
+    val changes = rememberSaveable(saver = viewModel.changes.saver()) { viewModel.changes }
     // The image viewer opened from here follows this feed.
     val environment = LocalContentEnvironment.current
     val feedEnvironment = remember(environment, screen) {
@@ -207,7 +207,7 @@ fun FeedScreen(
     CompositionLocalProvider(LocalWidgetHost provides viewModel.widgets, LocalContentEnvironment provides feedEnvironment) {
         FeedContent(
             narrow = viewModel.conversation?.let(Narrow::InConversation) ?: viewModel.narrow,
-            state = state, status = status, snackbar = snackbar,
+            state = state, status = status, changes = changes, snackbar = snackbar,
             actions = remember(viewModel) {
                 FeedActions(
                     viewModel::loadOlder, viewModel::loadNewer, viewModel::retry, viewModel::jumpToNewest,
@@ -219,7 +219,7 @@ fun FeedScreen(
                 )
             },
             onBack = onBack, onNavigate = onNavigate, onShowTopics = onShowTopics,
-            onLongPress = { message, length -> viewModel.pressed = PressedMessage(message, length) },
+            onLongPress = { viewModel.pressed = PressedMessage(it, changes.of(it)) },
             pressed = viewModel.pressed, opened = screen,
             composeBox = viewModel.conversation?.let { conversation ->
                 { realm ->
@@ -380,10 +380,11 @@ fun FeedContent(
     narrow: Narrow,
     state: FeedUiState?,
     status: ConnectionStatus,
+    changes: FeedChanges,
     actions: FeedActions,
     onBack: (() -> Unit)?,
     onNavigate: (Screen) -> Unit,
-    onLongPress: (Message, MessageLength) -> Unit,
+    onLongPress: (Message) -> Unit,
     onShowTopics: (() -> Unit)? = null,
     /** The message whose menu is open, which the menu shows in place of its row. */
     pressed: PressedMessage? = null,
@@ -436,6 +437,7 @@ fun FeedContent(
                     else -> MessageList(
                         narrow,
                         state,
+                        changes,
                         actions,
                         onNavigate,
                         onLongPress,
@@ -544,9 +546,10 @@ private fun FeedMenu(narrow: Narrow, actions: FeedActions, onNavigate: (Screen) 
 private fun MessageList(
     narrow: Narrow,
     state: FeedUiState,
+    feedChanges: FeedChanges,
     actions: FeedActions,
     onNavigate: (Screen) -> Unit,
-    onLongPress: (Message, MessageLength) -> Unit,
+    onLongPress: (Message) -> Unit,
     pressed: PressedMessage?,
     opened: Screen.Feed?,
     bottomPadding: Dp,
@@ -612,8 +615,7 @@ private fun MessageList(
             items(items, key = { it.key }, contentType = { it::class }) { item ->
                 when (item) {
                     is FeedItem.Posted -> {
-                        val length = rememberMessageLength(isUnread = !item.message.isRead)
-                        val changes = rememberMessageChanges()
+                        val changes = feedChanges.of(item.message)
                         val inFeed = remember(viewport, item.key) { viewport.message(item.key) }
                         val toShow = remember(viewport, item.key) {
                             focus?.takeIf { it.messageId == item.message.id }?.spotKey
@@ -634,13 +636,13 @@ private fun MessageList(
                             MessageRow(
                                 item,
                                 realm.users[item.message.senderId],
-                                length,
-                                { onLongPress(item.message, length) },
+                                changes.length,
+                                { onLongPress(item.message) },
                                 onReact = { actions.toggleReaction(item.message, it) },
                                 onShowReactors = { actions.onShowReactors(item.message, it) },
                                 onExpand = { actions.expand(item.message) },
                                 modifier = if (pressed?.message?.id == item.message.id) {
-                                    Modifier.pressedRow(pressed, length, changes)
+                                    Modifier.pressedRow(pressed)
                                 } else {
                                     Modifier
                                 },

@@ -3,60 +3,114 @@ package dev.ondt.zulix.ui.content
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.staticCompositionLocalOf
+import dev.ondt.zulix.core.content.Block
+import dev.ondt.zulix.core.content.MessageContent
+import dev.ondt.zulix.core.content.MessageParts
+import dev.ondt.zulix.core.model.Message
 
 /**
- * What you changed on the screen in a message of a feed: spoilers you opened, and code, tables and
- * formulas you scrolled. Its row keeps them, and its menu, which draws the message a second time,
- * shows the same ones.
+ * What you changed on the screen in the messages of a feed, for as long as the feed is open.
+ *
+ * It's kept here and not in the rows, because a lazy list saves only the rows on the screen when
+ * the screen turns, the theme or text size changes, or another screen opens over it
+ * (LazySaveableStateHolder.performSave). The feed's view model has it, and [saver] saves it for when
+ * Android stops the app in the background, but only the messages that differ from how they'd show
+ * anyway.
  */
 @Stable
-class MessageChanges {
-    private class Kept(val part: Any, val state: Any)
+class FeedChanges {
+    private val messages = HashMap<Long, MessageChanges>()
 
-    private val kept = mutableStateListOf<Kept>()
-
-    /** Keeps [state] of [part] of the message, also after its row is gone: the menu may still show it. */
-    internal fun keep(part: Any, state: Any) {
-        kept.removeAll { it.part === part }
-        kept += Kept(part, state)
+    /** Whether [message] is unread counts the first time. */
+    fun of(message: Message): MessageChanges = messages.getOrPut(message.id) {
+        MessageChanges(MessageLength(isCondensed = true, wasUnread = !message.isRead))
     }
 
-    /** The one kept for this very [part], or else for an equal one: hiding link previews copies some. */
-    internal fun find(part: Any): Any? = (kept.find { it.part === part } ?: kept.findLast { it.part == part })?.state
+    /** Saves this, and fills it again if it's new. If it isn't, what's here is what was saved, or newer. */
+    fun saver() = listSaver<FeedChanges, LongArray>(
+        save = { messages.mapNotNull { (id, changes) -> changes.save()?.let { longArrayOf(id) + it } } },
+        restore = { saved ->
+            if (messages.isEmpty()) saved.associateTo(messages) { it[0] to MessageChanges.restore(it.copyOfRange(1, it.size)) }
+            this
+        },
+    )
 }
 
-/** Of the message being drawn, where it's the row of a feed, or null. */
+/**
+ * What you changed on the screen in a message of a feed: how much of a long one shows, spoilers you
+ * opened, and code, tables and formulas you scrolled. Its row and its menu, which draws the message
+ * a second time, share it.
+ */
+@Stable
+class MessageChanges internal constructor(val length: MessageLength) {
+    // By the keys of [MessageParts].
+    private val spoilers = HashMap<Long, MutableState<Boolean>>()
+    private val scrolls = HashMap<Long, ScrollState>()
+
+    /** Whether the spoiler with this [key] is open. */
+    internal fun spoiler(key: Long): MutableState<Boolean> = spoilers.getOrPut(key) { mutableStateOf(false) }
+
+    internal fun scroll(key: Long): ScrollState = scrolls.getOrPut(key) { ScrollState(0) }
+
+    /** As few numbers as it takes, or null if there's nothing to save. */
+    internal fun save(): LongArray? {
+        val open = spoilers.filterValues { it.value }.keys
+        val scrolled = scrolls.filterValues { it.value > 0 }
+        if (length.isCondensed && !(length.wasUnread && length.isTall) && open.isEmpty() && scrolled.isEmpty()) return null
+        val flags = (if (length.isCondensed) 0L else WHOLE) or (if (length.wasUnread) UNREAD else 0L)
+        return longArrayOf(flags, open.size.toLong()) + open + scrolled.flatMap { (key, state) -> listOf(key, state.value.toLong()) }
+    }
+
+    internal companion object {
+        private const val WHOLE = 1L
+        private const val UNREAD = 2L
+
+        fun restore(saved: LongArray): MessageChanges {
+            val length = MessageLength(isCondensed = saved[0] and WHOLE == 0L, wasUnread = saved[0] and UNREAD != 0L)
+            // Until it's measured again, so that it's saved again too.
+            length.isTall = length.wasUnread
+            val scrolls = 2 + saved[1].toInt()
+            return MessageChanges(length).apply {
+                for (at in 2 until scrolls) spoilers[saved[at]] = mutableStateOf(true)
+                for (at in scrolls until saved.size step 2) this.scrolls[saved[at]] = ScrollState(saved[at + 1].toInt())
+            }
+        }
+    }
+}
+
+/** Of the message being drawn, where it's in a feed, or null. */
 val LocalMessageChanges = staticCompositionLocalOf<MessageChanges?> { null }
 
-/** Of the row that the message being drawn is a copy of, or null where it isn't one. */
-val LocalChangesOfRow = staticCompositionLocalOf<MessageChanges?> { null }
+/** The message's [changes], by the blocks of [parts]. */
+internal class PartChanges(private val changes: MessageChanges, private val parts: MessageParts) {
+    /** The same content that was asked for, as its own blocks have to be drawn. */
+    val content get() = parts.content
 
-/** [own], or in a copy of a row, what the row has for the same [part] of the message. */
-@Composable
-internal inline fun <reified T : Any> asInRow(part: Any, own: T): T {
-    KeepInRow(part, own)
-    val row = LocalChangesOfRow.current ?: return own
-    return row.find(part) as? T ?: own
+    fun spoiler(part: Block) = parts.key(part)?.let(changes::spoiler)
+    fun scroll(part: Block) = parts.key(part)?.let(changes::scroll)
 }
 
+/** Of the content being drawn, or null outside a feed. */
+internal val LocalPartChanges = staticCompositionLocalOf<PartChanges?> { null }
+
 @Composable
-internal fun KeepInRow(part: Any, state: Any) {
-    val changes = LocalMessageChanges.current ?: return
-    DisposableEffect(changes, part, state) {
-        changes.keep(part, state)
-        onDispose {}
-    }
+internal fun rememberPartChanges(content: MessageContent): PartChanges? {
+    val changes = LocalMessageChanges.current ?: return null
+    return remember(changes, content) { PartChanges(changes, MessageParts(content)) }
 }
+
+/** Whether the spoiler [part] of a message is open. */
+@Composable
+internal fun rememberSpoilerOpen(part: Block): MutableState<Boolean> =
+    LocalPartChanges.current?.spoiler(part) ?: rememberSaveable { mutableStateOf(false) }
 
 /** For a [part] of a message that scrolls sideways. */
 @Composable
-internal fun rememberPartScroll(part: Any): ScrollState = asInRow(part, rememberScrollState())
-
-/** For one row of a feed. */
-@Composable
-fun rememberMessageChanges(): MessageChanges = remember { MessageChanges() }
+internal fun rememberPartScroll(part: Block): ScrollState = LocalPartChanges.current?.scroll(part) ?: rememberScrollState()

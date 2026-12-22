@@ -42,6 +42,7 @@ import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.compose.QuotedMessage
 import dev.ondt.zulix.ui.compose.forward
 import dev.ondt.zulix.ui.compose.quote
+import dev.ondt.zulix.ui.content.FeedChanges
 import dev.ondt.zulix.ui.widget.WidgetHost
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -418,6 +419,9 @@ class FeedViewModel @AssistedInject constructor(
 
     /** Asks the server who has read a message. */
     suspend fun readReceipts(messageId: Long): List<Int> = session.api.readReceipts(messageId)
+
+    /** What you changed on the screen in the messages. */
+    val changes = FeedChanges()
 
     // What's open over the feed, kept here so it stays as the screen turns.
 

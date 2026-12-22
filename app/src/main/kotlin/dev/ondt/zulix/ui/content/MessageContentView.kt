@@ -44,7 +44,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -141,6 +140,8 @@ val LocalContentEnvironment = compositionLocalOf<ContentEnvironment> { error("No
 
 @Composable
 fun MessageContentView(content: MessageContent, modifier: Modifier = Modifier) {
+    val changes = rememberPartChanges(content)
+    val blocks = (changes?.content ?: content).blocks
     // As in the web app, the message as a whole reads right to left when its first strongly
     // directional character does (rendered_markdown.ts adds .rtl), so list markers, quote bars and
     // table columns move to the right, and every paragraph starts from the message's side.
@@ -155,17 +156,18 @@ fun MessageContentView(content: MessageContent, modifier: Modifier = Modifier) {
     CompositionLocalProvider(
         LocalLayoutDirection provides if (content.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
         LocalTextStyle provides style,
+        LocalPartChanges provides changes,
     ) {
         Column(modifier) {
             // A message opening with a block that has room above it, such as a rule, keeps that
             // room, as in the web app (BlockSpacing.kt leadingSpaces).
-            val leading = leadingSpaces(content.blocks)
+            val leading = leadingSpaces(blocks)
             if (leading > 0) Spacer(Modifier.height(InterelementSpace * leading))
-            Blocks(content.blocks)
+            Blocks(blocks)
             // The web app keeps the last block's bottom margin inside the message (message_row.css
             // .message_content hides its overflow), and the feed puts s between messages: so a
             // message ending in a block with more, such as a spoiler, has more room below it.
-            val extra = trailingSpaces(content.blocks) - 1
+            val extra = trailingSpaces(blocks) - 1
             if (extra > 0) Spacer(Modifier.height(InterelementSpace * extra))
         }
     }
@@ -214,7 +216,7 @@ private fun BlockView(block: Block) {
         is Block.Quote -> QuoteBlock(block)
         is Block.ItemList -> ItemList(block)
         is Block.Spoiler -> SpoilerBlock(block)
-        is Block.MathBlock -> MathBlockView(block) { CodeText(block.tex) }
+        is Block.MathBlock -> MathBlockView(block) { CodeText(block.tex, block) }
         is Block.Images -> MediaGallery(block)
         is Block.Media -> DisableSelection { AudioPlayer(block) }
         is Block.Table -> TableView(block)
@@ -278,8 +280,8 @@ private fun CodeBlock(block: Block.Code) {
 }
 
 @Composable
-private fun CodeText(text: String) =
-    Box(Modifier.codeBlock(text)) { Text(AnnotatedString(text).selectable(), style = codeStyle(), softWrap = false) }
+private fun CodeText(text: String, part: Block) =
+    Box(Modifier.codeBlock(part)) { Text(AnnotatedString(text).selectable(), style = codeStyle(), softWrap = false) }
 
 /**
  * The web app's pre (rendered_markdown.css): its background, 4px rounding, and padding of 5px, 7px
@@ -287,7 +289,7 @@ private fun CodeText(text: String) =
  * text, scaled as [webPx]. Long lines scroll sideways, for each [part] of the message on its own.
  */
 @Composable
-private fun Modifier.codeBlock(part: Any): Modifier {
+private fun Modifier.codeBlock(part: Block): Modifier {
     val px = webPx()
     return this
         .fillMaxWidth()
@@ -592,7 +594,7 @@ private fun ListItem(marker: String, markerStyle: TextStyle, markerEnd: Dp, text
  */
 @Composable
 private fun SpoilerBlock(block: Block.Spoiler) {
-    val opened = asInRow(block, rememberSaveable { mutableStateOf(false) })
+    val opened = rememberSpoilerOpen(block)
     var isOpen by opened
     val inFeed = LocalMessageInFeed.current
     val environment = LocalContentEnvironment.current
@@ -631,7 +633,7 @@ private fun SpoilerBlock(block: Block.Spoiler) {
             }
             key(opened) { SpoilerArrow(isOpen) }
         }
-        // A copy of a row may find what the row has a moment later, and then shows it at once.
+        // After an edit, another spoiler may be here. It shows as it is at once.
         key(opened) {
             AnimatedVisibility(
                 isOpen,

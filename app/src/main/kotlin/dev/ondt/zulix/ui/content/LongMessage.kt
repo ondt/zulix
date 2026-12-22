@@ -20,8 +20,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.listSaver
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -133,7 +131,7 @@ internal fun Modifier.pictureToShow(picture: PictureToShow?): Modifier = if (pic
 
 /**
  * How much of a long message its row in a feed shows. The choice is kept per message while the
- * feed is open, and not saved, as in the web app.
+ * feed is open ([FeedChanges]), as in the web app.
  */
 @Stable
 class MessageLength internal constructor(isCondensed: Boolean, internal val wasUnread: Boolean) {
@@ -142,6 +140,12 @@ class MessageLength internal constructor(isCondensed: Boolean, internal val wasU
     /** Whether it's long enough for the button, from the last measuring. */
     internal var isLong by mutableStateOf(false)
 
+    /**
+     * Whether it could be long enough on a screen turned the other way, or with larger text, from the
+     * last measuring. Not a state: it only decides whether [wasUnread] is worth saving.
+     */
+    internal var isTall = false
+
     /** Whether some of it is behind "Show more" now. */
     val isCutShort get() = isLong && isCondensed
 
@@ -149,20 +153,7 @@ class MessageLength internal constructor(isCondensed: Boolean, internal val wasU
     fun showAll() {
         isCondensed = false
     }
-
-    internal companion object {
-        val Saver =
-            listSaver<MessageLength, Boolean>(
-                { listOf(it.isCondensed, it.wasUnread) },
-                { (condensed, unread) -> MessageLength(condensed, unread) },
-            )
-    }
 }
-
-/** [isUnread] is whether the message is now: the first time counts. */
-@Composable
-fun rememberMessageLength(isUnread: Boolean): MessageLength =
-    rememberSaveable(saver = MessageLength.Saver) { MessageLength(isCondensed = true, wasUnread = isUnread) }
 
 /**
  * A message's content opening from a smaller height and closing to it, over 300ms with Material's
@@ -380,6 +371,7 @@ fun LongMessage(length: MessageLength, background: Color, modifier: Modifier = M
                     val feed = feedHeight()
                     val cutoff = if (length.wasUnread) max(35 * em, feed - 12 * em) else max(35 * em, 0.65f * feed)
                     length.isLong = body.height > cutoff
+                    length.isTall = body.height > 35 * em / TALL
                     if (body.height <= cutoff) {
                         isCut.value = false
                         return@layout layout(body.width, body.height) { body.place(0, 0) }
@@ -418,6 +410,9 @@ fun LongMessage(length: MessageLength, background: Color, modifier: Modifier = M
         }
     }
 }
+
+/** A message this many times shorter than a long one doesn't get long by turning the screen or enlarging the text. */
+private const val TALL = 4
 
 /**
  * Material's medium 2 duration (MotionTokens.DurationMedium2), for opening and closing alike. It

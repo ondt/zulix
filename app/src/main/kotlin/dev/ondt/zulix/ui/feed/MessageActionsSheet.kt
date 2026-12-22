@@ -106,8 +106,8 @@ import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.SheetWindow
-import dev.ondt.zulix.ui.content.LocalChangesOfRow
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
+import dev.ondt.zulix.ui.content.LocalMessageChanges
 import dev.ondt.zulix.ui.content.MessageChanges
 import dev.ondt.zulix.ui.content.MessageLength
 import dev.ondt.zulix.ui.theme.ZulixTheme
@@ -120,13 +120,8 @@ import kotlin.math.roundToInt
 
 /** A message whose menu is open, from the long press until the menu has closed. */
 @Stable
-class PressedMessage(val message: Message, length: MessageLength) {
-    /** Its row's, which is another one after the screen turned. */
-    var length by mutableStateOf(length)
-        internal set
-
-    /** What you changed in its row. */
-    internal var changes: MessageChanges? by mutableStateOf(null)
+class PressedMessage(val message: Message, internal val changes: MessageChanges) {
+    val length: MessageLength get() = changes.length
 
     /** Completes when the menu has closed. */
     val closed = Job()
@@ -158,12 +153,8 @@ internal data class PressedRow(val position: Offset, val size: IntSize, val cutA
 
 /** The row of the message whose menu is open: the menu draws it instead, starting where the row is. */
 @Composable
-internal fun Modifier.pressedRow(pressed: PressedMessage, length: MessageLength, changes: MessageChanges): Modifier {
+internal fun Modifier.pressedRow(pressed: PressedMessage): Modifier {
     val picture = rememberGraphicsLayer()
-    SideEffect {
-        pressed.length = length
-        pressed.changes = changes
-    }
     DisposableEffect(pressed, picture) {
         pressed.picture = picture
         onDispose {
@@ -434,7 +425,7 @@ private fun PressedCard(
                 // The pictures' places belong to the row, for the image viewer.
                 CompositionLocalProvider(
                     LocalContainerTransform provides remember { ContainerTransform() },
-                    LocalChangesOfRow provides pressed.changes,
+                    LocalMessageChanges provides pressed.changes,
                 ) {
                     Box {
                         WholeMessage(
