@@ -166,8 +166,6 @@ fun FeedScreen(
     }
 
     var pressed by remember { mutableStateOf<PressedMessage?>(null) }
-    // A dialog or sheet of a message action.
-    var actionDialog by remember { mutableStateOf<(@Composable (dismiss: () -> Unit) -> Unit)?>(null) }
     var reactingTo by remember { mutableStateOf<Message?>(null) }
     var reactorsOf by remember { mutableStateOf<Pair<Long, Emoji>?>(null) }
     // The image viewer opened from here follows this feed.
@@ -233,7 +231,7 @@ fun FeedScreen(
                 onMoreEmoji = { reactingTo = message },
                 onAction = { action ->
                     val with = MessageActionScope(message, realm, text, viewModel, clipboard, current.closed, onNavigate) {
-                        actionDialog = it
+                        viewModel.actionDialog = it
                     }
                     scope.launch { action.run(with) }
                 },
@@ -248,7 +246,7 @@ fun FeedScreen(
         }
     }
     DetachedFilesDialog(viewModel, realm)
-    actionDialog?.let { dialog -> dialog { actionDialog = null } }
+    viewModel.actionDialog?.let { dialog -> dialog { viewModel.actionDialog = null } }
     reactingTo?.let { message ->
         EmojiPickerSheet(
             realm,

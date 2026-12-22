@@ -11,6 +11,7 @@ import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.core.session.canDelete
 import dev.ondt.zulix.core.session.canEditContent
 import dev.ondt.zulix.core.session.canViewEditHistory
 import dev.ondt.zulix.core.session.canViewReadReceipts
@@ -77,6 +78,19 @@ enum class MessageAction(
                     open(Screen.Feed(Narrow.InConversation(message.conversation), message.id))
                 }
             }
+        },
+    ),
+
+    DELETE(
+        "delete",
+        Group.CHANGE,
+        Look(R.string.action_delete, R.drawable.ic_trash, R.string.delete),
+        isDestructive = true,
+        isShown = { realm.canDelete(message, now) },
+        run = {
+            val (message, viewModel) = message to viewModel
+            val request = viewModel.dialogRequest()
+            show { DeleteMessageDialog(message, request, viewModel, it) }
         },
     ),
 
@@ -193,7 +207,11 @@ class MessageActionScope(
         onNavigate(screen)
     }
 
-    /** Shows a dialog or a sheet over the feed once the menu has closed, until it calls dismiss. */
+    /**
+     * Shows a dialog or a sheet over the feed once the menu has closed, until it calls dismiss. It
+     * stays as the screen turns, so make its state outside [content] or save it, and don't let
+     * [content] use this scope, which belongs to the screen as it was.
+     */
     suspend fun show(content: @Composable (dismiss: () -> Unit) -> Unit) {
         menuClosed.join()
         onShow(content)

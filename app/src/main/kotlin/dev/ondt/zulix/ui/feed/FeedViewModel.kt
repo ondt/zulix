@@ -1,6 +1,10 @@
 package dev.ondt.zulix.ui.feed
 
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.assisted.Assisted
@@ -298,6 +302,14 @@ class FeedViewModel @AssistedInject constructor(
 
     /** Asks the server who has read a message. */
     suspend fun readReceipts(messageId: Long): List<Int> = session.api.readReceipts(messageId)
+
+    /** The open dialog or sheet of a message action. Kept here so it stays as the screen turns. */
+    var actionDialog by mutableStateOf<(@Composable (dismiss: () -> Unit) -> Unit)?>(null)
+
+    /** For what a dialog asks of the server. If it fails after the dialog closed, the feed says so. */
+    fun dialogRequest() = DialogRequest(viewModelScope) { _effects.trySend(FeedEffect.Failed(it)) }
+
+    suspend fun delete(message: Message) = session.api.deleteMessage(message.id)
 
     fun quote(message: Message) = attempt {
         val self = session.state.value?.selfUserId ?: return@attempt

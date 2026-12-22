@@ -28,7 +28,7 @@ list fall under its `Files: *` entry: Apache-2.0, copyright Dropbox, Kandra Labs
 | Pygments styles, through Zulip | code colors | BSD-3-Clause as Zulip lists it |
 | katex.css rules | math layout code | MIT |
 
-All 76 drawables in `app/src/main/res/drawable` come from the sources below; none is Zulix's own
+All 77 drawables in `app/src/main/res/drawable` come from the sources below; none is Zulix's own
 drawing. `app/src/main/res/mipmap-anydpi/ic_launcher.xml` only puts the Z on the button color.
 
 ## Icons from Zulip
@@ -363,6 +363,13 @@ Files: app/src/main/res/drawable/ic_topic_list.xml
 Source: Zulip 13.5, web/icons/topic-list.svg
 Copyright: 2013-2023 Cole Bemis, Lucide Contributors 2025 (https://lucide.dev/icons/list-minus)
 License: ISC (Lucide-ISC.txt)
+Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an Android vector
+ drawable.
+
+Files: app/src/main/res/drawable/ic_trash.xml
+Source: Zulip 13.5, web/icons/trash.svg
+Copyright: 2013-2023 Cole Bemis (https://feathericons.com)
+License: Expat (MIT, Feather-MIT.txt)
 Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an Android vector
  drawable.
 

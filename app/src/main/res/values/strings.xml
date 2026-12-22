@@ -240,6 +240,11 @@
     <string name="action_move_history">View move history</string>
     <string name="action_edit_and_move_history">View edit and move history</string>
     <string name="action_edit_history_short">History</string>
+    <string name="action_delete">Delete message</string>
+    <string name="delete">Delete</string>
+    <string name="delete_message_title">Delete message?</string>
+    <string name="delete_message_text">Deleting a message permanently removes it for everyone.</string>
+    <string name="delete_message_failed">Error deleting message: <xliff:g id="reason">%s</xliff:g></string>
     <string name="action_star">Star</string>
     <string name="action_unstar">Unstar</string>
     <string name="action_mark_unread">Mark as unread from here</string>
