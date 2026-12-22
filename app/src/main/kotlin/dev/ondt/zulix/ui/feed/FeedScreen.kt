@@ -773,22 +773,39 @@ private fun EdgeProgress() = Box(Modifier.fillMaxWidth().padding(16.dp), content
 }
 
 /**
- * Keeps the rows on screen where they are when many come below them at once, as after a time
- * without a connection. The list does so itself only for as many as it looks through for the row
- * it's held to, about 100 either way. [before] is how many rows it has before [items].
+ * Keeps the rows on screen where they are when others come below them. The list does so itself,
+ * but for two things: many rows at once, as after a time without a connection, since it looks
+ * through only about 100 either way for the row it's held to; and the room under the last message
+ * of a run, which gets smaller when the run goes on ([edgeRoom]). The list holds the row's bottom
+ * edge, so its text would move by that. [before] is how many rows the list has before [items].
  */
 @Composable
 private fun HoldPlace(list: LazyListState, items: List<FeedItem>, before: Int) {
     val previous = remember(list) { arrayOf(items) }
+    val room = with(LocalDensity.current) { edgeRoom(this) }
     // Before the new rows are laid out.
     SideEffect {
-        if (previous[0] === items) return@SideEffect
+        val old = previous[0]
+        if (old === items) return@SideEffect
         previous[0] = items
         val index = list.firstVisibleItemIndex
         val key = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.key ?: return@SideEffect
         if (items.getOrNull(index - before)?.key == key) return@SideEffect
         val now = items.indexOfFirst { it.key == key } + before
-        if (now >= before && abs(now - index) >= FAR) list.requestScrollToItem(now, list.firstVisibleItemScrollOffset)
+        if (now < before) return@SideEffect
+        val wasEdge = old.firstOrNull { it.key == key }?.isBottomEdge
+        val isEdge = items[now - before].isBottomEdge
+        val shrunkBy = if (wasEdge == null || isEdge == null || wasEdge == isEdge) {
+            0
+        } else if (wasEdge) {
+            room
+        } else {
+            -room
+        }
+        // Asking for a place ends a scroll under way, during which a few pixels don't show.
+        if (abs(now - index) >= FAR || (shrunkBy != 0 && !list.isScrollInProgress)) {
+            list.requestScrollToItem(now, list.firstVisibleItemScrollOffset - shrunkBy)
+        }
     }
 }
 

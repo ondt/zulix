@@ -46,6 +46,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -106,9 +107,14 @@ private val StarGap = 6.dp
 private fun messagePadding(isTopEdge: Boolean, isBottomEdge: Boolean) = PaddingValues(
     start = Gutter,
     end = Gutter,
-    top = if (isTopEdge) 8.dp else InterelementSpace,
-    bottom = if (isBottomEdge) 8.dp else InterelementSpace,
+    top = if (isTopEdge) EdgeSpace else InterelementSpace,
+    bottom = if (isBottomEdge) EdgeSpace else InterelementSpace,
 )
+
+private val EdgeSpace = 8.dp
+
+/** How many pixels more there are below the last message of a run than below the others. */
+internal fun edgeRoom(density: Density): Int = with(density) { EdgeSpace.roundToPx() - InterelementSpace.roundToPx() }
 
 /**
  * Under the sender's line the web app has s/2 more than between two lines of text: its sender line

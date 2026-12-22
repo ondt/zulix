@@ -13,6 +13,9 @@ import java.time.LocalDate
 sealed interface FeedItem {
     val key: Any
 
+    /** Whether a message is the last of its run, or null for what isn't a message. */
+    val isBottomEdge: Boolean? get() = null
+
     data class Recipient(val conversation: Conversation, val date: LocalDate, val firstMessageId: Long) : FeedItem {
         override val key get() = "recipient$firstMessageId"
     }
@@ -30,7 +33,7 @@ sealed interface FeedItem {
         val showSender: Boolean,
         val reactions: List<ReactionChip> = emptyList(),
         val isTopEdge: Boolean = showSender,
-        val isBottomEdge: Boolean = true,
+        override val isBottomEdge: Boolean = true,
         val tint: MentionTint? = null,
         /** An edit of yours is on its way to the server. */
         val isSaving: Boolean = false,
@@ -39,7 +42,7 @@ sealed interface FeedItem {
     ) : FeedItem {
         override val key get() = message.id
     }
-    data class Outgoing(val message: OutgoingMessage, val showSender: Boolean, val isBottomEdge: Boolean = true) : FeedItem {
+    data class Outgoing(val message: OutgoingMessage, val showSender: Boolean, override val isBottomEdge: Boolean = true) : FeedItem {
         override val key get() = message.localId
     }
 }
