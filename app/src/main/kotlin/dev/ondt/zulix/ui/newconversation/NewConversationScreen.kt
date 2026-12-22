@@ -73,6 +73,8 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.ChannelIcon
+import dev.ondt.zulix.ui.components.TopicCheckTransformation
+import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.compose.folded
 import dev.ondt.zulix.ui.feed.StatusEmoji
 import dev.ondt.zulix.ui.feed.StatusEmojiView
@@ -81,7 +83,7 @@ import dev.ondt.zulix.ui.home.DirectAvatar
 import dev.ondt.zulix.ui.home.HomeStates
 import dev.ondt.zulix.ui.home.RecentBase
 import dev.ondt.zulix.ui.home.SectionTitle
-import dev.ondt.zulix.ui.home.conversationName
+import dev.ondt.zulix.ui.home.conversationNameText
 import dev.ondt.zulix.ui.home.nameStyle
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.filledButtonColors
@@ -318,7 +320,7 @@ private fun TopicForm(channel: Channel, realm: RealmState, onStart: (Conversatio
                     Modifier.fillMaxWidth().focusRequester(focus),
                     label = { Text(stringResource(R.string.new_conversation_topic)) },
                     placeholder = { if (!realm.mandatoryTopics) Text(realm.emptyTopicName, fontStyle = FontStyle.Italic) },
-                    singleLine = true, colors = textFieldColors(),
+                    singleLine = true, colors = textFieldColors(), visualTransformation = TopicCheckTransformation,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Go),
                     keyboardActions = KeyboardActions(onGo = { start() }),
                 )
@@ -334,7 +336,7 @@ private fun TopicForm(channel: Channel, realm: RealmState, onStart: (Conversatio
         items(topics, key = { "t$it" }) { name ->
             val conversation = Conversation.Topic(channel.id, name)
             Text(
-                realm.topicName(name),
+                topicNameText(name, realm),
                 Modifier.fillMaxWidth().clickable { onStart(conversation) }
                     .heightIn(min = 48.dp).padding(horizontal = 16.dp).wrapContentHeight(),
                 fontStyle = conversation.nameStyle,
@@ -470,7 +472,7 @@ private fun RecentRow(conversation: Conversation, realm: RealmState, onClick: ()
     }
     Column {
         Text(
-            conversationName(conversation, realm),
+            conversationNameText(conversation, realm),
             fontStyle = conversation.nameStyle,
             style = MaterialTheme.typography.bodyLarge,
             maxLines = 1,

@@ -52,6 +52,7 @@ import dev.ondt.zulix.MainActivity
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.content.resolveRealmUrl
 import dev.ondt.zulix.core.model.Conversation
+import dev.ondt.zulix.core.model.RESOLVED_TOPIC_PREFIX
 import dev.ondt.zulix.data.AvatarStore
 import dev.ondt.zulix.data.debug.NetworkSimulation
 import dev.ondt.zulix.ui.components.channelSymbol
@@ -242,7 +243,7 @@ class MessageNotifications @Inject constructor(
 
     private fun NotificationCompat.MessagingStyle.add(payload: PushPayload, messageId: Long, sender: Person) {
         conversationTitle = when (val conversation = payload.conversation) {
-            is Conversation.Topic -> "#${payload.channelName ?: "channel"} > ${conversation.topic}"
+            is Conversation.Topic -> "#${payload.channelName ?: "channel"} > ${shownTopic(conversation.topic)}"
 
             // Groups can't list everyone: the push only has the other people's IDs.
             is Conversation.Direct ->
@@ -254,6 +255,10 @@ class MessageNotifications @Inject constructor(
                 .apply { extras.putLong(EXTRA_MESSAGE_ID, messageId) },
         )
     }
+
+    /** Android draws notifications, with its own fonts only. Its lighter check is the closest to Zulip's icon. */
+    private fun shownTopic(topic: String) =
+        if (topic.startsWith(RESOLVED_TOPIC_PREFIX)) "✓ ${topic.removePrefix(RESOLVED_TOPIC_PREFIX)}" else topic
 
     /** Whether Android lets the app show notifications at all. */
     fun areAllowed() = manager.areNotificationsEnabled()

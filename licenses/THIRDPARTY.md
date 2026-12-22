@@ -15,7 +15,7 @@ list fall under its `Files: *` entry: Apache-2.0, copyright Dropbox, Kandra Labs
 | From | Files in the app | License |
 | --- | --- | --- |
 | Zulip's own icons (one of them Remix Icon's), play button and Z logo | 12 drawables, one in 5 sizes | Apache-2.0 |
-| Lucide, through Zulip | 33 drawables | ISC (some icons derived from Feather, MIT) |
+| Lucide, through Zulip | 33 drawables, one of them also as a font | ISC (some icons derived from Feather, MIT) |
 | Feather, through Zulip | 20 drawables | MIT (Expat) |
 | Ionicons, through Zulip | 2 drawables | MIT (Expat) |
 | Material Icons and Symbols by Google | 9 drawables | Apache-2.0 |
@@ -80,6 +80,12 @@ Source: Zulip 13.5, web/icons/check.svg
 Copyright: 2013-2023 Cole Bemis, Lucide Contributors 2025 (https://lucide.dev/icons/check)
 License: ISC (Lucide-ISC.txt)
 Comment: Converted to an Android vector drawable.
+
+Files: app/src/main/res/font/resolved_check.ttf
+Source: Zulip 13.5, web/icons/check.svg
+Copyright: 2013-2023 Cole Bemis, Lucide Contributors 2025 (https://lucide.dev/icons/check)
+License: ISC (Lucide-ISC.txt)
+Comment: Converted to a font with this one character, U+2714 (tools/generate-check-font.py).
 
 Files: app/src/main/res/drawable/ic_chevron_down.xml
 Source: Zulip 13.5, web/icons/chevron-down.svg

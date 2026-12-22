@@ -37,7 +37,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
@@ -75,7 +74,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -114,6 +112,7 @@ import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.LoadingSpinner
 import dev.ondt.zulix.ui.components.NoticeMargin
 import dev.ondt.zulix.ui.components.RequestError
+import dev.ondt.zulix.ui.components.TopicSnackbarHost
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.components.channelClickable
@@ -121,6 +120,8 @@ import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.hasNotice
 import dev.ondt.zulix.ui.components.noticeRoom
 import dev.ondt.zulix.ui.components.noticeRoomOnceShown
+import dev.ondt.zulix.ui.components.topicNameText
+import dev.ondt.zulix.ui.components.withTopicCheck
 import dev.ondt.zulix.ui.components.withoutBottom
 import dev.ondt.zulix.ui.compose.ComposeBox
 import dev.ondt.zulix.ui.compose.EditBox
@@ -391,7 +392,7 @@ private fun composePlaceholder(conversation: Conversation, realm: RealmState): A
     } else {
         stringResource(R.string.compose_placeholder, target)
     }
-    val style = conversation.nameStyle ?: return AnnotatedString(text)
+    val style = conversation.nameStyle ?: return text.withTopicCheck((conversation as? Conversation.Topic)?.topic)
     val start = text.lastIndexOf(realm.emptyTopicName).takeIf { it >= 0 } ?: return AnnotatedString(text)
     return AnnotatedString(text, listOf(AnnotatedString.Range(SpanStyle(fontStyle = style), start, start + realm.emptyTopicName.length)))
 }
@@ -493,7 +494,7 @@ private fun FeedScaffold(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = barColor(narrow, channel)),
             )
         },
-        snackbarHost = { if (composeBox == null) SnackbarHost(snackbar) },
+        snackbarHost = { if (composeBox == null) TopicSnackbarHost(snackbar) },
         containerColor = ZulixTheme.colors.background,
     ) { padding ->
         // With a text box, the bottom is the box's to fill, in its own color.
@@ -548,7 +549,7 @@ private fun FeedScaffold(
                     Modifier.align(Alignment.TopCenter).onSizeChanged { noticeHeight = it.height }.padding(NoticeMargin),
                 )
                 // Above the text box and the keyboard, rather than on or behind them.
-                if (composeBox != null) SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+                if (composeBox != null) TopicSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
             }
             if (state != null && composeBox != null) {
                 TypingNotice(state)
@@ -573,7 +574,7 @@ private fun barColor(narrow: Narrow, channel: Channel?) = with(ZulixTheme.colors
 @Composable
 private fun FeedTitle(narrow: Narrow, realm: RealmState?, channel: Channel?, onNavigate: (Screen) -> Unit) {
     @Composable
-    fun title(text: String, style: FontStyle? = null) = Text(text, fontStyle = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    fun title(text: String) = Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis)
     when (narrow) {
         Narrow.CombinedFeed -> title(stringResource(R.string.combined_feed))
 
@@ -609,7 +610,12 @@ private fun FeedTitle(narrow: Narrow, realm: RealmState?, channel: Channel?, onN
                 Box(Modifier.channelClickable(conversation.channelId, onNavigate, generalChatOnly = channel?.isGeneralChatOnly == true)) {
                     ChannelLabel(channel)
                 }
-                title(realm?.topicName(conversation.topic) ?: conversation.topic, conversation.nameStyle)
+                Text(
+                    if (realm != null) topicNameText(conversation.topic, realm) else AnnotatedString(conversation.topic),
+                    fontStyle = conversation.nameStyle,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }

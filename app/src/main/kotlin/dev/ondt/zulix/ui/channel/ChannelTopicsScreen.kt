@@ -15,8 +15,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.text.InlineTextContent
-import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -48,15 +46,10 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.Placeholder
-import androidx.compose.ui.text.PlaceholderVerticalAlign
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -70,9 +63,7 @@ import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.Narrow
-import dev.ondt.zulix.core.model.RESOLVED_TOPIC_PREFIX
 import dev.ondt.zulix.core.model.TopicVisibility
-import dev.ondt.zulix.core.model.isResolved
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.canPostIn
@@ -95,6 +86,7 @@ import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.noticeRoomOnceShown
+import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.content.InlineText
 import dev.ondt.zulix.ui.fabLook
 import dev.ondt.zulix.ui.home.ConversationRow
@@ -474,7 +466,15 @@ private fun TopicRow(row: ConversationRow, realm: RealmState, modifier: Modifier
         ) {
             Row {
                 val style = MaterialTheme.typography.bodyLarge
-                TopicName(topic, realm, style, isUnread = row.unread > 0, Modifier.weight(1f).padding(end = 8.dp))
+                Text(
+                    topicNameText(topic.topic, realm),
+                    Modifier.weight(1f).padding(end = 8.dp),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    style = style,
+                    fontStyle = topic.nameStyle,
+                    fontWeight = if (row.unread > 0) FontWeight.SemiBold else FontWeight.Normal,
+                )
                 // On the name's first line.
                 Row(
                     Modifier.heightIn(min = with(LocalDensity.current) { style.lineHeight.toDp() }),
@@ -502,40 +502,6 @@ private fun TopicRow(row: ConversationRow, realm: RealmState, modifier: Modifier
         HorizontalDivider(thickness = 1.dp, color = colors.divider)
     }
 }
-
-/** A resolved topic's check is Zulix's icon instead of the character its name starts with. */
-@Composable
-private fun TopicName(topic: Conversation.Topic, realm: RealmState, style: TextStyle, isUnread: Boolean, modifier: Modifier) {
-    val spokenCheck = RESOLVED_TOPIC_PREFIX.trim()
-    Text(
-        buildAnnotatedString {
-            if (topic.isResolved) {
-                appendInlineContent(CHECK, spokenCheck)
-                append(realm.topicName(topic.topic.removePrefix(RESOLVED_TOPIC_PREFIX)))
-            } else {
-                append(realm.topicName(topic.topic))
-            }
-        },
-        modifier,
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
-        style = style,
-        fontStyle = topic.nameStyle,
-        fontWeight = if (isUnread) FontWeight.SemiBold else FontWeight.Normal,
-        inlineContent = if (topic.isResolved) ResolvedCheck else emptyMap(),
-    )
-}
-
-private const val CHECK = "check"
-
-/** 14sp wide with a 6sp gap, so that it grows with the name. */
-private val ResolvedCheck = mapOf(
-    CHECK to InlineTextContent(Placeholder(20.sp, 14.sp, PlaceholderVerticalAlign.TextCenter)) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
-            AppIcon(R.drawable.ic_check, size = with(LocalDensity.current) { 14.sp.toDp() }, tint = ZulixTheme.colors.textMuted)
-        }
-    },
-)
 
 /** The last sender's, as big as the pictures in Recent. */
 private val PictureSize = 20.dp

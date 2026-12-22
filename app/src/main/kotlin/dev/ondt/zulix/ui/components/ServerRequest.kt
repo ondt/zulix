@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.core.api.ZulipException
@@ -121,9 +122,16 @@ fun BusyLabel(text: String, isBusy: Boolean, color: Color = MaterialTheme.colorS
 /** Why a request failed, near its button. TalkBack reads it as it comes. */
 @Composable
 fun RequestError(text: String, modifier: Modifier = Modifier, style: TextStyle = LocalTextStyle.current) =
+    RequestError(AnnotatedString(text), modifier, style)
+
+@Composable
+private fun RequestError(text: AnnotatedString, modifier: Modifier, style: TextStyle = LocalTextStyle.current) =
     Text(text, modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = ZulixTheme.colors.error, style = style)
 
 /** [RequestError] for a form with its button in the top bar. It goes above what scrolls, so it's in view wherever you are. */
 @Composable
-fun RequestErrorBanner(text: String) =
+fun RequestErrorBanner(text: String) = RequestErrorBanner(AnnotatedString(text))
+
+@Composable
+fun RequestErrorBanner(text: AnnotatedString) =
     RequestError(text, Modifier.fillMaxWidth().background(ZulixTheme.colors.errorBackground).padding(horizontal = 16.dp, vertical = 12.dp))

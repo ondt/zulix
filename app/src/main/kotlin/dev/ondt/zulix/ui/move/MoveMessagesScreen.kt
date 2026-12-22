@@ -70,6 +70,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -96,7 +97,10 @@ import dev.ondt.zulix.ui.components.RequestButton
 import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.RequestErrorBanner
 import dev.ondt.zulix.ui.components.ServerRequest
+import dev.ondt.zulix.ui.components.TopicCheckOutput
 import dev.ondt.zulix.ui.components.errorMessage
+import dev.ondt.zulix.ui.components.topicNameText
+import dev.ondt.zulix.ui.components.withTopicCheck
 import dev.ondt.zulix.ui.compose.composeTarget
 import dev.ondt.zulix.ui.compose.folded
 import dev.ondt.zulix.ui.compose.suggestTopics
@@ -130,14 +134,14 @@ fun MoveMessagesScreen(
         canConfirm = check.canMove && viewModel.mode != null && gone == null,
         isBusy = isBusy,
         error = when {
-            gone is Gone.Deleted -> stringResource(R.string.move_deleted)
+            gone is Gone.Deleted -> AnnotatedString(stringResource(R.string.move_deleted))
 
-            gone is Gone.Moved -> stringResource(R.string.move_moved_already, composeTarget(gone.to, realm))
+            gone is Gone.Moved -> stringResource(R.string.move_moved_already, composeTarget(gone.to, realm)).withTopicCheck(gone.to.topic)
 
             // A dialog asks about that one.
             viewModel.partly != null -> null
 
-            else -> viewModel.moving.error?.let { errorMessage(it) }
+            else -> viewModel.moving.error?.let { AnnotatedString(errorMessage(it)) }
         },
         onConfirm = viewModel::confirm,
         onClose = onClose,
@@ -177,7 +181,7 @@ fun MoveMessagesScreen(
 private fun MoveScaffold(
     canConfirm: Boolean,
     isBusy: Boolean,
-    error: String?,
+    error: AnnotatedString?,
     onConfirm: () -> Unit,
     onClose: () -> Unit,
     content: @Composable () -> Unit,
@@ -220,7 +224,7 @@ private fun Origin(from: Conversation.Topic, realm: RealmState) = Column(Modifie
         ChannelIcon(channel)
         Text(channel?.name ?: stringResource(R.string.unknown_channel))
     }
-    Text(realm.topicName(from.topic), color = ZulixTheme.colors.textStrong, fontStyle = from.nameStyle)
+    Text(topicNameText(from.topic, realm), color = ZulixTheme.colors.textStrong, fontStyle = from.nameStyle)
 }
 
 /** Shows the channel, and opens the list of the others on a tap. */
@@ -354,6 +358,7 @@ private fun TopicField(
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
             lineLimits = TextFieldLineLimits.SingleLine,
             colors = textFieldColors(),
+            outputTransformation = TopicCheckOutput,
         )
         when (check.problem) {
             MoveProblem.NEW_TOPIC -> Problem(stringResource(R.string.move_topic_not_allowed), Modifier.padding(top = 4.dp))
@@ -369,7 +374,7 @@ private fun TopicField(
                 suggestions.forEachIndexed { index, topic ->
                     if (index > 0) HorizontalDivider(color = ZulixTheme.colors.divider)
                     Text(
-                        realm.topicName(topic),
+                        topicNameText(topic, realm),
                         Modifier.fillMaxWidth().clickable(role = Role.Button) {
                             settled = topic
                             typed.setTextAndPlaceCursorAtEnd(topic)

@@ -70,6 +70,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -92,6 +93,7 @@ import dev.ondt.zulix.ui.components.NoticeMargin
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.components.noticeRoomOnceShown
+import dev.ondt.zulix.ui.components.withTopicCheck
 import dev.ondt.zulix.ui.compose.composeTarget
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.MessageContentView
@@ -333,10 +335,17 @@ private fun Modifier.onTouch(onChange: (Boolean) -> Unit) = pointerInput(Unit) {
 }
 
 @Composable
-private fun draftsFrom(conversation: Conversation, realm: RealmState): String = when {
-    conversation !is Conversation.Direct -> stringResource(R.string.drafts_from, composeTarget(conversation, realm))
-    conversation.otherUserIds.isEmpty() -> stringResource(R.string.drafts_from_self)
-    else -> stringResource(R.string.drafts_from_direct, composeDirectNames(conversation, realm))
+private fun draftsFrom(conversation: Conversation, realm: RealmState): AnnotatedString = when {
+    conversation is Conversation.Topic ->
+        stringResource(R.string.drafts_from, composeTarget(conversation, realm)).withTopicCheck(
+            conversation.topic,
+            ZulixTheme.colors.textMuted,
+        )
+
+    conversation is Conversation.Direct && conversation.otherUserIds.isNotEmpty() ->
+        AnnotatedString(stringResource(R.string.drafts_from_direct, composeDirectNames(conversation, realm)))
+
+    else -> AnnotatedString(stringResource(R.string.drafts_from_self))
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

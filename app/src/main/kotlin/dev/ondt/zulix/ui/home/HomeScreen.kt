@@ -116,6 +116,7 @@ import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.foldLabel
 import dev.ondt.zulix.ui.components.foldState
 import dev.ondt.zulix.ui.components.noticeRoom
+import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.content.InlineText
 import dev.ondt.zulix.ui.drafts.DraftsScreen
 import dev.ondt.zulix.ui.fabLook
@@ -585,7 +586,10 @@ internal fun Conversation.key() = when (this) {
 }
 
 @Composable
-internal fun SectionTitle(text: String, modifier: Modifier = Modifier) = Text(
+internal fun SectionTitle(text: String, modifier: Modifier = Modifier) = SectionTitle(AnnotatedString(text), modifier)
+
+@Composable
+internal fun SectionTitle(text: AnnotatedString, modifier: Modifier = Modifier) = Text(
     text,
     modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 6.dp).semantics { heading() },
     style = MaterialTheme.typography.titleSmall,
@@ -933,13 +937,13 @@ internal val Conversation.nameStyle: FontStyle?
  * inbox_ui.ts format_dm, recent_view_ui.ts).
  */
 @Composable
-internal fun conversationName(conversation: Conversation, realm: RealmState): String = when (conversation) {
-    is Conversation.Topic -> realm.topicName(conversation.topic)
-    is Conversation.Direct -> realm.directName(conversation)
+internal fun conversationNameText(conversation: Conversation, realm: RealmState): AnnotatedString = when (conversation) {
+    is Conversation.Topic -> topicNameText(conversation.topic, realm)
+    is Conversation.Direct -> AnnotatedString(realm.directName(conversation))
 }
 
 /**
- * [conversationName] with each person's status emoji after their name, as the web app's inbox
+ * [conversationNameText] with each person's status emoji after their name, as the web app's inbox
  * shows them (inbox_ui.ts format_dm). With [oneToOneOnly], as its left sidebar's direct messages
  * (pm_list_data.ts, pm_list_item.hbs): only in a conversation with one other person, who isn't a
  * bot, or with yourself, where a faded "(you)" comes between your name and your status emoji.
@@ -961,7 +965,7 @@ internal fun conversationNameWithStatus(
         ?.map { if (you != null) it.copy(note = you) else it }
     // .my_user_status (right_sidebar.css): the name's color at half opacity.
     val noteStyle = SpanStyle(color = LocalContentColor.current.copy(alpha = 0.5f))
-    return if (names != null) namesWithStatus(names, noteStyle) else AnnotatedString(conversationName(conversation, realm)) to emptyMap()
+    return if (names != null) namesWithStatus(names, noteStyle) else conversationNameText(conversation, realm) to emptyMap()
 }
 
 @Composable

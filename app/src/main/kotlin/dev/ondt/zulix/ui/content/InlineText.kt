@@ -53,10 +53,12 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.content.CodeToken
 import dev.ondt.zulix.core.content.Inline
 import dev.ondt.zulix.core.model.Channel
+import dev.ondt.zulix.core.model.RESOLVED_TOPIC_PREFIX
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.data.EmojiImages
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.EmojiImage
+import dev.ondt.zulix.ui.components.checkStyle
 import dev.ondt.zulix.ui.components.sharpIconMask
 import dev.ondt.zulix.ui.theme.CodeColors
 import dev.ondt.zulix.ui.theme.SourceCode
@@ -460,7 +462,9 @@ private class InlineWriter(
         if (topic.isEmpty()) {
             out.withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { writeText(directory.emptyTopicName) }
         } else {
+            val from = out.length
             writeText(topic)
+            if (topic.startsWith(RESOLVED_TOPIC_PREFIX)) out.addStyle(checkStyle(), from, from + 1)
         }
         if (target.isMessage) out.append(" @ 💬")
     }

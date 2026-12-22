@@ -123,6 +123,7 @@ import dev.ondt.zulix.ui.components.PresenceDot
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.foldState
+import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.content.InlineText
 import dev.ondt.zulix.ui.feed.directNamesWithStatus
 import dev.ondt.zulix.ui.feed.namesWithStatus
@@ -644,9 +645,9 @@ private val TopicVisibility.label get() = when (this) {
 
 /** The topic, or the names in a direct conversation as the web app sorts them. */
 @Composable
-internal fun recentName(row: RecentConversation, realm: RealmState): String = when (val c = row.conversation) {
-    is Conversation.Topic -> realm.topicName(c.topic)
-    is Conversation.Direct -> realm.directNames(c).joinToString(", ")
+private fun recentName(row: RecentConversation, realm: RealmState): AnnotatedString = when (val c = row.conversation) {
+    is Conversation.Topic -> topicNameText(c.topic, realm)
+    is Conversation.Direct -> AnnotatedString(realm.directNames(c).joinToString(", "))
 }
 
 /** [recentName] with each person's status emoji after their name, as the web app's recent conversations show them. */
@@ -655,7 +656,7 @@ private fun recentNameWithStatus(row: RecentConversation, realm: RealmState): Pa
     val names = (row.conversation as? Conversation.Direct)
         ?.takeIf { direct -> direct.recipientIds(realm.selfUserId).any { realm.statusEmoji(it) != null } }
         ?.let { realm.directNamesWithStatus(it) }
-    return if (names != null) namesWithStatus(names) else AnnotatedString(recentName(row, realm)) to emptyMap()
+    return if (names != null) namesWithStatus(names) else recentName(row, realm) to emptyMap()
 }
 
 @Composable

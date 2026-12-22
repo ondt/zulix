@@ -17,6 +17,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,6 +31,7 @@ import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.store.StoredMessage
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.rememberFullSheetState
+import dev.ondt.zulix.ui.components.withTopicCheck
 import dev.ondt.zulix.ui.theme.SourceCode
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.filledButtonColors
@@ -72,7 +74,7 @@ fun MessageDetailsSheet(
         Column(Modifier.weight(1f, fill = false).fillMaxWidth()) {
             SelectionContainer(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
-                    text,
+                    remember(text) { text.withTopicCheck((message.conversation as? Conversation.Topic)?.topic) },
                     Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
                     style = MaterialTheme.typography.bodyMedium.copy(fontFamily = SourceCode),
                     color = ZulixTheme.colors.text,

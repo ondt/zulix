@@ -65,8 +65,8 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.EmptyState
+import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.home.annotatedStringResource
-import dev.ondt.zulix.ui.home.conversationName
 import dev.ondt.zulix.ui.home.nameStyle
 import dev.ondt.zulix.ui.home.searchDirectNames
 import dev.ondt.zulix.ui.theme.ZulixTheme
@@ -233,7 +233,7 @@ private fun ScopeChip(scope: Narrow, realm: RealmState, modifier: Modifier, onRe
                     if (conversation is Conversation.Topic) {
                         AppIcon(R.drawable.ic_chevron_right, Modifier.padding(horizontal = 2.dp), size = 14.dp, tint = colors.textMuted)
                         Text(
-                            conversationName(conversation, realm),
+                            topicNameText(conversation.topic, realm),
                             Modifier.weight(1f, fill = false),
                             style = label,
                             fontStyle = conversation.nameStyle,

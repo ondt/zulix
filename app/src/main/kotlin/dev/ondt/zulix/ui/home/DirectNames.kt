@@ -87,14 +87,12 @@ private fun guestStyle(): (AnnotatedString.Builder) -> Unit {
 // region Above the messages
 
 /**
- * A conversation's name in the top bar, as the web app's message view header gives it (filter.ts
- * get_title): the topic, "Messages with yourself" for the conversation with yourself, or the
+ * A direct conversation's name in the top bar, as the web app's message view header gives it (filter.ts
+ * get_title): "Messages with yourself" for the conversation with yourself, or the
  * other people as a list, "Aaron, Bea, and Cleo" (see [rememberListFormatter]).
  */
 @Composable
-internal fun conversationTitle(conversation: Conversation, realm: RealmState): String = when {
-    conversation !is Conversation.Direct -> conversationName(conversation, realm)
-
+internal fun conversationTitle(conversation: Conversation.Direct, realm: RealmState): String = when {
     conversation.otherUserIds.isEmpty() -> stringResource(R.string.messages_with_yourself)
 
     else -> {
@@ -134,7 +132,7 @@ private fun directDisplayNames(conversation: Conversation.Direct, realm: RealmSt
  */
 @Composable
 internal fun recipientBarName(conversation: Conversation, realm: RealmState): Pair<AnnotatedString, Map<String, InlineTextContent>> {
-    if (conversation !is Conversation.Direct) return AnnotatedString(conversationName(conversation, realm)) to emptyMap()
+    if (conversation !is Conversation.Direct) return conversationNameText(conversation, realm) to emptyMap()
     if (conversation.otherUserIds.isEmpty()) return AnnotatedString(stringResource(R.string.messages_with_yourself)) to emptyMap()
     val muted = stringResource(R.string.widget_muted_user)
     val unknown = stringResource(R.string.widget_unknown_user)

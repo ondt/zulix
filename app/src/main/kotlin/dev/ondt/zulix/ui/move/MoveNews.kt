@@ -14,7 +14,9 @@ import dev.ondt.zulix.core.api.PropagateMode
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.ui.Screen
+import dev.ondt.zulix.ui.components.TopicSnackbar
 import dev.ondt.zulix.ui.components.errorMessage
+import dev.ondt.zulix.ui.components.withTopicCheck
 import dev.ondt.zulix.ui.compose.composeTarget
 import dev.ondt.zulix.ui.feed.FeedViewModel
 import kotlinx.coroutines.flow.filterNotNull
@@ -38,9 +40,11 @@ fun TellMoves(viewModel: FeedViewModel, snackbar: SnackbarHostState, onNavigate:
                 val realm = viewModel.uiState.value?.realm ?: return@collect
                 val text = if (move.mode == PropagateMode.ONE) R.string.move_done_one else R.string.move_done
                 val result = snackbar.showSnackbar(
-                    resources.getString(text, composeTarget(move.to, realm)),
-                    actionLabel = resources.getString(R.string.move_done_open),
-                    duration = SnackbarDuration.Long,
+                    TopicSnackbar(
+                        resources.getString(text, composeTarget(move.to, realm)).withTopicCheck(move.to.topic),
+                        actionLabel = resources.getString(R.string.move_done_open),
+                        duration = SnackbarDuration.Long,
+                    ),
                 )
                 if (result == SnackbarResult.ActionPerformed) {
                     onNavigate(Screen.Feed(Narrow.InConversation(move.to), move.messageId))

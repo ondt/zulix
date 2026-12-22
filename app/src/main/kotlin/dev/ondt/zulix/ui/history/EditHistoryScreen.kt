@@ -67,6 +67,7 @@ import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.ServerContent
 import dev.ondt.zulix.ui.components.ServerContentView
 import dev.ondt.zulix.ui.components.errorMessage
+import dev.ondt.zulix.ui.components.withTopicCheck
 import dev.ondt.zulix.ui.content.InterelementSpace
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.MessageContentView
@@ -224,7 +225,7 @@ private fun Version(version: MessageVersion, realm: RealmState) = Column(Modifie
                 Place(R.string.edit_history_channel, move) { realm.channel(it)?.name ?: unknown }
             }
             version.topic?.let { move ->
-                Place(R.string.edit_history_topic, move, isItalic = String::isEmpty, name = realm::topicName)
+                Place(R.string.edit_history_topic, move, isItalic = String::isEmpty, topicOf = { it }, name = realm::topicName)
             }
             version.content?.let { MessageContentView(it.content) }
         }
@@ -269,11 +270,19 @@ private fun VersionHeader(version: MessageVersion, realm: RealmState, modifier: 
 
 /** "Topic: new old", the old one struck through. */
 @Composable
-private fun <T> Place(@StringRes label: Int, move: MessageVersion.Move<T>, isItalic: (T) -> Boolean = { false }, name: (T) -> String) {
+private fun <T> Place(
+    @StringRes label: Int,
+    move: MessageVersion.Move<T>,
+    isItalic: (T) -> Boolean = { false },
+    topicOf: (T) -> String? = { null },
+    name: (T) -> String,
+) {
     val colors = ZulixTheme.colors
     val from = move.from
     fun marked(place: T, change: Inline.Style) =
-        changedText(name(place), change, colors, SpanStyle(fontStyle = if (isItalic(place)) FontStyle.Italic else null))
+        changedText(name(place), change, colors, SpanStyle(fontStyle = if (isItalic(place)) FontStyle.Italic else null)).withTopicCheck(
+            topicOf(place),
+        )
     val labelText = stringResource(label)
     val spoken = if (from == null) {
         stringResource(R.string.edit_history_place, labelText, name(move.to))
