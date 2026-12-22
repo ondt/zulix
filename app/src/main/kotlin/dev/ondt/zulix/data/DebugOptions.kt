@@ -29,6 +29,9 @@ enum class DebugOption(val id: String, @param:StringRes val title: Int, @param:S
 
     /** What a loading screen waits for, in [dev.ondt.zulix.ui.home.StartupTasks]. */
     LOADING_STEPS("loading_steps", R.string.debug_loading_steps, R.string.debug_loading_steps_summary),
+
+    /** Why the image viewer couldn't load a picture, under the plain words. */
+    IMAGE_ERRORS("image_errors", R.string.debug_image_errors, R.string.debug_image_errors_summary),
 }
 
 /** Which [DebugOption]s are on, as of now, for any part of the screen. */

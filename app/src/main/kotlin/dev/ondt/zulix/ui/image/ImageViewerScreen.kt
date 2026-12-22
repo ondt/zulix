@@ -142,8 +142,10 @@ import coil3.request.crossfade
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.content.sendsLoginTo
 import dev.ondt.zulix.core.session.ConnectionStatus
+import dev.ondt.zulix.data.DebugOption
 import dev.ondt.zulix.data.DownloadProgress
 import dev.ondt.zulix.data.ImageDownloads
+import dev.ondt.zulix.data.LocalDebugOptions
 import dev.ondt.zulix.ui.DarkSystemBars
 import dev.ondt.zulix.ui.EntryMorph
 import dev.ondt.zulix.ui.LocalEntryMorph
@@ -1136,11 +1138,12 @@ private suspend fun PointerInputScope.detectViewerGestures(gestures: () -> Viewe
 }
 
 /**
- * Why an image didn't load, small and grey under the error, for him to report from a phone without
- * adb. A long press copies it.
+ * Why an image didn't load, small and grey under the error, to report from a phone without adb. Only
+ * with [DebugOption.IMAGE_ERRORS] on. A long press copies it.
  */
 @Composable
 private fun FailureCause(cause: String) {
+    if (DebugOption.IMAGE_ERRORS !in LocalDebugOptions.current) return
     val clipboard = LocalClipboard.current
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
