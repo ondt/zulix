@@ -950,13 +950,16 @@ class MessageStore(
      * the span of all messages where that holds the narrow's messages too (see [received]).
      * Spans that reach the newest message did so as of the last time the app was connected
      * until [caughtUpFlow]. With [checkedOnly] false, also spans that a gap left to be verified.
+     *
+     * In a channel you aren't in, no event tells of edits, deletions or moves, so what was
+     * fetched there counts for nothing later: only the window that fetched it goes by it.
      */
     fun trusted(narrow: Narrow, realm: RealmState, checkedOnly: Boolean = true): Spans {
         val spans = spans.value
         val received = received(narrow) { channelId ->
             realm.channels[channelId]?.let { ChannelHistory(it.historyPublicToSubscribers, receivedFrom.value[channelId]) }
         }
-        val own = spans[NarrowKey.of(narrow)] ?: Spans.EMPTY
+        val own = spans[NarrowKey.of(narrow)]?.takeIf { isEventFed(narrow, realm.channels::containsKey) } ?: Spans.EMPTY
         val all = spans[NarrowKey.ALL] ?: Spans.EMPTY
         return if (checkedOnly) trusted(own, all, received) else own.union(all.intersect(received))
     }
@@ -1086,12 +1089,13 @@ class MessageStore(
             }
 
             is Event.SubscriptionsAdded -> {
-                // Events of its messages came only from now on.
+                // Events of its messages came only from now on, so what was fetched before may be stale.
                 val joined = event.subscriptions.map { it.id }
                 (
                     {
                         markTopicListsStale(joined)
                         changedTopics += joined
+                        for (channelId in joined) for (key in channelKeys(channelId)) updateSpans(key) { it.markUnchecked(0, LIVE) }
                     }
                     )
             }
