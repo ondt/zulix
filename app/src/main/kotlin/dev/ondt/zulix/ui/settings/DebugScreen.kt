@@ -94,7 +94,8 @@ class DebugViewModel @Inject constructor(
 
 /**
  * Pages for looking into the app itself, and a switch for each [DebugOption]. It's in every build.
- * With the main switch off, the rest is hidden, and nothing made for debugging works.
+ * Settings has it only with the main switch on, which [rememberDebugUnlock] does. Turned off here,
+ * the rest is hidden and nothing made for debugging works, but the page stays until it's left.
  */
 @Composable
 fun DebugScreen(onBack: () -> Unit, onNavigate: (Screen) -> Unit, viewModel: DebugViewModel = hiltViewModel()) {

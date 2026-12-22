@@ -2,7 +2,9 @@ package dev.ondt.zulix.ui.settings
 
 import android.content.Intent
 import android.provider.Settings
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -298,21 +300,30 @@ fun NotificationStatusContent(
 // region About
 
 @Composable
-fun AboutScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewModel(), onOpenLicenses: () -> Unit) {
+fun AboutScreen(
+    onBack: () -> Unit,
+    viewModel: SettingsViewModel = hiltViewModel(),
+    debug: DebugViewModel = hiltViewModel(),
+    onOpenLicenses: () -> Unit,
+) {
     val realm by viewModel.realm.collectAsStateWithLifecycle()
     ReadLicenseIndexAhead()
-    AboutContent(realm?.featureLevel, onBack, onOpenLicenses)
+    val onVersionClick = rememberDebugUnlock(isOn = { debug.effective.value.isOn }, turnOn = { debug.setOn(true) })
+    AboutContent(realm?.featureLevel, onBack, onVersionClick, onOpenLicenses)
 }
 
 @Composable
-fun AboutContent(featureLevel: Int?, onBack: () -> Unit, onOpenLicenses: () -> Unit) {
+fun AboutContent(featureLevel: Int?, onBack: () -> Unit, onVersionClick: () -> Unit, onOpenLicenses: () -> Unit) {
     SettingsPage(stringResource(R.string.settings_about), onBack) {
         val muted = ZulixTheme.colors.textMuted
-        Section {
-            Column {
-                Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
-                Text(stringResource(R.string.settings_version, BuildConfig.VERSION_NAME), color = muted)
-                if (featureLevel != null) Text(stringResource(R.string.settings_server, featureLevel), color = muted)
+        // All of it takes the taps meant for the version, which is a small line on its own.
+        Box(Modifier.fillMaxWidth().clickable(onClick = onVersionClick)) {
+            Section {
+                Column {
+                    Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
+                    Text(stringResource(R.string.settings_version, BuildConfig.VERSION_NAME), color = muted)
+                    if (featureLevel != null) Text(stringResource(R.string.settings_server, featureLevel), color = muted)
+                }
             }
         }
         SectionDivider()

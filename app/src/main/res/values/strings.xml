@@ -574,7 +574,7 @@
     <string name="crash_share">Share</string>
     <string name="crash_prompt_title">Zulix crashed last time</string>
     <string name="crash_prompt_title_several">Zulix crashed <xliff:g id="count">%d</xliff:g> times</string>
-    <string name="crash_prompt_text">What went wrong is saved on this phone, and nothing was sent anywhere. Show the details to copy or share them. They stay in About Zulix, under Crash reports.</string>
+    <string name="crash_prompt_text">What went wrong is saved on this phone, and nothing was sent anywhere. Show the details to copy or share them. Zulix won\'t show this again once you close it.</string>
     <string name="crash_show_details">Show details</string>
     <string name="crash_kind_java">Crash</string>
     <string name="crash_kind_native">Native crash</string>
@@ -618,6 +618,13 @@
     <string name="settings_version">Version <xliff:g id="version">%s</xliff:g></string>
     <string name="debug">Debug</string>
     <string name="debug_summary">Tools for looking into the app itself</string>
+    <!-- These three as in Android's own settings. -->
+    <plurals name="debug_countdown">
+        <item quantity="one">You are now <xliff:g id="count">%d</xliff:g> step away from being a developer.</item>
+        <item quantity="other">You are now <xliff:g id="count">%d</xliff:g> steps away from being a developer.</item>
+    </plurals>
+    <string name="debug_turned_on">You are now a developer!</string>
+    <string name="debug_already_on">No need, you are already a developer.</string>
     <string name="debug_use">Use debug tools</string>
     <string name="debug_options">Options</string>
     <string name="debug_options_reset">Reset debug options</string>

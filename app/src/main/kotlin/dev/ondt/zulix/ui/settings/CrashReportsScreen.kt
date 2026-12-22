@@ -96,6 +96,8 @@ fun CrashPrompt(viewModel: CrashReportsViewModel = hiltViewModel()) {
     if (unseen.isNotEmpty() && shown == null) {
         AlertDialog(
             onDismissRequest = viewModel::markSeen,
+            // It's the only way to the report while the debug page is hidden, so no stray tap may close it.
+            properties = DialogProperties(dismissOnClickOutside = false),
             title = {
                 Text(
                     if (unseen.size == 1) {

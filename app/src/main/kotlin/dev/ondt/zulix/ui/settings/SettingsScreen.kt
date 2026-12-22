@@ -59,6 +59,7 @@ import dev.ondt.zulix.data.AccountStore
 import dev.ondt.zulix.data.AppScope
 import dev.ondt.zulix.data.DraftStore
 import dev.ondt.zulix.data.Hints
+import dev.ondt.zulix.data.LocalDebugOptions
 import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.push.PushRegistrar
 import dev.ondt.zulix.ui.Screen
@@ -200,6 +201,7 @@ fun SettingsScreen(onBack: () -> Unit, onNavigate: (Screen) -> Unit, viewModel: 
             showsPushesWhileOnlineHint = showsHint,
             onDismissPushesWhileOnlineHint = viewModel::dismissPushesWhileOnlineHint,
             draftCount = draftCount,
+            showsDebug = LocalDebugOptions.current.isOn,
         )
     }
 }
@@ -215,6 +217,7 @@ fun SettingsContent(
     showsPushesWhileOnlineHint: Boolean = false,
     onDismissPushesWhileOnlineHint: () -> Unit = {},
     draftCount: Int = 0,
+    showsDebug: Boolean = false,
 ) {
     var isConfirming by remember { mutableStateOf(false) }
     SettingsPage(stringResource(R.string.settings), onBack) {
@@ -263,10 +266,11 @@ fun SettingsContent(
         Section {
             OutlinedButton({ isConfirming = true }) { Text(stringResource(R.string.settings_log_out)) }
         }
-        SectionDivider()
-
-        PageRow(R.drawable.ic_bug_report, stringResource(R.string.debug), stringResource(R.string.debug_summary)) {
-            onNavigate(Screen.Debug)
+        if (showsDebug) {
+            SectionDivider()
+            PageRow(R.drawable.ic_bug_report, stringResource(R.string.debug), stringResource(R.string.debug_summary)) {
+                onNavigate(Screen.Debug)
+            }
         }
     }
     if (isConfirming) {
