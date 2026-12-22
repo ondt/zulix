@@ -25,9 +25,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.int
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
 import java.time.Instant
 import kotlin.time.Duration.Companion.seconds
 
@@ -347,11 +346,20 @@ data class ApiMessage(
     /** Links the organization's linkifiers found in the topic. */
     @SerialName("topic_links") val topicLinks: JsonArray = JsonArray(emptyList()),
 ) {
+    // Checked while the answer or event is read, where a message without one is handled.
+    init {
+        require(if (type == "stream") channelId != null else recipientIds() != null) { "A message without its conversation" }
+    }
+
+    /** Everyone in a direct conversation, or null if that can't be read. */
+    private fun recipientIds(): List<Int>? = (displayRecipient as? JsonArray)?.map {
+        ((it as? JsonObject)?.get("id") as? JsonPrimitive)?.intOrNull ?: return null
+    }
+
     fun conversation(selfUserId: Int): Conversation = if (type == "stream") {
         Conversation.Topic(requireNotNull(channelId), subject)
     } else {
-        val ids = (displayRecipient as JsonArray).map { it.jsonObject.getValue("id").jsonPrimitive.int }
-        Conversation.Direct.of(ids, selfUserId)
+        Conversation.Direct.of(requireNotNull(recipientIds()), selfUserId)
     }
 
     fun toMessage(selfUserId: Int, flags: Collection<String> = this.flags) = Message(

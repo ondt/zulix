@@ -3,7 +3,6 @@ package dev.ondt.zulix.core.api
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -230,7 +229,7 @@ sealed interface Event {
     data class ReminderRemoved(@SerialName("reminder_id") val id: Int) : Event
 
     /** Anything this version doesn't handle, including heartbeats. */
-    data class Ignored(val type: String, val error: SerializationException? = null) : Event
+    data class Ignored(val type: String, val error: IllegalArgumentException? = null) : Event
 
     companion object {
         fun id(json: JsonObject): Long = json.getValue("id").jsonPrimitive.long
@@ -275,7 +274,7 @@ sealed interface Event {
             }
             return try {
                 json.decodeFromJsonElement(serializer, event)
-            } catch (e: SerializationException) {
+            } catch (e: IllegalArgumentException) { // a SerializationException is one too
                 Ignored(type, e) // one odd event must not stop the rest
             }
         }
