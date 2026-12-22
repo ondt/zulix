@@ -81,10 +81,12 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -112,6 +114,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.center
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.roundToIntSize
 import androidx.compose.ui.unit.toOffset
 import androidx.compose.ui.unit.toSize
 import androidx.core.view.WindowCompat
@@ -120,14 +123,18 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import coil3.BitmapImage
 import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import coil3.compose.LocalPlatformContext
+import coil3.compose.asPainter
 import coil3.memory.MemoryCache
 import coil3.network.HttpException
+import coil3.request.CachePolicy
 import coil3.request.ErrorResult
 import coil3.request.ImageRequest
+import coil3.request.SuccessResult
 import coil3.request.crossfade
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.content.sendsLoginTo
@@ -491,6 +498,7 @@ fun ImageViewerScreen(
                 url = absolute(shown.source ?: shown.url),
                 thumbnail = shown.thumbnail?.let(absolute),
                 loadsFull = distance == 0 || distance == direction,
+                isSettled = key == settledKey,
                 isWaiting = status != ConnectionStatus.LIVE,
                 title = shown.title,
                 placeholder = opened?.cacheKey?.takeIf { key == openedKey },
@@ -613,6 +621,8 @@ private fun ImagePage(
     thumbnail: String?,
     /** Whether to load the full picture yet: once it's asked for, it goes on loading. */
     loadsFull: Boolean,
+    /** Whether the pager rests at it, rather than at another page or on the way from here to one. */
+    isSettled: Boolean,
     /** Whether the server is out of reach. */
     isWaiting: Boolean,
     title: String,
@@ -652,7 +662,9 @@ private fun ImagePage(
         thumbnail?.let { ImageRequest.Builder(context).data(it).crossfade(false).build() }
     }
     var thumbnailState by remember(thumbnailRequest) { mutableStateOf<AsyncImagePainter.State>(AsyncImagePainter.State.Empty) }
-    val hasFull = state is AsyncImagePainter.State.Success
+    val full = (state as? AsyncImagePainter.State.Success)?.result
+    val hasFull = full != null
+    val sharp = rememberSharpPicture(url, full, isZoomed = zoom.scale > Zoom.MIN, isSettled = isSettled)
     val hasThumbnail = thumbnailState is AsyncImagePainter.State.Success
     // Until the picture's own size is known, the small picture's, the one it grows from, then the whole room.
     val intrinsic = (state.painter ?: thumbnailState.painter)?.intrinsicSize?.takeIf { it.isSpecified }
@@ -758,7 +770,16 @@ private fun ImagePage(
                         state = it
                         if (it is AsyncImagePainter.State.Success) it.result.memoryCacheKey?.let(onPicture)
                     },
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().drawWithContent {
+                        // Scaled far down, as on the way into the message, the sharp one would flicker.
+                        val isShrinking = morph?.isRunning == true
+                        if (sharp == null || zoom.scale <= Zoom.MIN || isShrinking) return@drawWithContent drawContent()
+                        // Exactly where the picture it replaces is drawn, rounded as Coil does: half
+                        // a pixel here is 8 at the largest zoom.
+                        val fitted = fit(intrinsic, size).size
+                        val at = Alignment.Center.align(fitted.roundToIntSize(), size.roundToIntSize(), layoutDirection)
+                        translate(at.x.toFloat(), at.y.toFloat()) { with(sharp) { draw(fitted) } }
+                    },
                 )
             }
         }
@@ -827,6 +848,30 @@ private fun ImagePage(
             }
         }
     }
+}
+
+/**
+ * The picture at [url] in its own size, to zoom into, or null for the one fitted to the screen
+ * ([full]) to stay. It takes tens of megabytes, so it's loaded only once you zoom in, it goes when
+ * the pager leaves the page, and Coil's memory cache doesn't keep it. Its file is in Coil's disk cache
+ * by then. Coil makes it 4096 px on its longer side at most. If it can't be loaded, or it was no
+ * larger, the fitted one stays. So does a moving one, which would start over and is drawn sharp anyway.
+ */
+@Composable
+private fun rememberSharpPicture(url: String, full: SuccessResult?, isZoomed: Boolean, isSettled: Boolean): Painter? {
+    val context = LocalPlatformContext.current
+    // Kept when zoomed out again, until the page is left.
+    var isWanted by remember(url, isSettled) { mutableStateOf(false) }
+    LaunchedEffect(url, isSettled, isZoomed) { if (isSettled && isZoomed) isWanted = true }
+    val loads = isWanted && full != null && full.isSampled && full.image is BitmapImage
+    var sharp by remember(url, loads) { mutableStateOf<Painter?>(null) }
+    LaunchedEffect(url, loads) {
+        if (!loads) return@LaunchedEffect
+        val request = ImageRequest.Builder(context).data(url).size(coil3.size.Size.ORIGINAL).memoryCachePolicy(CachePolicy.DISABLED).build()
+        val image = (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image
+        if (image != null && image.size <= MAX_DRAWN_BYTES) sharp = image.asPainter(context)
+    }
+    return sharp
 }
 
 /** A quiet line near the bottom, as the startup's progress lines are, above Android's buttons. */
@@ -1067,6 +1112,9 @@ private const val PREFETCH_THUMBNAILS = 3
 
 /** How long the full picture may take over the small one before a line says it's loading. */
 private const val STATUS_DELAY_MILLIS = 500L
+
+/** Android refuses to draw a larger bitmap, and throws. Only a 16-bit picture gets there. */
+private const val MAX_DRAWN_BYTES = 100L * 1024 * 1024
 
 /** How far up or down, of the screen's height, a picture is let go to close the viewer. */
 private const val DISMISS_DISTANCE = 0.15f
