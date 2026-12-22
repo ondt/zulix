@@ -642,15 +642,25 @@ class MessageStore(
         refreshedFrom = null
         // Before any event of the new queue can save a newer message. Where the last catch-up isn't
         // done, or fetches came first, what's missing starts further back.
-        post { if (wasCaughtUp || resumeFrom == null) resumeFrom = newestId() }
+        post { if (wasCaughtUp || resumeFrom == null) resumeFrom = knownUntil() }
     }
 
     /**
      * Call when the app shows what an earlier run saved, before anything is fetched: the first
-     * [catchUp] starts from the newest message saved by then.
+     * [catchUp] starts from the newest message known by then without a hole below it.
      */
     fun resumeHere() {
-        post { if (resumeFrom == null) resumeFrom = newestId() }
+        post { if (resumeFrom == null) resumeFrom = knownUntil() }
+    }
+
+    /**
+     * Up to where nothing is missing: the newest saved message, or where the span of all messages
+     * ends if a catch-up didn't get to finish. Newer ones may be saved by then, one by one, by
+     * events and opened conversations, with a hole below them.
+     */
+    private fun MessageDb.knownUntil(): Long? {
+        val newest = newestId() ?: return null
+        return minOf(newest, spanState[NarrowKey.ALL]?.list?.lastOrNull()?.last ?: newest)
     }
 
     /** What changed since the newest saved message. On [confined]. Throws if the server can't be reached. */
