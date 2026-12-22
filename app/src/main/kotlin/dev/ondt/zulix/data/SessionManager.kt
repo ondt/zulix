@@ -56,6 +56,7 @@ class SessionManager @Inject constructor(
     private val markReads: MarkReadStore,
     private val messageMenu: MessageMenu,
     private val databases: MessageDatabases,
+    private val savedAccounts: SavedAccounts,
     private val userInput: UserInput,
     private val connectivity: AndroidConnectivity,
     private val channelLooks: ChannelLooks,
@@ -74,8 +75,11 @@ class SessionManager @Inject constructor(
         appScope.launch {
             // Push details change often. Only a different login needs a new session.
             accounts.account.distinctUntilChangedBy { it?.credentials }.collectLatest { account ->
-                // Logged out, removed or replaced: that account's messages go.
-                withContext(Dispatchers.IO) { databases.deleteAllExcept(account) }
+                // Logged out, removed or replaced: that account's messages and state go.
+                withContext(Dispatchers.IO) {
+                    databases.deleteAllExcept(account)
+                    savedAccounts.deleteAllExcept(account)
+                }
                 if (account == null) {
                     notifications.forgetAccount()
                     _state.value = SessionState.LoggedOut(wasRevoked)
@@ -98,10 +102,14 @@ class SessionManager @Inject constructor(
                     },
                     onTopicMoved = drafts::onTopicMoved,
                     onSent = drafts::onSent,
+                    savedParts = savedAccounts.open(account),
                 )
                 coroutineScope {
                     launch { drafts.load(account) }
                     launch { markReads.restore(session, account) }
+                    // Under the splash screen, so that the first frame shows it. A phone that takes
+                    // longer goes on without, and shows it once it's read.
+                    launch { withTimeoutOrNull(SAVED_PATIENCE) { session.openSaved() } }
                 }
                 _state.value = SessionState.LoggedIn(account, session).also { latestLogin = it }
                 scope.launch { drafts.keep(session) }
@@ -111,6 +119,10 @@ class SessionManager @Inject constructor(
                 scope.launch { messageMenu.follow(session, account) }
                 scope.launch { channelLooks.keep(session) }
                 scope.launch { session.reportPresence(isVisible(), userInput.happened) }
+                scope.launch {
+                    // From here on, Android may end the app at any time.
+                    isVisible().drop(1).collect { isVisible -> if (!isVisible) session.saveState() }
+                }
                 scope.launch {
                     // Back on screen while still connected, within LINGER: a connection that's
                     // down is tried again at once, rather than after its wait.
@@ -208,5 +220,8 @@ class SessionManager @Inject constructor(
     private companion object {
         const val TAG = "SessionManager"
         val LINGER = 20.seconds
+
+        /** How long reading what the last run saved may hold up the first screen. */
+        val SAVED_PATIENCE = 3.seconds
     }
 }

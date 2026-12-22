@@ -63,16 +63,16 @@ class MessageDatabases @Inject constructor(@ApplicationContext private val conte
         }
     }
 
-    /** Doesn't show the address or the user in the file name. */
-    private fun fileName(account: Account): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest("${account.realmUrl} ${account.userId}".encodeToByteArray())
-        return PREFIX + digest.take(12).joinToString("") { "%02x".format(it) } + ".db"
-    }
+    private fun fileName(account: Account) = PREFIX + account.fileKey() + ".db"
 
     private companion object {
         const val PREFIX = "history-"
     }
 }
+
+/** Names an account's files, without showing the address or the user. */
+internal fun Account.fileKey(): String =
+    MessageDigest.getInstance("SHA-256").digest("$realmUrl $userId".encodeToByteArray()).take(12).joinToString("") { "%02x".format(it) }
 
 /**
  * The messages in SQLite, with the framework's own database classes: the schema is a few
