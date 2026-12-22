@@ -49,6 +49,9 @@ internal class FeedViewport(private val list: LazyListState, private val scope: 
             val edge = visibleEdge(key, PinnedEdge.BOTTOM) ?: return
             hold(key, edge, isChanging, onScrolled, bringsBottomUp = edge == PinnedEdge.BOTTOM)
         }
+        override fun keepInView() {
+            hold(key, visibleEdge(key, PinnedEdge.TOP) ?: return, isChanging = { false }, onScrolled = {})
+        }
     }
 
     private fun visibleEdge(key: Any, preferred: PinnedEdge): PinnedEdge? {

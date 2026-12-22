@@ -25,8 +25,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -48,6 +51,7 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.content.Block
 import dev.ondt.zulix.core.content.Inline
 import dev.ondt.zulix.core.content.MessageContent
+import dev.ondt.zulix.core.content.withoutLinkPreviews
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
@@ -69,6 +73,7 @@ import dev.ondt.zulix.ui.content.CollapsibleMessage
 import dev.ondt.zulix.ui.content.InterelementSpace
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.LocalMessageContext
+import dev.ondt.zulix.ui.content.LocalMessageInFeed
 import dev.ondt.zulix.ui.content.LongMessage
 import dev.ondt.zulix.ui.content.MessageContentView
 import dev.ondt.zulix.ui.content.MessageContext
@@ -205,7 +210,7 @@ private fun MessageRowContent(
     onOpenReminder: (Reminder) -> Unit = {},
     isContentHidden: Boolean = false,
 ) {
-    val message = item.message
+    val message = withPreviewsAsChosen(item.message)
     val haptics = LocalHapticFeedback.current
     val longPress = {
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -256,6 +261,23 @@ private fun MessageRowContent(
             }
         }
     }
+}
+
+/**
+ * [message] without its link previews if you hid them. When that changes, here or on another
+ * device, they come or go a frame later, once the feed holds the message in place.
+ */
+@Composable
+private fun withPreviewsAsChosen(message: Message): Message {
+    var isHidden by remember { mutableStateOf(message.hidesLinkPreviews) }
+    if (isHidden != message.hidesLinkPreviews) {
+        val inFeed = LocalMessageInFeed.current
+        SideEffect {
+            if (!message.isCollapsed) inFeed?.keepInView()
+            isHidden = message.hidesLinkPreviews
+        }
+    }
+    return remember(message, isHidden) { if (isHidden) message.copy(content = message.content.withoutLinkPreviews()) else message }
 }
 
 /** Opens a message's history. [label] says so. */

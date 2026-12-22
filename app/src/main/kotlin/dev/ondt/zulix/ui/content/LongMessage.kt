@@ -83,6 +83,9 @@ interface MessageInFeed {
      * or as [keepTop] if only its top is. With neither, its bottom goes to the bottom of the feed.
      */
     fun shrinkInView(isChanging: () -> Boolean = { false }, onScrolled: () -> Unit = {})
+
+    /** For a part that comes or goes at once: as [keepTop], or as [keepBottom] if only its bottom is on the screen. */
+    fun keepInView()
 }
 
 /** The message being drawn, where it's in a feed, or null. */

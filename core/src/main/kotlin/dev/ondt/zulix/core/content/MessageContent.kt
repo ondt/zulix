@@ -30,6 +30,32 @@ data class MessageContent(val blocks: List<Block>, val isOnlyEmoji: Boolean = fa
     }
 }
 
+/**
+ * Without the previews "Hide link previews" hides (rendered_markdown.css .hide-link-previews):
+ * websites and other sites' videos. Pictures and video files stay, linked or uploaded: such a
+ * preview may be all there is of the message.
+ */
+fun MessageContent.withoutLinkPreviews(): MessageContent = copy(blocks = blocks.withoutLinkPreviews())
+
+private fun List<Block>.withoutLinkPreviews(): List<Block> = mapNotNull { block ->
+    when (block) {
+        is Block.LinkPreview -> null
+
+        is Block.Images -> {
+            val left = block.images.filter { it.kind != MediaKind.YOUTUBE && it.kind != MediaKind.EMBED_VIDEO }
+            if (left.isEmpty()) null else block.copy(images = left)
+        }
+
+        is Block.Quote -> block.copy(blocks = block.blocks.withoutLinkPreviews())
+
+        is Block.ItemList -> block.copy(items = block.items.map { it.withoutLinkPreviews() })
+
+        is Block.Spoiler -> block.copy(header = block.header.withoutLinkPreviews(), content = block.content.withoutLinkPreviews())
+
+        else -> block
+    }
+}
+
 private fun Block.preview(): List<Inline> = when (this) {
     is Block.Paragraph -> inlines.preview()
 

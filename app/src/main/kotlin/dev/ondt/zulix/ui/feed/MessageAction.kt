@@ -15,6 +15,7 @@ import dev.ondt.zulix.core.session.canDelete
 import dev.ondt.zulix.core.session.canEditContent
 import dev.ondt.zulix.core.session.canMove
 import dev.ondt.zulix.core.session.canReport
+import dev.ondt.zulix.core.session.canToggleLinkPreviews
 import dev.ondt.zulix.core.session.canViewEditHistory
 import dev.ondt.zulix.core.session.canViewReadReceipts
 import dev.ondt.zulix.ui.Screen
@@ -147,6 +148,24 @@ enum class MessageAction(
             val form = ReminderForm(message, viewModel.dialogRequest())
             val maxNoteLength = realm.messageRules.maxReminderNoteLength
             show { RemindSheet(form, maxNoteLength, viewModel, it) }
+        },
+    ),
+
+    LINK_PREVIEWS(
+        "link_previews",
+        Group.LATER,
+        Look(R.string.action_hide_previews, R.drawable.ic_hide, R.string.action_hide_previews_short),
+        lookFor = {
+            if (message.hidesLinkPreviews) {
+                Look(R.string.action_show_previews, R.drawable.ic_eye, R.string.action_show_previews_short)
+            } else {
+                LINK_PREVIEWS.look
+            }
+        },
+        isShown = { canToggleLinkPreviews(message) },
+        run = {
+            afterMenu()
+            viewModel.setLinkPreviewsHidden(message, !message.hidesLinkPreviews)
         },
     ),
 

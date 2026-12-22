@@ -1459,6 +1459,9 @@ class ZulipSession(
     /** Collapses a message to a bar, or shows it again, as [changeFlag] does. */
     suspend fun setCollapsed(messageId: Long, collapsed: Boolean) = changeFlag(messageId, MessageFlag.COLLAPSED, collapsed)
 
+    /** Hides a message's link previews, or shows them again, as [changeFlag] does. */
+    suspend fun setLinkPreviewsHidden(messageId: Long, hidden: Boolean) = changeFlag(messageId, MessageFlag.HIDE_LINK_PREVIEWS, hidden)
+
     /** A flag you changed that the server hasn't confirmed yet: how you want it, and how the server has it. */
     private class FlagChange(var wanted: Boolean, var onServer: Boolean)
 

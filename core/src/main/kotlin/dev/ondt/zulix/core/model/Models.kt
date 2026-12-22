@@ -39,6 +39,7 @@ data class Message(
     val isRead get() = MessageFlag.READ in flags
     val isStarred get() = MessageFlag.STARRED in flags
     val isCollapsed get() = MessageFlag.COLLAPSED in flags
+    val hidesLinkPreviews get() = MessageFlag.HIDE_LINK_PREVIEWS in flags
     val isMentioned get() = flags.any { it in MessageFlag.MENTIONS }
 
     /** One per emoji, in the web app's order, see [reactionGroups]. */

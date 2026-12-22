@@ -293,6 +293,8 @@ class FeedViewModel @AssistedInject constructor(
 
     fun setCollapsed(message: Message, collapsed: Boolean) = attempt { session.setCollapsed(message.id, collapsed) }
 
+    fun setLinkPreviewsHidden(message: Message, hidden: Boolean) = attempt { session.setLinkPreviewsHidden(message.id, hidden) }
+
     fun toggleReaction(message: Message, emoji: Emoji) = attempt { session.toggleReaction(message.id, emoji) }
 
     /** For polls and to-do lists: a vote, an option, a task and so on, shown at once and taken back if refused. */
