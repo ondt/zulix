@@ -732,7 +732,8 @@ private fun WhereAndName(row: RecentConversation, realm: RealmState, unread: Boo
                     fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Normal,
                     color = if (unread) colors.text else colors.text.copy(alpha = 0.8f), inlineContent = statusEmoji,
                 )
-                VisibilityIcon(row, onMenu)
+                val isArchived = (conversation as? Conversation.Topic)?.let { realm.channels[it.channelId] }?.isArchived == true
+                if (!isArchived) VisibilityIcon(row, onMenu)
             }
         },
         modifier = modifier,

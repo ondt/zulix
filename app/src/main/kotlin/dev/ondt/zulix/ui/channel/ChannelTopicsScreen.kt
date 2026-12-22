@@ -1,5 +1,6 @@
 package dev.ondt.zulix.ui.channel
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,6 +18,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -56,11 +58,13 @@ import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.core.session.canPostIn
 import dev.ondt.zulix.core.store.ListedTopic
 import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
+import dev.ondt.zulix.ui.components.ArchivedMark
 import dev.ondt.zulix.ui.components.ConnectionNotice
 import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.NoticeMargin
@@ -319,7 +323,10 @@ fun ChannelTopicsContent(
             TopAppBar(
                 title = {
                     Column {
-                        Text(channel?.name.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(channel?.name.orEmpty(), Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (channel?.isArchived == true) ArchivedMark(LocalTextStyle.current)
+                        }
                         if (!channel?.description.isNullOrBlank()) {
                             Text(
                                 channel.description,
@@ -345,7 +352,7 @@ fun ChannelTopicsContent(
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
             // The new topic grows out of it (a container transform).
-            if (channel != null && !channel.isArchived && state?.realm?.channels?.containsKey(channelId) == true) {
+            if (state?.realm?.let { realm -> realm.channels[channelId]?.let(realm::canPostIn) } == true) {
                 val spot = rememberMorphSpot("new topic $channelId", fabLook(extended = true))
                 ExtendedFloatingActionButton(
                     text = { Text(stringResource(R.string.new_topic)) },

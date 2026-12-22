@@ -47,9 +47,9 @@ fun RealmState.suggest(query: Query): List<Suggestion> {
         }
     }
     return if (query.sigil == '#') {
-        channels.values.filterNot { it.isArchived }
-            .mapNotNull { channel -> rank(channel.name)?.let { it to channel } }
-            .sortedWith(compareBy({ it.first }, { it.second.name.lowercase() }))
+        channels.values.mapNotNull { channel -> rank(channel.name)?.let { it to channel } }
+            // Archived ones below the others that match as well (typeahead_helper.ts compare_by_activity).
+            .sortedWith(compareBy({ it.first }, { it.second.isArchived }, { it.second.name.lowercase() }))
             .take(MAX_SUGGESTIONS)
             .map { (_, channel) -> Suggestion.InChannel(channel, "#**${channel.name}** ") }
     } else {

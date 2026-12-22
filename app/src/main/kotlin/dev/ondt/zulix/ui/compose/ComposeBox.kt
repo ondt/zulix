@@ -27,6 +27,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -87,6 +88,30 @@ fun ComposeBox(
             enabled = state.text.isNotBlank() && !isTooLong,
         ) { AppIcon(R.drawable.ic_send, contentDescription = stringResource(R.string.send)) }
         options()
+    }
+}
+
+/**
+ * In place of the compose box where you may not post, such as in an archived channel: the web app's
+ * disabled reply button, with the reason it gives in a tooltip. What you wrote before is still in
+ * the drafts, and in the compose box once you may post again.
+ */
+@Composable
+fun NoPostingNotice(draftCount: Int, onViewDrafts: () -> Unit) = Column(Modifier.fillMaxWidth().background(ZulixTheme.colors.composeArea)) {
+    HorizontalDivider(color = ZulixTheme.colors.divider)
+    Row(
+        // As tall as the compose box with a line of text.
+        Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(R.string.cannot_post),
+            Modifier.weight(1f).padding(vertical = 8.dp),
+            color = ZulixTheme.colors.textMuted,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        if (draftCount > 0) TextButton(onViewDrafts) { Text(stringResource(R.string.view_drafts)) }
     }
 }
 

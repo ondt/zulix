@@ -202,6 +202,10 @@
     <string name="feed_empty">Nothing here yet</string>
     <string name="channel_gone">This channel doesn\'t exist, or you are not allowed to view it.</string>
     <string name="channel_archived">This channel has been archived.</string>
+    <!-- After an archived channel's name -->
+    <string name="archived_mark">(archived)</string>
+    <string name="cannot_post">You do not have permission to post in this channel.</string>
+    <string name="cannot_reply">You don\'t have permission to reply to this conversation.</string>
     <string name="today">Today</string>
     <string name="yesterday">Yesterday</string>
     <string name="edited">EDITED</string>

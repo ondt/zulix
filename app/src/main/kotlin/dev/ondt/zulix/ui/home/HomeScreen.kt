@@ -94,6 +94,7 @@ import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
+import dev.ondt.zulix.ui.components.ArchivedMark
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.BesideButton
 import dev.ondt.zulix.ui.components.ChannelIcon
@@ -878,12 +879,16 @@ internal fun ChannelLabel(channel: Channel?, modifier: Modifier = Modifier) =
         ChannelIcon(channel, size = 14.dp)
         Text(
             channel?.name ?: stringResource(R.string.unknown_channel),
-            Modifier.padding(start = 4.dp),
+            Modifier.weight(1f, fill = false).padding(start = 4.dp),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.bodySmall,
             color = ZulixTheme.colors.textMuted,
         )
+        if (channel?.isArchived == true) {
+            Spacer(Modifier.width(4.dp))
+            ArchivedMark(MaterialTheme.typography.bodySmall)
+        }
     }
 
 /** Italic for the empty topic, whose name is only a stand-in. A topic really named that stays upright. */

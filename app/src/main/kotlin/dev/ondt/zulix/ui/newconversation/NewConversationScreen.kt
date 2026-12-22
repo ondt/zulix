@@ -63,6 +63,7 @@ import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.core.session.canPostIn
 import dev.ondt.zulix.data.DraftStore
 import dev.ondt.zulix.data.PendingQuote
 import dev.ondt.zulix.data.SessionManager
@@ -168,7 +169,7 @@ private fun RecentBase.choices(except: Conversation): List<Choice<Conversation>>
     val conversation = recent.conversation
     val name = when (conversation) {
         is Conversation.Topic -> {
-            val channel = realm.channels[conversation.channelId]?.takeIf { !it.isArchived } ?: return@mapNotNull null
+            val channel = realm.channels[conversation.channelId]?.takeIf(realm::canPostIn) ?: return@mapNotNull null
             "${channel.name} ${realm.topicName(conversation.topic)}"
         }
 
@@ -238,7 +239,8 @@ fun NewConversationContent(
     forwarding: Forwarding? = null,
 ) {
     var channelId by rememberSaveable { mutableStateOf(initialChannelId) }
-    val channel = channelId?.let(realm.channels::get)
+    // Back to choosing if it's archived meanwhile, as in the web app.
+    val channel = channelId?.let(realm.channels::get)?.takeIf { !it.isArchived }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -276,7 +278,11 @@ fun NewConversationContent(
                     realm,
                     choices ?: remember(realm.users, realm.channels) { realm.pickerChoices() },
                     {
-                        if (forwarding != null && it.isGeneralChatOnly) onStart(Conversation.Topic(it.id, "")) else channelId = it.id
+                        if (forwarding != null && it.isGeneralChatOnly && realm.canPostIn(it)) {
+                            onStart(Conversation.Topic(it.id, ""))
+                        } else {
+                            channelId = it.id
+                        }
                     },
                     onStart,
                     forwarding,
@@ -294,12 +300,13 @@ private fun TopicForm(channel: Channel, realm: RealmState, onStart: (Conversatio
         mutableStateOf(TextFieldValue(suggested, TextRange(0, suggested.length)))
     }
     val topic = field.text
-    val canStart = topic.isNotBlank() || !realm.mandatoryTopics
+    val canPost = realm.canPostIn(channel)
+    val canStart = canPost && (topic.isNotBlank() || !realm.mandatoryTopics)
     fun start() {
         if (canStart) onStart(Conversation.Topic(channel.id, topic.trim()))
     }
     // Until you type, all of them.
-    val topics = forwarding?.let { topicChoices(channel, it, if (topic == suggested) "" else topic) }.orEmpty()
+    val topics = forwarding?.let { topicChoices(channel, it, if (topic == suggested) "" else topic) }.orEmpty().takeIf { canPost }.orEmpty()
     // The field scrolls too: beside the keyboard in landscape there's no room for both.
     LazyColumn(Modifier.fillMaxSize()) {
         item(key = "form") {
@@ -315,6 +322,9 @@ private fun TopicForm(channel: Channel, realm: RealmState, onStart: (Conversatio
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Go),
                     keyboardActions = KeyboardActions(onGo = { start() }),
                 )
+                if (!canPost) {
+                    Text(stringResource(R.string.cannot_post), color = ZulixTheme.colors.error, style = MaterialTheme.typography.bodyMedium)
+                }
                 Button(::start, enabled = canStart, colors = filledButtonColors()) {
                     Text(stringResource(if (forwarding == null) R.string.new_conversation_start else R.string.forward_continue))
                 }

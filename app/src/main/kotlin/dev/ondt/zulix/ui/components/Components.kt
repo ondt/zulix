@@ -45,6 +45,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -241,6 +242,16 @@ fun channelSymbol(isPrivate: Boolean, isWebPublic: Boolean): Int = when {
     isPrivate -> R.drawable.ic_lock
     else -> R.drawable.ic_hashtag
 }
+
+/** Beside the name of an archived channel, as in the web app's recipient bars and title. */
+@Composable
+fun ArchivedMark(style: TextStyle) = Text(
+    stringResource(R.string.archived_mark),
+    color = ZulixTheme.colors.textMuted,
+    fontStyle = FontStyle.Italic,
+    maxLines = 1,
+    style = style,
+)
 
 /** Hash, lock or globe in the channel's color, or a box if it's archived. */
 @Composable

@@ -115,20 +115,21 @@ fun reactorNamer(): (Reactor) -> String {
     }
 }
 
+/** Without [onToggle], as in an archived channel, they only show, and who reacted. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ReactionRow(chips: List<ReactionChip>, onToggle: (Emoji) -> Unit, onShowReactors: (Emoji) -> Unit) = FlowRow(
+fun ReactionRow(chips: List<ReactionChip>, onToggle: ((Emoji) -> Unit)?, onShowReactors: (Emoji) -> Unit) = FlowRow(
     // As in the web app, the content's last margin s above them, and s below (reactions.css), which
     // is the message's bottom padding here.
     Modifier.padding(top = InterelementSpace),
     horizontalArrangement = Arrangement.spacedBy(ReactionGap),
     verticalArrangement = Arrangement.spacedBy(ReactionGap),
 ) {
-    chips.forEach { chip -> ReactionChip(chip, { onToggle(chip.emoji) }, { onShowReactors(chip.emoji) }) }
+    chips.forEach { chip -> ReactionChip(chip, onToggle?.let { { it(chip.emoji) } }, { onShowReactors(chip.emoji) }) }
 }
 
 @Composable
-private fun ReactionChip(chip: ReactionChip, onToggle: () -> Unit, onShowReactors: () -> Unit) {
+private fun ReactionChip(chip: ReactionChip, onToggle: (() -> Unit)?, onShowReactors: () -> Unit) {
     val colors = ZulixTheme.colors
     val haptics = LocalHapticFeedback.current
     val shape = RoundedCornerShape(50)
@@ -143,8 +144,8 @@ private fun ReactionChip(chip: ReactionChip, onToggle: () -> Unit, onShowReactor
             .background(if (chip.isYours) colors.reactionBackgroundYours else colors.reactionBackground)
             .border(if (chip.isYours) 1.5.dp else 1.dp, if (chip.isYours) colors.reactionBorderYours else colors.reactionBorder, shape)
             .combinedClickable(
-                onClickLabel = stringResource(if (chip.isYours) R.string.reaction_remove else R.string.reaction_add),
-                onClick = onToggle,
+                onClickLabel = onToggle?.let { stringResource(if (chip.isYours) R.string.reaction_remove else R.string.reaction_add) },
+                onClick = onToggle ?: {},
                 onLongClickLabel = stringResource(R.string.reactions_who),
                 onLongClick = {
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)

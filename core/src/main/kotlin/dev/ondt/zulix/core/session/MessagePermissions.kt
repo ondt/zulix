@@ -105,7 +105,10 @@ fun RealmState.canUseGeneralChat(channel: Channel, hasGeneralChat: Boolean): Boo
 
 /** Whether you may post in [channel] (stream_data.ts can_post_messages_in_stream). */
 fun RealmState.canPostIn(channel: Channel): Boolean = when {
-    channel.isArchived || !allows(channel.rules.canSend) -> false
+    channel.isArchived -> false
+
+    // The setting is new in Zulip 10.0.
+    featureLevel >= 333 && !allows(channel.rules.canSend) -> false
 
     channel.isWebPublic || channel.id in channels -> true
 
@@ -116,6 +119,13 @@ fun RealmState.canPostIn(channel: Channel): Boolean = when {
     // Where history is protected, you couldn't see what you sent.
     else -> channel.historyPublicToSubscribers && canJoinPrivate(channel)
 }
+
+/**
+ * Whether you may write in [conversation], as far as its channel's settings say (compose_closed_ui.ts
+ * should_disable_compose_reply_button_for_stream). A channel that isn't known doesn't stop you, as there.
+ */
+fun RealmState.canWriteIn(conversation: Conversation): Boolean =
+    (conversation as? Conversation.Topic)?.let { channel(it.channelId) }?.let(::canPostIn) != false
 
 /** Whether you may read [channel], subscribed or not (stream_data.ts has_content_access). */
 fun RealmState.canRead(channel: Channel): Boolean = channel.isWebPublic || channel.id in channels ||

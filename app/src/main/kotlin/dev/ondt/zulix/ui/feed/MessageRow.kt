@@ -69,6 +69,7 @@ import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.components.ArchivedMark
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.errorMessage
@@ -135,6 +136,8 @@ fun MessageRow(
     /** "Show more" of a collapsed message. */
     onExpand: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Whether a tap on a reaction adds or removes yours. */
+    canReact: Boolean = true,
     statusEmoji: StatusEmoji? = null,
     /** What a tap on EDITED or MOVED opens. */
     history: EditHistoryLink? = null,
@@ -152,7 +155,7 @@ fun MessageRow(
     Box(modifier.fillMaxWidth()) {
         MessageRowContent(
             item, sender, background, onLongPress, onReact, onShowReactors, statusEmoji,
-            history = history, onOpenReminder = onOpenReminder, length = length, onExpand = onExpand,
+            history = history, onOpenReminder = onOpenReminder, length = length, onExpand = onExpand, canReact = canReact,
         )
         // In a layer of its own, so the fade redraws only the strip and not the message.
         Box(
@@ -226,6 +229,7 @@ private fun MessageRowContent(
     onOpenReminder: (Reminder) -> Unit = {},
     isContentHidden: Boolean = false,
     hasRoomForStar: Boolean = false,
+    canReact: Boolean = true,
 ) {
     val message = withPreviewsAsChosen(item.message)
     val haptics = LocalHapticFeedback.current
@@ -275,7 +279,7 @@ private fun MessageRowContent(
                         }
                     }
                 }
-                if (item.reactions.isNotEmpty()) ReactionRow(item.reactions, onReact, onShowReactors)
+                if (item.reactions.isNotEmpty()) ReactionRow(item.reactions, onReact.takeIf { canReact }, onShowReactors)
                 if (item.reminders.isNotEmpty()) ReminderMarks(item.reminders, onOpenReminder, longPress)
             }
         }
@@ -516,7 +520,7 @@ fun RecipientHeader(
     modifier: Modifier = Modifier,
 ) {
     val colors = ZulixTheme.colors
-    val channel: Channel? = (conversation as? Conversation.Topic)?.let { realm.channels[it.channelId] }
+    val channel: Channel? = (conversation as? Conversation.Topic)?.let { realm.channel(it.channelId) }
     val background = when {
         conversation is Conversation.Direct -> colors.directMessageHeader
         else -> colors.recipientBar(channel?.color.orEmpty())
@@ -540,6 +544,7 @@ fun RecipientHeader(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (channel?.isArchived == true) ArchivedMark(RecipientBarText.copy(fontWeight = FontWeight.Normal))
                 AppIcon(R.drawable.ic_chevron_right, size = 14.dp, tint = colors.recipientBarChevron)
             }
             val (name, icons) = recipientBarName(conversation, realm)

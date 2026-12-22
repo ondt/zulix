@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -29,6 +30,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SmallFloatingActionButton
@@ -92,12 +94,14 @@ import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.Reminder
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.core.session.canWriteIn
 import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.ui.MessagePlace
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.channel.shownChannel
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
+import dev.ondt.zulix.ui.components.ArchivedMark
 import dev.ondt.zulix.ui.components.ConnectionNotice
 import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.NoticeMargin
@@ -111,6 +115,7 @@ import dev.ondt.zulix.ui.components.noticeRoomOnceShown
 import dev.ondt.zulix.ui.components.withoutBottom
 import dev.ondt.zulix.ui.compose.ComposeBox
 import dev.ondt.zulix.ui.compose.EditBox
+import dev.ondt.zulix.ui.compose.NoPostingNotice
 import dev.ondt.zulix.ui.compose.SendOptions
 import dev.ondt.zulix.ui.compose.composeTarget
 import dev.ondt.zulix.ui.compose.insertBlock
@@ -189,6 +194,8 @@ fun FeedScreen(
 
                 FeedEffect.KeptAsDraft -> launch { snackbar.showSnackbar(resources.getString(R.string.draft_kept)) }
 
+                FeedEffect.CannotReply -> launch { snackbar.showSnackbar(resources.getString(R.string.cannot_reply)) }
+
                 FeedEffect.OpenedDraft -> composeTakesFocus = true
 
                 is FeedEffect.ReminderScheduled -> launch {
@@ -235,9 +242,16 @@ fun FeedScreen(
             composeBox = viewModel.conversation?.let { conversation ->
                 { realm ->
                     val edit by viewModel.edit.collectAsStateWithLifecycle()
-                    when (val current = edit) {
+                    val current = edit
+                    when {
+                        current == null && !realm.canWriteIn(conversation) -> {
+                            val count by viewModel.draftCount.collectAsStateWithLifecycle()
+                            NoPostingNotice(count, onViewDrafts = { onNavigate(Screen.Drafts(conversation)) })
+                            LaunchedEffect(composeTakesFocus) { composeTakesFocus = false }
+                        }
+
                         // The draft stays in composeState during an edit, and shows again after it.
-                        null -> {
+                        current == null -> {
                             val isQuoting by viewModel.isQuoting.collectAsStateWithLifecycle()
                             ComposeBox(
                                 composeState,
@@ -564,7 +578,10 @@ private fun FeedTitle(narrow: Narrow, realm: RealmState?, channel: Channel?, onN
         Narrow.Starred -> title(stringResource(R.string.starred))
 
         is Narrow.InChannel -> Column {
-            title(channel?.name.orEmpty())
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(channel?.name.orEmpty(), Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (channel?.isArchived == true) ArchivedMark(LocalTextStyle.current)
+            }
             Text(stringResource(R.string.channel_feed), style = MaterialTheme.typography.bodySmall, color = ZulixTheme.colors.textMuted)
         }
 
@@ -728,6 +745,8 @@ private fun MessageList(
                                 changes.length,
                                 { onLongPress(item.message) },
                                 onReact = { actions.toggleReaction(item.message, it) },
+                                canReact = (item.message.conversation as? Conversation.Topic)
+                                    ?.let { realm.channel(it.channelId) }?.isArchived != true,
                                 onShowReactors = { actions.onShowReactors(item.message, it) },
                                 onExpand = { actions.expand(item.message) },
                                 modifier = if (pressed?.message?.id == item.message.id) {

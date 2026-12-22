@@ -30,6 +30,7 @@ import dev.ondt.zulix.core.session.MessageWindow
 import dev.ondt.zulix.core.session.MoveNews
 import dev.ondt.zulix.core.session.OutgoingMessage
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.core.session.canWriteIn
 import dev.ondt.zulix.core.store.StoredMessage
 import dev.ondt.zulix.data.Draft
 import dev.ondt.zulix.data.DraftStore
@@ -92,6 +93,9 @@ sealed interface FeedEffect {
 
     /** The message you just discarded is still a draft. */
     data object KeptAsDraft : FeedEffect
+
+    /** There's no quoting where you may not post. */
+    data object CannotReply : FeedEffect
 
     /** The compose box shows a draft chosen to go on with. */
     data object OpenedDraft : FeedEffect
@@ -474,6 +478,13 @@ class FeedViewModel @AssistedInject constructor(
 
     private fun write(quote: PendingQuote) {
         viewModelScope.launch {
+            // It would go into a text that doesn't show, unless you're editing a message.
+            val here = conversation
+            val goesIntoDraft = quote.isForward || editHere(session.edits.all.value) == null
+            if (here != null && goesIntoDraft && !session.state.filterNotNull().first().canWriteIn(here)) {
+                _effects.send(FeedEffect.CannotReply)
+                return@launch
+            }
             val slow = launch {
                 delay(QUOTING_SHOWN_AFTER)
                 isQuoting.value = true
