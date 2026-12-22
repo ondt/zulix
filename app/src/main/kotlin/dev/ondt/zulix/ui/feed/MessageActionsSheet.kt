@@ -477,8 +477,9 @@ private val BackLowering = 24.dp
  * composing it again.
  *
  * Where the feed cuts the row off, at the top bar or the text box, the message comes out from
- * behind them. If the row isn't on the screen anymore, or another
- * screen opens, the card fades in its place instead.
+ * behind them. A message too long for the card shows the part of it that was on the screen, so it
+ * never runs through the rest of it on its way: the card starts as that part of the row. If the
+ * row isn't on the screen anymore, or another screen opens, the card fades in its place instead.
  */
 @Composable
 private fun PressedCard(
@@ -506,9 +507,19 @@ private fun PressedCard(
     var window by remember { mutableStateOf(Offset.Zero) }
     // Of the finished card, before it's scaled.
     var cardHeight by remember { mutableIntStateOf(0) }
-    var isCut by remember { mutableStateOf(false) }
+    var isCutAbove by remember { mutableStateOf(false) }
+    var isCutBelow by remember { mutableStateOf(false) }
     // Where the row's picture starts in the card.
     var pictureTop by remember { mutableIntStateOf(0) }
+    // How much of the row's top is left out of the card where it starts, or goes back to.
+    var rowSkipped by remember { mutableIntStateOf(0) }
+    // How much of the message's top was off the screen as the menu opened. The feed may move
+    // under the open menu, and the card keeps still.
+    val hiddenAtFirst = remember {
+        object {
+            var height: Int? = null
+        }
+    }
     fun bottom() = place.cardEdge - gap
 
     /** None if it doesn't go back there. */
@@ -556,7 +567,7 @@ private fun PressedCard(
             },
             Modifier
                 .layout { measurable, constraints ->
-                    val card = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+                    val card = measurable.measure(Constraints(maxWidth = constraints.maxWidth))
                     layout(constraints.maxWidth, constraints.maxHeight) {
                         card.placeWithLayer(0, 0) {
                             val row = row()?.position?.minus(window)
@@ -566,7 +577,7 @@ private fun PressedCard(
                             val scale = 1f - narrower / card.width
                             val edge = bottom() + place.lowering(BackLowering.toPx())
                             val open = Offset((constraints.maxWidth - card.width * scale) / 2, edge - cardHeight * scale)
-                            val now = lerp(row ?: open, open, rise)
+                            val now = lerp(row?.plus(Offset(0f, rowSkipped.toFloat())) ?: open, open, rise)
                             transformOrigin = TransformOrigin(0f, 0f)
                             translationX = now.x
                             translationY = now.y
@@ -587,11 +598,9 @@ private fun PressedCard(
                     drawRect(background)
                     drawContent()
                     val rise = rise()
-                    if (isCut) {
-                        val start = size.height - CardFade.toPx()
-                        val end = background.copy(alpha = rise)
-                        drawRect(Brush.verticalGradient(listOf(background.copy(alpha = 0f), end), start, size.height))
-                    }
+                    val fade = listOf(background.copy(alpha = 0f), background.copy(alpha = rise))
+                    if (isCutAbove) drawRect(Brush.verticalGradient(fade, CardFade.toPx(), 0f))
+                    if (isCutBelow) drawRect(Brush.verticalGradient(fade, size.height - CardFade.toPx(), size.height))
                     val line = 1.dp.toPx()
                     drawRoundRect(
                         outline,
@@ -611,12 +620,23 @@ private fun PressedCard(
             val padding = CardPadding.toPx()
             val full = (message.height + 2 * padding).roundToInt()
             val room = ((bottom() - top) / (1f - 2 * CardMargin.toPx() / width)).roundToInt().coerceAtLeast(0)
-            isCut = full > room
             cardHeight = min(full, room)
-            val height = lerp(row?.size?.height ?: cardHeight, cardHeight, rise)
+            // What was off the screen stays under the fade, so the first line that showed is clear.
+            fun skippedOf(hidden: Int) = (hidden - CardFade.roundToPx()).coerceIn(0, full - cardHeight)
+            val hidden = row?.cutAbove?.let { (it - row.position.y).roundToInt() } ?: 0
+            if (row != null && hiddenAtFirst.height == null) hiddenAtFirst.height = hidden
+            val skipped = skippedOf(hiddenAtFirst.height ?: 0)
+            isCutAbove = skipped > 0
+            isCutBelow = skipped < full - cardHeight
+            rowSkipped = skippedOf(hidden)
+            val rowHeight = row?.let {
+                val shownTo = it.cutBelow?.minus(it.position.y)?.roundToInt() ?: it.size.height
+                min(it.size.height - rowSkipped, max(shownTo - rowSkipped, cardHeight))
+            }
+            val height = lerp(rowHeight ?: cardHeight, cardHeight, rise)
             val body = message[BodyTop].takeIf { it != AlignmentLine.Unspecified } ?: 0
             val rowStart = body - pressed.rowBody
-            val start = lerp(-rowStart.toFloat(), padding, rise).roundToInt()
+            val start = lerp(-(rowStart + rowSkipped).toFloat(), padding - skipped, rise).roundToInt()
             pictureTop = start + rowStart
             val covers = listOf(cover, touch).map { it.measure(Constraints.fixed(width, height)) }
             layout(width, height) {
