@@ -868,16 +868,7 @@ private fun DirectListItem(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     InlineText(
-                        row.lastMessage?.let { message ->
-                            // In a one-to-one conversation the row's name already says who wrote it, unless it was you.
-                            if (conversation.otherUserIds ==
-                                listOf(message.senderId)
-                            ) {
-                                message.content.preview
-                            } else {
-                                messagePreview(message, realm)
-                            }
-                        }.orEmpty(),
+                        row.lastMessage?.let { messagePreview(it, realm) }.orEmpty(),
                         Modifier.weight(1f).padding(end = if (row.unread > 0) 8.dp else 0.dp),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -892,9 +883,12 @@ private fun DirectListItem(
     }
 }
 
-/** "Sender: text", with "You" for your own. */
+/** "Sender: text", without the name in a one-to-one conversation when the other person wrote last. Nothing of someone you muted. */
 @Composable
 internal fun messagePreview(message: Message, realm: RealmState): List<Inline> {
+    if (message.senderId in realm.mutedUserIds) return listOf(Inline.Text(stringResource(R.string.muted_message)))
+    val conversation = message.conversation
+    if (conversation is Conversation.Direct && conversation.otherUserIds == listOf(message.senderId)) return message.content.preview
     val sender = if (message.senderId == realm.selfUserId) stringResource(R.string.you) else message.senderName
     return listOf(Inline.Text(stringResource(R.string.message_preview, sender, ""))) + message.content.preview
 }

@@ -89,6 +89,7 @@ import dev.ondt.zulix.ui.components.noticeRoomOnceShown
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.content.InlineText
 import dev.ondt.zulix.ui.fabLook
+import dev.ondt.zulix.ui.feed.MutedAvatar
 import dev.ondt.zulix.ui.home.ConversationRow
 import dev.ondt.zulix.ui.home.ListTime
 import dev.ondt.zulix.ui.home.MentionMarker
@@ -488,7 +489,12 @@ private fun TopicRow(row: ConversationRow, realm: RealmState, modifier: Modifier
             }
             Row(Modifier.heightIn(min = PictureSize), verticalAlignment = Alignment.CenterVertically) {
                 val message = row.lastMessage
-                if (message != null) Avatar(message.senderAvatarUrl?.let { absoluteUrl(it) }, PictureSize, Modifier.padding(end = 8.dp))
+                val picture = Modifier.padding(end = 8.dp)
+                when (message?.senderId) {
+                    null -> Unit
+                    in realm.mutedUserIds -> MutedAvatar(PictureSize, picture)
+                    else -> Avatar(message.senderAvatarUrl?.let { absoluteUrl(it) }, PictureSize, picture)
+                }
                 InlineText(
                     message?.let { messagePreview(it, realm) }.orEmpty(),
                     Modifier.weight(1f),

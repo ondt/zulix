@@ -241,6 +241,10 @@ class FeedViewModel @AssistedInject constructor(
     /** [message] with its sender as they are now. */
     fun withSender(message: Message): Message = session.state.value?.withSender(message) ?: message
 
+    /** Whether the feed hides [message], as it's from someone you muted and you didn't reveal it. */
+    fun hides(message: Message): Boolean =
+        message.senderId in session.state.value?.mutedUserIds.orEmpty() && !changes.of(message).isRevealed
+
     /** Waits for the open window, whichever it is by then, to show what [predicate] wants. */
     @OptIn(ExperimentalCoroutinesApi::class)
     suspend fun awaitWindow(predicate: (FeedState) -> Boolean): FeedState = openFeed.flatMapLatest { it.feed.state }.first(predicate)

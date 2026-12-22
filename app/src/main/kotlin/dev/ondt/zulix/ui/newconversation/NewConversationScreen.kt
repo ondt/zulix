@@ -192,7 +192,11 @@ fun RealmState.pickerChoices(): PickerChoices {
         values.map { Choice(it, name(it).folded()) to sortKey(it) }.sortedBy { it.second }.map { it.first }
     return PickerChoices(
         channels = choices(channels.values.filter { !it.isArchived }, { it.name }, { it.name.lowercase() }),
-        people = choices(users.values.filter { it.isActive }, { it.name }, { (if (it.isBot) "1" else "0") + it.name.lowercase() }),
+        people = choices(
+            users.values.filter { it.isActive && it.id !in mutedUserIds },
+            { it.name },
+            { (if (it.isBot) "1" else "0") + it.name.lowercase() },
+        ),
     )
 }
 
@@ -278,7 +282,7 @@ fun NewConversationContent(
             } else {
                 RecipientPicker(
                     realm,
-                    choices ?: remember(realm.users, realm.channels) { realm.pickerChoices() },
+                    choices ?: remember(realm.users, realm.channels, realm.mutedUserIds) { realm.pickerChoices() },
                     {
                         if (forwarding != null && it.isGeneralChatOnly && realm.canPostIn(it)) {
                             onStart(Conversation.Topic(it.id, ""))

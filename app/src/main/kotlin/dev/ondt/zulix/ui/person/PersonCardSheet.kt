@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,9 +69,10 @@ private const val LARGE_FONT = 1.3f
 @Composable
 fun PersonCard(viewModel: PersonCardViewModel, realm: RealmState, here: () -> Conversation?, onNavigate: (Screen) -> Unit) {
     val card = viewModel.card ?: return
-    PersonCardSheet(card, realm, here, viewModel::writeIn, onNavigate, onOpen = {
+    PersonCardSheet(card, realm, here, viewModel, onNavigate, onOpen = {
+        viewModel.close()
         viewModel.card = OpenCard(card.session, it, card.conversation)
-    }) { viewModel.card = null }
+    }, viewModel::close)
 }
 
 /** Something to do with someone: a tile. */
@@ -82,7 +84,7 @@ private fun PersonCardSheet(
     card: OpenCard,
     realm: RealmState,
     here: () -> Conversation?,
-    writeIn: (Conversation, String) -> Unit,
+    viewModel: PersonCardViewModel,
     onNavigate: (Screen) -> Unit,
     /** Shows someone else's card instead. */
     onOpen: (Int) -> Unit,
@@ -107,7 +109,17 @@ private fun PersonCardSheet(
     val user = realm.users[card.userId]?.takeUnless { it.isInaccessible }
     val presence by card.session.presence.collectAsStateWithLifecycle(null)
     val copy = rememberCopy()
-    val actions = personActions(card, user, realm, here, writeIn, onNavigate, copy)
+    val actions = personActions(card, user, realm, here, viewModel::writeIn, onNavigate, copy)
+
+    val isMuted = card.userId in realm.mutedUserIds
+    // The row doesn't change while the card closes.
+    var showsMuted by remember { mutableStateOf(isMuted) }
+    if (!isClosing) SideEffect { showsMuted = isMuted }
+
+    fun toggleMuted() {
+        close {}
+        viewModel.setMuted(!isMuted)
+    }
     AppBottomSheet(onDismiss, sheet) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).fillMaxWidth().padding(bottom = 8.dp)) {
             Header(user, realm) {
@@ -133,8 +145,17 @@ private fun PersonCardSheet(
             if (user != null) {
                 HorizontalDivider(Modifier.padding(top = 12.dp, bottom = 4.dp), color = ZulixTheme.colors.divider)
                 PersonFacts(user, realm, card.session, presence?.of(user), copy, onOpen, closeFirst = ::close)
+                if (user.id != realm.selfUserId && !user.isDeleted) {
+                    MuteRow(user, showsMuted) { if (isMuted) toggleMuted() else viewModel.asksToMute = true }
+                }
             }
         }
+    }
+    if (viewModel.asksToMute && user != null) {
+        MuteUserDialog(user.name, onConfirm = {
+            viewModel.asksToMute = false
+            toggleMuted()
+        }) { viewModel.asksToMute = false }
     }
 }
 

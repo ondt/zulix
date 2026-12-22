@@ -98,7 +98,9 @@ class HomeStates @Inject constructor(
         }.stateIn(scope, SharingStarted.Eagerly, false)
 
         val picker: StateFlow<PickerChoices?> = session.state.filterNotNull()
-            .distinctUntilChanged { old, new -> old.users === new.users && old.channels === new.channels }
+            .distinctUntilChanged { old, new ->
+                old.users === new.users && old.channels === new.channels && old.mutedUserIds == new.mutedUserIds
+            }
             .map { it.pickerChoices() }
             .conflate()
             .flowOn(Dispatchers.Default)

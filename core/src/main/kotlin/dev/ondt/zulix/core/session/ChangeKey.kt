@@ -1,5 +1,6 @@
 package dev.ondt.zulix.core.session
 
+import dev.ondt.zulix.core.api.ApiMutedUser
 import dev.ondt.zulix.core.api.Event
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.model.Conversation
@@ -31,6 +32,11 @@ internal sealed interface ChangeKey {
     @SerialName("topic")
     data class Topic(val topic: Conversation.Topic) : ChangeKey
 
+    /** Whether you muted someone, true or false. */
+    @Serializable
+    @SerialName("user")
+    data class User(val userId: Int) : ChangeKey
+
     /** One of the account's settings, by the API's name for it. */
     @Serializable
     @SerialName("setting")
@@ -42,7 +48,7 @@ internal val ChangeKey.messageId: Long?
     get() = when (this) {
         is ChangeKey.Flag -> messageId
         is ChangeKey.Reaction -> messageId
-        is ChangeKey.Topic, is ChangeKey.Setting -> null
+        is ChangeKey.Topic, is ChangeKey.User, is ChangeKey.Setting -> null
     }
 
 /** The events that say each of these has that value, as the server would send them: flags together, the rest one by one. */
@@ -65,6 +71,8 @@ internal fun eventsOf(
 
             is ChangeKey.Topic -> events += Event.UserTopic(key.topic.channelId, key.topic.topic, value.int)
 
+            is ChangeKey.User -> events += Event.UserMuted(key.userId, value.isOn)
+
             is ChangeKey.Setting -> events += Event.UserSettingUpdated(key.name, value)
         }
     }
@@ -76,14 +84,18 @@ internal fun eventsOf(
     return events
 }
 
-/** What [event] says the server now has, for the changes that may wait for it. */
-internal fun Event.saidValues(selfUserId: Int): Map<ChangeKey, JsonElement> = when (this) {
+/** What this says the server now has, for the changes that may wait for it, which are among [waiting]. */
+internal fun Event.saidValues(selfUserId: Int, waiting: Set<ChangeKey>): Map<ChangeKey, JsonElement> = when (this) {
     is Event.UpdateFlags -> JsonPrimitive(op == "add").let { value -> messages.associate { ChangeKey.Flag(it, flag) to value } }
 
     is Event.Reaction ->
         if (userId == selfUserId) mapOf(ChangeKey.Reaction(messageId, Emoji(type, code, name)) to onOrOff(op == "add")) else emptyMap()
 
     is Event.UserTopic -> mapOf(ChangeKey.Topic(Conversation.Topic(channelId, topic)) to JsonPrimitive(visibilityPolicy))
+
+    // It has everyone you muted, so it also says who isn't.
+    is Event.MutedUsers ->
+        waiting.filterIsInstance<ChangeKey.User>().associate { key -> key to onOrOff(users.any { it.id == key.userId }) }
 
     is Event.UserSettingUpdated -> mapOf(ChangeKey.Setting(property) to value)
 
@@ -94,6 +106,13 @@ internal fun Event.saidValues(selfUserId: Int): Map<ChangeKey, JsonElement> = wh
 internal fun Event.without(keys: Set<ChangeKey>): Event? = when (this) {
     is Event.UpdateFlags -> messages.filter { ChangeKey.Flag(it, flag) !in keys }.takeIf { it.isNotEmpty() }?.let { left ->
         copy(messages = left, details = details.filterKeys { ChangeKey.Flag(it, flag) !in keys })
+    }
+
+    // The others as it says, and these the other way round, as you left them.
+    is Event.MutedUsers -> {
+        val changed = keys.mapNotNull { (it as? ChangeKey.User)?.userId }
+        val said = users.map { it.id }
+        copy(users = (said - changed.toSet() + (changed - said.toSet())).map(::ApiMutedUser))
     }
 
     else -> null
@@ -117,6 +136,7 @@ enum class ChangeKind {
     LINK_PREVIEWS,
     REACTION,
     TOPIC_VISIBILITY,
+    USER_MUTED,
     SETTING,
     OTHER,
 }
@@ -134,6 +154,8 @@ internal val ChangeKey.kind: ChangeKind
         is ChangeKey.Reaction -> ChangeKind.REACTION
 
         is ChangeKey.Topic -> ChangeKind.TOPIC_VISIBILITY
+
+        is ChangeKey.User -> ChangeKind.USER_MUTED
 
         is ChangeKey.Setting -> ChangeKind.SETTING
     }

@@ -5,10 +5,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import dev.ondt.zulix.core.content.Block
 import dev.ondt.zulix.core.content.MessageContent
@@ -68,8 +70,8 @@ internal data class BroughtUp(val id: Long, val shape: Any)
 
 /**
  * What you changed on the screen in a message of a feed: how much of a long one shows, spoilers you
- * opened, code, tables and formulas you scrolled, and what you typed in a poll or to-do list. Its row
- * and its menu, which draws the message a second time, share it.
+ * opened, code, tables and formulas you scrolled, what you typed in a poll or to-do list, and whether
+ * you revealed it. Its row and its menu, which draws the message a second time, share it.
  */
 @Stable
 class MessageChanges internal constructor(val length: MessageLength) {
@@ -78,6 +80,9 @@ class MessageChanges internal constructor(val length: MessageLength) {
     private val scrolls = HashMap<Long, ScrollState>()
 
     val widget = WidgetDraft()
+
+    /** Whether you chose to see it, though it's from someone you muted. */
+    var isRevealed by mutableStateOf(false)
 
     /** Whether the spoiler with this [key] is open. */
     internal fun spoiler(key: Long): MutableState<Boolean> = spoilers.getOrPut(key) { mutableStateOf(false) }
@@ -89,17 +94,19 @@ class MessageChanges internal constructor(val length: MessageLength) {
         val open = spoilers.filterValues { it.value }.keys
         val scrolled = scrolls.filterValues { it.value > 0 }
         if (length.isCondensed && !(length.wasUnread && length.isTall) && open.isEmpty() && scrolled.isEmpty() &&
-            widget.save() == null
+            !isRevealed && widget.save() == null
         ) {
             return null
         }
-        val flags = (if (length.isCondensed) 0L else WHOLE) or (if (length.wasUnread) UNREAD else 0L)
+        val flags = (if (length.isCondensed) 0L else WHOLE) or (if (length.wasUnread) UNREAD else 0L) or
+            (if (isRevealed) REVEALED else 0L)
         return longArrayOf(flags, open.size.toLong()) + open + scrolled.flatMap { (key, state) -> listOf(key, state.value.toLong()) }
     }
 
     internal companion object {
         private const val WHOLE = 1L
         private const val UNREAD = 2L
+        private const val REVEALED = 4L
 
         fun restore(saved: LongArray): MessageChanges {
             val length = MessageLength(isCondensed = saved[0] and WHOLE == 0L, wasUnread = saved[0] and UNREAD != 0L)
@@ -107,6 +114,7 @@ class MessageChanges internal constructor(val length: MessageLength) {
             length.isTall = length.wasUnread
             val scrolls = 2 + saved[1].toInt()
             return MessageChanges(length).apply {
+                isRevealed = saved[0] and REVEALED != 0L
                 for (at in 2 until scrolls) spoilers[saved[at]] = mutableStateOf(true)
                 for (at in scrolls until saved.size step 2) this.scrolls[saved[at]] = ScrollState(saved[at + 1].toInt())
             }

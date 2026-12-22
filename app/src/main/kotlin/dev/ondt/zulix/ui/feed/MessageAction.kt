@@ -172,7 +172,7 @@ enum class MessageAction(
                 LINK_PREVIEWS.look
             }
         },
-        isShown = { canToggleLinkPreviews(message) },
+        isShown = { !isHidden && canToggleLinkPreviews(message) },
         run = {
             viewModel.setLinkPreviewsHidden(message, !message.hidesLinkPreviews)
         },
@@ -194,7 +194,7 @@ enum class MessageAction(
             }
         },
         // The web app has no look for a collapsed /me message.
-        isShown = { !message.isMeMessage },
+        isShown = { !message.isMeMessage && !isHidden },
         run = {
             when {
                 message.isCollapsed -> viewModel.setCollapsed(message, false)
@@ -246,6 +246,7 @@ enum class MessageAction(
         "copy_text",
         Group.TEXT,
         Look(R.string.action_copy, R.drawable.ic_copy),
+        isShown = { !isHidden },
         run = { copy(text) },
     ),
 
@@ -254,7 +255,7 @@ enum class MessageAction(
         "select_text",
         Group.TEXT,
         Look(R.string.action_select_text, R.drawable.ic_text_select),
-        isShown = { message.hasSelectableText },
+        isShown = { !isHidden && message.hasSelectableText },
         run = {
             val message = message
             val text = text
@@ -319,6 +320,8 @@ class MessageActionTarget(
     val isCutShort: Boolean,
     /** What's turned on in Settings, under Debug. */
     val debugOptions: DebugSettings,
+    /** Whether it's from someone you muted, and not revealed. */
+    val isHidden: Boolean = false,
 ) {
     /**
      * The web app's should_display_add_reaction_option, but for its hover button, which a phone hasn't
@@ -327,7 +330,7 @@ class MessageActionTarget(
     val canReact: Boolean
         get() {
             val conversation = message.conversation
-            return !message.isMeMessage &&
+            return !message.isMeMessage && !isHidden &&
                 (conversation !is Conversation.Topic || realm.channel(conversation.channelId)?.isArchived == false)
         }
 }

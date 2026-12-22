@@ -39,6 +39,8 @@ sealed interface FeedItem {
         val isSaving: Boolean = false,
         /** Yours for this message, the next one first. */
         val reminders: List<Reminder> = emptyList(),
+        /** You muted who sent it, so it's hidden until you reveal it: see [isHidden]. */
+        val isFromMuted: Boolean = false,
     ) : FeedItem {
         override val key get() = message.id
     }
@@ -77,6 +79,7 @@ fun feedItems(
             tint = message.mentionTint(realm.selfUserId) { it in realm.channels },
             isSaving = message.id in saving,
             reminders = realm.remindersFor(message.id),
+            isFromMuted = message.senderId in realm.mutedUserIds,
         )
         previous = message
     }

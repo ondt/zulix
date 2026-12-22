@@ -62,9 +62,7 @@ internal fun PersonRow(
     val picture = if (below == null) Modifier else Modifier.padding(top = 2.dp)
     // Someone you muted has no picture, as in the recent conversations.
     if (person.isMuted) {
-        Box(picture.size(PersonRowSizes.Avatar), contentAlignment = Alignment.Center) {
-            AppIcon(R.drawable.ic_user, size = 24.dp, tint = ZulixTheme.colors.text.copy(alpha = 0.7f))
-        }
+        MutedAvatar(PersonRowSizes.Avatar, picture)
     } else {
         Avatar(realm.users[person.userId]?.avatarUrl?.let { absoluteUrl(it) }, PersonRowSizes.Avatar, picture)
     }

@@ -60,7 +60,7 @@ class ImageViewerViewModel @AssistedInject constructor(@Assisted screen: Screen.
     /** Null when opened from elsewhere, or after the app was ended under the viewer. */
     private val feed: FeedViewModel? = screen.feed?.let(openFeeds::get)
 
-    /** The messages with images seen in the feed's windows, by ID. */
+    /** The messages with images seen in the feed's windows, by ID, without those the feed hides. */
     private val known = TreeMap<Long, Message>()
 
     /** From here to [newerBound], every message with an image is in [known], or in the window opening there. */
@@ -104,7 +104,13 @@ class ImageViewerViewModel @AssistedInject constructor(@Assisted screen: Screen.
             return
         }
         known.subMap(first, true, last, true).clear()
-        for (message in messages) if (hasViewerImages(message)) known[message.id] = feed?.withSender(message) ?: message
+        for (message in messages) {
+            if (hasViewerImages(message) &&
+                feed?.hides(message) != true
+            ) {
+                known[message.id] = feed?.withSender(message) ?: message
+            }
+        }
         if (state.hasOldest) older = GalleryEnd.DONE
         if (state.hasNewest) newer = GalleryEnd.DONE
         publish()

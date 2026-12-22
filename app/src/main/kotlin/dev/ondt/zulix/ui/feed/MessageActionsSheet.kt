@@ -401,7 +401,9 @@ fun MessageActionsSheet(
         val showsCard by remember { derivedStateOf { sheet.fadeOut > 0f } }
         if (showsCard) {
             val fading = Modifier.graphicsLayer { alpha = sheet.fadeOut }
-            PressedCard(pressed, item, realm, text, place, top, gap, onClick = ::dismiss, sides.then(fading))
+            CompositionLocalProvider(LocalMessageChanges provides pressed.changes) {
+                PressedCard(pressed, item, realm, text, place, top, gap, onClick = ::dismiss, sides.then(fading))
+            }
         }
     }
 }
@@ -494,7 +496,9 @@ private fun PressedCard(
     val background = messageBackground(item)
     val outline = if (ZulixTheme.colors.isDark) Color.White.copy(alpha = 0.1f) else Color.Transparent
     val time = Times.time(item.message.sentAt, LocalContentEnvironment.current.use24HourTime)
-    val description = if (item.message.isCollapsed) {
+    val description = if (item.isHidden()) {
+        stringResource(R.string.message_in_menu, stringResource(R.string.widget_muted_user), time, stringResource(R.string.muted_message))
+    } else if (item.message.isCollapsed) {
         "${item.message.senderName}, $time"
     } else {
         stringResource(R.string.message_in_menu, item.message.senderName, time, text)
@@ -528,7 +532,6 @@ private fun PressedCard(
                 // The pictures' places belong to the row, for the image viewer.
                 CompositionLocalProvider(
                     LocalContainerTransform provides remember { ContainerTransform() },
-                    LocalMessageChanges provides pressed.changes,
                 ) {
                     Box {
                         WholeMessage(
@@ -646,7 +649,10 @@ private fun MenuContent(
     val message = pressed.message
     // As they were when the menu opened, so nothing moves under your finger.
     val debugOptions = LocalDebugOptions.current
-    val target = remember { MessageActionTarget(message, realm, Instant.now(), pressed.length.isCutShort, debugOptions) }
+    val target = remember {
+        val isHidden = message.senderId in realm.mutedUserIds && !pressed.changes.isRevealed
+        MessageActionTarget(message, realm, Instant.now(), pressed.length.isCutShort, debugOptions, isHidden)
+    }
     val shown = remember { MessageAction.entries.filter { it.isShown(target) } }
     val tiles = remember { chosenTiles.filter { it in shown } }
     val groups = remember { (shown - tiles.toSet()).groupBy { it.group }.values.toList() }

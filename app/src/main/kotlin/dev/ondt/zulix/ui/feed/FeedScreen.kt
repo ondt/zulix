@@ -341,7 +341,9 @@ fun FeedScreen(
         val message = current.message
         // As it is now, with the reactions and the star it gets meanwhile, or as it was if it's gone.
         val latest = state?.items?.find { it.key == message.id } as? FeedItem.Posted
-        val shown = remember(current) { mutableStateOf(latest ?: FeedItem.Posted(message, showSender = true)) }
+        val shown = remember(current) {
+            mutableStateOf(latest ?: FeedItem.Posted(message, showSender = true, isFromMuted = message.senderId in realm.mutedUserIds))
+        }
         if (latest != null) SideEffect { shown.value = latest }
         val text = copyText(message, realm)
         CompositionLocalProvider(LocalWidgetHost provides viewModel.widgets) {
@@ -1095,8 +1097,9 @@ private fun ShowNote(list: LazyListState, noteRows: Int) {
 
 @Composable
 private fun TypingNotice(state: FeedUiState) {
-    if (state.typing.isEmpty()) return
-    val names = state.typing.map(state.realm::userName).sorted()
+    val typing = state.typing - state.realm.mutedUserIds
+    if (typing.isEmpty()) return
+    val names = typing.map(state.realm::userName).sorted()
     Text(
         if (names.size > 3) {
             stringResource(R.string.typing_many)

@@ -144,10 +144,25 @@ data class RealmState(
     }
 
     /** Whether a live message should appear in a feed. */
-    fun shows(message: Message, narrow: Narrow): Boolean = narrow.contains(message) && when (narrow) {
-        Narrow.CombinedFeed -> !isMuted(message.conversation)
-        Narrow.Reactions -> message.senderId == selfUserId
-        else -> true
+    fun shows(message: Message, narrow: Narrow): Boolean = narrow.contains(message) && !leavesOut(message.conversation, narrow) &&
+        (narrow != Narrow.Reactions || message.senderId == selfUserId)
+
+    /**
+     * Whether a feed leaves [conversation] out because you muted it: the combined feed any, and the
+     * others of several conversations those with nobody but people you muted (filter.ts
+     * excludes_muted_users). Starred messages and what one person sent stay.
+     */
+    fun leavesOut(conversation: Conversation, narrow: Narrow): Boolean = when (narrow) {
+        Narrow.CombinedFeed -> isMuted(conversation)
+        Narrow.Mentions, Narrow.AllDirect, Narrow.Reactions -> conversation is Conversation.Direct && isMuted(conversation)
+        else -> false
+    }
+
+    /** Whether [leavesOut] may be true for any conversation. */
+    fun leavesAnyOut(narrow: Narrow): Boolean = when (narrow) {
+        Narrow.CombinedFeed -> true
+        Narrow.Mentions, Narrow.AllDirect, Narrow.Reactions -> mutedUserIds.isNotEmpty()
+        else -> false
     }
 
     /** Your set of emoji pictures, or the first the server offers if it no longer has yours. */
@@ -402,6 +417,8 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
     }
 
     is Event.MutedUsers -> copy(mutedUserIds = event.users.mapTo(HashSet()) { it.id })
+
+    is Event.UserMuted -> copy(mutedUserIds = if (event.isMuted) mutedUserIds + event.userId else mutedUserIds - event.userId)
 
     is Event.UserSettingUpdated -> copy(settings = settings.with(event.property, event.value))
 

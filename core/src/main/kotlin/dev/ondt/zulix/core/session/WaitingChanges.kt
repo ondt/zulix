@@ -408,6 +408,14 @@ internal class WaitingChanges(
 
             is ChangeKey.Topic -> api.setTopicVisibility(key.topic.channelId, key.topic.topic, value.int)
 
+            is ChangeKey.User -> try {
+                api.setUserMuted(key.userId, value.isOn)
+            } catch (e: ZulipException) {
+                // Already so, as with a reaction. The server has no code of its own for that, but all else it
+                // calls a bad request is about people you can't see, and those can't be muted here.
+                if (e.code != "BAD_REQUEST") throw e
+            }
+
             is ChangeKey.Setting -> api.updateSettings(key.name to value.jsonPrimitive.content)
         }
         return emptySet()
@@ -537,7 +545,7 @@ internal class WaitingChanges(
         }
         val outdated = HashSet<ChangeKey>()
         var isNews = false
-        for ((key, value) in event.saidValues(self)) {
+        for ((key, value) in event.saidValues(self, waiting.keys)) {
             val change = waiting[key] ?: continue
             if (isDrained && key.isInRegister) continue
             isNews = true
@@ -580,7 +588,7 @@ internal class WaitingChanges(
         get() = when (this) {
             is ChangeKey.Flag -> flag == MessageFlag.STARRED || flag == MessageFlag.READ
             is ChangeKey.Reaction -> false
-            is ChangeKey.Topic, is ChangeKey.Setting -> true
+            is ChangeKey.Topic, is ChangeKey.User, is ChangeKey.Setting -> true
         }
 
     /**
@@ -633,7 +641,7 @@ internal class WaitingChanges(
                             )
                         }
 
-                        is ChangeKey.Topic, is ChangeKey.Setting -> row
+                        is ChangeKey.Topic, is ChangeKey.User, is ChangeKey.Setting -> row
                     }
                 }
             }

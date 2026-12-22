@@ -496,6 +496,11 @@ class ZulipApi(
     /** When everyone was last around. This only reads; [reportPresence] says you're here. */
     suspend fun presence(): PresenceResult = call(HttpMethod.Get, "realm/presence")
 
+    /** Mutes someone, or unmutes them. Muting also marks what they wrote as read. */
+    suspend fun setUserMuted(userId: Int, muted: Boolean) {
+        call<JsonObject>(if (muted) HttpMethod.Post else HttpMethod.Delete, "users/me/muted_users/$userId")
+    }
+
     /**
      * When one person was last around, however long ago. The server refuses for bots, and for people
      * it has never seen.

@@ -732,6 +732,8 @@ class ZulipSession(
 
                 is ChangeKey.Topic -> JsonPrimitive(told.visibility(key.topic).apiValue)
 
+                is ChangeKey.User -> onOrOff(key.userId in told.mutedUserIds)
+
                 is ChangeKey.Setting -> snapshot.userSettings[key.name]
             }
         }
@@ -2049,7 +2051,7 @@ class ZulipSession(
 
         Narrow.Starred -> realm.starred.filter { it in realm.unreads }
 
-        Narrow.AllDirect -> realm.unreads.byConversation.filterKeys { it is Conversation.Direct }.values.flatten()
+        Narrow.AllDirect -> realm.unreads.byConversation.filterKeys { it is Conversation.Direct && !realm.isMuted(it) }.values.flatten()
 
         // Only the store knows what was reacted to, and who wrote what.
         Narrow.Reactions, is Narrow.SentBy -> store.readAt {
@@ -2189,6 +2191,19 @@ class ZulipSession(
         waiting.set(listOf(ChangeKey.Topic(topic)), JsonPrimitive(visibility.apiValue)) {
             // Nothing to change while there's no state.
             JsonPrimitive((_state.value?.visibility(topic) ?: visibility).apiValue)
+        }
+    }
+
+    /**
+     * Mutes or unmutes someone, on every device of yours, as one of the [WaitingChanges]. It doesn't wait
+     * for the server: [refusals] tells if it refuses.
+     */
+    suspend fun setUserMuted(userId: Int, isMuted: Boolean) {
+        withContext(confined + NonCancellable) {
+            waiting.set(listOf(ChangeKey.User(userId)), onOrOff(isMuted)) {
+                // Nothing to change while there's no state.
+                onOrOff(_state.value?.let { userId in it.mutedUserIds } ?: isMuted)
+            }
         }
     }
 

@@ -96,6 +96,7 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.content.Inline
 import dev.ondt.zulix.core.model.Conversation
+import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.recent.FolderFilter
@@ -912,19 +913,11 @@ private fun Participants(senders: List<Int>, realm: RealmState, modifier: Modifi
         }
     }
 
-/** "Sender: text", without the name in a one-to-one conversation when the other person wrote last. */
 @Composable
 private fun Preview(row: RecentConversation, realm: RealmState) {
     val message = row.lastMessage
-    val conversation = row.conversation
-    val fromOtherPerson = conversation is Conversation.Direct && conversation.otherUserIds == listOf(message.senderId)
-    val sender = if (message.senderId == realm.selfUserId) stringResource(R.string.you) else message.senderName
     InlineText(
-        if (fromOtherPerson) {
-            message.content.preview
-        } else {
-            listOf(Inline.Text(stringResource(R.string.message_preview, sender, ""))) + message.content.preview
-        },
+        messagePreview(message, realm),
         Modifier.padding(top = 2.dp, start = TextColumn),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,

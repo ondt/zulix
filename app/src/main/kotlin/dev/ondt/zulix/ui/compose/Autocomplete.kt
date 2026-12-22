@@ -54,7 +54,8 @@ fun RealmState.suggest(query: Query): List<Suggestion> {
             .map { (_, channel) -> Suggestion.InChannel(channel, "#**${channel.name}** ") }
     } else {
         val active = users.values.filter { it.isActive }
-        active.mapNotNull { user -> rank(user.name)?.let { it to user } }
+        // People you muted aren't offered, as in the web app.
+        active.filter { it.id !in mutedUserIds }.mapNotNull { user -> rank(user.name)?.let { it to user } }
             .sortedWith(compareBy({ it.first }, { it.second.isBot }, { it.second.name.lowercase() }))
             .take(MAX_SUGGESTIONS)
             .map { (_, user) ->

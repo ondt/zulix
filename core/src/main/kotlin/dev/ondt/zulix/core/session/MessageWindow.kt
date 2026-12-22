@@ -262,7 +262,7 @@ class MessageWindow internal constructor(
             Narrow.CombinedFeed -> unreads.byConversation.filterKeys { !realm.isMuted(it) }.values.flatten().minOrNull()
 
             Narrow.AllDirect ->
-                unreads.byConversation.filterKeys { it is Conversation.Direct }.values.flatten().minOrNull()
+                unreads.byConversation.filterKeys { it is Conversation.Direct && !realm.isMuted(it) }.values.flatten().minOrNull()
 
             Narrow.Starred, Narrow.Reactions, is Narrow.SentBy -> {
                 val filter = RowFilter.of(narrow, realm.selfUserId)
@@ -571,13 +571,13 @@ class MessageWindow internal constructor(
 
     /**
      * Reads from the store up to [wanted] IDs the window shows, from [from] to [to], the
-     * newest first if [descending]. The combined feed leaves out what's muted, so it reads on,
+     * newest first if [descending]. A feed that leaves out what's muted reads on,
      * a batch at a time, until it has enough or there's no more.
      */
     private suspend fun page(realm: RealmState, from: Long, to: Long, descending: Boolean, wanted: Int): Page {
         if (from > to) return Page.NONE
         val filter = RowFilter.of(narrow, realm.selfUserId)
-        if (narrow != Narrow.CombinedFeed) {
+        if (!realm.leavesAnyOut(narrow)) {
             val found = session.store.readAt { ids(filter, from, to, descending, wanted) }.first
             return Page(found, found.lastOrNull()?.takeIf { found.size >= wanted })
         }
@@ -588,7 +588,7 @@ class MessageWindow internal constructor(
             // One op per batch, so that writes go on in between.
             val (batch, muted) = session.store.readAt {
                 val batch = ids(filter, first, last, descending, COMBINED_BATCH)
-                batch to get(batch).filter { realm.isMuted(it.conversation) }.mapTo(HashSet()) { it.id }
+                batch to get(batch).filter { realm.leavesOut(it.conversation, narrow) }.mapTo(HashSet()) { it.id }
             }.first
             for (id in batch) {
                 if (id in muted) continue

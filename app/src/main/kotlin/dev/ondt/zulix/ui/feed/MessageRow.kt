@@ -173,7 +173,7 @@ fun MessageRow(
 }
 
 @Composable
-internal fun messageBackground(item: FeedItem.Posted): Color = when (item.tint) {
+internal fun messageBackground(item: FeedItem.Posted): Color = when (item.tint.takeUnless { item.isHidden() }) {
     MentionTint.GROUP -> ZulixTheme.colors.groupMentionBackground
 
     MentionTint.YOU -> ZulixTheme.colors.directMentionBackground
@@ -240,6 +240,7 @@ private fun MessageRowContent(
     opensPeople: Boolean = false,
 ) {
     val message = withPreviewsAsChosen(item.message)
+    val isHidden = item.isHidden()
     val environment = LocalContentEnvironment.current
     val openPerson: ((Int) -> Unit)? = if (opensPeople) ({ environment.onOpenPerson(it, message.conversation) }) else null
     val haptics = LocalHapticFeedback.current
@@ -258,31 +259,35 @@ private fun MessageRowContent(
                 indication = null,
                 interactionSource = null,
             )
-            .then(if (openPerson != null) Modifier.personActions(message, openPerson) else Modifier)
+            .then(if (openPerson != null) Modifier.personActions(message, isHidden, openPerson) else Modifier)
             .padding(messagePadding(item.isTopEdge, item.isBottomEdge)),
     ) {
         val context = MessageContext.of(message.flags, isMentionTinted = item.tint != null, message.conversation.takeIf { opensPeople })
         CompositionLocalProvider(LocalMessageContext provides context) {
             MessageLayout(
                 showSender = item.showSender,
-                name = message.senderName,
+                name = if (isHidden) stringResource(R.string.widget_muted_user) else message.senderName,
                 avatarUrl = message.senderAvatarUrl ?: sender?.avatarUrl,
-                isBot = sender?.isBot == true,
+                isBot = sender?.isBot == true && !isHidden,
+                isMuted = isHidden,
                 time = Times.time(message.sentAt, environment.use24HourTime),
                 isStarred = message.isStarred,
                 notice = when {
+                    isHidden -> null
                     item.isSaving -> R.string.edit_saving_notice
                     message.showsEdited -> R.string.edited
                     message.isMoved -> R.string.moved
                     else -> null
                 },
-                meMessage = message.content.takeIf { message.isMeMessage && !isContentHidden },
-                statusEmoji = statusEmoji,
+                meMessage = message.content.takeIf { message.isMeMessage && !isContentHidden && !isHidden },
+                statusEmoji = statusEmoji.takeUnless { isHidden },
                 noticeActions = history.takeIf { !item.isSaving }?.let { EditNoticeActions(it, longPress) },
                 hasRoomForStar = hasRoomForStar,
                 onOpenSender = openPerson?.let { { it(message.senderId) } },
             ) {
-                if (!message.isMeMessage && !isContentHidden) {
+                if (isHidden) {
+                    HiddenMessage(Modifier.bodyTop())
+                } else if (!message.isMeMessage && !isContentHidden) {
                     val top = (if (item.showSender) Modifier.padding(top = SenderToContent) else Modifier).bodyTop()
                     CollapsibleMessage(isCollapsed, onExpand, background, top) {
                         if (length == null) {
@@ -292,7 +297,8 @@ private fun MessageRowContent(
                         }
                     }
                 }
-                if (item.reactions.isNotEmpty()) ReactionRow(item.reactions, onReact.takeIf { canReact }, onShowReactors)
+                if (item.isFromMuted && !isHidden) HideAgainButton()
+                if (item.reactions.isNotEmpty() && !isHidden) ReactionRow(item.reactions, onReact.takeIf { canReact }, onShowReactors)
                 if (item.reminders.isNotEmpty()) ReminderMarks(item.reminders, onOpenReminder, longPress)
             }
         }
@@ -301,15 +307,17 @@ private fun MessageRowContent(
 
 /** For TalkBack, to which the whole message is one thing: the cards that taps on its sender and mentions open. */
 @Composable
-private fun Modifier.personActions(message: Message, onOpen: (Int) -> Unit): Modifier {
+private fun Modifier.personActions(message: Message, isHidden: Boolean, onOpen: (Int) -> Unit): Modifier {
     val resources = LocalResources.current
     val unknown = stringResource(R.string.widget_unknown_user)
+    val muted = stringResource(R.string.widget_muted_user)
     val directory = LocalContentEnvironment.current.directory
     return semantics {
-        val mentioned = MentionedUser.findAll(message.html).mapNotNull { it.groupValues[1].toIntOrNull() }
+        val mentions = if (isHidden) emptySequence() else MentionedUser.findAll(message.html)
+        val mentioned = mentions.mapNotNull { it.groupValues[1].toIntOrNull() }
         val people = (sequenceOf(message.senderId) + mentioned).distinct().take(MAX_PERSON_ACTIONS)
         customActions = people.map { id ->
-            val name = directory.users[id]?.name ?: if (id == message.senderId) message.senderName else unknown
+            val name = if (isHidden) muted else directory.users[id]?.name ?: if (id == message.senderId) message.senderName else unknown
             CustomAccessibilityAction(resources.getString(R.string.person_open, name)) {
                 onOpen(id)
                 true
@@ -408,6 +416,7 @@ private fun MessageLayout(
     noticeActions: EditNoticeActions? = null,
     /** Leaves the room beside the text that the star takes in a message without a sender line. */
     hasRoomForStar: Boolean = false,
+    isMuted: Boolean = false,
     /** What a tap on the picture and the name does. */
     onOpenSender: (() -> Unit)? = null,
     content: @Composable () -> Unit,
@@ -417,7 +426,8 @@ private fun MessageLayout(
     val opensSender = if (onOpenSender != null) Modifier.quietTap { onOpenSender } else Modifier
     Row {
         if (showSender || meMessage != null) {
-            Avatar(avatarUrl?.let { absoluteUrl(it) }, AvatarSize, Modifier.padding(top = 2.dp).then(opensSender))
+            val picture = Modifier.padding(top = 2.dp).then(opensSender)
+            if (isMuted) MutedAvatar(AvatarSize, picture) else Avatar(avatarUrl?.let { absoluteUrl(it) }, AvatarSize, picture)
             Spacer(Modifier.width(10.dp))
         } else {
             // The web app's "edited" grid area: centered on the first line, with 5.5px to spare at its end.

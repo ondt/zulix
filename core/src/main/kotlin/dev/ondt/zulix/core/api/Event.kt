@@ -219,6 +219,9 @@ sealed interface Event {
     @Serializable
     data class MutedUsers(@SerialName("muted_users") val users: List<ApiMutedUser>) : Event
 
+    /** You muted or unmuted one person here. The server doesn't send this: it sends everyone you muted, as [MutedUsers]. */
+    data class UserMuted(val userId: Int, val isMuted: Boolean) : Event
+
     @Serializable
     data class Typing(
         val op: String,
