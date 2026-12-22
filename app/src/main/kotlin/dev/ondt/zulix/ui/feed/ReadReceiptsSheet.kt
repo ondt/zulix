@@ -159,7 +159,10 @@ private fun ReadBy(count: Int) {
 @Composable
 private fun Readers(ids: List<Int>, realm: RealmState) = BoxWithConstraints(Modifier.fillMaxWidth()) {
     val people = remember(ids, realm.users, realm.mutedUserIds) {
-        ids.map(realm::reactor).sortedWith(compareBy<Reactor, String>(Collator.getInstance()) { it.name.orEmpty() })
+        // You're here by name too, as in the web app.
+        ids.map { realm.reactor(it).copy(isYou = false) }.sortedWith(
+            compareBy<Reactor, String>(Collator.getInstance()) { it.name.orEmpty() },
+        )
     }
     LazyColumn(
         Modifier.fillMaxWidth().heightIn(min = MinHeight, max = if (maxHeight < 480.dp) maxHeight else maxHeight * 0.7f),

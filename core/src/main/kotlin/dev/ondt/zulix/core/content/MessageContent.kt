@@ -92,8 +92,11 @@ sealed interface Block {
     enum class Alignment { START, CENTER, END }
 }
 
-/** [type] is the Pygments class, such as "k" for a keyword, or null for plain text. */
-data class CodeToken(val text: String, val type: String?)
+/**
+ * [type] is the Pygments class, such as "k" for a keyword, or null for plain text. In a message's
+ * history, [change] says whether an edit put it in or took it out.
+ */
+data class CodeToken(val text: String, val type: String?, val change: Inline.Style? = null)
 
 /**
  * A preview in a gallery. [thumbnailUrl] is the picture to show; for [MediaKind.VIDEO] it is the
@@ -145,7 +148,9 @@ enum class MediaKind {
 sealed interface Inline {
     data class Text(val text: String) : Inline
     data class Styled(val style: Style, val children: List<Inline>) : Inline
-    data class Code(val text: String) : Inline
+
+    /** In a message's history, [changes] are the parts of [text] an edit put in or took out. */
+    data class Code(val text: String, val changes: List<Pair<IntRange, Style>> = emptyList()) : Inline
 
     /** [channel] says where a link the server wrote to a channel, topic or message goes. */
     data class Link(val url: String, val children: List<Inline>, val channel: ChannelLink? = null) : Inline
@@ -185,7 +190,15 @@ sealed interface Inline {
      */
     data class ChannelLink(val channelId: Int, val topic: String?, val isMessage: Boolean = false)
 
-    enum class Style { BOLD, ITALIC, STRIKETHROUGH }
+    enum class Style {
+        BOLD,
+        ITALIC,
+        STRIKETHROUGH,
+
+        /** What an edit put in and took out, in a message's history (see parseMessageDiff). */
+        INSERTED,
+        DELETED,
+    }
     enum class MentionKind { USER, GROUP, WILDCARD }
 }
 

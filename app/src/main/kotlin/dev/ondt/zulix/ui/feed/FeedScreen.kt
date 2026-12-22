@@ -551,6 +551,7 @@ private fun MessageList(
                                 onShowReactors = { actions.onShowReactors(item.message, it) },
                                 modifier = if (pressed?.message?.id == item.message.id) Modifier.pressedRow(pressed) else Modifier,
                                 statusEmoji = realm.statusEmojiOf(item.message.senderId),
+                                history = editHistoryLink(item.message, realm, onNavigate),
                             )
                         }
                     }

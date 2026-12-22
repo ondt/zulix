@@ -4,6 +4,7 @@ import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.emojiText
 import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 import org.jsoup.nodes.Node
 import org.jsoup.nodes.TextNode
@@ -14,8 +15,9 @@ import java.time.format.DateTimeParseException
  * Parses the HTML the server renders messages to.
  * Format: https://zulip.com/api/message-formatting. Unknown markup degrades to its text.
  */
-fun parseMessageContent(html: String): MessageContent {
-    val document = Jsoup.parseBodyFragment(html)
+fun parseMessageContent(html: String): MessageContent = parseMessageContent(html, Jsoup.parseBodyFragment(html))
+
+internal fun parseMessageContent(html: String, document: Document): MessageContent {
     // Kept as written, for math's KaTeX HTML.
     document.outputSettings().prettyPrint(false)
     val body = document.body()
@@ -118,7 +120,7 @@ private fun parseBlocks(nodes: List<Node>): List<Block> {
     return blocks
 }
 
-private fun parseBlock(element: Element): List<Block> = when (element.normalName()) {
+internal fun parseBlock(element: Element): List<Block> = when (element.normalName()) {
     "p" -> parseParagraph(element.childNodes(), isParagraph = true, Block::Paragraph)
 
     "h1", "h2", "h3", "h4", "h5", "h6" -> {
@@ -155,6 +157,8 @@ private fun parseBlock(element: Element): List<Block> = when (element.normalName
             ),
         )
 
+        element.hasChanges() && element.classNames().any { it.startsWith("message_") } -> parseChangedPreview(element)
+
         element.hasClass("message_inline_video") -> listOfNotNull(parseVideo(element)?.let { Block.Images(listOf(it)) })
 
         element.hasClass("message_inline_image") || element.hasClass("message_inline_ref") ->
@@ -177,6 +181,7 @@ private fun isLoose(list: Element): Boolean =
     list.children().any { item -> item.normalName() == "li" && item.children().any { it.normalName() == "p" } }
 
 private fun parseCode(element: Element): List<CodeToken> {
+    if (element.hasChanges()) return parseChangedCode(element)
     val root = element.selectFirst("code") ?: element
     val tokens = root.childNodes().mapNotNull { node ->
         when (node) {
@@ -192,7 +197,8 @@ private fun parseCode(element: Element): List<CodeToken> {
 }
 
 private fun parseTable(table: Element): Block.Table {
-    fun cells(row: Element) = row.children().map { cell ->
+    // In a history, there may be a span between the cells too.
+    fun cells(row: Element) = row.children().filter { it.normalName() == "td" || it.normalName() == "th" }.map { cell ->
         val style = cell.attr("style") + cell.attr("align")
         val alignment = when {
             "center" in style -> Block.Alignment.CENTER
@@ -389,9 +395,10 @@ private fun MutableList<Inline>.trimEndOfLine() {
     if (text.isEmpty()) removeLast() else this[lastIndex] = Inline.Text(text)
 }
 
-private fun parseInline(node: Node): List<Inline> {
+internal fun parseInline(node: Node): List<Inline> {
     if (node is TextNode) return listOf(Inline.Text(node.wholeText))
     val element = node as? Element ?: return emptyList()
+    if (element.hasChanges()) parseChangedInline(element)?.let { return it }
     fun children() = parseNested(element.childNodes())
     return when (element.normalName()) {
         "strong", "b" -> listOf(Inline.Styled(Inline.Style.BOLD, children()))
@@ -424,7 +431,7 @@ private fun parseInline(node: Node): List<Inline> {
 }
 
 /** Keeps spaces at the edges, which matter next to the surrounding text. */
-private fun parseNested(nodes: List<Node>): List<Inline> = nodes.flatMap(::parseInline).map {
+internal fun parseNested(nodes: List<Node>): List<Inline> = nodes.flatMap(::parseInline).map {
     if (it is Inline.Text) Inline.Text(it.text.replace(BREAKING_WHITESPACE, " ")) else it
 }
 

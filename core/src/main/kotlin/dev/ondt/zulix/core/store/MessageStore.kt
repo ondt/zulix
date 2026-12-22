@@ -1417,6 +1417,9 @@ class MessageStore(
         reacted(from) to ids.filter { it >= from }.chunked(500).flatMapTo(HashSet()) { chunk -> get(chunk).map { it.id } }
     }
 
+    /** The saved message [id], or null if it isn't saved. */
+    suspend fun message(id: Long): StoredMessage? = read { get(listOf(id)).firstOrNull() }
+
     /** Who sent those of these messages that are saved. */
     suspend fun senders(ids: Collection<Long>): Map<Long, Int> = read {
         ids.chunked(500).flatMap { get(it) }.associate { it.id to it.senderId }

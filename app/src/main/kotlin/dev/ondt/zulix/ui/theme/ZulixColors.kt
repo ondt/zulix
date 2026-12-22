@@ -106,6 +106,14 @@ data class ZulixColors(
      * of a link with one (--color-markdown-link-highlight-decoration).
      */
     val linkAlertWord: Color,
+    /** What an edit put in, in a message's history (--color-message-edit-history-text-inserted and -background-inserted). */
+    val insertedText: Color,
+    val inserted: Color,
+    /** What an edit took out (--color-message-edit-history-text-deleted and -background-deleted). */
+    val deletedText: Color,
+    val deleted: Color,
+    /** A link in either (message_edit_history.css). */
+    val changedLink: Color,
     /** Inline code in a message that mentions you (--color-markdown-code-background-mentions). */
     val codeInMention: Color,
     /** Inline code (--color-markdown-code-background and -code-text). */
@@ -355,6 +363,11 @@ val LightColors = ZulixColors(
     alertWord = hsl(18, 100, 84),
     alertWordText = Color.Unspecified,
     linkAlertWord = hsl(200, 100, 40),
+    insertedText = hsl(122, 72, 30),
+    inserted = hsl(120, 64, 95),
+    deletedText = hsl(0, 100, 50),
+    deleted = hsl(7, 90, 92),
+    changedLink = hsl(200, 100, 36),
     codeInMention = hsl(0, 0, 0, 7),
     code = hsl(0, 0, 0, 6),
     codeText = Color.Black,
@@ -430,6 +443,11 @@ val DarkColors = ZulixColors(
     alertWord = hsl(18, 100, 75),
     alertWordText = Color.Black,
     linkAlertWord = hsl(210, 100, 25),
+    insertedText = hsl(122, 100, 81),
+    inserted = hsl(120, 64, 95, 30),
+    deletedText = hsl(0, 90, 67),
+    deleted = hsl(7, 54, 62, 38),
+    changedLink = hsl(200, 100, 85.49),
     codeInMention = hsl(0, 0, 100, 8),
     code = hsl(0, 0, 100, 8),
     codeText = hsl(0, 0, 100, 85),

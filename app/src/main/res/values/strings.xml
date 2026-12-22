@@ -203,6 +203,7 @@
     <string name="edited">EDITED</string>
     <!-- In the place of EDITED while an edit is on its way. -->
     <string name="edit_saving_notice">SAVING</string>
+    <string name="moved">MOVED</string>
     <string name="spoiler">Spoiler</string>
     <string name="copy_code">Copy code</string>
     <string name="copied">Copied</string>
@@ -235,6 +236,10 @@
     <string name="action_edit">Edit message</string>
     <string name="action_edit_short">Edit</string>
     <string name="action_read_receipts">View read receipts</string>
+    <string name="action_edit_history">View edit history</string>
+    <string name="action_move_history">View move history</string>
+    <string name="action_edit_and_move_history">View edit and move history</string>
+    <string name="action_edit_history_short">History</string>
     <string name="action_star">Star</string>
     <string name="action_unstar">Unstar</string>
     <string name="action_mark_unread">Mark as unread from here</string>
@@ -268,6 +273,20 @@
     <string name="read_receipts_notification_bot">Read receipts are not available for Notification Bot messages.</string>
     <string name="read_receipts_disabled">Read receipts are disabled for this organization.</string>
     <string name="read_receipts_failed">Failed to load read receipts.</string>
+    <string name="edit_history">Message edit history</string>
+    <string name="move_history">Message move history</string>
+    <string name="edit_and_move_history">Message edit and move history</string>
+    <string name="edit_history_failed">Error fetching message edit history.</string>
+    <string name="posted_by">Posted by <xliff:g id="name">%s</xliff:g></string>
+    <string name="edited_by">Edited by <xliff:g id="name">%s</xliff:g></string>
+    <string name="moved_by">Moved by <xliff:g id="name">%s</xliff:g></string>
+    <string name="edit_history_channel">Channel</string>
+    <string name="edit_history_topic">Topic</string>
+    <!-- What TalkBack says for the marks of an edit or a move, which are only colors on the screen. -->
+    <string name="edit_history_added">Added: <xliff:g id="text">%s</xliff:g></string>
+    <string name="edit_history_removed">Removed: <xliff:g id="text">%s</xliff:g></string>
+    <string name="edit_history_place"><xliff:g id="kind">%1$s</xliff:g>: <xliff:g id="name">%2$s</xliff:g></string>
+    <string name="edit_history_place_from"><xliff:g id="kind">%1$s</xliff:g>: <xliff:g id="name">%2$s</xliff:g>, before: <xliff:g id="old">%3$s</xliff:g></string>
     <string name="emoji_more">More emoji</string>
     <string name="emoji_filter_label">Filter emoji</string>
     <string name="emoji_results">Search results</string>

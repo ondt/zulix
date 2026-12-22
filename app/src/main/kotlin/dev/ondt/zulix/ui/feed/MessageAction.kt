@@ -12,8 +12,11 @@ import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.canEditContent
+import dev.ondt.zulix.core.session.canViewEditHistory
 import dev.ondt.zulix.core.session.canViewReadReceipts
 import dev.ondt.zulix.ui.Screen
+import dev.ondt.zulix.ui.history.editHistory
+import dev.ondt.zulix.ui.history.editHistoryAction
 import kotlinx.coroutines.Job
 import java.time.Instant
 import kotlin.time.Duration.Companion.seconds
@@ -111,6 +114,15 @@ enum class MessageAction(
         Look(R.string.action_read_receipts, R.drawable.ic_readreceipts, R.string.read_receipts),
         isShown = { realm.canViewReadReceipts },
         run = { show { dismiss -> ReadReceiptsSheet(message, realm, viewModel::readReceipts, dismiss) } },
+    ),
+
+    EDIT_HISTORY(
+        "edit_history",
+        Group.DETAILS,
+        Look(R.string.action_edit_history, R.drawable.ic_past_time, R.string.action_edit_history_short),
+        lookFor = { Look(editHistoryAction(message, realm), R.drawable.ic_past_time, R.string.action_edit_history_short) },
+        isShown = { realm.canViewEditHistory(message) },
+        run = { open(message.editHistory()) },
     ),
 
     COPY_LINK(

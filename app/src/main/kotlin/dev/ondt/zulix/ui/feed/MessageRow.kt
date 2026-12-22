@@ -26,6 +26,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -37,6 +38,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -54,6 +56,8 @@ import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.session.OutgoingMessage
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.core.session.canViewEditHistory
+import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
@@ -66,6 +70,8 @@ import dev.ondt.zulix.ui.content.LocalMessageContext
 import dev.ondt.zulix.ui.content.LongMessage
 import dev.ondt.zulix.ui.content.MessageContentView
 import dev.ondt.zulix.ui.content.MessageContext
+import dev.ondt.zulix.ui.history.editHistory
+import dev.ondt.zulix.ui.history.editHistoryAction
 import dev.ondt.zulix.ui.home.nameStyle
 import dev.ondt.zulix.ui.home.recipientBarName
 import dev.ondt.zulix.ui.theme.ZulixTheme
@@ -105,6 +111,8 @@ fun MessageRow(
     onShowReactors: (Emoji) -> Unit,
     modifier: Modifier = Modifier,
     statusEmoji: StatusEmoji? = null,
+    /** What a tap on EDITED or MOVED opens. */
+    history: EditHistoryLink? = null,
 ) {
     val message = item.message
     val colors = ZulixTheme.colors
@@ -116,7 +124,7 @@ fun MessageRow(
         label = "unread",
     )
     Box(modifier.fillMaxWidth()) {
-        MessageRowContent(item, sender, background, onLongPress, onReact, onShowReactors, statusEmoji)
+        MessageRowContent(item, sender, background, onLongPress, onReact, onShowReactors, statusEmoji, history = history)
         // In a layer of its own, so the fade redraws only the strip and not the message.
         Box(
             Modifier.matchParentSize().graphicsLayer().drawBehind {
@@ -172,19 +180,21 @@ private fun MessageRowContent(
     onShowReactors: (Emoji) -> Unit,
     statusEmoji: StatusEmoji?,
     isWhole: Boolean = false,
+    history: EditHistoryLink? = null,
 ) {
     val message = item.message
     val haptics = LocalHapticFeedback.current
+    val longPress = {
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        onLongPress()
+    }
     Row(
         Modifier
             .fillMaxWidth()
             .background(background)
             .combinedClickable(
                 onClick = {},
-                onLongClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onLongPress()
-                },
+                onLongClick = longPress,
                 indication = null,
                 interactionSource = null,
             )
@@ -201,10 +211,12 @@ private fun MessageRowContent(
                 notice = when {
                     item.isSaving -> R.string.edit_saving_notice
                     message.showsEdited -> R.string.edited
+                    message.isMoved -> R.string.moved
                     else -> null
                 },
                 meMessage = message.content.takeIf { message.isMeMessage },
                 statusEmoji = statusEmoji,
+                noticeActions = history.takeIf { !item.isSaving }?.let { EditNoticeActions(it, longPress) },
             ) {
                 if (!message.isMeMessage) {
                     val top = if (item.showSender) Modifier.padding(top = SenderToContent) else Modifier
@@ -220,14 +232,41 @@ private fun MessageRowContent(
     }
 }
 
+/** Opens a message's history. [label] says so. */
+class EditHistoryLink(@param:StringRes val label: Int, val open: () -> Unit)
+
+/** For a message whose history you may see. */
+@Composable
+internal fun editHistoryLink(message: Message, realm: RealmState, onNavigate: (Screen) -> Unit): EditHistoryLink? =
+    remember(message, realm.messageRules, onNavigate) {
+        if (!realm.canViewEditHistory(message)) return@remember null
+        EditHistoryLink(editHistoryAction(message, realm)) { onNavigate(message.editHistory()) }
+    }
+
+/** What a message's label does: a tap opens its history, and a long press the message's menu. */
+private class EditNoticeActions(val history: EditHistoryLink, val onLongPress: () -> Unit)
+
 /**
- * "EDITED", or "SAVING" while an edit is on its way, as the web app's .message_edit_notice (message_row.css): small, the text's color at
- * half opacity, on one line, cut short with an ellipsis where there's no room.
+ * "EDITED", "MOVED", or "SAVING" while an edit is on its way, as the web app's .message_edit_notice (message_row.css): small, the text's
+ * color at half opacity, on one line, cut short with an ellipsis where there's no room. It takes
+ * no more room than its text, but taps around it count too: Compose gives anything clickable a
+ * touch area of 48dp where nothing else is.
  */
 @Composable
-private fun EditNotice(@StringRes text: Int, modifier: Modifier) = Text(
+private fun EditNotice(@StringRes text: Int, actions: EditNoticeActions?, modifier: Modifier) = Text(
     stringResource(text),
-    modifier,
+    if (actions == null) {
+        modifier
+    } else {
+        modifier.combinedClickable(
+            interactionSource = null,
+            indication = null,
+            role = Role.Button,
+            onClickLabel = stringResource(actions.history.label),
+            onLongClick = actions.onLongPress,
+            onClick = actions.history.open,
+        )
+    },
     maxLines = 1,
     overflow = TextOverflow.Ellipsis,
     softWrap = false,
@@ -240,7 +279,7 @@ private fun EditNotice(@StringRes text: Int, modifier: Modifier) = Text(
  * the web app. Unlike there, messages that don't repeat the sender have no time: it
  * would need a column of its own, and on a phone the text needs that width more.
  *
- * Where it was edited, "EDITED" goes where the web app puts it (message_body.hbs,
+ * Where it was edited or moved, "EDITED" or "MOVED" goes where the web app puts it (message_body.hbs,
  * message_row.css): next to the sender's name; after the text of a /me message; and for a
  * message without a sender line, in the avatar's column, in the middle of its first line.
  */
@@ -252,11 +291,12 @@ private fun MessageLayout(
     isBot: Boolean,
     time: String,
     isStarred: Boolean,
-    /** EDITED or SAVING. */
+    /** EDITED, MOVED or SAVING. */
     @StringRes notice: Int?,
     meMessage: MessageContent?,
     meAlpha: Float = 1f,
     statusEmoji: StatusEmoji? = null,
+    noticeActions: EditNoticeActions? = null,
     content: @Composable () -> Unit,
 ) {
     val colors = ZulixTheme.colors
@@ -268,7 +308,7 @@ private fun MessageLayout(
             // The web app's "edited" grid area: centered on the first line, with 5.5px to spare at its end.
             val firstLine = with(LocalDensity.current) { MaterialTheme.typography.bodyLarge.lineHeight.toDp() }
             Box(Modifier.width(AvatarSize + 10.dp).height(firstLine).padding(end = 6.dp), contentAlignment = Alignment.CenterStart) {
-                if (notice != null) EditNotice(notice, Modifier)
+                if (notice != null) EditNotice(notice, noticeActions, Modifier)
             }
         }
         CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.bodyLarge.copy(color = colors.text)) {
@@ -280,7 +320,7 @@ private fun MessageLayout(
                                 Box(Modifier.weight(1f, fill = false).alignByBaseline().alpha(meAlpha)) {
                                     MessageContentView(meMessage.withoutMeCommand(name))
                                 }
-                                if (notice != null) EditNotice(notice, Modifier.padding(start = 4.dp).alignByBaseline())
+                                if (notice != null) EditNotice(notice, noticeActions, Modifier.padding(start = 4.dp).alignByBaseline())
                             }
                         } else {
                             Row(Modifier.weight(1f).alignByBaseline()) {
@@ -301,7 +341,7 @@ private fun MessageLayout(
                                         colors.botIcon,
                                     )
                                 }
-                                if (notice != null) EditNotice(notice, Modifier.padding(start = 6.dp).alignByBaseline())
+                                if (notice != null) EditNotice(notice, noticeActions, Modifier.padding(start = 6.dp).alignByBaseline())
                             }
                         }
                         if (isStarred) {

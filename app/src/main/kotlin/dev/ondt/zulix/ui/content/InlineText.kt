@@ -222,7 +222,7 @@ private class Underline(override val start: Int, override val end: Int, val colo
 
 /**
  * The rounded background of a mention, time or inline code, with an optional 1px ring around it,
- * or the square one of an alert word ([radius] 0). Its height is the line box the web app gives
+ * or the square one of an alert word or a change ([radius] 0). Its height is the line box the web app gives
  * the element's own font: [font] of the text size. [radius] is in the web app's px.
  */
 private class Background(
@@ -243,9 +243,9 @@ private enum class BoxFont(val size: Float, val ascent: Float, val descent: Floa
     TEXT(0.95f, 1f, 0.326f),
     CODE(0.825f, 0.984f, 0.273f, 0.0714f),
 
-    /** An alert word's span, in the text's own font, or in code's without its padding. */
-    ALERT(1f, 1f, 0.326f),
-    ALERT_IN_CODE(0.825f, 0.984f, 0.273f),
+    /** The span of an alert word or a change, in the text's own font, or in code's without its padding. */
+    SPAN(1f, 1f, 0.326f),
+    SPAN_IN_CODE(0.825f, 0.984f, 0.273f),
 }
 
 private class InlineWriter(
@@ -266,6 +266,9 @@ private class InlineWriter(
     private var inCode = false
     private var linkHasAlertWord = false
 
+    /** The color of the change being written, if any. */
+    private var changeColor: Color? = null
+
     fun write(inlines: List<Inline>): Written {
         writeAll(inlines)
         return Written(out.toAnnotatedString(), marks, icons)
@@ -276,15 +279,18 @@ private class InlineWriter(
             when (inline) {
                 is Inline.Text -> writeText(inline.text)
 
-                is Inline.Styled -> withStyle(
-                    when (inline.style) {
-                        Inline.Style.BOLD -> SpanStyle(fontWeight = FontWeight.SemiBold)
-                        Inline.Style.ITALIC -> SpanStyle(fontStyle = FontStyle.Italic)
-                        Inline.Style.STRIKETHROUGH -> SpanStyle(textDecoration = TextDecoration.LineThrough)
-                    },
-                ) { writeAll(inline.children) }
+                is Inline.Styled -> when (inline.style) {
+                    Inline.Style.BOLD -> withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { writeAll(inline.children) }
 
-                is Inline.Code -> code(inline.text)
+                    Inline.Style.ITALIC -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { writeAll(inline.children) }
+
+                    Inline.Style.STRIKETHROUGH ->
+                        withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) { writeAll(inline.children) }
+
+                    Inline.Style.INSERTED, Inline.Style.DELETED -> changed(inline.style) { writeAll(inline.children) }
+                }
+
+                is Inline.Code -> code(inline.text, inline.changes)
 
                 is Inline.Math -> if (!math.append(out, inline, inLink)) code(inline.tex)
 
@@ -328,7 +334,7 @@ private class InlineWriter(
             marks += Background(
                 start,
                 out.length,
-                if (inCode) BoxFont.ALERT_IN_CODE else BoxFont.ALERT,
+                if (inCode) BoxFont.SPAN_IN_CODE else BoxFont.SPAN,
                 colors.alertWord,
                 radius = 0f,
             )
@@ -336,6 +342,27 @@ private class InlineWriter(
             from = range.last + 1
         }
         out.append(text, from, text.length)
+    }
+
+    /**
+     * What an edit put in or took out, as in the web app's history (message_edit_history.css
+     * .highlight_text_inserted and .highlight_text_deleted): a square background and the text in its
+     * color, struck through if it's gone. In a link, whose color the text would have otherwise, it
+     * has an underline of its own over the link's.
+     */
+    private inline fun changed(change: Inline.Style, content: () -> Unit) {
+        val start = out.length
+        val index = marks.size
+        val outer = changeColor
+        val color = colors.changeText(change)
+        changeColor = color
+        out.withStyle(changeStyle(change, color)) { content() }
+        changeColor = outer
+        marks.add(
+            index,
+            Background(start, out.length, if (inCode) BoxFont.SPAN_IN_CODE else BoxFont.SPAN, colors.change(change), radius = 0f),
+        )
+        if (inLink) marks += Underline(start, out.length, color)
     }
 
     private fun picture(key: String, text: String) {
@@ -374,7 +401,7 @@ private class InlineWriter(
                 linkInteractionListener = { environment.onOpenLink(link.url) },
             ),
         ) {
-            withStyle(SpanStyle(color = colors.link)) {
+            withStyle(SpanStyle(color = if (changeColor == null) colors.link else colors.changedLink)) {
                 val target = link.channel
                 val channel = target?.let { directory.channel(it.channelId) }
                 if (target != null && channel != null) channelLink(target, channel) else writeAll(link.children)
@@ -382,7 +409,7 @@ private class InlineWriter(
         }
         inLink = false
         // A link with an alert word in it (rendered_markdown.css a:has(.alert-word)).
-        val decoration = (if (linkHasAlertWord) colors.linkAlertWord else colors.link).copy(alpha = 0.3f)
+        val decoration = (changeColor ?: if (linkHasAlertWord) colors.linkAlertWord else colors.link).copy(alpha = 0.3f)
         var from = start
         for (gap in emoji.subList(emojiBefore, emoji.size)) {
             if (gap.first > from) marks += Underline(from, gap.first, decoration)
@@ -441,18 +468,24 @@ private class InlineWriter(
     // lays out the same and leaves the text around it as it would be without the code. The PDI
     // follows a word joiner: after a space, it would otherwise allow a break before itself (UAX #14
     // LB10), and the code's end padding could start the next line alone.
-    private fun code(text: String) =
+    private fun code(text: String, changes: List<Pair<IntRange, Inline.Style>> = emptyList()) =
         background(BoxFont.CODE, if (message.isMentionTinted) colors.codeInMention else colors.code, padding = Padding.CODE) {
             inCode = true
             out.withStyle(
                 SpanStyle(
                     fontFamily = SourceCode,
                     fontSize = 0.825.em,
-                    color = if (inLink) Color.Unspecified else colors.codeText,
+                    color = if (inLink) Color.Unspecified else changeColor ?: colors.codeText,
                 ),
             ) {
                 append(LEFT_TO_RIGHT_ISOLATE)
-                writeText(text)
+                var from = 0
+                for ((range, change) in changes) {
+                    writeText(text.substring(from, range.first))
+                    changed(change) { writeText(text.substring(range)) }
+                    from = range.last + 1
+                }
+                writeText(text.substring(from))
                 append(WORD_JOINER)
                 append(POP_DIRECTIONAL_ISOLATE)
             }
@@ -689,17 +722,34 @@ private fun List<Inline>.emoji(): List<Inline> = flatMap {
 
 @Composable
 fun codeText(tokens: List<CodeToken>): AnnotatedString {
-    val palette = if (ZulixTheme.colors.isDark) CodeColors.dark else CodeColors.light
+    val colors = ZulixTheme.colors
+    val palette = if (colors.isDark) CodeColors.dark else CodeColors.light
     return remember(tokens, palette) {
         buildAnnotatedString {
             for (token in tokens) {
                 // "nf" falls back to "n", as the stylesheet's more general rules would.
                 val style = token.type?.let { palette[it] ?: palette[it.take(1)] }
-                if (style == null) append(token.text) else withStyle(style) { append(token.text) }
+                val change = token.change?.let { changeStyle(it, colors.changeText(it), colors.change(it)) }
+                // As in the web app, the language's colors go over the change's.
+                val whole = change?.merge(style) ?: style
+                if (whole == null) append(token.text) else withStyle(whole) { append(token.text) }
             }
         }
     }
 }
+
+private fun changeStyle(change: Inline.Style, color: Color, background: Color = Color.Unspecified) = SpanStyle(
+    color = color,
+    background = background,
+    textDecoration = if (change == Inline.Style.DELETED) TextDecoration.LineThrough else null,
+)
+
+private fun ZulixColors.changeText(change: Inline.Style) = if (change == Inline.Style.DELETED) deletedText else insertedText
+private fun ZulixColors.change(change: Inline.Style) = if (change == Inline.Style.DELETED) deleted else inserted
+
+/** [text] marked as put in or taken out by an edit, as in a message's history. */
+fun changedText(text: String, change: Inline.Style, colors: ZulixColors, style: SpanStyle = SpanStyle()): AnnotatedString =
+    AnnotatedString(text, changeStyle(change, colors.changeText(change), colors.change(change)).merge(style))
 
 /** What [InlineText] lays out for some inlines: for tests of where its lines break. */
 @VisibleForTesting

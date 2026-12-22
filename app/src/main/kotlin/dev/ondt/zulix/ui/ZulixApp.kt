@@ -43,6 +43,7 @@ import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.rememberContentDirectory
 import dev.ondt.zulix.ui.content.viewerSource
 import dev.ondt.zulix.ui.feed.FeedScreen
+import dev.ondt.zulix.ui.history.EditHistoryScreen
 import dev.ondt.zulix.ui.home.CustomizeTabsScreen
 import dev.ondt.zulix.ui.home.HomeListScreen
 import dev.ondt.zulix.ui.home.HomeScreen
@@ -75,13 +76,13 @@ import kotlinx.coroutines.launch
 data class LaunchRequest(val conversation: Conversation? = null, val loginRedirect: Uri? = null, val screen: Screen? = null)
 
 /**
- * A conversation's bubble: its feed, and what opens over it (images, videos, search in it).
+ * A conversation's bubble: its feed, and what opens over it (images, videos, a message's history, search in it).
  * Everything else, another conversation or the app's other screens, opens in the full app.
  */
 class Bubble(val conversation: Conversation, val openInApp: (Screen) -> Unit) {
     fun keeps(screen: NavKey, root: NavKey?) = when (screen) {
         is Screen.Feed -> screen.narrow == (root as? Screen.Feed)?.narrow
-        is Screen.ImageViewer, is Screen.VideoPlayer -> true
+        is Screen.ImageViewer, is Screen.VideoPlayer, is Screen.EditHistory -> true
         is Screen.Search -> screen.scope != null
         else -> false
     }
@@ -296,6 +297,7 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
                                     onDownload = { links.open(it.url) },
                                 )
                             }
+                            entry<Screen.EditHistory> { EditHistoryScreen(it, ::back) }
                             entry<Screen.Search> { SearchScreen(it.scope, ::back) }
                             entry<Screen.Settings> { SettingsScreen(::back, ::navigate) }
                             entry<Screen.AccountSettings> { AccountSettingsScreen(::back) }

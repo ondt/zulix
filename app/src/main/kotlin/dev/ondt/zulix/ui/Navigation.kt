@@ -31,6 +31,13 @@ sealed interface Screen : NavKey {
     /** Message search, everywhere you can read or only in [scope]: a conversation or a channel. */
     @Serializable data class Search(val scope: Narrow? = null) : Screen
 
+    /**
+     * The edits and moves of a message, which was in [conversation] when this was opened, and
+     * [isEdited] and [isMoved] by then.
+     */
+    @Serializable
+    data class EditHistory(val messageId: Long, val conversation: Conversation, val isEdited: Boolean, val isMoved: Boolean) : Screen
+
     /** Settings' first page, which opens the ones below. */
     @Serializable data object Settings : Screen
 
