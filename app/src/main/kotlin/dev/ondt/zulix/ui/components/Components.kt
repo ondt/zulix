@@ -51,6 +51,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import coil3.compose.LocalPlatformContext
@@ -62,12 +63,14 @@ import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Narrow
+import dev.ondt.zulix.data.AvatarStore
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.theme.BadgeColors
 import dev.ondt.zulix.ui.theme.SourceSans
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.filledButtonColors
 import dev.ondt.zulix.ui.toScreen
+import kotlinx.coroutines.flow.collectLatest
 import java.io.IOException
 
 @Composable
@@ -99,6 +102,9 @@ fun AppIconButton(
  * picture loads, if it fails, or without one; once it's drawn, nothing is behind it, so a picture
  * with transparent corners shows the row's own background there. A picture already in memory
  * comes in the first frame, without the grey; one that has to load fades in as the grey fades out.
+ *
+ * Drawn larger than the server's usual 100 px, it changes to a sharper one ([AvatarStore]) once that's
+ * in memory, with the usual one there until then.
  */
 @Composable
 fun Avatar(url: String?, size: Dp, modifier: Modifier = Modifier) {
@@ -106,19 +112,30 @@ fun Avatar(url: String?, size: Dp, modifier: Modifier = Modifier) {
     val pixels = with(LocalDensity.current) { size.roundToPx() }
     // A known size lets Coil find the picture in memory before the first layout. Inexact, so a
     // copy kept for a larger avatar of the same person serves a smaller one too.
-    val request = remember(url, pixels, context) {
-        ImageRequest.Builder(context).data(url).size(pixels).precision(Precision.INEXACT).build()
+    val avatars = remember(context) { AvatarStore.get(context) }
+    val sharp = remember(url, pixels, avatars) { avatars.sharp(url, pixels) }
+    var isSharp by remember(sharp, pixels) { mutableStateOf(sharp != null && avatars.isInMemory(sharp, pixels)) }
+    if (sharp != null && !isSharp) {
+        LaunchedEffect(sharp, pixels) { avatars.isUnmetered.collectLatest { if (avatars.load(sharp, pixels)) isSharp = true } }
+    }
+    val request = remember(url, pixels, context, sharp, isSharp) {
+        if (sharp != null && isSharp) {
+            avatars.request(sharp, pixels)
+        } else {
+            ImageRequest.Builder(context).data(url).size(pixels).precision(Precision.INEXACT).build()
+        }
     }
     val placeholder = ZulixTheme.colors.code
     // Read only while drawing, so the picture's arrival redraws this avatar and nothing else.
-    var cover by remember(request) { mutableFloatStateOf(1f) }
-    var fading by remember(request) { mutableStateOf(false) }
+    var cover by remember(url, pixels) { mutableFloatStateOf(1f) }
+    var fading by remember(url, pixels) { mutableStateOf(false) }
     LaunchedEffect(fading) {
         if (fading) animate(cover, 0f, animationSpec = tween(CROSSFADE_MS, easing = LinearEasing)) { value, _ -> cover = value }
     }
     AsyncImage(
         model = request,
         contentDescription = null,
+        imageLoader = if (isSharp) avatars.loader else SingletonImageLoader.get(context),
         contentScale = ContentScale.Crop,
         modifier = modifier
             .size(size)
@@ -128,7 +145,9 @@ fun Avatar(url: String?, size: Dp, modifier: Modifier = Modifier) {
             if (state is AsyncImagePainter.State.Success) {
                 val source = state.result.dataSource
                 if (source == DataSource.MEMORY_CACHE || source == DataSource.MEMORY) cover = 0f else fading = true
-            } else {
+            } else if (state is AsyncImagePainter.State.Error && isSharp) {
+                isSharp = false // gone from memory and disk since
+            } else if (state.painter == null) {
                 cover = 1f
                 fading = false
             }
