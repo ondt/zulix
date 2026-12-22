@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
@@ -40,6 +41,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -53,6 +55,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.content.longMessageHeight
+import dev.ondt.zulix.ui.EdgeFade
+import dev.ondt.zulix.ui.LocalEdgeFade
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -219,6 +223,9 @@ private class Fold(isOpen: Boolean, private val scope: CoroutineScope) {
     /** 0 closed, 1 open, and between on the way. */
     val fraction get() = if (isFinishedEarly) end else opened.value
 
+    /** How much of the background covers the content at the edge where it's cut off. */
+    val fade get() = 1f - fraction.coerceIn(0f, 1f)
+
     /** Whether it's fully closed or open, without following it on the way. */
     val isClosed by derivedStateOf { fraction == 0f }
     val isWhole by derivedStateOf { fraction == 1f }
@@ -271,18 +278,20 @@ private class Fold(isOpen: Boolean, private val scope: CoroutineScope) {
  * It's laid out only as tall as it shows, so what's cut off takes no touches meant for what's
  * below, and TalkBack doesn't reach it either. The fade is [background], the row's own, over the
  * content, so the content fades into exactly what's behind it: full when closed, gone when open.
+ * [edge] tells pictures in it about the fade, to open from it as they look.
  */
-private fun Modifier.cutEdge(fold: Fold, background: Color, isCut: () -> Boolean) = this
+private fun Modifier.cutEdge(fold: Fold, background: Color, edge: EdgeFade? = null, isCut: () -> Boolean) = this
+    .then(if (edge == null) Modifier else Modifier.onPlaced { edge.coordinates = it })
     .graphicsLayer { clip = isCut() }
     .drawWithContent {
         drawContent()
         if (!isCut()) return@drawWithContent
-        val edge = background.copy(alpha = 1f - fold.fraction.coerceIn(0f, 1f))
+        val end = background.copy(alpha = fold.fade)
         drawRect(
             Brush.verticalGradient(
                 0f to background.copy(alpha = 0f),
-                1f to edge,
-                startY = size.height - 60.dp.toPx(),
+                1f to end,
+                startY = size.height - FadeHeight.toPx(),
                 endY = size.height,
             ),
         )
@@ -390,6 +399,8 @@ fun LongMessage(length: MessageLength, background: Color, modifier: Modifier = M
     val fold = remember { Fold(isOpen = !length.isCondensed, scope) }
     // Whether some of it is cut off now, from the last measuring.
     val isCut = remember { mutableStateOf(false) }
+    val fadeHeight = with(LocalDensity.current) { FadeHeight.toPx() }
+    val edge = remember(fold, fadeHeight) { EdgeFade(fadeHeight) { if (isCut.value) fold.fade else 0f } }
     val feedHeight = feedHeight()
     val em = with(LocalDensity.current) { (LocalTextStyle.current.fontSize.takeIf { it.isSp } ?: 16.sp).toPx() }
     val inFeed = LocalMessageInFeed.current
@@ -420,7 +431,7 @@ fun LongMessage(length: MessageLength, background: Color, modifier: Modifier = M
     Layout({
         Box(
             Modifier
-                .cutEdge(fold, background) { isCut.value }
+                .cutEdge(fold, background, edge) { isCut.value }
                 .layout { measurable, constraints ->
                     val body = measurable.measure(constraints)
                     val feed = feedHeight()
@@ -451,7 +462,7 @@ fun LongMessage(length: MessageLength, background: Color, modifier: Modifier = M
                     layout(body.width, visible) { body.place(0, 0) }
                 },
         ) {
-            content()
+            CompositionLocalProvider(LocalEdgeFade provides edge, content = content)
         }
         LengthToggle(isCondensed) {
             length.isOpenedByTap = length.isCondensed
@@ -468,6 +479,9 @@ fun LongMessage(length: MessageLength, background: Color, modifier: Modifier = M
         }
     }
 }
+
+/** How much of the end of what shows fades out where it's cut off. */
+private val FadeHeight = 60.dp
 
 /** A message this many times shorter than a long one doesn't get long by turning the screen or enlarging the text. */
 private const val TALL = 4

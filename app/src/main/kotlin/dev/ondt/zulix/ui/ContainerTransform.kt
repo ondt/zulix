@@ -26,10 +26,14 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.layer.GraphicsLayer
@@ -101,9 +105,71 @@ internal class Opening(
     val look: ContainerLook?,
     /** The picture the spot showed, in Coil's memory cache, for the screen to show until its own is loaded. */
     val cacheKey: MemoryCache.Key?,
-    /** The spot's width over its height. */
+    /** The spot's width over its height, all of it, also where some of it is cut off. */
     val aspect: Float,
 )
+
+/** Fades out the bottom of what's in it into the background, for a [MorphSpot] there to know how it looks. */
+@Stable
+internal class EdgeFade(
+    /** The height of the fade, in pixels. */
+    val height: Float,
+    /** How much of the background covers the very edge, 0 for no fade now. */
+    val strength: () -> Float,
+) {
+    /** What ends at the edge. */
+    var coordinates: LayoutCoordinates? = null
+}
+
+/** The fade over what's being composed, or null. */
+internal val LocalEdgeFade = staticCompositionLocalOf<EdgeFade?> { null }
+
+/** Where a picture is and how much of it shows, in the space of the screen that moves it ([EntryMorph.spotIn]). */
+@Immutable
+internal class SpotPlace(
+    /** All of the picture, also what's cut off. */
+    val whole: Rect,
+    /** The part that isn't cut off, by "Show more", the edge of the feed or anything else that clips. */
+    private val visible: Rect,
+    /** Where a fade over it starts and ends, and how much it covers at its end ([EdgeFade.strength]). */
+    private val fadeTop: Float,
+    private val fadeBottom: Float,
+    private val fadeStrength: Float,
+) {
+    /**
+     * Draws the picture moved to [now] by [draw], [progress] of the way from here (0) to the whole
+     * picture (1): cut off and faded here as in the message, with the rest coming out on the way.
+     */
+    fun DrawScope.drawPart(now: Rect, progress: Float, draw: DrawScope.() -> Unit) {
+        val left = 1f - progress.coerceIn(0f, 1f)
+        val isFaded = fadeStrength > 0f && fadeTop < visible.bottom
+        if (left == 0f || (visible == whole && !isFaded) || whole.isEmpty) return draw()
+        val scaleX = now.width / whole.width
+        val scaleY = now.height / whole.height
+        val part = Rect(
+            now.left + (visible.left - whole.left) * scaleX * left,
+            now.top + (visible.top - whole.top) * scaleY * left,
+            now.right - (whole.right - visible.right) * scaleX * left,
+            now.bottom - (whole.bottom - visible.bottom) * scaleY * left,
+        )
+        clipRect(part.left, part.top, part.right, part.bottom) {
+            if (!isFaded) return@clipRect draw()
+            // The picture gives way to what's behind it, which looks just like the background over it.
+            // The fade stays at the edge where it's cut off, so the rest never gets see-through.
+            val canvas = drawContext.canvas
+            canvas.saveLayer(part, Paint())
+            draw()
+            val fade = Brush.verticalGradient(
+                0f to Color.Transparent,
+                1f to Color.Black.copy(alpha = fadeStrength * left),
+                startY = part.bottom + fadeTop - visible.bottom,
+                endY = part.bottom + fadeBottom - visible.bottom,
+            )
+            drawRect(fade, part.topLeft, part.size, blendMode = BlendMode.DstOut)
+            canvas.restore()
+        }
+    }
+}
 
 /**
  * Something on a screen that another screen can open out of. See [rememberMorphSpot] and
@@ -116,6 +182,9 @@ internal class MorphSpot internal constructor(internal val key: Any, internal va
 
     /** The spot's drawing, for a container to show it while it grows. */
     internal var layer: GraphicsLayer? = null
+
+    /** The fade over it, if any. */
+    internal var fade: EdgeFade? = null
 
     /** The transition of the screen the spot is on. */
     internal var transition: Transition<EnterExitState>? = null
@@ -141,12 +210,14 @@ internal class MorphSpot internal constructor(internal val key: Any, internal va
 internal fun rememberMorphSpot(key: Any, look: ContainerLook? = null): MorphSpot {
     val transforms = LocalContainerTransform.current
     val transition = LocalEntryTransition.current
+    val fade = LocalEdgeFade.current
     val spot = remember(transforms, key) { MorphSpot(key, transforms) }
     val layer = if (look != null) rememberGraphicsLayer() else null
     SideEffect {
         spot.look = look
         spot.layer = layer
         spot.transition = transition
+        spot.fade = fade
     }
     DisposableEffect(transforms, spot) {
         transforms.add(spot)
@@ -196,8 +267,9 @@ internal class ContainerTransform {
     internal fun openFrom(spot: MorphSpot, navigate: () -> Unit) {
         val coordinates = spot.placed
         pending = coordinates?.let {
-            val bounds = it.boundsInRoot()
-            Opening(spot.key, bounds, spot.look, spot.cacheKey, if (bounds.height > 0f) bounds.width / bounds.height else 1f)
+            val size = it.size
+            val aspect = if (size.height > 0) size.width.toFloat() / size.height else 1f
+            Opening(spot.key, it.boundsInRoot(), spot.look, spot.cacheKey, aspect)
         }
         try {
             navigate()
@@ -362,7 +434,7 @@ internal class EntryMorph internal constructor(
     /** The picture the spot showed, in Coil's memory cache. */
     val cacheKey: MemoryCache.Key? get() = opening.cacheKey
 
-    /** The spot's width over its height. */
+    /** The spot's width over its height ([Opening.aspect]). */
     val aspect: Float get() = opening.aspect
 
     /**
@@ -393,16 +465,27 @@ internal class EntryMorph internal constructor(
     }
 
     /** Where the spot is, in the space of [coordinates] (the screen's own), or null without one. */
-    fun spotIn(coordinates: LayoutCoordinates): Rect? {
-        if (mode != Mode.MORPH) return null
-        val spot = transforms.spotFor(opening)?.placed ?: return null
-        return if (coordinates.isAttached) coordinates.localBoundingBoxOf(spot, clipBounds = false) else null
+    fun spotIn(coordinates: LayoutCoordinates): SpotPlace? {
+        if (mode != Mode.MORPH || !coordinates.isAttached) return null
+        val spot = transforms.spotFor(opening) ?: return null
+        val placed = spot.placed ?: return null
+        val whole = coordinates.localBoundingBoxOf(placed, clipBounds = false)
+        val visible = coordinates.localBoundingBoxOf(placed, clipBounds = true).takeUnless { it.isEmpty } ?: whole
+        val fade = spot.fade
+        val faded = fade?.coordinates?.takeIf { it.isAttached }?.let {
+            coordinates.localBoundingBoxOf(it, clipBounds = false) to it.size.height
+        }
+        if (fade == null || faded == null) return SpotPlace(whole, visible, 0f, 0f, 0f)
+        val (box, height) = faded
+        // Smaller here than there when a back gesture has shrunk the screen, or the other way round.
+        val scale = if (height > 0) box.height / height else 1f
+        return SpotPlace(whole, visible, box.bottom - fade.height * scale, box.bottom, fade.strength())
     }
 
     internal fun spot() = transforms.spotFor(opening)
 
     /** Where the spot is in the screen, once going back found it, or null. */
-    fun spotRect(): Rect? = coordinates?.let(::spotIn)
+    fun spotRect(): Rect? = coordinates?.let(::spotIn)?.whole
 
     /**
      * The screen is being dragged closed, or no longer: it then moves itself into the spot, or

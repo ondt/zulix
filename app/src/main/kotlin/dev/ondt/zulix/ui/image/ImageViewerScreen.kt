@@ -153,6 +153,7 @@ import dev.ondt.zulix.ui.LocalEntryMorph
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.ScreenBack
 import dev.ondt.zulix.ui.ScreenMotion
+import dev.ondt.zulix.ui.SpotPlace
 import dev.ondt.zulix.ui.ViewerImage
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
@@ -724,13 +725,17 @@ private fun ImagePage(
                     val fitted = fit(Size(moving.aspect, 1f), this.size)
                     val shown = zoom.dragged(drag)
                     val zoomed = Rect(shown.onScreen(fitted.topLeft, this.size), fitted.size * shown.scale)
-                    val now = lerp(moving.spot, zoomed, moving.progress)
+                    val now = lerp(moving.spot.whole, zoomed, moving.progress)
                     val scaleX = now.width / zoomed.width
                     val scaleY = now.height / zoomed.height
-                    withTransform({
-                        translate(now.left - zoomed.left * scaleX, now.top - zoomed.top * scaleY)
-                        this.scale(scaleX, scaleY, Offset.Zero)
-                    }) { this@drawWithContent.drawContent() }
+                    with(moving.spot) {
+                        drawPart(now, moving.progress) {
+                            withTransform({
+                                translate(now.left - zoomed.left * scaleX, now.top - zoomed.top * scaleY)
+                                this.scale(scaleX, scaleY, Offset.Zero)
+                            }) { this@drawWithContent.drawContent() }
+                        }
+                    }
                 }
                 .graphicsLayer {
                     val shown = if (isCurrent()) zoom.dragged(drag) else zoom
@@ -1316,4 +1321,4 @@ private class Place {
     var picture = Size.Zero
 }
 
-private class Morphed(val spot: Rect, val aspect: Float, val progress: Float)
+private class Morphed(val spot: SpotPlace, val aspect: Float, val progress: Float)
