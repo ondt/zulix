@@ -49,8 +49,6 @@ each one's POM names. Made by tools/list-library-licenses.py.
 - androidx.compose.ui:ui-graphics-android 1.13.1
 - androidx.compose.ui:ui-text 1.13.1
 - androidx.compose.ui:ui-text-android 1.13.1
-- androidx.compose.ui:ui-tooling-preview 1.13.1
-- androidx.compose.ui:ui-tooling-preview-android 1.13.1
 - androidx.compose.ui:ui-unit 1.13.1
 - androidx.compose.ui:ui-unit-android 1.13.1
 - androidx.compose.ui:ui-util 1.13.1
