@@ -1,0 +1,107 @@
+package dev.ondt.zulix.core.model
+
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
+import kotlin.time.Duration
+
+/**
+ * Who a permission is given to (https://zulip.com/api/group-setting-values): the members of
+ * [groupIds], and [userIds] by themselves. A setting that names one group has only that group,
+ * and one made of picked people and groups, which the server calls anonymous, may have both.
+ */
+data class GroupSetting(val groupIds: Set<Int> = emptySet(), val userIds: Set<Int> = emptySet()) {
+    companion object {
+        val NOBODY = GroupSetting()
+
+        /** From register or an event. Anything unreadable, or missing, gives the permission to nobody. */
+        fun of(value: JsonElement?): GroupSetting = when (value) {
+            is JsonPrimitive -> value.intOrNull?.let { GroupSetting(setOf(it)) } ?: NOBODY
+            is JsonObject -> GroupSetting(value["direct_subgroups"].ids(), value["direct_members"].ids())
+            else -> NOBODY
+        }
+
+        private fun JsonElement?.ids(): Set<Int> =
+            (this as? JsonArray).orEmpty().mapNotNullTo(LinkedHashSet()) { (it as? JsonPrimitive)?.intOrNull }
+    }
+}
+
+/** Whether messages may go to the general chat, which is the topic with an empty name. */
+enum class TopicsPolicy(val apiValue: String) {
+    /** Only for a channel: as the organization has it. */
+    INHERIT("inherit"),
+    ALLOW_EMPTY("allow_empty_topic"),
+    DISABLE_EMPTY("disable_empty_topic"),
+
+    /** Only for a channel: it has no topics, just the general chat. */
+    ONLY_EMPTY("empty_topic_only"),
+    ;
+
+    companion object {
+        fun of(apiValue: String?): TopicsPolicy? = entries.find { it.apiValue == apiValue }
+    }
+}
+
+/** What the organization lets you see of a message's history. */
+enum class EditHistoryVisibility(val apiValue: String) {
+    ALL("all"),
+    MOVES("moves"),
+    NONE("none"),
+    ;
+
+    companion object {
+        fun of(apiValue: String?): EditHistoryVisibility? = entries.find { it.apiValue == apiValue }
+    }
+}
+
+/** A reason to report a message for: [name] is in your language. */
+data class ReportType(val key: String, val name: String) {
+    companion object {
+        /** The one that needs an explanation. */
+        const val OTHER = "other"
+
+        /** The longest explanation the server takes, in Unicode code points. */
+        const val MAX_DESCRIPTION_LENGTH = 1000
+    }
+}
+
+/**
+ * The organization's settings for what may be done to messages. A limit of null is no limit.
+ * What they mean for one message is in MessagePermissions.kt.
+ */
+data class MessageRules(
+    val allowEditing: Boolean = false,
+    val editLimit: Duration? = null,
+    val deleteLimit: Duration? = null,
+    val moveWithinChannelLimit: Duration? = null,
+    val moveBetweenChannelsLimit: Duration? = null,
+    val canDeleteOwn: GroupSetting = GroupSetting.NOBODY,
+    val canDeleteAny: GroupSetting = GroupSetting.NOBODY,
+    val canMoveBetweenTopics: GroupSetting = GroupSetting.NOBODY,
+    val canMoveBetweenChannels: GroupSetting = GroupSetting.NOBODY,
+    val editHistory: EditHistoryVisibility = EditHistoryVisibility.NONE,
+    val hasReadReceipts: Boolean = false,
+    /** Where reports go, or [NO_CHANNEL] when messages can't be reported. */
+    val moderationRequestChannelId: Int = NO_CHANNEL,
+    val topicsPolicy: TopicsPolicy = TopicsPolicy.ALLOW_EMPTY,
+    /** As of register: it's the server's, not the organization's. */
+    val reportTypes: List<ReportType> = emptyList(),
+    /** In Unicode code points, as of register. */
+    val maxReminderNoteLength: Int = 0,
+) {
+    companion object {
+        const val NO_CHANNEL = -1
+    }
+}
+
+/** A channel's own permissions, which add to the organization's [MessageRules]. */
+data class ChannelRules(
+    val canAdminister: GroupSetting = GroupSetting.NOBODY,
+    val canMoveWithin: GroupSetting = GroupSetting.NOBODY,
+    val canMoveOut: GroupSetting = GroupSetting.NOBODY,
+    val canDeleteOwn: GroupSetting = GroupSetting.NOBODY,
+    val canDeleteAny: GroupSetting = GroupSetting.NOBODY,
+    val canCreateTopic: GroupSetting = GroupSetting.NOBODY,
+)

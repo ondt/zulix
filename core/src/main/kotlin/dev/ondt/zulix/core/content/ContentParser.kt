@@ -28,6 +28,15 @@ fun parseMessageContent(html: String): MessageContent {
 }
 
 /**
+ * Whether a message has link previews one can hide (message_parser.ts message_has_link_preview):
+ * websites and other sites' videos. Not image previews, which may be all that shows of a link.
+ */
+internal fun hasLinkPreview(html: String): Boolean =
+    LINK_PREVIEWS.any { it in html } && Jsoup.parseBodyFragment(html).selectFirst(LINK_PREVIEWS.joinToString { ".$it" }) != null
+
+private val LINK_PREVIEWS = listOf("message_embed", "youtube-video", "embed-video", "vimeo-video")
+
+/**
  * The web app's direction for a message (rendered_markdown.ts update_elements, rtl.ts get_direction):
  * right to left when the first strongly directional character of its text, outside isolates, is
  * right to left (Hebrew, Arabic and the like).

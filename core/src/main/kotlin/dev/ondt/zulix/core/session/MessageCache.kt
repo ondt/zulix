@@ -148,6 +148,7 @@ internal class MessageCache(private val maxSize: Int = 1500) {
             isEdited = row.editedAt != null,
             reactions = row.reactions,
             submessages = Submessage.decode(row.submessages),
+            isMoved = row.movedAt != null,
         )
 
         companion object {
@@ -163,7 +164,9 @@ internal fun Message.reduce(event: Event): Message? = when (event) {
     is Event.UpdateMessage -> {
         var updated = this
         val destination = event.movedTo()
-        if (destination != null && id in event.messageIds) updated = updated.copy(conversation = destination)
+        if (destination != null && id in event.messageIds) {
+            updated = updated.copy(conversation = destination, isMoved = isMoved || !event.isResolvingOnly(destination))
+        }
         if (id == event.messageId) {
             val html = event.renderedContent
             if (html != null) {

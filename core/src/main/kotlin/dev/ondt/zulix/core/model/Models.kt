@@ -8,6 +8,12 @@ import java.time.Instant
 object MessageFlag {
     const val READ = "read"
     const val STARRED = "starred"
+
+    /** Shown as a one-line bar, by your choice. */
+    const val COLLAPSED = "collapsed"
+
+    /** Its link previews are hidden, by your choice. */
+    const val HIDE_LINK_PREVIEWS = "hide_link_previews"
     val MENTIONS = setOf("mentioned", "stream_wildcard_mentioned", "topic_wildcard_mentioned", "wildcard_mentioned")
 }
 
@@ -27,6 +33,8 @@ data class Message(
     val reactions: List<Reaction> = emptyList(),
     /** What makes it a poll or a to-do list, see [Widgets]. Most messages have none. */
     val submessages: List<Submessage> = emptyList(),
+    /** It was moved to another topic or channel. Resolving its topic doesn't count. */
+    val isMoved: Boolean = false,
 ) {
     val isRead get() = MessageFlag.READ in flags
     val isStarred get() = MessageFlag.STARRED in flags
@@ -47,10 +55,15 @@ data class User(
     val isActive: Boolean = true,
     /** As the server shows it to you, which may be a made-up address. */
     val email: String = "",
-    /** The server's role: 600 for a guest. */
+    /** The server's role: 600 for a guest, and the lower, the more they may do. */
     val role: Int = ROLE_MEMBER,
+    /** Whose bot it is. Null for people, and for bots without an owner. */
+    val botOwnerId: Int? = null,
 ) {
     val isGuest get() = role == ROLE_GUEST
+
+    /** A moderator, or an administrator or owner, who may do all a moderator may. */
+    val isModerator get() = role <= ROLE_MODERATOR
 
     /**
      * A stand-in the server sends for someone you can't see, as a guest who may only see some
@@ -60,6 +73,7 @@ data class User(
     val isInaccessible get() = name == "Unknown user" && email.startsWith("user$id@")
 
     companion object {
+        const val ROLE_MODERATOR = 300
         const val ROLE_MEMBER = 400
         const val ROLE_GUEST = 600
     }
@@ -82,9 +96,12 @@ data class Channel(
      * channel with protected history), you can only ever read what you received.
      */
     val historyPublicToSubscribers: Boolean = true,
-    /** Whether the channel has no topics, only the general chat (its topics_policy is "empty_topic_only"). */
-    val isGeneralChatOnly: Boolean = false,
-)
+    val topicsPolicy: TopicsPolicy = TopicsPolicy.INHERIT,
+    val rules: ChannelRules = ChannelRules(),
+) {
+    /** Whether the channel has no topics, only the general chat. The organization's own policy is never that. */
+    val isGeneralChatOnly get() = topicsPolicy == TopicsPolicy.ONLY_EMPTY
+}
 
 data class ChannelFolder(val id: Int, val name: String, val order: Int, val isArchived: Boolean)
 

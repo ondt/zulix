@@ -129,6 +129,7 @@ sealed interface Event {
             @SerialName("is_active") val isActive: Boolean? = null,
             @SerialName("new_email") val newEmail: String? = null,
             val role: Int? = null,
+            @SerialName("bot_owner_id") val botOwnerId: Int? = null,
         )
     }
 
@@ -221,6 +222,13 @@ sealed interface Event {
         @SerialName("reaction_type") val reactionType: String? = null,
     ) : Event
 
+    @Serializable
+    data class RemindersAdded(val reminders: List<ApiReminder> = emptyList()) : Event
+
+    /** A reminder was deleted, or sent. */
+    @Serializable
+    data class ReminderRemoved(@SerialName("reminder_id") val id: Int) : Event
+
     /** Anything this version doesn't handle, including heartbeats. */
     data class Ignored(val type: String, val error: SerializationException? = null) : Event
 
@@ -259,6 +267,8 @@ sealed interface Event {
                 "alert_words" to null -> AlertWords.serializer()
                 "realm_playgrounds" to null -> RealmPlaygrounds.serializer()
                 "realm" to "update", "realm" to "update_dict" -> RealmUpdated.serializer()
+                "reminders" to "add" -> RemindersAdded.serializer()
+                "reminders" to "remove" -> ReminderRemoved.serializer()
                 "typing" to "start", "typing" to "stop" -> Typing.serializer()
                 "submessage" to null -> Submessage.serializer()
                 else -> return Ignored(type)

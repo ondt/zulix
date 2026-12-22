@@ -1,0 +1,159 @@
+package dev.ondt.zulix.core.session
+
+import dev.ondt.zulix.core.content.hasLinkPreview
+import dev.ondt.zulix.core.model.Channel
+import dev.ondt.zulix.core.model.Conversation
+import dev.ondt.zulix.core.model.EditHistoryVisibility
+import dev.ondt.zulix.core.model.GroupSetting
+import dev.ondt.zulix.core.model.Message
+import dev.ondt.zulix.core.model.MessageFlag
+import dev.ondt.zulix.core.model.MessageRules
+import dev.ondt.zulix.core.model.TopicsPolicy
+import java.time.Instant
+import kotlin.time.Duration
+import kotlin.time.toKotlinDuration
+import java.time.Duration as JavaDuration
+
+/*
+ * What you may do to a message, by the web app's rules at 13.5. The server has the last word:
+ * these only decide what to offer.
+ *
+ * Several permissions end some time after the message was sent, so those functions take the time,
+ * as [now]. With a [grace], a permission lasts that much longer. The web app gives 5 seconds
+ * when it opens the edit or move form, for a button that was on screen for a while, and the
+ * server allows 20.
+ *
+ * Nothing may be changed in a channel this account doesn't know. The server doesn't list
+ * archived channels to Zulix, so an archived one is such a channel too.
+ */
+
+/** Whether you may change the text (message_edit.ts is_content_editable). If not, offer its source instead. */
+fun RealmState.canEditContent(message: Message, now: Instant, grace: Duration = Duration.ZERO): Boolean =
+    mayEditContent(message) && message.timeLeft(messageRules.editLimit, now) + grace > Duration.ZERO
+
+/** How long you may still change the text, infinite without a limit, or zero if you may not. */
+fun RealmState.remainingContentEditTime(message: Message, now: Instant): Duration =
+    if (mayEditContent(message)) message.timeLeft(messageRules.editLimit, now).coerceAtLeast(Duration.ZERO) else Duration.ZERO
+
+private fun RealmState.mayEditContent(message: Message): Boolean =
+    messageRules.allowEditing && message.senderId == selfUserId && message.submessages.isEmpty() && isInOpenConversation(message)
+
+/** Whether you may move the message to another topic of its channel (message_edit.ts is_topic_editable). */
+fun RealmState.canEditTopic(message: Message, now: Instant, grace: Duration = Duration.ZERO): Boolean =
+    mayEditTopic(message) && moveTimeLeft(message, messageRules.moveWithinChannelLimit, now) + grace > Duration.ZERO
+
+/** Whether you may move the message to another channel (message_edit.ts is_stream_editable). */
+fun RealmState.canEditChannel(message: Message, now: Instant, grace: Duration = Duration.ZERO): Boolean =
+    mayEditChannel(message) && moveTimeLeft(message, messageRules.moveBetweenChannelsLimit, now) + grace > Duration.ZERO
+
+/** Whether to offer moving the message at all (message_edit.ts can_move_message). */
+fun RealmState.canMove(message: Message, now: Instant): Boolean = canEditTopic(message, now) || canEditChannel(message, now)
+
+/**
+ * How long [canMove] stays true, infinite without a limit, or zero if it's false. The web app's
+ * remaining_message_move_time counts only the limit for topics, even for a message that may
+ * just go to another channel and for moderators, who have no limit.
+ */
+fun RealmState.remainingMoveTime(message: Message, now: Instant): Duration = maxOf(
+    if (mayEditTopic(message)) moveTimeLeft(message, messageRules.moveWithinChannelLimit, now) else Duration.ZERO,
+    if (mayEditChannel(message)) moveTimeLeft(message, messageRules.moveBetweenChannelsLimit, now) else Duration.ZERO,
+    Duration.ZERO,
+)
+
+private fun RealmState.mayEditTopic(message: Message): Boolean =
+    channelOf(message)?.let { !it.isGeneralChatOnly && canMoveWithin(it) } == true
+
+private fun RealmState.mayEditChannel(message: Message): Boolean = channelOf(message)?.let(::canMoveOutOf) == true
+
+/** Moderators and administrators have no time limit. */
+private fun RealmState.moveTimeLeft(message: Message, limit: Duration?, now: Instant): Duration =
+    if (users[selfUserId]?.isModerator == true) Duration.INFINITE else message.timeLeft(limit, now)
+
+/**
+ * Whether you may move messages between the topics of [channel], apart from the time limit
+ * (stream_data.ts user_can_move_messages_within_channel).
+ */
+fun RealmState.canMoveWithin(channel: Channel): Boolean = !channel.isArchived &&
+    (
+        allows(channel.rules.canAdminister, guests = false) ||
+            allows(messageRules.canMoveBetweenTopics) ||
+            allows(channel.rules.canMoveWithin)
+        )
+
+/**
+ * Whether you may move messages from [channel] to another one, apart from the time limit
+ * (stream_data.ts user_can_move_messages_out_of_channel).
+ */
+fun RealmState.canMoveOutOf(channel: Channel): Boolean = !channel.isArchived &&
+    (
+        allows(channel.rules.canAdminister, guests = false) ||
+            allows(messageRules.canMoveBetweenChannels, guests = false) ||
+            allows(channel.rules.canMoveOut)
+        )
+
+/** Whether you may start a topic in [channel] (stream_data.ts can_create_new_topics_in_stream). */
+fun RealmState.canCreateTopics(channel: Channel): Boolean = !channel.isArchived && allows(channel.rules.canCreateTopic)
+
+/**
+ * Whether messages in [channel] may go to its general chat (stream_data.ts can_use_empty_topic).
+ * [hasGeneralChat] says whether it has any messages yet: if not, it counts as a new topic.
+ */
+fun RealmState.canUseGeneralChat(channel: Channel, hasGeneralChat: Boolean): Boolean {
+    val policy = channel.topicsPolicy.takeUnless { it == TopicsPolicy.INHERIT } ?: messageRules.topicsPolicy
+    return policy != TopicsPolicy.DISABLE_EMPTY && (hasGeneralChat || canCreateTopics(channel))
+}
+
+/** Whether you may delete the message (message_delete.ts get_deletability). */
+fun RealmState.canDelete(message: Message, now: Instant): Boolean {
+    if (!isInOpenConversation(message)) return false
+    val channel = channelOf(message)
+    if (allows(messageRules.canDeleteAny, guests = false) || (channel != null && allows(channel.rules.canDeleteAny))) return true
+    if (message.senderId != selfUserId && !isFromYourBot(message)) return false
+    val mayDeleteOwn = allows(messageRules.canDeleteOwn) || (channel != null && allows(channel.rules.canDeleteOwn))
+    return mayDeleteOwn && message.timeLeft(messageRules.deleteLimit, now) > Duration.ZERO
+}
+
+/** Whether a bot of yours sent the message (message_delete.ts is_message_sent_by_my_bot). */
+private fun RealmState.isFromYourBot(message: Message): Boolean =
+    users[message.senderId]?.let { it.isBot && it.botOwnerId == selfUserId } == true
+
+/** Whether messages can be reported to moderators: any message you see, once the organization has a channel for it. */
+val RealmState.canReport: Boolean get() = messageRules.moderationRequestChannelId != MessageRules.NO_CHANNEL
+
+/** Whether you may see who read a message. Messages from Notification Bot have no read receipts even so. */
+val RealmState.canViewReadReceipts: Boolean get() = messageRules.hasReadReceipts
+
+/**
+ * Whether the message has a history you may see (message_edit_history.ts, the click on EDITED or
+ * MOVED). A poll whose question or options changed says EDITED but has no history.
+ */
+fun RealmState.canViewEditHistory(message: Message): Boolean = when (messageRules.editHistory) {
+    EditHistoryVisibility.ALL -> message.isEdited || message.isMoved
+    EditHistoryVisibility.MOVES -> message.isMoved
+    EditHistoryVisibility.NONE -> false
+}
+
+/**
+ * Whether the message has link previews to hide or show (popover_menus_data.ts
+ * can_toggle_link_previews). Which of the two is in its [MessageFlag.HIDE_LINK_PREVIEWS].
+ * This may parse the message's HTML.
+ */
+fun canToggleLinkPreviews(message: Message): Boolean = MessageFlag.COLLAPSED !in message.flags && hasLinkPreview(message.html)
+
+/**
+ * Whether [setting] includes you (settings_data.ts user_has_permission_for_group_setting). Some
+ * settings never include guests, whatever groups they're in: those the server says can't be set
+ * to everyone, which at 13.5 are the ones checked here with [guests] false.
+ */
+private fun RealmState.allows(setting: GroupSetting, guests: Boolean = true): Boolean = (guests || users[selfUserId]?.isGuest != true) &&
+    (selfUserId in setting.userIds || setting.groupIds.any { it in selfGroupIds })
+
+private fun RealmState.channelOf(message: Message): Channel? = (message.conversation as? Conversation.Topic)?.let { channel(it.channelId) }
+
+/** Whether it's a direct message, or one in a channel that is known and not archived. */
+private fun RealmState.isInOpenConversation(message: Message): Boolean =
+    message.conversation is Conversation.Direct || channelOf(message)?.isArchived == false
+
+/** How long until [limit] has passed since the message was sent; below zero once it has. */
+private fun Message.timeLeft(limit: Duration?, now: Instant): Duration =
+    if (limit == null) Duration.INFINITE else limit - JavaDuration.between(sentAt, now).toKotlinDuration()

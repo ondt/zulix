@@ -4,11 +4,18 @@ import dev.ondt.zulix.core.content.CodePlayground
 import dev.ondt.zulix.core.content.parseMessageContent
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.ChannelFolder
+import dev.ondt.zulix.core.model.ChannelRules
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.CustomEmoji
+import dev.ondt.zulix.core.model.EditHistoryVisibility
 import dev.ondt.zulix.core.model.Emoji
+import dev.ondt.zulix.core.model.GroupSetting
 import dev.ondt.zulix.core.model.Message
+import dev.ondt.zulix.core.model.MessageRules
 import dev.ondt.zulix.core.model.Reaction
+import dev.ondt.zulix.core.model.Reminder
+import dev.ondt.zulix.core.model.ReportType
+import dev.ondt.zulix.core.model.TopicsPolicy
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.model.UserGroup
 import dev.ondt.zulix.core.model.UserStatus
@@ -22,6 +29,7 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.time.Instant
+import kotlin.time.Duration.Companion.seconds
 
 @Serializable
 data class ServerSettings(
@@ -101,7 +109,59 @@ data class InitialSnapshot(
     @SerialName("alert_words") val alertWords: List<String> = emptyList(),
     /** The organization's code playgrounds. */
     @SerialName("realm_playgrounds") val playgrounds: List<ApiRealmPlayground> = emptyList(),
-)
+    /** Your reminders that weren't sent yet. */
+    val reminders: List<ApiReminder> = emptyList(),
+    @SerialName("realm_allow_message_editing") val allowEditing: Boolean = false,
+    // Null is no limit.
+    @SerialName("realm_message_content_edit_limit_seconds") val editLimitSeconds: Int? = null,
+    @SerialName("realm_message_content_delete_limit_seconds") val deleteLimitSeconds: Int? = null,
+    @SerialName("realm_move_messages_within_stream_limit_seconds") val moveWithinChannelLimitSeconds: Int? = null,
+    @SerialName("realm_move_messages_between_streams_limit_seconds") val moveBetweenChannelsLimitSeconds: Int? = null,
+    // Each is a group's ID, or the people and groups picked: see [GroupSetting].
+    @SerialName("realm_can_delete_own_message_group") val canDeleteOwn: JsonElement? = null,
+    @SerialName("realm_can_delete_any_message_group") val canDeleteAny: JsonElement? = null,
+    @SerialName("realm_can_move_messages_between_topics_group") val canMoveBetweenTopics: JsonElement? = null,
+    @SerialName("realm_can_move_messages_between_channels_group") val canMoveBetweenChannels: JsonElement? = null,
+    @SerialName("realm_message_edit_history_visibility_policy") val editHistory: String = "none",
+    @SerialName("realm_enable_read_receipts") val hasReadReceipts: Boolean = false,
+    @SerialName("realm_moderation_request_channel_id") val moderationRequestChannelId: Int = MessageRules.NO_CHANNEL,
+    @SerialName("realm_topics_policy") val topicsPolicy: String = "allow_empty_topic",
+    @SerialName("server_report_message_types") val reportTypes: List<ApiReportType> = emptyList(),
+    @SerialName("max_reminder_note_length") val maxReminderNoteLength: Int = 0,
+) {
+    fun messageRules() = MessageRules(
+        allowEditing = allowEditing,
+        editLimit = editLimitSeconds?.seconds,
+        deleteLimit = deleteLimitSeconds?.seconds,
+        moveWithinChannelLimit = moveWithinChannelLimitSeconds?.seconds,
+        moveBetweenChannelsLimit = moveBetweenChannelsLimitSeconds?.seconds,
+        canDeleteOwn = GroupSetting.of(canDeleteOwn),
+        canDeleteAny = GroupSetting.of(canDeleteAny),
+        canMoveBetweenTopics = GroupSetting.of(canMoveBetweenTopics),
+        canMoveBetweenChannels = GroupSetting.of(canMoveBetweenChannels),
+        editHistory = EditHistoryVisibility.of(editHistory) ?: EditHistoryVisibility.NONE,
+        hasReadReceipts = hasReadReceipts,
+        moderationRequestChannelId = moderationRequestChannelId,
+        topicsPolicy = TopicsPolicy.of(topicsPolicy) ?: TopicsPolicy.ALLOW_EMPTY,
+        reportTypes = reportTypes.map { ReportType(it.key, it.name) },
+        maxReminderNoteLength = maxReminderNoteLength,
+    )
+}
+
+@Serializable
+data class ApiReportType(val key: String, val name: String)
+
+@Serializable
+data class ApiReminder(
+    @SerialName("reminder_id") val id: Int,
+    @SerialName("reminder_target_message_id") val messageId: Long,
+    @SerialName("scheduled_delivery_timestamp") val timestamp: Long,
+    val content: String = "",
+    @SerialName("rendered_content") val renderedContent: String = "",
+    val failed: Boolean = false,
+) {
+    fun toReminder() = Reminder(id, messageId, Instant.ofEpochSecond(timestamp), content, renderedContent, failed)
+}
 
 @Serializable
 data class ApiRealmPlayground(
@@ -142,8 +202,9 @@ data class ApiUser(
     @SerialName("is_active") val isActive: Boolean = true,
     val email: String = "",
     val role: Int = User.ROLE_MEMBER,
+    @SerialName("bot_owner_id") val botOwnerId: Int? = null,
 ) {
-    fun toUser(isActive: Boolean = this.isActive) = User(id, fullName, avatarUrl, isBot, isActive, email, role)
+    fun toUser(isActive: Boolean = this.isActive) = User(id, fullName, avatarUrl, isBot, isActive, email, role, botOwnerId)
 }
 
 /** A user's status (https://zulip.com/api/get-user-status). Each field is there only when set. */
@@ -182,16 +243,27 @@ data class ApiSubscription(
      * level 392. The organization's own policy is never "empty_topic_only", so "inherit" never means it.
      */
     @SerialName("topics_policy") val topicsPolicy: String = "inherit",
+    // Each is a group's ID, or the people and groups picked: see [GroupSetting].
+    @SerialName("can_administer_channel_group") val canAdminister: JsonElement? = null,
+    @SerialName("can_move_messages_within_channel_group") val canMoveWithin: JsonElement? = null,
+    @SerialName("can_move_messages_out_of_channel_group") val canMoveOut: JsonElement? = null,
+    @SerialName("can_delete_own_message_group") val canDeleteOwn: JsonElement? = null,
+    @SerialName("can_delete_any_message_group") val canDeleteAny: JsonElement? = null,
+    @SerialName("can_create_topic_group") val canCreateTopic: JsonElement? = null,
 ) {
     fun toChannel() = Channel(
         id, name, description, color, inviteOnly, isWebPublic, isMuted,
         pinToTop, isArchived, isRecentlyActive, folderId, historyPublicToSubscribers,
-        isGeneralChatOnly = topicsPolicy == GENERAL_CHAT_ONLY,
+        topicsPolicy = TopicsPolicy.of(topicsPolicy) ?: TopicsPolicy.INHERIT,
+        rules = ChannelRules(
+            canAdminister = GroupSetting.of(canAdminister),
+            canMoveWithin = GroupSetting.of(canMoveWithin),
+            canMoveOut = GroupSetting.of(canMoveOut),
+            canDeleteOwn = GroupSetting.of(canDeleteOwn),
+            canDeleteAny = GroupSetting.of(canDeleteAny),
+            canCreateTopic = GroupSetting.of(canCreateTopic),
+        ),
     )
-
-    companion object {
-        const val GENERAL_CHAT_ONLY = "empty_topic_only"
-    }
 }
 
 @Serializable
@@ -296,6 +368,7 @@ data class ApiMessage(
         isEdited = lastEditTimestamp != null,
         reactions = reactions.map { it.toReaction() },
         submessages = Submessage.listOf(submessages),
+        isMoved = lastMovedTimestamp != null,
     )
 }
 
@@ -305,6 +378,41 @@ data class MessagesResult(
     val anchor: Long? = null,
     @SerialName("found_oldest") val foundOldest: Boolean = false,
     @SerialName("found_newest") val foundNewest: Boolean = false,
+)
+
+/** One version of a message, the oldest being how it was sent (https://zulip.com/api/get-message-history). */
+@Serializable
+data class ApiMessageVersion(
+    /** The topic after this change, empty for general chat and for direct messages. */
+    val topic: String = "",
+    /** Only when this change moved it to another topic. */
+    @SerialName("prev_topic") val previousTopic: String? = null,
+    /** Only when this change moved it to another channel, like [previousChannelId]. */
+    @SerialName("stream") val channelId: Int? = null,
+    @SerialName("prev_stream") val previousChannelId: Int? = null,
+    /** The Markdown after this change. Missing where the organization shows only moves. */
+    val content: String? = null,
+    @SerialName("rendered_content") val renderedContent: String? = null,
+    /** Only when this change edited the text, like the two below. */
+    @SerialName("prev_content") val previousContent: String? = null,
+    @SerialName("prev_rendered_content") val previousRenderedContent: String? = null,
+    /** HTML with what was added in span.highlight_text_inserted and what was removed in span.highlight_text_deleted. */
+    @SerialName("content_html_diff") val contentDiff: String? = null,
+    /** Who made the change, null for some from before 2017. */
+    @SerialName("user_id") val userId: Int? = null,
+    val timestamp: Long,
+)
+
+/** A file you uploaded. Its URL is /user_uploads/ and then [path]. */
+@Serializable
+data class ApiAttachment(
+    val id: Int,
+    val name: String,
+    @SerialName("path_id") val path: String,
+    /** In bytes. */
+    val size: Long = 0,
+    @SerialName("create_time") val createdAt: Long = 0,
+    @SerialName("message_ids") val messageIds: List<Long> = emptyList(),
 )
 
 @Serializable

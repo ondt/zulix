@@ -1,6 +1,5 @@
 package dev.ondt.zulix.core.session
 
-import dev.ondt.zulix.core.api.ApiSubscription
 import dev.ondt.zulix.core.api.ApiUserTopic
 import dev.ondt.zulix.core.api.Event
 import dev.ondt.zulix.core.api.InitialSnapshot
@@ -10,13 +9,19 @@ import dev.ondt.zulix.core.model.ChannelFolder
 import dev.ondt.zulix.core.model.ColorScheme
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.CustomEmoji
+import dev.ondt.zulix.core.model.EditHistoryVisibility
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.Emojiset
+import dev.ondt.zulix.core.model.GroupSetting
 import dev.ondt.zulix.core.model.MarkReadOnScroll
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.MessageFlag
+import dev.ondt.zulix.core.model.MessageRules
 import dev.ondt.zulix.core.model.Narrow
+import dev.ondt.zulix.core.model.RESOLVED_TOPIC_PREFIX
+import dev.ondt.zulix.core.model.Reminder
 import dev.ondt.zulix.core.model.TopicVisibility
+import dev.ondt.zulix.core.model.TopicsPolicy
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.model.UserGroup
 import dev.ondt.zulix.core.model.UserSettings
@@ -96,7 +101,14 @@ data class RealmState(
     val userStatus: PersistentMap<Int, UserStatus> = persistentHashMapOf(),
     /** The organization's code playgrounds, in the server's order. */
     val codePlaygrounds: List<CodePlayground> = emptyList(),
+    /** What the organization lets people do to messages: see MessagePermissions.kt. */
+    val messageRules: MessageRules = MessageRules(),
+    /** Your reminders that weren't sent yet, by ID. */
+    val reminders: PersistentMap<Int, Reminder> = persistentHashMapOf(),
 ) {
+    /** The reminders you have for a message, the next one first. */
+    fun remindersFor(messageId: Long): List<Reminder> = reminders.values.filter { it.messageId == messageId }.sortedBy { it.at }
+
     /** The emoji the web app shows after someone's name. */
     fun statusEmoji(userId: Int): Emoji? = userStatus[userId]?.emoji
 
@@ -203,6 +215,8 @@ data class RealmState(
                     .mapNotNull { (id, status) -> id.toIntOrNull()?.let { it to status.toUserStatus() } }
                     .filterNot { it.second.isEmpty }.toMap().toPersistentHashMap(),
                 codePlaygrounds = playgrounds.map { it.toCodePlayground() },
+                messageRules = messageRules(),
+                reminders = reminders.map { it.toReminder() }.associateBy { it.id }.toPersistentHashMap(),
             ).withUserGroups(userGroups.map { it.toUserGroup() }.associateBy { it.id }.toPersistentHashMap())
         }
     }
@@ -331,6 +345,7 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
                         isActive = event.person.isActive ?: it.isActive,
                         email = event.person.newEmail ?: it.email,
                         role = event.person.role ?: it.role,
+                        botOwnerId = event.person.botOwnerId ?: it.botOwnerId,
                     ),
                 ),
             )
@@ -397,6 +412,10 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
 
     is Event.RealmPlaygrounds -> copy(codePlaygrounds = event.playgrounds.map { it.toCodePlayground() })
 
+    is Event.RemindersAdded -> copy(reminders = reminders.putAll(event.reminders.map { it.toReminder() }.associateBy { it.id }))
+
+    is Event.ReminderRemoved -> copy(reminders = reminders.remove(event.id))
+
     is Event.RealmUpdated -> {
         val changes = if (event.property.isNotEmpty() && event.property != "default") {
             mapOf(event.property to event.value)
@@ -450,6 +469,13 @@ internal fun Event.UpdateMessage.movedTo(): Conversation.Topic? {
     return Conversation.Topic(newChannelId ?: from, newTopic ?: origTopic ?: return null)
 }
 
+/** Whether a topic was only resolved or unresolved, which doesn't count as moving its messages. */
+internal fun Event.UpdateMessage.isResolvingOnly(to: Conversation.Topic): Boolean {
+    if (newChannelId != null && newChannelId != channelId) return false
+    val from = origTopic ?: return false
+    return from.removePrefix(RESOLVED_TOPIC_PREFIX) == to.topic.removePrefix(RESOLVED_TOPIC_PREFIX)
+}
+
 private fun Channel.with(property: String, value: JsonElement): Channel = when (property) {
     "name" -> copy(name = value.string ?: name)
     "description" -> copy(description = value.string ?: description)
@@ -461,7 +487,13 @@ private fun Channel.with(property: String, value: JsonElement): Channel = when (
     "is_recently_active" -> copy(isRecentlyActive = value.boolean ?: isRecentlyActive)
     "folder_id" -> copy(folderId = (value as? JsonPrimitive)?.intOrNull)
     "history_public_to_subscribers" -> copy(historyPublicToSubscribers = value.boolean ?: historyPublicToSubscribers)
-    "topics_policy" -> value.string?.let { copy(isGeneralChatOnly = it == ApiSubscription.GENERAL_CHAT_ONLY) } ?: this
+    "topics_policy" -> copy(topicsPolicy = TopicsPolicy.of(value.string) ?: topicsPolicy)
+    "can_administer_channel_group" -> copy(rules = rules.copy(canAdminister = GroupSetting.of(value)))
+    "can_move_messages_within_channel_group" -> copy(rules = rules.copy(canMoveWithin = GroupSetting.of(value)))
+    "can_move_messages_out_of_channel_group" -> copy(rules = rules.copy(canMoveOut = GroupSetting.of(value)))
+    "can_delete_own_message_group" -> copy(rules = rules.copy(canDeleteOwn = GroupSetting.of(value)))
+    "can_delete_any_message_group" -> copy(rules = rules.copy(canDeleteAny = GroupSetting.of(value)))
+    "can_create_topic_group" -> copy(rules = rules.copy(canCreateTopic = GroupSetting.of(value)))
     else -> this
 }
 
@@ -469,6 +501,37 @@ private fun Channel.with(property: String, value: JsonElement): Channel = when (
 private fun RealmState.withRealmSetting(name: String, value: JsonElement): RealmState = when (name) {
     "enable_guest_user_indicator" -> value.boolean?.let { copy(guestIndicator = it) } ?: this
     "media_preview_size" -> copy(mediaPreviewSize = value.int ?: mediaPreviewSize)
+    else -> messageRules.with(name, value).let { if (it === messageRules) this else copy(messageRules = it) }
+}
+
+private fun MessageRules.with(name: String, value: JsonElement): MessageRules = when (name) {
+    "allow_message_editing" -> copy(allowEditing = value.boolean ?: allowEditing)
+
+    // A limit of null is no limit.
+    "message_content_edit_limit_seconds" -> copy(editLimit = value.int?.seconds)
+
+    "message_content_delete_limit_seconds" -> copy(deleteLimit = value.int?.seconds)
+
+    "move_messages_within_stream_limit_seconds" -> copy(moveWithinChannelLimit = value.int?.seconds)
+
+    "move_messages_between_streams_limit_seconds" -> copy(moveBetweenChannelsLimit = value.int?.seconds)
+
+    "can_delete_own_message_group" -> copy(canDeleteOwn = GroupSetting.of(value))
+
+    "can_delete_any_message_group" -> copy(canDeleteAny = GroupSetting.of(value))
+
+    "can_move_messages_between_topics_group" -> copy(canMoveBetweenTopics = GroupSetting.of(value))
+
+    "can_move_messages_between_channels_group" -> copy(canMoveBetweenChannels = GroupSetting.of(value))
+
+    "message_edit_history_visibility_policy" -> copy(editHistory = EditHistoryVisibility.of(value.string) ?: editHistory)
+
+    "enable_read_receipts" -> copy(hasReadReceipts = value.boolean ?: hasReadReceipts)
+
+    "moderation_request_channel_id" -> copy(moderationRequestChannelId = value.int ?: moderationRequestChannelId)
+
+    "topics_policy" -> copy(topicsPolicy = TopicsPolicy.of(value.string) ?: topicsPolicy)
+
     else -> this
 }
 

@@ -318,7 +318,7 @@ class HistoryTest {
         assertEquals(MessageFlags.READ or MessageFlags.STARRED, row(30)!!.flags)
         assertEquals(listOf("<p>no one</p>", 40L), row(30)!!.let { listOf(it.content, it.editedAt) })
         assertEquals(
-            listOf(MessageFlags.READ or MessageFlags.STARRED, 0, MessageFlags.READ),
+            listOf(MessageFlags.READ or MessageFlags.STARRED, 0, MessageFlags.READ or MessageFlags.COLLAPSED),
             listOf(row(19)!!.flags, row(18)!!.flags, row(17)!!.flags),
         )
         assertEquals(listOf("<p>m20!</p>", null, MessageFlags.READ), row(20)!!.let { listOf(it.content, it.editedAt, it.flags) })

@@ -34,6 +34,10 @@ object MessageFlags {
     /** A message you didn't receive when it was sent, such as one fetched from a channel's earlier history. */
     const val HISTORICAL = 256
 
+    // Rows saved before these two were kept lack them.
+    const val COLLAPSED = 512
+    const val HIDE_LINK_PREVIEWS = 1024
+
     /** What makes a message count as mentioning you: the web app's message.mentioned. */
     const val MENTIONS = MENTIONED or STREAM_WILDCARD_MENTIONED or TOPIC_WILDCARD_MENTIONED or WILDCARD_MENTIONED
 
@@ -45,6 +49,7 @@ object MessageFlags {
         "stream_wildcard_mentioned" to STREAM_WILDCARD_MENTIONED, "topic_wildcard_mentioned" to TOPIC_WILDCARD_MENTIONED,
         "wildcard_mentioned" to WILDCARD_MENTIONED, "group_mentioned" to GROUP_MENTIONED,
         "has_alert_word" to HAS_ALERT_WORD, "historical" to HISTORICAL,
+        "collapsed" to COLLAPSED, "hide_link_previews" to HIDE_LINK_PREVIEWS,
     )
 
     fun bit(name: String): Int? = byName[name]

@@ -10,13 +10,13 @@ import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.Narrow
-import dev.ondt.zulix.core.model.RESOLVED_TOPIC_PREFIX
 import dev.ondt.zulix.core.model.Reaction
 import dev.ondt.zulix.core.model.withReaction
 import dev.ondt.zulix.core.model.withoutReaction
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.Task
 import dev.ondt.zulix.core.session.Tasks
+import dev.ondt.zulix.core.session.isResolvingOnly
 import dev.ondt.zulix.core.session.movedTo
 import dev.ondt.zulix.core.widget.Submessage
 import kotlinx.coroutines.CancellationException
@@ -554,13 +554,6 @@ class MessageStore(
         }
 
         else -> null
-    }
-
-    /** Whether a topic was only resolved or unresolved, which doesn't count as moving its messages. */
-    private fun Event.UpdateMessage.isResolvingOnly(to: Conversation.Topic): Boolean {
-        if (newChannelId != null && newChannelId != channelId) return false
-        val from = origTopic ?: return false
-        return from.removePrefix(RESOLVED_TOPIC_PREFIX) == to.topic.removePrefix(RESOLVED_TOPIC_PREFIX)
     }
 
     // endregion
