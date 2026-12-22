@@ -300,6 +300,13 @@ class ZulipApi(
     @Serializable
     private class Source(val content: String)
 
+    /** The HTML a message written as [content] would have. Nothing is sent to anyone. */
+    suspend fun render(content: String): String {
+        @Serializable
+        class Result(val rendered: String)
+        return call<Result>(HttpMethod.Post, "messages/render") { form("content" to content) }.rendered
+    }
+
     suspend fun sendMessage(to: Conversation, content: String, selfUserId: Int, queueId: String? = null, localId: String? = null): Long {
         @Serializable
         class Result(val id: Long)

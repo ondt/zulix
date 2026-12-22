@@ -469,6 +469,16 @@ internal fun Event.UpdateMessage.movedTo(): Conversation.Topic? {
     return Conversation.Topic(newChannelId ?: from, newTopic ?: origTopic ?: return null)
 }
 
+/**
+ * From where to where the topic itself went, or null if at most single messages moved: the web
+ * app's going_forward_change (message_events.ts), which takes drafts along.
+ */
+internal fun Event.UpdateMessage.topicMove(): Pair<Conversation.Topic, Conversation.Topic>? {
+    if (propagateMode != "change_later" && propagateMode != "change_all") return null
+    val from = Conversation.Topic(channelId ?: return null, origTopic ?: return null)
+    return movedTo()?.let { from to it }
+}
+
 /** Whether a topic was only resolved or unresolved, which doesn't count as moving its messages. */
 internal fun Event.UpdateMessage.isResolvingOnly(to: Conversation.Topic): Boolean {
     if (newChannelId != null && newChannelId != channelId) return false

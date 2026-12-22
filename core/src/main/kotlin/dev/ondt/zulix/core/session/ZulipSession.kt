@@ -136,6 +136,10 @@ class ZulipSession(
     private val connectivity: Connectivity = Connectivity.Unmetered,
     /** For messages that help find out why something didn't work, for debugging only. */
     private val debugLog: (String) -> Unit = {},
+    /** Called when a topic went from the first place to the second, with the messages to come. */
+    private val onTopicMoved: (Conversation.Topic, Conversation.Topic) -> Unit = { _, _ -> },
+    /** Called with the local ID of a message once the server has it, maybe twice, just before it leaves [outgoing]. */
+    private val onSent: (String) -> Unit = {},
 ) {
     internal val confined = dispatcher.limitedParallelism(1)
 
@@ -575,6 +579,7 @@ class ZulipSession(
                     val event = Event.parse(ZulipJson, json)
                     store.onDrainedEvent(event, state.selfUserId, _state.value ?: state, applied = counted) ?: counted()
                     store.onChannels(event) { state.channels[it]?.isPrivate == true }
+                    (event as? Event.UpdateMessage)?.topicMove()?.let { (from, to) -> onTopicMoved(from, to) }
                 }
             }
         }
@@ -849,13 +854,17 @@ class ZulipSession(
             is Event.NewMessage -> {
                 stopTyping(event.message.conversation(after.selfUserId), event.message.senderId)
                 if (event.localId != null) {
+                    onSent(event.localId)
                     _outgoing.update { outgoing -> outgoing.filterNot { it.localId == event.localId } }
                 }
             }
 
             is Event.DeleteMessages -> replaceDeletedNewest((event.messageIds + listOfNotNull(event.messageId)).toSet())
 
-            is Event.UpdateMessage -> store.fetchMovedIn(api, after.selfUserId)
+            is Event.UpdateMessage -> {
+                store.fetchMovedIn(api, after.selfUserId)
+                event.topicMove()?.let { (from, to) -> onTopicMoved(from, to) }
+            }
 
             is Event.Submessage -> onSubmessage(event, after.selfUserId)
 
@@ -1326,8 +1335,8 @@ class ZulipSession(
     // region Sending
 
     /** Sends in the background, surviving navigation. Watch [outgoing] for failures. */
-    fun send(content: String, to: Conversation) {
-        val message = OutgoingMessage(UUID.randomUUID().toString(), to, content)
+    fun send(content: String, to: Conversation, localId: String = UUID.randomUUID().toString()) {
+        val message = OutgoingMessage(localId, to, content)
         _outgoing.update { it + message }
         deliver(message)
     }
@@ -1350,6 +1359,7 @@ class ZulipSession(
         val self = _state.value?.selfUserId ?: return@launch
         try {
             val id = api.sendMessage(message.conversation, message.content, self, queue?.id, message.localId)
+            onSent(message.localId)
             // The event that replaces this entry usually arrives before this answer does.
             updateOutgoing(message.localId) { it.copy(sentId = id) }
             if (id in cache) discardOutgoing(message.localId)
