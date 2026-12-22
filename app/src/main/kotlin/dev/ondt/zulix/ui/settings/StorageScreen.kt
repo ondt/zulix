@@ -270,7 +270,7 @@ private fun MessageFileSections(file: MessageFile) {
 
 /** A name with its size, or another value, at the end of the line, and [note] below. */
 @Composable
-private fun SizeRow(name: String, value: String, note: String? = null, isPath: Boolean = false) = Row(
+internal fun SizeRow(name: String, value: String, note: String? = null, isPath: Boolean = false) = Row(
     Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
     horizontalArrangement = Arrangement.spacedBy(12.dp),
     verticalAlignment = Alignment.Top,
@@ -284,7 +284,7 @@ private fun SizeRow(name: String, value: String, note: String? = null, isPath: B
 }
 
 @Composable
-private fun Muted(text: String) = Text(text, style = MaterialTheme.typography.bodyMedium, color = ZulixTheme.colors.textMuted)
+internal fun Muted(text: String) = Text(text, style = MaterialTheme.typography.bodyMedium, color = ZulixTheme.colors.textMuted)
 
 @Composable
 private fun partName(part: StoragePart) = stringResource(

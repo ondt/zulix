@@ -30,6 +30,7 @@ import dev.ondt.zulix.core.session.MessageWindow
 import dev.ondt.zulix.core.session.MoveNews
 import dev.ondt.zulix.core.session.OutgoingMessage
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.core.store.StoredMessage
 import dev.ondt.zulix.data.Draft
 import dev.ondt.zulix.data.DraftStore
 import dev.ondt.zulix.data.Drafts
@@ -45,6 +46,7 @@ import dev.ondt.zulix.ui.compose.forward
 import dev.ondt.zulix.ui.compose.quote
 import dev.ondt.zulix.ui.content.FeedChanges
 import dev.ondt.zulix.ui.widget.WidgetHost
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -496,6 +498,15 @@ class FeedViewModel @AssistedInject constructor(
 
     /** The Markdown [message] was written in. */
     suspend fun source(message: Message): String = session.api.messageSource(message.id)
+
+    /** [message] as the phone keeps it, or null if it doesn't. */
+    suspend fun saved(message: Message): StoredMessage? = try {
+        session.store.message(message.id)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null // the saved messages can't be read
+    }
 
     /** Quotes [message] in its conversation's own compose box, for a feed without one. Open that conversation next. */
     fun quoteInConversation(message: Message) = drafts.quoteLater(message.conversation, PendingQuote(QuotedMessage(message)))

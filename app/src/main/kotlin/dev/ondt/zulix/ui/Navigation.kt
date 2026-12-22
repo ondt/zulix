@@ -92,7 +92,10 @@ sealed interface Screen : NavKey {
     /** What the app stores on the phone, from Debug. */
     @Serializable data object Storage : Screen
 
-    /** What's in one part of it. */
+    /** What memory it uses, from Debug. */
+    @Serializable data object Memory : Screen
+
+    /** What's in one part of [Storage]. */
     @Serializable data class StorageDetails(val part: StoragePart) : Screen
 
     /** Saved crash reports, from Debug. */

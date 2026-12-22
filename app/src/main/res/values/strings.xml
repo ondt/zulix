@@ -237,6 +237,8 @@
     <string name="mark_all_read">Mark all messages as read</string>
     <string name="action_copy">Copy text</string>
     <string name="action_select_text">Select text</string>
+    <string name="action_message_details">Show message details</string>
+    <string name="message_details">Message details</string>
     <string name="action_test_notification">Show test notification</string>
     <string name="action_copy_link">Copy link to message</string>
     <string name="action_copy_link_short">Copy link</string>
@@ -619,10 +621,28 @@
     <string name="debug_options">Options</string>
     <string name="debug_test_notification">Test notifications in the message menu</string>
     <string name="debug_test_notification_summary">Long-press a message to show its notification on this phone. Nothing is sent to the server.</string>
+    <string name="debug_message_details">Message details in the message menu</string>
+    <string name="debug_message_details_summary">Long-press a message for its ID, flags, times and HTML, to report one that looks wrong.</string>
     <string name="debug_loading_steps">Loading steps</string>
     <string name="debug_loading_steps_summary">Say under the loading circle what Zulix is waiting for.</string>
     <string name="debug_image_errors">Error details in the image viewer</string>
     <string name="debug_image_errors_summary">Show the technical reason and the address when a picture can\'t be loaded.</string>
+    <string name="memory">Memory</string>
+    <string name="memory_summary">How much memory Zulix uses now, and how much of it is pictures</string>
+    <string name="memory_total">In use now</string>
+    <string name="memory_total_note">As Android counts it. Memory shared with other apps counts in part.</string>
+    <string name="memory_java">Java heap</string>
+    <string name="memory_java_note">The app\'s own objects, such as messages and lists. At most <xliff:g id="size">%s</xliff:g>.</string>
+    <string name="memory_native">Native heap</string>
+    <string name="memory_native_note">What Android and the libraries take for the app, such as decoded pictures and the database.</string>
+    <string name="memory_graphics">Graphics</string>
+    <string name="memory_graphics_note">What\'s drawn on the screen, and pictures kept ready for drawing. Some phones don\'t tell apps, and then it\'s 0.</string>
+    <string name="memory_code">Code</string>
+    <string name="memory_code_note">The parts of the app and its libraries that are loaded.</string>
+    <string name="memory_rest">Rest</string>
+    <string name="memory_rest_note">Threads, Android\'s own part, and what fits nowhere else.</string>
+    <string name="memory_pictures">Pictures</string>
+    <string name="memory_pictures_note">Pictures, avatars and emoji kept decoded so that they show at once. They\'re part of the native heap and graphics above. At most <xliff:g id="size">%s</xliff:g>.</string>
     <string name="storage">Storage</string>
     <string name="storage_summary">What Zulix keeps on this phone, and how much space it takes up</string>
     <string name="storage_counting">Counting…</string>

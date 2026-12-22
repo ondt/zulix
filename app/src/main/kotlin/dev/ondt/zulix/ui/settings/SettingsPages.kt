@@ -298,11 +298,7 @@ fun NotificationStatusContent(
 // region About
 
 @Composable
-fun AboutScreen(
-    onBack: () -> Unit,
-    viewModel: SettingsViewModel = hiltViewModel(),
-    onOpenLicenses: () -> Unit,
-) {
+fun AboutScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewModel(), onOpenLicenses: () -> Unit) {
     val realm by viewModel.realm.collectAsStateWithLifecycle()
     ReadLicenseIndexAhead()
     AboutContent(realm?.featureLevel, onBack, onOpenLicenses)

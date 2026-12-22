@@ -26,6 +26,7 @@ import javax.inject.Singleton
  */
 enum class DebugOption(val id: String, @param:StringRes val title: Int, @param:StringRes val summary: Int) {
     TEST_NOTIFICATION("test_notification", R.string.debug_test_notification, R.string.debug_test_notification_summary),
+    MESSAGE_DETAILS("message_details", R.string.debug_message_details, R.string.debug_message_details_summary),
 
     /** What a loading screen waits for, in [dev.ondt.zulix.ui.home.StartupTasks]. */
     LOADING_STEPS("loading_steps", R.string.debug_loading_steps, R.string.debug_loading_steps_summary),

@@ -256,6 +256,17 @@ enum class MessageAction(
         },
     ),
 
+    MESSAGE_DETAILS(
+        "message_details",
+        Group.DEBUG,
+        Look(R.string.action_message_details, R.drawable.ic_info),
+        isShown = { DebugOption.MESSAGE_DETAILS in debugOptions },
+        run = {
+            val (message, viewModel) = message to viewModel
+            show { dismiss -> MessageDetailsSheet(message, viewModel::saved, ::copy, dismiss) }
+        },
+    ),
+
     TEST_NOTIFICATION(
         "test_notification",
         Group.DEBUG,

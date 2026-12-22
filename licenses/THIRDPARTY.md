@@ -18,7 +18,7 @@ list fall under its `Files: *` entry: Apache-2.0, copyright Dropbox, Kandra Labs
 | Lucide, through Zulip | 33 drawables | ISC (some icons derived from Feather, MIT) |
 | Feather, through Zulip | 20 drawables | MIT (Expat) |
 | Ionicons, through Zulip | 2 drawables | MIT (Expat) |
-| Material Icons and Symbols by Google | 8 drawables | Apache-2.0 |
+| Material Icons and Symbols by Google | 9 drawables | Apache-2.0 |
 | Font Awesome 4.7 | 14 drawables | OFL-1.1 |
 | Source Sans 3 and Source Code Pro by Adobe | 3 fonts | OFL-1.1 |
 | KaTeX fonts | 20 fonts | OFL-1.1 |
@@ -512,6 +512,12 @@ Source: Material Icons Outlined, filter_alt_off (src/action/filter_alt_off/mater
 Copyright: Google LLC
 License: Apache-2.0 (Apache-2.0.txt)
 Comment: Paths unchanged, drawn 1.125 times as large around the center.
+
+Files: app/src/main/res/drawable/ic_memory.xml
+Source: Material Icons Outlined, memory (src/hardware/memory/materialiconsoutlined/24px.svg)
+Copyright: Google LLC
+License: Apache-2.0 (Apache-2.0.txt)
+Comment: Path unchanged.
 
 Files: app/src/main/res/drawable/ic_pause.xml
 Source: Material Icons Round, pause (src/av/pause/materialiconsround/24px.svg)
