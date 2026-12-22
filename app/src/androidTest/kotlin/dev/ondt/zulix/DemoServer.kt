@@ -211,6 +211,8 @@ class DemoServer : AutoCloseable {
 
             route == "POST register" -> snapshot()
 
+            route == "GET realm/presence" -> """{"presences":{},"server_timestamp":${Instant.now().epochSecond}.5}"""
+
             route == "GET events" -> {
                 val batch = mutableListOf<String>()
                 if (params["dont_block"] != "true") events.poll(20, TimeUnit.SECONDS)?.let(batch::add)
