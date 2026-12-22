@@ -14,12 +14,17 @@ import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
+import dev.ondt.zulix.R
+import dev.ondt.zulix.core.session.ChangeKind
 import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.ui.components.ServerRequest
 import dev.ondt.zulix.ui.components.errorMessage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.receiveAsFlow
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -53,7 +58,10 @@ class UnseenFailures @Inject constructor() {
     }
 }
 
-/** Tells the [UnseenFailures] of [session] over any screen. Another login's are dropped. */
+/**
+ * Tells the [UnseenFailures] of [session] over any screen, and what the server refused of your changes
+ * ([ZulipSession.refusals]), maybe of an earlier run of the app. Another login's are dropped.
+ */
 @Composable
 fun TellUnseenFailures(session: ZulipSession) {
     val context = LocalContext.current
@@ -61,11 +69,22 @@ fun TellUnseenFailures(session: ZulipSession) {
     val lifecycle = LocalLifecycleOwner.current
     LaunchedEffect(session, context, resources, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            UnseenFailures.get(context).all.collect {
-                if (it.session !== session) return@collect
+            val failures = UnseenFailures.get(context).all.filter { it.session === session }
+            val refusals = session.refusals.map { UnseenFailures.Failure(session, it.kind.failureText, it.error) }
+            var last: Pair<String, Toast>? = null
+            merge(failures, refusals).collect {
                 val text = resources.getString(it.text, resources.errorMessage(it.error))
-                Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+                // The same for several messages is said once.
+                last?.let { (before, toast) -> if (before == text) toast.cancel() }
+                last = text to Toast.makeText(context, text, Toast.LENGTH_LONG).also(Toast::show)
             }
         }
     }
 }
+
+private val ChangeKind.failureText
+    get() = when (this) {
+        ChangeKind.COLLAPSE -> R.string.unseen_collapse
+        ChangeKind.LINK_PREVIEWS -> R.string.unseen_link_previews
+        ChangeKind.OTHER -> R.string.unseen_change
+    }

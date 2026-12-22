@@ -37,14 +37,11 @@ import dev.ondt.zulix.core.store.SavedQueues
 import dev.ondt.zulix.core.store.ShownTopics
 import dev.ondt.zulix.core.store.StoreException
 import dev.ondt.zulix.core.store.TopicList
-import dev.ondt.zulix.core.store.WaitingFlag
 import dev.ondt.zulix.core.store.topicsInHistory
 import dev.ondt.zulix.core.widget.LocalSubmessage
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -167,6 +164,21 @@ class ZulipSession(
 
     private val savingDispatcher = storeDispatcher
 
+    /** What you changed that the server hasn't confirmed. */
+    private val waiting: WaitingChanges = WaitingChanges(
+        api,
+        scope,
+        confined,
+        savingDispatcher,
+        savedParts?.let { parts -> SavedChanges(parts) { debugLog("Waiting changes: not read or written: $it") } },
+        beforeStore = { store.inOrder(it) },
+        state = { _state.value },
+        show = ::apply,
+    )
+
+    /** What you changed that the server refused, so it was undone, where no screen was there to say so. Each comes once. */
+    val refusals: Flow<Refusal> get() = waiting.refusals
+
     internal val tasks = Tasks()
 
     /**
@@ -180,7 +192,7 @@ class ZulipSession(
     val store = MessageStore(
         messageDb, scope, confined, storeDispatcher, dispatcher, now, historyLimits, onHistoryError,
         connectivity.isUnmetered, pendingRead = { pendingRead },
-        waitingFlags = ::waitingFlags, hold = { windows.flatMapTo(HashSet()) { it.hold() } }, tasks = tasks,
+        localChanges = waiting, hold = { windows.flatMapTo(HashSet()) { it.hold() } }, tasks = tasks,
     )
 
     private val _state = MutableStateFlow<RealmState?>(null)
@@ -485,7 +497,7 @@ class ZulipSession(
                             events
                         }
                         if (isClosed) awaitCancellation()
-                        for (json in events) applyFromServer(Event.parse(ZulipJson, json))
+                        for (json in events) waiting.hear(Event.parse(ZulipJson, json))?.let(::apply)
                         queueCurrent.value = true
                         queue =
                             Queue(
@@ -511,7 +523,7 @@ class ZulipSession(
                         isBehind = awaitsCatchUp
                         forgetTrouble()
                         _connectionError.value = null
-                        sendWaitingFlags(isReconnected = resuming)
+                        waiting.connected(isReconnected = resuming)
                         resuming = false
                         failures = 0
                         fillInHistory()
@@ -520,6 +532,7 @@ class ZulipSession(
                         throw e
                     } catch (e: Exception) {
                         failed.value++
+                        waiting.disconnected()
                         if (e is ZulipException && e.httpStatus == 401) throw e
                         resuming = true
                         val wasConnected = downSince == null
@@ -595,6 +608,7 @@ class ZulipSession(
                 }
             } finally {
                 onConnection(ConnectionEvent.Closed)
+                waiting.disconnected()
                 leftAt = troubleSince ?: now()
                 forgetTrouble()
                 store.stopPruning()
@@ -703,6 +717,8 @@ class ZulipSession(
         // Before any event of this queue, which may change flags again.
         store.reconcile(state.unreads.ids, state.oldUnreadsMissing, state.starred, state.unreads.mentions)
         takeUp(saved)
+        waiting.onState()
+        waiting.connected(isReconnected = true)
         // As if the event had come that said so.
         val gone = (shown?.channels?.keys.orEmpty() + shown?.otherChannels?.keys.orEmpty()).filter { state.channel(it) == null }
         if (gone.isNotEmpty()) {
@@ -727,9 +743,8 @@ class ZulipSession(
     }
 
     /**
-     * Takes up what an earlier run left with its queues, once: the queues to drain, and the flags the
-     * server may not know about. Needs [state], as the flags show in it, and comes before any
-     * [saveQueues], which would write over what wasn't taken up.
+     * Takes up what an earlier run left with its queues, once: the queues to drain. Comes before
+     * any [saveQueues], which would write over what wasn't taken up.
      */
     private fun takeUp(saved: SavedQueues?) {
         if (isLoaded) return
@@ -737,7 +752,6 @@ class ZulipSession(
         if (featureLevel == null) featureLevel = saved?.featureLevel
         draining = saved?.draining.orEmpty() + listOfNotNull(saved?.live)
         subscribedBefore = saved?.subscribed
-        restoreFlagChanges(saved?.waitingFlags.orEmpty())
     }
 
     /** Messages sent before the queue in use was made, which it may bring no event for. */
@@ -798,7 +812,11 @@ class ZulipSession(
                 store.markGap(inAllAlong(subscribedBefore))
             } else {
                 for (json in old.events) {
-                    val event = withoutOutdated(Event.parse(ZulipJson, json))
+                    val event = waiting.hear(Event.parse(ZulipJson, json), isDrained = true)
+                    if (event == null) {
+                        counted()
+                        continue
+                    }
                     store.onDrainedEvent(event, state.selfUserId, _state.value ?: state, applied = counted) ?: counted()
                     // To a queue made without the archived_channels capability, an archived channel was deleted.
                     val isGone = event !is Event.ChannelsDeleted || event.channelIds.none { state.channel(it) != null }
@@ -827,7 +845,7 @@ class ZulipSession(
         // Until the server answered, the state is one saved a little earlier than the queues.
         val subscribed = if (isRegistered) _state.value?.channels?.keys?.toSet() else subscribedBefore
         return try {
-            store.saveQueues(SavedQueues(featureLevel, live, draining, subscribed, waitingFlags()))
+            store.saveQueues(SavedQueues(featureLevel, live, draining, subscribed))
             true
         } catch (e: StoreException) {
             debugLog("Connection: the event queue wasn't saved: ${e.cause}")
@@ -898,6 +916,7 @@ class ZulipSession(
 
     private suspend fun open(saved: SavedParts) {
         val started = api.timeSource.markNow()
+        waiting.load()
         openFrom(saved, started)
         onConnection(ConnectionEvent.Opened(isFromSaved, started.elapsedNow()))
     }
@@ -921,7 +940,8 @@ class ZulipSession(
             _state.value = current.copy(unreads = current.unreads.remove(pendingRead))
             isFromSaved = true
             store.resumeHere()
-            takeUp(queues) // before you can change a flag, which saves the queues
+            takeUp(queues)
+            waiting.onState()
             if (_status.value == ConnectionStatus.CONNECTING) _status.value = ConnectionStatus.UPDATING
             debugLog("Saved state: ${bytes.size / 1000} kB, open after ${started.elapsedNow()}")
         } catch (e: CancellationException) {
@@ -1034,6 +1054,7 @@ class ZulipSession(
     suspend fun closeQueues() {
         val ids = withContext(confined + NonCancellable) {
             isClosed = true
+            waiting.close()
             val saved = store.queues()
             val ids = listOfNotNull(queue?.id) + draining.map { it.id } +
                 listOfNotNull(saved?.live?.id) + saved?.draining.orEmpty().map { it.id }
@@ -1045,34 +1066,25 @@ class ZulipSession(
         deleteQueues(ids)
     }
 
-    /** What a session leaves when its messages and state are thrown away, see [retire]. */
-    class Leftovers(
-        /** For the store of the next session: no queues, only the changes the server may not know of. */
-        val unsent: SavedQueues,
-        /** Event queues on the server that nothing needs any more. */
-        val queueIds: List<String>,
-    )
-
     /**
      * For starting over with nothing saved but the same login: stops making event queues and saving
      * the state. What the server may not have heard of yet outlives this session: messages marked
-     * read in [SavedParts.Part.PENDING_READS], and the other flags in what this returns. Should the
-     * app end before the messages are deleted, the next start finds those flags in the store, too.
+     * read in [SavedParts.Part.PENDING_READS], and your other changes in [SavedParts.Part.CHANGES].
+     * Returns the event queues on the server that nothing needs any more.
      */
-    suspend fun retire(): Leftovers {
-        openSaved() // takes up the reads an earlier run left
+    suspend fun retire(): List<String> {
+        openSaved() // takes up what an earlier run left
         return withContext(confined + NonCancellable) {
-            val saved = store.queues()
             isClosed = true
-            // Before the server's first answer, those of the last run may not be taken up yet.
-            val flags = (if (isLoaded) emptyList() else saved?.waitingFlags.orEmpty()) + waitingFlags()
-            val unsent = SavedQueues(waitingFlags = flags.associateBy { it.messageId to it.flag }.values.toList())
+            // First, as it works even if the saved messages can't be read.
+            waiting.close()
+            savedParts?.let { saving.withLock { writeReads(it, pendingRead.toSet()) } }
+            val saved = store.queues()
             val ids = listOfNotNull(queue?.id, saved?.live?.id) + (draining + saved?.draining.orEmpty()).map { it.id }
             queue = null
             draining = emptyList()
-            savedParts?.let { saving.withLock { writeReads(it, pendingRead.toSet()) } }
-            store.saveQueues(unsent)
-            Leftovers(unsent, ids.distinct())
+            store.saveQueues(null)
+            ids.distinct()
         }
     }
 
@@ -2007,185 +2019,23 @@ class ZulipSession(
 
     suspend fun setStarred(messageId: Long, starred: Boolean) = api.updateFlag(listOf(messageId), MessageFlag.STARRED, starred)
 
-    /** Collapses a message to a bar, or shows it again, as [changeFlag] does. */
-    suspend fun setCollapsed(messageId: Long, collapsed: Boolean) = changeFlag(messageId, MessageFlag.COLLAPSED, collapsed)
+    /** Collapses a message to a bar, or shows it again, as [setFlag] does. */
+    suspend fun setCollapsed(messageId: Long, collapsed: Boolean) = setFlag(messageId, MessageFlag.COLLAPSED, collapsed)
 
-    /** Hides a message's link previews, or shows them again, as [changeFlag] does. */
-    suspend fun setLinkPreviewsHidden(messageId: Long, hidden: Boolean) = changeFlag(messageId, MessageFlag.HIDE_LINK_PREVIEWS, hidden)
-
-    /** A flag you changed that the server hasn't confirmed yet. */
-    private class FlagChange(val messageId: Long, val flag: String, var wanted: Boolean, var onServer: Boolean) {
-        val key get() = messageId to flag
-
-        /** Whether a request got no clear answer, so the server may have it either way, whatever [onServer] says. */
-        var isUncertain = false
-        var isSending = false
-
-        /** What an event said since the last request went out. */
-        var heard: Boolean? = null
-
-        /** How many requests in a row got no clear answer, and until when to wait after that, by [now]. */
-        var failures = 0
-        var notBefore = 0L
-
-        /** Gets why the server refused it, or null once it's settled or changed again. */
-        var refusal = CompletableDeferred<ZulipException?>()
-    }
-
-    /** By message and flag, in the order you changed them. Only on [confined]. */
-    private val flagChanges = LinkedHashMap<Pair<Long, String>, FlagChange>()
-
-    private fun waitingFlags() = flagChanges.values.map { WaitingFlag(it.messageId, it.flag, it.wanted, it.onServer) }
-
-    private var waitingSender: Job? = null
+    /** Hides a message's link previews, or shows them again, as [setFlag] does. */
+    suspend fun setLinkPreviewsHidden(messageId: Long, hidden: Boolean) = setFlag(messageId, MessageFlag.HIDE_LINK_PREVIEWS, hidden)
 
     /**
-     * Sets a flag of a message, or takes it off. Shows at once, and stays that way without a
-     * connection: the server hears of it when [run] next has an answer, in a later run of the app
-     * if need be. Of several changes meanwhile only the last is sent. If another of your devices
-     * changes the same flag before that, the change waiting here wins.
-     *
-     * Only a refusal by the server undoes it, and is thrown here. So this returns once the server
-     * has the change, which may take long. The change doesn't need the caller to stay for that.
+     * Sets a flag of a message, or takes it off, as one of the [WaitingChanges]: it shows at once, and
+     * stays that way without a connection. Returns once the server has it, which may take long, or throws why it
+     * refused. The change doesn't need the caller to stay for that.
      */
-    private suspend fun changeFlag(messageId: Long, flag: String, on: Boolean) {
-        val refusal = withContext(confined + NonCancellable) {
-            loadIntoCache(listOf(messageId))
-            if (_state.value == null) return@withContext null
-            val waiting = flagChanges[messageId to flag]
-            val isOn = waiting?.wanted ?: (flag in (cache[messageId] ?: return@withContext null).flags)
-            if (isOn == on) return@withContext null
-            val change = waiting ?: FlagChange(messageId, flag, wanted = on, onServer = isOn).also { flagChanges[it.key] = it }
-            change.wanted = on
-            // The latest call is the one to tell.
-            change.refusal.complete(null)
-            change.refusal = CompletableDeferred()
-            // Before the store has the flag: see [SavedQueues.waitingFlags].
-            saveFlagChanges()
-            showWanted(change)
-            scope.launch(confined) { send(change) }
-            change.refusal
+    private suspend fun setFlag(messageId: Long, flag: String, on: Boolean) {
+        val value = if (on) ON else OFF
+        waiting.setAndWait(listOf(ChangeKey.Flag(messageId, flag)), value, prepare = { loadIntoCache(listOf(messageId)) }) {
+            // One that's gone has nothing to change.
+            cache[messageId]?.let { if (flag in it.flags) ON else OFF } ?: value
         }
-        refusal?.await()?.let { throw it }
-    }
-
-    private fun showWanted(change: FlagChange) =
-        apply(Event.UpdateFlags(if (change.wanted) "add" else "remove", change.flag, listOf(change.messageId)))
-
-    /** Asks the store to save [flagChanges], before anything it's asked later. */
-    private fun saveFlagChanges() {
-        if (!isClosed) scope.launch(confined, start = CoroutineStart.UNDISPATCHED) { saveQueues() }
-    }
-
-    /** Takes up what an earlier run of the app left waiting. Its requests may have reached the server or not. */
-    private fun restoreFlagChanges(saved: List<WaitingFlag>) {
-        for (waiting in saved) {
-            val change = FlagChange(waiting.messageId, waiting.flag, waiting.isOn, waiting.onServer)
-            change.isUncertain = true
-            flagChanges[change.key] = change
-            showWanted(change)
-        }
-    }
-
-    /**
-     * Sends [change] until the server has it as you want it. Returns false if there's no clear
-     * answer: then it waits for [sendWaitingFlags]. That goes for a lost connection, a proxy that
-     * can't reach the server and an [UnreadableAnswerException]. Asking for the same again does no
-     * harm if the server had done it.
-     */
-    private suspend fun send(change: FlagChange): Boolean {
-        if (change.isSending || flagChanges[change.key] !== change) return true
-        change.isSending = true
-        try {
-            while (change.isUncertain || change.wanted != change.onServer) {
-                val next = change.wanted
-                change.heard = null
-                try {
-                    api.updateFlag(listOf(change.messageId), change.flag, next)
-                    // Another device may have changed it meanwhile.
-                    change.onServer = change.heard ?: next
-                    change.isUncertain = false
-                    change.failures = 0
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    val retryAfter = (e as? ZulipException)?.retryAfter
-                    if (retryAfter != null) {
-                        delay(retryAfter)
-                        continue
-                    }
-                    if (e is ZulipException && e.isRefusal) {
-                        val isUndone = change.wanted != change.onServer
-                        change.wanted = change.onServer
-                        if (isUndone) showWanted(change)
-                        settle(change, e.takeIf { isUndone })
-                        return true
-                    }
-                    if (change.heard == next) continue // its event came, so the server did it
-                    change.isUncertain = true
-                    change.notBefore = now() + backoff(change.failures++).inWholeMilliseconds
-                    return false
-                }
-            }
-            settle(change)
-            return true
-        } finally {
-            change.isSending = false
-        }
-    }
-
-    /** Whether the server itself said no, rather than something on the way to it. */
-    private val ZulipException.isRefusal
-        get() = this !is UnreadableAnswerException && (httpStatus == 500 || (httpStatus in 400..499 && httpStatus != 429))
-
-    private fun settle(change: FlagChange, refusal: ZulipException? = null) {
-        flagChanges -= change.key
-        saveFlagChanges()
-        change.refusal.complete(refusal)
-    }
-
-    /**
-     * Sends the changes that wait, one after the other, until one gets no clear answer again.
-     * For when the event queue has answered, so the server can be reached. If it could all along
-     * ([isReconnected] is false), a change that keeps failing is tried less and less often.
-     */
-    private fun sendWaitingFlags(isReconnected: Boolean) {
-        if (waitingSender?.isActive == true) return
-        val waiting = flagChanges.values.filter { !it.isSending && (isReconnected || it.notBefore <= now()) }
-        if (waiting.isEmpty()) return
-        waitingSender = scope.launch(confined) {
-            for (change in waiting) if (!send(change)) break
-        }
-    }
-
-    /** Applies an event of the live queue, without what's outdated. */
-    private fun applyFromServer(event: Event) = apply(withoutOutdated(event))
-
-    /**
-     * [event] without the messages whose flag you have changed again since: it would undo what you
-     * see until the server has your last change too. Notes what it says about the server, and drops
-     * your changes to messages that are gone.
-     */
-    private fun withoutOutdated(event: Event): Event {
-        if (flagChanges.isEmpty()) return event
-        if (event is Event.DeleteMessages) {
-            // Also sent for messages moved to where you can't read them. The server would only refuse.
-            val gone = (event.messageIds + listOfNotNull(event.messageId)).toSet()
-            flagChanges.values.filter { it.messageId in gone }.forEach { settle(it) }
-        }
-        if (event !is Event.UpdateFlags) return event
-        val isOn = event.op == "add"
-        val outdated = event.messages.filter { id ->
-            val change = flagChanges[id to event.flag] ?: return@filter false
-            change.onServer = isOn
-            change.heard = isOn
-            if (change.wanted == isOn) {
-                change.isUncertain = false
-                if (!change.isSending) settle(change)
-            }
-            change.wanted != isOn
-        }
-        return if (outdated.isEmpty()) event else event.copy(messages = event.messages - outdated.toSet())
     }
 
     // endregion

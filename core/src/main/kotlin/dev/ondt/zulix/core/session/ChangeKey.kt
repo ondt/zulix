@@ -1,0 +1,73 @@
+package dev.ondt.zulix.core.session
+
+import dev.ondt.zulix.core.api.Event
+import dev.ondt.zulix.core.api.ZulipException
+import dev.ondt.zulix.core.model.MessageFlag
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
+
+/** The one thing a waiting change sets, such as the star of a message. Two changes of the same thing have equal keys. */
+@Serializable
+internal sealed interface ChangeKey {
+    /** A flag of a message, true or false. */
+    @Serializable
+    @SerialName("flag")
+    data class Flag(val messageId: Long, val flag: String) : ChangeKey
+}
+
+/** The message whose flags or reactions it changes, if it's one of those. */
+internal val ChangeKey.messageId: Long?
+    get() = when (this) {
+        is ChangeKey.Flag -> messageId
+    }
+
+/** The events that say each of these has that value, as the server would send them: flags together, the rest one by one. */
+internal fun eventsOf(values: Map<ChangeKey, JsonElement>): List<Event> {
+    val events = ArrayList<Event>()
+    val flags = LinkedHashMap<Pair<String, Boolean>, MutableList<Long>>()
+    for ((key, value) in values) {
+        when (key) {
+            is ChangeKey.Flag -> flags.getOrPut(key.flag to value.isOn, ::ArrayList) += key.messageId
+        }
+    }
+    for ((change, ids) in flags) events += Event.UpdateFlags(if (change.second) "add" else "remove", change.first, ids)
+    return events
+}
+
+/** What [event] says the server now has, for the changes that may wait for it. */
+internal fun Event.saidValues(): Map<ChangeKey, JsonElement> = when (this) {
+    is Event.UpdateFlags -> JsonPrimitive(op == "add").let { value -> messages.associate { ChangeKey.Flag(it, flag) to value } }
+    else -> emptyMap()
+}
+
+/** [this] without what it says of [keys], or null if nothing is left. */
+internal fun Event.without(keys: Set<ChangeKey>): Event? = when (this) {
+    is Event.UpdateFlags -> copy(messages = messages.filter { ChangeKey.Flag(it, flag) !in keys }).takeIf { it.messages.isNotEmpty() }
+    else -> null
+}
+
+internal val JsonElement.isOn get() = this == ON
+
+internal val ON = JsonPrimitive(true)
+internal val OFF = JsonPrimitive(false)
+
+/** What you changed, for telling that the server refused it. */
+enum class ChangeKind {
+    COLLAPSE,
+    LINK_PREVIEWS,
+    OTHER,
+}
+
+internal val ChangeKey.kind: ChangeKind
+    get() = when (this) {
+        is ChangeKey.Flag -> when (flag) {
+            MessageFlag.COLLAPSED -> ChangeKind.COLLAPSE
+            MessageFlag.HIDE_LINK_PREVIEWS -> ChangeKind.LINK_PREVIEWS
+            else -> ChangeKind.OTHER
+        }
+    }
+
+/** The server refused a change of yours, which was undone. */
+class Refusal(val kind: ChangeKind, val error: ZulipException)

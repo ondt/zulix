@@ -57,22 +57,6 @@ data class SavedQueues(
     val draining: List<SavedQueue> = emptyList(),
     /** The channels you were in, so that after a gap the store knows which you were in all along. */
     val subscribed: Set<Int>? = null,
-    /**
-     * Flags you changed that the server hasn't confirmed. Saved with the queues because the saved
-     * messages already have them, and no queue would ever tell that the server doesn't.
-     */
-    val waitingFlags: List<WaitingFlag> = emptyList(),
-)
-
-/** You set [flag] of a message, or took it off, and the server may not know yet. */
-@Serializable
-data class WaitingFlag(
-    val messageId: Long,
-    val flag: String,
-    /** How you want it. */
-    val isOn: Boolean,
-    /** How the server had it, as far as the app knows. */
-    val onServer: Boolean,
 )
 
 @Serializable

@@ -1,0 +1,531 @@
+package dev.ondt.zulix.core.session
+
+import dev.ondt.zulix.core.api.Event
+import dev.ondt.zulix.core.api.UnreadableAnswerException
+import dev.ondt.zulix.core.api.ZulipApi
+import dev.ondt.zulix.core.api.ZulipException
+import dev.ondt.zulix.core.store.LocalChanges
+import dev.ondt.zulix.core.store.MessageFlags
+import dev.ondt.zulix.core.store.StoredMessage
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.JsonElement
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * What you changed that the server hasn't confirmed: the one way changes of the kind "make this
+ * be that" reach the server. Each is a [ChangeKey] with the value you want.
+ *
+ * A change shows at once and stays, without a connection, after you leave the screen and after
+ * Android ends the app. The list has one entry for each thing, so of several changes to it
+ * only the last is sent. The entry goes once the server has the value you want.
+ *
+ * **Showing.** A change shows by an event like the one the server sends for it ([eventsOf]), which goes
+ * through the session as if it had come, to the state, the store and the windows ([show]).
+ * Whatever the server says meanwhile is laid under it: [hear] drops from its events what you have changed again
+ * since, and [Watch] puts the list over fetched messages and a new state. So nothing flickers
+ * back. If another device changes the same thing while yours waits, yours wins, as it's sent last.
+ *
+ * **Sending.** One request at a time, in the order you made the changes; flags set alike go together. An
+ * unclear answer (a lost connection, a proxy's error page, a server in trouble) means the server may have done it or not, so
+ * the change is sent again, which does no harm: it asks for a value, not for a step. That's also why
+ * sending messages, edits, moves, deletions, reports, reminders, votes and to-do lists aren't
+ * here. Done twice they'd be done twice, or you should see how they went. While connected, a change that fails
+ * waits longer each time ([backoff]) and the others go ahead of it; without a connection
+ * nothing is tried until the event queue answers again ([connected]). There's no other timer.
+ *
+ * **Refusals.** Only when the server says no ([isRefusal]) is a change undone, back to what
+ * the server last said it has. Whoever made it hears why from [setAndWait], or if they're gone, or the app
+ * ended since, [refusals] does. When a request for several messages is refused, it may be for one of them, so it's
+ * halved until that one is alone.
+ *
+ * **Saving.** The list has a file of its own ([SavedChanges]), written before the saved messages show a change
+ * ([beforeStore]), so they never show one the app forgot. It isn't in the messages' database, which goes whenever its
+ * tables change or the saved data is reset. A change from an earlier run is sent again, as its request
+ * may have been lost. Logging out deletes the file.
+ *
+ * Everything here runs on [confined].
+ */
+internal class WaitingChanges(
+    private val api: ZulipApi,
+    private val scope: CoroutineScope,
+    private val confined: CoroutineDispatcher,
+    /** Where to write the file, which blocks. */
+    private val savingDispatcher: CoroutineDispatcher,
+    private val saved: SavedChanges?,
+    /** Runs a block on the store's thread, after what it was asked before and before what it's asked next. */
+    private val beforeStore: (() -> Unit) -> Unit,
+    private val state: () -> RealmState?,
+    private val show: (Event) -> Unit,
+) : LocalChanges {
+    /** One change. Its value is [wanted] here and [onServer] there, as far as the app knows. */
+    class Change(val key: ChangeKey, var wanted: JsonElement, var onServer: JsonElement) {
+        /** Whether a request got no clear answer, so the server may have it either way, whatever [onServer] says. */
+        var isUncertain = false
+        var isSending = false
+
+        /** What an event said since the last request went out. */
+        var heard: JsonElement? = null
+
+        /** How many requests in a row got no clear answer, and whether it waits before the next. */
+        var failures = 0
+        var isResting = false
+
+        /** How many of [failures] in a row were the server's own errors. */
+        var serverErrors = 0
+
+        /** With how many others at most it's sent, since a request for more was refused. */
+        var batch = BATCH_SIZE
+
+        /** Whether [show] had a state to show it in. */
+        var isShown = false
+
+        /** Gets why the server refused it, or null once it's settled or changed again. */
+        var outcome = CompletableDeferred<ZulipException?>()
+
+        /** Whether someone hears of [outcome]. */
+        var isAwaited = false
+    }
+
+    /** In the order you made them. */
+    private val waiting = LinkedHashMap<ChangeKey, Change>()
+
+    private val _refusals = Channel<Refusal>(8, BufferOverflow.DROP_OLDEST)
+
+    /** Refusals nobody waited for, each once. */
+    val refusals: Flow<Refusal> = _refusals.receiveAsFlow()
+
+    /** Whether [load] is done: before that, writing would lose what the file has. */
+    private var isLoaded = saved == null
+    private var isClosed = false
+
+    // region Making changes
+
+    /**
+     * Makes each of [keys] be [value], where [current] is what it shows now unless a change of
+     * it waits. Returns those that weren't so already.
+     */
+    fun set(keys: Collection<ChangeKey>, value: JsonElement, current: (ChangeKey) -> JsonElement): List<Change> {
+        if (isClosed) return emptyList()
+        val changed = ArrayList<Change>()
+        for (key in keys) {
+            val before = waiting[key]
+            val now = before?.wanted ?: current(key)
+            if (now == value) continue
+            val change = before ?: Change(key, wanted = value, onServer = now).also { waiting[key] = it }
+            change.wanted = value
+            change.isResting = false
+            change.isShown = false
+            // The latest call is the one to tell.
+            change.outcome.complete(null)
+            change.outcome = CompletableDeferred()
+            change.isAwaited = false
+            changed += change
+        }
+        if (changed.isEmpty()) return changed
+        // Before the store has what it shows.
+        save()
+        saved?.let { file -> beforeStore(file::write) }
+        showPending()
+        // Changed back before the server heard of it.
+        for (change in changed) if (!change.isSending && !change.isUncertain && change.wanted == change.onServer) settle(change)
+        save()
+        wake()
+        return changed
+    }
+
+    /**
+     * As [set], and returns once the server has the changes, which may take until there's a
+     * connection again, or throws why it refused. They don't need the caller to stay for that.
+     * [prepare] runs before.
+     */
+    suspend fun setAndWait(
+        keys: Collection<ChangeKey>,
+        value: JsonElement,
+        prepare: suspend () -> Unit = {},
+        current: (ChangeKey) -> JsonElement,
+    ) {
+        var awaited = emptyList<Pair<Change, CompletableDeferred<ZulipException?>>>()
+        try {
+            withContext(confined + NonCancellable) {
+                prepare()
+                awaited = set(keys, value, current).onEach { it.isAwaited = true }.map { it to it.outcome }
+            }
+            val refusals = awaited.mapNotNull { (_, outcome) -> outcome.await() }
+            refusals.firstOrNull()?.let { throw it }
+        } catch (e: CancellationException) {
+            withContext(confined + NonCancellable) { leave(awaited) }
+            throw e
+        }
+    }
+
+    /** Whoever waited is gone, so [refusals] has to tell, also of what they didn't hear any more. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun leave(awaited: List<Pair<Change, CompletableDeferred<ZulipException?>>>) {
+        val untold = LinkedHashMap<ChangeKind, ZulipException>()
+        for ((change, outcome) in awaited) {
+            if (outcome.isCompleted) {
+                outcome.getCompleted()?.let { untold[change.key.kind] = it }
+            } else {
+                change.isAwaited = false
+            }
+        }
+        for ((kind, error) in untold) _refusals.trySend(Refusal(kind, error))
+    }
+
+    /** Takes up what an earlier run left. Changes made since are newer. */
+    suspend fun load() {
+        if (isLoaded) return
+        val changes = withContext(savingDispatcher) { saved?.read() }.orEmpty()
+        isLoaded = true
+        for (old in changes) {
+            if (old.key in waiting) continue
+            // The request may have reached the server or not.
+            waiting[old.key] = Change(old.key, old.wanted, old.onServer).also { it.isUncertain = true }
+        }
+        save()
+        wake()
+    }
+
+    /** There's a state now, so what waited for one shows and can be sent. */
+    fun onState() {
+        showPending()
+        wake()
+    }
+
+    private fun showPending() {
+        if (state() == null) return
+        val hidden = waiting.values.filterNot { it.isShown }
+        hidden.forEach { it.isShown = true }
+        eventsOf(hidden.associate { it.key to it.wanted }).forEach(show)
+    }
+
+    // endregion
+
+    // region Sending
+
+    private var sender: Job? = null
+
+    /** Whether the event queue answers, so that a failure is about the change rather than the connection. */
+    private var isConnected = false
+
+    /** Whether a request failed without a connection: then the next waits for [connected]. */
+    private var isStopped = false
+
+    /** The request under way, and the one that was when the connection was lost. */
+    private var underWay: Job? = null
+    private var doubtful: Job? = null
+
+    /** The event queue answered, and [hear] had its events, so the server can be reached. [isReconnected] if it couldn't before. */
+    fun connected(isReconnected: Boolean) {
+        settleAgreed()
+        // On a connection that's likely gone, it could hold up the others for a minute.
+        doubtful?.cancel()
+        doubtful = null
+        if (isReconnected || !isConnected) waiting.values.forEach { it.isResting = false }
+        isConnected = true
+        isStopped = false
+        wake()
+    }
+
+    fun disconnected() {
+        isConnected = false
+        doubtful = underWay
+    }
+
+    private fun wake() {
+        if (sender?.isActive == true) return // it looks again before it ends
+        sender = scope.launch(confined) {
+            while (true) send(next() ?: break)
+        }
+    }
+
+    /** What to send next: the first in order, but what failed goes after what didn't, with those that can go with it. */
+    private fun next(): List<Change>? {
+        // Without a state, a refusal couldn't be undone.
+        if (isClosed || isStopped || state() == null) return null
+        val due = waiting.values.filter { !it.isSending && !it.isResting && (it.isUncertain || it.wanted != it.onServer) }
+        val first = due.minByOrNull { it.failures } ?: return null
+        val flag = (first.key as? ChangeKey.Flag)?.flag ?: return listOf(first)
+        return due.filter { (it.key as? ChangeKey.Flag)?.flag == flag && it.wanted == first.wanted && it.batch == first.batch }.take(
+            first.batch,
+        )
+    }
+
+    private suspend fun send(changes: List<Change>) {
+        val value = changes.first().wanted
+        changes.forEach {
+            it.isSending = true
+            it.heard = null
+        }
+        val error = try {
+            supervisorScope {
+                // Longer each time, for a slow connection. One that's dead mustn't hold up the others for long.
+                val patience = REQUEST_PATIENCE * (changes.minOf { it.failures } + 1)
+                val request = async { withTimeout(patience) { request(changes.map { it.key }, value) } }
+                underWay = request
+                request.await()
+            }
+            null
+        } catch (e: CancellationException) {
+            currentCoroutineContext().ensureActive()
+            e // given up by connected(), or timed out
+        } catch (e: Exception) {
+            e
+        } finally {
+            changes.forEach { it.isSending = false }
+        }
+        when {
+            error == null -> changes.forEach { confirm(it, value) }
+
+            // Told to wait, which goes for every request.
+            error is ZulipException && error.retryAfter != null -> delay(error.retryAfter)
+
+            error is ZulipException && isRefusal(error, changes) -> refuse(changes, value, error)
+
+            else -> retryLater(changes, error)
+        }
+        settleAgreed()
+        save()
+    }
+
+    private suspend fun request(keys: List<ChangeKey>, value: JsonElement) {
+        when (val key = keys.first()) {
+            is ChangeKey.Flag -> api.updateFlag(keys.map { it.messageId!! }, key.flag, value.isOn)
+        }
+    }
+
+    /** The server has [value], unless an event since said otherwise: another device may have changed it. */
+    private fun confirm(change: Change, value: JsonElement) {
+        if (waiting[change.key] !== change) return // the message is gone
+        change.onServer = change.heard ?: value
+        change.isUncertain = false
+        change.failures = 0
+        change.serverErrors = 0
+        if (change.wanted == change.onServer) settle(change)
+    }
+
+    /**
+     * Whether the server itself said no, rather than something on the way to it. Its own errors
+     * (500) may pass, so they count only once they keep coming. A login that no longer works (401) ends
+     * the session anyway.
+     */
+    private fun isRefusal(error: ZulipException, changes: List<Change>): Boolean = when {
+        error is UnreadableAnswerException -> false
+
+        error.httpStatus == 500 -> {
+            changes.forEach { it.serverErrors++ }
+            changes.any { it.serverErrors > SERVER_ERRORS }
+        }
+
+        else -> error.httpStatus in 400..499 && error.httpStatus != 401 && error.httpStatus != 429
+    }
+
+    private fun refuse(changes: List<Change>, value: JsonElement, error: ZulipException) {
+        // Maybe only because of one of them, such as a deleted message. A server in trouble gets no more requests for it.
+        if (changes.size > 1 && error.httpStatus != 500) {
+            changes.forEach { it.batch = (changes.size + 1) / 2 }
+        } else {
+            changes.forEach { refuse(it, value, error) }
+        }
+    }
+
+    private fun refuse(change: Change, value: JsonElement, error: ZulipException) {
+        if (waiting[change.key] !== change) return
+        change.isUncertain = false
+        // Unless you changed it again meanwhile: then that's sent next.
+        val isUndone = change.wanted == value && change.wanted != change.onServer
+        if (isUndone) {
+            change.wanted = change.onServer
+            change.isShown = false
+            showPending()
+        }
+        if (change.wanted == change.onServer) settle(change, error.takeIf { isUndone })
+    }
+
+    private fun retryLater(changes: List<Change>, error: Exception) {
+        changes.forEach {
+            it.isUncertain = true
+            it.failures++
+            if ((error as? ZulipException)?.httpStatus != 500) it.serverErrors = 0
+        }
+        when {
+            // Given up, as there's a new connection.
+            error is CancellationException && error !is TimeoutCancellationException -> Unit
+
+            isConnected -> rest(changes, backoff(changes.minOf { it.failures }))
+
+            else -> isStopped = true
+        }
+    }
+
+    /** Has [changes] wait before they're sent. */
+    private fun rest(changes: List<Change>, time: Duration) {
+        changes.forEach { it.isResting = true }
+        scope.launch(confined) {
+            delay(time)
+            changes.forEach { it.isResting = false }
+            wake()
+        }
+    }
+
+    /**
+     * Settles what the server turned out to have already. Only once all events that came together
+     * are heard, as a later one may take back what an earlier one said, and not what's uncertain: its
+     * event may be of an earlier request.
+     */
+    private fun settleAgreed() {
+        val agreed = waiting.values.filter { !it.isSending && !it.isUncertain && it.wanted == it.onServer }
+        if (agreed.isEmpty()) return
+        agreed.forEach { settle(it) }
+        save()
+    }
+
+    /** [change] is done: the server has what shows. */
+    private fun settle(change: Change, refusal: ZulipException? = null) {
+        waiting -= change.key
+        for (watch in watches) watch.known[change.key] = change.onServer
+        if (refusal != null && !change.isAwaited) _refusals.trySend(Refusal(change.key.kind, refusal))
+        change.outcome.complete(refusal)
+    }
+
+    // endregion
+
+    // region What the server says
+
+    /**
+     * [event] as it should apply, or null if not at all: without what you have changed again since, which would undo
+     * what you see until the server has your last change too. Notes what it says about the
+     * server, and drops your changes to messages that are gone. For an event of an earlier queue, only call it
+     * for what register doesn't tell ([isDrained]). Changes that agree now are settled by [connected].
+     */
+    fun hear(event: Event, isDrained: Boolean = false): Event? {
+        if (waiting.isEmpty()) return event
+        if (event is Event.DeleteMessages) {
+            // Also sent for messages moved to where you can't read them. The server would only refuse.
+            val gone = (event.messageIds + listOfNotNull(event.messageId)).toSet()
+            waiting.values.filter { it.key.messageId in gone }.forEach { settle(it) }
+            save()
+            return event
+        }
+        val outdated = HashSet<ChangeKey>()
+        var isNews = false
+        for ((key, value) in event.saidValues()) {
+            val change = waiting[key] ?: continue
+            if (isDrained && key.isInRegister) continue
+            isNews = true
+            change.onServer = value
+            change.heard = value
+            if (change.wanted != value) outdated += key
+        }
+        if (isNews) save()
+        return if (outdated.isEmpty()) event else event.without(outdated)
+    }
+
+    /** Whether register says what the server has, which is newer than any event of an earlier queue. */
+    private val ChangeKey.isInRegister: Boolean
+        get() = when (this) {
+            is ChangeKey.Flag -> false
+        }
+
+    /** [LocalChanges.Watch], also for a new state. */
+    inner class Watch(
+        /** The changes that waited when it began, with what became of them. */
+        val known: HashMap<ChangeKey, JsonElement>,
+    ) : LocalChanges.Watch {
+        private fun values() = known + waiting.mapValues { it.value.wanted }
+
+        override fun over(rows: List<StoredMessage>): List<StoredMessage> {
+            val ids = rows.mapTo(HashSet()) { it.id }
+            val changes = values().entries.filter { it.key.messageId in ids }.groupBy { it.key.messageId }
+            if (changes.isEmpty()) return rows
+            return rows.map { row ->
+                changes[row.id].orEmpty().fold(row) { row, (key, value) ->
+                    when (key) {
+                        is ChangeKey.Flag -> {
+                            val bit = MessageFlags.bit(key.flag) ?: 0
+                            row.copy(flags = if (value.isOn) row.flags or bit else row.flags and bit.inv())
+                        }
+                    }
+                }
+            }
+        }
+
+        override fun end() {
+            watches -= this
+        }
+    }
+
+    private val watches = ArrayList<Watch>()
+
+    override fun watch() = Watch(waiting.mapValuesTo(HashMap()) { it.value.wanted }).also { watches += it }
+
+    // endregion
+
+    // region Saving
+
+    private var writer: Job? = null
+    private var needsWriting = false
+
+    /** Writes the list to its file soon, off [confined]. */
+    private fun save() {
+        val saved = saved ?: return
+        if (!isLoaded || isClosed) return
+        saved.set(waiting.values.map { SavedChange(it.key, it.wanted, it.onServer) })
+        needsWriting = true
+        if (writer?.isActive == true) return
+        writer = scope.launch(confined) {
+            while (needsWriting) {
+                needsWriting = false
+                withContext(savingDispatcher) { saved.write() }
+            }
+        }
+    }
+
+    /**
+     * Nothing is sent or saved from here on. The list stays in its file for the next session,
+     * which it's up to the caller to delete at logout.
+     */
+    suspend fun close() {
+        isClosed = true
+        withContext(savingDispatcher) {
+            saved?.write()
+            saved?.close()
+        }
+    }
+
+    // endregion
+
+    private companion object {
+        val REQUEST_PATIENCE = 15.seconds
+
+        /** The server takes more, but an answer should come soon. */
+        const val BATCH_SIZE = 500
+
+        /** How many errors of the server's own in a row are waited out before they count as a refusal, as in the web app. */
+        const val SERVER_ERRORS = 5
+
+        /** After [failures] failures in a row: 1 s, 2 s, 4 s and so on, up to 5 minutes. */
+        fun backoff(failures: Int): Duration = (1 shl (failures - 1).coerceIn(0, 9)).seconds.coerceAtMost(5.minutes)
+    }
+}

@@ -14,30 +14,35 @@ import javax.inject.Singleton
  * account in the app's cache folder, like the messages ([MessageDatabases]), which they're of no
  * use without. Backups leave them out, and "Clear cache" takes both. Then the next start asks the
  * server first, as after a login. No login or key goes in there.
+ *
+ * What the server hasn't heard of yet is no copy of anything, so it's in a folder that neither "Clear cache"
+ * nor Android empties. Only logging out deletes it.
  */
 @Singleton
 class SavedAccounts @Inject constructor(@ApplicationContext private val context: Context) {
     val folder get() = File(context.cacheDir, "accounts")
 
-    fun open(account: Account): SavedParts = Files(folder, account.fileKey())
+    val unsentFolder get() = File(context.noBackupFilesDir, "unsent")
+
+    fun open(account: Account): SavedParts = Files(folder, unsentFolder, account.fileKey())
 
     /** Deletes what's saved of every account but [keep], for example after logging out. */
     fun deleteAllExcept(keep: Account?) {
         val kept = keep?.fileKey()
-        for (file in folder.listFiles().orEmpty()) if (file.name.substringBefore('.') != kept) file.delete()
+        for (file in listOf(folder, unsentFolder).flatMap { it.listFiles().orEmpty().asList() }) {
+            if (file.name.substringBefore('.') != kept) file.delete()
+        }
     }
 
     /** Deletes what [account] looked like, but not what it hasn't told the server yet. */
     fun deleteState(account: Account) = open(account).write(SavedParts.Part.STATE, null)
 
-    private class Files(private val folder: File, private val key: String) : SavedParts {
-        private fun file(part: SavedParts.Part) = File(
-            folder,
-            when (part) {
-                SavedParts.Part.STATE -> "$key.state"
-                SavedParts.Part.PENDING_READS -> "$key.reads"
-            },
-        )
+    private class Files(private val folder: File, private val unsentFolder: File, private val key: String) : SavedParts {
+        private fun file(part: SavedParts.Part) = when (part) {
+            SavedParts.Part.STATE -> File(folder, "$key.state")
+            SavedParts.Part.PENDING_READS -> File(folder, "$key.reads")
+            SavedParts.Part.CHANGES -> File(unsentFolder, "$key.changes")
+        }
 
         override fun read(part: SavedParts.Part): ByteArray? = try {
             file(part).readBytes()
@@ -51,7 +56,7 @@ class SavedAccounts @Inject constructor(@ApplicationContext private val context:
                 file.delete()
                 return
             }
-            folder.mkdirs() // "Clear cache" takes the folder too
+            file.parentFile?.mkdirs() // "Clear cache" takes the cache's too
             val temporary = File(file.path + ".new")
             temporary.writeBytes(bytes)
             if (!temporary.renameTo(file)) {

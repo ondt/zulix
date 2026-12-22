@@ -1,6 +1,5 @@
 package dev.ondt.zulix.data
 
-import android.database.sqlite.SQLiteException
 import android.util.Log
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
@@ -8,8 +7,6 @@ import dagger.Lazy
 import dev.ondt.zulix.core.api.ZulipApi
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.session.ZulipSession
-import dev.ondt.zulix.core.store.MessageDb
-import dev.ondt.zulix.core.store.SavedQueues
 import dev.ondt.zulix.data.debug.ConnectionLog
 import dev.ondt.zulix.data.debug.DebugLogs
 import dev.ondt.zulix.data.debug.NetworkSimulation
@@ -95,9 +92,7 @@ class SessionManager @Inject constructor(
     private val generation = MutableStateFlow(0)
 
     /** A reset asked for, for the next session to do before it opens anything. */
-    private val reset = AtomicReference<Reset?>(null)
-
-    private class Reset(val account: Account, val unsent: SavedQueues)
+    private val reset = AtomicReference<Account?>(null)
 
     private val _state = MutableStateFlow<SessionState>(SessionState.Loading)
     val state: StateFlow<SessionState> = _state
@@ -113,11 +108,11 @@ class SessionManager @Inject constructor(
                     savedAccounts.deleteAllExcept(account)
                 }
                 // The session before has closed everything by now.
-                val reset = reset.getAndSet(null)?.takeIf { it.account.credentials == account?.credentials }
+                val reset = reset.getAndSet(null)?.takeIf { it.credentials == account?.credentials }
                 if (reset != null) {
                     withContext(Dispatchers.IO) {
-                        databases.delete(reset.account)
-                        savedAccounts.deleteState(reset.account)
+                        databases.delete(reset)
+                        savedAccounts.deleteState(reset)
                     }
                 }
                 if (account == null) {
@@ -131,7 +126,6 @@ class SessionManager @Inject constructor(
                 CrashRecorder.secrets = listOfNotNull(account.apiKey, account.email, account.push?.key)
                 val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
                 val messageDb = databases.open(account)
-                if (reset != null) keepUnsent(messageDb, reset.unsent)
                 val session = ZulipSession(
                     ZulipApi(httpClient, account.credentials),
                     scope,
@@ -274,25 +268,17 @@ class SessionManager @Inject constructor(
      */
     suspend fun resetSavedData() = withContext(NonCancellable) {
         val login = _state.value as? SessionState.LoggedIn ?: return@withContext
-        val left = try {
+        val queueIds = try {
             login.session.retire()
         } catch (e: Exception) {
             // Damaged messages are a reason to reset, so they can't stop it.
             Log.w(TAG, "The saved messages can't be read", e)
-            ZulipSession.Leftovers(SavedQueues(), emptyList())
+            emptyList()
         }
-        reset.set(Reset(login.account, left.unsent))
+        reset.set(login.account)
         generation.update { it + 1 }
         // Nothing waits for these. Without an answer, the server drops them after a while.
-        appScope.launch { withTimeoutOrNull(10.seconds) { login.session.deleteQueues(left.queueIds) } }
-    }
-
-    private suspend fun keepUnsent(db: MessageDb, unsent: SavedQueues) = withContext(Dispatchers.IO) {
-        try {
-            db.transaction { db.setQueues(unsent) }
-        } catch (e: SQLiteException) {
-            Log.w(TAG, "Couldn't keep the unsent changes", e)
-        }
+        appScope.launch { withTimeoutOrNull(10.seconds) { login.session.deleteQueues(queueIds) } }
     }
 
     /** Logs out here even if the server can't be reached. */

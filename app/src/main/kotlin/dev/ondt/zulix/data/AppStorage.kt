@@ -126,6 +126,7 @@ class AppStorage @Inject constructor(
         Place(StoragePart.EMOJI, CacheFile.folder(context)),
         Place(StoragePart.VIDEO_FRAMES, VideoFrameFetcher.folder(context)),
         Place(StoragePart.ACCOUNT, accounts.folder),
+        Place(StoragePart.ACCOUNT, accounts.unsentFolder),
         Place(StoragePart.ACCOUNT, looks.file),
         Place(StoragePart.ACCOUNT, AccountStore.file(context)),
         Place(StoragePart.DRAFTS, DraftStore.file(context)),

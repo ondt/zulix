@@ -35,6 +35,9 @@ interface SavedParts {
 
         /** Messages marked read here that the server hasn't been told about yet. */
         PENDING_READS,
+
+        /** The other changes the server may not know of yet, see [SavedChanges]. */
+        CHANGES,
     }
 
     /** What was last written, or null if there's nothing. */
