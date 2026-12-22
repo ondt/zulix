@@ -319,6 +319,12 @@ class ZulipSession(
      */
     private var isBehind = true
 
+    /** Whether there were events no queue held, so that messages are missing until the store's catch-up is done. */
+    private var missedEvents = false
+
+    /** Whether only that catch-up is left before what shows is current. */
+    private var awaitsCatchUp = false
+
     /** When [run] last ended, or when the trouble it had then began, by [now]. */
     private var leftAt: Long? = null
 
@@ -463,7 +469,9 @@ class ZulipSession(
                         saveQueues()
                         troubleSince?.let { debugLog("Connection: live again, ${now() - it} ms after the first of $failures failures") }
                         absent?.cancel()
-                        isBehind = false
+                        // The lists show saved messages, which may lack the newest until then.
+                        awaitsCatchUp = isFromSaved && missedEvents && !store.isCaughtUp
+                        isBehind = awaitsCatchUp
                         forgetTrouble()
                         _connectionError.value = null
                         sendWaitingFlags(isReconnected = resuming)
@@ -484,6 +492,7 @@ class ZulipSession(
                             lostQueue = true
                             // The server answered, so there's no trouble, but what shows is old.
                             isBehind = true
+                            awaitsCatchUp = false
                             forgetTrouble()
                             continue
                         }
@@ -647,10 +656,14 @@ class ZulipSession(
             subscribedBefore = saved?.subscribed
             restoreFlagChanges(saved?.waitingFlags.orEmpty())
             // Without a queue from before, there's no knowing what changed meanwhile.
-            if (draining.isEmpty()) store.markGap(inAllAlong(subscribedBefore))
+            if (draining.isEmpty()) {
+                missedEvents = true
+                store.markGap(inAllAlong(subscribedBefore))
+            }
         }
         if (lostQueue) {
             lostQueue = false
+            missedEvents = true
             store.markGap(inAllAlong(before))
         }
         val timeout = snapshot.idleQueueTimeoutSeconds ?: DEFAULT_QUEUE_TIMEOUT_SECONDS
@@ -714,6 +727,7 @@ class ZulipSession(
         }
         for (old in drained) {
             if (old.events == null) {
+                missedEvents = true
                 store.markGap(inAllAlong(subscribedBefore))
             } else {
                 for (json in old.events) {
@@ -944,6 +958,12 @@ class ZulipSession(
         filling = scope.launch(confined) {
             try {
                 store.catchUp(api, self)
+                missedEvents = false
+                if (awaitsCatchUp) {
+                    awaitsCatchUp = false
+                    isBehind = false
+                    if (_status.value == ConnectionStatus.UPDATING) _status.value = ConnectionStatus.LIVE
+                }
                 if (sentBefore.isNotEmpty()) {
                     _outgoing.update { outgoing -> outgoing.filterNot { it.sentId in sentBefore } }
                     sentBefore.clear()
