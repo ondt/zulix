@@ -468,7 +468,7 @@ class AppTest {
         start()
         waitFor("flaky CI")
         val button = hasContentDescription("New message")
-        val recipients = hasText("Search people and channels", substring = true)
+        val recipients = hasText("Filter people and channels", substring = true)
         fun open() {
             compose.waitForIdle()
             compose.mainClock.autoAdvance = false
@@ -598,7 +598,7 @@ class AppTest {
         assertTrue("back should only close the menu", inConversation())
 
         hold(hasContentDescription("heart, 1 reaction"))
-        waitFor(hasText(":heart:") and hasAnyAncestor(isDialog()))
+        waitFor(hasText("Cordelia Lear") and hasAnyAncestor(isDialog()))
         backButton()
         waitForGone(isDialog())
         assertTrue("back should only close the reaction list", inConversation())
@@ -736,7 +736,7 @@ class AppTest {
         shoot("settings_app")
         back()
         open("Notifications")
-        waitFor(hasText("Send a test notification") or hasText("Retry") or hasText("Open Android settings"))
+        waitFor(hasText("Send a test notification") or hasText("Try again") or hasText("Open Android settings"))
         shoot("settings_notifications")
         back()
         open("About Zulix")

@@ -152,10 +152,10 @@ class ReactionsTest {
         openTopic()
         hold(hasText("Found it.", substring = true))
         tap(hasContentDescription("More emoji"))
-        waitFor("Retry")
+        waitFor("Try again")
         shoot("picker_failed")
         server.emojiListFails = false
-        tap("Retry")
+        tap("Try again")
         waitFor(hasContentDescription("party_fox"))
         shoot("picker")
         compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput("slow")
