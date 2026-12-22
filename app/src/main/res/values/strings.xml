@@ -46,10 +46,10 @@
     <string name="settings">Settings</string>
     <string name="new_message">New message</string>
     <string name="connecting">Connecting to <xliff:g id="server">%s</xliff:g></string>
-    <string name="reconnecting">Can\'t reach the server. Reconnecting…</string>
-    <string name="waiting_for_network">No internet connection. This may be out of date.</string>
+    <string name="reconnecting">Reconnecting…</string>
+    <string name="waiting_for_network">Offline</string>
     <!-- While what an earlier start saved shows, until the server says what changed. -->
-    <string name="updating">Not up to date yet. Updating…</string>
+    <string name="updating">Updating…</string>
     <!-- What TalkBack says for a loading spinner and the lines under it, which it doesn't read. -->
     <string name="loading">Loading</string>
     <!-- What the first screen after a start is waiting for, a line each, under the spinner. -->
