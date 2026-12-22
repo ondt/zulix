@@ -114,7 +114,7 @@ class SessionManager @Inject constructor(
                 _state.value = SessionState.LoggedIn(account, session).also { latestLogin = it }
                 scope.launch { drafts.keep(session) }
                 scope.launch { markReads.keep(session, account) }
-                scope.launch { emojiPreloader.run(session, account.realmUrl, isVisible()) }
+                scope.launch { emojiPreloader.run(session, account.realmUrl, isVisible(), messageMenu.quickReactions) }
                 scope.launch { emojiPicks.keep(session, account) }
                 scope.launch { messageMenu.follow(session, account) }
                 scope.launch { channelLooks.keep(session) }

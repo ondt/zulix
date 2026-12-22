@@ -171,9 +171,10 @@ fun MessageMenuContent(
                         choice.summary?.let { Text(stringResource(it), style = small, color = muted) }
                         val emoji = previews[choice].orEmpty()
                         val names = emoji.joinToString { it.name }
+                        val size = EmojiImages.QUICK_REACTION_DP.dp
                         if (choice != QuickReactions.CUSTOM || emoji.isNotEmpty()) {
-                            Row(Modifier.heightIn(min = 22.dp).semantics { contentDescription = names }, Arrangement.spacedBy(8.dp)) {
-                                if (realm != null) emoji.forEach { EmojiView(it, realm, 22.dp) }
+                            Row(Modifier.heightIn(min = size).semantics { contentDescription = names }, Arrangement.spacedBy(8.dp)) {
+                                if (realm != null) emoji.forEach { EmojiView(it, realm, size) }
                             }
                         }
                     }

@@ -114,11 +114,14 @@ object EmojiImages {
     fun largestDrawnPixels(context: Context): Int {
         val metrics = context.resources.displayMetrics
         val emojiOnly = EMOJI_EM * TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, EMOJI_ONLY_SP, metrics)
-        return ceil(max(emojiOnly, NAME_POPUP_DP * metrics.density)).toInt()
+        return ceil(max(emojiOnly, PICKER_DP * metrics.density)).toInt()
     }
 
-    /** The side of an emoji in the emoji picker and among the quick reactions, in dp. */
-    const val PICKER_DP = 38f
+    /** The side of an emoji in the emoji picker, custom ones included, in dp. */
+    const val PICKER_DP = 36f
+
+    /** The same among the quick reactions, in a message's menu and in its settings. */
+    const val QUICK_REACTION_DP = 32f
 
     /** The picker's cells are at least this wide, beside margins of [PICKER_MARGIN_DP]. */
     const val PICKER_MIN_CELL_DP = 52f
@@ -133,8 +136,8 @@ object EmojiImages {
     /** The same for this screen, in a sheet no wider than Material's 640 dp. */
     fun pickerColumns(context: Context): Int = pickerColumns(minOf(context.resources.configuration.screenWidthDp.toFloat(), 640f))
 
-    /** The same in pixels, as the picker's layout rounds it. */
-    fun pickerPixels(context: Context): Int = (PICKER_DP * context.resources.displayMetrics.density).roundToInt()
+    /** [dp] in pixels, as a layout rounds it. */
+    fun pixels(context: Context, dp: Float): Int = (dp * context.resources.displayMetrics.density).roundToInt()
 
     /**
      * The server's pictures, and a copy of each custom emoji's upload: about 20 to 60 kB still (192 px

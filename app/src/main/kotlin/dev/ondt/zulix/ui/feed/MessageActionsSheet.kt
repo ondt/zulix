@@ -3,6 +3,8 @@ package dev.ondt.zulix.ui.feed
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -38,6 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -100,12 +103,12 @@ import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.Reaction
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.data.EmojiImages
 import dev.ondt.zulix.ui.ContainerTransform
 import dev.ondt.zulix.ui.LocalContainerTransform
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.AppIcon
-import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.SheetWindow
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.LocalMessageChanges
@@ -584,32 +587,40 @@ private fun MenuContent(
     }
 }
 
+/** On the emoji picker's columns, on phones where it has as many as this row has places. */
 @Composable
 private fun QuickReactionRow(message: Message, realm: RealmState, emoji: List<Emoji>, onReact: (Emoji) -> Unit, onMoreEmoji: () -> Unit) =
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(start = ReactionMargin, end = ReactionMargin, top = 4.dp, bottom = 8.dp)) {
         // Fewer where a row has no room for all, on a phone narrower than 360 dp.
-        val places = ((maxWidth / ReactionSize).toInt() - 1).coerceIn(1, QuickReactions.COUNT)
-        // As much around the emoji as in the picker, where there's room.
-        val size = (maxWidth / (places + 1)).coerceIn(ReactionSize, MaxReactionSize)
-        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        val places = ((maxWidth / MinReactionPlace).toInt() - 1).coerceIn(1, QuickReactions.COUNT)
+        val size = (maxWidth / (places + 1)).coerceIn(MinReactionPlace, MaxReactionPlace)
+        Row(Modifier.fillMaxWidth(), Arrangement.Center, Alignment.CenterVertically) {
             emoji.take(places).forEach {
                 val isYours = Reaction(it, realm.selfUserId) in message.reactions
-                EmojiButton(it, realm, isYours, onClick = { onReact(it) }, Modifier.size(size))
+                EmojiButton(it, realm, isYours, onClick = { onReact(it) }, EmojiImages.QUICK_REACTION_DP.dp, Modifier.size(size))
             }
             // Fewer of your own choice stay where they would be in a full row.
             repeat(places - emoji.size) { Spacer(Modifier.size(size)) }
-            AppIconButton(
-                R.drawable.ic_smile,
-                stringResource(R.string.emoji_more),
-                onMoreEmoji,
-                Modifier.size(ReactionSize).background(ZulixTheme.colors.sheetField, CircleShape),
-                tint = ZulixTheme.colors.menuIcon,
-            )
+            MoreEmojiButton(onMoreEmoji, Modifier.size(size))
         }
     }
 
-private val ReactionSize = 48.dp
-private val MaxReactionSize = 56.dp
+/** A circle smaller than what can be tapped, which [modifier] gives the size of. The ripple stays on the circle. */
+@Composable
+private fun MoreEmojiButton(onClick: () -> Unit, modifier: Modifier) {
+    val interactions = remember { MutableInteractionSource() }
+    Box(modifier.clickable(interactions, indication = null, role = Role.Button, onClick = onClick), Alignment.Center) {
+        Box(
+            Modifier.size(MoreEmojiCircle).clip(CircleShape).background(ZulixTheme.colors.sheetField).indication(interactions, ripple()),
+            Alignment.Center,
+        ) { AppIcon(R.drawable.ic_smile, tint = ZulixTheme.colors.menuIcon, contentDescription = stringResource(R.string.emoji_more)) }
+    }
+}
+
+private val ReactionMargin = EmojiImages.PICKER_MARGIN_DP.dp
+private val MinReactionPlace = 48.dp
+private val MaxReactionPlace = 56.dp
+private val MoreEmojiCircle = 40.dp
 
 @Composable
 private fun Tile(look: MessageAction.Look, isDestructive: Boolean, modifier: Modifier, onClick: () -> Unit) = Column(

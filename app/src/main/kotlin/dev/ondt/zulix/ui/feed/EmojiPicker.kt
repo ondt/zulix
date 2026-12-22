@@ -372,6 +372,7 @@ private fun LazyGridScope.emoji(choices: List<EmojiChoice>, section: EmojiCatego
             picker.realm,
             isYours = emoji in picker.yours,
             onClick = { picker.onPick(emoji) },
+            emojiSize = EmojiImages.PICKER_DP.dp,
             modifier = Modifier.fillMaxWidth().aspectRatio(1f),
             onLongClick = { picker.onShowName(emoji) },
         )
@@ -419,14 +420,16 @@ internal fun Modifier.emojiClickable(role: Role, onClick: () -> Unit, onShowName
     )
 }
 
-/** An emoji to react with, in the picker or a message's menu, at the same size in both. */
+/** An emoji to react with, in the picker or a message's menu. */
 @Composable
 fun EmojiButton(
     emoji: Emoji,
     realm: RealmState,
     isYours: Boolean,
     onClick: () -> Unit,
-    /** Gives its size. */
+    /** The side of the emoji itself. */
+    emojiSize: Dp,
+    /** Gives the size of what can be tapped. */
     modifier: Modifier,
     onLongClick: (() -> Unit)? = null,
 ) = Box(modifier, contentAlignment = Alignment.Center) {
@@ -440,7 +443,7 @@ fun EmojiButton(
                 selected = isYours
             },
     )
-    EmojiView(emoji, realm, EmojiImages.PICKER_DP.dp)
+    EmojiView(emoji, realm, emojiSize)
 }
 
 private val EmojiCategory.title

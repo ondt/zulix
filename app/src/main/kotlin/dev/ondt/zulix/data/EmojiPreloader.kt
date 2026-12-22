@@ -63,9 +63,16 @@ class EmojiPreloader @Inject constructor(
     /**
      * Runs until cancelled, and picks up emoji that are added later. Only fetches what isn't on disk yet.
      * [isVisible] says when the app is on screen: the memory cache is emptied when it goes to the
-     * background, so the picker's pictures are decoded again each time it comes back.
+     * background, so the picker's pictures and those of [quickReactions] are decoded again each time
+     * it comes back.
      */
-    suspend fun run(session: ZulipSession, realmUrl: String, isVisible: Flow<Boolean>) = coroutineScope {
+    suspend fun run(
+        session: ZulipSession,
+        realmUrl: String,
+        isVisible: Flow<Boolean>,
+        /** What a message's menu shows. */
+        quickReactions: Flow<List<Emoji>>,
+    ) = coroutineScope {
         withContext(Dispatchers.IO) { EmojiImages.bundled(context) } // read once, off the main thread
         originals.open(realmUrl)
         session.status.first { it == ConnectionStatus.LIVE }
@@ -99,6 +106,12 @@ class EmojiPreloader @Inject constructor(
             // Again once uploads have come in, as cells then ask for their copies instead.
             combine(isVisible, customUrls, originals.stored.debounce(WARM_AGAIN_AFTER)) { visible, _, _ -> visible }.filter { it }
                 .collectLatest { warmPicker(session, ::absolute) }
+        }
+        launch {
+            customDone.await()
+            combine(isVisible, customUrls, originals.stored.debounce(WARM_AGAIN_AFTER), quickReactions) { visible, _, _, emoji ->
+                emoji.takeIf { visible }
+            }.filterNotNull().collectLatest { warm(it, EmojiImages.QUICK_REACTION_DP, session, ::absolute) }
         }
         customDone.await()
         // Again whenever you choose another set, or the server's emoji change.
@@ -156,29 +169,32 @@ class EmojiPreloader @Inject constructor(
      * rather than reading and scaling each from disk as it appears. Animated pictures can't be kept
      * there (each needs a player of its own), so they're left out.
      */
-    private suspend fun warmPicker(session: ZulipSession, absolute: (String) -> String) = coroutineScope {
+    private suspend fun warmPicker(session: ZulipSession, absolute: (String) -> String) {
         val columns = EmojiImages.pickerColumns(context)
         val sections = try {
             session.emojiSections(columns, EmojiImages.PICKER_FREQUENT_ROWS)
         } catch (e: Exception) {
             Log.w(TAG, "No emoji list", e)
-            return@coroutineScope
+            return
         }
+        // The picker's whole rows of Frequently used, then the custom emoji.
+        val emoji = sections.filter { it.category == EmojiCategory.FREQUENT }.flatMap { it.choices.wholeRows(columns) } +
+            sections.filter { it.category == EmojiCategory.CUSTOM }.flatMap { it.choices }
+        warm(emoji.map { it.emoji }.distinct().take(WARM_LIMIT), EmojiImages.PICKER_DP, session, absolute)
+    }
+
+    /** Decodes [all] into the memory cache at the size they're drawn at, [dp], apart from animated ones. */
+    private suspend fun warm(all: List<Emoji>, dp: Float, session: ZulipSession, absolute: (String) -> String) = coroutineScope {
         val realm = session.state.filterNotNull().first()
-        val pixels = EmojiImages.pickerPixels(context)
+        val pixels = EmojiImages.pixels(context, dp)
         val loader = EmojiImages.loader(context)
         val permits = Semaphore(DECODING)
-        // The picker's whole rows of Frequently used, then the custom emoji.
-        (
-            sections.filter { it.category == EmojiCategory.FREQUENT }.flatMap { it.choices.wholeRows(columns) } +
-                sections.filter { it.category == EmojiCategory.CUSTOM }.flatMap { it.choices }
-            ).map { it.emoji }.distinct().take(WARM_LIMIT)
-            .mapNotNull { emoji ->
-                // What a cell asks for (EmojiImage), so that the memory cache keys match.
-                val urls = realm.emojiUrls(emoji).map(absolute)
-                val customUrl = urls.singleOrNull()?.takeIf { emoji.type == Emoji.CUSTOM && pixels > EmojiOriginals.SERVER_SIZE }
-                EmojiImages.candidates(context, urls, customUrl, customUrl?.let(originals::record), pixels).firstOrNull()
-            }
+        all.mapNotNull { emoji ->
+            // What a cell asks for (EmojiImage), so that the memory cache keys match.
+            val urls = realm.emojiUrls(emoji).map(absolute)
+            val customUrl = urls.singleOrNull()?.takeIf { emoji.type == Emoji.CUSTOM && pixels > EmojiOriginals.SERVER_SIZE }
+            EmojiImages.candidates(context, urls, customUrl, customUrl?.let(originals::record), pixels).firstOrNull()
+        }
             .filterNot { (it is OriginalEmoji && it.isAnimated) || (it is String && it.endsWith(".gif", ignoreCase = true)) }
             .map { data -> async { permits.withPermit { loader.execute(EmojiImages.request(context, data, pixels)) } } }
             .awaitAll()
@@ -219,8 +235,8 @@ class EmojiPreloader @Inject constructor(
         const val SAMPLE = 8
 
         /**
-         * About three screens of the picker: at most a few MB of memory, on the densest screens
-         * (28 dp at 3.75x is 105 px, 44 kB a picture, 6.6 MB for 150).
+         * About three screens of the picker: at most 11 MB of memory, on the densest screens
+         * (36 dp at 3.75x is 135 px, 73 kB a picture, 11 MB for 150).
          */
         const val WARM_LIMIT = 150
         const val DECODING = 2
