@@ -40,6 +40,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.util.Collections
 import java.util.IdentityHashMap
 import kotlin.time.Duration
@@ -84,6 +85,9 @@ data class Change(
     /** Every op the store was asked for up to this one is in, as numbered by [MessageStore.onEvent] and [MessageStore.readAt]. */
     val upTo: Long,
 )
+
+/** The saved messages couldn't be read or written. Callers treat it as they do a server they can't reach. */
+class StoreException(cause: Exception) : IOException("The saved messages can't be used: $cause", cause)
 
 /**
  * The account's messages, saved on the phone so the deep download happens once, and the one
@@ -134,10 +138,26 @@ class MessageStore(
     /** Where the catch-up shows that it's under way. */
     private val tasks: Tasks = Tasks(),
 ) {
-    /** [done] runs once the transaction [run] was part of is over. */
-    private class Op(val writes: Boolean, val run: MessageDb.() -> Unit, val done: (() -> Unit)? = null) {
+    /**
+     * [done] runs once the transaction [run] was part of is over, with what made it fail, if it
+     * did: then nothing of it was saved.
+     */
+    private class Op(
+        val writes: Boolean,
+        val run: MessageDb.() -> Unit,
+        /** Whether to run it again if its transaction failed, by itself: it only reads. */
+        val runsAgain: Boolean = false,
+        /** Whether somebody waits for how it went. If not, a failure means the store misses something. */
+        val isWaitedFor: Boolean = false,
+        val done: ((Exception?) -> Unit)? = null,
+    ) {
         var seq = 0L
     }
+
+    /** Set on the store's thread when a write that nobody waits for failed, such as an event's. */
+    @Volatile
+    var missesWrites = false
+        private set
 
     /** The number of the last op asked for. Guarded by [ops]. */
     private var lastSeq = 0L
@@ -215,6 +235,7 @@ class MessageStore(
         topicState = emptyMap()
         changedTopics += loadedTopics
         starredMissing = emptySet()
+        missesWrites = false // everything is fetched anew
         wasReset.set(true)
     }
 
@@ -224,6 +245,7 @@ class MessageStore(
             generation = db.generation
             forgetAll()
         }
+        var failure: Exception? = null
         try {
             db.transaction {
                 for (op in batch) {
@@ -231,16 +253,23 @@ class MessageStore(
                         op.run(db)
                     } catch (e: Exception) {
                         onError(e) // a cache: going without beats stopping
+                        if (op.writes) missesWrites = true
                     }
                 }
             }
         } catch (e: Exception) {
             onError(e)
-            // Rolled back: the spans are as the database has them.
+            failure = e
+            if (batch.any { it.writes && !it.isWaitedFor }) missesWrites = true
+            // Rolled back: what's known of the messages is as the database has it.
             changedSpans += spanState.keys
+            meta = runCatching { db.meta() }.getOrDefault(meta)
             spanState = runCatching { db.spans() }.getOrDefault(spanState)
             receivedState = runCatching { db.receivedFrom() }.getOrDefault(receivedState)
             changedSpans += spanState.keys
+            changedTopics += loadedTopics
+            // What was read may be of writes that didn't stay.
+            for (op in batch) if (op.runsAgain) runCatching { db.transaction { op.run(db) } }.onFailure { (it as? Exception)?.let(onError) }
         }
         if (db.generation != generation) {
             generation = db.generation
@@ -251,7 +280,7 @@ class MessageStore(
         } else if (batch.any { it.writes }) {
             commit(batch.maxOf { it.seq })
         }
-        batch.forEach { it.done?.invoke() }
+        batch.forEach { it.done?.invoke(failure) }
     }
 
     private fun commit(upTo: Long) {
@@ -364,16 +393,25 @@ class MessageStore(
     private fun post(op: MessageDb.() -> Unit): Long = send(Op(writes = true, op))
 
     /** Runs [block] on the store after everything asked before it, and returns once its transaction is over. */
-    private suspend fun <T> read(writes: Boolean = false, block: MessageDb.() -> T): T = readAt(writes, block).first
+    private suspend fun <T> read(writes: Boolean = false, runsAgain: Boolean = !writes, block: MessageDb.() -> T): T =
+        readAt(writes, runsAgain, block).first
 
     /**
      * Runs [block] on the store after everything asked before it, and returns once its
      * transaction is over, with the op's number: what it read is as of every op before it.
+     * Throws [StoreException] if the database can't be read or written, for example because the
+     * phone's storage is full.
      */
-    suspend fun <T> readAt(writes: Boolean = false, block: MessageDb.() -> T): Pair<T, Long> {
+    suspend fun <T> readAt(writes: Boolean = false, runsAgain: Boolean = !writes, block: MessageDb.() -> T): Pair<T, Long> {
         val result = CompletableDeferred<T>()
         var value: Result<T>? = null
-        val seq = send(Op(writes, run = { value = runCatching { block() } }, done = { result.completeWith(value!!) }))
+        val op = Op(writes, run = { value = runCatching { block() } }, runsAgain, isWaitedFor = true) { failure ->
+            val read = value.takeIf { failure == null || runsAgain } ?: Result.failure(failure ?: IllegalStateException("Not run"))
+            read.onSuccess(result::complete).onFailure { error ->
+                result.completeExceptionally(if (error is Exception) StoreException(error) else error)
+            }
+        }
+        val seq = send(op)
         return result.await() to seq
     }
 
@@ -428,13 +466,10 @@ class MessageStore(
     private fun record(effect: MessageDb.() -> Unit, holes: MoveHoles? = null, done: (() -> Unit)? = null): Long {
         missedByFetch.forEach { it += effect }
         holes?.let { movedIn += it }
-        val told: (() -> Unit)? = if (holes == null) {
-            done
-        } else {
-            {
-                holes.applied.complete(Unit)
-                done?.invoke()
-            }
+        val told = { _: Exception? ->
+            holes?.applied?.complete(Unit)
+            done?.invoke()
+            Unit
         }
         return send(Op(writes = true, effect, done = told))
     }
@@ -1259,7 +1294,7 @@ class MessageStore(
     }
 
     /** Reads the saved list of the channel's topics into [topicLists], and keeps it there. Returns once it's there. */
-    suspend fun loadTopicList(channelId: Int) = read(writes = true) {
+    suspend fun loadTopicList(channelId: Int) = read(writes = true, runsAgain = true) {
         if (loadedTopics.add(channelId)) changedTopics += channelId
     }
 
@@ -1549,8 +1584,17 @@ class MessageStore(
     /** The event queues saved by this run or an earlier one. */
     suspend fun queues(): SavedQueues? = read { queues() }
 
-    /** Saves the event queues, after the events asked to be applied before, and returns once it's done. */
-    suspend fun saveQueues(queues: SavedQueues?) = read { setQueues(queues) }
+    /**
+     * Saves the event queues, after the events asked to be applied before, and returns once it's
+     * done. While the store [missesWrites], it keeps no queue, which would go on after what's
+     * missing: the next start then counts as a gap.
+     */
+    suspend fun saveQueues(queues: SavedQueues?) = read(runsAgain = false) {
+        setQueues(if (missesWrites) queues?.copy(live = null, draining = emptyList()) else queues)
+    }
+
+    /** The missed writes were made up for: call it after [restart], [reconcile] and [markGap]. */
+    fun forgetMissedWrites() = post { missesWrites = false }
 
     // endregion
 

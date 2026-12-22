@@ -92,11 +92,16 @@ internal fun Account.fileKey(): String =
  *
  * [path] is where the file goes, or null for one in memory.
  */
-class SqliteMessageDb(context: Context, private val path: String?, private val selfUserId: Int) :
+class SqliteMessageDb(private val context: Context, path: String?, private val selfUserId: Int) :
     MessageDb,
     Closeable {
+    /** Where the file is, or null while in memory: from the start, or since no file could be made. */
+    private var file = path
+
+    private var helper = helper(path)
+
     // An absolute path works as the name: the context puts the file there instead of in databases/.
-    private val helper = object : SQLiteOpenHelper(context, path, null, VERSION) {
+    private fun helper(path: String?) = object : SQLiteOpenHelper(context, path, null, VERSION) {
         override fun onConfigure(db: SQLiteDatabase) {
             db.enableWriteAheadLogging()
         }
@@ -189,12 +194,30 @@ class SqliteMessageDb(context: Context, private val path: String?, private val s
         private set
 
     /** Whether the file was deleted under the open database, which then writes to nothing. */
-    private fun isGone() = path != null && !File(path).exists()
+    private fun isGone() = file?.let { !File(it).exists() } == true
 
     /** Closes and deletes the file, so that the next call makes it anew. */
     private fun startOver() {
         runCatching { helper.close() }
-        path?.let { SQLiteDatabase.deleteDatabase(File(it)) }
+        file?.let { SQLiteDatabase.deleteDatabase(File(it)) }
+    }
+
+    /**
+     * The database, made anew if it can't be opened. If that fails too, for example because the
+     * phone's storage is full, it's kept in memory until the app ends.
+     */
+    private fun open(): SQLiteDatabase = try {
+        db
+    } catch (_: SQLiteException) {
+        startOver()
+        try {
+            db
+        } catch (_: SQLiteException) {
+            startOver()
+            file = null
+            helper = helper(null)
+            db
+        }
     }
 
     // region Transactions
@@ -221,12 +244,7 @@ class SqliteMessageDb(context: Context, private val path: String?, private val s
             }
         }
         if (isGone()) startOver()
-        val db = try {
-            db
-        } catch (e: SQLiteException) {
-            startOver() // can't be opened: made anew next time
-            throw e
-        }
+        val db = open()
         db.beginTransactionNonExclusive()
         depth = 1
         try {

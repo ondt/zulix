@@ -35,6 +35,7 @@ import dev.ondt.zulix.core.store.RowFilter
 import dev.ondt.zulix.core.store.SavedQueue
 import dev.ondt.zulix.core.store.SavedQueues
 import dev.ondt.zulix.core.store.ShownTopics
+import dev.ondt.zulix.core.store.StoreException
 import dev.ondt.zulix.core.store.TopicList
 import dev.ondt.zulix.core.store.WaitingFlag
 import dev.ondt.zulix.core.store.topicsInHistory
@@ -482,7 +483,7 @@ class ZulipSession(
                                 heardAt = now(),
                             )
                         // Before the next request tells the server these events can go.
-                        saveQueues()
+                        if (saveQueues() && store.missesWrites) recoverStore()
                         troubleSince?.let { debugLog("Connection: live again, ${now() - it} ms after the first of $failures failures") }
                         absent?.cancel()
                         // The lists show saved messages, which may lack the newest until then.
@@ -785,11 +786,41 @@ class ZulipSession(
         if (existing.isNotEmpty()) scope.launch(confined) { deleteQueues(existing) }
     }
 
-    private suspend fun saveQueues() {
+    /** Returns whether it's saved. Without, the server has events the next start can't ask for again, which it notices. */
+    private suspend fun saveQueues(): Boolean {
         val live = queue?.let { SavedQueue(it.id, it.lastEventId, it.timeoutSeconds, it.heardAt) }
         // Until the server answered, the state is one saved a little earlier than the queues.
         val subscribed = if (isRegistered) _state.value?.channels?.keys?.toSet() else subscribedBefore
-        store.saveQueues(SavedQueues(featureLevel, live, draining, subscribed, waitingFlags()))
+        return try {
+            store.saveQueues(SavedQueues(featureLevel, live, draining, subscribed, waitingFlags()))
+            true
+        } catch (e: StoreException) {
+            debugLog("Connection: the event queue wasn't saved: ${e.cause}")
+            false
+        }
+    }
+
+    /** When [recoverStore] last ran. */
+    private var recoveredAt: Long? = null
+
+    /**
+     * Writes to the store failed, for example with the phone's storage full, and work again:
+     * what they'd have changed is fetched again, as after missed events. At most once in
+     * [RECOVERY_PAUSE], so that storage that keeps failing doesn't keep asking the server.
+     */
+    private suspend fun recoverStore() {
+        val state = _state.value ?: return
+        val last = recoveredAt
+        if (last != null && now() - last < RECOVERY_PAUSE.inWholeMilliseconds) return
+        recoveredAt = now()
+        debugLog("Saved messages: some writes failed, fetching what they missed")
+        filling?.cancel()
+        missedEvents = true
+        store.restart()
+        store.reconcile(state.unreads.ids, state.oldUnreadsMissing, state.starred, state.unreads.mentions)
+        store.markGap(state.channels.keys.toSet())
+        store.forgetMissedWrites()
+        saveQueues()
     }
 
     /** Asks the server to drop queues now rather than at their timeout. Gives up quietly. */
@@ -2419,6 +2450,9 @@ class ZulipSession(
 
         /** For the last request's own length and the server's once-a-minute cleanup. */
         val DRAIN_MARGIN = 10.minutes
+
+        /** The least time between two fetches of what failed writes missed. */
+        val RECOVERY_PAUSE = 1.minutes
 
         /** How long the connection may be down before the app says so. */
         val TROUBLE_GRACE = 3.seconds
