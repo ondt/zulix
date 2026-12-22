@@ -33,8 +33,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -55,10 +57,12 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -142,6 +146,8 @@ fun FeedScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val status by viewModel.status.collectAsStateWithLifecycle()
     val composeState = rememberTextFieldState(viewModel.draft)
+    val composeFocus = remember { FocusRequester() }
+    var composeTakesFocus by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val resources = LocalResources.current
 
@@ -152,11 +158,22 @@ fun FeedScreen(
         viewModel.effects.collect { effect ->
             when (effect) {
                 // Into the text that shows.
-                is FeedEffect.InsertText ->
-                    (viewModel.edit.value?.takeIf { it.source != null }?.let(viewModel::editText) ?: composeState).insertBlock(effect.text)
+                is FeedEffect.InsertText -> {
+                    val edit = viewModel.edit.value?.takeIf { it.source != null && !effect.intoDraft }
+                    (edit?.let(viewModel::editText) ?: composeState).insertBlock(effect.text)
+                    // Ready to add to, as in the web app.
+                    if (effect.intoDraft) composeTakesFocus = true
+                }
 
                 is FeedEffect.Failed -> launch {
-                    snackbar.showSnackbar((effect.error as? ZulipException)?.message ?: resources.getString(R.string.error_offline))
+                    val result = snackbar.showSnackbar(
+                        (effect.error as? ZulipException)?.message ?: resources.getString(R.string.error_offline),
+                        actionLabel = effect.retry?.let { resources.getString(R.string.retry) },
+                        // The message would be lost with it, so it waits for you.
+                        withDismissAction = effect.retry != null,
+                        duration = if (effect.retry == null) SnackbarDuration.Short else SnackbarDuration.Indefinite,
+                    )
+                    if (result == SnackbarResult.ActionPerformed) effect.retry?.invoke()
                 }
 
                 is FeedEffect.ReminderScheduled -> launch {
@@ -207,7 +224,25 @@ fun FeedScreen(
                     val edit by viewModel.edit.collectAsStateWithLifecycle()
                     when (val current = edit) {
                         // The draft stays in composeState during an edit, and shows again after it.
-                        null -> ComposeBox(composeState, composePlaceholder(conversation, realm), realm, onSend = viewModel::send)
+                        null -> {
+                            val isQuoting by viewModel.isQuoting.collectAsStateWithLifecycle()
+                            ComposeBox(
+                                composeState,
+                                composePlaceholder(conversation, realm),
+                                realm,
+                                viewModel::send,
+                                isQuoting = isQuoting,
+                                focus = composeFocus,
+                            )
+                            if (composeTakesFocus) {
+                                val keyboard = LocalSoftwareKeyboardController.current
+                                LaunchedEffect(Unit) {
+                                    composeFocus.requestFocus()
+                                    keyboard?.show()
+                                    composeTakesFocus = false
+                                }
+                            }
+                        }
 
                         else -> EditBox(
                             current,

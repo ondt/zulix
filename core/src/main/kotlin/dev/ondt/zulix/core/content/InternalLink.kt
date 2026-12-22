@@ -74,6 +74,22 @@ fun topicLink(realmUrl: String, channelId: Int, channelName: String?, topic: Str
 }
 
 /**
+ * A link to a topic in a message's Markdown, `#**channel>topic**`, as the web app writes it
+ * (topic_link_util.ts get_stream_topic_link_syntax). Names with characters that would break that get
+ * an ordinary link instead, which finds the topic by [messageId]. [topicName] is how [topic] shows.
+ */
+fun topicLinkMarkdown(channelId: Int, channelName: String, topic: String, topicName: String, messageId: Long): String {
+    if (BREAKS_TOPIC_LINK !in channelName && BREAKS_TOPIC_LINK !in topic) return "#**$channelName>$topic**"
+    val url = topicLink("", channelId, channelName, topic, messageId).removePrefix("/")
+    return "[#${escapeMarkdown(channelName)} > ${escapeMarkdown(topicName)}]($url)"
+}
+
+private val BREAKS_TOPIC_LINK = Regex("[`>*&\\[\\]]|\\$\\$")
+
+/** As HTML entities. Any will do, so these aren't the web app's names for > and &. */
+private fun escapeMarkdown(name: String) = BREAKS_TOPIC_LINK.replace(name) { match -> match.value.map { "&#${it.code};" }.joinToString("") }
+
+/**
  * internal_url.encodeHashComponent: encodeURIComponent, with % written as a dot and the
  * characters it leaves alone that matter in a link escaped the same way.
  */

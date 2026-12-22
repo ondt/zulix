@@ -30,10 +30,13 @@ import dev.ondt.zulix.core.session.OutgoingMessage
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.DraftStore
 import dev.ondt.zulix.data.EmojiImages
+import dev.ondt.zulix.data.PendingQuote
 import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.push.OpenConversation
 import dev.ondt.zulix.ui.Screen
+import dev.ondt.zulix.ui.compose.QuotedMessage
+import dev.ondt.zulix.ui.compose.forward
 import dev.ondt.zulix.ui.compose.quote
 import dev.ondt.zulix.ui.widget.WidgetHost
 import kotlinx.coroutines.CoroutineScope
@@ -42,6 +45,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -59,6 +63,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import java.io.IOException
 import java.time.Instant
+import kotlin.time.Duration.Companion.milliseconds
 
 data class FeedUiState(
     val realm: RealmState,
@@ -72,10 +77,14 @@ data class FeedUiState(
 data class ViewedImage(val messageId: Long, val spotKey: String?)
 
 sealed interface FeedEffect {
-    data class InsertText(val text: String) : FeedEffect
-    data class Failed(val error: Throwable) : FeedEffect
+    /** With [intoDraft], into the message being written, even while an edit shows in its place. */
+    data class InsertText(val text: String, val intoDraft: Boolean = false) : FeedEffect
+    data class Failed(val error: Throwable, val retry: (() -> Unit)? = null) : FeedEffect
     data class ReminderScheduled(val at: Instant) : FeedEffect
 }
+
+/** Most quotes are there sooner, and saying so would only flicker. */
+private val QUOTING_SHOWN_AFTER = 500.milliseconds
 
 @HiltViewModel(assistedFactory = FeedViewModel.Factory::class)
 class FeedViewModel @AssistedInject constructor(
@@ -214,8 +223,16 @@ class FeedViewModel @AssistedInject constructor(
     private val _effects = Channel<FeedEffect>(Channel.BUFFERED)
     val effects = _effects.receiveAsFlow()
 
+    /** A quote's Markdown is taking a while to come. */
+    val isQuoting: StateFlow<Boolean> field = MutableStateFlow(false)
+
     init {
-        conversation?.let(drafts::takeQuote)?.let(::quote)
+        writePendingQuote()
+    }
+
+    /** Writes what another screen left here to quote or forward. */
+    private fun writePendingQuote() {
+        conversation?.let(drafts::takeQuote)?.let(::write)
     }
 
     val draft: String get() = conversation?.let(drafts::get).orEmpty()
@@ -267,7 +284,11 @@ class FeedViewModel @AssistedInject constructor(
 
     fun setOnScreen(isOnScreen: Boolean) {
         openConversation.set(this, conversation.takeIf { isOnScreen })
-        if (isOnScreen) conversation?.let(notifications::clear)
+        if (isOnScreen) {
+            conversation?.let(notifications::clear)
+            // Forwarding a message to the conversation it's in comes back to this screen.
+            writePendingQuote()
+        }
     }
 
     /** After "mark as unread", looking at the messages must not mark them read again. */
@@ -346,21 +367,39 @@ class FeedViewModel @AssistedInject constructor(
         actionDialog = { ReminderSheet(reminder, request, this, it) }
     }
 
-    fun quote(message: Message) = attempt {
-        val self = session.state.value?.selfUserId ?: return@attempt
-        val source = session.api.messageSource(message.id)
-        _effects.send(FeedEffect.InsertText(quote(message, source, link(message, self))))
+    fun quote(message: Message) = write(PendingQuote(QuotedMessage(message)))
+
+    private fun write(quote: PendingQuote) {
+        viewModelScope.launch {
+            val slow = launch {
+                delay(QUOTING_SHOWN_AFTER)
+                isQuoting.value = true
+            }
+            try {
+                val message = quote.message
+                val source = quote.source ?: session.api.messageSource(message.id)
+                val realm = session.state.filterNotNull().first()
+                val link = messageLink(account.realmUrl, message.conversation, message.id, realm.selfUserId)
+                val text = if (quote.isForward) forward(message, source, link, realm) else quote(message, source, link)
+                _effects.send(FeedEffect.InsertText(text, intoDraft = quote.isForward))
+            } catch (e: IOException) {
+                _effects.send(FeedEffect.Failed(e, retry = { write(quote) }))
+            } catch (e: ZulipException) {
+                _effects.send(FeedEffect.Failed(e))
+            } finally {
+                slow.cancel()
+                isQuoting.value = false
+            }
+        }
     }
 
     /** The Markdown [message] was written in. */
     suspend fun source(message: Message): String = session.api.messageSource(message.id)
 
     /** Quotes [message] in its conversation's own compose box, for a feed without one. Open that conversation next. */
-    fun quoteInConversation(message: Message) = drafts.quoteLater(message)
+    fun quoteInConversation(message: Message) = drafts.quoteLater(message.conversation, PendingQuote(QuotedMessage(message)))
 
-    fun link(message: Message): String = link(message, account.userId)
-
-    private fun link(message: Message, selfUserId: Int) = messageLink(account.realmUrl, message.conversation, message.id, selfUserId)
+    fun link(message: Message): String = messageLink(account.realmUrl, message.conversation, message.id, account.userId)
 
     private fun attempt(action: suspend () -> Unit) {
         viewModelScope.launch {

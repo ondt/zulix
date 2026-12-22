@@ -2,7 +2,6 @@ package dev.ondt.zulix.ui.compose
 
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Conversation
-import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.session.RealmState
 import java.text.Normalizer
@@ -91,13 +90,6 @@ private val ACCENTS = Regex("\\p{M}+")
 
 /** Lowercase without accents, so "zofie" finds "Žofie". */
 internal fun String.folded() = Normalizer.normalize(this, Normalizer.Form.NFD).replace(ACCENTS, "").lowercase()
-
-/** The same quote-and-reply text the web app writes. */
-fun quote(message: Message, source: String, link: String): String {
-    val longestFence = Regex("`{3,}").findAll(source).maxOfOrNull { it.value.length } ?: 2
-    val fence = "`".repeat(maxOf(3, longestFence + 1))
-    return "@_**${message.senderName}|${message.senderId}** [said]($link):\n${fence}quote\n${source.trim()}\n$fence\n"
-}
 
 fun composeTarget(conversation: Conversation, realm: RealmState): String = when (conversation) {
     is Conversation.Topic -> "#${realm.channel(conversation.channelId)?.name ?: "?"} > ${realm.topicName(conversation.topic)}"

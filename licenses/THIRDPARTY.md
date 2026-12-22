@@ -15,7 +15,7 @@ list fall under its `Files: *` entry: Apache-2.0, copyright Dropbox, Kandra Labs
 | From | Files in the app | License |
 | --- | --- | --- |
 | Zulip's own icons (one of them Remix Icon's), play button and Z logo | 12 drawables | Apache-2.0 |
-| Lucide, through Zulip | 31 drawables | ISC (some icons derived from Feather, MIT) |
+| Lucide, through Zulip | 32 drawables | ISC (some icons derived from Feather, MIT) |
 | Feather, through Zulip | 19 drawables | MIT (Expat) |
 | Ionicons, through Zulip | 2 drawables | MIT (Expat) |
 | Material Icons by Google | 5 drawables | Apache-2.0 |
@@ -28,7 +28,7 @@ list fall under its `Files: *` entry: Apache-2.0, copyright Dropbox, Kandra Labs
 | Pygments styles, through Zulip | code colors | BSD-3-Clause as Zulip lists it |
 | katex.css rules | math layout code | MIT |
 
-All 84 drawables in `app/src/main/res/drawable` come from the sources below; none is Zulix's own
+All 85 drawables in `app/src/main/res/drawable` come from the sources below; none is Zulix's own
 drawing. `app/src/main/res/mipmap-anydpi/ic_launcher.xml` only puts the Z on the button color.
 
 ## Icons from Zulip
@@ -182,6 +182,13 @@ Comment: Zulip's note: "Icon has been modified by Karl Stolley". Converted to an
 Files: app/src/main/res/drawable/ic_follow.xml
 Source: Zulip 13.5, web/icons/follow.svg
 Copyright: 2013-2023 Cole Bemis (https://lucide.dev/icons/rss)
+License: ISC (Lucide-ISC.txt)
+Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an Android vector
+ drawable.
+
+Files: app/src/main/res/drawable/ic_forward_message.xml
+Source: Zulip 13.5, web/icons/forward-message.svg
+Copyright: 2013-2023 Cole Bemis, Lucide Contributors 2025 (https://lucide.dev/icons/message-square-share)
 License: ISC (Lucide-ISC.txt)
 Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an Android vector
  drawable.

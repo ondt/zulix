@@ -1,0 +1,12 @@
+<!-- Zulip's web/icons/forward-message.svg (13.5), from Lucide, under the ISC License. Details in
+     licenses/THIRDPARTY.md. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="16"
+    android:viewportHeight="16">
+    <path android:fillColor="#FF000000"
+        android:pathData="M8.378 7.008c-0.255 0.54 -0.343 1.296 -0.075 2.365a0.665 0.665 0 1 1 -1.29 0.324c-0.321 -1.279 -0.258 -2.366 0.163 -3.257c0.422 -0.892 1.16 -1.498 2.017 -1.893c1.177 -0.544 2.646 -0.725 4.08 -0.708l-1.26 -1.26a0.665 0.665 0 1 1 0.94 -0.94l2.51 2.508a0.663 0.663 0 0 1 -0.016 0.956l-2.493 2.494a0.665 0.665 0 0 1 -0.94 -0.94l1.482 -1.483c-1.39 -0.04 -2.744 0.118 -3.745 0.58c-0.654 0.302 -1.117 0.715 -1.373 1.254z" />
+    <path android:fillColor="#FF000000"
+        android:pathData="M8.335 1.67a0.665 0.665 0 1 1 0 1.33H2.833a0.668 0.668 0 0 0 -0.668 0.668V13.73l1.531 -1.531a0.665 0.665 0 0 1 0.47 -0.195h9a0.668 0.668 0 0 0 0.669 -0.668V9.083a0.665 0.665 0 1 1 1.33 0v2.252a1.998 1.998 0 0 1 -1.998 1.998H4.442L1.97 15.805a0.665 0.665 0 0 1 -1.135 -0.47V3.668A1.998 1.998 0 0 1 2.833 1.67h5.502z" />
+</vector>

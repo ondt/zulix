@@ -38,7 +38,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
@@ -62,7 +64,12 @@ fun ComposeBox(
     realm: RealmState,
     onSend: (String) -> Unit,
     modifier: Modifier = Modifier,
-) = ComposeArea(state, placeholder.text, placeholder, realm, modifier) { isTooLong ->
+    /** A message is being fetched to quote here. */
+    isQuoting: Boolean = false,
+    focus: FocusRequester = remember { FocusRequester() },
+) = ComposeArea(state, placeholder.text, placeholder, realm, modifier, focus = focus, header = {
+    if (isQuoting) QuotingNotice()
+}) { isTooLong ->
     ComposeButton(
         onClick = {
             onSend(state.text.toString().trim())
@@ -71,6 +78,14 @@ fun ComposeBox(
         enabled = state.text.isNotBlank() && !isTooLong,
     ) { AppIcon(R.drawable.ic_send, contentDescription = stringResource(R.string.send)) }
 }
+
+@Composable
+private fun QuotingNotice() = Text(
+    stringResource(R.string.quoting),
+    Modifier.padding(start = 16.dp, top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+    color = ZulixTheme.colors.textMuted,
+    style = MaterialTheme.typography.bodySmall,
+)
 
 /** The square button beside the text. */
 @Composable

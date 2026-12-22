@@ -2,6 +2,7 @@ package dev.ondt.zulix.ui.newconversation
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -11,6 +12,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
@@ -39,21 +42,31 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedFactory
+import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulix.R
+import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.data.DraftStore
+import dev.ondt.zulix.data.PendingQuote
 import dev.ondt.zulix.data.SessionManager
+import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
@@ -63,20 +76,105 @@ import dev.ondt.zulix.ui.compose.folded
 import dev.ondt.zulix.ui.feed.StatusEmoji
 import dev.ondt.zulix.ui.feed.StatusEmojiView
 import dev.ondt.zulix.ui.feed.statusEmojiOf
+import dev.ondt.zulix.ui.home.DirectAvatar
 import dev.ondt.zulix.ui.home.HomeStates
+import dev.ondt.zulix.ui.home.RecentBase
 import dev.ondt.zulix.ui.home.SectionTitle
+import dev.ondt.zulix.ui.home.conversationName
+import dev.ondt.zulix.ui.home.nameStyle
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.filledButtonColors
 import dev.ondt.zulix.ui.theme.textFieldColors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import javax.inject.Inject
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.io.IOException
 
-@HiltViewModel
-class NewConversationViewModel @Inject constructor(sessions: SessionManager, states: HomeStates) : ViewModel() {
-    val realm = sessions.requireLogin().session.state
+@HiltViewModel(assistedFactory = NewConversationViewModel.Factory::class)
+class NewConversationViewModel @AssistedInject constructor(
+    @Assisted screen: Screen.NewConversation,
+    sessions: SessionManager,
+    states: HomeStates,
+    private val drafts: DraftStore,
+) : ViewModel() {
+    @AssistedFactory
+    interface Factory {
+        fun create(screen: Screen.NewConversation): NewConversationViewModel
+    }
+
+    private val login = sessions.requireLogin()
+    private val session = login.session
+    val realm = session.state
 
     /** Worked out ahead by [HomeStates.keepWarm], so the picker has them from its first frame. */
-    val choices: StateFlow<PickerChoices?> = states.picker(sessions.requireLogin())
+    val choices: StateFlow<PickerChoices?> = states.picker(login)
+
+    private val forward = screen.forward
+
+    /**
+     * For forwarding: where you may want it, newest first, without the conversation it's from. Null
+     * until worked out. As it was when the screen opened, so nothing moves from under your finger.
+     */
+    val recent: StateFlow<List<Choice<Conversation>>?> = flow {
+        emit(if (forward == null) emptyList() else states.recentBase(login).filterNotNull().first().choices(except = forward.conversation))
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** The Markdown of the message to forward, fetched while you choose where. */
+    private var source: String? = null
+
+    init {
+        if (forward != null) {
+            viewModelScope.launch { source = ignoringFailure { session.api.messageSource(forward.id) } }
+        }
+    }
+
+    /** For forwarding: the channel's topics, newest first. */
+    fun topics(channelId: Int): Flow<List<Choice<String>>> = combine(
+        session.shownTopics(channelId),
+        realm.filterNotNull().map { it.emptyTopicName }.distinctUntilChanged(),
+    ) { shown, emptyName -> shown.topics.map { Choice(it.name, it.name.ifEmpty { emptyName }.folded()) } }
+        .flowOn(Dispatchers.Default)
+
+    suspend fun refreshTopics(channelId: Int) {
+        ignoringFailure { session.refreshTopicList(channelId, learn = false) }
+    }
+
+    /** The conversation chosen writes the forwarded message, and says so if it can't be fetched. */
+    fun onStart(conversation: Conversation) {
+        if (forward != null) drafts.quoteLater(conversation, PendingQuote(forward, isForward = true, source))
+    }
+
+    private suspend fun <T> ignoringFailure(request: suspend () -> T): T? = try {
+        request()
+    } catch (_: IOException) {
+        null
+    } catch (_: ZulipException) {
+        null
+    }
+}
+
+/** The conversations to forward to, with the channel's and the topic's name or the people's to match. */
+private fun RecentBase.choices(except: Conversation): List<Choice<Conversation>> = conversations.mapNotNull { recent ->
+    val conversation = recent.conversation
+    val name = when (conversation) {
+        is Conversation.Topic -> {
+            val channel = realm.channels[conversation.channelId]?.takeIf { !it.isArchived } ?: return@mapNotNull null
+            "${channel.name} ${realm.topicName(conversation.topic)}"
+        }
+
+        is Conversation.Direct -> realm.directName(conversation)
+    }
+    if (conversation == except) null else Choice(conversation, name.folded())
 }
 
 /** A channel or person the picker lists, with the name the filter field matches. */
@@ -97,15 +195,34 @@ fun RealmState.pickerChoices(): PickerChoices {
 
 @Composable
 fun NewConversationScreen(
-    channelId: Int?,
+    screen: Screen.NewConversation,
     onBack: () -> Unit,
     onStart: (Conversation) -> Unit,
-    viewModel: NewConversationViewModel = hiltViewModel(),
+    viewModel: NewConversationViewModel =
+        hiltViewModel<NewConversationViewModel, NewConversationViewModel.Factory> { it.create(screen) },
 ) {
     val realm by viewModel.realm.collectAsStateWithLifecycle()
     val choices by viewModel.choices.collectAsStateWithLifecycle()
-    realm?.let { NewConversationContent(channelId, it, choices, onBack, onStart) }
+    val recent by viewModel.recent.collectAsStateWithLifecycle()
+    val start = { conversation: Conversation ->
+        viewModel.onStart(conversation)
+        onStart(conversation)
+    }
+    // Recent conversations come first, and would push down what's there already.
+    if (screen.forward != null && recent == null) return
+    val forwarding = remember(screen, recent, viewModel) {
+        screen.forward?.let { Forwarding(it.conversation, recent.orEmpty(), viewModel::topics, viewModel::refreshTopics) }
+    }
+    realm?.let { NewConversationContent(screen.channelId, it, choices, onBack, start, forwarding) }
 }
+
+/** What choosing where to forward a message offers besides people and channels: where it's likely to go. */
+class Forwarding(
+    val from: Conversation,
+    val recent: List<Choice<Conversation>>,
+    val topics: (channelId: Int) -> Flow<List<Choice<String>>>,
+    val refreshTopics: suspend (channelId: Int) -> Unit,
+)
 
 /** Pick people to message them, or a channel and then name a topic. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -117,6 +234,8 @@ fun NewConversationContent(
     choices: PickerChoices?,
     onBack: () -> Unit,
     onStart: (Conversation) -> Unit,
+    /** Null for a new conversation. */
+    forwarding: Forwarding? = null,
 ) {
     var channelId by rememberSaveable { mutableStateOf(initialChannelId) }
     val channel = channelId?.let(realm.channels::get)
@@ -124,10 +243,10 @@ fun NewConversationContent(
         topBar = {
             TopAppBar(
                 title = {
-                    val title = if (channel != null) {
-                        stringResource(R.string.new_conversation_topic_in, channel.name)
-                    } else {
-                        stringResource(R.string.new_message)
+                    val title = when {
+                        channel == null -> stringResource(if (forwarding == null) R.string.new_message else R.string.forward_title)
+                        forwarding == null -> stringResource(R.string.new_conversation_topic_in, channel.name)
+                        else -> stringResource(R.string.forward_to, channel.name)
                     }
                     Text(
                         title,
@@ -151,13 +270,16 @@ fun NewConversationContent(
     ) { padding ->
         Column(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize().imePadding()) {
             if (channel != null) {
-                TopicForm(channel, realm, onStart)
+                TopicForm(channel, realm, onStart, forwarding)
             } else {
                 RecipientPicker(
                     realm,
                     choices ?: remember(realm.users, realm.channels) { realm.pickerChoices() },
-                    { channelId = it.id },
+                    {
+                        if (forwarding != null && it.isGeneralChatOnly) onStart(Conversation.Topic(it.id, "")) else channelId = it.id
+                    },
                     onStart,
+                    forwarding,
                 )
             }
         }
@@ -165,36 +287,81 @@ fun NewConversationContent(
 }
 
 @Composable
-private fun TopicForm(channel: Channel, realm: RealmState, onStart: (Conversation) -> Unit) {
-    var topic by rememberSaveable { mutableStateOf("") }
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+private fun TopicForm(channel: Channel, realm: RealmState, onStart: (Conversation) -> Unit, forwarding: Forwarding?) {
+    // As in the web app, a forwarded message starts with the topic it's from. Selected, so typing replaces it.
+    val suggested = (forwarding?.from as? Conversation.Topic)?.topic.orEmpty()
+    var field by rememberSaveable(stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(suggested, TextRange(0, suggested.length)))
+    }
+    val topic = field.text
     val canStart = topic.isNotBlank() || !realm.mandatoryTopics
     fun start() {
         if (canStart) onStart(Conversation.Topic(channel.id, topic.trim()))
     }
-    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        OutlinedTextField(
-            topic, { if (it.codePointCount(0, it.length) <= realm.maxTopicLength) topic = it },
-            Modifier.fillMaxWidth().focusRequester(focus),
-            label = { Text(stringResource(R.string.new_conversation_topic)) },
-            placeholder = { if (!realm.mandatoryTopics) Text(realm.emptyTopicName, fontStyle = FontStyle.Italic) },
-            singleLine = true, colors = textFieldColors(),
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Go),
-            keyboardActions = KeyboardActions(onGo = { start() }),
-        )
-        Button(::start, enabled = canStart, colors = filledButtonColors()) { Text(stringResource(R.string.new_conversation_start)) }
+    // Until you type, all of them.
+    val topics = forwarding?.let { topicChoices(channel, it, if (topic == suggested) "" else topic) }.orEmpty()
+    // The field scrolls too: beside the keyboard in landscape there's no room for both.
+    LazyColumn(Modifier.fillMaxSize()) {
+        item(key = "form") {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                val focus = remember { FocusRequester() }
+                LaunchedEffect(Unit) { focus.requestFocus() }
+                OutlinedTextField(
+                    field, { if (it.text.codePointCount(0, it.text.length) <= realm.maxTopicLength) field = it },
+                    Modifier.fillMaxWidth().focusRequester(focus),
+                    label = { Text(stringResource(R.string.new_conversation_topic)) },
+                    placeholder = { if (!realm.mandatoryTopics) Text(realm.emptyTopicName, fontStyle = FontStyle.Italic) },
+                    singleLine = true, colors = textFieldColors(),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Go),
+                    keyboardActions = KeyboardActions(onGo = { start() }),
+                )
+                Button(::start, enabled = canStart, colors = filledButtonColors()) {
+                    Text(stringResource(if (forwarding == null) R.string.new_conversation_start else R.string.forward_continue))
+                }
+            }
+        }
+        if (topics.isNotEmpty()) item(key = "topics") { SectionTitle(stringResource(R.string.forward_topics)) }
+        items(topics, key = { "t$it" }) { name ->
+            val conversation = Conversation.Topic(channel.id, name)
+            Text(
+                realm.topicName(name),
+                Modifier.fillMaxWidth().clickable { onStart(conversation) }
+                    .heightIn(min = 48.dp).padding(horizontal = 16.dp).wrapContentHeight(),
+                fontStyle = conversation.nameStyle,
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
+/** The names of the channel's topics that match [query], to forward to with a tap. */
 @Composable
-private fun RecipientPicker(realm: RealmState, choices: PickerChoices, onPickChannel: (Channel) -> Unit, onStart: (Conversation) -> Unit) {
+private fun topicChoices(channel: Channel, forwarding: Forwarding, query: String): List<String> {
+    LaunchedEffect(channel.id) { forwarding.refreshTopics(channel.id) }
+    val topics by remember(channel.id) { forwarding.topics(channel.id) }.collectAsStateWithLifecycle(emptyList())
+    val words = remember(query) { filterWords(query) }
+    return remember(topics, words) { topics.filter { it.matches(words) }.map { it.value } }
+}
+
+@Composable
+private fun RecipientPicker(
+    realm: RealmState,
+    choices: PickerChoices,
+    onPickChannel: (Channel) -> Unit,
+    onStart: (Conversation) -> Unit,
+    forwarding: Forwarding?,
+) {
     var query by rememberSaveable { mutableStateOf("") }
     var pickedIds by rememberSaveable { mutableStateOf(emptyList<Int>()) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
 
     val words = remember(query) { filterWords(query) }
+    val recent = remember(forwarding, words) {
+        forwarding?.recent.orEmpty().asSequence().filter { it.matches(words) }.take(MAX_RECENT).map { it.value }.toList()
+    }
     val channels = remember(choices, words) { choices.channels.filter { it.matches(words) }.map { it.value } }
     val people = remember(choices, words, pickedIds) {
         choices.people.filter { it.value.id !in pickedIds && it.matches(words) }.map { it.value }
@@ -205,7 +372,13 @@ private fun RecipientPicker(realm: RealmState, choices: PickerChoices, onPickCha
             query,
             { query = it },
             Modifier.fillMaxWidth().focusRequester(focus),
-            placeholder = { Text(stringResource(R.string.new_conversation_filter)) },
+            placeholder = {
+                Text(
+                    stringResource(if (forwarding == null) R.string.new_conversation_filter else R.string.forward_filter),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
             leadingIcon = { AppIcon(R.drawable.ic_filter_alt) },
             singleLine = true,
             colors = textFieldColors(),
@@ -230,13 +403,17 @@ private fun RecipientPicker(realm: RealmState, choices: PickerChoices, onPickCha
                     )
                 }
                 TextButton({ onStart(Conversation.Direct.of(pickedIds, realm.selfUserId)) }) {
-                    Text(stringResource(R.string.new_conversation_start))
+                    Text(stringResource(if (forwarding == null) R.string.new_conversation_start else R.string.forward_continue))
                 }
             }
         }
     }
     LazyColumn(Modifier.fillMaxSize()) {
-        // Once you've picked someone, this is a direct message and channels no longer apply.
+        // Once you've picked someone, this is a direct message to them, and the others no longer apply.
+        if (recent.isNotEmpty() && pickedIds.isEmpty()) {
+            item(key = "recent") { SectionTitle(stringResource(R.string.forward_recent)) }
+            items(recent, key = { "r$it" }) { RecentRow(it, realm) { onStart(it) } }
+        }
         if (channels.isNotEmpty() && pickedIds.isEmpty()) {
             item(key = "channels") { SectionTitle(stringResource(R.string.section_channels)) }
             items(channels, key = { "c${it.id}" }) { channel ->
@@ -254,16 +431,52 @@ private fun RecipientPicker(realm: RealmState, choices: PickerChoices, onPickCha
                 }
             }
         }
-        if (people.isEmpty() && (channels.isEmpty() || pickedIds.isNotEmpty())) {
+        if (people.isEmpty() && ((channels.isEmpty() && recent.isEmpty()) || pickedIds.isNotEmpty())) {
             item(key = "none") { Text(stringResource(R.string.no_matches), Modifier.padding(16.dp), color = ZulixTheme.colors.textMuted) }
         }
     }
 }
 
+/** Enough for where you usually write, with the channels still in sight. */
+private const val MAX_RECENT = 5
+
 /** What each name must contain to match the filter field's [query]. */
 internal fun filterWords(query: String): List<String> = query.folded().split(' ').filter { it.isNotEmpty() }
 
 internal fun Choice<*>.matches(words: List<String>) = words.all { it in folded }
+
+@Composable
+private fun RecentRow(conversation: Conversation, realm: RealmState, onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 6.dp),
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    val channel = (conversation as? Conversation.Topic)?.let { realm.channel(it.channelId) }
+    Box(Modifier.width(28.dp), contentAlignment = Alignment.Center) {
+        when (conversation) {
+            is Conversation.Topic -> ChannelIcon(channel, size = 20.dp)
+            is Conversation.Direct -> DirectAvatar(conversation, realm, 28, groupIcon = ZulixTheme.colors.icon)
+        }
+    }
+    Column {
+        Text(
+            conversationName(conversation, realm),
+            fontStyle = conversation.nameStyle,
+            style = MaterialTheme.typography.bodyLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (conversation is Conversation.Topic) {
+            Text(
+                channel?.name.orEmpty(),
+                style = MaterialTheme.typography.bodySmall,
+                color = ZulixTheme.colors.textMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
 
 @Composable
 internal fun PickerRow(name: String, onClick: () -> Unit, status: StatusEmoji? = null, icon: @Composable () -> Unit) = Row(

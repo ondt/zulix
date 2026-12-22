@@ -19,6 +19,7 @@ import dev.ondt.zulix.core.session.canToggleLinkPreviews
 import dev.ondt.zulix.core.session.canViewEditHistory
 import dev.ondt.zulix.core.session.canViewReadReceipts
 import dev.ondt.zulix.ui.Screen
+import dev.ondt.zulix.ui.compose.QuotedMessage
 import dev.ondt.zulix.ui.content.MessageLength
 import dev.ondt.zulix.ui.history.editHistory
 import dev.ondt.zulix.ui.history.editHistoryAction
@@ -66,6 +67,13 @@ enum class MessageAction(
                 open(Screen.Feed(Narrow.InConversation(message.conversation), message.id))
             }
         },
+    ),
+
+    FORWARD(
+        "forward",
+        Group.REPLY,
+        Look(R.string.action_forward, R.drawable.ic_forward_message, R.string.action_forward_short),
+        run = { open(Screen.NewConversation(forward = QuotedMessage(message))) },
     ),
 
     EDIT(

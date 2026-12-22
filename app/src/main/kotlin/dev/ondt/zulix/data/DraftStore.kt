@@ -5,9 +5,13 @@ import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.session.MessageEdit
 import dev.ondt.zulix.core.session.MessageEdits
+import dev.ondt.zulix.ui.compose.QuotedMessage
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
+
+/** A message to quote, or to forward, and its Markdown if that's here already. */
+class PendingQuote(val message: QuotedMessage, val isForward: Boolean = false, val source: String? = null)
 
 /** Unsent text, messages to quote in it, and the text of unsaved edits, kept while the app runs. */
 @Singleton
@@ -20,15 +24,15 @@ class DraftStore @Inject constructor() {
         if (text.isBlank()) drafts.remove(conversation) else drafts[conversation] = text
     }
 
-    private val quotes = ConcurrentHashMap<Conversation, Message>()
+    private val quotes = ConcurrentHashMap<Conversation, PendingQuote>()
 
-    /** Quotes [message] in its conversation's compose box, the next time that opens. */
-    fun quoteLater(message: Message) {
-        quotes[message.conversation] = message
+    /** Adds [quote] to the text in [conversation]'s compose box, the next time that opens. */
+    fun quoteLater(conversation: Conversation, quote: PendingQuote) {
+        quotes[conversation] = quote
     }
 
     /** The message to quote in [conversation], once. */
-    fun takeQuote(conversation: Conversation): Message? = quotes.remove(conversation)
+    fun takeQuote(conversation: Conversation): PendingQuote? = quotes.remove(conversation)
 
     private val edits = ConcurrentHashMap<Long, TextFieldState>()
 
