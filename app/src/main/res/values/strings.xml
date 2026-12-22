@@ -201,6 +201,8 @@
     <string name="today">Today</string>
     <string name="yesterday">Yesterday</string>
     <string name="edited">EDITED</string>
+    <!-- In the place of EDITED while an edit is on its way. -->
+    <string name="edit_saving_notice">SAVING</string>
     <string name="spoiler">Spoiler</string>
     <string name="copy_code">Copy code</string>
     <string name="copied">Copied</string>
@@ -230,6 +232,8 @@
     <string name="action_copy_link_short">Copy link</string>
     <string name="action_quote">Quote message</string>
     <string name="action_quote_short">Quote</string>
+    <string name="action_edit">Edit message</string>
+    <string name="action_edit_short">Edit</string>
     <string name="action_star">Star</string>
     <string name="action_unstar">Unstar</string>
     <string name="action_mark_unread">Mark as unread from here</string>
@@ -292,6 +296,27 @@
         <item quantity="one"><xliff:g id="count">%d</xliff:g> character over the limit</item>
         <item quantity="other"><xliff:g id="count">%d</xliff:g> characters over the limit</item>
     </plurals>
+
+    <!-- Editing a message in the compose box -->
+    <string name="edit_banner">Editing message</string>
+    <string name="edit_message_field">Edit message</string>
+    <string name="edit_loading">Loading the message…</string>
+    <string name="edit_empty_hint">Save to delete the content</string>
+    <string name="edit_save">Save</string>
+    <string name="edit_saving">Saving</string>
+    <string name="edit_cancel">Cancel editing</string>
+    <string name="edit_minutes_left"><xliff:g id="minutes">%d</xliff:g> min to edit</string>
+    <string name="edit_seconds_left"><xliff:g id="seconds">%d</xliff:g> sec to edit</string>
+    <string name="edit_time_up">Time\'s up!</string>
+    <string name="edit_failed">Error editing message: <xliff:g id="reason">%s</xliff:g></string>
+    <string name="edit_elsewhere">Message was edited by another client.</string>
+    <string name="edit_deleted">This message was deleted.</string>
+    <string name="detached_title">Delete uploaded files?</string>
+    <string name="detached_text">The following uploaded files are no longer attached to any messages. Would you like to delete them entirely?</string>
+    <string name="detached_text_history">The following uploaded files are no longer attached to any messages. They can still be accessed from this message\'s edit history. Would you like to delete them entirely?</string>
+    <string name="detached_delete">Delete</string>
+    <string name="detached_keep">Don\'t delete</string>
+    <string name="detached_failed">One or more files could not be deleted.</string>
 
     <!-- New conversation -->
     <string name="new_conversation_filter">Filter people and channels</string>

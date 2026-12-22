@@ -31,6 +31,8 @@ sealed interface FeedItem {
         val isTopEdge: Boolean = showSender,
         val isBottomEdge: Boolean = true,
         val tint: MentionTint? = null,
+        /** An edit of yours is on its way to the server. */
+        val isSaving: Boolean = false,
     ) : FeedItem {
         override val key get() = message.id
     }
@@ -43,7 +45,14 @@ sealed interface FeedItem {
  * Lays out messages the way the web app groups them, newest first because the
  * list is drawn from the bottom up. [showRecipients] is for feeds that mix conversations.
  */
-fun feedItems(messages: List<Message>, outgoing: List<OutgoingMessage>, showRecipients: Boolean, realm: RealmState): List<FeedItem> {
+fun feedItems(
+    messages: List<Message>,
+    outgoing: List<OutgoingMessage>,
+    showRecipients: Boolean,
+    realm: RealmState,
+    /** The messages with an edit on its way. */
+    saving: Set<Long> = emptySet(),
+): List<FeedItem> {
     val items = ArrayList<FeedItem>(messages.size + outgoing.size + 8)
     var previous: Message? = null
     for (message in messages) {
@@ -60,6 +69,7 @@ fun feedItems(messages: List<Message>, outgoing: List<OutgoingMessage>, showReci
             showSender,
             message.reactionChips(realm),
             tint = message.mentionTint(realm.selfUserId) { it in realm.channels },
+            isSaving = message.id in saving,
         )
         previous = message
     }

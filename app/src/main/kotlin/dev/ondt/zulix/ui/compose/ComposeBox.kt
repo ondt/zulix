@@ -33,6 +33,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -60,16 +62,52 @@ fun ComposeBox(
     realm: RealmState,
     onSend: (String) -> Unit,
     modifier: Modifier = Modifier,
+) = ComposeArea(state, placeholder.text, placeholder, realm, modifier) { isTooLong ->
+    ComposeButton(
+        onClick = {
+            onSend(state.text.toString().trim())
+            state.clearText()
+        },
+        enabled = state.text.isNotBlank() && !isTooLong,
+    ) { AppIcon(R.drawable.ic_send, contentDescription = stringResource(R.string.send)) }
+}
+
+/** The square button beside the text. */
+@Composable
+internal fun ComposeButton(onClick: () -> Unit, enabled: Boolean, content: @Composable () -> Unit) = FilledIconButton(
+    onClick = onClick,
+    modifier = Modifier.size(44.dp),
+    enabled = enabled,
+    shape = RoundedCornerShape(6.dp),
+    colors = IconButtonDefaults.filledIconButtonColors(
+        containerColor = ZulixTheme.colors.sendButton,
+        contentColor = ZulixTheme.colors.onSendButton,
+    ),
+    content = content,
+)
+
+/** What writing a message and editing one share: the text with its suggestions and length limit. */
+@Composable
+internal fun ComposeArea(
+    state: TextFieldState,
+    /** For TalkBack. */
+    label: String,
+    placeholder: AnnotatedString,
+    realm: RealmState,
+    modifier: Modifier = Modifier,
+    readOnly: Boolean = false,
+    focus: FocusRequester = remember { FocusRequester() },
+    header: @Composable () -> Unit = {},
+    button: @Composable (isTooLong: Boolean) -> Unit,
 ) {
     val colors = ZulixTheme.colors
     val latestRealm by rememberUpdatedState(realm)
     val query by remember { derivedStateOf { state.selection.takeIf { it.collapsed }?.let { findQuery(state.text, it.start) } } }
     val suggestions by remember { derivedStateOf { query?.let(latestRealm::suggest).orEmpty() } }
     val excess = state.text.codePointCount() - realm.maxMessageLength
-    val canSend = state.text.isNotBlank() && excess <= 0
 
     Column(modifier.fillMaxWidth().background(colors.composeArea)) {
-        AnimatedVisibility(suggestions.isNotEmpty()) {
+        AnimatedVisibility(suggestions.isNotEmpty() && !readOnly) {
             Column(Modifier.fillMaxWidth().heightIn(max = 220.dp).verticalScroll(rememberScrollState())) {
                 HorizontalDivider(color = colors.divider)
                 suggestions.forEach { suggestion ->
@@ -78,6 +116,7 @@ fun ComposeBox(
             }
         }
         HorizontalDivider(color = colors.divider)
+        header()
         if (excess > 0) {
             Text(
                 pluralStringResource(R.plurals.message_too_long, excess, excess),
@@ -89,7 +128,8 @@ fun ComposeBox(
         Row(Modifier.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
             BasicTextField(
                 state = state,
-                modifier = Modifier.weight(1f).semantics { contentDescription = placeholder.text },
+                modifier = Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = label },
+                readOnly = readOnly,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.text),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 8),
@@ -117,19 +157,7 @@ fun ComposeBox(
                     }
                 },
             )
-            FilledIconButton(
-                onClick = {
-                    onSend(state.text.toString().trim())
-                    state.clearText()
-                },
-                modifier = Modifier.size(44.dp),
-                enabled = canSend,
-                shape = RoundedCornerShape(6.dp),
-                colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = colors.sendButton,
-                    contentColor = colors.onSendButton,
-                ),
-            ) { AppIcon(R.drawable.ic_send, contentDescription = stringResource(R.string.send)) }
+            button(excess > 0)
         }
     }
 }

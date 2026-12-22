@@ -353,6 +353,11 @@ class ZulipApi(
         call<JsonObject>(HttpMethod.Delete, "messages/$messageId")
     }
 
+    /** Deletes a file you uploaded. */
+    suspend fun deleteAttachment(id: Int) {
+        call<JsonObject>(HttpMethod.Delete, "attachments/$id")
+    }
+
     /** Every version of a message, oldest first. Only the moves where the organization shows no more. */
     suspend fun messageHistory(messageId: Long): List<ApiMessageVersion> {
         @Serializable

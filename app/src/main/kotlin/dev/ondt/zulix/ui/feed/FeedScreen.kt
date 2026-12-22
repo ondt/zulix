@@ -94,6 +94,7 @@ import dev.ondt.zulix.ui.components.channelClickable
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.withoutBottom
 import dev.ondt.zulix.ui.compose.ComposeBox
+import dev.ondt.zulix.ui.compose.EditBox
 import dev.ondt.zulix.ui.compose.composeTarget
 import dev.ondt.zulix.ui.compose.insertBlock
 import dev.ondt.zulix.ui.content.ContentEnvironment
@@ -143,7 +144,9 @@ fun FeedScreen(
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
             when (effect) {
-                is FeedEffect.InsertText -> composeState.insertBlock(effect.text)
+                // Into the text that shows.
+                is FeedEffect.InsertText ->
+                    (viewModel.edit.value?.takeIf { it.source != null }?.let(viewModel::editText) ?: composeState).insertBlock(effect.text)
 
                 is FeedEffect.Failed -> launch {
                     snackbar.showSnackbar((effect.error as? ZulipException)?.message ?: resources.getString(R.string.error_offline))
@@ -187,7 +190,21 @@ fun FeedScreen(
             pressed = pressed,
             composeBox = viewModel.conversation?.let { conversation ->
                 { realm ->
-                    ComposeBox(composeState, composePlaceholder(conversation, realm), realm, onSend = viewModel::send)
+                    val edit by viewModel.edit.collectAsStateWithLifecycle()
+                    when (val current = edit) {
+                        // The draft stays in composeState during an edit, and shows again after it.
+                        null -> ComposeBox(composeState, composePlaceholder(conversation, realm), realm, onSend = viewModel::send)
+
+                        else -> EditBox(
+                            current,
+                            remember(current.id, current.source) { viewModel.editText(current) },
+                            realm,
+                            takeFocus = { viewModel.takeEditFocus(current) },
+                            onSave = { viewModel.saveEdit(current, it) },
+                            onCancel = { viewModel.cancelEdit(current) },
+                            onRetry = { viewModel.retryEdit(current) },
+                        )
+                    }
                 }
             },
         )
@@ -230,6 +247,7 @@ fun FeedScreen(
             )
         }
     }
+    DetachedFilesDialog(viewModel, realm)
     actionDialog?.let { dialog -> dialog { actionDialog = null } }
     reactingTo?.let { message ->
         EmojiPickerSheet(

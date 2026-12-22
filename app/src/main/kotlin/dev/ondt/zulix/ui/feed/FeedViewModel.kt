@@ -1,5 +1,6 @@
 package dev.ondt.zulix.ui.feed
 
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.assisted.Assisted
@@ -7,6 +8,7 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulix.core.api.Anchor
+import dev.ondt.zulix.core.api.ApiAttachment
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.content.messageLink
 import dev.ondt.zulix.core.model.Conversation
@@ -16,6 +18,7 @@ import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.FeedState
+import dev.ondt.zulix.core.session.MessageEdit
 import dev.ondt.zulix.core.session.MessageWindow
 import dev.ondt.zulix.core.session.OutgoingMessage
 import dev.ondt.zulix.core.session.RealmState
@@ -37,6 +40,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -104,12 +108,19 @@ class FeedViewModel @AssistedInject constructor(
     @Volatile
     private var lastItems: List<FeedItem> = emptyList()
 
-    private fun buildState(realm: RealmState, feed: FeedState, outgoing: List<OutgoingMessage>, typing: Set<Int>): FeedUiState {
+    private fun buildState(
+        realm: RealmState,
+        feed: FeedState,
+        outgoing: List<OutgoingMessage>,
+        typing: Set<Int>,
+        saving: Set<Long>,
+    ): FeedUiState {
         val items = feedItems(
             messages = feed.messages,
             outgoing = if (feed.isLoaded && feed.hasNewest) outgoing else emptyList(),
             showRecipients = conversation == null,
             realm = realm,
+            saving = saving,
         )
         lastItems = reuseUnchanged(lastItems, items)
         return FeedUiState(realm, feed, lastItems, typing)
@@ -117,12 +128,19 @@ class FeedViewModel @AssistedInject constructor(
 
     private fun outgoingHere(outgoing: List<OutgoingMessage>) = outgoing.filter { it.conversation == conversation }
     private fun typingHere(typing: Map<Conversation, Set<Int>>) = conversation?.let(typing::get).orEmpty()
+    private fun savingIds(edits: List<MessageEdit>) = edits.filter { it.isSaving }.mapTo(HashSet()) { it.message.id }
 
     /** A feed that's loaded already shows from the first frame, without a moment of the spinner. */
     private fun loadedState(): FeedUiState? {
         val realm = session.state.value ?: return null
         val feed = openFeed.value.feed.state.value.takeIf { it.isLoaded } ?: return null
-        return buildState(realm, feed, outgoingHere(session.outgoing.value), typingHere(session.typing.value))
+        return buildState(
+            realm,
+            feed,
+            outgoingHere(session.outgoing.value),
+            typingHere(session.typing.value),
+            savingIds(session.edits.all.value),
+        )
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -131,6 +149,7 @@ class FeedViewModel @AssistedInject constructor(
         openFeed.flatMapLatest { it.feed.state },
         session.outgoing.map(::outgoingHere),
         session.typing.map(::typingHere),
+        session.edits.all.map(::savingIds).distinctUntilChanged(),
         ::buildState,
     ).flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), loadedState())
 
@@ -189,6 +208,38 @@ class FeedViewModel @AssistedInject constructor(
     fun saveDraft(text: String) {
         conversation?.let { drafts[it] = text }
     }
+
+    private fun editHere(edits: List<MessageEdit>) = edits.lastOrNull { it.message.conversation == conversation && !it.isSaved }
+
+    /** The edit this conversation's compose box shows, until it's saved or cancelled. Then the one before it, if that's still open. */
+    val edit: StateFlow<MessageEdit?> = session.edits.all.map(::editHere)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, editHere(session.edits.all.value))
+
+    init {
+        viewModelScope.launch { session.edits.all.collect(drafts::keepEdits) }
+    }
+
+    /** Opens [message] for editing in its conversation's compose box. */
+    fun edit(message: Message) {
+        // Another one open there stays only if there's something to lose.
+        session.edits.all.value
+            .filter { it.message.conversation == message.conversation && it.message.id != message.id }
+            .filter { !it.isSaving && drafts.isUnchanged(it) }
+            .forEach { session.edits.cancel(it.id) }
+        drafts.focusOnEdit(message)
+        session.edits.start(message)
+    }
+
+    fun editText(edit: MessageEdit): TextFieldState = drafts.editText(edit)
+    fun takeEditFocus(edit: MessageEdit): Boolean = drafts.takeEditFocus(edit)
+    fun saveEdit(edit: MessageEdit, text: String) = session.edits.save(edit.id, text)
+    fun cancelEdit(edit: MessageEdit) = session.edits.cancel(edit.id)
+    fun retryEdit(edit: MessageEdit) = session.edits.retry(edit.id)
+
+    /** Files that an edit left in no message, to ask whether to delete them. */
+    val detachedFiles: StateFlow<List<ApiAttachment>> = session.edits.detached
+    suspend fun deleteDetachedFiles() = session.edits.deleteDetached()
+    fun keepDetachedFiles() = session.edits.keepDetached()
 
     fun loadOlder() = openFeed.value.feed.loadOlder()
     fun loadNewer() = openFeed.value.feed.loadNewer()

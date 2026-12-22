@@ -1,5 +1,6 @@
 package dev.ondt.zulix.ui.feed
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -197,7 +198,11 @@ private fun MessageRowContent(
                 isBot = sender?.isBot == true,
                 time = Times.time(message.sentAt, LocalContentEnvironment.current.use24HourTime),
                 isStarred = message.isStarred,
-                isEdited = message.showsEdited,
+                notice = when {
+                    item.isSaving -> R.string.edit_saving_notice
+                    message.showsEdited -> R.string.edited
+                    else -> null
+                },
                 meMessage = message.content.takeIf { message.isMeMessage },
                 statusEmoji = statusEmoji,
             ) {
@@ -216,12 +221,12 @@ private fun MessageRowContent(
 }
 
 /**
- * "EDITED", as the web app's .message_edit_notice (message_row.css): small, the text's color at
+ * "EDITED", or "SAVING" while an edit is on its way, as the web app's .message_edit_notice (message_row.css): small, the text's color at
  * half opacity, on one line, cut short with an ellipsis where there's no room.
  */
 @Composable
-private fun EditedMarker(modifier: Modifier) = Text(
-    stringResource(R.string.edited),
+private fun EditNotice(@StringRes text: Int, modifier: Modifier) = Text(
+    stringResource(text),
     modifier,
     maxLines = 1,
     overflow = TextOverflow.Ellipsis,
@@ -247,7 +252,8 @@ private fun MessageLayout(
     isBot: Boolean,
     time: String,
     isStarred: Boolean,
-    isEdited: Boolean,
+    /** EDITED or SAVING. */
+    @StringRes notice: Int?,
     meMessage: MessageContent?,
     meAlpha: Float = 1f,
     statusEmoji: StatusEmoji? = null,
@@ -262,7 +268,7 @@ private fun MessageLayout(
             // The web app's "edited" grid area: centered on the first line, with 5.5px to spare at its end.
             val firstLine = with(LocalDensity.current) { MaterialTheme.typography.bodyLarge.lineHeight.toDp() }
             Box(Modifier.width(AvatarSize + 10.dp).height(firstLine).padding(end = 6.dp), contentAlignment = Alignment.CenterStart) {
-                if (isEdited) EditedMarker(Modifier)
+                if (notice != null) EditNotice(notice, Modifier)
             }
         }
         CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.bodyLarge.copy(color = colors.text)) {
@@ -274,7 +280,7 @@ private fun MessageLayout(
                                 Box(Modifier.weight(1f, fill = false).alignByBaseline().alpha(meAlpha)) {
                                     MessageContentView(meMessage.withoutMeCommand(name))
                                 }
-                                if (isEdited) EditedMarker(Modifier.padding(start = 4.dp).alignByBaseline())
+                                if (notice != null) EditNotice(notice, Modifier.padding(start = 4.dp).alignByBaseline())
                             }
                         } else {
                             Row(Modifier.weight(1f).alignByBaseline()) {
@@ -295,7 +301,7 @@ private fun MessageLayout(
                                         colors.botIcon,
                                     )
                                 }
-                                if (isEdited) EditedMarker(Modifier.padding(start = 6.dp).alignByBaseline())
+                                if (notice != null) EditNotice(notice, Modifier.padding(start = 6.dp).alignByBaseline())
                             }
                         }
                         if (isStarred) {
@@ -368,7 +374,7 @@ fun OutgoingRow(
         val meMessage = if (message.isMeMessage) MessageContent(listOf(Block.Paragraph(listOf(Inline.Text(message.content))))) else null
         MessageLayout(
             item.showSender, self?.name.orEmpty(), self?.avatarUrl, isBot = false, time = "", isStarred = false,
-            isEdited = false, meMessage, alpha, statusEmoji,
+            notice = null, meMessage, alpha, statusEmoji,
         ) {
             if (meMessage == null) Text(message.content, Modifier.alpha(alpha))
             if (error != null) {

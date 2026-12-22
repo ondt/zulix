@@ -15,6 +15,7 @@ import dev.ondt.zulix.core.session.canEditContent
 import dev.ondt.zulix.ui.Screen
 import kotlinx.coroutines.Job
 import java.time.Instant
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Everything the menu of a message can do, in the menu's order, which is the web app's
@@ -53,6 +54,24 @@ enum class MessageAction(
             } else {
                 viewModel.quoteInConversation(message)
                 open(Screen.Feed(Narrow.InConversation(message.conversation), message.id))
+            }
+        },
+    ),
+
+    EDIT(
+        "edit",
+        Group.CHANGE,
+        Look(R.string.action_edit, R.drawable.ic_edit, R.string.action_edit_short),
+        isShown = { realm.canEditContent(message, now) },
+        run = {
+            // The menu may have been open for a while. The web app allows 5 seconds, then shows the source.
+            if (!realm.canEditContent(message, Instant.now(), grace = 5.seconds)) {
+                VIEW_SOURCE.run(this)
+            } else {
+                viewModel.edit(message)
+                if (viewModel.conversation != message.conversation) {
+                    open(Screen.Feed(Narrow.InConversation(message.conversation), message.id))
+                }
             }
         },
     ),

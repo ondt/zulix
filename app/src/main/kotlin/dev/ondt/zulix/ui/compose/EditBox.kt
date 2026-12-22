@@ -1,0 +1,190 @@
+package dev.ondt.zulix.ui.compose
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.dp
+import dev.ondt.zulix.R
+import dev.ondt.zulix.core.api.ZulipException
+import dev.ondt.zulix.core.session.MessageEdit
+import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.components.AppIconButton
+import dev.ondt.zulix.ui.components.errorMessage
+import dev.ondt.zulix.ui.theme.ZulixTheme
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import java.time.Instant
+import kotlin.time.Duration
+
+/**
+ * The compose box while it edits a message you sent, in place of the one for new messages: the
+ * web app's message_edit_form.hbs, laid out for a phone.
+ */
+@Composable
+fun EditBox(
+    edit: MessageEdit,
+    /** What you typed. Until the message's Markdown is here, it's empty and can't be changed. */
+    text: TextFieldState,
+    realm: RealmState,
+    /** Whether you just chose to edit it, once: then the keyboard opens. Coming back to an open edit leaves it closed. */
+    takeFocus: () -> Boolean,
+    onSave: (String) -> Unit,
+    onCancel: () -> Unit,
+    onRetry: () -> Unit,
+) {
+    val timeLeft = timeLeft(edit, realm.messageRules.editLimit)
+    val isLoaded = edit.source != null
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val window = LocalWindowInfo.current
+    LaunchedEffect(edit.id, edit.turn, isLoaded) {
+        if (!isLoaded || !takeFocus()) return@LaunchedEffect
+        // The message's menu is a window of its own, and has the keyboard until it has closed.
+        snapshotFlow { window.isWindowFocused }.first { it }
+        focus.requestFocus()
+        keyboard?.show()
+    }
+    // Another edit has another undo history, scroll position and cursor.
+    key(edit.id, isLoaded) {
+        ComposeArea(
+            state = text,
+            label = stringResource(R.string.edit_message_field),
+            // Saving nothing makes the server write "(deleted)", as in the web app.
+            placeholder = AnnotatedString(
+                when {
+                    isLoaded -> stringResource(R.string.edit_empty_hint)
+                    edit.error == null -> stringResource(R.string.edit_loading)
+                    else -> ""
+                },
+            ),
+            realm = realm,
+            readOnly = !isLoaded || edit.isSaving,
+            focus = focus,
+            header = { EditBanner(edit, timeLeft, onCancel, onRetry) },
+        ) { isTooLong ->
+            val saving = stringResource(R.string.edit_saving)
+            ComposeButton(
+                onClick = { onSave(text.text.toString()) },
+                enabled = isLoaded && !isTooLong && !edit.isSaving && !edit.isDeleted && timeLeft != Duration.ZERO,
+            ) {
+                if (edit.isSaving) {
+                    CircularProgressIndicator(
+                        Modifier.size(20.dp).semantics { contentDescription = saving },
+                        color = ZulixTheme.colors.textMuted,
+                        strokeWidth = 2.dp,
+                    )
+                } else {
+                    AppIcon(R.drawable.ic_check, contentDescription = stringResource(R.string.edit_save))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditBanner(edit: MessageEdit, timeLeft: Duration?, onCancel: () -> Unit, onRetry: () -> Unit) = Row(
+    Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp),
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    val colors = ZulixTheme.colors
+    val small = MaterialTheme.typography.bodySmall
+    AppIcon(R.drawable.ic_edit, size = 18.dp, tint = colors.icon)
+    Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+        Text(
+            stringResource(R.string.edit_banner),
+            Modifier.semantics { heading() },
+            style = MaterialTheme.typography.labelLarge,
+            color = colors.textStrong,
+        )
+        val error = edit.error
+        val problem = when {
+            edit.isDeleted -> stringResource(R.string.edit_deleted)
+
+            error == null -> null
+
+            edit.source == null -> errorMessage(error)
+
+            (error as? ZulipException)?.code == ZulipException.EXPECTATION_MISMATCH -> stringResource(
+                R.string.edit_failed,
+                stringResource(R.string.edit_elsewhere),
+            )
+
+            else -> stringResource(R.string.edit_failed, errorMessage(error))
+        }
+        if (problem != null) {
+            Text(problem, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, colors.error, style = small)
+        }
+        if (timeLeft == Duration.ZERO) {
+            Text(
+                stringResource(R.string.edit_time_up),
+                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                colors.error,
+                style = small,
+            )
+        } else if (timeLeft != null && !edit.isDeleted) {
+            Text(timerText(timeLeft), color = colors.textMuted, style = small)
+        }
+    }
+    if (edit.source == null && edit.error != null) TextButton(onRetry) { Text(stringResource(R.string.retry)) }
+    // As in the web app, not while saving.
+    AppIconButton(R.drawable.ic_close, stringResource(R.string.edit_cancel), onCancel, enabled = !edit.isSaving)
+}
+
+/** What's left of the time to edit, second by second, or null without a limit. */
+@Composable
+private fun timeLeft(edit: MessageEdit, limit: Duration?): Duration? {
+    fun now() = edit.timeLeft(limit, Instant.now())
+    return key(edit.id, edit.source == null, limit) {
+        val left by produceState(now()) {
+            while (true) {
+                val left = now()
+                value = left
+                if (left == null || left == Duration.ZERO) break
+                // Until just after the next full second, so that none is skipped.
+                delay(left.inWholeMilliseconds % 1000 + 1)
+            }
+        }
+        left
+    }
+}
+
+/** As the web app's timer_text (message_edit.ts): minutes, then seconds in steps of 5, and each of the last ten. */
+@Composable
+private fun timerText(left: Duration): String {
+    // Rounded up, so that it's never 0 before the time is up.
+    val seconds = (left.inWholeMilliseconds + 999) / 1000
+    return when {
+        seconds >= 60 -> stringResource(R.string.edit_minutes_left, seconds / 60)
+        seconds >= 10 -> stringResource(R.string.edit_seconds_left, seconds - seconds % 5)
+        else -> stringResource(R.string.edit_seconds_left, seconds)
+    }
+}

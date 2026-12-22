@@ -864,6 +864,7 @@ class ZulipSession(
             else -> Unit
         }
         windows.toList().forEach { it.onEvent(event, seq) }
+        edits.onEvent(event)
     }
 
     // region Ready to open
@@ -1336,6 +1337,9 @@ class ZulipSession(
         updateOutgoing(localId) { it.copy(error = null) }
         deliver(message)
     }
+
+    /** The messages you're editing. */
+    val edits = MessageEdits(api, scope, now)
 
     fun discardOutgoing(localId: String) = _outgoing.update { outgoing -> outgoing.filterNot { it.localId == localId } }
 
