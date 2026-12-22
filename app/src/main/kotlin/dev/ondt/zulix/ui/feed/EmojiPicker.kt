@@ -57,6 +57,7 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -101,13 +102,17 @@ import dev.ondt.zulix.core.model.allChoices
 import dev.ondt.zulix.core.model.search
 import dev.ondt.zulix.core.model.wholeRows
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.data.EmojiImages
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.FastScrollbar
+import dev.ondt.zulix.ui.components.ServerContent
+import dev.ondt.zulix.ui.components.ServerContentView
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.theme.ZulixTheme
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -116,14 +121,26 @@ import kotlin.math.abs
 import kotlin.math.sign
 import kotlin.time.Duration.Companion.seconds
 
-private sealed interface Sections {
-    data object Loading : Sections
-    data class Loaded(val all: List<EmojiSection>) : Sections
-    data class Failed(val error: Throwable) : Sections
-}
-
 /** What every emoji in the picker needs to know. */
 private class Picker(val realm: RealmState, val yours: Set<Emoji>, val onPick: (Emoji) -> Unit, val onShowName: (Emoji) -> Unit)
+
+/**
+ * What an emoji picker shows, from its first frame if the session has worked that out before. A
+ * view model holds it while the picker is open.
+ */
+@Stable
+class EmojiChoices(session: ZulipSession, scope: CoroutineScope) {
+    private var rowLength = 0
+    val sections = ServerContent(scope, session.status, session.lastEmojiSections) {
+        session.emojiSections(rowLength, EmojiImages.PICKER_FREQUENT_ROWS)
+    }
+
+    /** Loads [sections], with Frequently used counted in rows of [rowLength], as long as the picker's. */
+    fun load(rowLength: Int) {
+        this.rowLength = rowLength
+        sections.load()
+    }
+}
 
 /** The web app's emoji picker, as a sheet: search, a tab for each section, and the sections below each other. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -132,86 +149,62 @@ fun EmojiPickerSheet(
     realm: RealmState,
     /** The ones to show as chosen. */
     yours: Set<Emoji>,
-    /** What to show while [load] works, if it has answered before. */
-    last: List<EmojiSection>?,
-    /** Gets the sections, with Frequently used counted in rows as long as the picker's. */
-    load: suspend (rowLength: Int) -> List<EmojiSection>,
+    choices: EmojiChoices,
     onPick: (Emoji) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    fun close() {
+        choices.sections.close()
+        onDismiss()
+    }
+
     val scope = rememberCoroutineScope()
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    AppBottomSheet(onDismiss, sheet) {
-        EmojiPicker(realm, yours, last, load) { emoji ->
+    AppBottomSheet(::close, sheet) {
+        EmojiPicker(realm, yours, choices) { emoji ->
             onPick(emoji)
             scope.launch {
                 sheet.hide()
-                onDismiss()
+                close()
             }
         }
     }
 }
 
 @Composable
-private fun EmojiPicker(
-    realm: RealmState,
-    yours: Set<Emoji>,
-    last: List<EmojiSection>?,
-    load: suspend (rowLength: Int) -> List<EmojiSection>,
-    onPick: (Emoji) -> Unit,
-) = BoxWithConstraints(Modifier.fillMaxWidth().fillMaxHeight(0.8f)) {
-    val columns = columnsFor(maxWidth)
-    var query by rememberSaveable { mutableStateOf("") }
-    var attempt by remember { mutableIntStateOf(0) }
-    var named by remember { mutableStateOf<Emoji?>(null) }
-    // The last sections stay when asking again fails: only the frequently used ones may be out of date.
-    val sections by produceState(last?.let(Sections::Loaded) ?: Sections.Loading, attempt, columns) {
-        if (value !is Sections.Loaded) value = Sections.Loading
-        value = try {
-            Sections.Loaded(load(columns))
-        } catch (e: IOException) {
-            value as? Sections.Loaded ?: Sections.Failed(e)
-        } catch (e: ZulipException) {
-            value as? Sections.Loaded ?: Sections.Failed(e)
-        }
-    }
-    val picker = Picker(realm, yours, onPick, onShowName = { named = it })
-    val grid = rememberLazyGridState() // kept here, so clearing a search returns to where you were
-    Column(Modifier.fillMaxSize()) {
-        val filterLabel = stringResource(R.string.emoji_filter_label)
-        // Material 3's search bar field: filled, fully rounded, 56 dp, without the bar's expanding.
-        TextField(
-            query,
-            {
-                query = it
-                named = null
-            },
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)
-                .heightIn(min = SearchBarDefaults.InputFieldHeight).semantics { contentDescription = filterLabel },
-            placeholder = { Text(filterLabel) },
-            leadingIcon = { AppIcon(R.drawable.ic_filter_alt, size = 24.dp) },
-            singleLine = true,
-            shape = SearchBarDefaults.inputFieldShape,
-            colors = filterColors(),
-        )
-        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            when (val current = sections) {
-                Sections.Loading -> CircularProgressIndicator()
-
-                is Sections.Failed -> EmptyState(
-                    R.drawable.ic_exclamation_circle,
-                    errorMessage(current.error),
-                    action = stringResource(R.string.retry),
-                    onAction = { attempt++ },
-                )
-
-                is Sections.Loaded ->
-                    if (query.isBlank()) EmojiCatalog(current.all, grid, picker) else SearchResults(current.all, query, picker)
+private fun EmojiPicker(realm: RealmState, yours: Set<Emoji>, choices: EmojiChoices, onPick: (Emoji) -> Unit) =
+    BoxWithConstraints(Modifier.fillMaxWidth().fillMaxHeight(0.8f)) {
+        val columns = columnsFor(maxWidth)
+        var query by rememberSaveable { mutableStateOf("") }
+        var named by remember { mutableStateOf<Emoji?>(null) }
+        LaunchedEffect(choices, columns) { choices.load(columns) }
+        val picker = Picker(realm, yours, onPick, onShowName = { named = it })
+        val grid = rememberLazyGridState() // kept here, so clearing a search returns to where you were
+        Column(Modifier.fillMaxSize()) {
+            val filterLabel = stringResource(R.string.emoji_filter_label)
+            // Material 3's search bar field: filled, fully rounded, 56 dp, without the bar's expanding.
+            TextField(
+                query,
+                {
+                    query = it
+                    named = null
+                },
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)
+                    .heightIn(min = SearchBarDefaults.InputFieldHeight).semantics { contentDescription = filterLabel },
+                placeholder = { Text(filterLabel) },
+                leadingIcon = { AppIcon(R.drawable.ic_filter_alt, size = 24.dp) },
+                singleLine = true,
+                shape = SearchBarDefaults.inputFieldShape,
+                colors = filterColors(),
+            )
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                ServerContentView(choices.sections, Modifier.fillMaxSize()) {
+                    if (query.isBlank()) EmojiCatalog(it, grid, picker) else SearchResults(it, query, picker)
+                }
+                EmojiName(named, realm, Modifier.align(Alignment.BottomCenter), onDone = { named = null })
             }
-            EmojiName(named, realm, Modifier.align(Alignment.BottomCenter), onDone = { named = null })
         }
     }
-}
 
 /**
  * The search bar field's colors on the sheet: a neutral fill a step away from the sheet, and no

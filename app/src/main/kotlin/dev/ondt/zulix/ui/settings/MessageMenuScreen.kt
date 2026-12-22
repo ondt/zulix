@@ -44,6 +44,7 @@ import dev.ondt.zulix.data.EmojiImages
 import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
+import dev.ondt.zulix.ui.feed.EmojiChoices
 import dev.ondt.zulix.ui.feed.EmojiPickerSheet
 import dev.ondt.zulix.ui.feed.EmojiView
 import dev.ondt.zulix.ui.feed.MessageAction
@@ -83,8 +84,15 @@ class MessageMenuViewModel @Inject constructor(private val menu: MessageMenu, se
     fun chooseCustom(emoji: List<Emoji>) = menu.chooseCustom(emoji, login.account)
     fun chooseTiles(tiles: List<MessageAction>) = menu.chooseTiles(tiles)
 
-    suspend fun emojiSections(rowLength: Int): List<EmojiSection> = session.emojiSections(rowLength, EmojiImages.PICKER_FREQUENT_ROWS)
-    val lastEmojiSections: List<EmojiSection>? get() = session.lastEmojiSections
+    /** Set while the emoji picker is open. */
+    var picking by mutableStateOf<Picking?>(null)
+
+    /** Opens the emoji picker for another emoji in the place of [replaced], or one more. */
+    fun pick(replaced: Emoji?) {
+        picking = Picking(replaced, EmojiChoices(session, viewModelScope))
+    }
+
+    class Picking(val replaced: Emoji?, val choices: EmojiChoices)
 }
 
 /** What the menu of a message shows first: its quick reactions and its tiles. */
@@ -96,7 +104,6 @@ fun MessageMenuScreen(onBack: () -> Unit, viewModel: MessageMenuViewModel = hilt
     val tiles by viewModel.tiles.collectAsStateWithLifecycle()
     val custom = previews[QuickReactions.CUSTOM].orEmpty()
 
-    var picking by remember { mutableStateOf<Picking?>(null) }
     MessageMenuContent(
         realm,
         reactions,
@@ -105,26 +112,22 @@ fun MessageMenuScreen(onBack: () -> Unit, viewModel: MessageMenuViewModel = hilt
         onBack,
         viewModel::choose,
         viewModel::chooseCustom,
-        onPickCustom = { picking = Picking(it) },
+        onPickCustom = viewModel::pick,
         viewModel::chooseTiles,
     )
     val now = realm
-    picking?.let { (replaced) ->
+    viewModel.picking?.let { picking ->
         if (now != null) {
             EmojiPickerSheet(
                 now,
                 custom.toSet(),
-                viewModel.lastEmojiSections,
-                viewModel::emojiSections,
-                { viewModel.chooseCustom(custom.with(it, replaced)) },
-                { picking = null },
+                picking.choices,
+                { viewModel.chooseCustom(custom.with(it, picking.replaced)) },
+                { viewModel.picking = null },
             )
         }
     }
 }
-
-/** What the emoji picker is open for: another emoji in the place of [replaced], or one more. */
-private data class Picking(val replaced: Emoji?)
 
 /** With [emoji] in the place of [replaced], or at the end. One that's there already trades places with it. */
 private fun List<Emoji>.with(emoji: Emoji, replaced: Emoji?) = if (replaced == null) {

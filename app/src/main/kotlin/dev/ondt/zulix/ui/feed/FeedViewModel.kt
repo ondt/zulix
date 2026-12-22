@@ -437,9 +437,6 @@ class FeedViewModel @AssistedInject constructor(
         reply = { to, content -> session.send(content, to) },
     )
 
-    suspend fun emojiSections(rowLength: Int): List<EmojiSection> = session.emojiSections(rowLength, EmojiImages.PICKER_FREQUENT_ROWS)
-    val lastEmojiSections: List<EmojiSection>? get() = session.lastEmojiSections
-
     fun markUnreadFrom(message: Message) = attempt {
         isReadingPaused = true
         val feed = openFeed.value.feed.state.value
@@ -459,7 +456,13 @@ class FeedViewModel @AssistedInject constructor(
     var pressed by mutableStateOf<PressedMessage?>(null)
 
     /** The message the emoji picker is open for. */
-    var reactingTo by mutableStateOf<Message?>(null)
+    var reactingTo by mutableStateOf<Reacting?>(null)
+
+    data class Reacting(val message: Message, val choices: EmojiChoices)
+
+    fun pickReaction(message: Message) {
+        reactingTo = Reacting(message, EmojiChoices(session, viewModelScope))
+    }
 
     /** The message, and the reaction held, whose people show. */
     var reactorsOf by mutableStateOf<Pair<Long, Emoji>?>(null)
@@ -469,6 +472,12 @@ class FeedViewModel @AssistedInject constructor(
 
     /** For what a dialog asks of the server. If it fails after the dialog closed, the feed says so. */
     fun dialogRequest() = ServerRequest(viewModelScope) { _effects.trySend(FeedEffect.Failed(it)) }
+
+    /** The user IDs of who has read [message]. */
+    fun readReceipts(message: Message) = ServerContent(viewModelScope, status) { session.api.readReceipts(message.id) }
+
+    /** The Markdown [message] was written in. */
+    fun source(message: Message) = ServerContent(viewModelScope, status) { session.api.messageSource(message.id) }
 
     suspend fun delete(message: Message) = session.api.deleteMessage(message.id)
 
@@ -482,12 +491,6 @@ class FeedViewModel @AssistedInject constructor(
     }
 
     suspend fun deleteReminder(reminder: Reminder) = session.api.deleteReminder(reminder.id)
-    /** The user IDs of who has read [message]. */
-    fun readReceipts(message: Message) = ServerContent(viewModelScope, status) { session.api.readReceipts(message.id) }
-
-    /** The Markdown [message] was written in. */
-    fun source(message: Message) = ServerContent(viewModelScope, status) { session.api.messageSource(message.id) }
-
 
     /** Opens one of the reminders under a message. */
     fun openReminder(reminder: Reminder) {

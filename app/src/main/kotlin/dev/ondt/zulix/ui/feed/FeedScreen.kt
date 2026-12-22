@@ -319,7 +319,7 @@ fun FeedScreen(
                 quickReactions = remember(current) { viewModel.menu.quickReactions.value },
                 tiles = remember(current) { viewModel.menu.tiles.value },
                 onReact = { viewModel.toggleReaction(message, it) },
-                onMoreEmoji = { viewModel.reactingTo = message },
+                onMoreEmoji = { viewModel.pickReaction(message) },
                 onAction = { action ->
                     val with = MessageActionScope(message, realm, text, viewModel, current, clipboard) {
                         viewModel.actionDialog = it
@@ -337,12 +337,11 @@ fun FeedScreen(
     }
     DetachedFilesDialog(viewModel, realm)
     viewModel.actionDialog?.let { dialog -> dialog { viewModel.actionDialog = null } }
-    viewModel.reactingTo?.let { message ->
+    viewModel.reactingTo?.let { (message, choices) ->
         EmojiPickerSheet(
             realm,
             remember(message) { message.reactions.filter { it.userId == realm.selfUserId }.mapTo(HashSet()) { it.emoji } },
-            viewModel.lastEmojiSections,
-            viewModel::emojiSections,
+            choices,
             { viewModel.toggleReaction(message, it) },
             { viewModel.reactingTo = null },
         )
