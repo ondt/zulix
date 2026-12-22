@@ -618,6 +618,7 @@
     <string name="settings_version">Version <xliff:g id="version">%s</xliff:g></string>
     <string name="debug">Debug</string>
     <string name="debug_summary">Tools for looking into the app itself</string>
+    <string name="debug_use">Use debug tools</string>
     <string name="debug_options">Options</string>
     <string name="debug_test_notification">Test notifications in the message menu</string>
     <string name="debug_test_notification_summary">Long-press a message to show its notification on this phone. Nothing is sent to the server.</string>

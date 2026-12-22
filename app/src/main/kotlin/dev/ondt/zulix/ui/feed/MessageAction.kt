@@ -19,6 +19,7 @@ import dev.ondt.zulix.core.session.canToggleLinkPreviews
 import dev.ondt.zulix.core.session.canViewEditHistory
 import dev.ondt.zulix.core.session.canViewReadReceipts
 import dev.ondt.zulix.data.DebugOption
+import dev.ondt.zulix.data.DebugSettings
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.compose.QuotedMessage
 import dev.ondt.zulix.ui.content.MessageLength
@@ -312,7 +313,7 @@ class MessageActionTarget(
     /** Whether it's a long message with the rest of it behind "Show more". */
     val isCutShort: Boolean,
     /** What's turned on in Settings, under Debug. */
-    val debugOptions: Set<DebugOption>,
+    val debugOptions: DebugSettings,
 ) {
     /**
      * The web app's should_display_add_reaction_option, but for its hover button, which a phone hasn't

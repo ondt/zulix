@@ -143,7 +143,7 @@ fun BubbleApp(state: SessionState.LoggedIn, conversation: Conversation, openInAp
 
 @Composable
 private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, onRequestHandled: () -> Unit, bubble: Bubble? = null) {
-    val debugOptions by hiltViewModel<DebugViewModel>().on.collectAsStateWithLifecycle()
+    val debugOptions by hiltViewModel<DebugViewModel>().effective.collectAsStateWithLifecycle()
     val realm by state.session.state.collectAsStateWithLifecycle()
     val backStack = rememberNavBackStack(bubble?.conversation?.toScreen() ?: Screen.Home)
     val context = LocalContext.current

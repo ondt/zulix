@@ -21,6 +21,7 @@ import dagger.hilt.android.HiltAndroidApp
 import dev.ondt.zulix.data.AppScope
 import dev.ondt.zulix.data.CrashRecorder
 import dev.ondt.zulix.data.CrashStore
+import dev.ondt.zulix.data.DebugOptions
 import dev.ondt.zulix.data.DownloadProgress
 import dev.ondt.zulix.data.OriginalEmoji
 import dev.ondt.zulix.data.UploadAuthInterceptor
@@ -48,6 +49,9 @@ class ZulixApplication :
     @Inject lateinit var uploadAuth: UploadAuthInterceptor
 
     @Inject lateinit var crashes: CrashStore
+
+    /** Made here so that it's read as early as possible. */
+    @Inject lateinit var debugOptions: DebugOptions
 
     @Inject @field:AppScope
     lateinit var appScope: CoroutineScope

@@ -331,7 +331,7 @@ internal fun SettingsPage(title: String, onBack: () -> Unit, content: @Composabl
     }
 }
 
-private val ContentPadding = 16.dp
+internal val ContentPadding = 16.dp
 
 /** Text and controls, kept off the screen's edges. Rows that open a page go between sections, edge to edge. */
 @Composable

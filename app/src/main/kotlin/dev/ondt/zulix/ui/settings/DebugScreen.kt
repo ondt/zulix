@@ -2,12 +2,22 @@ package dev.ondt.zulix.ui.settings
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -15,8 +25,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -26,6 +39,7 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.data.AppScope
 import dev.ondt.zulix.data.DebugOption
 import dev.ondt.zulix.data.DebugOptions
+import dev.ondt.zulix.data.DebugSettings
 import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.ui.Screen
 import kotlinx.coroutines.CoroutineScope
@@ -54,7 +68,10 @@ class DebugViewModel @Inject constructor(
     private val sessions: SessionManager,
     @param:AppScope private val appScope: CoroutineScope,
 ) : ViewModel() {
-    val on: StateFlow<Set<DebugOption>> = options.on
+    val effective: StateFlow<DebugSettings> = options.effective
+    val saved: StateFlow<DebugSettings> = options.saved
+
+    fun setOn(isOn: Boolean) = options.setOn(isOn)
 
     fun set(option: DebugOption, isOn: Boolean) = options.set(option, isOn)
 
@@ -64,30 +81,36 @@ class DebugViewModel @Inject constructor(
     }
 }
 
-/** Pages for looking into the app itself, and a switch for each [DebugOption]. It's in every build. */
+/**
+ * Pages for looking into the app itself, and a switch for each [DebugOption]. It's in every build.
+ * With the main switch off, the rest is hidden, and nothing made for debugging works.
+ */
 @Composable
 fun DebugScreen(onBack: () -> Unit, onNavigate: (Screen) -> Unit, viewModel: DebugViewModel = hiltViewModel()) {
-    val on by viewModel.on.collectAsStateWithLifecycle()
-    DebugContent(on, onBack, onNavigate, viewModel::set, viewModel::resetSavedData)
+    val saved by viewModel.saved.collectAsStateWithLifecycle()
+    DebugContent(saved, onBack, onNavigate, viewModel::setOn, viewModel::set, viewModel::resetSavedData)
 }
 
 @Composable
 fun DebugContent(
-    on: Set<DebugOption>,
+    settings: DebugSettings,
     onBack: () -> Unit,
     onNavigate: (Screen) -> Unit,
+    onSetOn: (Boolean) -> Unit,
     onSet: (DebugOption, Boolean) -> Unit,
     onReset: () -> Unit,
 ) {
     var isConfirming by rememberSaveable { mutableStateOf(false) }
     SettingsPage(stringResource(R.string.debug), onBack) {
+        MainSwitch(stringResource(R.string.debug_use), settings.isOn, onSetOn)
+        if (!settings.isOn) return@SettingsPage
         for (page in Pages) PageRow(page.icon, stringResource(page.title), stringResource(page.summary)) { onNavigate(page.screen) }
         SectionDivider()
 
         Section {
             SectionHeading(stringResource(R.string.debug_options))
             for (option in DebugOption.entries) {
-                SwitchRow(stringResource(option.title), option in on, { onSet(option, it) }, stringResource(option.summary))
+                SwitchRow(stringResource(option.title), option in settings, { onSet(option, it) }, stringResource(option.summary))
             }
         }
         SectionDivider()
@@ -117,5 +140,28 @@ fun DebugContent(
             },
             dismissButton = { TextButton({ isConfirming = false }) { Text(stringResource(R.string.cancel)) } },
         )
+    }
+}
+
+/** Material's main switch: a filled bar across the top of a page whose rest depends on it. */
+@Composable
+private fun MainSwitch(title: String, isOn: Boolean, onChange: (Boolean) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val container by animateColorAsState(if (isOn) colors.primaryContainer else colors.surfaceContainerHighest, label = "main switch")
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = ContentPadding, vertical = 14.dp)
+            .clip(RoundedCornerShape(28.dp)).background(container)
+            .toggleable(isOn, role = Role.Switch, onValueChange = onChange)
+            .heightIn(min = 72.dp).padding(horizontal = 20.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            title,
+            Modifier.weight(1f),
+            style = MaterialTheme.typography.titleLarge,
+            color = if (isOn) colors.onPrimaryContainer else colors.onSurface,
+        )
+        Switch(isOn, onCheckedChange = null)
     }
 }
