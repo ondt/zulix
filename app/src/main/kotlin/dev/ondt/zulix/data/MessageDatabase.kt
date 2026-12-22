@@ -756,8 +756,8 @@ class SqliteMessageDb(context: Context, private val path: String?, private val s
     private fun strings(ids: List<Long>) = Array(ids.size) { ids[it].toString() }
 
     private companion object {
-        /** 4 added whole messages, 5 dropped rows without them, 6 added lists of topics. */
-        const val VERSION = 6
+        /** 4 added whole messages, 5 dropped rows without them, 6 added lists of topics, 7 keeps the collapsed and hide_link_previews flags. */
+        const val VERSION = 7
 
         val TABLES = listOf("message", "meta", "queue", "conversation", "span", "channel_received", "opened", "topic_list", "topic")
 

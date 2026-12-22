@@ -33,8 +33,6 @@ object MessageFlags {
 
     /** A message you didn't receive when it was sent, such as one fetched from a channel's earlier history. */
     const val HISTORICAL = 256
-
-    // Rows saved before these two were kept lack them.
     const val COLLAPSED = 512
     const val HIDE_LINK_PREVIEWS = 1024
 

@@ -9,6 +9,7 @@ import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.Message
+import dev.ondt.zulix.core.model.MessageFlag
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.Reaction
 import dev.ondt.zulix.core.model.withReaction
@@ -389,15 +390,16 @@ class MessageStore(
     /**
      * For an event from the queue of an earlier run, drained after this run's register. Its
      * read and starred flags are older than register's, which [reconcile] brought in, so
-     * flag events are left out, and a new message takes them from [now]: register's lists
-     * and the live events since. Everything else applies as it would live. [applied] runs on
+     * events for those are left out, and a new message takes them from [now]: register's lists
+     * and the live events since. Everything else applies as it would live, the other flags too,
+     * which register says nothing about. [applied] runs on
      * the store's thread once the op that applies it is done, unless it changes nothing here.
      */
     fun onDrainedEvent(event: Event, selfUserId: Int, now: RealmState, applied: (() -> Unit)? = null): Long? {
         val historyPublic = { channelId: Int -> now.channels[channelId]?.historyPublicToSubscribers }
         var holes: MoveHoles? = null
         val effect: MessageDb.() -> Unit = when (event) {
-            is Event.UpdateFlags -> return null
+            is Event.UpdateFlags if event.flag == MessageFlag.READ || event.flag == MessageFlag.STARRED -> return null
 
             is Event.NewMessage -> {
                 val row = StoredMessage.from(event.message, selfUserId, event.flags)
