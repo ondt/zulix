@@ -794,6 +794,24 @@ class AppTest {
     private fun tabs() = compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).fetchSemanticsNodes()
         .sortedBy { it.positionInRoot.x }.map { it.config[SemanticsProperties.Text].last().text }
 
+    private fun openCustomizeTabs() {
+        tap("More")
+        tap("Settings")
+        tap("This app")
+        tap("Customize tabs")
+        waitFor("Only under More")
+    }
+
+    /** From Customize tabs, through the pages of Settings that lead there. */
+    private fun backToMore() {
+        press("Back")
+        waitFor("Automatically mark messages as read")
+        press("Back")
+        waitFor(DemoServer.EMAIL)
+        press("Back")
+        waitFor("Starred messages")
+    }
+
     @Test fun viewsUnderMoreOpenAndGoBack() {
         start()
         waitFor("flaky CI")
@@ -806,10 +824,10 @@ class AppTest {
         shoot("more_combined")
         assertEquals(emptyList<String>(), tabs()) // a screen of its own, without the tabs
         activity!!.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-        waitFor("Customize tabs")
+        waitFor("Settings")
         tap("Mentions")
         press("Back")
-        waitFor("Customize tabs")
+        waitFor("Settings")
         tap("Inbox")
         waitFor("flaky CI")
         compose.onNodeWithContentDescription("Mentions").assertDoesNotExist() // only under More, not in the top bar
@@ -819,9 +837,7 @@ class AppTest {
     @Test fun tabsCanBeChosenAndReordered() {
         start()
         waitFor("flaky CI")
-        tap("More")
-        tap("Customize tabs")
-        waitFor("Only under More")
+        openCustomizeTabs()
         shoot("customize")
         compose.onNodeWithContentDescription("Add Starred messages").assertIsNotEnabled() // four is the limit
         press("Remove Recent conversations")
@@ -840,8 +856,7 @@ class AppTest {
         }
         compose.waitForIdle()
         shoot("customized")
-        press("Back")
-        waitFor("Starred messages")
+        backToMore()
         assertEquals(listOf("Combined", "Inbox", "Channels", "Mentions", "More"), tabs())
         compose.onNodeWithText("Direct messages").assertExists()
         tap("Starred messages")
@@ -893,13 +908,10 @@ class AppTest {
     @Test fun aFeedTabHasOnlyItsOwnActions() {
         start()
         waitFor("flaky CI")
-        tap("More")
-        tap("Customize tabs")
-        waitFor("Only under More")
+        openCustomizeTabs()
         press("Remove Recent conversations")
         press("Add Combined feed")
-        press("Back")
-        waitFor("Customize tabs")
+        backToMore()
         compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and hasText("Combined")).performClick()
         waitFor("Pizza today?")
         shoot("combined_tab_actions")

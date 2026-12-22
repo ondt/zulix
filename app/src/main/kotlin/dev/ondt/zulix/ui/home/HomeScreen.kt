@@ -442,7 +442,6 @@ private fun MoreTab(
         }
     }
     Spacer(Modifier.height(18.dp))
-    MenuRow(R.drawable.ic_edit, stringResource(R.string.customize_tabs), Modifier.clickable { onNavigate(Screen.CustomizeTabs) })
     MenuRow(R.drawable.ic_gear, stringResource(R.string.settings), Modifier.clickable { onNavigate(Screen.Settings) })
     Spacer(Modifier.height(noticeRoom()))
 }
