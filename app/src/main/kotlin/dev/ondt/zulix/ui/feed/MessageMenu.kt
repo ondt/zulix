@@ -13,6 +13,7 @@ import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.data.Account
 import dev.ondt.zulix.data.AppScope
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -29,6 +30,8 @@ import kotlinx.serialization.json.Json
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 /** Where the message menu's row of reactions comes from. [id] is what's saved. */
 enum class QuickReactions(val id: String, @param:StringRes val title: Int, @param:StringRes val summary: Int? = null) {
@@ -111,15 +114,21 @@ class MessageMenu @Inject constructor(@ApplicationContext context: Context, @App
      */
     suspend fun emoji(reactions: QuickReactions, session: ZulipSession): List<Emoji> = when (reactions) {
         QuickReactions.DEFAULT -> Emoji.popular
-        QuickReactions.YOURS -> session.mostUsedEmoji(everyone = false) + Emoji.popular
-        QuickReactions.EVERYONES -> session.mostUsedEmoji(everyone = true) + Emoji.popular
-        QuickReactions.CUSTOM -> _custom.value?.let { session.usableEmoji(it) } ?: Emoji.popular
-    }.distinct().take(QuickReactions.COUNT)
+        QuickReactions.YOURS -> row(session.mostUsedEmoji(everyone = false))
+        QuickReactions.EVERYONES -> row(session.mostUsedEmoji(everyone = true))
+        QuickReactions.CUSTOM -> (_custom.value?.let { session.usableEmoji(it) } ?: Emoji.popular).distinct().take(QuickReactions.COUNT)
+    }
 
-    /** Counts the reactions again, for the next time a menu opens. */
+    private fun row(mostUsed: List<Emoji>) = (mostUsed + Emoji.popular).distinct().take(QuickReactions.COUNT)
+
+    /** Has the reactions counted again if that's due, for the next time a menu opens. */
     fun refresh() = refreshes.update { it + 1 }
 
-    /** Keeps [quickReactions] up to date with [session]'s messages and emoji. Runs until cancelled. */
+    /**
+     * Keeps [quickReactions] up to date with [session]'s messages and emoji. Counting goes over every
+     * saved reaction, so what was last counted shows, across starts too, and is counted again
+     * at most once in [COUNT_AGAIN], a moment after what asked for it. Runs until cancelled.
+     */
     suspend fun follow(session: ZulipSession, account: Account) = try {
         _custom.value = try {
             store.data.first()[customKey(account)]?.let { Json.decodeFromString<List<SavedEmoji>>(it) }?.map { it.emoji }
@@ -128,13 +137,41 @@ class MessageMenu @Inject constructor(@ApplicationContext context: Context, @App
         } catch (_: SerializationException) {
             null // from a version that kept them differently
         }
+        var counted = try {
+            store.data.first()[countedKey(account)]?.let { Json.decodeFromString<Counted>(it) }
+        } catch (_: IOException) {
+            null
+        } catch (_: SerializationException) {
+            null
+        }
         val organizations = session.state.map { it?.customEmoji }.distinctUntilChanged()
-        combine(reactions, _custom, session.emojiPicks, organizations, refreshes) { reactions, _, _, _, _ -> reactions }
-            .collectLatest { _quickReactions.value = emoji(it, session) }
+        combine(reactions, _custom, organizations, refreshes) { reactions, _, _, _ -> reactions }.collectLatest { reactions ->
+            if (reactions != QuickReactions.YOURS && reactions != QuickReactions.EVERYONES) {
+                _quickReactions.value = emoji(reactions, session)
+                return@collectLatest
+            }
+            counted?.takeIf { it.reactions == reactions.id }?.let { last ->
+                _quickReactions.value = row(session.usableEmoji(last.emoji.map { it.emoji }))
+                if (System.currentTimeMillis() - last.at in 0..<COUNT_AGAIN.inWholeMilliseconds) return@collectLatest
+                delay(COUNT_DELAY)
+            }
+            val emoji = emoji(reactions, session)
+            _quickReactions.value = emoji
+            val now = Counted(reactions.id, System.currentTimeMillis(), emoji.map(::SavedEmoji)).also { counted = it }
+            try {
+                store.edit { it[countedKey(account)] = Json.encodeToString(now) }
+            } catch (_: IOException) {
+                // Counted again at the next start.
+            }
+        }
     } finally {
         _custom.value = null
         _quickReactions.value = Emoji.popular
     }
+
+    /** What [follow] last counted, for the [QuickReactions] with this ID. */
+    @Serializable
+    private data class Counted(val reactions: String, val at: Long, val emoji: List<SavedEmoji>)
 
     @Serializable
     private data class SavedEmoji(val type: String, val code: String, val name: String) {
@@ -146,6 +183,12 @@ class MessageMenu @Inject constructor(@ApplicationContext context: Context, @App
     internal companion object {
         private val REACTIONS = stringPreferencesKey("quick_reactions")
         private val TILES = stringPreferencesKey("tiles")
+
+        /** How often the reactions are counted at most, and how long after what asked for it. */
+        private val COUNT_AGAIN = 10.minutes
+        private val COUNT_DELAY = 5.seconds
+
+        private fun countedKey(account: Account) = stringPreferencesKey("counted_reactions ${account.realmUrl} ${account.userId}")
         private fun customKey(account: Account) = stringPreferencesKey("custom_reactions ${account.realmUrl} ${account.userId}")
 
         /** Skips actions this version doesn't have, for example after going back to an older one. */
