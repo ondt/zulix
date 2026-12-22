@@ -290,7 +290,7 @@ class ZulipSession(
     /** Queues of earlier runs, oldest first, whose events the saved history still needs. */
     private var draining: List<SavedQueue> = emptyList()
 
-    /** Whether [draining] was read from the store yet. */
+    /** Whether [takeUp] was done. */
     private var isLoaded = false
 
     /** Whether the server dropped the queue in use, so its events since were missed. */
@@ -630,6 +630,7 @@ class ZulipSession(
         val readHere = pendingRead + confirmed
         val state = RealmState.from(snapshot).let { it.copy(unreads = it.unreads.remove(readHere)) }
         _state.value = state
+        val isFirst = !isRegistered
         isRegistered = true
         tasks.end(Task.LoadingAccount())
         debugLog("Register: ${times.done()}")
@@ -650,16 +651,11 @@ class ZulipSession(
         store.restart()
         // Before any event of this queue, which may change flags again.
         store.reconcile(state.unreads.ids, state.oldUnreadsMissing, state.starred, state.unreads.mentions)
-        if (!isLoaded) {
-            isLoaded = true
-            draining = saved?.draining.orEmpty() + listOfNotNull(saved?.live)
-            subscribedBefore = saved?.subscribed
-            restoreFlagChanges(saved?.waitingFlags.orEmpty())
-            // Without a queue from before, there's no knowing what changed meanwhile.
-            if (draining.isEmpty()) {
-                missedEvents = true
-                store.markGap(inAllAlong(subscribedBefore))
-            }
+        takeUp(saved)
+        // Without a queue from before, there's no knowing what changed meanwhile.
+        if (isFirst && draining.isEmpty()) {
+            missedEvents = true
+            store.markGap(inAllAlong(subscribedBefore))
         }
         if (lostQueue) {
             lostQueue = false
@@ -672,6 +668,20 @@ class ZulipSession(
             saveQueues()
             fillInHistory()
         }
+    }
+
+    /**
+     * Takes up what an earlier run left with its queues, once: the queues to drain, and the flags the
+     * server may not know about. Needs [state], as the flags show in it, and comes before any
+     * [saveQueues], which would write over what wasn't taken up.
+     */
+    private fun takeUp(saved: SavedQueues?) {
+        if (isLoaded) return
+        isLoaded = true
+        if (featureLevel == null) featureLevel = saved?.featureLevel
+        draining = saved?.draining.orEmpty() + listOfNotNull(saved?.live)
+        subscribedBefore = saved?.subscribed
+        restoreFlagChanges(saved?.waitingFlags.orEmpty())
     }
 
     /** Messages sent before the queue in use was made, which it may bring no event for. */
@@ -749,7 +759,9 @@ class ZulipSession(
 
     private suspend fun saveQueues() {
         val live = queue?.let { SavedQueue(it.id, it.lastEventId, it.timeoutSeconds, it.heardAt) }
-        store.saveQueues(SavedQueues(featureLevel, live, draining, _state.value?.channels?.keys?.toSet(), waitingFlags()))
+        // Until the server answered, the state is one saved a little earlier than the queues.
+        val subscribed = if (isRegistered) _state.value?.channels?.keys?.toSet() else subscribedBefore
+        store.saveQueues(SavedQueues(featureLevel, live, draining, subscribed, waitingFlags()))
     }
 
     /** Asks the server to drop queues now rather than at their timeout. Gives up quietly. */
@@ -804,10 +816,12 @@ class ZulipSession(
             if (bytes == null) return
             val realm = withContext(dispatcher) { SavedRealm.decode(bytes, now()) }
             // Without its messages, or beside those of another server version, it isn't worth much.
-            val current = realm?.takeIf { it.featureLevel == store.queues()?.featureLevel }?.let { withStored(it) }
+            val queues = store.queues()
+            val current = realm?.takeIf { it.featureLevel == queues?.featureLevel }?.let { withStored(it) }
             if (current == null || _state.value != null || isClosed) return
             _state.value = current.copy(unreads = current.unreads.remove(pendingRead))
             isFromSaved = true
+            takeUp(queues) // before you can change a flag, which saves the queues
             if (_status.value == ConnectionStatus.CONNECTING) _status.value = ConnectionStatus.UPDATING
             debugLog("Saved state: ${bytes.size / 1000} kB, open after ${started.elapsedNow()}")
         } catch (e: CancellationException) {
