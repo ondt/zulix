@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -20,6 +21,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -69,6 +71,8 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.ServerRequest
+import dev.ondt.zulix.ui.home.ChannelTouchSettings
+import dev.ondt.zulix.ui.home.ChannelTouches
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -90,6 +94,7 @@ class SettingsViewModel @Inject constructor(
     accounts: AccountStore,
     drafts: DraftStore,
     unseenFailures: UnseenFailures,
+    private val channelTouchSettings: ChannelTouchSettings,
     @param:AppScope private val appScope: CoroutineScope,
 ) : ViewModel() {
     /** The login's account from the first frame, as it was when the screen opened, until the saved one is read. */
@@ -138,6 +143,11 @@ class SettingsViewModel @Inject constructor(
 
     /** Kept on this phone by [dev.ondt.zulix.data.MarkReadStore]; the server never hears of it. */
     fun setMarkReadOnScroll(policy: MarkReadOnScroll) = sessions.requireLogin().session.setMarkReadOnScroll(policy)
+
+    /** Null for a moment at startup. */
+    val channelTouches: StateFlow<ChannelTouches?> = channelTouchSettings.touches
+
+    fun changeChannelTouches(change: (ChannelTouches) -> ChannelTouches) = channelTouchSettings.change(change)
 
     fun dismissPushesWhileOnlineHint() {
         appScope.launch { hints.dismissPushesWhileOnline() }
@@ -389,6 +399,20 @@ internal fun SwitchRow(title: String, isOn: Boolean, onChange: (Boolean) -> Unit
         summary?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = ZulixTheme.colors.textMuted) }
     }
     Switch(isOn, onCheckedChange = null)
+}
+
+/** One of several to choose from, with a line on what it does if the name doesn't say. */
+@Composable
+internal fun ChoiceRow(title: String, isSelected: Boolean, summary: String? = null, onSelect: () -> Unit) = Row(
+    Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(isSelected, role = Role.RadioButton, onClick = onSelect),
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    RadioButton(isSelected, onClick = null)
+    Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+        Text(title)
+        summary?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = ZulixTheme.colors.textMuted) }
+    }
 }
 
 /** A one-time note, gone for good once dismissed. */

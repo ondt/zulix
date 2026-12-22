@@ -46,6 +46,8 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -69,6 +71,8 @@ import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.data.AvatarStore
 import dev.ondt.zulix.data.LoginException
 import dev.ondt.zulix.ui.Screen
+import dev.ondt.zulix.ui.home.ChannelAction
+import dev.ondt.zulix.ui.home.ChannelTouch
 import dev.ondt.zulix.ui.theme.BadgeColors
 import dev.ondt.zulix.ui.theme.SourceSans
 import dev.ondt.zulix.ui.theme.ZulixTheme
@@ -209,15 +213,18 @@ private val UnreadCountStyle = TextStyle(
 
 /**
  * What a channel does when you touch it, wherever it stands for the channel: a tap opens its topics,
- * a long press its feed (all topics together). [feedFirst] swaps the two, as Inbox does. A channel
- * with only the general chat opens that conversation either way, like the web app.
+ * a long press its feed (all topics together), or as [touch] says, which the Channels tab and the
+ * Inbox let you choose. For [ChannelAction.FOLD] it also takes [isFolded] and [onFold]. A channel with
+ * only the general chat opens that conversation whatever [touch] is, like the web app.
  */
 @Composable
 fun Modifier.channelClickable(
     channelId: Int,
     onNavigate: (Screen) -> Unit,
-    feedFirst: Boolean = false,
+    touch: ChannelTouch = ChannelTouch.TopicsFirst,
     generalChatOnly: Boolean = false,
+    isFolded: Boolean = false,
+    onFold: () -> Unit = {},
 ): Modifier {
     if (generalChatOnly) {
         return clickable(onClickLabel = stringResource(R.string.action_open_conversation)) {
@@ -225,18 +232,40 @@ fun Modifier.channelClickable(
         }
     }
     val haptics = LocalHapticFeedback.current
-    val topics = Screen.ChannelTopics(channelId)
-    val feed = Screen.Feed(Narrow.InChannel(channelId))
-    return combinedClickable(
-        onClickLabel = stringResource(if (feedFirst) R.string.open_channel_feed else R.string.open_topic_list),
-        onClick = { onNavigate(if (feedFirst) feed else topics) },
-        onLongClickLabel = stringResource(if (feedFirst) R.string.open_topic_list else R.string.open_channel_feed),
+    fun act(action: ChannelAction) = when (action) {
+        ChannelAction.TOPICS -> onNavigate(Screen.ChannelTopics(channelId))
+        ChannelAction.FEED -> onNavigate(Screen.Feed(Narrow.InChannel(channelId)))
+        ChannelAction.FOLD -> onFold()
+    }
+    return then(if (touch.folds) Modifier.foldState(isFolded) else Modifier).combinedClickable(
+        onClickLabel = touch.tap.label(isFolded),
+        onClick = { act(touch.tap) },
+        // TalkBack offers it only where it does something else.
+        onLongClickLabel = if (touch.hold == touch.tap) null else touch.hold.label(isFolded),
         onLongClick = {
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-            onNavigate(if (feedFirst) topics else feed)
+            act(touch.hold)
         },
     )
 }
+
+@Composable
+private fun ChannelAction.label(isFolded: Boolean) = when (this) {
+    ChannelAction.TOPICS -> stringResource(R.string.open_topic_list)
+    ChannelAction.FEED -> stringResource(R.string.open_channel_feed)
+    ChannelAction.FOLD -> foldLabel(isFolded)
+}
+
+/** Tells TalkBack whether what's under this heading is folded away. */
+@Composable
+fun Modifier.foldState(isFolded: Boolean): Modifier {
+    val state = stringResource(if (isFolded) R.string.state_collapsed else R.string.state_expanded)
+    return semantics { stateDescription = state }
+}
+
+/** What folding or unfolding such a heading is called. */
+@Composable
+fun foldLabel(isFolded: Boolean) = stringResource(if (isFolded) R.string.action_expand_short else R.string.action_collapse_short)
 
 /** A channel's symbol: hash, lock or globe. */
 @DrawableRes

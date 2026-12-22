@@ -83,6 +83,9 @@ sealed interface Screen : NavKey {
 
     @Serializable data object CustomizeTabs : Screen
 
+    /** What a tap and a long press on a channel do. */
+    @Serializable data object ChannelTouchSettings : Screen
+
     /** What the menu of a message shows first. */
     @Serializable data object MessageMenuSettings : Screen
 

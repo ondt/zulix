@@ -40,6 +40,7 @@ class HomeViewModel @Inject constructor(
     sessions: SessionManager,
     homeTabs: HomeTabs,
     private val inboxSettings: InboxSettings,
+    channelTouches: ChannelTouchSettings,
     states: HomeStates,
     drafts: DraftStore,
 ) : ViewModel() {
@@ -71,6 +72,14 @@ class HomeViewModel @Inject constructor(
 
     /** Null until there's a state to show, saved or the server's. Shared with every screen showing these lists, see [HomeStates]. */
     val uiState: StateFlow<HomeUiState?> = states.home(login)
+
+    /** What touching a channel does. Null for a moment at startup, as is [folded]. */
+    val touches: StateFlow<ChannelTouches?> = channelTouches.touches
+
+    /** What's folded in the Inbox while touching a channel does that, see [InboxSettings.folded]. */
+    val folded: StateFlow<Set<String>?> = inboxSettings.folded(login.account, viewModelScope)
+
+    fun toggleFolded(item: String) = inboxSettings.toggleFolded(login.account, item)
 
     /** Shows as soon as it's saved, a moment later. */
     fun setInboxFilter(filter: InboxFilter) = inboxSettings.setFilter(login.account, filter)

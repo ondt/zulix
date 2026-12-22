@@ -2,6 +2,7 @@ package dev.ondt.zulix.ui.settings
 
 import android.content.Intent
 import android.provider.Settings
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,14 +12,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -42,6 +50,9 @@ import dev.ondt.zulix.ui.components.EmojiImage
 import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.ServerRequest
 import dev.ondt.zulix.ui.components.errorMessage
+import dev.ondt.zulix.ui.home.ChannelAction
+import dev.ondt.zulix.ui.home.ChannelTouch
+import dev.ondt.zulix.ui.home.ChannelTouches
 import dev.ondt.zulix.ui.theme.ZulixTheme
 
 // region Zulip account
@@ -177,6 +188,9 @@ fun AppSettingsContent(
     PageRow(R.drawable.ic_edit, stringResource(R.string.customize_tabs), stringResource(R.string.settings_customize_tabs_summary)) {
         onNavigate(Screen.CustomizeTabs)
     }
+    PageRow(R.drawable.ic_hash, stringResource(R.string.channel_touch), stringResource(R.string.channel_touch_summary)) {
+        onNavigate(Screen.ChannelTouchSettings)
+    }
     PageRow(R.drawable.ic_smile, stringResource(R.string.message_menu), stringResource(R.string.message_menu_summary)) {
         onNavigate(Screen.MessageMenuSettings)
     }
@@ -191,29 +205,12 @@ private fun MarkReadChoices(selected: MarkReadOnScroll, desktop: MarkReadOnScrol
     SectionHeading(stringResource(R.string.settings_mark_read))
     Column(Modifier.selectableGroup()) {
         for (policy in MarkReadOnScroll.entries) {
-            val isSelected = policy == selected
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    .selectable(isSelected, role = Role.RadioButton, onClick = { onSelect(policy) }),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioButton(isSelected, onClick = null)
-                Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
-                    Text(markReadName(policy))
-                    if (policy == MarkReadOnScroll.SAME_AS_DESKTOP) {
-                        Text(
-                            if (desktop == null) {
-                                stringResource(R.string.settings_mark_read_desktop_unknown)
-                            } else {
-                                stringResource(R.string.settings_mark_read_desktop_now, markReadName(desktop))
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = ZulixTheme.colors.textMuted,
-                        )
-                    }
-                }
+            val summary = when {
+                policy != MarkReadOnScroll.SAME_AS_DESKTOP -> null
+                desktop == null -> stringResource(R.string.settings_mark_read_desktop_unknown)
+                else -> stringResource(R.string.settings_mark_read_desktop_now, markReadName(desktop))
             }
+            ChoiceRow(markReadName(policy), policy == selected, summary) { onSelect(policy) }
         }
     }
 }
@@ -227,6 +224,77 @@ private fun markReadName(policy: MarkReadOnScroll) = stringResource(
         MarkReadOnScroll.SAME_AS_DESKTOP -> R.string.settings_mark_read_desktop
     },
 )
+
+/** What a tap and a long press on a channel do in the two lists of channels, from This app. */
+@Composable
+fun ChannelTouchScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
+    val touches by viewModel.channelTouches.collectAsStateWithLifecycle()
+    touches?.let { ChannelTouchContent(it, onBack, viewModel::changeChannelTouches) }
+}
+
+@Composable
+fun ChannelTouchContent(touches: ChannelTouches, onBack: () -> Unit, onChange: ((ChannelTouches) -> ChannelTouches) -> Unit) =
+    SettingsPage(stringResource(R.string.channel_touch), onBack) {
+        PageNote(stringResource(R.string.channel_touch_note))
+        SectionDivider()
+        ChannelTouchChoices(R.string.channel_touch_channels, touches.channels, ChannelTouches.inChannels) { change ->
+            onChange { it.copy(channels = change(it.channels)) }
+        }
+        SectionDivider()
+        ChannelTouchChoices(R.string.channel_touch_inbox, touches.inbox, ChannelTouches.inInbox) { change ->
+            onChange { it.copy(inbox = change(it.inbox)) }
+        }
+    }
+
+@Composable
+private fun ChannelTouchChoices(
+    @StringRes heading: Int,
+    touch: ChannelTouch,
+    choices: List<ChannelAction>,
+    onChange: ((ChannelTouch) -> ChannelTouch) -> Unit,
+) = Column(Modifier.padding(vertical = 14.dp)) {
+    Box(Modifier.padding(start = ContentPadding, end = ContentPadding, bottom = 4.dp)) { SectionHeading(stringResource(heading)) }
+    ChannelActionRow(stringResource(R.string.channel_touch_tap), touch.tap, choices) { action -> onChange { it.copy(tap = action) } }
+    ChannelActionRow(stringResource(R.string.channel_touch_hold), touch.hold, choices) { action -> onChange { it.copy(hold = action) } }
+}
+
+/** Shows what's chosen, and opens the choices. */
+@Composable
+private fun ChannelActionRow(title: String, selected: ChannelAction, choices: List<ChannelAction>, onSelect: (ChannelAction) -> Unit) {
+    var isChoosing by rememberSaveable { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxWidth().clickable { isChoosing = true }.heightIn(min = 64.dp)
+            .padding(horizontal = ContentPadding, vertical = 8.dp),
+        Arrangement.Center,
+    ) {
+        Text(title, style = MaterialTheme.typography.bodyLarge)
+        Text(stringResource(selected.title), style = MaterialTheme.typography.bodyMedium, color = ZulixTheme.colors.textMuted)
+    }
+    if (!isChoosing) return
+    AlertDialog(
+        onDismissRequest = { isChoosing = false },
+        title = { Text(title) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
+                for (action in choices) {
+                    val summary = if (action == ChannelAction.FOLD) stringResource(R.string.channel_touch_fold_summary) else null
+                    ChoiceRow(stringResource(action.title), action == selected, summary) {
+                        onSelect(action)
+                        isChoosing = false
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton({ isChoosing = false }) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+private val ChannelAction.title
+    get() = when (this) {
+        ChannelAction.TOPICS -> R.string.channel_touch_topics
+        ChannelAction.FEED -> R.string.channel_feed
+        ChannelAction.FOLD -> R.string.channel_touch_fold
+    }
 
 // endregion
 

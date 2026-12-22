@@ -61,6 +61,7 @@ import dev.ondt.zulix.ui.search.SearchScreen
 import dev.ondt.zulix.ui.settings.AboutScreen
 import dev.ondt.zulix.ui.settings.AccountSettingsScreen
 import dev.ondt.zulix.ui.settings.AppSettingsScreen
+import dev.ondt.zulix.ui.settings.ChannelTouchScreen
 import dev.ondt.zulix.ui.settings.ConnectionLogScreen
 import dev.ondt.zulix.ui.settings.CrashPrompt
 import dev.ondt.zulix.ui.settings.CrashReportScreen
@@ -346,6 +347,7 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
                             entry<Screen.Licenses> { LicensesScreen(::back) { navigate(Screen.LicenseText(it)) } }
                             entry<Screen.LicenseText> { LicenseTextScreen(it.name, ::back) }
                             entry<Screen.CustomizeTabs> { CustomizeTabsScreen(::back) }
+                            entry<Screen.ChannelTouchSettings> { ChannelTouchScreen(::back) }
                             entry<Screen.MessageMenuSettings> { MessageMenuScreen(::back) }
                         },
                     )

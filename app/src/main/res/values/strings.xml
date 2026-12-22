@@ -194,6 +194,8 @@
     <string name="show_channel_feed">Show channel feed</string>
     <string name="show_topics">Show topics</string>
     <string name="open_topic_list">Open topics</string>
+    <string name="state_collapsed">Collapsed</string>
+    <string name="state_expanded">Expanded</string>
     <string name="new_topic">New topic</string>
     <string name="topics_empty">No topics yet</string>
     <string name="loading_older">Loading older messages…</string>
@@ -562,7 +564,7 @@
     <string name="settings_account_note">Saved in your Zulip account, so these also change desktop and your other Zulip apps.</string>
     <string name="settings_account_follows">Zulix also follows your account\'s theme, time format and other display settings. Change those in Zulip on the web or desktop.</string>
     <string name="settings_app">This app</string>
-    <string name="settings_app_summary">Marking as read, tabs and the message menu, only on this phone</string>
+    <string name="settings_app_summary">Marking as read, tabs, tapping channels and the message menu, only on this phone</string>
     <string name="settings_app_note">Kept only on this phone, so these change Zulix here and nothing else.</string>
     <string name="settings_about">About Zulix</string>
     <string name="settings_about_summary">Version <xliff:g id="version">%s</xliff:g>, credits and licenses</string>
@@ -616,6 +618,16 @@
     <string name="settings_mark_read_desktop_unknown">Follows your Zulip account</string>
     <string name="settings_mark_read_note">A conversation view is one topic or one direct message conversation. Channel feeds, the Combined feed, Mentions, Reactions and Starred messages are not.</string>
     <string name="settings_customize_tabs_summary">The tabs at the bottom of the home screen</string>
+    <string name="channel_touch">Tapping a channel</string>
+    <string name="channel_touch_summary">What a tap and a long press do in the Channels tab and the Inbox</string>
+    <string name="channel_touch_note">Kept only on this phone.</string>
+    <string name="channel_touch_channels">Channels tab</string>
+    <string name="channel_touch_inbox">Inbox</string>
+    <string name="channel_touch_tap">Tap</string>
+    <string name="channel_touch_hold">Long press</string>
+    <string name="channel_touch_topics">Topic list</string>
+    <string name="channel_touch_fold">Collapse its topics</string>
+    <string name="channel_touch_fold_summary">Tapping the Direct messages heading then collapses those too.</string>
     <string name="settings_emojiset">Emoji theme</string>
     <string name="settings_emojiset_error">Couldn\'t change the emoji theme: <xliff:g id="reason">%s</xliff:g></string>
     <string name="settings_server">Zulip server, feature level <xliff:g id="level">%d</xliff:g></string>

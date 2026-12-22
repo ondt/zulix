@@ -212,6 +212,9 @@ data class ZulixColors(
      */
     fun visibilityMarker(rowAlpha: Float = 1f): Color = (if (isDark) Color.White else Color.Black).copy(alpha = 0.45f / rowAlpha)
 
+    /** The chevron in an Inbox channel's bar that says whether its topics are folded: --color-inbox-row-chevron. */
+    val foldChevron: Color get() = if (isDark) Color(0xFFAAADBA) else Color(0xFF535663)
+
     /**
      * The chevron between a channel and a topic in a recipient bar, and in lists drawn like one:
      * the web app's --color-message-header-icon-non-interactive, black or white at 30%
