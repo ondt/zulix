@@ -238,7 +238,13 @@ class SessionManager @Inject constructor(
      */
     suspend fun resetSavedData() = withContext(NonCancellable) {
         val login = _state.value as? SessionState.LoggedIn ?: return@withContext
-        val left = login.session.retire()
+        val left = try {
+            login.session.retire()
+        } catch (e: Exception) {
+            // Damaged messages are a reason to reset, so they can't stop it.
+            Log.w(TAG, "The saved messages can't be read", e)
+            ZulipSession.Leftovers(SavedQueues(), emptyList())
+        }
         reset.set(Reset(login.account, left.unsent))
         generation.update { it + 1 }
         // Nothing waits for these. Without an answer, the server drops them after a while.
