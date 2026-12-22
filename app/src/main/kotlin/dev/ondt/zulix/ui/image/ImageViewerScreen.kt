@@ -804,7 +804,8 @@ private fun ImagePage(
         val isDrawn = hasFull || hasThumbnail || state.painter != null
         val error = (state as? AsyncImagePainter.State.Error)?.result
         val realmUrl = LocalContentEnvironment.current.realmUrl
-        val isGone = remember(error, realmUrl) { error != null && isGone(error, realmUrl) }
+        val refusal = remember(error, realmUrl) { error?.let { uploadRefusal(it, realmUrl) } }
+        val isGone = refusal == 404
         // The full picture taking a while over the small one is worth a line only after a moment.
         var isLate by remember(request) { mutableStateOf(false) }
         LaunchedEffect(request) {
@@ -817,14 +818,20 @@ private fun ImagePage(
             error != null && !isDrawn -> Box(Modifier.fillMaxSize(), Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        stringResource(if (isGone) R.string.image_gone else R.string.image_failed),
+                        stringResource(
+                            when (refusal) {
+                                404 -> R.string.image_gone
+                                403 -> R.string.upload_no_access
+                                else -> R.string.image_failed
+                            },
+                        ),
                         Modifier.padding(horizontal = 32.dp),
                         color = Color.White,
                         style = LocalTextStyle.current.copy(lineBreak = LineBreak.Heading),
                         textAlign = TextAlign.Center,
                     )
-                    // A deleted upload says all there is to say; the status and path only for the unexpected.
-                    if (!isGone) FailureCause(remember(error) { failureCause(error) })
+                    // These say all there is to say; the status and path only for the unexpected.
+                    if (refusal == null) FailureCause(remember(error) { failureCause(error) })
                 }
             }
 
@@ -1012,9 +1019,10 @@ private fun loadingText(bytes: DownloadProgress.Bytes?, isWaiting: Boolean, full
     }
 }
 
-/** Whether [result] is an upload on your own server that it no longer has. */
-private fun isGone(result: ErrorResult, realmUrl: String): Boolean = (result.throwable as? HttpException)?.response?.code == 404 &&
-    (result.request.data as? String)?.let { sendsLoginTo(it, realmUrl) } == true
+/** 404 when [result] is an upload your own server no longer has, 403 when it's one you may not see, or null. */
+private fun uploadRefusal(result: ErrorResult, realmUrl: String): Int? = (result.throwable as? HttpException)?.response?.code?.takeIf {
+    (it == 404 || it == 403) && (result.request.data as? String)?.let { url -> sendsLoginTo(url, realmUrl) } == true
+}
 
 /** What a gesture does, from the first finger down to the last one up. */
 private enum class GestureOwner {

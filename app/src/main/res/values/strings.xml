@@ -215,6 +215,9 @@
     <string name="spoiler_hide">Hide spoiler</string>
     <string name="image">Image</string>
     <string name="video">Video</string>
+    <!-- In the place of an uploaded picture or video in a message. -->
+    <string name="upload_no_access">You don\'t have access to this file.</string>
+    <string name="upload_gone">This file is no longer on the server.</string>
     <string name="play_video">Play video</string>
     <string name="audio_play">Play</string>
     <string name="audio_pause">Pause</string>

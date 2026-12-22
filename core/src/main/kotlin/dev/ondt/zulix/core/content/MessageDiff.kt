@@ -124,7 +124,14 @@ private fun parseMarked(element: Element, change: Inline.Style): List<Inline> {
         // The mark behind a picture hardly shows, so its name is marked beside it.
         if (inline is Inline.Picture && inline.image.title.isNotEmpty()) children += Inline.Text(" " + inline.image.title)
     }
-    return listOf(Inline.Styled(change, children))
+    return listOf(Inline.Styled(change, children.map { it.withChangedPictures(change) }))
+}
+
+private fun Inline.withChangedPictures(change: Inline.Style): Inline = when (this) {
+    is Inline.Picture -> Inline.Picture(image.copy(change = change))
+    is Inline.Styled -> copy(children = children.map { it.withChangedPictures(change) })
+    is Inline.Link -> copy(children = children.map { it.withChangedPictures(change) })
+    else -> this
 }
 
 private fun parseMarkedCode(element: Element): Inline.Code {
@@ -144,7 +151,8 @@ private fun parseMarkedCode(element: Element): Inline.Code {
 
 /**
  * A preview of an image, a video or a link, with changes in it: the address, which htmldiff writes
- * out as "Link: ...", marked, with the preview itself below unless it's gone.
+ * out as "Link: ...", marked, with the preview itself below. A picture or video that's gone is
+ * there too, after what took its place.
  */
 internal fun parseChangedPreview(element: Element): List<Block> {
     val links = element.getElementsByClass(INSERTED) + element.getElementsByClass(DELETED)
@@ -154,11 +162,20 @@ internal fun parseChangedPreview(element: Element): List<Block> {
         val name = link.attr("title").ifEmpty { link.attr("href") }
         Inline.Styled(change, listOf(Inline.Link(link.attr("href"), listOf(Inline.Text(name)))))
     }.distinct()
-    val now = element.clone().apply { without(DELETED) }.unmarked()
-    val preview = if (now.selectFirst("a") == null) emptyList() else parseBlock(now)
+    fun preview(other: String): List<Block> {
+        val version = element.clone().apply { without(other) }.unmarked()
+        return if (version.selectFirst("a") == null) emptyList() else parseBlock(version)
+    }
+    val now = preview(DELETED)
+    val gone = preview(INSERTED).filter { it is Block.Images && it !in now }
+    val isNew = element.getElementsByClass(INSERTED).any { it.selectFirst("a") != null }
+    val preview = (if (isNew) now.map { it.withChange(Inline.Style.INSERTED) } else now) + gone.map { it.withChange(Inline.Style.DELETED) }
     val line = names.flatMapIndexed { index, name -> if (index == 0) listOf(name) else listOf(Inline.Text(" "), name) }
     return listOfNotNull(Block.Paragraph(line).takeIf { line.isNotEmpty() }) + preview
 }
+
+private fun Block.withChange(change: Inline.Style): Block =
+    if (this is Block.Images) copy(images = images.map { it.copy(change = change) }) else this
 
 /** The tokens of a code block: htmldiff can put the code element inside its spans, or end it before one. */
 internal fun parseChangedCode(element: Element): List<CodeToken> {

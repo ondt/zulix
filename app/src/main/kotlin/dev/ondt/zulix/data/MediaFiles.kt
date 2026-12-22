@@ -15,6 +15,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.effect.Presentation
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -194,6 +195,9 @@ class VideoFrameKeyer : Keyer<VideoFrame> {
  */
 class UnsupportedVideoException : Exception("Can't decode the video")
 
+/** The server refused to give a video, with status [code]. */
+class VideoRefusedException(val code: Int) : IOException("HTTP $code")
+
 /**
  * Takes the first frame with Media3, reading only the parts of the video it needs through
  * [client], and keeps it as a small JPEG in the cache folder. What it learns about videos without
@@ -339,6 +343,9 @@ class VideoFrameFetcher(
         // Not the message, nor the URL: either can carry a token.
         Log.i(TAG, "No frame: ${e.javaClass.simpleName} ${(e as? PlaybackException)?.errorCodeName.orEmpty()}")
         if (e.isReadLimit()) return Extracted.None
+        val refused =
+            generateSequence<Throwable>(e) { it.cause }.firstNotNullOfOrNull { it as? HttpDataSource.InvalidResponseCodeException }
+        if (refused != null) return Extracted.Failed(VideoRefusedException(refused.responseCode))
         return when (e) {
             is PlaybackException -> when (e.errorCode) {
                 PlaybackException.ERROR_CODE_TIMEOUT,

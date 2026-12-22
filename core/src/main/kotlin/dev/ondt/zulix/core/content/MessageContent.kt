@@ -155,6 +155,8 @@ data class Image(
     val isTranscoded: Boolean = false,
     /** The original's type, such as "image/heic", when the server says. */
     val originalContentType: String? = null,
+    /** In a message's history, whether an edit put it in or took it out. */
+    val change: Inline.Style? = null,
 )
 
 enum class MediaKind {

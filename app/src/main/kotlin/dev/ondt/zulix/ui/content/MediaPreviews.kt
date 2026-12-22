@@ -2,6 +2,7 @@ package dev.ondt.zulix.ui.content
 
 import android.os.Build
 import android.util.LruCache
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -21,8 +22,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,6 +41,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -50,6 +54,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
@@ -65,6 +70,7 @@ import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
 import coil3.memory.MemoryCache
 import coil3.network.HttpException
+import coil3.request.ErrorResult
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.size.Precision
@@ -78,10 +84,12 @@ import dev.ondt.zulix.core.content.YOUTUBE_PREVIEW_HEIGHT
 import dev.ondt.zulix.core.content.YOUTUBE_PREVIEW_WIDTH
 import dev.ondt.zulix.core.content.nextPreviewSource
 import dev.ondt.zulix.core.content.previewSources
+import dev.ondt.zulix.core.content.sendsLoginTo
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.data.AudioPlayback
 import dev.ondt.zulix.data.UnsupportedVideoException
 import dev.ondt.zulix.data.VideoFrame
+import dev.ondt.zulix.data.VideoRefusedException
 import dev.ondt.zulix.data.unsupportedVideos
 import dev.ondt.zulix.ui.LocalContainerTransform
 import dev.ondt.zulix.ui.ViewerImage
@@ -125,6 +133,53 @@ private fun naturalSize(width: Int, height: Int, box: Dp, limit: Dp): DpSize {
     return DpSize(w, h)
 }
 
+/** Behind a picture an edit put in or took out, in a message's history, as behind such text. */
+@Composable
+private fun Image.changeColor(): Color? = when (change) {
+    Inline.Style.INSERTED -> ZulixTheme.colors.inserted
+    Inline.Style.DELETED -> ZulixTheme.colors.deleted
+    else -> null
+}
+
+/** What a screen reader calls a picture or video named [name], with what an edit did to it, which is only a color on the screen. */
+@Composable
+private fun Image.described(name: String): String = when (change) {
+    Inline.Style.INSERTED -> stringResource(R.string.edit_history_added, name)
+    Inline.Style.DELETED -> stringResource(R.string.edit_history_removed, name)
+    else -> name
+}
+
+/**
+ * Why an upload can't be shown, or null when it may load another time. Once an edit has taken a
+ * file out of the last message with it, the server gives it only to whoever uploaded it (403),
+ * and some weeks later deletes it (404).
+ */
+@StringRes
+private fun missingReason(result: ErrorResult, url: String, environment: ContentEnvironment): Int? =
+    if (!sendsLoginTo(url, environment.realmUrl)) {
+        null
+    } else {
+        val error = result.throwable
+        when ((error as? HttpException)?.response?.code ?: (error as? VideoRefusedException)?.code) {
+            403 -> R.string.upload_no_access
+            404 -> R.string.upload_gone
+            else -> null
+        }
+    }
+
+/** In the place of a picture or video that can't be shown, in smaller letters where there's little room. */
+@Composable
+private fun MissingPicture(@StringRes reason: Int, modifier: Modifier) = Box(modifier.padding(4.dp), Alignment.Center) {
+    Text(
+        stringResource(reason),
+        color = ZulixTheme.colors.textMuted,
+        textAlign = TextAlign.Center,
+        overflow = TextOverflow.Ellipsis,
+        autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 14.sp),
+        style = MaterialTheme.typography.bodySmall.copy(lineHeight = 1.25.em),
+    )
+}
+
 /** Sizes of images the message doesn't give, once loaded, so they keep their size when scrolled back to. */
 private val loadedSizes = LruCache<String, IntSize>(300)
 
@@ -166,6 +221,7 @@ private fun MediaPreview(image: Image, limit: Dp, em: Dp) {
     val isStill = image.isAnimated && !environment.animatesImagePreviews
     val url = galleryPictureUrl(image, environment)
     var loaded by remember(url) { mutableStateOf(loadedSizes.get(url)) }
+    var missing by remember(url) { mutableStateOf<Int?>(null) }
     val known = when {
         image.width != null && image.height != null -> IntSize(image.width!!, image.height!!)
 
@@ -185,18 +241,18 @@ private fun MediaPreview(image: Image, limit: Dp, em: Dp) {
     // As the web app hides a video its browser can't play; the link stays in the text.
     var unsupported by remember(url) { mutableStateOf(image.kind == MediaKind.VIDEO && url in unsupportedVideos) }
     if (unsupported) return
-    val description = image.title.ifEmpty { stringResource(if (image.kind.isVideo) R.string.video else R.string.image) }
+    val description = image.described(image.title.ifEmpty { stringResource(if (image.kind.isVideo) R.string.video else R.string.image) })
     val playLabel = stringResource(R.string.play_video)
     // An image grows out of its preview into the image viewer.
     val spotKey = pictureSpotKey(url)
     val spot = rememberMorphSpot(spotKey)
     val toShow = LocalPictureToShow.current?.takeIf { it.spotKey == spotKey }
-    Box(Modifier.background(frameColor()).padding(frame)) {
+    Box(Modifier.background(image.changeColor() ?: frameColor()).padding(frame)) {
         Box(
             Modifier
                 .pictureToShow(toShow)
                 .size(outer)
-                .clickable(onClickLabel = if (image.kind.isVideo) playLabel else null, role = Role.Image) {
+                .clickable(missing == null, onClickLabel = if (image.kind.isVideo) playLabel else null, role = Role.Image) {
                     when (image.kind) {
                         MediaKind.IMAGE -> spot.open { environment.onOpenImage(image) }
                         MediaKind.VIDEO -> environment.onPlayVideo(image)
@@ -213,7 +269,11 @@ private fun MediaPreview(image: Image, limit: Dp, em: Dp) {
                     strokeWidth = 2.dp,
                 )
 
-                image.kind == MediaKind.VIDEO -> VideoFrameImage(url, onUnsupported = { unsupported = true })
+                image.kind == MediaKind.VIDEO -> missing?.let { MissingPicture(it, Modifier.size(outer)) }
+                    ?: VideoFrameImage(url) {
+                        if (it.throwable is UnsupportedVideoException) unsupported = true
+                        missing = missingReason(it, url, environment)
+                    }
 
                 image.youTubeId != null -> LargerPicture(
                     remember(image, url) { previewSources(image, url) },
@@ -249,10 +309,12 @@ private fun MediaPreview(image: Image, limit: Dp, em: Dp) {
                                 loaded = size
                             }
                         },
+                        onError = { missing = missingReason(it.result, url, environment) },
                     )
+                    missing?.let { MissingPicture(it, Modifier.size(outer)) }
                 }
             }
-            if (image.kind.isVideo || isStill) PlayButton(em)
+            if (missing == null && (image.kind.isVideo || isStill)) PlayButton(em)
         }
     }
 }
@@ -327,7 +389,7 @@ private fun LargerPicture(sources: List<PreviewSource>, modifier: Modifier) {
 
 /** A video's first frame, letterboxed; dark until there is one, like an empty player. */
 @Composable
-private fun VideoFrameImage(url: String, onUnsupported: () -> Unit) {
+private fun VideoFrameImage(url: String, onError: (ErrorResult) -> Unit) {
     var hasFrame by remember(url) { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().then(if (hasFrame) Modifier else Modifier.background(Color.Black.copy(alpha = 0.6f)))) {
         AsyncImage(
@@ -336,7 +398,7 @@ private fun VideoFrameImage(url: String, onUnsupported: () -> Unit) {
             contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxSize(),
             onSuccess = { hasFrame = true },
-            onError = { if (it.result.throwable is UnsupportedVideoException) onUnsupported() },
+            onError = { onError(it.result) },
         )
     }
 }
@@ -455,7 +517,7 @@ private fun List<Block>.forEachViewerImage(action: (image: Image, inGallery: Boo
 }
 
 /** The key of a picture in [InlineText]'s inline content. */
-internal val Inline.Picture.key get() = "picture:${image.thumbnailUrl}"
+internal val Inline.Picture.key get() = "picture:${image.change ?: ""}:${image.thumbnailUrl}"
 
 /** Pictures in [inlines], in links and styled text too. */
 internal fun pictures(inlines: List<Inline>): List<Inline.Picture> = inlines.flatMap {
@@ -501,20 +563,37 @@ internal fun pictureContent(inlines: List<Inline>, style: TextStyle): Map<String
                 val toShow = LocalPictureToShow.current?.takeIf { it.spotKey == spotKey }
                 val landing = rememberLanding(toShow, spotKey)
                 val context = LocalPlatformContext.current
-                AsyncImage(
-                    remember(url, image.isLoading) {
-                        url.takeUnless { image.isLoading }?.let { ImageRequest.Builder(context).data(it).landing(landing).build() }
-                    },
-                    contentDescription = image.title.ifEmpty { stringResource(R.string.image) },
-                    contentScale = ContentScale.Fit,
-                    onSuccess = { spot.cacheKey = it.result.memoryCacheKey },
-                    modifier = Modifier
+                var missing by remember(url) { mutableStateOf<Int?>(null) }
+                // Words don't fit in a picture as small as an icon.
+                val hasRoom = min(size.width, size.height) >= em * 3
+                Box(
+                    Modifier
                         .pictureToShow(toShow)
-                        .padding(start = start, end = end, top = vertical, bottom = vertical)
-                        .fillMaxSize()
-                        .morphSpot(spot)
-                        .clickable { spot.open { environment.onOpenImage(image) } },
-                )
+                        // Opaque, as the mark of the text around it is behind this too.
+                        .background(
+                            image.changeColor()?.compositeOver(ZulixTheme.colors.messageBackground)
+                                ?: if (missing != null) frameColor() else Color.Transparent,
+                        )
+                        .padding(start = start, end = end, top = vertical, bottom = vertical),
+                ) {
+                    AsyncImage(
+                        remember(url, image.isLoading) {
+                            url.takeUnless { image.isLoading }?.let { ImageRequest.Builder(context).data(it).landing(landing).build() }
+                        },
+                        contentDescription = listOfNotNull(
+                            image.described(image.title.ifEmpty { stringResource(R.string.image) }),
+                            missing?.takeUnless { hasRoom }?.let { stringResource(it) },
+                        ).joinToString(". "),
+                        contentScale = ContentScale.Fit,
+                        onSuccess = { spot.cacheKey = it.result.memoryCacheKey },
+                        onError = { missing = missingReason(it.result, url, environment) },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .morphSpot(spot)
+                            .clickable(missing == null) { spot.open { environment.onOpenImage(image) } },
+                    )
+                    missing?.takeIf { hasRoom }?.let { MissingPicture(it, Modifier.fillMaxSize()) }
+                }
             }
         }
     }
