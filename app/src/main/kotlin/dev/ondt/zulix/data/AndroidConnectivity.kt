@@ -6,16 +6,22 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.ondt.zulix.core.session.Connectivity
+import dev.ondt.zulix.data.debug.Pretend
+import dev.ondt.zulix.data.debug.PretendNetwork
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /** Watches the phone's default network, for whether it counts data and whether the app can use it. */
 @Singleton
-class AndroidConnectivity @Inject constructor(@ApplicationContext private val context: Context) : Connectivity {
+class AndroidConnectivity @Inject constructor(
+    @param:ApplicationContext private val context: Context,
+    private val pretend: PretendNetwork,
+) : Connectivity {
     override val isUnmetered: Flow<Boolean> = callbackFlow {
         val manager = context.getSystemService(ConnectivityManager::class.java)
         fun NetworkCapabilities?.isUnmetered() = this?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == true
@@ -31,23 +37,32 @@ class AndroidConnectivity @Inject constructor(@ApplicationContext private val co
         trySend(manager.getNetworkCapabilities(manager.activeNetwork).isUnmetered())
         manager.registerDefaultNetworkCallback(callback)
         awaitClose { manager.unregisterNetworkCallback(callback) }
-    }.distinctUntilChanged()
+    }.butNotOffline()
+
+    /** Not while the debug page pretends that there's no network. */
+    private fun Flow<Boolean>.butNotOffline() =
+        combine(pretend.modes) { works, pretend -> works && pretend != Pretend.OFFLINE }.distinctUntilChanged()
 
     /**
      * Online once the default network reaches the internet (Android checked it) and isn't
      * blocked for the app. Android blocks it for apps in the background, and Android 15 does
      * so for every app that isn't on screen or running a foreground service.
      */
-    override val isOnline: Flow<Boolean> = callbackFlow {
+    override val isOnline: Flow<Boolean> = watch { capabilities, isBlocked ->
+        val works = capabilities?.run {
+            hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        } == true
+        works && !isBlocked
+    }.butNotOffline()
+
+    /** What [read] makes of the default network, if there's one, and of whether it's blocked for the app. */
+    private fun <T> watch(read: (NetworkCapabilities?, isBlocked: Boolean) -> T): Flow<T> = callbackFlow {
         val manager = context.getSystemService(ConnectivityManager::class.java)
         var capabilities: NetworkCapabilities? = null
         var isBlocked = false
         fun update() {
-            val works = capabilities?.run {
-                hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-                    hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-            } == true
-            trySend(works && !isBlocked)
+            trySend(read(capabilities, isBlocked))
         }
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {

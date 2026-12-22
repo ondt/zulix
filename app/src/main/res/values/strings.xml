@@ -665,6 +665,22 @@
     <string name="memory_rest_note">Threads, Android\'s own part, and what fits nowhere else.</string>
     <string name="memory_pictures">Pictures</string>
     <string name="memory_pictures_note">Pictures, avatars and emoji kept decoded so that they show at once. They\'re part of the native heap and graphics above. At most <xliff:g id="size">%s</xliff:g>.</string>
+    <string name="on">On</string>
+    <string name="off">Off</string>
+    <string name="yes">Yes</string>
+    <string name="no">No</string>
+    <string name="pretend_network">Pretend network</string>
+    <string name="pretend_note">Try how Zulix copes with a bad network. Notifications still come as usual. Starting Zulix from scratch sets it back to normal.</string>
+    <string name="pretend_normal">Normal</string>
+    <string name="pretend_offline">Offline</string>
+    <string name="pretend_unreachable">Server not reachable</string>
+    <string name="pretend_slow_1500">Slow server, 1.5 seconds</string>
+    <string name="pretend_slow_5000">Slow server, 5 seconds</string>
+    <string name="pretend_slow_10000">Slow server, 10 seconds</string>
+    <string name="pretend_on">Pretending: <xliff:g id="choice">%s</xliff:g></string>
+    <string name="pretend_end">Back to normal</string>
+    <string name="pretend_next_start">Also for the next start</string>
+    <string name="pretend_next_start_summary">Only once. The start after that is normal again.</string>
     <string name="storage">Storage</string>
     <string name="storage_summary">What Zulix keeps on this phone, and how much space it takes up</string>
     <string name="storage_counting">Counting…</string>

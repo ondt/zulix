@@ -10,6 +10,7 @@ import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.core.store.MessageDb
 import dev.ondt.zulix.core.store.SavedQueues
+import dev.ondt.zulix.data.debug.PretendNetwork
 import dev.ondt.zulix.push.ChannelLooks
 import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.push.PushRegistrar
@@ -32,6 +33,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
@@ -73,6 +75,8 @@ class SessionManager @Inject constructor(
     private val channelLooks: ChannelLooks,
     private val notifications: MessageNotifications,
     private val okHttpClient: OkHttpClient,
+    private val pretend: PretendNetwork,
+    private val debugOptions: DebugOptions,
     @AppScope private val appScope: CoroutineScope,
 ) {
     private var wasRevoked = false
@@ -110,6 +114,7 @@ class SessionManager @Inject constructor(
                 }
                 if (account == null) {
                     notifications.forgetAccount()
+                    debugOptions.endPretend() // or logging in again could fail, with no way to the debug page
                     _state.value = SessionState.LoggedOut(wasRevoked)
                     return@collectLatest
                 }
@@ -148,6 +153,14 @@ class SessionManager @Inject constructor(
                 scope.launch { messageMenu.follow(session, account) }
                 scope.launch { channelLooks.keep(session) }
                 scope.launch { session.reportPresence(isVisible(), userInput.happened) }
+                scope.launch {
+                    isVisible().first { it }
+                    debugOptions.onStartSeen()
+                }
+                scope.launch {
+                    // The server is there again, so nothing waits out its pause first.
+                    pretend.modes.drop(1).collect { if (!it.isCutOff) session.reconnectNow() }
+                }
                 scope.launch {
                     // From here on, Android may end the app at any time.
                     isVisible().drop(1).collect { isVisible -> if (!isVisible) session.saveState() }
@@ -263,6 +276,7 @@ class SessionManager @Inject constructor(
     suspend fun logOut() {
         val account = accounts.account() ?: return
         wasRevoked = false
+        debugOptions.endPretend() // so that the server hears of it
         withContext(NonCancellable) {
             withTimeoutOrNull(10.seconds) { pushRegistrar.get().unregister(account) }
             // While the login still works. Otherwise the server drops them after a day.

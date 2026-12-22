@@ -9,7 +9,10 @@ import dev.ondt.zulix.core.content.isSameOrigin
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.data.Account
 import dev.ondt.zulix.data.AccountStore
+import dev.ondt.zulix.data.debug.PretendNetwork
 import io.ktor.client.HttpClient
+import io.ktor.client.plugins.defaultRequest
+import io.ktor.client.request.header
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -45,7 +48,10 @@ class OpenConversation(private val isAppInFront: () -> Boolean) {
  * mention of you or of everyone from the rest. A followed topic can't be told from a channel
  * with notifications on without the whole account state, so those share a channel.
  */
-class MessageFlagsLookup @Inject constructor(private val httpClient: HttpClient) {
+class MessageFlagsLookup @Inject constructor(httpClient: HttpClient) {
+    /** Not held up by a network the debug page only pretends. */
+    private val httpClient = httpClient.config { defaultRequest { header(PretendNetwork.EXEMPT, "1") } }
+
     suspend fun reason(account: Account, payload: PushPayload): NotificationReason {
         val fromPush = NotificationReason.of(payload)
         val messageId = payload.messageId

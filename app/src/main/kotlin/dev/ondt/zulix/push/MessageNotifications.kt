@@ -38,6 +38,8 @@ import androidx.core.graphics.drawable.IconCompat
 import androidx.core.net.toUri
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
+import coil3.network.NetworkHeaders
+import coil3.network.httpHeaders
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
@@ -51,6 +53,7 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.content.resolveRealmUrl
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.data.AvatarStore
+import dev.ondt.zulix.data.debug.PretendNetwork
 import dev.ondt.zulix.ui.components.channelSymbol
 import dev.ondt.zulix.ui.theme.DarkColors
 import dev.ondt.zulix.ui.theme.LightColors
@@ -594,6 +597,8 @@ class MessageNotifications @Inject constructor(
 
     private suspend fun round(picture: Any?, loader: ImageLoader): Bitmap? {
         val request = ImageRequest.Builder(context).data(picture).size(ICON_PX).allowHardware(false)
+            // Not held up by a network the debug page only pretends.
+            .httpHeaders(NetworkHeaders.Builder().set(PretendNetwork.EXEMPT, "1").build())
             .transformations(CircleCropTransformation()).build()
         return (loader.execute(request) as? SuccessResult)?.image?.toBitmap()
     }

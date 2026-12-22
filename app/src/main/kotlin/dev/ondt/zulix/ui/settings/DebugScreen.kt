@@ -47,6 +47,7 @@ import dev.ondt.zulix.data.DebugOption
 import dev.ondt.zulix.data.DebugOptions
 import dev.ondt.zulix.data.DebugSettings
 import dev.ondt.zulix.data.SessionManager
+import dev.ondt.zulix.data.debug.Pretend
 import dev.ondt.zulix.ui.Screen
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
@@ -86,6 +87,10 @@ class DebugViewModel @Inject constructor(
     /** Returns what undoes it. */
     suspend fun resetOptions(): () -> Unit = suspendCancellableCoroutine { done -> options.reset { done.resume(it) } }
 
+    fun setPretend(mode: Pretend) = options.setPretend(mode)
+
+    fun setPretendForNextStart(isWanted: Boolean) = options.setPretendForNextStart(isWanted)
+
     // It closes this screen, so it can't run in this screen's scope.
     fun resetSavedData() {
         appScope.launch { sessions.resetSavedData() }
@@ -122,6 +127,8 @@ fun DebugScreen(onBack: () -> Unit, onNavigate: (Screen) -> Unit, viewModel: Deb
                 if (result == SnackbarResult.ActionPerformed) undo()
             }
         },
+        onPretend = viewModel::setPretend,
+        onPretendForNextStart = viewModel::setPretendForNextStart,
         snackbar = snackbar,
     )
 }
@@ -135,13 +142,19 @@ fun DebugContent(
     onSet: (DebugOption, Boolean) -> Unit,
     onReset: () -> Unit,
     onResetOptions: () -> Unit,
+    onPretend: (Pretend) -> Unit,
+    onPretendForNextStart: (Boolean) -> Unit,
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     var isConfirming by rememberSaveable { mutableStateOf(false) }
     SettingsPage(stringResource(R.string.debug), onBack, snackbar) {
         MainSwitch(stringResource(R.string.debug_use), settings.isOn, onSetOn)
         if (!settings.isOn) return@SettingsPage
+        if (settings.pretend != Pretend.NORMAL) PretendNetworkMark(settings.pretend, onEnd = { onPretend(Pretend.NORMAL) })
         for (page in Pages) PageRow(page.icon, stringResource(page.title), stringResource(page.summary)) { onNavigate(page.screen) }
+        SectionDivider()
+
+        PretendNetworkChoices(settings.pretend, settings.isPretendForNextStart, onPretend, onPretendForNextStart)
         SectionDivider()
 
         Section {
