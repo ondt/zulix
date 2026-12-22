@@ -587,13 +587,23 @@ class MessageStore(
      */
     fun restart() {
         job?.cancel()
+        val wasCaughtUp = caughtUp
         missedByFetch.clear() // of fetches that were cancelled
         caughtUp = false
         _caughtUpFlow.value = false
         isPruned = false
         refreshedFrom = null
-        // Before any event of the new queue can save a newer message.
-        post { resumeFrom = newestId() }
+        // Before any event of the new queue can save a newer message. Where the last catch-up isn't
+        // done, or fetches came first, what's missing starts further back.
+        post { if (wasCaughtUp || resumeFrom == null) resumeFrom = newestId() }
+    }
+
+    /**
+     * Call when the app shows what an earlier run saved, before anything is fetched: the first
+     * [catchUp] starts from the newest message saved by then.
+     */
+    fun resumeHere() {
+        post { if (resumeFrom == null) resumeFrom = newestId() }
     }
 
     /** What changed since the newest saved message. On [confined]. Throws if the server can't be reached. */

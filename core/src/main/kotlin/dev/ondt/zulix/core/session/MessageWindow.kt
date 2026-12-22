@@ -307,11 +307,13 @@ class MessageWindow internal constructor(
     /**
      * Shows whatever the store has around [position], for as long as the app shows what's saved:
      * some of it may be missing, so all of it is checked once the server answers. Returns false
-     * if the store has nothing.
+     * if the store has nothing, or not the message to open at: opening at another one would leave
+     * the window there for good, so the server is asked first.
      */
     private suspend fun showUnproven(position: Long, realm: RealmState): Boolean {
-        val below = page(realm, 0, if (position == LIVE) LIVE else position - 1, descending = true, BEFORE)
         val above = if (position == LIVE) Page.NONE else page(realm, position, LIVE, descending = false, AFTER)
+        if (position != LIVE && above.ids.firstOrNull() != position) return false
+        val below = page(realm, 0, if (position == LIVE) LIVE else position - 1, descending = true, BEFORE)
         lo = below.ids.lastOrNull() ?: above.ids.firstOrNull() ?: return false
         hi = above.bound ?: LIVE
         requery()
@@ -322,9 +324,7 @@ class MessageWindow internal constructor(
         }
         opened = true
         uncheckedBelow = ids.last() + 1
-        // The one to open at may be missing: then the next one there is.
-        val at = if (position == LIVE) null else ids.firstOrNull { it >= position }
-        publish { it.copy(isLoaded = true, initialAnchor = at) }
+        publish { it.copy(isLoaded = true, initialAnchor = openingAt(position)) }
         return true
     }
 
@@ -396,6 +396,7 @@ class MessageWindow internal constructor(
     /** Returns the job that pages, which may leave a fetch running, shown by [FeedState.isLoadingOlder]. */
     fun loadOlder(): Job = scope.launch(session.confined) {
         val state = _state.value
+        val wasSaved = isSaved
         if (!opened || fetch?.isActive == true || check?.isActive == true) return@launch
         if (uncheckedBelow != null && !isSaved) return@launch checkOlder()
         if (state.hasOldest || lo <= 0) return@launch
@@ -410,7 +411,10 @@ class MessageWindow internal constructor(
             span = known(session.state.value ?: return@launch).find(lo - 1)
         }
         if (span != null) {
-            lo = page(realm, span.first, lo - 1, descending = true, PAGE).bound ?: span.first
+            val found = page(realm, span.first, lo - 1, descending = true, PAGE)
+            // It settled meanwhile, so what's known may be less than it was.
+            if (wasSaved && !isSaved) return@launch loadOlder().join()
+            lo = found.bound ?: span.first
             requery()
             publish()
             prefetchNearEdge()
@@ -418,6 +422,7 @@ class MessageWindow internal constructor(
         }
         if (isSaved) {
             val found = page(realm, 0, lo - 1, descending = true, PAGE)
+            if (!isSaved) return@launch loadOlder().join()
             if (found.ids.isNotEmpty()) {
                 if (uncheckedBelow == null) uncheckedBelow = lo
                 lo = found.ids.last()
@@ -434,6 +439,7 @@ class MessageWindow internal constructor(
     fun loadNewer(): Job = scope.launch(session.confined) {
         val state = _state.value
         if (!opened || state.hasNewest || fetch?.isActive == true) return@launch
+        val wasSaved = isSaved
         val realm = session.state.value ?: return@launch
         var span = if (hi == LIVE) null else known(realm).find(hi + 1)
         while (span == null && hi != LIVE && prefetch?.isActive == true) {
@@ -445,19 +451,25 @@ class MessageWindow internal constructor(
         }
         if (span == null && isSaved && hi != LIVE) {
             // Only what's saved: what lies between is checked once the server answers.
-            hi = page(realm, hi + 1, LIVE, descending = false, PAGE).bound ?: LIVE
+            val found = page(realm, hi + 1, LIVE, descending = false, PAGE)
+            if (!isSaved) return@launch loadNewer().join() // it settled meanwhile
+            savedNewest = found.ids.lastOrNull() ?: ids.lastOrNull()
+            uncheckedBelow = (savedNewest ?: lo) + 1
+            hi = found.bound ?: LIVE
             isAtSavedEnd = hi == LIVE
             requery()
-            uncheckedBelow = (ids.lastOrNull() ?: lo) + 1
-            savedNewest = ids.lastOrNull()
             publish()
             return@launch
         }
         if (span != null) {
-            hi = page(realm, hi + 1, span.last, descending = false, PAGE).bound ?: span.last
-            if (isSaved) isAtSavedEnd = hi == LIVE
+            val found = page(realm, hi + 1, span.last, descending = false, PAGE)
+            if (wasSaved && !isSaved) return@launch loadNewer().join()
+            hi = found.bound ?: span.last
+            if (isSaved) {
+                isAtSavedEnd = hi == LIVE
+                savedNewest = found.ids.lastOrNull() ?: ids.lastOrNull()
+            }
             requery()
-            if (isSaved) savedNewest = ids.lastOrNull()
             publish()
             prefetchNearEdge()
             return@launch

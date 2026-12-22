@@ -186,17 +186,21 @@ class ZulipSession(
 
     private val queueCurrent = MutableStateFlow(false)
 
+    /** Whether there are [draining] queues, whose events may change what's saved, or turn out to be gone. */
+    private val isDraining = MutableStateFlow(false)
+
     /**
      * Whether the store is as current as events make it: this run had its first answer on the
      * event queue, with what the queues of earlier runs held, or its catch-up is done. Until
      * then, spans that reach the newest message did so as of the last time the app was
      * connected. Where events were missed, those spans were closed when the queue was made.
      */
-    internal val isStoreCurrent: Boolean get() = queueCurrent.value || store.isCaughtUp
+    internal val isStoreCurrent: Boolean get() = !isDraining.value && (queueCurrent.value || store.isCaughtUp)
 
     /** [isStoreCurrent], to follow. */
-    internal val storeCurrent: Flow<Boolean> = combine(queueCurrent, store.caughtUpFlow) { events, caughtUp -> events || caughtUp }
-        .distinctUntilChanged()
+    internal val storeCurrent: Flow<Boolean> =
+        combine(isDraining, queueCurrent, store.caughtUpFlow) { draining, events, caughtUp -> !draining && (events || caughtUp) }
+            .distinctUntilChanged()
 
     private val _outgoing = MutableStateFlow<List<OutgoingMessage>>(emptyList())
     val outgoing: StateFlow<List<OutgoingMessage>> = _outgoing.asStateFlow()
@@ -289,6 +293,10 @@ class ZulipSession(
 
     /** Queues of earlier runs, oldest first, whose events the saved history still needs. */
     private var draining: List<SavedQueue> = emptyList()
+        set(value) {
+            field = value
+            isDraining.value = value.isNotEmpty()
+        }
 
     /** Whether [takeUp] was done. */
     private var isLoaded = false
@@ -321,6 +329,9 @@ class ZulipSession(
 
     /** Whether there were events no queue held, so that messages are missing until the store's catch-up is done. */
     private var missedEvents = false
+
+    /** Whether there was something to show before the last register: what an earlier run or an earlier queue left. */
+    private var wasShown = false
 
     /** Whether only that catch-up is left before what shows is current. */
     private var awaitsCatchUp = false
@@ -399,11 +410,15 @@ class ZulipSession(
 
             // After a time away, the first answer usually comes within a second. Only if it doesn't,
             // it's worth telling that what shows is old.
-            val absent = if (isBehind) null else launch {
-                val since = leftAt
-                delay(ABSENCE_GRACE)
-                noteAbsence(since)
-                if (isBehind && _status.value == ConnectionStatus.LIVE) _status.value = ConnectionStatus.UPDATING
+            val absent = if (isBehind) {
+                null
+            } else {
+                launch {
+                    val since = leftAt
+                    delay(ABSENCE_GRACE)
+                    noteAbsence(since)
+                    if (isBehind && _status.value == ConnectionStatus.LIVE) _status.value = ConnectionStatus.UPDATING
+                }
             }
             launch {
                 // While it waits to tell about trouble, what shows is old already. So whether there's
@@ -412,7 +427,8 @@ class ZulipSession(
                     if (isTelling) return@collectLatest
                     if (!isOnline && status == ConnectionStatus.UPDATING) {
                         delay(OFFLINE_GRACE)
-                        _status.value = ConnectionStatus.WAITING_FOR_NETWORK
+                        // The server may have answered just now.
+                        if (_status.value == ConnectionStatus.UPDATING) _status.value = ConnectionStatus.WAITING_FOR_NETWORK
                     } else if (isOnline && status == ConnectionStatus.WAITING_FOR_NETWORK) {
                         _status.value = ConnectionStatus.UPDATING
                     }
@@ -470,7 +486,7 @@ class ZulipSession(
                         troubleSince?.let { debugLog("Connection: live again, ${now() - it} ms after the first of $failures failures") }
                         absent?.cancel()
                         // The lists show saved messages, which may lack the newest until then.
-                        awaitsCatchUp = isFromSaved && missedEvents && !store.isCaughtUp
+                        awaitsCatchUp = wasShown && missedEvents && !store.isCaughtUp
                         isBehind = awaitsCatchUp
                         forgetTrouble()
                         _connectionError.value = null
@@ -626,6 +642,7 @@ class ZulipSession(
         }
         featureLevel = snapshot.featureLevel
         val before = _state.value?.channels?.keys
+        if (before != null) wasShown = true
         // Messages read here that the server didn't know of yet when it made this stay read.
         val readHere = pendingRead + confirmed
         val state = RealmState.from(snapshot).let { it.copy(unreads = it.unreads.remove(readHere)) }
@@ -748,6 +765,8 @@ class ZulipSession(
                 }
             }
         }
+        // Windows go by what the store knows once nothing is left to drain, so it takes all this in first.
+        store.awaitLoaded()
         draining = emptyList()
         store.fetchMovedIn(api, state.selfUserId)
         // Once the store has applied them all, which this waits for.
@@ -821,6 +840,7 @@ class ZulipSession(
             if (current == null || _state.value != null || isClosed) return
             _state.value = current.copy(unreads = current.unreads.remove(pendingRead))
             isFromSaved = true
+            store.resumeHere()
             takeUp(queues) // before you can change a flag, which saves the queues
             if (_status.value == ConnectionStatus.CONNECTING) _status.value = ConnectionStatus.UPDATING
             debugLog("Saved state: ${bytes.size / 1000} kB, open after ${started.elapsedNow()}")
@@ -971,7 +991,19 @@ class ZulipSession(
         }
         filling = scope.launch(confined) {
             try {
-                store.catchUp(api, self)
+                var failures = 0
+                while (true) {
+                    try {
+                        store.catchUp(api, self)
+                        break
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        // Else the notice would stay until the next event, which may be a minute away.
+                        if (!wasShown || !missedEvents || ++failures >= CATCH_UP_TRIES) throw e
+                        delay(retryDelay(failures + 1))
+                    }
+                }
                 missedEvents = false
                 if (awaitsCatchUp) {
                     awaitsCatchUp = false
@@ -1835,8 +1867,9 @@ class ZulipSession(
         }.first
     }
 
+    /** Carries on when the caller is cancelled, as then there'd be no telling what the server did. */
     suspend fun markUnread(messageIds: Collection<Long>) {
-        withContext(confined) {
+        withContext(confined + NonCancellable) {
             // Else the ones marked read here would be marked read again after this.
             val held = pendingRead.intersect(messageIds.toSet())
             pendingRead -= held
@@ -2362,6 +2395,9 @@ class ZulipSession(
             failures == 3 -> 1.seconds
             else -> backoff(failures - 3)
         }
+
+        /** How often a catch-up that fails is tried before it waits for the next answer on the event queue. */
+        const val CATCH_UP_TRIES = 5
 
         /** 1s, 2s, 4s and so on, up to 30s. */
         fun backoff(failures: Int): Duration = (1 shl failures.coerceAtMost(5)).seconds.coerceAtMost(30.seconds)
