@@ -157,7 +157,7 @@ class FeedViewModel @AssistedInject constructor(
         saving: Set<Long>,
     ): FeedUiState {
         val items = feedItems(
-            messages = feed.messages,
+            messages = feed.messages.map(realm::withSender),
             outgoing = if (feed.isLoaded && feed.hasNewest) outgoing else emptyList(),
             showRecipients = conversation == null,
             realm = realm,
@@ -216,6 +216,9 @@ class FeedViewModel @AssistedInject constructor(
 
     /** What the open window shows now: [window] follows it a moment later. */
     val windowNow: FeedState get() = openFeed.value.feed.state.value
+
+    /** [message] with its sender as they are now. */
+    fun withSender(message: Message): Message = session.state.value?.withSender(message) ?: message
 
     /** Waits for the open window, whichever it is by then, to show what [predicate] wants. */
     @OptIn(ExperimentalCoroutinesApi::class)

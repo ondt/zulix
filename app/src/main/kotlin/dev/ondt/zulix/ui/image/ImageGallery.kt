@@ -104,7 +104,7 @@ class ImageViewerViewModel @AssistedInject constructor(@Assisted screen: Screen.
             return
         }
         known.subMap(first, true, last, true).clear()
-        for (message in messages) if (hasViewerImages(message)) known[message.id] = message
+        for (message in messages) if (hasViewerImages(message)) known[message.id] = feed?.withSender(message) ?: message
         if (state.hasOldest) older = GalleryEnd.DONE
         if (state.hasNewest) newer = GalleryEnd.DONE
         publish()

@@ -50,15 +50,8 @@ private fun RealmState.row(conversation: Conversation, lastMessage: Message? = n
     hasMention = unreads.hasMention(conversation),
     isMuted = isMuted(conversation),
     visibility = if (conversation is Conversation.Topic) visibility(conversation) else TopicVisibility.INHERIT,
-    lastMessage = withAvatar(lastMessage),
+    lastMessage = lastMessage?.let(::withSender),
 )
-
-/** Saved messages leave out the sender's avatar, which the lists take from the sender's current one. */
-internal fun RealmState.withAvatar(message: Message?): Message? = if (message == null || message.senderAvatarUrl != null) {
-    message
-} else {
-    users[message.senderId]?.avatarUrl?.let { message.copy(senderAvatarUrl = it) } ?: message
-}
 
 /**
  * Unread conversations that [filter] lets through. A channel's count is only of the topics

@@ -76,7 +76,6 @@ import dev.ondt.zulix.ui.fabLook
 import dev.ondt.zulix.ui.home.ConversationListItem
 import dev.ondt.zulix.ui.home.ConversationRow
 import dev.ondt.zulix.ui.home.key
-import dev.ondt.zulix.ui.home.withAvatar
 import dev.ondt.zulix.ui.morphSpot
 import dev.ondt.zulix.ui.rememberMorphSpot
 import dev.ondt.zulix.ui.search.SearchMessagesButton
@@ -264,7 +263,7 @@ internal fun RealmState.topicRows(
                 unreads.hasMention(topic),
                 isMuted = visibility(topic) == TopicVisibility.MUTED,
                 visibility = visibility(topic),
-                lastMessage = withAvatar(known(newestId) ?: previews[newestId]?.let(::known)),
+                lastMessage = (known(newestId) ?: previews[newestId]?.let(::known))?.let(::withSender),
                 newestId = newestId,
             )
         }

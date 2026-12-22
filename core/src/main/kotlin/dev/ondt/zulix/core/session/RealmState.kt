@@ -172,6 +172,14 @@ data class RealmState(
 
     fun userName(id: Int) = users[id]?.name ?: "Unknown user"
 
+    /** [message] with its sender's name and picture as they are now, not as they were when it was saved. */
+    fun withSender(message: Message): Message {
+        val sender = users[message.senderId] ?: return message
+        val avatarUrl = sender.avatarUrl ?: message.senderAvatarUrl
+        if (sender.name == message.senderName && avatarUrl == message.senderAvatarUrl) return message
+        return message.copy(senderName = sender.name, senderAvatarUrl = avatarUrl)
+    }
+
     fun directName(conversation: Conversation.Direct): String = if (conversation.otherUserIds.isEmpty()) {
         userName(selfUserId)
     } else {
