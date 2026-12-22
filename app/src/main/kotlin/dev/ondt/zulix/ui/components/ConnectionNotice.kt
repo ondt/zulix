@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -76,9 +77,10 @@ fun ConnectionNotice(status: ConnectionStatus, modifier: Modifier = Modifier) {
             // One thing to TalkBack. It says by itself when the connection is lost, but not at each start.
             Modifier.semantics(mergeDescendants = true) { if (text != R.string.updating) liveRegion = LiveRegionMode.Polite },
             shape = RoundedCornerShape(20.dp),
-            color = ZulixTheme.colors.composeArea,
+            color = ZulixTheme.colors.floating,
             contentColor = ZulixTheme.colors.text,
             shadowElevation = 4.dp,
+            border = BorderStroke(1.dp, ZulixTheme.colors.floatingBorder),
         ) {
             Row(
                 Modifier.padding(horizontal = 14.dp, vertical = NoticePadding),

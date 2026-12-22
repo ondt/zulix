@@ -43,6 +43,11 @@ data class ZulixColors(
     /** Digits on [tabBadge]. */
     val tabBadgeText: Color,
     val composeArea: Color,
+
+    /** What floats over messages and lists: the notice that they may be out of date. */
+    val floating: Color,
+    /** Its outline. A shadow doesn't show on the dark theme, so there it's lighter than all it covers, with a line around it. */
+    val floatingBorder: Color,
     val composeField: Color,
     val composeBorder: Color,
     /**
@@ -341,6 +346,8 @@ val LightColors = ZulixColors(
     tabBadge = hsl(240, 10, 50), // 4.6:1 with white
     tabBadgeText = Color.White,
     composeArea = hsl(232, 30, 92),
+    floating = hsl(232, 30, 92),
+    floatingBorder = Color.Transparent,
     composeField = Color.White,
     composeBorder = hsl(0, 0, 0, 10),
     sendButton = hsl(240, 80, 66), // 4.6:1 with white
@@ -421,6 +428,8 @@ val DarkColors = ZulixColors(
     tabBadge = hsl(240, 18, 45), // 6.1:1 with white
     tabBadgeText = Color.White,
     composeArea = hsl(228, 11, 17),
+    floating = hsl(228, 11, 25),
+    floatingBorder = hsl(0, 0, 100, 16),
     composeField = hsl(228, 11, 13.6),
     composeBorder = hsl(0, 0, 0, 80),
     sendButton = hsl(245, 55, 50), // 7.9:1 with white
