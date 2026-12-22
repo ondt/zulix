@@ -32,6 +32,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,7 +89,7 @@ fun ReactorsSheet(message: Message, held: Emoji, realm: RealmState, onDismiss: (
     val groups = remember(message.reactions, realm) { realm.reactorsByEmoji(message.reactions) }
     val everyone = remember(message.reactions, realm) { realm.emojiByReactor(message.reactions) }
     // Null is everyone.
-    var chosen by remember { mutableStateOf<Emoji?>(held) }
+    var chosen by rememberSaveable(stateSaver = ChosenSaver) { mutableStateOf<Emoji?>(held) }
     var named by remember { mutableStateOf<Emoji?>(null) }
     val hasAll = groups.size > 1
     val group = groups.find { it.first == chosen } ?: groups.first().takeUnless { hasAll }
@@ -132,6 +134,11 @@ fun ReactorsSheet(message: Message, held: Emoji, realm: RealmState, onDismiss: (
         }
     }
 }
+
+private val ChosenSaver = listSaver<Emoji?, String>(
+    save = { if (it == null) emptyList() else listOf(it.type, it.code, it.name) },
+    restore = { if (it.isEmpty()) null else Emoji(it[0], it[1], it[2]) },
+)
 
 /**
  * The height of the list with [people] on it, and at least [MIN_PEOPLE], each with their name on one

@@ -419,7 +419,18 @@ class FeedViewModel @AssistedInject constructor(
     /** Asks the server who has read a message. */
     suspend fun readReceipts(messageId: Long): List<Int> = session.api.readReceipts(messageId)
 
-    /** The open dialog or sheet of a message action. Kept here so it stays as the screen turns. */
+    // What's open over the feed, kept here so it stays as the screen turns.
+
+    /** The message whose menu is open. */
+    var pressed by mutableStateOf<PressedMessage?>(null)
+
+    /** The message the emoji picker is open for. */
+    var reactingTo by mutableStateOf<Message?>(null)
+
+    /** The message, and the reaction held, whose people show. */
+    var reactorsOf by mutableStateOf<Pair<Long, Emoji>?>(null)
+
+    /** The open dialog or sheet of a message action. */
     var actionDialog by mutableStateOf<(@Composable (dismiss: () -> Unit) -> Unit)?>(null)
 
     /** For what a dialog asks of the server. If it fails after the dialog closed, the feed says so. */

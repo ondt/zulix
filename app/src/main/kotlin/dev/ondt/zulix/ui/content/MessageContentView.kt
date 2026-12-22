@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.material3.DropdownMenu
@@ -41,6 +40,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -262,7 +262,7 @@ private fun CodeBlock(block: Block.Code) {
     val playgrounds = LocalContentEnvironment.current.codePlaygrounds.forLanguage(block.language)
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Box(Modifier.fillMaxWidth()) {
-            Box(Modifier.codeBlock()) {
+            Box(Modifier.codeBlock(block)) {
                 Text(text.selectable(), style = codeStyle(), softWrap = false)
             }
             // Within the code's height, so a one-line block doesn't grow to the buttons' touch area.
@@ -279,21 +279,21 @@ private fun CodeBlock(block: Block.Code) {
 
 @Composable
 private fun CodeText(text: String) =
-    Box(Modifier.codeBlock()) { Text(AnnotatedString(text).selectable(), style = codeStyle(), softWrap = false) }
+    Box(Modifier.codeBlock(text)) { Text(AnnotatedString(text).selectable(), style = codeStyle(), softWrap = false) }
 
 /**
  * The web app's pre (rendered_markdown.css): its background, 4px rounding, and padding of 5px, 7px
  * at the sides and 3px at the bottom inside a 1px transparent border, so 6px, 8px and 4px to the
- * text, scaled as [webPx]. Long lines scroll sideways.
+ * text, scaled as [webPx]. Long lines scroll sideways, for each [part] of the message on its own.
  */
 @Composable
-private fun Modifier.codeBlock(): Modifier {
+private fun Modifier.codeBlock(part: Any): Modifier {
     val px = webPx()
     return this
         .fillMaxWidth()
         .clip(RoundedCornerShape(px * 4))
         .background(ZulixTheme.colors.codeBlock)
-        .horizontalScroll(rememberScrollState())
+        .horizontalScroll(rememberPartScroll(part))
         .padding(start = px * 8, end = px * 8, top = px * 6, bottom = px * 4)
 }
 
@@ -592,7 +592,8 @@ private fun ListItem(marker: String, markerStyle: TextStyle, markerEnd: Dp, text
  */
 @Composable
 private fun SpoilerBlock(block: Block.Spoiler) {
-    var isOpen by rememberSaveable { mutableStateOf(false) }
+    val opened = asInRow(block, rememberSaveable { mutableStateOf(false) })
+    var isOpen by opened
     val inFeed = LocalMessageInFeed.current
     val environment = LocalContentEnvironment.current
     val toShow = LocalPictureToShow.current?.takeIf { it.isPending && !isOpen && hasViewerImage(block.content, it.spotKey, environment) }
@@ -628,19 +629,22 @@ private fun SpoilerBlock(block: Block.Spoiler) {
                     Blocks(block.header, Modifier.weight(1f))
                 }
             }
-            SpoilerArrow(isOpen)
+            key(opened) { SpoilerArrow(isOpen) }
         }
-        AnimatedVisibility(
-            isOpen,
-            enter = expandVertically(SpoilerMotion, expandFrom = Alignment.Top),
-            exit = shrinkVertically(SpoilerMotion, shrinkTowards = Alignment.Top),
-        ) {
-            Column(Modifier.fillMaxWidth()) {
-                HorizontalDivider(color = SpoilerBorder)
-                Column(Modifier.padding(px * 5)) {
-                    Spacer(Modifier.height(InterelementSpace * leadingSpaces(block.content)))
-                    CompositionLocalProvider(LocalItemMarker provides "") { Blocks(block.content) }
-                    Spacer(Modifier.height(InterelementSpace * trailingSpaces(block.content)))
+        // A copy of a row may find what the row has a moment later, and then shows it at once.
+        key(opened) {
+            AnimatedVisibility(
+                isOpen,
+                enter = expandVertically(SpoilerMotion, expandFrom = Alignment.Top),
+                exit = shrinkVertically(SpoilerMotion, shrinkTowards = Alignment.Top),
+            ) {
+                Column(Modifier.fillMaxWidth()) {
+                    HorizontalDivider(color = SpoilerBorder)
+                    Column(Modifier.padding(px * 5)) {
+                        Spacer(Modifier.height(InterelementSpace * leadingSpaces(block.content)))
+                        CompositionLocalProvider(LocalItemMarker provides "") { Blocks(block.content) }
+                        Spacer(Modifier.height(InterelementSpace * trailingSpaces(block.content)))
+                    }
                 }
             }
         }
@@ -699,7 +703,7 @@ private fun TableView(table: Block.Table) {
     BoxWithConstraints(Modifier.padding(start = px * 5)) {
         // Its margin of 5px at the end and padding of 10px.
         val available = (maxWidth - px * 15).coerceAtLeast(0.dp)
-        Box(Modifier.horizontalScroll(rememberScrollState())) {
+        Box(Modifier.horizontalScroll(rememberPartScroll(table))) {
             TableLayout(columns, available, Modifier.padding(end = px * 10)) {
                 rows.forEachIndexed { index, row ->
                     repeat(columns) { column ->

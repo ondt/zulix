@@ -226,7 +226,7 @@ fun MathBlockView(block: Block.MathBlock, fallback: @Composable () -> Unit) {
         Spacer(
             Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
+                .horizontalScroll(rememberPartScroll(block))
                 .layout { measurable, constraints ->
                     val width = widthIn(constraints.minWidth)
                     val placeable = measurable.measure(Constraints.fixed(width, height))

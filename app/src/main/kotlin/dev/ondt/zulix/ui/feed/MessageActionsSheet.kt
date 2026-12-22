@@ -105,7 +105,9 @@ import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.SheetWindow
+import dev.ondt.zulix.ui.content.LocalChangesOfRow
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
+import dev.ondt.zulix.ui.content.MessageChanges
 import dev.ondt.zulix.ui.content.MessageLength
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.Job
@@ -117,9 +119,19 @@ import kotlin.math.roundToInt
 
 /** A message whose menu is open, from the long press until the menu has closed. */
 @Stable
-class PressedMessage(val message: Message, val length: MessageLength) {
+class PressedMessage(val message: Message, length: MessageLength) {
+    /** Its row's, which is another one after the screen turned. */
+    var length by mutableStateOf(length)
+        internal set
+
+    /** What you changed in its row. */
+    internal var changes: MessageChanges? by mutableStateOf(null)
+
     /** Completes when the menu has closed. */
     val closed = Job()
+
+    /** Something was chosen, or the menu was dismissed. */
+    internal var isClosing by mutableStateOf(false)
 
     /** Its row in the feed, or null while the feed doesn't show it. */
     internal var row: PressedRow? by mutableStateOf(null)
@@ -139,8 +151,12 @@ internal data class PressedRow(val position: Offset, val size: IntSize, val cutA
 
 /** The row of the message whose menu is open: the menu draws it instead, starting where the row is. */
 @Composable
-internal fun Modifier.pressedRow(pressed: PressedMessage): Modifier {
+internal fun Modifier.pressedRow(pressed: PressedMessage, length: MessageLength, changes: MessageChanges): Modifier {
     val picture = rememberGraphicsLayer()
+    SideEffect {
+        pressed.length = length
+        pressed.changes = changes
+    }
     DisposableEffect(pressed, picture) {
         pressed.picture = picture
         onDispose {
@@ -201,7 +217,8 @@ private const val LIFTED = 0.001f
  * At its row, the message looks exactly as the row does, and it turns into a card on the way: see
  * [PressedCard].
  *
- * [quickReactions] and [tiles] have to stay the same while it's open.
+ * [quickReactions] and [tiles] have to stay the same while it's open. It stays open as the screen
+ * turns.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -224,15 +241,14 @@ fun MessageActionsSheet(
 ) = SheetWindow(onDismiss) { backShrinking ->
     val scope = rememberCoroutineScope()
     val sheet = rememberModalBottomSheetState()
-    var isClosing by remember { mutableStateOf(false) }
 
     /** Waits until the feed has drawn the row again, under the message that's back over it. */
     suspend fun showRow() = repeat(2) { withFrameNanos {} }
 
     /** Runs [now], closes the menu, and then runs [then]. Only once, however often you tap. */
     fun close(now: () -> Unit = {}, then: () -> Unit = {}) {
-        if (isClosing) return
-        isClosing = true
+        if (pressed.isClosing) return
+        pressed.isClosing = true
         now()
         scope.launch {
             sheet.hide()
@@ -243,9 +259,12 @@ fun MessageActionsSheet(
     }
 
     LaunchedEffect(sheet) {
+        // The screen turned while it was closing.
+        if (pressed.isClosing) return@LaunchedEffect onDismiss()
         // The window comes up with the message exactly over its row, so the row can go unnoticed.
         repeat(2) { withFrameNanos {} }
-        sheet.show()
+        // After the screen turned, it's open already.
+        if (!sheet.isVisible) sheet.show()
     }
     BoxWithConstraints(Modifier.fillMaxSize().semantics { isTraversalGroup = true }) {
         val density = LocalDensity.current
@@ -257,7 +276,10 @@ fun MessageActionsSheet(
         val place = remember(sheet) { SheetPlace(sheet, backShrinking) }
         SideEffect { place.windowHeight = height }
         val isLifted = remember(place) { derivedStateOf { place.lift > LIFTED } }
-        SideEffect { pressed.isLifted = isLifted }
+        DisposableEffect(pressed, isLifted) {
+            pressed.isLifted = isLifted
+            onDispose { pressed.isLifted = null }
+        }
 
         val closeLabel = stringResource(R.string.dismiss)
         Box(
@@ -276,8 +298,8 @@ fun MessageActionsSheet(
             sheet,
             onDismissRequest = {
                 // It's closed already, by a swipe or back.
-                if (!isClosing) {
-                    isClosing = true
+                if (!pressed.isClosing) {
+                    pressed.isClosing = true
                     scope.launch {
                         showRow()
                         onDismiss()
@@ -349,8 +371,8 @@ private val BackLowering = 24.dp
  * place in the card; the card's height, margins, corners, outline and shadow grow; and what only
  * the card has, such as the sender of a message that follows another, fades in. What only the row
  * has goes the other way: a picture of the row, its text exactly over the card's, fades out. It
- * has the unread strip, "Show more", an opened spoiler and so on. All this happens as it's laid
- * out and drawn, without composing it again.
+ * has the unread strip, "Show more" and so on. All this happens as it's laid out and drawn,
+ * without composing it again.
  *
  * Where the feed cuts the row off, at the top bar or the text box, the message comes out from
  * behind them. If the row isn't on the screen anymore, the card fades in its place instead.
@@ -398,7 +420,10 @@ private fun PressedCard(
         Layout(
             {
                 // The pictures' places belong to the row, for the image viewer.
-                CompositionLocalProvider(LocalContainerTransform provides remember { ContainerTransform() }) {
+                CompositionLocalProvider(
+                    LocalContainerTransform provides remember { ContainerTransform() },
+                    LocalChangesOfRow provides pressed.changes,
+                ) {
                     Box {
                         WholeMessage(
                             item,

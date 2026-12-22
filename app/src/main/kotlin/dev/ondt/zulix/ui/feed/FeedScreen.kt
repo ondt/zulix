@@ -107,10 +107,12 @@ import dev.ondt.zulix.ui.compose.insertBlock
 import dev.ondt.zulix.ui.content.ContentEnvironment
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.LocalFeedViewportHeight
+import dev.ondt.zulix.ui.content.LocalMessageChanges
 import dev.ondt.zulix.ui.content.LocalMessageInFeed
 import dev.ondt.zulix.ui.content.LocalPictureToShow
 import dev.ondt.zulix.ui.content.MessageLength
 import dev.ondt.zulix.ui.content.PictureToShow
+import dev.ondt.zulix.ui.content.rememberMessageChanges
 import dev.ondt.zulix.ui.content.rememberMessageLength
 import dev.ondt.zulix.ui.content.viewerImages
 import dev.ondt.zulix.ui.home.ChannelLabel
@@ -197,9 +199,6 @@ fun FeedScreen(
         }
     }
 
-    var pressed by remember { mutableStateOf<PressedMessage?>(null) }
-    var reactingTo by remember { mutableStateOf<Message?>(null) }
-    var reactorsOf by remember { mutableStateOf<Pair<Long, Emoji>?>(null) }
     // The image viewer opened from here follows this feed.
     val environment = LocalContentEnvironment.current
     val feedEnvironment = remember(environment, screen) {
@@ -213,15 +212,15 @@ fun FeedScreen(
                 FeedActions(
                     viewModel::loadOlder, viewModel::loadNewer, viewModel::retry, viewModel::jumpToNewest,
                     viewModel::markAllRead, viewModel::onSeen, viewModel::retrySend, viewModel::discard,
-                    viewModel::toggleReaction, onShowReactors = { message, emoji -> reactorsOf = message.id to emoji },
+                    viewModel::toggleReaction, onShowReactors = { message, emoji -> viewModel.reactorsOf = message.id to emoji },
                     takeFocus = viewModel::takeFocus,
                     onOpenReminder = viewModel::openReminder,
                     expand = { viewModel.setCollapsed(it, false) },
                 )
             },
             onBack = onBack, onNavigate = onNavigate, onShowTopics = onShowTopics,
-            onLongPress = { message, length -> pressed = PressedMessage(message, length) },
-            pressed = pressed, opened = screen,
+            onLongPress = { message, length -> viewModel.pressed = PressedMessage(message, length) },
+            pressed = viewModel.pressed, opened = screen,
             composeBox = viewModel.conversation?.let { conversation ->
                 { realm ->
                     val edit by viewModel.edit.collectAsStateWithLifecycle()
@@ -277,7 +276,7 @@ fun FeedScreen(
     val realm = state?.realm ?: return
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboard.current
-    pressed?.let { current ->
+    viewModel.pressed?.let { current ->
         val message = current.message
         // As it is now, with the reactions and the star it gets meanwhile, or as it was if it's gone.
         val latest = state?.items?.find { it.key == message.id } as? FeedItem.Posted
@@ -294,7 +293,7 @@ fun FeedScreen(
                 tiles = remember(current) { viewModel.menu.tiles.value },
                 extraActions = viewModel.extraActions,
                 onReact = { viewModel.toggleReaction(message, it) },
-                onMoreEmoji = { reactingTo = message },
+                onMoreEmoji = { viewModel.reactingTo = message },
                 onAction = { action ->
                     val with = MessageActionScope(message, realm, text, viewModel, current.length, clipboard, current.closed, onNavigate) {
                         viewModel.actionDialog = it
@@ -304,7 +303,7 @@ fun FeedScreen(
                 onExtraAction = { viewModel.run(it, message) },
                 onCustomize = { onNavigate(Screen.MessageMenuSettings) },
                 onDismiss = {
-                    pressed = null
+                    viewModel.pressed = null
                     current.closed.complete()
                     viewModel.menu.refresh()
                 },
@@ -313,20 +312,24 @@ fun FeedScreen(
     }
     DetachedFilesDialog(viewModel, realm)
     viewModel.actionDialog?.let { dialog -> dialog { viewModel.actionDialog = null } }
-    reactingTo?.let { message ->
+    viewModel.reactingTo?.let { message ->
         EmojiPickerSheet(
             realm,
             remember(message) { message.reactions.filter { it.userId == realm.selfUserId }.mapTo(HashSet()) { it.emoji } },
             viewModel.lastEmojiSections,
             viewModel::emojiSections,
             { viewModel.toggleReaction(message, it) },
-            { reactingTo = null },
+            { viewModel.reactingTo = null },
         )
     }
-    reactorsOf?.let { (id, emoji) ->
+    viewModel.reactorsOf?.let { (id, emoji) ->
         // Looked up each time, so the list stays current. It closes when the last reaction goes.
         val message = state?.feed?.messages?.find { it.id == id && it.reactions.isNotEmpty() }
-        if (message == null) LaunchedEffect(Unit) { reactorsOf = null } else ReactorsSheet(message, emoji, realm, { reactorsOf = null })
+        if (message == null) {
+            LaunchedEffect(Unit) { viewModel.reactorsOf = null }
+        } else {
+            ReactorsSheet(message, emoji, realm, { viewModel.reactorsOf = null })
+        }
     }
 }
 
@@ -610,6 +613,7 @@ private fun MessageList(
                 when (item) {
                     is FeedItem.Posted -> {
                         val length = rememberMessageLength(isUnread = !item.message.isRead)
+                        val changes = rememberMessageChanges()
                         val inFeed = remember(viewport, item.key) { viewport.message(item.key) }
                         val toShow = remember(viewport, item.key) {
                             focus?.takeIf { it.messageId == item.message.id }?.spotKey
@@ -622,7 +626,11 @@ private fun MessageList(
                                 toShow.giveUp()
                             }
                         }
-                        CompositionLocalProvider(LocalMessageInFeed provides inFeed, LocalPictureToShow provides toShow) {
+                        CompositionLocalProvider(
+                            LocalMessageInFeed provides inFeed,
+                            LocalPictureToShow provides toShow,
+                            LocalMessageChanges provides changes,
+                        ) {
                             MessageRow(
                                 item,
                                 realm.users[item.message.senderId],
@@ -631,7 +639,11 @@ private fun MessageList(
                                 onReact = { actions.toggleReaction(item.message, it) },
                                 onShowReactors = { actions.onShowReactors(item.message, it) },
                                 onExpand = { actions.expand(item.message) },
-                                modifier = if (pressed?.message?.id == item.message.id) Modifier.pressedRow(pressed) else Modifier,
+                                modifier = if (pressed?.message?.id == item.message.id) {
+                                    Modifier.pressedRow(pressed, length, changes)
+                                } else {
+                                    Modifier
+                                },
                                 statusEmoji = realm.statusEmojiOf(item.message.senderId),
                                 history = editHistoryLink(item.message, realm, onNavigate),
                                 onOpenReminder = actions.onOpenReminder,
