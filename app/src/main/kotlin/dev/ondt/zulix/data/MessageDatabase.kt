@@ -539,11 +539,17 @@ class SqliteMessageDb(private val context: Context, path: String?, private val s
                     ReactedMessage(
                         cursor.getLong(0),
                         cursor.conversation(1),
-                        MessageCodec.decodeReactions(cursor.getString(4)),
+                        DecodedLater(cursor.getString(4)),
                     ),
                 )
             }
         }
+    }
+
+    private class DecodedLater(json: String) : AbstractList<Reaction>() {
+        private val reactions by lazy { MessageCodec.decodeReactions(json) }
+        override val size get() = reactions.size
+        override fun get(index: Int) = reactions[index]
     }
 
     override fun senders(keys: Collection<String>?): List<ConversationSender> {

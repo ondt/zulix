@@ -201,7 +201,11 @@ class FeedViewModel @AssistedInject constructor(
 
     init {
         openFeeds.add(screen, this)
-        menu.refresh()
+        viewModelScope.launch {
+            // Counting the emoji used most reads the store, which first is to open this feed.
+            window.first { it.isLoaded || it.error != null }
+            menu.refresh()
+        }
     }
 
     /**

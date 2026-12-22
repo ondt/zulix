@@ -2284,8 +2284,11 @@ class ZulipSession(
     suspend fun mostUsedEmoji(everyone: Boolean): List<Emoji> = withContext(confined) {
         val realm = _state.filterNotNull().first()
         val picks = _emojiPicks.value
-        val reactions = reactionsToCount(realm, picks)
-        usable(realm, if (everyone) everyonesMostUsedEmoji(reactions) else yourMostUsedEmoji(reactions, realm.selfUserId, picks))
+        val most = withContext(dispatcher) {
+            val reactions = reactionsToCount(realm, picks)
+            if (everyone) everyonesMostUsedEmoji(reactions) else yourMostUsedEmoji(reactions, realm.selfUserId, picks)
+        }
+        usable(realm, most)
     }
 
     /** Those of [emoji] you can still react with, by their current names. */
@@ -2320,8 +2323,9 @@ class ZulipSession(
         val custom = realm.customEmoji.values.filter { it.isActive }.sortedBy { it.id.toIntOrNull() ?: Int.MAX_VALUE }
             .map { Emoji(Emoji.CUSTOM, it.id, it.name) } + Emoji.zulip
         val picks = _emojiPicks.value
-        emojiSections(names, custom, frequentEmoji(reactionsToCount(realm, picks), realm.selfUserId, picks, rowLength, rows))
-            .also { lastEmojiSections = it }
+        withContext(dispatcher) {
+            emojiSections(names, custom, frequentEmoji(reactionsToCount(realm, picks), realm.selfUserId, picks, rowLength, rows))
+        }.also { lastEmojiSections = it }
     }
 
     /**
@@ -2348,7 +2352,8 @@ class ZulipSession(
      * The reactions to count, by message, like the web app: over the saved history, which
      * reaches as far back as the web app loads, but none in muted channels, topics or
      * conversations, and none by people you muted. A saved message you picked an emoji for
-     * is in the list even without reactions, so that taking yours back there counts.
+     * is in the list even without reactions, so that taking yours back there counts. Call it off
+     * [confined]: with thousands of them, this takes a while.
      */
     private suspend fun reactionsToCount(realm: RealmState, picks: List<EmojiPick>): Map<Long, List<Reaction>> {
         val (reacted, pickedSaved) = store.reactions(picks.map { it.messageId })

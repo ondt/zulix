@@ -234,7 +234,10 @@ interface MessageDb {
      */
     fun newestByConversation(keys: Collection<String>? = null): List<StoredMessage>
 
-    /** Every saved message with reactions, from this ID on. */
+    /**
+     * Every saved message with reactions, from this ID on. The reactions themselves may only be
+     * decoded when they're looked at, so that the store's thread doesn't have to.
+     */
     fun reacted(from: Long): List<ReactedMessage>
 
     /** Everyone who wrote in each conversation, or in those with these [keys], as far as the saved messages go. */
