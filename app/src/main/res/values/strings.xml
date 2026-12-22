@@ -234,6 +234,7 @@
     <string name="action_quote_short">Quote</string>
     <string name="action_edit">Edit message</string>
     <string name="action_edit_short">Edit</string>
+    <string name="action_read_receipts">View read receipts</string>
     <string name="action_star">Star</string>
     <string name="action_unstar">Unstar</string>
     <string name="action_mark_unread">Mark as unread from here</string>
@@ -256,6 +257,17 @@
         <item quantity="one"><xliff:g id="count">%d</xliff:g> person</item>
         <item quantity="other"><xliff:g id="count">%d</xliff:g> people</item>
     </plurals>
+    <string name="read_receipts">Read receipts</string>
+    <!-- The first argument is read_receipts_read, a link to the help page. -->
+    <plurals name="read_receipts_info">
+        <item quantity="one">This message has been <xliff:g id="read">%1$s</xliff:g> by <xliff:g id="count">%2$d</xliff:g> person:</item>
+        <item quantity="other">This message has been <xliff:g id="read">%1$s</xliff:g> by <xliff:g id="count">%2$d</xliff:g> people:</item>
+    </plurals>
+    <string name="read_receipts_read">read</string>
+    <string name="read_receipts_nobody">No one has read this message yet.</string>
+    <string name="read_receipts_notification_bot">Read receipts are not available for Notification Bot messages.</string>
+    <string name="read_receipts_disabled">Read receipts are disabled for this organization.</string>
+    <string name="read_receipts_failed">Failed to load read receipts.</string>
     <string name="emoji_more">More emoji</string>
     <string name="emoji_filter_label">Filter emoji</string>
     <string name="emoji_results">Search results</string>

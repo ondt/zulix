@@ -57,18 +57,16 @@ import dev.ondt.zulix.core.session.Reactor
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.emojiByReactor
 import dev.ondt.zulix.core.session.reactorsByEmoji
-import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
-import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.theme.ZulixTheme
 
-private val SheetPadding = 20.dp
-private val AvatarSize = 40.dp
-private val RowPadding = 8.dp
+private val SheetPadding = PersonRowSizes.SidePadding
+private val AvatarSize = PersonRowSizes.Avatar
+private val RowPadding = PersonRowSizes.VerticalPadding
 
 /** The gap between a picture and the text beside it. */
-private val TextGap = 16.dp
+private val TextGap = PersonRowSizes.TextGap
 
 /** On the "All" tab: how large a person's emoji are, and how many fit beside the name. More go below it. */
 private val PersonEmojiSize = 24.dp
@@ -227,31 +225,15 @@ private fun TabText(text: String, isChosen: Boolean, modifier: Modifier = Modifi
 
 /** Someone who reacted, on the tab with everyone with all their [emoji]. */
 @Composable
-private fun Person(reactor: Reactor, realm: RealmState, emoji: List<Emoji> = emptyList()) = Row(
-    Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(horizontal = SheetPadding, vertical = RowPadding),
-    horizontalArrangement = Arrangement.spacedBy(TextGap),
-    verticalAlignment = Alignment.CenterVertically,
-) {
-    // Someone you muted has no picture, as in the recent conversations.
-    if (reactor.isMuted) {
-        Box(Modifier.size(AvatarSize), contentAlignment = Alignment.Center) {
-            AppIcon(R.drawable.ic_user, size = 24.dp, tint = ZulixTheme.colors.text.copy(alpha = 0.7f))
-        }
-    } else {
-        Avatar(realm.users[reactor.userId]?.avatarUrl?.let { absoluteUrl(it) }, AvatarSize)
-    }
-    val emojiBelow = realm.showsEmojiAsText || emoji.size > MAX_EMOJI_BESIDE_NAME ||
+private fun Person(reactor: Reactor, realm: RealmState, emoji: List<Emoji> = emptyList()) {
+    val isBelow = realm.showsEmojiAsText || emoji.size > MAX_EMOJI_BESIDE_NAME ||
         LocalDensity.current.fontScale >= LARGE_FONT
-    Column(Modifier.weight(1f)) {
-        Text(
-            reactorNamer()(reactor),
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.bodyLarge,
-        )
-        if (emojiBelow && emoji.isNotEmpty()) PersonEmoji(emoji, realm, Modifier.padding(top = PersonEmojiGap))
-    }
-    if (!emojiBelow && emoji.isNotEmpty()) PersonEmoji(emoji, realm)
+    PersonRow(
+        reactor,
+        realm,
+        beside = { if (!isBelow && emoji.isNotEmpty()) PersonEmoji(emoji, realm) },
+        below = { if (isBelow && emoji.isNotEmpty()) PersonEmoji(emoji, realm, Modifier.padding(top = PersonEmojiGap)) },
+    )
 }
 
 @Composable

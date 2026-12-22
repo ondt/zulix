@@ -296,6 +296,9 @@ class FeedViewModel @AssistedInject constructor(
         session.markUnread(feed.messages.filter { it.id >= message.id && it.conversation == message.conversation }.map { it.id })
     }
 
+    /** Asks the server who has read a message. */
+    suspend fun readReceipts(messageId: Long): List<Int> = session.api.readReceipts(messageId)
+
     fun quote(message: Message) = attempt {
         val self = session.state.value?.selfUserId ?: return@attempt
         val source = session.api.messageSource(message.id)

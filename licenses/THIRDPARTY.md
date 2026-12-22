@@ -15,7 +15,7 @@ list fall under its `Files: *` entry: Apache-2.0, copyright Dropbox, Kandra Labs
 | From | Files in the app | License |
 | --- | --- | --- |
 | Zulip's own icons (one of them Remix Icon's), play button and Z logo | 12 drawables | Apache-2.0 |
-| Lucide, through Zulip | 24 drawables | ISC (some icons derived from Feather, MIT) |
+| Lucide, through Zulip | 25 drawables | ISC (some icons derived from Feather, MIT) |
 | Feather, through Zulip | 17 drawables | MIT (Expat) |
 | Ionicons, through Zulip | 2 drawables | MIT (Expat) |
 | Material Icons by Google | 5 drawables | Apache-2.0 |
@@ -28,7 +28,7 @@ list fall under its `Files: *` entry: Apache-2.0, copyright Dropbox, Kandra Labs
 | Pygments styles, through Zulip | code colors | BSD-3-Clause as Zulip lists it |
 | katex.css rules | math layout code | MIT |
 
-All 73 drawables in `app/src/main/res/drawable` come from the sources below; none is Zulix's own
+All 75 drawables in `app/src/main/res/drawable` come from the sources below; none is Zulix's own
 drawing. `app/src/main/res/mipmap-anydpi/ic_launcher.xml` only puts the Z on the button color.
 
 ## Icons from Zulip
@@ -289,6 +289,13 @@ Copyright: 2012-2015 Dropbox, Inc., 2015-2023 Kandra Labs, Inc., and contributor
 License: Apache-2.0 (Apache-2.0.txt)
 Comment: Not listed separately in Zulip's docs/THIRDPARTY, so under its "Files: *" entry. Converted
  to an Android vector drawable.
+
+Files: app/src/main/res/drawable/ic_readreceipts.xml
+Source: Zulip 13.5, web/icons/readreceipts.svg
+Copyright: 2013-2023 Cole Bemis, Lucide Contributors 2025 (https://lucide.dev/icons/check-check)
+License: ISC (Lucide-ISC.txt)
+Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an Android vector
+ drawable.
 
 Files: app/src/main/res/drawable/ic_recent.xml
 Source: Zulip 13.5, web/icons/recent.svg
