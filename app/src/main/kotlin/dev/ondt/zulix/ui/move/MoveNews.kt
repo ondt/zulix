@@ -15,6 +15,7 @@ import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.session.MoveNews
 import dev.ondt.zulix.ui.Screen
+import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.compose.composeTarget
 import dev.ondt.zulix.ui.feed.FeedViewModel
 import kotlinx.coroutines.flow.filterNotNull
@@ -34,8 +35,7 @@ fun TellMoves(viewModel: FeedViewModel, snackbar: SnackbarHostState, onNavigate:
             viewModel.moveNews.filterNotNull().collect { news ->
                 if (!viewModel.take(news)) return@collect
                 when (news) {
-                    is MoveNews.Failed ->
-                        snackbar.showSnackbar((news.error as? ZulipException)?.message ?: resources.getString(R.string.error_offline))
+                    is MoveNews.Failed -> snackbar.showSnackbar(resources.errorMessage(news.error))
 
                     is MoveNews.Moved -> {
                         val move = news.move

@@ -185,7 +185,7 @@ fun FeedScreen(
 
                 is FeedEffect.Failed -> launch {
                     val result = snackbar.showSnackbar(
-                        (effect.error as? ZulipException)?.message ?: resources.getString(R.string.error_offline),
+                        resources.errorMessage(effect.error),
                         actionLabel = effect.retry?.let { resources.getString(R.string.retry) },
                         // The message would be lost with it, so it waits for you.
                         withDismissAction = effect.retry != null,

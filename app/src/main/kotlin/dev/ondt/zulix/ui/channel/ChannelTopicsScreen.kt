@@ -285,7 +285,7 @@ fun ChannelTopicsScreen(
     val resources = LocalResources.current
     LaunchedEffect(viewModel) {
         viewModel.failures.collect { error ->
-            launch { snackbar.showSnackbar((error as? ZulipException)?.message ?: resources.getString(R.string.error_offline)) }
+            launch { snackbar.showSnackbar(resources.errorMessage(error)) }
         }
     }
     ChannelTopicsContent(

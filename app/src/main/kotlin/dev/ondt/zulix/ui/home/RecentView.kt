@@ -111,6 +111,7 @@ import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.PresenceDot
 import dev.ondt.zulix.ui.components.UnreadCount
+import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.content.InlineText
 import dev.ondt.zulix.ui.feed.directNamesWithStatus
 import dev.ondt.zulix.ui.feed.namesWithStatus
@@ -192,7 +193,7 @@ fun RecentList(
                 sheet.hide()
                 menuFor = null
             }
-            launch { snackbar.showSnackbar((error as? ZulipException)?.message ?: resources.getString(R.string.error_offline)) }
+            launch { snackbar.showSnackbar(resources.errorMessage(error)) }
         }
     }
     val state by viewModel.state.collectAsStateWithLifecycle()

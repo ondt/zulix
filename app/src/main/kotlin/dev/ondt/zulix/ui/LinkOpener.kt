@@ -13,6 +13,7 @@ import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.content.isSameOrigin
 import dev.ondt.zulix.core.content.parseInternalLink
 import dev.ondt.zulix.core.content.resolveRealmUrl
+import dev.ondt.zulix.ui.components.errorMessage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.io.IOException
@@ -50,9 +51,9 @@ class LinkOpener(
             try {
                 openInApp(api.temporaryFileUrl(path), isFile = true)
             } catch (e: ZulipException) {
-                toast(e.message)
-            } catch (_: IOException) {
-                toast(context.getString(R.string.error_offline))
+                toast(context.resources.errorMessage(e))
+            } catch (e: IOException) {
+                toast(context.resources.errorMessage(e))
             }
         }
     }
@@ -88,9 +89,9 @@ class LinkOpener(
             try {
                 openInBrowser(api.temporaryFileUrl(path))
             } catch (e: ZulipException) {
-                toast(e.message)
-            } catch (_: IOException) {
-                toast(context.getString(R.string.error_offline))
+                toast(context.resources.errorMessage(e))
+            } catch (e: IOException) {
+                toast(context.resources.errorMessage(e))
             }
         }
     }
