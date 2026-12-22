@@ -191,7 +191,7 @@ private fun suggestionLabel(day: SuggestedTime.Day, at: Instant): String {
 }
 
 @Composable
-private fun Choice(label: String, isEnabled: Boolean, isRunning: Boolean, onClick: () -> Unit) = Row(
+internal fun Choice(label: String, isEnabled: Boolean, isRunning: Boolean, onClick: () -> Unit) = Row(
     Modifier.fillMaxWidth().clickable(isEnabled, role = Role.Button, onClick = onClick).heightIn(min = 48.dp)
         .padding(horizontal = SidePadding, vertical = 12.dp),
     Arrangement.spacedBy(16.dp),
@@ -287,10 +287,10 @@ private fun PickTime(form: ReminderForm, now: Instant, onPick: (Instant) -> Unit
 }
 
 /** Material's date picker dialog with its calendar. */
-private val CalendarHeight = 568.dp
+internal val CalendarHeight = 568.dp
 
 @Composable
-private fun windowHeight(): Dp = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+internal fun windowHeight(): Dp = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
 
 /** The time, again at each new minute, so that no suggestion stays once it's too late for it. */
 @Composable

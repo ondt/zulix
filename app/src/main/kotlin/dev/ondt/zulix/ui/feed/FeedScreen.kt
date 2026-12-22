@@ -48,6 +48,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -150,6 +151,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import kotlin.math.abs
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -251,6 +253,7 @@ fun FeedScreen(
                     takeFocus = viewModel::takeFocus,
                     onOpenReminder = viewModel::openReminder,
                     expand = { viewModel.setCollapsed(it, false) },
+                    onDate = viewModel::askWhereToScroll,
                 )
             },
             onBack = onBack, onNavigate = onNavigate, onShowTopics = onShowTopics,
@@ -354,6 +357,7 @@ fun FeedScreen(
         }
     }
     DetachedFilesDialog(viewModel, realm)
+    viewModel.scrollForm?.let { form -> ScrollToSheet(form, viewModel) { viewModel.scrollForm = null } }
     viewModel.actionDialog?.let { dialog -> dialog { viewModel.actionDialog = null } }
     viewModel.reactorsOf?.let { (id, emoji) ->
         // Looked up each time, so the list stays current. It closes when the last reaction goes.
@@ -405,6 +409,8 @@ class FeedActions(
     val onOpenReminder: (Reminder) -> Unit = {},
     /** Shows a collapsed message again. */
     val expand: (Message) -> Unit = {},
+    /** A day in the feed was tapped, to scroll to another. */
+    val onDate: (LocalDate) -> Unit = {},
 )
 
 @Composable
@@ -515,20 +521,23 @@ private fun FeedScaffold(
 
                     state.items.isEmpty() -> EmptyState(R.drawable.ic_all_messages, stringResource(R.string.feed_empty))
 
-                    else -> MessageList(
-                        narrow,
-                        state,
-                        changes,
-                        actions,
-                        onNavigate,
-                        onLongPress,
-                        pressed,
-                        opened,
-                        bottomPadding = if (composeBox == null) padding.bottomBehind(bars) else 0.dp,
-                        // At the top end of a list from the bottom up, so nothing moves when it comes.
-                        topPadding = noticeRoomOnceShown(status),
-                        noticeHeight = if (!status.hasNotice) 0 else noticeHeight.takeIf { it > 0 } ?: noticeRoom,
-                    )
+                    // Opened again elsewhere, it scrolls from there.
+                    else -> key(state.opening) {
+                        MessageList(
+                            narrow,
+                            state,
+                            changes,
+                            actions,
+                            onNavigate,
+                            onLongPress,
+                            pressed,
+                            opened,
+                            bottomPadding = if (composeBox == null) padding.bottomBehind(bars) else 0.dp,
+                            // At the top end of a list from the bottom up, so nothing moves when it comes.
+                            topPadding = noticeRoomOnceShown(status),
+                            noticeHeight = if (!status.hasNotice) 0 else noticeHeight.takeIf { it > 0 } ?: noticeRoom,
+                        )
+                    }
                 }
                 // At the top, as the bottom is where you read and write.
                 ConnectionNotice(
@@ -669,13 +678,19 @@ private fun MessageList(
         opened?.place?.takeIf { opened.messageId == feed.initialAnchor && it.top + 48.dp.toPx() <= constraints.maxHeight }
             ?.let { it.bottom - constraints.maxHeight + (FeedPadding + bottomPadding).roundToPx() }
     }
+    val anchorIndex = feed.initialAnchor
+        ?.let { anchor -> items.indexOfFirst { it is FeedItem.Posted && it.message.id <= anchor } }?.coerceAtLeast(0)
+    // After scrolling to a day, its date is at the top, however tall its first message is.
+    val dateBottom = with(LocalDensity.current) { constraints.maxHeight - (topPadding + bottomPadding + DateRoom).roundToPx() }
+    val dateIndex = anchorIndex?.takeIf { state.opening > 0 }?.plus(1)
+        ?.takeIf { items.getOrNull(it) is FeedItem.Date || items.getOrNull(it) is FeedItem.Recipient }
     val list = rememberLazyListState(
-        initialFirstVisibleItemIndex = feed.initialAnchor
-            ?.let { anchor -> items.indexOfFirst { it is FeedItem.Posted && it.message.id <= anchor } }?.let {
-                it.coerceAtLeast(0) + noteRows
-            }
-            ?: 0,
-        initialFirstVisibleItemScrollOffset = if (feed.initialAnchor == null) 0 else placedBottom ?: -(constraints.maxHeight * 3 / 4),
+        initialFirstVisibleItemIndex = (dateIndex ?: anchorIndex)?.plus(noteRows) ?: 0,
+        initialFirstVisibleItemScrollOffset = when {
+            dateIndex != null -> -dateBottom
+            anchorIndex != null -> placedBottom ?: -(constraints.maxHeight * 3 / 4)
+            else -> 0
+        },
     )
 
     // For keeping an edge of a message in place as it grows or shrinks.
@@ -781,7 +796,7 @@ private fun MessageList(
                         statusEmoji = realm.statusEmojiOf(realm.selfUserId),
                     )
 
-                    is FeedItem.Date -> DateDivider(item.date, background)
+                    is FeedItem.Date -> DateDivider(item.date, background, onClick = { actions.onDate(item.date) })
 
                     is FeedItem.Recipient -> RecipientHeader(
                         item.conversation,
@@ -799,6 +814,7 @@ private fun MessageList(
                             )
                         },
                         modifier = Modifier.padding(top = 10.dp),
+                        onDateClick = { actions.onDate(item.date) },
                     )
                 }
             }
@@ -835,6 +851,9 @@ private fun MessageList(
 }
 
 private val FeedPadding = 8.dp
+
+/** From the top of the feed to the bottom of the date it scrolled to. */
+private val DateRoom = 64.dp
 
 /** Where [messageId] is on screen, if it is. In a list from the bottom up, offsets count up from the padding below. */
 private fun LazyListState.placeOf(messageId: Long): MessagePlace? {

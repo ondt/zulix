@@ -49,6 +49,10 @@ object Times {
         return best(pattern).format(date)
     }
 
+    /** "December 4", or with the year when it isn't this one. */
+    fun longDate(date: LocalDate, today: LocalDate = LocalDate.now(zone)): String =
+        best(if (date.year == today.year) "MMMMd" else "yMMMMd").format(date)
+
     /** The web app's dates in recent conversations: "Sep 28", or "Sep 28, 2025" with the year. */
     fun recentDate(date: LocalDate, withYear: Boolean): String = best(if (withYear) "yMMMd" else "MMMd").format(date)
 

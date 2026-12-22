@@ -117,11 +117,17 @@ fun zulipHttpClient(engine: HttpClientEngine, userAgent: String) = HttpClient(en
 
 data class Credentials(val realmUrl: String, val email: String, val apiKey: String)
 
-/** Where to open a feed. */
+/** Which message to fetch messages around. */
 sealed interface Anchor {
-    data object Newest : Anchor
-    data object FirstUnread : Anchor
-    data class At(val messageId: Long) : Anchor
+    /** Where a feed can open. */
+    sealed interface Opening : Anchor
+    data object Newest : Opening
+    data object FirstUnread : Opening
+    data class At(val messageId: Long) : Opening
+    data object Oldest : Anchor
+
+    /** The first message from [start] on, or the newest if there's none since. */
+    data class Since(val start: Instant) : Anchor
 }
 
 /** Endpoints that need no account. */
@@ -237,14 +243,7 @@ class ZulipApi(
                 },
             )
         if (terms.isNotEmpty()) parameter("narrow", JsonArray(terms))
-        parameter(
-            "anchor",
-            when (anchor) {
-                Anchor.Newest -> "newest"
-                Anchor.FirstUnread -> "first_unread"
-                is Anchor.At -> anchor.messageId
-            },
-        )
+        anchor(anchor)
         parameter("include_anchor", includeAnchor)
         parameter("num_before", before)
         parameter("num_after", after)
@@ -259,14 +258,7 @@ class ZulipApi(
      */
     suspend fun history(anchor: Anchor, before: Int, after: Int, includeAnchor: Boolean): MessagesResult =
         call(HttpMethod.Get, "messages") {
-            parameter(
-                "anchor",
-                when (anchor) {
-                    Anchor.Newest -> "newest"
-                    Anchor.FirstUnread -> "first_unread"
-                    is Anchor.At -> anchor.messageId
-                },
-            )
+            anchor(anchor)
             parameter("include_anchor", includeAnchor)
             parameter("num_before", before)
             parameter("num_after", after)
@@ -626,6 +618,20 @@ class ZulipApi(
             "user_status", "realm_playgrounds", "reminders",
         )
     }
+}
+
+private fun HttpRequestBuilder.anchor(anchor: Anchor) {
+    parameter(
+        "anchor",
+        when (anchor) {
+            Anchor.Newest -> "newest"
+            Anchor.FirstUnread -> "first_unread"
+            is Anchor.At -> anchor.messageId
+            Anchor.Oldest -> "oldest"
+            is Anchor.Since -> "date"
+        },
+    )
+    if (anchor is Anchor.Since) parameter("anchor_date", anchor.start.toString())
 }
 
 private fun HttpRequestBuilder.form(vararg fields: Pair<String, String?>) {

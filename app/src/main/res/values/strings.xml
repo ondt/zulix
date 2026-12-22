@@ -265,6 +265,11 @@
     <string name="open_in_browser">Open in browser</string>
     <string name="send_failed">Not sent: <xliff:g id="reason">%s</xliff:g></string>
     <string name="discard">Discard</string>
+    <!-- The web app's scroll_to_time_popover.hbs -->
+    <string name="scroll_to">Scroll to</string>
+    <string name="scroll_to_oldest">Oldest message</string>
+    <string name="scroll_to_pick">Pick a date</string>
+    <string name="scroll_to_go">Go</string>
     <string name="jump_to_newest">Jump to the newest message</string>
     <string name="mark_all_read">Mark all messages as read</string>
     <string name="action_copy">Copy text</string>

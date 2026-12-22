@@ -78,6 +78,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import java.time.Instant
 import java.util.Locale
 import java.util.PriorityQueue
 import java.util.UUID
@@ -1395,7 +1396,7 @@ class ZulipSession(
      * server's answer could differ from that page and would replace it. Opening a conversation
      * counts it among the ones kept ready.
      */
-    fun openFeed(narrow: Narrow, anchor: Anchor, scope: CoroutineScope): MessageWindow {
+    fun openFeed(narrow: Narrow, anchor: Anchor.Opening, scope: CoroutineScope): MessageWindow {
         val page = if (anchor == Anchor.FirstUnread && isNewestTrusted(narrow)) synchronized(pages) { pages[narrow] } else null
         val window = MessageWindow(this, narrow, anchor, scope, page?.let(::reopened))
         if (narrow is Narrow.InConversation) {
@@ -1699,6 +1700,61 @@ class ZulipSession(
 
     /** Of [lookingUp], those an event changed meanwhile, so the answer may be out of date. */
     private val changedWhileLookingUp = HashSet<Long>()
+
+    /**
+     * The first message of [narrow] from [start] on, or the newest if none came since. Without
+     * [start], the oldest. Null if it has no messages. The store answers where it has every message
+     * around there; elsewhere the server does, and what it sends is saved, for the feed to open on.
+     */
+    suspend fun messageSince(narrow: Narrow, start: Instant?): Long? = withContext(confined) {
+        val realm = _state.filterNotNull().first()
+        savedSince(narrow, start ?: Instant.EPOCH, realm)?.let { return@withContext it }
+        val anchor = start?.let(Anchor::Since) ?: Anchor.Oldest
+        val result = store.fetchNarrow(api, narrow, anchor, MessageWindow.BEFORE, MessageWindow.AFTER, includeAnchor = true, realm).result
+        val ids = result.messages.map { it.id }
+        ids.find { it == result.anchor } ?: ids.minOrNull()
+    }
+
+    private suspend fun savedSince(narrow: Narrow, start: Instant, realm: RealmState): Long? {
+        // It leaves out what's muted, which the store doesn't tell apart.
+        if (narrow == Narrow.CombinedFeed) return null
+        val spans = store.trusted(narrow, realm).list
+        val filter = RowFilter.of(narrow, realm.selfUserId)
+        return try {
+            store.readAt {
+                spans.firstNotNullOfOrNull { span ->
+                    val ids = ids(filter, span.first, span.last, descending = false, limit = Int.MAX_VALUE)
+                    val next = ids.binarySearch { if ((timestamp(it) ?: 0) < start.epochSecond) -1 else 1 }.inv()
+                    when {
+                        // One from before the span may be the first.
+                        next == 0 && span.first > 0 -> null
+
+                        next < ids.size -> ids[next]
+
+                        span.last == LIVE && isStoreCurrent -> ids.lastOrNull()
+
+                        else -> null
+                    }
+                }
+            }.first
+        } catch (_: StoreException) {
+            null
+        }
+    }
+
+    /** When saved messages of [narrow] were sent, oldest first: all of them, or [most] spread evenly over them. */
+    suspend fun savedTimes(narrow: Narrow, most: Int): List<Instant> {
+        val filter = RowFilter.of(narrow, state.filterNotNull().first().selfUserId)
+        return try {
+            store.readAt {
+                val ids = ids(filter, 0, LIVE, descending = false, limit = Int.MAX_VALUE)
+                val step = ids.size / most + 1
+                ids.indices.step(step).mapNotNull { timestamp(ids[it])?.let(Instant::ofEpochSecond) }
+            }.first
+        } catch (_: StoreException) {
+            emptyList()
+        }
+    }
 
     /**
      * The ID of the message of [narrow] with an image next to [from], older or newer, or null

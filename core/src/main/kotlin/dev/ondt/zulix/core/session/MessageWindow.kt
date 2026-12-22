@@ -75,7 +75,7 @@ data class FeedState(
 class MessageWindow internal constructor(
     private val session: ZulipSession,
     val narrow: Narrow,
-    private val anchor: Anchor,
+    private val anchor: Anchor.Opening,
     private val scope: CoroutineScope,
     /** What to show until the store is read: what the last window of the narrow showed. */
     initial: FeedState? = null,
@@ -907,7 +907,7 @@ class MessageWindow internal constructor(
         }
     }
 
-    private companion object {
+    internal companion object {
         const val BEFORE = 50
         const val AFTER = 100
         const val PAGE = 100

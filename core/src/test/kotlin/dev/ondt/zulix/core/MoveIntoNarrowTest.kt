@@ -41,7 +41,7 @@ class MoveIntoNarrowTest {
         fun row(id: Long) = db.get(listOf(id)).singleOrNull()
         val spans get() = session.store.spans.value
         val realm get() = session.state.value!!
-        fun open(narrow: Narrow, anchor: Anchor = Anchor.Newest) = session.openFeed(narrow, anchor, scope.backgroundScope)
+        fun open(narrow: Narrow, anchor: Anchor.Opening = Anchor.Newest) = session.openFeed(narrow, anchor, scope.backgroundScope)
         fun byId() = server.requests.filter { "message_ids" in it.second }.map { it.second }
         fun feedFetches() = server.requests.filter { it.first == "GET messages" && "anchor" in it.second && "narrow" in it.second }
 

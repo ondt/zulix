@@ -24,6 +24,7 @@ import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.Reminder
+import dev.ondt.zulix.core.model.suggestedDays
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.FeedState
 import dev.ondt.zulix.core.session.MessageEdit
@@ -43,8 +44,10 @@ import dev.ondt.zulix.push.OpenConversation
 import dev.ondt.zulix.push.TestNotification
 import dev.ondt.zulix.push.TestNotificationNote
 import dev.ondt.zulix.ui.Screen
+import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.UnseenFailures
 import dev.ondt.zulix.ui.components.ServerContent
+import dev.ondt.zulix.ui.components.ServerRequest
 import dev.ondt.zulix.ui.compose.QuotedMessage
 import dev.ondt.zulix.ui.compose.forward
 import dev.ondt.zulix.ui.compose.quote
@@ -75,6 +78,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import java.io.IOException
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.UUID
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -84,6 +89,8 @@ data class FeedUiState(
     /** Newest first. */
     val items: List<FeedItem>,
     val typing: Set<Int>,
+    /** How often the feed was opened again elsewhere. Its scroll position goes with it. */
+    val opening: Int = 0,
 )
 
 /** An image the image viewer showed: its message, and its [ViewerImage.spotKey][dev.ondt.zulix.ui.ViewerImage.spotKey] there. */
@@ -131,7 +138,7 @@ class FeedViewModel @AssistedInject constructor(
     val narrow: Narrow = screen.narrow
     val status: StateFlow<ConnectionStatus> = session.status
 
-    private class OpenFeed(val feed: MessageWindow, val scope: CoroutineScope)
+    private class OpenFeed(val feed: MessageWindow, val scope: CoroutineScope, val opening: Int)
 
     private val openFeed = MutableStateFlow(
         // What a person sent opens at the newest, as in the web app (allow_use_first_unread_when_narrowing).
@@ -146,9 +153,9 @@ class FeedViewModel @AssistedInject constructor(
         }
 
     /** A feed you have as a tab comes from the session already loaded. */
-    private fun open(anchor: Anchor): OpenFeed {
+    private fun open(anchor: Anchor.Opening, opening: Int = 0): OpenFeed {
         val scope = viewModelScope + Job(viewModelScope.coroutineContext[Job])
-        return OpenFeed(session.openFeed(narrow, anchor, scope), scope)
+        return OpenFeed(session.openFeed(narrow, anchor, scope), scope, opening)
     }
 
     /** The items last built, whose unchanged ones the next build reuses. Only one build runs at a time. */
@@ -157,11 +164,12 @@ class FeedViewModel @AssistedInject constructor(
 
     private fun buildState(
         realm: RealmState,
-        feed: FeedState,
+        opened: Pair<Int, FeedState>,
         outgoing: List<OutgoingMessage>,
         typing: Set<Int>,
         saving: Set<Long>,
     ): FeedUiState {
+        val (opening, feed) = opened
         val items = feedItems(
             messages = feed.messages.map(realm::withSender),
             outgoing = if (feed.isLoaded && feed.hasNewest) outgoing else emptyList(),
@@ -170,7 +178,7 @@ class FeedViewModel @AssistedInject constructor(
             saving = saving,
         )
         lastItems = reuseUnchanged(lastItems, items)
-        return FeedUiState(realm, feed, lastItems, typing)
+        return FeedUiState(realm, feed, lastItems, typing, opening)
     }
 
     private fun outgoingHere(outgoing: List<OutgoingMessage>) = outgoing.filter { it.conversation == conversation }
@@ -183,7 +191,7 @@ class FeedViewModel @AssistedInject constructor(
         val feed = openFeed.value.feed.state.value.takeIf { it.isLoaded } ?: return null
         return buildState(
             realm,
-            feed,
+            openFeed.value.opening to feed,
             outgoingHere(session.outgoing.value),
             typingHere(session.typing.value),
             savingIds(session.edits.all.value),
@@ -193,7 +201,7 @@ class FeedViewModel @AssistedInject constructor(
     @OptIn(ExperimentalCoroutinesApi::class)
     val uiState: StateFlow<FeedUiState?> = combine(
         session.state.filterNotNull(),
-        openFeed.flatMapLatest { it.feed.state },
+        openFeed.flatMapLatest { open -> open.feed.state.map { open.opening to it } },
         session.outgoing.map(::outgoingHere),
         session.typing.map(::typingHere),
         session.edits.all.map(::savingIds).distinctUntilChanged(),
@@ -236,12 +244,12 @@ class FeedViewModel @AssistedInject constructor(
 
     /**
      * Opens the feed again at [messageId], as a link to it would: a fresh window there, which
-     * the store fills where it vouches for the messages and the server elsewhere. Only under the
-     * image viewer, so nothing shown is replaced while you look.
+     * the store fills where it vouches for the messages and the server elsewhere. Only where you
+     * asked to go elsewhere, or under the image viewer, so nothing shown is replaced while you look.
      */
     fun reopenAt(messageId: Long) = openFeed.update { old ->
         old.scope.cancel()
-        open(Anchor.At(messageId))
+        open(Anchor.At(messageId), old.opening + 1)
     }
 
     suspend fun nextWithImage(from: Long, older: Boolean): Long? = session.nextWithImage(narrow, from, older)
@@ -374,7 +382,7 @@ class FeedViewModel @AssistedInject constructor(
     /** Opens the feed again at its end, when the newest messages aren't loaded. */
     fun jumpToNewest() = openFeed.update { old ->
         old.scope.cancel()
-        open(Anchor.Newest)
+        open(Anchor.Newest, old.opening + 1)
     }
 
     fun setOnScreen(isOnScreen: Boolean) {
@@ -468,6 +476,25 @@ class FeedViewModel @AssistedInject constructor(
 
     /** The message, and the reaction held, whose people show. */
     var reactorsOf by mutableStateOf<Pair<Long, Emoji>?>(null)
+
+    /** Where to scroll to, while the sheet that asks is open. */
+    var scrollForm by mutableStateOf<ScrollForm?>(null)
+
+    /** Opens the sheet that asks for a day to scroll to, from the day [tapped]. */
+    fun askWhereToScroll(tapped: LocalDate) {
+        viewModelScope.launch {
+            // Closed, the sheet has nothing more to tell: it changes nothing.
+            val request = ServerRequest(viewModelScope) {}
+            val days = session.savedTimes(narrow, SAMPLE).map(Times::day)
+            scrollForm = ScrollForm(suggestedDays(days, setOf(tapped, LocalDate.now())), tapped, request)
+        }
+    }
+
+    /** Opens the feed at the first message from [day] on, or at its oldest, unless [form] was closed meanwhile. */
+    suspend fun scrollTo(day: LocalDate?, form: ScrollForm) {
+        val messageId = session.messageSince(narrow, day?.atStartOfDay(ZoneId.systemDefault())?.toInstant()) ?: return
+        if (scrollForm === form) reopenAt(messageId)
+    }
 
     /** The open dialog of a message action, or a reminder's sheet. */
     var actionDialog by mutableStateOf<(@Composable (dismiss: () -> Unit) -> Unit)?>(null)
@@ -573,3 +600,6 @@ class FeedViewModel @AssistedInject constructor(
         testNotification.show(message)?.let { _effects.send(FeedEffect.TestedNotification(it)) }
     }
 }
+
+/** How many saved messages the suggested days are chosen by: enough to tell the busy days, and quickly read. */
+private const val SAMPLE = 300

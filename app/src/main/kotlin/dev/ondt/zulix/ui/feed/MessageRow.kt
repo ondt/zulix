@@ -518,6 +518,7 @@ fun RecipientHeader(
     showChannel: Boolean,
     onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    onDateClick: (() -> Unit)? = null,
 ) {
     val colors = ZulixTheme.colors
     val channel: Channel? = (conversation as? Conversation.Topic)?.let { realm.channel(it.channelId) }
@@ -527,7 +528,7 @@ fun RecipientHeader(
     }
     Row(
         modifier.fillMaxWidth().background(background).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .heightIn(min = 38.dp).padding(horizontal = Gutter),
+            .heightIn(min = 38.dp).padding(start = Gutter),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -558,9 +559,16 @@ fun RecipientHeader(
                 inlineContent = icons,
             )
         }
-        Text(dayName(date), style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
+        // As high as the bar and up to its end, to be easy to hit.
+        Box(Modifier.dateClickable(onDateClick).heightIn(min = 38.dp).padding(end = Gutter), Alignment.Center) {
+            Text(dayName(date), style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
+        }
     }
 }
+
+@Composable
+private fun Modifier.dateClickable(onClick: (() -> Unit)?): Modifier =
+    if (onClick == null) this else clickable(onClickLabel = stringResource(R.string.scroll_to), role = Role.Button, onClick = onClick)
 
 /**
  * As in the web app, a little larger than the messages: 1.0714em of the base on a 1.2 line
@@ -570,13 +578,17 @@ internal val RecipientBarText
     @Composable get() = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 20.5.sp, fontWeight = FontWeight.SemiBold)
 
 @Composable
-fun DateDivider(date: LocalDate, background: Color, modifier: Modifier = Modifier) = Row(
-    modifier.fillMaxWidth().background(background).padding(horizontal = Gutter, vertical = 10.dp),
-    horizontalArrangement = Arrangement.spacedBy(10.dp),
+fun DateDivider(date: LocalDate, background: Color, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) = Row(
+    modifier.fillMaxWidth().background(background).padding(horizontal = Gutter),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     HorizontalDivider(Modifier.weight(1f), color = ZulixTheme.colors.divider)
-    Text(dayName(date), style = MaterialTheme.typography.labelMedium, color = ZulixTheme.colors.textMuted)
+    Text(
+        dayName(date),
+        Modifier.dateClickable(onClick).padding(horizontal = 10.dp, vertical = 10.dp),
+        style = MaterialTheme.typography.labelMedium,
+        color = ZulixTheme.colors.textMuted,
+    )
     HorizontalDivider(Modifier.weight(1f), color = ZulixTheme.colors.divider)
 }
 

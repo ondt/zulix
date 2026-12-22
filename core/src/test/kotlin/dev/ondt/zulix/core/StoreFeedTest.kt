@@ -33,7 +33,7 @@ class StoreFeedTest {
         }
         fun row(id: Long) = db.get(listOf(id)).singleOrNull()
         val spans get() = session.store.spans.value
-        fun open(narrow: Narrow, anchor: Anchor = Anchor.Newest) = session.openFeed(narrow, anchor, scope.backgroundScope)
+        fun open(narrow: Narrow, anchor: Anchor.Opening = Anchor.Newest) = session.openFeed(narrow, anchor, scope.backgroundScope)
     }
 
     private fun test(prepare: FakeServer.() -> Unit = {}, body: suspend Fixture.() -> Unit) = runTest {

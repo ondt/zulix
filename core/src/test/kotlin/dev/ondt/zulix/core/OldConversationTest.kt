@@ -43,7 +43,7 @@ class OldConversationTest {
         }
 
         /** As a screen does: for as long as the returned job lives. */
-        fun open(narrow: Narrow, anchor: Anchor = Anchor.FirstUnread): Pair<MessageWindow, Job> {
+        fun open(narrow: Narrow, anchor: Anchor.Opening = Anchor.FirstUnread): Pair<MessageWindow, Job> {
             val job = Job(scope.backgroundScope.coroutineContext[Job])
             return session.openFeed(narrow, anchor, scope.backgroundScope + job) to job
         }
