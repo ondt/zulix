@@ -14,7 +14,7 @@ list fall under its `Files: *` entry: Apache-2.0, copyright Dropbox, Kandra Labs
 
 | From | Files in the app | License |
 | --- | --- | --- |
-| Zulip's own icons (one of them Remix Icon's), play button and Z logo | 12 drawables | Apache-2.0 |
+| Zulip's own icons (one of them Remix Icon's), play button and Z logo | 12 drawables, one in 5 sizes | Apache-2.0 |
 | Lucide, through Zulip | 33 drawables | ISC (some icons derived from Feather, MIT) |
 | Feather, through Zulip | 20 drawables | MIT (Expat) |
 | Ionicons, through Zulip | 2 drawables | MIT (Expat) |
@@ -30,7 +30,7 @@ list fall under its `Files: *` entry: Apache-2.0, copyright Dropbox, Kandra Labs
 | Pygments styles, through Zulip | code colors | BSD-3-Clause as Zulip lists it |
 | katex.css rules | math layout code | MIT |
 
-All 88 drawables in `app/src/main/res/drawable` come from the sources below; none is Zulix's own
+All 88 drawables in `app/src/main/res` come from the sources below; none is Zulix's own
 drawing. `app/src/main/res/mipmap-anydpi/ic_launcher.xml` only puts the Z on the button color.
 
 ## Icons from Zulip
@@ -477,14 +477,16 @@ Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an
  drawable.
 
 Files: app/src/main/res/drawable/ic_launcher_foreground.xml
-       app/src/main/res/drawable/ic_notification.xml
+       app/src/main/res/drawable-*/ic_notification.webp
 Source: Zulip 13.5, static/images/logo/zulip-icon-square.svg (the white Z)
 Copyright: 2012-2015 Dropbox, Inc., 2015-2023 Kandra Labs, Inc., and contributors
 License: Apache-2.0 (Apache-2.0.txt)
 Comment: Zulip's logo mark. Zulip's docs/THIRDPARTY doesn't list the logo files separately, so they
- fall under its "Files: *" entry, Apache-2.0. The path is unchanged; the drawables only scale and
- center it. The launcher icon puts it on the web app's button color, #6363EE. Apache-2.0 grants no
- trademark rights (section 6), and "Zulip" is a trademark of Kandra Labs.
+ fall under its "Files: *" entry, Apache-2.0. The launcher icon only scales and centers the
+ path. The notification icon is drawn from it by tools/generate-notification-icon.py, with its flat
+ edges moved by at most 0.02 dp onto whole pixels. The launcher icon puts the Z on the web app's
+ button color, #6363EE. Apache-2.0 grants no trademark rights (section 6), and "Zulip" is a
+ trademark of Kandra Labs.
 ```
 
 ## Icons from Material Icons
