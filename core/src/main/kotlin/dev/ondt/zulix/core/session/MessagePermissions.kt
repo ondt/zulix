@@ -29,22 +29,22 @@ import java.time.Duration as JavaDuration
 
 /** Whether you may change the text (message_edit.ts is_content_editable). If not, offer its source instead. */
 fun RealmState.canEditContent(message: Message, now: Instant, grace: Duration = Duration.ZERO): Boolean =
-    mayEditContent(message) && message.timeLeft(messageRules.editLimit, now) + grace > Duration.ZERO
+    mayEditContent(message) && timeLeft(message.sentAt, messageRules.editLimit, now) + grace > Duration.ZERO
 
 /** How long you may still change the text, infinite without a limit, or zero if you may not. */
 fun RealmState.remainingContentEditTime(message: Message, now: Instant): Duration =
-    if (mayEditContent(message)) message.timeLeft(messageRules.editLimit, now).coerceAtLeast(Duration.ZERO) else Duration.ZERO
+    if (mayEditContent(message)) timeLeft(message.sentAt, messageRules.editLimit, now).coerceAtLeast(Duration.ZERO) else Duration.ZERO
 
 private fun RealmState.mayEditContent(message: Message): Boolean =
     messageRules.allowEditing && message.senderId == selfUserId && message.submessages.isEmpty() && isInOpenConversation(message)
 
 /** Whether you may move the message to another topic of its channel (message_edit.ts is_topic_editable). */
 fun RealmState.canEditTopic(message: Message, now: Instant, grace: Duration = Duration.ZERO): Boolean =
-    mayEditTopic(message) && moveTimeLeft(message, messageRules.moveWithinChannelLimit, now) + grace > Duration.ZERO
+    mayEditTopic(message) && moveTimeLeft(message.sentAt, messageRules.moveWithinChannelLimit, now) + grace > Duration.ZERO
 
 /** Whether you may move the message to another channel (message_edit.ts is_stream_editable). */
 fun RealmState.canEditChannel(message: Message, now: Instant, grace: Duration = Duration.ZERO): Boolean =
-    mayEditChannel(message) && moveTimeLeft(message, messageRules.moveBetweenChannelsLimit, now) + grace > Duration.ZERO
+    mayEditChannel(message) && moveTimeLeft(message.sentAt, messageRules.moveBetweenChannelsLimit, now) + grace > Duration.ZERO
 
 /** Whether to offer moving the message at all (message_edit.ts can_move_message). */
 fun RealmState.canMove(message: Message, now: Instant): Boolean = canEditTopic(message, now) || canEditChannel(message, now)
@@ -55,8 +55,8 @@ fun RealmState.canMove(message: Message, now: Instant): Boolean = canEditTopic(m
  * just go to another channel and for moderators, who have no limit.
  */
 fun RealmState.remainingMoveTime(message: Message, now: Instant): Duration = maxOf(
-    if (mayEditTopic(message)) moveTimeLeft(message, messageRules.moveWithinChannelLimit, now) else Duration.ZERO,
-    if (mayEditChannel(message)) moveTimeLeft(message, messageRules.moveBetweenChannelsLimit, now) else Duration.ZERO,
+    if (mayEditTopic(message)) moveTimeLeft(message.sentAt, messageRules.moveWithinChannelLimit, now) else Duration.ZERO,
+    if (mayEditChannel(message)) moveTimeLeft(message.sentAt, messageRules.moveBetweenChannelsLimit, now) else Duration.ZERO,
     Duration.ZERO,
 )
 
@@ -66,8 +66,8 @@ private fun RealmState.mayEditTopic(message: Message): Boolean =
 private fun RealmState.mayEditChannel(message: Message): Boolean = channelOf(message)?.let(::canMoveOutOf) == true
 
 /** Moderators and administrators have no time limit. */
-private fun RealmState.moveTimeLeft(message: Message, limit: Duration?, now: Instant): Duration =
-    if (users[selfUserId]?.isModerator == true) Duration.INFINITE else message.timeLeft(limit, now)
+internal fun RealmState.moveTimeLeft(sentAt: Instant, limit: Duration?, now: Instant): Duration =
+    if (users[selfUserId]?.isModerator == true) Duration.INFINITE else timeLeft(sentAt, limit, now)
 
 /**
  * Whether you may move messages between the topics of [channel], apart from the time limit
@@ -103,6 +103,37 @@ fun RealmState.canUseGeneralChat(channel: Channel, hasGeneralChat: Boolean): Boo
     return policy != TopicsPolicy.DISABLE_EMPTY && (hasGeneralChat || canCreateTopics(channel))
 }
 
+/** Whether you may post in [channel] (stream_data.ts can_post_messages_in_stream). */
+fun RealmState.canPostIn(channel: Channel): Boolean = when {
+    channel.isArchived || !allows(channel.rules.canSend) -> false
+
+    channel.isWebPublic || channel.id in channels -> true
+
+    users[selfUserId]?.isGuest == true -> false
+
+    !channel.isPrivate -> true
+
+    // Where history is protected, you couldn't see what you sent.
+    else -> channel.historyPublicToSubscribers && canJoinPrivate(channel)
+}
+
+/** Whether you may read [channel], subscribed or not (stream_data.ts has_content_access). */
+fun RealmState.canRead(channel: Channel): Boolean = channel.isWebPublic || channel.id in channels ||
+    (users[selfUserId]?.isGuest != true && (!channel.isPrivate || canJoinPrivate(channel)))
+
+/** Whether its settings let you into a private channel you aren't in (stream_data.ts has_content_access_via_group_permissions). */
+private fun RealmState.canJoinPrivate(channel: Channel): Boolean =
+    allows(channel.rules.canAddSubscribers, guests = false) || allows(channel.rules.canSubscribe, guests = false)
+
+/** Whether you may subscribe others to [channel] (stream_data.ts can_subscribe_others). */
+fun RealmState.canSubscribeOthers(channel: Channel): Boolean = canRead(channel) &&
+    (
+        users[selfUserId]?.isAdministrator == true ||
+            allows(messageRules.canAddSubscribers, guests = false) ||
+            allows(channel.rules.canAdminister, guests = false) ||
+            allows(channel.rules.canAddSubscribers, guests = false)
+        )
+
 /** Whether you may delete the message (message_delete.ts get_deletability). */
 fun RealmState.canDelete(message: Message, now: Instant): Boolean {
     if (!isInOpenConversation(message)) return false
@@ -110,7 +141,7 @@ fun RealmState.canDelete(message: Message, now: Instant): Boolean {
     if (allows(messageRules.canDeleteAny, guests = false) || (channel != null && allows(channel.rules.canDeleteAny))) return true
     if (message.senderId != selfUserId && !isFromYourBot(message)) return false
     val mayDeleteOwn = allows(messageRules.canDeleteOwn) || (channel != null && allows(channel.rules.canDeleteOwn))
-    return mayDeleteOwn && message.timeLeft(messageRules.deleteLimit, now) > Duration.ZERO
+    return mayDeleteOwn && timeLeft(message.sentAt, messageRules.deleteLimit, now) > Duration.ZERO
 }
 
 /** Whether a bot of yours sent the message (message_delete.ts is_message_sent_by_my_bot). */
@@ -155,5 +186,5 @@ private fun RealmState.isInOpenConversation(message: Message): Boolean =
     message.conversation is Conversation.Direct || channelOf(message)?.isArchived == false
 
 /** How long until [limit] has passed since the message was sent; below zero once it has. */
-private fun Message.timeLeft(limit: Duration?, now: Instant): Duration =
+private fun timeLeft(sentAt: Instant, limit: Duration?, now: Instant): Duration =
     if (limit == null) Duration.INFINITE else limit - JavaDuration.between(sentAt, now).toKotlinDuration()

@@ -65,6 +65,9 @@ data class User(
     /** A moderator, or an administrator or owner, who may do all a moderator may. */
     val isModerator get() = role <= ROLE_MODERATOR
 
+    /** An administrator or owner. */
+    val isAdministrator get() = role <= ROLE_ADMINISTRATOR
+
     /**
      * A stand-in the server sends for someone you can't see, as a guest who may only see some
      * people (zerver/lib/users.py get_data_for_inaccessible_user): the web app shows what the
@@ -73,6 +76,7 @@ data class User(
     val isInaccessible get() = name == "Unknown user" && email.startsWith("user$id@")
 
     companion object {
+        const val ROLE_ADMINISTRATOR = 200
         const val ROLE_MODERATOR = 300
         const val ROLE_MEMBER = 400
         const val ROLE_GUEST = 600

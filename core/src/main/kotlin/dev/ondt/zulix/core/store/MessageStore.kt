@@ -1425,6 +1425,17 @@ class MessageStore(
         ids.chunked(500).flatMap { get(it) }.associate { it.id to it.senderId }
     }
 
+    /** How many saved messages of [conversation] are older than [messageId], and how many aren't. */
+    suspend fun countAround(conversation: Conversation, messageId: Long): Pair<Int, Int> = read {
+        val filter = RowFilter.InConversation(MessageCodec.key(conversation))
+        count(filter, 0, messageId - 1) to count(filter, messageId, LIVE)
+    }
+
+    /** Who sent the saved messages of [conversation] from the ID [from] on. */
+    suspend fun sendersFrom(conversation: Conversation, from: Long): Set<Int> = read {
+        senders(listOf(MessageCodec.key(conversation))).filter { it.newestId >= from }.mapTo(HashSet()) { it.senderId }
+    }
+
     // region Event queues
 
     /** The event queues saved by this run or an earlier one. */

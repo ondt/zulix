@@ -1341,6 +1341,9 @@ class ZulipSession(
     /** The messages you're editing. */
     val edits = MessageEdits(api, scope, now)
 
+    /** Moving messages to another topic or channel. */
+    val moves = MessageMoves(this)
+
     fun discardOutgoing(localId: String) = _outgoing.update { outgoing -> outgoing.filterNot { it.localId == localId } }
 
     private fun deliver(message: OutgoingMessage) = scope.launch(confined) {

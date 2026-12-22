@@ -121,6 +121,7 @@ data class InitialSnapshot(
     @SerialName("realm_can_delete_any_message_group") val canDeleteAny: JsonElement? = null,
     @SerialName("realm_can_move_messages_between_topics_group") val canMoveBetweenTopics: JsonElement? = null,
     @SerialName("realm_can_move_messages_between_channels_group") val canMoveBetweenChannels: JsonElement? = null,
+    @SerialName("realm_can_add_subscribers_group") val canAddSubscribers: JsonElement? = null,
     @SerialName("realm_message_edit_history_visibility_policy") val editHistory: String = "none",
     @SerialName("realm_enable_read_receipts") val hasReadReceipts: Boolean = false,
     @SerialName("realm_moderation_request_channel_id") val moderationRequestChannelId: Int = MessageRules.NO_CHANNEL,
@@ -138,6 +139,7 @@ data class InitialSnapshot(
         canDeleteAny = GroupSetting.of(canDeleteAny),
         canMoveBetweenTopics = GroupSetting.of(canMoveBetweenTopics),
         canMoveBetweenChannels = GroupSetting.of(canMoveBetweenChannels),
+        canAddSubscribers = GroupSetting.of(canAddSubscribers),
         editHistory = EditHistoryVisibility.of(editHistory) ?: EditHistoryVisibility.NONE,
         hasReadReceipts = hasReadReceipts,
         moderationRequestChannelId = moderationRequestChannelId,
@@ -249,6 +251,9 @@ data class ApiSubscription(
     @SerialName("can_delete_own_message_group") val canDeleteOwn: JsonElement? = null,
     @SerialName("can_delete_any_message_group") val canDeleteAny: JsonElement? = null,
     @SerialName("can_create_topic_group") val canCreateTopic: JsonElement? = null,
+    @SerialName("can_send_message_group") val canSend: JsonElement? = null,
+    @SerialName("can_subscribe_group") val canSubscribe: JsonElement? = null,
+    @SerialName("can_add_subscribers_group") val canAddSubscribers: JsonElement? = null,
 ) {
     fun toChannel() = Channel(
         id, name, description, color, inviteOnly, isWebPublic, isMuted,
@@ -261,6 +266,9 @@ data class ApiSubscription(
             canDeleteOwn = GroupSetting.of(canDeleteOwn),
             canDeleteAny = GroupSetting.of(canDeleteAny),
             canCreateTopic = GroupSetting.of(canCreateTopic),
+            canSend = GroupSetting.of(canSend),
+            canSubscribe = GroupSetting.of(canSubscribe),
+            canAddSubscribers = GroupSetting.of(canAddSubscribers),
         ),
     )
 }

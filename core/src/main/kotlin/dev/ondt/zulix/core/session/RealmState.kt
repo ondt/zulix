@@ -494,6 +494,9 @@ private fun Channel.with(property: String, value: JsonElement): Channel = when (
     "can_delete_own_message_group" -> copy(rules = rules.copy(canDeleteOwn = GroupSetting.of(value)))
     "can_delete_any_message_group" -> copy(rules = rules.copy(canDeleteAny = GroupSetting.of(value)))
     "can_create_topic_group" -> copy(rules = rules.copy(canCreateTopic = GroupSetting.of(value)))
+    "can_send_message_group" -> copy(rules = rules.copy(canSend = GroupSetting.of(value)))
+    "can_subscribe_group" -> copy(rules = rules.copy(canSubscribe = GroupSetting.of(value)))
+    "can_add_subscribers_group" -> copy(rules = rules.copy(canAddSubscribers = GroupSetting.of(value)))
     else -> this
 }
 
@@ -523,6 +526,8 @@ private fun MessageRules.with(name: String, value: JsonElement): MessageRules = 
     "can_move_messages_between_topics_group" -> copy(canMoveBetweenTopics = GroupSetting.of(value))
 
     "can_move_messages_between_channels_group" -> copy(canMoveBetweenChannels = GroupSetting.of(value))
+
+    "can_add_subscribers_group" -> copy(canAddSubscribers = GroupSetting.of(value))
 
     "message_edit_history_visibility_policy" -> copy(editHistory = EditHistoryVisibility.of(value.string) ?: editHistory)
 

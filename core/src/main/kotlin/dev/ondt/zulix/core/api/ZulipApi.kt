@@ -366,6 +366,24 @@ class ZulipApi(
         }
     }
 
+    /** Everyone subscribed to a channel, deactivated users left out. */
+    suspend fun subscribers(channelId: Int): List<Int> {
+        @Serializable
+        class Result(val subscribers: List<Int>)
+        return call<Result>(HttpMethod.Get, "streams/$channelId/members").subscribers
+    }
+
+    /** Subscribes people to a channel, which the server only takes by its name. Notification Bot tells them. */
+    suspend fun subscribe(channelName: String, userIds: Collection<Int>) {
+        call<JsonObject>(HttpMethod.Post, "users/me/subscriptions") {
+            form(
+                "subscriptions" to JsonArray(listOf(buildJsonObject { put("name", channelName) })).toString(),
+                "principals" to userIds.joinToString(",", "[", "]"),
+                "send_new_subscription_messages" to "true",
+            )
+        }
+    }
+
     /** Deletes a message for everyone. */
     suspend fun deleteMessage(messageId: Long) {
         call<JsonObject>(HttpMethod.Delete, "messages/$messageId")

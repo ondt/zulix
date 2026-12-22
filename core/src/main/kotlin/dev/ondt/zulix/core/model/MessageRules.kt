@@ -81,6 +81,8 @@ data class MessageRules(
     val canDeleteAny: GroupSetting = GroupSetting.NOBODY,
     val canMoveBetweenTopics: GroupSetting = GroupSetting.NOBODY,
     val canMoveBetweenChannels: GroupSetting = GroupSetting.NOBODY,
+    /** Who may subscribe others to any channel they can read. */
+    val canAddSubscribers: GroupSetting = GroupSetting.NOBODY,
     val editHistory: EditHistoryVisibility = EditHistoryVisibility.NONE,
     val hasReadReceipts: Boolean = false,
     /** Where reports go, or [NO_CHANNEL] when messages can't be reported. */
@@ -104,4 +106,7 @@ data class ChannelRules(
     val canDeleteOwn: GroupSetting = GroupSetting.NOBODY,
     val canDeleteAny: GroupSetting = GroupSetting.NOBODY,
     val canCreateTopic: GroupSetting = GroupSetting.NOBODY,
+    val canSend: GroupSetting = GroupSetting.NOBODY,
+    val canSubscribe: GroupSetting = GroupSetting.NOBODY,
+    val canAddSubscribers: GroupSetting = GroupSetting.NOBODY,
 )
