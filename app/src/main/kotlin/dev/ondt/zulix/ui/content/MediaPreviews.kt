@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +52,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.TextStyle
@@ -634,10 +636,16 @@ internal fun LinkPreview(preview: Block.LinkPreview) {
         val title = base.copy(fontSize = base.fontSize * 1.2f, lineHeight = base.lineHeight * 1.2f)
         Column(Modifier.offset(y = -(em * 1.2f * 0.2976f))) {
             if (preview.title.isNotEmpty()) {
-                Text(preview.title, color = colors.link, style = title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    AnnotatedString(preview.title).selectable(),
+                    color = colors.link,
+                    style = title,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
             if (preview.description.isNotEmpty()) {
-                Text(preview.description, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(AnnotatedString(preview.description).selectable(), maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -703,15 +711,18 @@ internal fun AudioPlayer(media: Block.Media) {
                     )
                 }
             }
-            Text(
-                if (isThis && state.failed) {
-                    stringResource(R.string.audio_failed)
-                } else {
-                    "${time(position)} / ${if (duration > 0) time(duration) else "-:--"}"
-                },
-                style = small,
-                maxLines = 1,
-            )
+            // Not the message's text, and as it changes while playing, it would clear the selection.
+            DisableSelection {
+                Text(
+                    if (isThis && state.failed) {
+                        stringResource(R.string.audio_failed)
+                    } else {
+                        "${time(position)} / ${if (duration > 0) time(duration) else "-:--"}"
+                    },
+                    style = small,
+                    maxLines = 1,
+                )
+            }
             Box(
                 Modifier
                     .weight(1f)
