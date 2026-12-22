@@ -72,6 +72,7 @@ import dev.ondt.zulix.ui.settings.LicensesScreen
 import dev.ondt.zulix.ui.settings.MemoryScreen
 import dev.ondt.zulix.ui.settings.MessageMenuScreen
 import dev.ondt.zulix.ui.settings.NotificationStatusScreen
+import dev.ondt.zulix.ui.settings.PushLogScreen
 import dev.ondt.zulix.ui.settings.SettingsScreen
 import dev.ondt.zulix.ui.settings.StorageDetailsScreen
 import dev.ondt.zulix.ui.settings.StorageScreen
@@ -336,6 +337,7 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
                             entry<Screen.Storage> { StorageScreen(::back, onOpen = { navigate(Screen.StorageDetails(it)) }) }
                             entry<Screen.StorageDetails> { StorageDetailsScreen(it.part, ::back) }
                             entry<Screen.ConnectionLog> { ConnectionLogScreen(::back) }
+                            entry<Screen.PushLog> { PushLogScreen(::back) }
                             entry<Screen.CrashReports> { CrashReportsScreen(::back, onOpen = { navigate(Screen.CrashReport(it)) }) }
                             entry<Screen.CrashReport> { CrashReportScreen(it.name, ::back) }
                             entry<Screen.Licenses> { LicensesScreen(::back) { navigate(Screen.LicenseText(it)) } }

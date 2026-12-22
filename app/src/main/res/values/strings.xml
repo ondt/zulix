@@ -727,6 +727,65 @@
     <string name="connection_no_network">No network</string>
     <string name="connection_blocked">Android blocks the network for Zulix, as it does in the background</string>
     <string name="connection_pretending">Pretend network: <xliff:g id="choice">%s</xliff:g></string>
+    <string name="push_log">Notifications</string>
+    <string name="push_log_summary">Whether they can reach this phone, and why the last ones were shown or not</string>
+    <string name="push_log_note">What came from Google, newest first. Kept on this phone only, and deleted when you log out. It has the IDs of messages and channels, but no text, names or topics.</string>
+    <string name="push_registered">Registered with the server</string>
+    <string name="push_registered_failed">The last try failed. Notifications in Settings says why.</string>
+    <string name="push_confirmed">Last confirmed <xliff:g id="time">%s</xliff:g></string>
+    <string name="push_token">Push address from Google</string>
+    <string name="push_token_note">What Google finds this phone by, as the server last confirmed it.</string>
+    <string name="push_play_services">Google Play services</string>
+    <string name="push_play_services_working">Working</string>
+    <string name="push_play_services_missing">Not installed</string>
+    <string name="push_play_services_not_working">Turned off or too old</string>
+    <string name="push_last">Last push arrived</string>
+    <string name="push_last_none">None recorded</string>
+    <string name="push_allowed">Allowed by Android</string>
+    <string name="push_channel_pops_up">Pops up</string>
+    <string name="push_channel_sound">With sound</string>
+    <string name="push_channel_silent">Silent</string>
+    <string name="push_do_not_disturb">Do Not Disturb</string>
+    <string name="push_battery">Battery use</string>
+    <string name="push_battery_restricted">Restricted</string>
+    <string name="push_battery_unrestricted">Unrestricted</string>
+    <string name="push_battery_optimized">Optimized</string>
+    <string name="push_battery_note">Doesn\'t delay notifications.</string>
+    <string name="push_battery_restricted_note">Android may hold notifications back until you open Zulix.</string>
+    <string name="push_battery_saver">Battery Saver</string>
+    <string name="push_data_saver">Data Saver for Zulix</string>
+    <string name="push_shown">Notification shown</string>
+    <string name="push_shown_quietly">Added without a sound to a notification that was already there</string>
+    <string name="push_hidden_open">Not shown: the conversation was open</string>
+    <string name="push_hidden_blocked">Not shown: Android blocks Zulix\'s notifications</string>
+    <string name="push_hidden_channel_off">Not shown: this kind is turned off in Android\'s settings</string>
+    <string name="push_duplicate">Not shown again: it came twice</string>
+    <plurals name="push_removed">
+        <item quantity="one">Removed <xliff:g id="count">%d</xliff:g> message read elsewhere</item>
+        <item quantity="other">Removed <xliff:g id="count">%d</xliff:g> messages read elsewhere</item>
+    </plurals>
+    <string name="push_nothing_to_remove">Read elsewhere, but not in a notification here</string>
+    <string name="push_other_login">Ignored: meant for another login</string>
+    <string name="push_not_registered">Ignored: this phone isn\'t registered</string>
+    <string name="push_old_format">Ignored: in the old format, without encryption</string>
+    <string name="push_unreadable">Not shown: it couldn\'t be decrypted</string>
+    <string name="push_failed">Not shown: something went wrong</string>
+    <string name="push_unknown_kind">Ignored: a kind Zulix doesn\'t know</string>
+    <string name="push_dropped">Google gave up on some pushes, because there were too many or the phone was away too long</string>
+    <string name="push_new_token">Google gave this phone a new push address</string>
+    <string name="push_registration_done">Registration with the server confirmed</string>
+    <string name="push_registration_no_token">Registering failed: Google gave no push address</string>
+    <string name="push_registration_refused">Registering failed: Zulip\'s push service didn\'t accept it</string>
+    <string name="push_registration_failed">Registering failed: <xliff:g id="reason">%s</xliff:g></string>
+    <string name="push_kind_message">a message</string>
+    <string name="push_kind_remove">messages read elsewhere</string>
+    <string name="push_kind_test">a test</string>
+    <string name="push_message_id">message <xliff:g id="id">%s</xliff:g></string>
+    <string name="push_channel_id">channel <xliff:g id="id">%s</xliff:g></string>
+    <string name="push_message_at">sent <xliff:g id="time">%s</xliff:g></string>
+    <string name="push_google_at">at Google <xliff:g id="time">%s</xliff:g></string>
+    <string name="push_on_the_way"><xliff:g id="time">%s</xliff:g> on the way</string>
+    <string name="push_lowered">Google lowered its priority, which can delay it</string>
     <string name="pretend_network">Pretend network</string>
     <string name="pretend_note">Try how Zulix copes with a bad network. Notifications still come as usual. Starting Zulix from scratch sets it back to normal.</string>
     <string name="pretend_normal">Normal</string>
@@ -740,7 +799,7 @@
     <string name="pretend_next_start">Also for the next start</string>
     <string name="pretend_next_start_summary">Only once. The start after that is normal again.</string>
     <string name="storage_debug_logs">Debug logs</string>
-    <string name="storage_debug_logs_summary">When Zulix connected and lost the connection, for the debug page.</string>
+    <string name="storage_debug_logs_summary">When Zulix connected and got notifications, for the debug page.</string>
     <string name="storage">Storage</string>
     <string name="storage_summary">What Zulix keeps on this phone, and how much space it takes up</string>
     <string name="storage_counting">Counting…</string>

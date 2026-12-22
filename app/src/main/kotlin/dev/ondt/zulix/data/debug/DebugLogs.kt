@@ -37,7 +37,10 @@ class DebugLogs @Inject constructor(
     val connection = log("connection", ConnectionEntry.serializer(), keep = 500) {
         ConnectionEntry(System.currentTimeMillis(), ConnectionEntry.What.NOT_RECORDED)
     }
-    private val all = listOf(connection)
+    val pushes = log("pushes", PushEntry.serializer(), keep = 200) {
+        PushEntry(System.currentTimeMillis(), PushEntry.What.NOT_RECORDED)
+    }
+    private val all = listOf(connection, pushes)
 
     init {
         scope.launch {

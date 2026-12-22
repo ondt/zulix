@@ -19,9 +19,12 @@ import dagger.assisted.AssistedInject
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.ondt.zulix.core.api.ZulipApi
 import dev.ondt.zulix.core.api.ZulipException
+import dev.ondt.zulix.core.session.Trouble
 import dev.ondt.zulix.data.Account
 import dev.ondt.zulix.data.AccountStore
 import dev.ondt.zulix.data.PushRegistration
+import dev.ondt.zulix.data.debug.PushEntry
+import dev.ondt.zulix.data.debug.PushLog
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -69,6 +72,7 @@ class PushRegistrar @Inject constructor(
     private val accounts: AccountStore,
     private val httpClient: HttpClient,
     private val tokens: PushTokenSource,
+    private val log: PushLog? = null,
 ) {
     /** Registers in the background as soon as there's a network, then checks weekly that it still holds. */
     fun requestRegistration() {
@@ -91,12 +95,20 @@ class PushRegistrar @Inject constructor(
     suspend fun register() {
         val account = accounts.account() ?: return
         val api = ZulipApi(httpClient, account.credentials)
+        var hasToken = false
         try {
             val token = tokens.token()
+            hasToken = true
             register(account, api, token)
+            log?.add(PushEntry.What.REGISTERED)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            when {
+                !hasToken -> log?.add(PushEntry.What.NO_TOKEN)
+                e is PushUnavailableException || e is PushServiceException -> log?.add(PushEntry.What.SERVICE_REFUSED)
+                else -> log?.add(PushEntry.What.REGISTRATION_FAILED, Trouble.of(e))
+            }
             accounts.updatePush(account) { it?.copy(error = e.message ?: e.toString()) }
             throw e
         }
@@ -134,7 +146,7 @@ class PushRegistrar @Inject constructor(
             }
             awaitConfirmation(api, push.deviceId, tokenId)
         }
-        accounts.updatePush(account) { push.copy(confirmedTokenId = tokenId, error = null) }
+        accounts.updatePush(account) { push.copy(confirmedTokenId = tokenId, error = null, confirmedAt = System.currentTimeMillis()) }
     }
 
     /** The server forwards a registration in the background, which usually takes a few seconds. */
@@ -147,12 +159,12 @@ class PushRegistrar @Inject constructor(
                     "Zulip changed its push service key. The app needs an update.",
                 )
 
-                status.errorCode != null -> throw IOException("Zulip's push service refused: ${status.errorCode}")
+                status.errorCode != null -> throw PushServiceException("Zulip's push service refused: ${status.errorCode}")
 
                 status.tokenId == tokenId -> return
             }
         }
-        throw IOException("Zulip's push service hasn't answered yet.")
+        throw PushServiceException("Zulip's push service hasn't answered yet.")
     }
 
     suspend fun sendTest() {
@@ -192,6 +204,9 @@ class PushRegistrar @Inject constructor(
         val REFRESH_AFTER = 30.days
     }
 }
+
+/** Zulip's push service, behind the server, didn't take the registration. */
+private class PushServiceException(message: String) : IOException(message)
 
 /** Retrying won't help. */
 class PushUnavailableException(message: String) : Exception(message)

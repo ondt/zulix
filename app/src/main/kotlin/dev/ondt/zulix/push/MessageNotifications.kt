@@ -106,6 +106,9 @@ enum class NotificationReason(val channelId: String) {
     }
 }
 
+/** A notification that was shown, for [reason], as far as Android's settings let it. */
+class Posted(val reason: NotificationReason, val isSilent: Boolean = false)
+
 /** One notification per conversation, with its recent messages inside. */
 @Singleton
 class MessageNotifications @Inject constructor(
@@ -165,9 +168,11 @@ class MessageNotifications @Inject constructor(
      * (a mention in a topic already notified about) posts it again in the more important
      * channel. A less important one joins it quietly where it is: you were already alerted to
      * that conversation, and haven't looked yet.
+     *
+     * Returns null if the message is in a notification already.
      */
-    suspend fun show(payload: PushPayload, reason: suspend () -> NotificationReason = { NotificationReason.of(payload) }) {
-        val messageId = payload.messageId ?: return
+    suspend fun show(payload: PushPayload, reason: suspend () -> NotificationReason = { NotificationReason.of(payload) }): Posted? {
+        val messageId = payload.messageId ?: return null
         val conversation = payload.conversation
         val tag = tag(conversation)
         val title = when (conversation) {
@@ -189,7 +194,7 @@ class MessageNotifications @Inject constructor(
         synchronized(this) {
             val active = active(tag)
             val activeStyle = active?.let(NotificationCompat.MessagingStyle::extractMessagingStyleFromNotification)
-            if (activeStyle?.messages.orEmpty().any { it.extras.getLong(EXTRA_MESSAGE_ID) == messageId }) return // delivered twice
+            if (activeStyle?.messages.orEmpty().any { it.extras.getLong(EXTRA_MESSAGE_ID) == messageId }) return null // delivered twice
             // What a bubble kept after it was read isn't news.
             val style = activeStyle?.copy { !it.extras.getBoolean(EXTRA_READ) } ?: newStyle()
             val activeReason = active?.let { NotificationReason.of(it.channelId) }
@@ -203,9 +208,18 @@ class MessageNotifications @Inject constructor(
             )
             if (activeReason != null && reason != activeReason) manager.cancel(tag, ID)
             pushShortcut(conversation, title ?: payload.senderName, sender)
-            post(tag, build(style, conversation, reason, isSilent = oldReason != null && newReason > oldReason))
+            val isSilent = oldReason != null && newReason > oldReason
+            post(tag, build(style, conversation, reason, isSilent))
+            return Posted(reason, isSilent)
         }
     }
+
+    /** Whether Android lets the app show notifications at all. */
+    fun areAllowed() = manager.areNotificationsEnabled()
+
+    /** Whether those for [reason] are turned off in Android's settings. */
+    fun isOff(reason: NotificationReason) =
+        manager.getNotificationChannelCompat(reason.channelId)?.importance == NotificationManagerCompat.IMPORTANCE_NONE
 
     /** The messages from others that [conversation]'s notification shows. */
     fun shownMessageIds(conversation: Conversation): List<Long> = activeStyle(tag(conversation))?.messages.orEmpty()
@@ -247,9 +261,10 @@ class MessageNotifications @Inject constructor(
         post(tag, build(style, conversation, reason, isSilent = isSent))
     }
 
-    /** Drops messages read on another device, and whole conversations once nothing is left. */
-    fun clear(messageIds: Collection<Long>) = synchronized(this) {
+    /** Drops messages read on another device, and whole conversations once nothing is left. Returns how many messages went. */
+    fun clear(messageIds: Collection<Long>): Int = synchronized(this) {
         val read = messageIds.toSet()
+        var count = 0
         for (status in context.getSystemService<NotificationManager>()!!.activeNotifications) {
             val notification = status.notification
             val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification) ?: continue
@@ -258,6 +273,7 @@ class MessageNotifications @Inject constructor(
             if (left.size == style.messages.size) continue
             // A reply that couldn't be sent keeps it as it is, with what it answered.
             if (left.any { it.extras.containsKey(EXTRA_FAILED_TEXT) }) continue
+            count += style.messages.size - left.size
             // Your own replies alone are nothing to be told about.
             if (left.none { it.person != null && !it.extras.getBoolean(EXTRA_READ) }) {
                 retire(status.tag, notification)
@@ -266,6 +282,7 @@ class MessageNotifications @Inject constructor(
                 post(status.tag, build(style.copy { it in left }, conversation, reason, isSilent = true))
             }
         }
+        count
     }
 
     fun clear(conversation: Conversation) = synchronized(this) {

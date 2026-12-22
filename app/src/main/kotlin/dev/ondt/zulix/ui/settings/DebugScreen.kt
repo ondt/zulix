@@ -69,6 +69,7 @@ private val Pages = listOf(
     DebugPage(R.drawable.ic_archive, R.string.storage, R.string.storage_summary, Screen.Storage),
     DebugPage(R.drawable.ic_memory, R.string.memory, R.string.memory_summary, Screen.Memory),
     DebugPage(R.drawable.ic_globe, R.string.connection_log, R.string.connection_log_summary, Screen.ConnectionLog),
+    DebugPage(R.drawable.ic_bell, R.string.push_log, R.string.push_log_summary, Screen.PushLog),
     DebugPage(R.drawable.ic_exclamation_circle, R.string.crash_reports, R.string.crash_reports_summary, Screen.CrashReports),
 )
 

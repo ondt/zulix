@@ -101,6 +101,9 @@ sealed interface Screen : NavKey {
     /** What happened to the connection, from Debug. */
     @Serializable data object ConnectionLog : Screen
 
+    /** What became of the last pushes, from Debug. */
+    @Serializable data object PushLog : Screen
+
     /** Saved crash reports, from Debug. */
     @Serializable data object CrashReports : Screen
 

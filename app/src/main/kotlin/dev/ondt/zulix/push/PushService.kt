@@ -4,6 +4,8 @@ import android.util.Log
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import dagger.hilt.android.AndroidEntryPoint
+import dev.ondt.zulix.data.debug.PushEntry
+import dev.ondt.zulix.data.debug.PushLog
 import kotlinx.coroutines.runBlocking
 import javax.inject.Inject
 
@@ -14,16 +16,24 @@ class PushService : FirebaseMessagingService() {
 
     @Inject lateinit var receiver: PushReceiver
 
+    @Inject lateinit var log: PushLog
+
     @Deprecated("Zulip's bouncer still needs registration tokens")
-    override fun onNewToken(token: String) = registrar.requestRegistration()
+    override fun onNewToken(token: String) {
+        log.add(PushEntry.What.NEW_TOKEN)
+        registrar.requestRegistration()
+    }
+
+    override fun onDeletedMessages() = log.add(PushEntry.What.DROPPED_BY_GOOGLE)
 
     // Firebase calls this on a background thread and keeps the app alive until it returns.
     override fun onMessageReceived(message: RemoteMessage) = runBlocking {
         try {
-            receiver.receive(message.data)
+            val wasLowered = message.priority != message.originalPriority
+            receiver.receive(message.data, PushDelivery(googleAt = message.sentTime.takeIf { it > 0 }, wasLowered = wasLowered))
         } catch (e: Exception) {
             Log.w("PushService", "Couldn't show a notification", e)
         }
-        Unit
+        log.save()
     }
 }

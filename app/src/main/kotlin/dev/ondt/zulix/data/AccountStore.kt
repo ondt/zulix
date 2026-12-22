@@ -43,6 +43,8 @@ data class PushRegistration(
     /** Identifies the FCM token the bouncer confirmed, or null if it hasn't yet. */
     val confirmedTokenId: String? = null,
     val error: String? = null,
+    /** When that was last confirmed, in milliseconds since 1970, or null if no version that kept it did. */
+    val confirmedAt: Long? = null,
 ) {
     override fun toString() = "PushRegistration(device $deviceId)"
 }
