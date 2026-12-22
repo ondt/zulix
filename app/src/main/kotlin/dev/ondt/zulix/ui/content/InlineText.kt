@@ -98,7 +98,6 @@ fun InlineText(
                                 listOf(environment.absolute(emoji.imageUrl)),
                                 Modifier.fillMaxSize(),
                                 isCustom = true,
-                                isInMessage = true,
                             )
 
                         else -> Unit

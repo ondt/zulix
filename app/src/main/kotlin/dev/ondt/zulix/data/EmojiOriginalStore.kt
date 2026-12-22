@@ -18,6 +18,7 @@ import dev.ondt.zulix.core.image.EmojiOriginals
 import dev.ondt.zulix.core.image.ImageFrames
 import dev.ondt.zulix.core.image.OriginalDecision
 import dev.ondt.zulix.core.image.OriginalRecord
+import dev.ondt.zulix.core.image.StillPictures
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -39,8 +40,13 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import java.nio.ByteBuffer
+import okio.Buffer
+import okio.buffer
+import okio.sink
+import okio.source
+import java.io.File
 import java.security.MessageDigest
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
@@ -49,11 +55,11 @@ import javax.inject.Singleton
 /**
  * Custom emoji as they were uploaded, for drawing them above the 64 px of the server's copies (see
  * [EmojiOriginals]). Each upload is fetched once and kept in the emoji disk cache as a copy no larger
- * than the app ever draws it: still ones cropped square like the server's and scaled with the bicubic
+ * than the app ever draws it (the upload itself passes through a temporary file): still ones cropped square like the server's and scaled with the bicubic
  * filter, saved lossless; animated ones as they are, if small enough to play. What was found for each
  * emoji is kept per organization across restarts, so a 404 or a small upload isn't asked for again.
  *
- * Fetched ahead of time by [EmojiPreloader] where data is free, and otherwise for emoji drawn in messages.
+ * Fetched only where data is free: ahead of time by [EmojiPreloader], or when one is drawn.
  */
 @Singleton
 class EmojiOriginalStore @Inject constructor(
@@ -70,6 +76,9 @@ class EmojiOriginalStore @Inject constructor(
     @Volatile private var prefs: CacheFile? = null
 
     @Volatile private var prefsName: String? = null
+
+    /** Where uploads are until their copies are made. */
+    private val downloads get() = File(context.cacheDir, "emoji-downloads")
     private val inFlight: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val fetching = Semaphore(PARALLEL)
 
@@ -97,6 +106,7 @@ class EmojiOriginalStore @Inject constructor(
         val opened = CacheFile(context, name)
         val all = withContext(Dispatchers.IO) {
             CacheFile.deleteOldPreferences(context)
+            if (prefs == null) downloads.deleteRecursively() // from a process that was killed; nothing is fetched before this
             opened.all()
         }
         states.values.forEach { it.value = null } // another organization's
@@ -117,9 +127,9 @@ class EmojiOriginalStore @Inject constructor(
     fun cap(): Int = EmojiOriginals.storedSide(EmojiImages.largestDrawnPixels(context))
 
     /** An emoji at [url] is being drawn [pixels] square: fetches its upload now, if it should (see [EmojiOriginals.fetchesOnDemand]). */
-    fun onDrawn(url: String, pixels: Int, isInMessage: Boolean) {
+    fun onDrawn(url: String, pixels: Int) {
         if (prefs == null) return
-        if (EmojiOriginals.fetchesOnDemand(pixels, record(url), cap(), isUnmetered.value, isInMessage)) scope.launch { fetch(url) }
+        if (EmojiOriginals.fetchesOnDemand(pixels, record(url), cap(), isUnmetered.value)) scope.launch { fetch(url) }
     }
 
     /** Its stored copy has gone from the disk cache, so it's fetched again when wanted. */
@@ -183,28 +193,17 @@ class EmojiOriginalStore @Inject constructor(
         val cap = cap()
         val previous = record(url)
         if (!EmojiOriginals.needsFetch(previous, cap)) return
-        val most = EmojiOriginals.maxDownload(url)
-        val bytes = runInterruptible(Dispatchers.IO) {
-            client.newCall(Request.Builder().url(EmojiOriginals.originalUrl(url)).build()).execute().use { response ->
-                when {
-                    // none: uploaded before servers kept them
-                    response.code in 400..499 -> null
-
-                    !response.isSuccessful -> throw java.io.IOException("HTTP ${response.code}")
-
-                    response.body.contentLength() > most -> ByteArray(0)
-
-                    else -> response.body.source().let { source ->
-                        if (source.request(most + 1)) ByteArray(0) else source.buffer.readByteArray()
-                    }
-                }
+        val file = File(downloads, UUID.randomUUID().toString())
+        val record = try {
+            val fetched = runInterruptible(Dispatchers.IO) { download(url, file, EmojiOriginals.maxDownload(url)) }
+            if (isAhead) fetchedAhead.addAndGet(file.length())
+            when (fetched) {
+                Fetched.NONE -> OriginalRecord.Absent
+                Fetched.TOO_LARGE -> OriginalRecord.Heavy(0)
+                Fetched.WHOLE -> reading.withLock { withContext(Dispatchers.Default) { store(url, file, cap) } }
             }
-        }
-        if (isAhead && bytes != null) fetchedAhead.addAndGet(bytes.size.toLong())
-        val record = when {
-            bytes == null -> OriginalRecord.Absent
-            bytes.isEmpty() -> OriginalRecord.Heavy(0)
-            else -> reading.withLock { withContext(Dispatchers.Default) { store(url, bytes, cap) } }
+        } finally {
+            file.delete()
         }
         if (previous is OriginalRecord.Ready && (record !is OriginalRecord.Ready || record.stored != previous.stored)) {
             removeCopy(url, previous.stored)
@@ -212,20 +211,55 @@ class EmojiOriginalStore @Inject constructor(
         set(url, record)
     }
 
-    /** Makes and stores the copy of an upload that's arrived, and says what was done. */
-    private fun store(url: String, bytes: ByteArray, cap: Int): OriginalRecord {
-        val isAnimated = ImageFrames.isAnimated(bytes)
+    private enum class Fetched { WHOLE, TOO_LARGE, NONE }
+
+    /** The upload of [url] into [file], unless it's larger than [most] bytes, whatever the server says of its size. */
+    private fun download(url: String, file: File, most: Long): Fetched =
+        client.newCall(Request.Builder().url(EmojiOriginals.originalUrl(url)).build()).execute().use { response ->
+            when {
+                // none: uploaded before servers kept them
+                response.code in 400..499 -> Fetched.NONE
+
+                !response.isSuccessful -> throw java.io.IOException("HTTP ${response.code}")
+
+                response.body.contentLength() > most -> Fetched.TOO_LARGE
+
+                else -> {
+                    downloads.mkdirs()
+                    file.sink().use { sink ->
+                        val chunk = Buffer()
+                        var total = 0L
+                        while (total <= most) {
+                            val count = response.body.source().read(chunk, 1L shl 16)
+                            if (count < 0) return Fetched.WHOLE
+                            sink.write(chunk, count)
+                            total += count
+                        }
+                    }
+                    Fetched.TOO_LARGE
+                }
+            }
+        }
+
+    /** Makes and stores the copy of an upload that's arrived in [file], and says what was done. */
+    private fun store(url: String, file: File, cap: Int): OriginalRecord {
+        // Only one small enough to be kept has its frames counted.
+        val isAnimated = if (file.length() <= EmojiOriginals.ANIMATED_KEEP_BYTES) {
+            ImageFrames.isAnimated(file.readBytes())
+        } else {
+            ImageFrames.mayBeAnimated(file.source().buffer().use { it.readByteArray(21) })
+        }
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        BitmapFactory.decodeFile(file.path, bounds)
         if (isAnimated) {
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return OriginalRecord.Absent
-            return when (val decision = EmojiOriginals.decide(bounds.outWidth, bounds.outHeight, true, bytes.size.toLong(), cap)) {
+            return when (val decision = EmojiOriginals.decide(bounds.outWidth, bounds.outHeight, true, file.length(), cap)) {
                 is OriginalDecision.Small -> OriginalRecord.Small(decision.side)
 
                 is OriginalDecision.Heavy -> OriginalRecord.Heavy(decision.side)
 
                 is OriginalDecision.KeepAsIs -> {
-                    write(url, decision.side, bytes)
+                    write(url, decision.side, file.readBytes())
                     OriginalRecord.Ready(decision.side, decision.side, isAnimated = true)
                 }
 
@@ -233,9 +267,10 @@ class EmojiOriginalStore @Inject constructor(
             }
         }
         var decision: OriginalDecision? = null
+        val isReadInRows = file.inputStream().buffered().use(StillPictures::isReadInRows)
         val bitmap = try {
-            decodeStill(bytes, bounds) { width, height ->
-                EmojiOriginals.decide(width, height, false, bytes.size.toLong(), cap).also { decision = it }
+            decodeStill(file, bounds) { width, height ->
+                EmojiOriginals.decide(width, height, false, file.length(), cap, isReadInRows).also { decision = it }
             }
         } catch (e: Exception) {
             Log.w(TAG, "Couldn't read the upload of $url", e)
@@ -269,10 +304,10 @@ class EmojiOriginalStore @Inject constructor(
      * nothing if it decides on no copy. Turned as its EXIF data says, as the server does, where the
      * phone can (Android 9 and later).
      */
-    private fun decodeStill(bytes: ByteArray, bounds: BitmapFactory.Options, decide: (Int, Int) -> OriginalDecision): Bitmap? {
+    private fun decodeStill(file: File, bounds: BitmapFactory.Options, decide: (Int, Int) -> OriginalDecision): Bitmap? {
         if (Build.VERSION.SDK_INT >= 28) {
             return try {
-                ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, info, _ ->
+                ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, info, _ ->
                     val decision = decide(info.size.width, info.size.height)
                     if (decision !is OriginalDecision.Derive) throw NoCopy()
                     decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
@@ -285,10 +320,8 @@ class EmojiOriginalStore @Inject constructor(
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw java.io.IOException("Unreadable")
         val decision = decide(bounds.outWidth, bounds.outHeight)
         if (decision !is OriginalDecision.Derive) return null
-        return BitmapFactory.decodeByteArray(
-            bytes,
-            0,
-            bytes.size,
+        return BitmapFactory.decodeFile(
+            file.path,
             BitmapFactory.Options().apply {
                 inSampleSize = decision.sampleSize
                 inPreferredConfig = Bitmap.Config.ARGB_8888
@@ -331,7 +364,7 @@ class EmojiOriginalStore @Inject constructor(
     companion object {
         private const val TAG = "EmojiOriginals"
 
-        /** Each upload, up to [EmojiOriginals.maxDownload], is held whole while it's made smaller. */
+        /** Each upload, up to [EmojiOriginals.maxDownload], is on disk while it's made smaller. */
         private const val PARALLEL = 3
 
         fun get(context: Context): EmojiOriginalStore =

@@ -29,14 +29,14 @@ object EmojiOriginals {
     /** Nor larger than this on its longer side: each frame is read whole before it's scaled. */
     const val ANIMATED_KEEP_SIDE = 640
 
-    /** Larger uploads aren't fetched. The same as what the server takes, unless its admin raised that. */
-    private const val MAX_DOWNLOAD_BYTES = 5L shl 20
+    /** Larger uploads aren't fetched. It's far more than servers take, as only a small copy is kept. */
+    private const val MAX_DOWNLOAD_BYTES = 50L shl 20
 
-    /**
-     * Nor are uploads with more pixels read, however small their file: some formats have to be read
-     * whole before they're scaled, and this many take 64 MB of memory.
-     */
+    /** The most pixels of an upload that may be in memory at once: they take 64 MB. Most formats have to be read whole. */
     const val MAX_PIXELS = 16L * 1000 * 1000
+
+    /** The most pixels of an upload that's scaled down while it's read ([StillPictures.isReadInRows]), which only takes time. */
+    const val MAX_PIXELS_IN_ROWS = 210L * 1000 * 1000
 
     /** The most fetched ahead of time each time the app runs. The rest come as they're drawn, or the next time. */
     const val MAX_PRELOAD_BYTES = 32L shl 20
@@ -60,12 +60,14 @@ object EmojiOriginals {
     fun detailSide(width: Int, height: Int, isAnimated: Boolean): Int = if (isAnimated) max(width, height) else min(width, height)
 
     /** What to do with an upload that's arrived. */
-    fun decide(width: Int, height: Int, isAnimated: Boolean, bytes: Long, cap: Int): OriginalDecision {
+    fun decide(width: Int, height: Int, isAnimated: Boolean, bytes: Long, cap: Int, isReadInRows: Boolean = false): OriginalDecision {
         val side = detailSide(width, height, isAnimated)
+        val pixels = width.toLong() * height
+        val sample = if (isReadInRows) sampleSize(side, min(side, cap)) else 1
         return when {
             side <= SERVER_SIZE -> OriginalDecision.Small(side)
 
-            width.toLong() * height > MAX_PIXELS -> OriginalDecision.Heavy(side)
+            pixels > MAX_PIXELS_IN_ROWS || pixels / sample / sample > MAX_PIXELS -> OriginalDecision.Heavy(side)
 
             isAnimated && (bytes > ANIMATED_KEEP_BYTES || side > ANIMATED_KEEP_SIDE) -> OriginalDecision.Heavy(side)
 
@@ -112,11 +114,10 @@ object EmojiOriginals {
 
     /**
      * Whether an emoji drawn [drawn] px square fetches its upload now, rather than waiting for the
-     * preloader. In a message, on any network, like the message's pictures; elsewhere (the picker,
-     * reactions) only where data is free, as the picker would fetch them all.
+     * preloader. Only where data is free, as profile pictures do; a stored copy is used on any network.
      */
-    fun fetchesOnDemand(drawn: Int, record: OriginalRecord?, cap: Int, isUnmetered: Boolean, isInMessage: Boolean): Boolean =
-        drawn > SERVER_SIZE && needsFetch(record, cap) && (isUnmetered || isInMessage)
+    fun fetchesOnDemand(drawn: Int, record: OriginalRecord?, cap: Int, isUnmetered: Boolean): Boolean =
+        isUnmetered && drawn > SERVER_SIZE && needsFetch(record, cap)
 
     /** The addresses in [records] that none of the organization's emoji ([urls]) has any more. */
     fun stale(records: Set<String>, urls: Set<String>): Set<String> = records - urls
@@ -145,7 +146,7 @@ sealed interface OriginalRecord {
 
         is Small -> "small $side"
 
-        is Heavy -> "heavy $side"
+        is Heavy -> "large $side" // not "heavy", which was written at lower limits
 
         is Ready -> "ready $side $stored ${if (isAnimated) "animated" else "still"}"
     }
@@ -160,7 +161,7 @@ sealed interface OriginalRecord {
 
                 "small" -> numbers.singleOrNull()?.let(::Small)
 
-                "heavy" -> numbers.singleOrNull()?.let(::Heavy)
+                "large" -> numbers.singleOrNull()?.let(::Heavy)
 
                 "ready" -> if (parts.size == 4 && numbers.size == 2 && parts[3] in setOf("animated", "still")) {
                     Ready(numbers[0], numbers[1], parts[3] == "animated")
@@ -197,6 +198,10 @@ object ImageFrames {
     }
 
     fun isAnimated(bytes: ByteArray) = count(bytes) > 1
+
+    /** Whether a picture that starts with [start] can have more than one frame. */
+    fun mayBeAnimated(start: ByteArray): Boolean = start.startsWith("GIF8") ||
+        (start.size > 20 && start.startsWith("RIFF") && String(start, 8, 8, Charsets.ISO_8859_1) == "WEBPVP8X" && start.u8(20) and 2 != 0)
 
     private fun ByteArray.startsWith(text: String) = size >= text.length && text.indices.all { this[it] == text[it].code.toByte() }
 

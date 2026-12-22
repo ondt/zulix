@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.util.TypedValue
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
+import coil3.compose.useExistingImageAsPlaceholder
 import coil3.decode.DataSource
 import coil3.decode.ImageSource
 import coil3.disk.DiskCache
@@ -94,6 +95,8 @@ object EmojiImages {
             // Animated ones only get it when the phone has animations off and the first frame is drawn.
             .apply { if (pixels > 0) transformations(EmojiResize(pixels, fit = isAnimated)) }
             .allowConversionToBitmap(false)
+            // The server's copy stays until the upload's is read.
+            .useExistingImageAsPlaceholder(data is OriginalEmoji)
             .crossfade(false).build()
     }
 

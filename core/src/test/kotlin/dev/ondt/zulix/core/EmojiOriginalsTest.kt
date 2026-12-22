@@ -76,13 +76,12 @@ class EmojiOriginalsTest {
         assertEquals(listOf("c", "d"), EmojiOriginals.toPreload(urls, records::get, 192, isUnmetered = true))
     }
 
-    @Test fun onAMeteredNetworkOnlyMessagesFetchUploads() {
-        assertTrue(EmojiOriginals.fetchesOnDemand(171, null, 192, isUnmetered = false, isInMessage = true))
-        assertFalse(EmojiOriginals.fetchesOnDemand(105, null, 192, isUnmetered = false, isInMessage = false))
-        assertTrue(EmojiOriginals.fetchesOnDemand(105, null, 192, isUnmetered = true, isInMessage = false))
-        assertFalse(EmojiOriginals.fetchesOnDemand(64, null, 192, isUnmetered = true, isInMessage = true))
-        assertFalse(EmojiOriginals.fetchesOnDemand(171, OriginalRecord.Absent, 192, isUnmetered = true, isInMessage = true))
-        assertFalse(EmojiOriginals.fetchesOnDemand(171, ready, 192, isUnmetered = true, isInMessage = true))
+    @Test fun uploadsAreFetchedOnDemandOnlyWhereDataIsFree() {
+        assertFalse(EmojiOriginals.fetchesOnDemand(171, null, 192, isUnmetered = false))
+        assertTrue(EmojiOriginals.fetchesOnDemand(105, null, 192, isUnmetered = true))
+        assertFalse(EmojiOriginals.fetchesOnDemand(64, null, 192, isUnmetered = true))
+        assertFalse(EmojiOriginals.fetchesOnDemand(171, OriginalRecord.Absent, 192, isUnmetered = true))
+        assertFalse(EmojiOriginals.fetchesOnDemand(171, ready, 192, isUnmetered = true))
     }
 
     @Test fun recordsSurviveARestart() {

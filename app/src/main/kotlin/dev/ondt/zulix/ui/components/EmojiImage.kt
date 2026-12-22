@@ -13,6 +13,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -53,7 +54,6 @@ import kotlin.time.Duration.Companion.milliseconds
  * the server's 64 px ones. Each picture is scaled to the exact size it's drawn at (see [EmojiResize]).
  * A custom emoji ([isCustom], with its server copy as the one url) drawn above 64 px uses the copy
  * made from its upload once there is one (see [EmojiOriginalStore]), and the 64 px copy until then.
- * [isInMessage] lets it fetch the upload at once on a network that counts data.
  *
  * Without a [fallback] (a custom emoji) a grey square holds the place if the picture takes a
  * moment. With one (a standard emoji) the space stays empty instead, because the picture usually
@@ -66,7 +66,6 @@ fun EmojiImage(
     fallback: String? = null,
     contentDescription: String? = null,
     isCustom: Boolean = false,
-    isInMessage: Boolean = false,
 ) = BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
     val context = LocalContext.current
     val pixels = minOf(constraints.maxWidth, constraints.maxHeight).takeIf { it in 1 until Constraints.Infinity } ?: 0
@@ -76,13 +75,15 @@ fun EmojiImage(
     val original = customUrl?.let { originals.state(it).value }
     if (customUrl != null) {
         val isOpen by originals.isOpen
-        LaunchedEffect(customUrl, pixels, original, isOpen) { originals.onDrawn(customUrl, pixels, isInMessage) }
+        val isUnmetered by originals.isUnmetered.collectAsState()
+        LaunchedEffect(customUrl, pixels, original, isOpen, isUnmetered) { originals.onDrawn(customUrl, pixels) }
     }
     val candidates = remember(urls, customUrl, original, pixels) {
         EmojiImages.candidates(context, urls, customUrl, original, pixels).filterNot { it in missing }
     }
     var index by remember(candidates) { mutableIntStateOf(0) }
-    var isLoading by remember(candidates) { mutableStateOf(true) }
+    // Not again when the upload's copy takes the place of the server's.
+    var isLoading by remember(urls) { mutableStateOf(true) }
     val data = candidates.getOrNull(index)
     val request = remember(data, pixels, context) { data?.let { EmojiImages.request(context, it, pixels) } }
     val requested = remember(request) { SystemClock.elapsedRealtime() }
