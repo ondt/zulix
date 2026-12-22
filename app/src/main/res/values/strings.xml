@@ -192,6 +192,25 @@
     <string name="channel_feed">Channel feed</string>
     <string name="open_channel_feed">Open channel feed</string>
     <string name="show_channel_feed">Show channel feed</string>
+    <!-- Under a channel's name, above the list of its topics -->
+    <string name="channel_topics">Topics</string>
+    <string name="channel_info">Channel info</string>
+    <string name="channel_no_description">No description.</string>
+    <string name="channel_public">Public</string>
+    <string name="channel_public_text">Everyone except guests can view and join</string>
+    <string name="channel_web_public">Web-public</string>
+    <string name="channel_web_public_text">Anyone on the internet can view</string>
+    <string name="channel_private">Private</string>
+    <string name="channel_private_text">Requires permission to view and join</string>
+    <string name="channel_history_shared">Subscribers can view messages sent before they joined</string>
+    <string name="channel_history_protected">Subscribers can\'t view messages sent before they joined</string>
+    <string name="channel_who_can_post">Who can post to this channel</string>
+    <plurals name="channel_subscribers">
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> subscriber</item>
+        <item quantity="other"><xliff:g id="count">%d</xliff:g> subscribers</item>
+    </plurals>
+    <string name="channel_created">Created on <xliff:g id="date">%s</xliff:g>.</string>
+    <string name="channel_created_by">Created by <xliff:g id="name">%1$s</xliff:g> on <xliff:g id="date">%2$s</xliff:g>.</string>
     <string name="show_topics">Show topics</string>
     <string name="open_topic_list">Open topics</string>
     <string name="state_collapsed">Collapsed</string>

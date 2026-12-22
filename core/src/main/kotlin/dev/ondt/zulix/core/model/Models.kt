@@ -107,6 +107,14 @@ data class Channel(
     val historyPublicToSubscribers: Boolean = true,
     val topicsPolicy: TopicsPolicy = TopicsPolicy.INHERIT,
     val rules: ChannelRules = ChannelRules(),
+    /** [description] as HTML, as in messages. Null if the server didn't send it. */
+    val renderedDescription: String? = null,
+    /** Null for a channel that nobody is known to have made. */
+    val creatorId: Int? = null,
+    /** In seconds since 1970. */
+    val createdAt: Long? = null,
+    /** Kept in step with events, so it may be slightly off, as in the web app. */
+    val subscriberCount: Int? = null,
 ) {
     /** Whether the channel has no topics, only the general chat. The organization's own policy is never that. */
     val isGeneralChatOnly get() = topicsPolicy == TopicsPolicy.ONLY_EMPTY

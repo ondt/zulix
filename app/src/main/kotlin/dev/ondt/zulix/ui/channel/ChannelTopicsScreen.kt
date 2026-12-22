@@ -32,6 +32,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
@@ -318,6 +319,8 @@ fun ChannelTopicsContent(
     }
     val shown = shownChannel(channelId, state?.realm, status)
     val channel = shown.channel
+    var showsInfo by rememberSaveable { mutableStateOf(false) }
+    if (showsInfo && channel != null && state != null) ChannelInfoSheet(channel, state.realm) { showsInfo = false }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -327,15 +330,11 @@ fun ChannelTopicsContent(
                             Text(channel?.name.orEmpty(), Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             if (channel?.isArchived == true) ArchivedMark(LocalTextStyle.current)
                         }
-                        if (!channel?.description.isNullOrBlank()) {
-                            Text(
-                                channel.description,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = ZulixTheme.colors.textMuted,
-                            )
-                        }
+                        Text(
+                            stringResource(R.string.channel_topics),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ZulixTheme.colors.textMuted,
+                        )
                     }
                 },
                 navigationIcon = { AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack) },
@@ -344,7 +343,7 @@ fun ChannelTopicsContent(
                     // Switches to the channel's feed in place (ChannelScreen), from the same spot as the
                     // feed's button back: both bars end with search, this, more options.
                     AppIconButton(R.drawable.ic_all_messages, stringResource(R.string.show_channel_feed), onShowFeed)
-                    TopicsMenu(onMarkAllRead)
+                    TopicsMenu(onMarkAllRead, onShowInfo = { showsInfo = true }.takeIf { channel != null })
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulixTheme.colors.recipientBar(channel?.color.orEmpty())),
             )
@@ -454,7 +453,7 @@ private fun KeepTopInView(list: LazyListState, firstKey: Any) {
 
 /** Like the channel feed's menu, so both views of a channel have the same top bar. */
 @Composable
-private fun TopicsMenu(onMarkAllRead: () -> Unit) {
+private fun TopicsMenu(onMarkAllRead: () -> Unit, onShowInfo: (() -> Unit)?) {
     var isOpen by remember { mutableStateOf(false) }
     Box {
         AppIconButton(R.drawable.ic_more_vertical, stringResource(R.string.more_options), { isOpen = true })
@@ -467,6 +466,12 @@ private fun TopicsMenu(onMarkAllRead: () -> Unit) {
                     onMarkAllRead()
                 },
             )
+            if (onShowInfo != null) {
+                ChannelInfoItem {
+                    isOpen = false
+                    onShowInfo()
+                }
+            }
         }
     }
 }

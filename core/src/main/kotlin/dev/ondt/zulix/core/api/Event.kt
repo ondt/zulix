@@ -103,7 +103,21 @@ sealed interface Event {
         val value: JsonElement = JsonNull,
         /** Whether subscribers can now read what was sent before they joined. Only comes with "invite_only". */
         @SerialName("history_public_to_subscribers") val historyPublicToSubscribers: Boolean? = null,
+        /** Only comes with "invite_only". */
+        @SerialName("is_web_public") val isWebPublic: Boolean? = null,
+        /** Only comes with "description". */
+        @SerialName("rendered_description") val renderedDescription: String? = null,
     ) : Event
+
+    /** Others were subscribed ([isAdded]) to channels or unsubscribed from them. */
+    @Serializable
+    data class SubscribersChanged(
+        val op: String,
+        @SerialName("stream_ids") val channelIds: List<Int>,
+        @SerialName("user_ids") val userIds: List<Int>,
+    ) : Event {
+        val isAdded get() = op == "peer_add"
+    }
 
     /** Channels that you can now see, whether or not you're subscribed. */
     @Serializable
@@ -254,6 +268,7 @@ sealed interface Event {
                 "subscription" to "add" -> SubscriptionsAdded.serializer()
                 "subscription" to "remove" -> SubscriptionsRemoved.serializer()
                 "subscription" to "update", "stream" to "update" -> ChannelChanged.serializer()
+                "subscription" to "peer_add", "subscription" to "peer_remove" -> SubscribersChanged.serializer()
                 "stream" to "create" -> ChannelsCreated.serializer()
                 "stream" to "delete" -> ChannelsDeleted.serializer()
                 "channel_folder" to "add" -> ChannelFolderAdded.serializer()

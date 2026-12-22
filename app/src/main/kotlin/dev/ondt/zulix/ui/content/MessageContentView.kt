@@ -136,6 +136,26 @@ data class ContentEnvironment(
     fun emojiUrls(code: String): List<String> = Emojiset.imageUrls(emojiset, code).map(::absolute)
 }
 
+/** For a message in a sheet: what opens another screen closes the sheet, so it isn't there again when you come back. */
+fun ContentEnvironment.closingFirst(close: () -> Unit) = copy(
+    onOpenLink = {
+        close()
+        onOpenLink(it)
+    },
+    onOpenImage = {
+        close()
+        onOpenImage(it)
+    },
+    onOpenVideo = { url, isFile ->
+        close()
+        onOpenVideo(url, isFile)
+    },
+    onPlayVideo = {
+        close()
+        onPlayVideo(it)
+    },
+)
+
 val LocalContentEnvironment = compositionLocalOf<ContentEnvironment> { error("No ContentEnvironment") }
 
 @Composable

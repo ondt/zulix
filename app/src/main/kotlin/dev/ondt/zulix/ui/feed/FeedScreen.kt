@@ -100,6 +100,8 @@ import dev.ondt.zulix.data.debug.StartContentShown
 import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.ui.MessagePlace
 import dev.ondt.zulix.ui.Screen
+import dev.ondt.zulix.ui.channel.ChannelInfoItem
+import dev.ondt.zulix.ui.channel.ChannelInfoSheet
 import dev.ondt.zulix.ui.channel.shownChannel
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
@@ -468,6 +470,8 @@ private fun FeedScaffold(
     snackbar: SnackbarHostState,
     composeBox: (@Composable (RealmState) -> Unit)?,
 ) {
+    var showsInfo by rememberSaveable { mutableStateOf(false) }
+    if (showsInfo && channel != null && state != null) ChannelInfoSheet(channel, state.realm) { showsInfo = false }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -481,7 +485,7 @@ private fun FeedScaffold(
                     if (onShowTopics != null) {
                         AppIconButton(R.drawable.ic_topic_list, stringResource(R.string.show_topics), onShowTopics)
                     }
-                    FeedMenu(narrow, actions, onNavigate)
+                    FeedMenu(narrow, actions, onNavigate, onShowInfo = { showsInfo = true }.takeIf { channel != null })
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = barColor(narrow, channel)),
             )
@@ -606,7 +610,7 @@ private fun FeedTitle(narrow: Narrow, realm: RealmState?, channel: Channel?, onN
 }
 
 @Composable
-private fun FeedMenu(narrow: Narrow, actions: FeedActions, onNavigate: (Screen) -> Unit) {
+private fun FeedMenu(narrow: Narrow, actions: FeedActions, onNavigate: (Screen) -> Unit, onShowInfo: (() -> Unit)?) {
     // As the web app's can_mark_messages_read.
     if (narrow == Narrow.Starred || narrow == Narrow.Mentions || narrow == Narrow.Reactions || narrow is Narrow.SentBy) return
     var isOpen by remember { mutableStateOf(false) }
@@ -631,6 +635,12 @@ private fun FeedMenu(narrow: Narrow, actions: FeedActions, onNavigate: (Screen) 
                         onNavigate(Screen.Feed(Narrow.InChannel(topic.channelId)))
                     },
                 )
+            }
+            if (onShowInfo != null) {
+                ChannelInfoItem {
+                    isOpen = false
+                    onShowInfo()
+                }
             }
         }
     }

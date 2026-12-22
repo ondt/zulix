@@ -254,6 +254,11 @@ data class ApiSubscription(
     @SerialName("can_send_message_group") val canSend: JsonElement? = null,
     @SerialName("can_subscribe_group") val canSubscribe: JsonElement? = null,
     @SerialName("can_add_subscribers_group") val canAddSubscribers: JsonElement? = null,
+    @SerialName("rendered_description") val renderedDescription: String? = null,
+    @SerialName("creator_id") val creatorId: Int? = null,
+    @SerialName("date_created") val createdAt: Long? = null,
+    /** Since feature level 394. */
+    @SerialName("subscriber_count") val subscriberCount: Int? = null,
 ) {
     fun toChannel() = Channel(
         id, name, description, color, inviteOnly, isWebPublic, isMuted,
@@ -270,6 +275,10 @@ data class ApiSubscription(
             canSubscribe = GroupSetting.of(canSubscribe),
             canAddSubscribers = GroupSetting.of(canAddSubscribers),
         ),
+        renderedDescription = renderedDescription,
+        creatorId = creatorId,
+        createdAt = createdAt,
+        subscriberCount = subscriberCount,
     )
 }
 

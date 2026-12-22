@@ -45,10 +45,10 @@ import dev.ondt.zulix.ui.components.RequestButton
 import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.ServerRequest
 import dev.ondt.zulix.ui.components.errorMessage
-import dev.ondt.zulix.ui.content.ContentEnvironment
 import dev.ondt.zulix.ui.content.InterelementSpace
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.MessageContentView
+import dev.ondt.zulix.ui.content.closingFirst
 import dev.ondt.zulix.ui.home.loadingSemantics
 import dev.ondt.zulix.ui.theme.ZulixTheme
 
@@ -138,7 +138,7 @@ fun ReminderSheet(reminder: Reminder, request: ServerRequest, viewModel: FeedVie
             if (shown.hasFailed) Text(stringResource(R.string.reminder_failed), color = ZulixTheme.colors.error)
             CompositionLocalProvider(
                 LocalTextStyle provides MaterialTheme.typography.bodyLarge.copy(color = ZulixTheme.colors.text),
-                LocalContentEnvironment provides closingFirst(LocalContentEnvironment.current, ::close),
+                LocalContentEnvironment provides LocalContentEnvironment.current.closingFirst(::close),
                 // The pictures' places belong to the row in the feed, for the image viewer.
                 LocalContainerTransform provides remember { ContainerTransform() },
             ) {
@@ -160,23 +160,3 @@ fun ReminderSheet(reminder: Reminder, request: ServerRequest, viewModel: FeedVie
         }
     }
 }
-
-/** What opens another screen closes the sheet, so it isn't there again when you come back. */
-private fun closingFirst(environment: ContentEnvironment, close: () -> Unit) = environment.copy(
-    onOpenLink = {
-        close()
-        environment.onOpenLink(it)
-    },
-    onOpenImage = {
-        close()
-        environment.onOpenImage(it)
-    },
-    onOpenVideo = { url, isFile ->
-        close()
-        environment.onOpenVideo(url, isFile)
-    },
-    onPlayVideo = {
-        close()
-        environment.onPlayVideo(it)
-    },
-)

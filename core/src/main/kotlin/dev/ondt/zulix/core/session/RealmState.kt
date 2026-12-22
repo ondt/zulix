@@ -302,7 +302,7 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
     is Event.SubscriptionsRemoved -> copy(
         channels = event.subscriptions.fold(channels) { channels, it -> channels.remove(it.id) },
         otherChannels = event.subscriptions.fold(otherChannels) { others, it ->
-            channels[it.id]?.let { left -> others.put(left.id, left) } ?: others
+            channels[it.id]?.let { left -> others.put(left.id, left.withSubscribers(-1)) } ?: others
         },
     )
 
@@ -322,6 +322,14 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
     } ?: otherChannels[event.channelId]?.let {
         copy(otherChannels = otherChannels.put(it.id, it.with(event)))
     } ?: this
+
+    is Event.SubscribersChanged -> {
+        val change = if (event.isAdded) event.userIds.size else -event.userIds.size
+        fun PersistentMap<Int, Channel>.changed() = event.channelIds.fold(this) { all, id ->
+            all[id]?.let { all.put(id, it.withSubscribers(change)) } ?: all
+        }
+        copy(channels = channels.changed(), otherChannels = otherChannels.changed())
+    }
 
     is Event.ChannelFolderAdded -> copy(folders = folders.put(event.folder.id, event.folder.toFolder()))
 
@@ -498,7 +506,16 @@ internal fun Event.UpdateMessage.isResolvingOnly(to: Conversation.Topic): Boolea
 }
 
 private fun Channel.with(event: Event.ChannelChanged): Channel = with(event.property, event.value)
-    .let { it.copy(historyPublicToSubscribers = event.historyPublicToSubscribers ?: it.historyPublicToSubscribers) }
+    .let {
+        it.copy(
+            historyPublicToSubscribers = event.historyPublicToSubscribers ?: it.historyPublicToSubscribers,
+            isWebPublic = event.isWebPublic ?: it.isWebPublic,
+            // Never the old one beside a new description.
+            renderedDescription = if (event.property == "description") event.renderedDescription else it.renderedDescription,
+        )
+    }
+
+private fun Channel.withSubscribers(change: Int): Channel = copy(subscriberCount = subscriberCount?.let { (it + change).coerceAtLeast(0) })
 
 private fun Channel.with(property: String, value: JsonElement): Channel = when (property) {
     "name" -> copy(name = value.string ?: name)
