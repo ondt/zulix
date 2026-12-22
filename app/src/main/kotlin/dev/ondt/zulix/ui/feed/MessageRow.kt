@@ -435,7 +435,7 @@ fun OutgoingRow(
     }
 }
 
-/** Names the conversation below it, in the channel's color. Tap to open it. */
+/** Names the conversation below it, in the channel's color. Tap to open it at the message below. */
 @Composable
 fun RecipientHeader(
     conversation: Conversation,

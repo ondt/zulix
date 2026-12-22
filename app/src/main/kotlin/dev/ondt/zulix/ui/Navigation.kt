@@ -6,11 +6,15 @@ import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.ui.home.HomeView
 import kotlinx.serialization.Serializable
 
+/** Where the top and bottom of a message are on screen, in pixels from the top of the feed's list. */
+@Serializable data class MessagePlace(val top: Int, val bottom: Int)
+
 /** Everywhere you can go once logged in. */
 sealed interface Screen : NavKey {
     @Serializable data object Home : Screen
 
-    @Serializable data class Feed(val narrow: Narrow, val messageId: Long? = null) : Screen
+    /** Opens at [messageId] if given, which stays where it was in the feed you came from if [place] says where. */
+    @Serializable data class Feed(val narrow: Narrow, val messageId: Long? = null, val place: MessagePlace? = null) : Screen
 
     /** One of the home screen's lists that aren't feeds, opened from More. */
     @Serializable data class HomeList(val view: HomeView) : Screen

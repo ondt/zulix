@@ -57,6 +57,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -84,6 +85,7 @@ import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.push.MessageNotifications
+import dev.ondt.zulix.ui.MessagePlace
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
@@ -185,7 +187,7 @@ fun FeedScreen(
                 )
             },
             onBack = onBack, onNavigate = onNavigate, onLongPress = { pressed = PressedMessage(it) }, onShowTopics = onShowTopics,
-            pressed = pressed,
+            pressed = pressed, opened = screen,
             composeBox = viewModel.conversation?.let { conversation ->
                 { realm ->
                     val edit by viewModel.edit.collectAsStateWithLifecycle()
@@ -315,6 +317,8 @@ fun FeedContent(
     onShowTopics: (() -> Unit)? = null,
     /** The message whose menu is open, which the menu shows in place of its row. */
     pressed: PressedMessage? = null,
+    /** What opened the feed, for the place of the message it opens at. */
+    opened: Screen.Feed? = null,
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
     composeBox: (@Composable (RealmState) -> Unit)? = null,
 ) {
@@ -366,6 +370,7 @@ fun FeedContent(
                         onNavigate,
                         onLongPress,
                         pressed,
+                        opened,
                         bottomPadding = if (composeBox == null) padding.bottomBehind(bars) else 0.dp,
                     )
                 }
@@ -471,6 +476,7 @@ private fun MessageList(
     onNavigate: (Screen) -> Unit,
     onLongPress: (Message) -> Unit,
     pressed: PressedMessage?,
+    opened: Screen.Feed?,
     bottomPadding: Dp,
 ) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val items = state.items
@@ -478,11 +484,17 @@ private fun MessageList(
     val realm = state.realm
     val scope = rememberCoroutineScope()
 
-    // Opens with the first unread message about a quarter of the way down, the newest at the bottom otherwise.
+    // Opens with the first unread message about a quarter of the way down, the newest at the bottom
+    // otherwise. A message opened from another feed stays where it was there, unless the text box
+    // would cover its start.
+    val placedBottom = with(LocalDensity.current) {
+        opened?.place?.takeIf { opened.messageId == feed.initialAnchor && it.top + 48.dp.toPx() <= constraints.maxHeight }
+            ?.let { it.bottom - constraints.maxHeight + (FeedPadding + bottomPadding).roundToPx() }
+    }
     val list = rememberLazyListState(
         initialFirstVisibleItemIndex = feed.initialAnchor
             ?.let { anchor -> items.indexOfFirst { it is FeedItem.Posted && it.message.id <= anchor } }?.coerceAtLeast(0) ?: 0,
-        initialFirstVisibleItemScrollOffset = if (feed.initialAnchor == null) 0 else -(constraints.maxHeight * 3 / 4),
+        initialFirstVisibleItemScrollOffset = if (feed.initialAnchor == null) 0 else placedBottom ?: -(constraints.maxHeight * 3 / 4),
     )
 
     // For keeping an edge of a message in place as it grows or shrinks.
@@ -521,7 +533,7 @@ private fun MessageList(
         LazyColumn(
             Modifier.fillMaxSize().background(background).onPlaced { viewport.coordinates = it },
             list,
-            PaddingValues(top = 8.dp, bottom = 8.dp + bottomPadding),
+            PaddingValues(top = FeedPadding, bottom = FeedPadding + bottomPadding),
             reverseLayout = true,
         ) {
             if (feed.isLoadingNewer) item(key = "newer") { EdgeProgress() }
@@ -569,7 +581,16 @@ private fun MessageList(
                         item.date,
                         realm,
                         showChannel = narrow !is Narrow.InChannel,
-                        onClick = { onNavigate(item.conversation.toScreen()) },
+                        // The web app goes to an earlier unread message instead, if there is one. Here it
+                        // stays unread when skipped, so the message you were looking at opens.
+                        onClick = {
+                            onNavigate(
+                                item.conversation.toScreen().copy(
+                                    messageId = item.firstMessageId,
+                                    place = list.placeOf(item.firstMessageId),
+                                ),
+                            )
+                        },
                         modifier = Modifier.padding(top = 10.dp),
                     )
                 }
@@ -604,6 +625,16 @@ private fun MessageList(
             contentColor = ZulixTheme.colors.scrollButtonIcon,
         ) { AppIcon(R.drawable.ic_chevron_down, contentDescription = stringResource(R.string.jump_to_newest)) }
     }
+}
+
+private val FeedPadding = 8.dp
+
+/** Where [messageId] is on screen, if it is. In a list from the bottom up, offsets count up from the padding below. */
+private fun LazyListState.placeOf(messageId: Long): MessagePlace? {
+    val info = layoutInfo
+    val row = info.visibleItemsInfo.find { it.key == messageId } ?: return null
+    val bottom = info.viewportSize.height - info.beforeContentPadding - row.offset
+    return MessagePlace(top = bottom - row.size, bottom = bottom)
 }
 
 /** Opens [image] in the image viewer, which pages through the feed's other images too. */
