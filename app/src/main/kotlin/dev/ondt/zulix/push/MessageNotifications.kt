@@ -20,6 +20,7 @@ import android.text.Spanned
 import android.text.style.StyleSpan
 import android.util.Log
 import androidx.annotation.DrawableRes
+import androidx.annotation.RequiresApi
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationChannelGroupCompat
@@ -28,6 +29,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
 import androidx.core.app.RemoteInput
 import androidx.core.content.ContextCompat
+import androidx.core.content.LocusIdCompat
 import androidx.core.content.getSystemService
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
@@ -313,12 +315,16 @@ class MessageNotifications @Inject constructor(
         isRead: Boolean = false,
     ): Notification {
         val failed = style.messages.lastOrNull { it.person == null }?.extras?.getString(EXTRA_FAILED_TEXT)
+        val unread = style.messages.count { it.person != null && !it.extras.getBoolean(EXTRA_READ) }
         return NotificationCompat.Builder(context, reason.channelId)
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(context.getColor(R.color.notification_accent))
             .setStyle(style)
             .setLargeIcon(conversationIcon(conversation, style))
             .setShortcutId(tag(conversation))
+            .setLocusId(locusId(conversation))
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicVersion(reason, unread, style.messages.last().timestamp))
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setWhen(style.messages.last().timestamp)
@@ -330,6 +336,40 @@ class MessageNotifications @Inject constructor(
             .addAction(replyAction(conversation))
             .apply { if (failed != null) addAction(retryAction(conversation, failed)) }
             .addExtras(android.os.Bundle().apply { putString(EXTRA_CONVERSATION, encodeConversation(conversation)) })
+            .build()
+            .let { if (Build.VERSION.SDK_INT >= 31) it.withSuppressableBubble() else it }
+    }
+
+    /**
+     * Lets Android hide the bubble while the app shows its conversation (MainActivity sets the
+     * notification's locus on itself then), and bring it back once it doesn't. NotificationCompat
+     * can't ask for that, so the platform's builder adds it to the finished notification.
+     */
+    @RequiresApi(31)
+    private fun Notification.withSuppressableBubble(): Notification {
+        val bubble = bubbleMetadata ?: return this
+        val intent = bubble.intent ?: return this
+        val icon = bubble.icon ?: return this
+        val suppressable = Notification.BubbleMetadata.Builder(intent, icon)
+            .setDesiredHeight(bubble.desiredHeight)
+            .setSuppressNotification(bubble.isNotificationSuppressed)
+            .setSuppressableBubble(true)
+            .build()
+        return Notification.Builder.recoverBuilder(context, this).setBubbleMetadata(suppressable).build()
+    }
+
+    /**
+     * What a locked screen shows when it hides sensitive content: only how many messages came.
+     * Channel, topic and people's names stay hidden too, as they often tell what it's about.
+     */
+    private fun publicVersion(reason: NotificationReason, unread: Int, time: Long): Notification {
+        val count = unread.coerceAtLeast(1)
+        return NotificationCompat.Builder(context, reason.channelId)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(context.getColor(R.color.notification_accent))
+            .setContentTitle(context.resources.getQuantityString(R.plurals.notification_public_messages, count, count))
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setWhen(time)
             .build()
     }
 
@@ -420,6 +460,7 @@ class MessageNotifications @Inject constructor(
         val shortcut = ShortcutInfoCompat.Builder(context, tag(conversation))
             .setShortLabel(label.ifBlank { context.getString(R.string.app_name) })
             .setLongLived(true)
+            .setLocusId(locusId(conversation))
             .setIntent(openIntent(conversation))
             .apply {
                 if (symbol != null) {
@@ -572,6 +613,9 @@ class MessageNotifications @Inject constructor(
             is Conversation.Topic -> "topic:${conversation.channelId}:${conversation.topic.lowercase()}"
             is Conversation.Direct -> "dm:${conversation.otherUserIds.joinToString(",")}"
         }
+
+        /** The conversation's locus: what Android matches a bubble with the screen that shows it by. */
+        fun locusId(conversation: Conversation) = LocusIdCompat(tag(conversation))
 
         private fun encodeConversation(conversation: Conversation) = Json.encodeToString(Conversation.serializer(), conversation)
 

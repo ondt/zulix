@@ -8,6 +8,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.app.ActivityCompat
+import androidx.core.content.LocusIdCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
@@ -39,6 +41,24 @@ class MainActivity : ComponentActivity() {
             val state by sessions.state.collectAsStateWithLifecycle()
             ZulixApp(state, request, onRequestHandled = { request = null })
         }
+    }
+
+    private var locus: LocusIdCompat? = null
+
+    /**
+     * Tells Android which conversation is on screen, so it hides that conversation's bubble
+     * meanwhile. Only here: a bubble showing its own conversation must stay.
+     */
+    fun showLocus(id: LocusIdCompat) {
+        locus = id
+        ActivityCompat.setLocusContext(this, id, null)
+    }
+
+    /** Ends [showLocus], unless another screen set its own since. */
+    fun hideLocus(id: LocusIdCompat) {
+        if (locus != id) return
+        locus = null
+        ActivityCompat.setLocusContext(this, null, null)
     }
 
     override fun onUserInteraction() {

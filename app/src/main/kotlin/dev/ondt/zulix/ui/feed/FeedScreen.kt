@@ -1,5 +1,6 @@
 package dev.ondt.zulix.ui.feed
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -70,6 +71,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import dev.ondt.zulix.MainActivity
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.content.Image
@@ -79,6 +81,7 @@ import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
@@ -145,9 +148,15 @@ fun FeedScreen(
             }
         }
     }
-    LifecycleResumeEffect(viewModel) {
+    val mainActivity = LocalActivity.current as? MainActivity
+    LifecycleResumeEffect(viewModel, mainActivity) {
         viewModel.setOnScreen(true)
-        onPauseOrDispose { viewModel.setOnScreen(false) }
+        val locus = viewModel.conversation?.let(MessageNotifications::locusId)
+        locus?.let { mainActivity?.showLocus(it) }
+        onPauseOrDispose {
+            viewModel.setOnScreen(false)
+            locus?.let { mainActivity?.hideLocus(it) }
+        }
     }
 
     var selected by remember { mutableStateOf<Message?>(null) }

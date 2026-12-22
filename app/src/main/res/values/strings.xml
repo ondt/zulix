@@ -376,6 +376,10 @@
     <string name="notification_reply">Reply</string>
     <string name="notification_reply_retry">Try again</string>
     <string name="notification_reply_failed">Not sent</string>
+    <plurals name="notification_public_messages">
+        <item quantity="one">%d new message</item>
+        <item quantity="other">%d new messages</item>
+    </plurals>
     <string name="notification_test_title">Test notification</string>
     <string name="notification_test_text">Notifications are working.</string>
 
