@@ -380,7 +380,7 @@ private fun LazyGridScope.emoji(choices: List<EmojiChoice>, section: EmojiCatego
 
 /** Says what an emoji is called, like the bottom of the web app's picker does for the one you point at. */
 @Composable
-private fun EmojiName(emoji: Emoji?, realm: RealmState, modifier: Modifier, onDone: () -> Unit) {
+internal fun EmojiName(emoji: Emoji?, realm: RealmState, modifier: Modifier, onDone: () -> Unit) {
     var last by remember { mutableStateOf(emoji) } // still needed while it fades out
     LaunchedEffect(emoji) {
         if (emoji == null) return@LaunchedEffect
@@ -403,6 +403,23 @@ private fun EmojiName(emoji: Emoji?, realm: RealmState, modifier: Modifier, onDo
     }
 }
 
+/** Something with an emoji on it that can be tapped, and held to show the emoji's name, in an [EmojiName]. */
+@Composable
+internal fun Modifier.emojiClickable(role: Role, onClick: () -> Unit, onShowName: (() -> Unit)?): Modifier {
+    val haptics = LocalHapticFeedback.current
+    return combinedClickable(
+        role = role,
+        onLongClickLabel = stringResource(R.string.emoji_show_name).takeIf { onShowName != null },
+        onLongClick = onShowName?.let {
+            {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                it()
+            }
+        },
+        onClick = onClick,
+    )
+}
+
 @Composable
 fun EmojiButton(
     emoji: Emoji,
@@ -414,21 +431,10 @@ fun EmojiButton(
     onLongClick: (() -> Unit)? = null,
     emojiSize: Dp = 28.dp,
 ) {
-    val haptics = LocalHapticFeedback.current
     Box(
         modifier.clip(CircleShape)
             .background(if (isYours) ZulixTheme.colors.countBadge else Color.Transparent)
-            .combinedClickable(
-                role = Role.Button,
-                onLongClickLabel = stringResource(R.string.emoji_show_name).takeIf { onLongClick != null },
-                onLongClick = onLongClick?.let {
-                    {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        it()
-                    }
-                },
-                onClick = onClick,
-            )
+            .emojiClickable(Role.Button, onClick, onShowName = onLongClick)
             .semantics {
                 contentDescription = emoji.name
                 selected = isYours

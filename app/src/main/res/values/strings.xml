@@ -252,7 +252,6 @@
     <string name="reaction_remove">Remove your reaction</string>
     <string name="reactions_who">See who reacted</string>
     <string name="reactors_all">All</string>
-    <string name="reactors_all_title">All reactions</string>
     <plurals name="reactors_people">
         <item quantity="one"><xliff:g id="count">%d</xliff:g> person</item>
         <item quantity="other"><xliff:g id="count">%d</xliff:g> people</item>

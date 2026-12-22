@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -45,13 +44,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
@@ -70,9 +66,6 @@ import dev.ondt.zulix.ui.theme.ZulixTheme
 private val SheetPadding = 20.dp
 private val AvatarSize = 40.dp
 private val RowPadding = 8.dp
-
-/** Above and below the caption. */
-private val CaptionPadding = 8.dp
 
 /** The gap between a picture and the text beside it. */
 private val TextGap = 16.dp
@@ -95,7 +88,7 @@ private val TabNameMaxWidth = 160.dp
  * Who reacted to [message]: a tab for each reaction, in the order of the pills, and the people of
  * the chosen one, at first [held]. The web app's tooltip gives their order: you first, then the
  * others as they reacted. With more than one reaction there's also a tab with everyone, once each,
- * with all their emoji.
+ * with all their emoji. Holding a tab shows its emoji's name, as in the emoji picker.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -104,6 +97,7 @@ fun ReactorsSheet(message: Message, held: Emoji, realm: RealmState, onDismiss: (
     val everyone = remember(message.reactions, realm) { realm.emojiByReactor(message.reactions) }
     // Null is everyone.
     var chosen by remember { mutableStateOf<Emoji?>(held) }
+    var named by remember { mutableStateOf<Emoji?>(null) }
     val hasAll = groups.size > 1
     val group = groups.find { it.first == chosen } ?: groups.first().takeUnless { hasAll }
     // When the chosen reaction goes, everyone is shown, and stays if it comes back.
@@ -111,38 +105,34 @@ fun ReactorsSheet(message: Message, held: Emoji, realm: RealmState, onDismiss: (
 
     // Opens in full, as its height is limited below.
     AppBottomSheet(onDismiss, rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        ReactionTabs(groups, everyone.size.takeIf { hasAll }, group?.first, realm) { chosen = it }
+        ReactionTabs(groups, everyone.size.takeIf { hasAll }, group?.first, realm, onShowName = { named = it }) {
+            chosen = it
+            named = null
+        }
+        HorizontalDivider(color = ZulixTheme.colors.divider)
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             // The same height on every tab, with room for everyone, so that the sheet doesn't jump between them.
             val most = if (maxHeight < 480.dp) maxHeight else maxHeight * 0.7f
             val height = peopleHeight(everyone.size).coerceAtMost(most)
-            Column(Modifier.fillMaxWidth().height(height)) {
-                PeopleCaption(
-                    group?.let { ":${it.first.name}:" } ?: stringResource(R.string.reactors_all_title),
-                    group?.second?.size ?: everyone.size,
-                )
-                HorizontalDivider(color = ZulixTheme.colors.divider)
-                key(group?.first) {
-                    LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(vertical = RowPadding)) {
-                        if (group != null) {
-                            items(group.second, key = { it.userId }) { Person(it, realm) }
-                        } else {
-                            items(everyone, key = { (reactor, _) -> reactor.userId }) { (reactor, emoji) -> Person(reactor, realm, emoji) }
-                        }
+            key(group?.first) {
+                LazyColumn(Modifier.fillMaxWidth().height(height), contentPadding = PaddingValues(vertical = RowPadding)) {
+                    if (group != null) {
+                        items(group.second, key = { it.userId }) { Person(it, realm) }
+                    } else {
+                        items(everyone, key = { (reactor, _) -> reactor.userId }) { (reactor, emoji) -> Person(reactor, realm, emoji) }
                     }
                 }
             }
+            EmojiName(named, realm, Modifier.align(Alignment.BottomCenter), onDone = { named = null })
         }
     }
 }
 
-/** The height of the caption and the list with [people] on it, each on one line, and at least [MIN_PEOPLE]. */
+/** The height of the list with [people] on it, each on one line, and at least [MIN_PEOPLE]. */
 @Composable
 private fun peopleHeight(people: Int): Dp = with(LocalDensity.current) {
-    val type = MaterialTheme.typography
     fun row(content: Dp) = maxOf(content, AvatarSize) + RowPadding * 2
-    val caption = type.bodySmall.lineHeight.toDp() + CaptionPadding * 2
-    caption + row(type.bodyLarge.lineHeight.toDp()) * people.coerceAtLeast(MIN_PEOPLE) + RowPadding * 2
+    row(MaterialTheme.typography.bodyLarge.lineHeight.toDp()) * people.coerceAtLeast(MIN_PEOPLE) + RowPadding * 2
 }
 
 @Composable
@@ -152,6 +142,7 @@ private fun ReactionTabs(
     everyone: Int?,
     chosen: Emoji?,
     realm: RealmState,
+    onShowName: (Emoji) -> Unit,
     onChoose: (Emoji?) -> Unit,
 ) {
     val tabs = if (everyone == null) groups.map { it.first } else listOf(null) + groups.map { it.first }
@@ -173,14 +164,16 @@ private fun ReactionTabs(
             if (emoji == null) {
                 val all = stringResource(R.string.reactors_all)
                 val people = pluralStringResource(R.plurals.reactors_people, everyone ?: 0, everyone ?: 0)
-                ReactionTab(i == index, "$all, $people", { onChoose(null) }) {
+                ReactionTab(i == index, "$all, $people", { onChoose(null) }, onShowName = null) {
                     TabText(all, i == index)
                     TabText("$everyone", i == index)
                 }
             } else {
                 val count = groups.first { it.first == emoji }.second.size
                 val description = pluralStringResource(R.plurals.reaction_count, count, emoji.name, count)
-                ReactionTab(i == index, description, { onChoose(emoji) }) {
+                // Without a picture, the tab has the name on it already.
+                val hasPicture = !realm.showsEmojiAsText && (emoji.text != null || realm.emojiUrls(emoji).isNotEmpty())
+                ReactionTab(i == index, description, { onChoose(emoji) }, { onShowName(emoji) }.takeIf { hasPicture }) {
                     if (realm.showsEmojiAsText) {
                         TabText(":${emoji.name}:", i == index, Modifier.widthIn(max = TabNameMaxWidth))
                     } else {
@@ -195,7 +188,13 @@ private fun ReactionTabs(
 
 /** A larger reaction pill. The chosen one has the fill of the app's other selected tabs, and a ring in the brand color. */
 @Composable
-private fun ReactionTab(isChosen: Boolean, description: String, onClick: () -> Unit, content: @Composable () -> Unit) {
+private fun ReactionTab(
+    isChosen: Boolean,
+    description: String,
+    onClick: () -> Unit,
+    onShowName: (() -> Unit)?,
+    content: @Composable () -> Unit,
+) {
     val colors = ZulixTheme.colors
     Row(
         Modifier
@@ -203,8 +202,11 @@ private fun ReactionTab(isChosen: Boolean, description: String, onClick: () -> U
             .clip(CircleShape)
             .background(if (isChosen) colors.inputPill else colors.reactionBackground)
             .border(if (isChosen) 1.5.dp else 1.dp, if (isChosen) colors.brandText else colors.reactionBorder, CircleShape)
-            .selectable(isChosen, role = Role.Tab, onClick = onClick)
-            .semantics { contentDescription = description }
+            .emojiClickable(Role.Tab, onClick, onShowName)
+            .semantics {
+                contentDescription = description
+                selected = isChosen
+            }
             .heightIn(min = 40.dp)
             .padding(horizontal = 12.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -222,27 +224,6 @@ private fun TabText(text: String, isChosen: Boolean, modifier: Modifier = Modifi
     overflow = TextOverflow.Ellipsis,
     style = MaterialTheme.typography.bodyLarge,
 )
-
-/**
- * Says what a list of [people] on a sheet is: "[name] · 3 people". A line of small text with no
- * picture, above the list and its divider, so that it doesn't read as one of the people.
- */
-@Composable
-internal fun PeopleCaption(name: String, people: Int) {
-    val count = pluralStringResource(R.plurals.reactors_people, people, people)
-    Text(
-        buildAnnotatedString {
-            withStyle(SpanStyle(color = ZulixTheme.colors.text, fontWeight = FontWeight.SemiBold)) { append(name) }
-            append(" · $count")
-        },
-        Modifier.fillMaxWidth().padding(horizontal = SheetPadding, vertical = CaptionPadding).semantics {
-            heading()
-            contentDescription = "$name, $count"
-        },
-        color = ZulixTheme.colors.textMuted,
-        style = MaterialTheme.typography.bodySmall,
-    )
-}
 
 /** Someone who reacted, on the tab with everyone with all their [emoji]. */
 @Composable
