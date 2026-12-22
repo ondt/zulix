@@ -20,6 +20,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.session.Task
+import dev.ondt.zulix.data.DebugOption
+import dev.ondt.zulix.data.LocalDebugOptions
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.flow.StateFlow
 import java.text.NumberFormat
@@ -34,13 +36,13 @@ private const val MAX_LINES = 4
 
 /**
  * Under a loading spinner: what it's waiting for, a muted line per task, in the order they
- * started, each from when its task starts until it ends. Without any to show, [fallback], if
- * any. TalkBack doesn't read these: what's around them says "Loading" as a whole, by
+ * started, each from when its task starts until it ends. Only with [DebugOption.LOADING_STEPS] on.
+ * Without any to show, [fallback], if any. TalkBack doesn't read these: what's around them says "Loading" as a whole, by
  * [loadingSemantics], and nothing is announced as steps come and go.
  */
 @Composable
 fun StartupTasks(fallback: String? = null, modifier: Modifier = Modifier) {
-    val info = LocalStartup.current
+    val info = LocalStartup.current.takeIf { DebugOption.LOADING_STEPS in LocalDebugOptions.current }
     val running = if (info == null) emptyList() else info.running.collectAsStateWithLifecycle().value
     val lines = if (running.size > MAX_LINES) {
         running.take(MAX_LINES - 1).map { taskText(it, info!!.serverAddress) } +

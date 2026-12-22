@@ -619,6 +619,8 @@
     <string name="debug_options">Options</string>
     <string name="debug_test_notification">Test notifications in the message menu</string>
     <string name="debug_test_notification_summary">Long-press a message to show its notification on this phone. Nothing is sent to the server.</string>
+    <string name="debug_loading_steps">Loading steps</string>
+    <string name="debug_loading_steps_summary">Say under the loading circle what Zulix is waiting for.</string>
     <string name="storage">Storage</string>
     <string name="storage_summary">What Zulix keeps on this phone, and how much space it takes up</string>
     <string name="storage_counting">Counting…</string>
