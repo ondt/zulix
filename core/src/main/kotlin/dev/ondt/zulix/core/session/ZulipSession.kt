@@ -29,7 +29,9 @@ import dev.ondt.zulix.core.store.InMemoryMessageDb
 import dev.ondt.zulix.core.store.LIVE
 import dev.ondt.zulix.core.store.MessageCodec
 import dev.ondt.zulix.core.store.MessageDb
+import dev.ondt.zulix.core.store.MessageFlags
 import dev.ondt.zulix.core.store.MessageStore
+import dev.ondt.zulix.core.store.RowFilter
 import dev.ondt.zulix.core.store.SavedQueue
 import dev.ondt.zulix.core.store.SavedQueues
 import dev.ondt.zulix.core.store.ShownTopics
@@ -42,6 +44,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -68,7 +71,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -89,8 +94,11 @@ import kotlin.time.TimeSource
 
 /** What the app says about the connection. Brief trouble isn't worth telling, so it shows as [LIVE]. */
 enum class ConnectionStatus {
-    /** Fetching the account's state for the first time. */
+    /** Fetching the account's state, with nothing saved to show meanwhile. */
     CONNECTING,
+
+    /** What shows is from an earlier time, and the server is being asked what changed since. */
+    UPDATING,
 
     /** Connected, or trying again for too short a time to be worth telling, or not running. */
     LIVE,
@@ -121,6 +129,10 @@ data class OutgoingMessage(
  *
  * All changes happen on [confined], one at a time, so feeds and state never
  * see an event twice or out of order.
+ *
+ * With [savedParts], a start shows the state and the messages as they were last time ([openSaved])
+ * until the server answers. Then the new state takes its place, and what's open goes on from
+ * where it was. [status] says [ConnectionStatus.UPDATING] meanwhile.
  */
 class ZulipSession(
     val api: ZulipApi,
@@ -132,7 +144,7 @@ class ZulipSession(
     private val onUnparseableEvent: (Event.Ignored) -> Unit = {},
     /** Where the account's messages are saved. */
     messageDb: MessageDb = InMemoryMessageDb(),
-    /** Where to read and write [messageDb], which blocks. */
+    /** Where to read and write [messageDb] and [savedParts], which blocks. */
     storeDispatcher: CoroutineDispatcher = dispatcher,
     historyLimits: HistoryLimits = HistoryLimits(),
     onHistoryError: (Throwable) -> Unit = {},
@@ -144,8 +156,12 @@ class ZulipSession(
     private val onTopicMoved: (Conversation.Topic, Conversation.Topic) -> Unit = { _, _ -> },
     /** Called with the local ID of a message once the server has it, maybe twice, just before it leaves [outgoing]. */
     private val onSent: (String) -> Unit = {},
+    /** Where [state] is kept for the next start to open from, or null to always ask the server first. */
+    private val savedParts: SavedParts? = null,
 ) {
     internal val confined = dispatcher.limitedParallelism(1)
+
+    private val savingDispatcher = storeDispatcher
 
     internal val tasks = Tasks()
 
@@ -164,6 +180,8 @@ class ZulipSession(
     )
 
     private val _state = MutableStateFlow<RealmState?>(null)
+
+    /** Null until the server's first answer, or until [openSaved] found what an earlier run saved. */
     val state: StateFlow<RealmState?> = _state.asStateFlow()
 
     private val queueCurrent = MutableStateFlow(false)
@@ -221,6 +239,8 @@ class ZulipSession(
 
     /** After the store committed [change]: what windows hold is read again where it changed. */
     private suspend fun onChange(change: Change) {
+        // Before anything else reads the moved messages, which then no longer show there.
+        if (change.moved.isNotEmpty()) windows.toList().forEach { it.followMove(change.moved) }
         cache.committed(change.upTo)
         for (changed in changedWhileReading) change.updated.associateWithTo(changed) { change.upTo }
         cache.remove(change.deleted)
@@ -230,6 +250,10 @@ class ZulipSession(
             windows.toList().forEach { it.republish() }
         }
         windows.toList().forEach { it.onChange(change) }
+        // Yours, that came with a fetch or from an earlier queue rather than as an event of this one.
+        if (_outgoing.value.any { it.sentId in change.inserted }) {
+            _outgoing.update { outgoing -> outgoing.filterNot { it.sentId in change.inserted } }
+        }
     }
 
     /**
@@ -274,8 +298,29 @@ class ZulipSession(
 
     private var featureLevel: Int? = null
 
-    /** Set by [closeQueues], for logging out: no queue is made any more. */
+    /** Set by [closeQueues], for logging out: no queue is made any more, and nothing is saved. */
     private var isClosed = false
+
+    /** Whether [state] came from the server since the app started. Until then it's what [openSaved] found, if anything. */
+    private var isRegistered = false
+
+    /** Whether [openSaved] found something to show. */
+    private var isFromSaved = false
+
+    /**
+     * Whether windows open on what's saved without waiting: the state is an earlier run's, or
+     * was until a moment ago, and the store isn't current yet. Once it is, they go on from there.
+     */
+    internal val showsSaved: Boolean get() = isFromSaved && !isStoreCurrent
+
+    /**
+     * Whether more than a moment's changes may be missing in what shows: until the first answer
+     * on the event queue, after the server dropped the queue, and after a longer time away.
+     */
+    private var isBehind = true
+
+    /** When [run] last ended, or when the trouble it had then began, by [now]. */
+    private var leftAt: Long? = null
 
     /** Sent by [reconnectNow], for [run]. */
     private val cameBack = Channel<Unit>(Channel.CONFLATED)
@@ -294,9 +339,11 @@ class ZulipSession(
      *
      * When a request fails, it's tried again at once, then after [retryDelay]. Most troubles
      * pass within a second, for example right after the app comes back on screen, so [status]
-     * says so only after [TROUBLE_GRACE] without an answer.
+     * says so only after [TROUBLE_GRACE] without an answer. While what shows is from an earlier
+     * run or a longer time ago, it says that at once.
      */
     suspend fun run(): Nothing = withContext(confined) {
+        openSaved()
         coroutineScope {
             val online = MutableStateFlow(true)
             launch {
@@ -314,27 +361,64 @@ class ZulipSession(
             /** Tells about the trouble once [TROUBLE_GRACE] is over. */
             var telling: Job? = null
 
+            /** Whether [telling] is past its wait, and keeps [status] right. */
+            var isTelling = false
+
             /** Counts the tries that failed. */
             val failed = MutableStateFlow(0)
 
             /** Counts the times the app came back on screen. */
             val returns = MutableStateFlow(0)
 
+            /** After longer trouble, or time away, what shows is old, whatever the next try brings. */
+            fun noteAbsence(since: Long?) {
+                if (since != null && now() - since > ABSENCE.inWholeMilliseconds) isBehind = true
+            }
+
             fun forgetTrouble() {
                 telling?.cancel()
                 telling = null
+                isTelling = false
                 troubleSince = null
-                _status.value = if (_state.value == null) ConnectionStatus.CONNECTING else ConnectionStatus.LIVE
+                _status.value = when {
+                    _state.value == null -> ConnectionStatus.CONNECTING
+                    isBehind && _status.value == ConnectionStatus.WAITING_FOR_NETWORK && !online.value -> _status.value
+                    isBehind -> ConnectionStatus.UPDATING
+                    else -> ConnectionStatus.LIVE
+                }
             }
 
             // Nothing an earlier run said is shown until this one has trouble of its own.
             forgetTrouble()
+
+            // After a time away, the first answer usually comes within a second. Only if it doesn't,
+            // it's worth telling that what shows is old.
+            val absent = if (isBehind) null else launch {
+                val since = leftAt
+                delay(ABSENCE_GRACE)
+                noteAbsence(since)
+                if (isBehind && _status.value == ConnectionStatus.LIVE) _status.value = ConnectionStatus.UPDATING
+            }
+            launch {
+                // While it waits to tell about trouble, what shows is old already. So whether there's
+                // a network at all is said soon.
+                combine(online, _status) { isOnline, status -> isOnline to status }.collectLatest { (isOnline, status) ->
+                    if (isTelling) return@collectLatest
+                    if (!isOnline && status == ConnectionStatus.UPDATING) {
+                        delay(OFFLINE_GRACE)
+                        _status.value = ConnectionStatus.WAITING_FOR_NETWORK
+                    } else if (isOnline && status == ConnectionStatus.WAITING_FOR_NETWORK) {
+                        _status.value = ConnectionStatus.UPDATING
+                    }
+                }
+            }
             launch {
                 for (unit in cameBack) {
                     debugLog(
                         "Connection: back on screen${if (troubleSince != null) " after $failures failures, trying again at once" else ""}",
                     )
                     failures = 0
+                    noteAbsence(troubleSince)
                     forgetTrouble()
                     returns.value++
                 }
@@ -378,6 +462,8 @@ class ZulipSession(
                         // Before the next request tells the server these events can go.
                         saveQueues()
                         troubleSince?.let { debugLog("Connection: live again, ${now() - it} ms after the first of $failures failures") }
+                        absent?.cancel()
+                        isBehind = false
                         forgetTrouble()
                         _connectionError.value = null
                         sendWaitingFlags(isReconnected = resuming)
@@ -396,6 +482,9 @@ class ZulipSession(
                             // The server dropped us, for example after a long time away: start over.
                             queue = null
                             lostQueue = true
+                            // The server answered, so there's no trouble, but what shows is old.
+                            isBehind = true
+                            forgetTrouble()
                             continue
                         }
                         failures++
@@ -408,6 +497,7 @@ class ZulipSession(
                                 val before = failed.value
                                 withTimeoutOrNull(ATTEMPT_PATIENCE) { failed.first { it > before } }
                                 debugLog("Connection: still down after ${now() - since} ms, telling")
+                                isTelling = true
                                 combine(online, _state) { isOnline, state ->
                                     when {
                                         state == null -> ConnectionStatus.CONNECTING
@@ -418,7 +508,14 @@ class ZulipSession(
                                     // A network is back: the try it starts likely works, so the bar
                                     // doesn't switch to "Reconnecting" for that moment.
                                     if (it == ConnectionStatus.RECONNECTING && _status.value == ConnectionStatus.WAITING_FOR_NETWORK) {
-                                        delay(ATTEMPT_PATIENCE)
+                                        noteAbsence(since)
+                                        if (isBehind) {
+                                            _status.value = ConnectionStatus.UPDATING
+                                            val tried = failed.value
+                                            failed.first { count -> count > tried }
+                                        } else {
+                                            delay(ATTEMPT_PATIENCE)
+                                        }
                                     }
                                     _status.value = it
                                 }
@@ -441,6 +538,7 @@ class ZulipSession(
                     }
                 }
             } finally {
+                leftAt = troubleSince ?: now()
                 forgetTrouble()
                 // Those of connecting. The history's go on without, as it does.
                 for (task in listOf(Task.OpeningSaved, Task.Connecting, Task.LoadingAccount(), Task.CatchingUp())) tasks.end(task)
@@ -491,6 +589,7 @@ class ZulipSession(
         // Not ended by a failure: the tries after it are the same task, which is what the screen waits for.
         tasks.show(Task.LoadingAccount(Task.LoadingAccount.Phase.Waiting))
         val times = RegisterTimes(api.timeSource)
+        val confirmed = LinkedHashSet<Long>().also { confirmedReads = it }
         val snapshot = try {
             api.register(idleQueueTimeout = if (lasting) LASTING_QUEUE.inWholeSeconds.toInt() else null) { progress ->
                 times.on(progress)
@@ -507,8 +606,10 @@ class ZulipSession(
             // Until the next try, the screen waits for the account, not for a step of a try that failed.
             tasks.update(Task.LoadingAccount())
             if (e !is CancellationException) debugLog("Register: failed ${times.failed()}")
+            confirmedReads = null
             throw e
         }
+        confirmedReads = null
         times.decoded()
         if (isClosed) {
             deleteQueues(listOf(snapshot.queueId))
@@ -516,12 +617,21 @@ class ZulipSession(
         }
         featureLevel = snapshot.featureLevel
         val before = _state.value?.channels?.keys
-        val state = RealmState.from(snapshot)
+        // Messages read here that the server didn't know of yet when it made this stay read.
+        val readHere = pendingRead + confirmed
+        val state = RealmState.from(snapshot).let { it.copy(unreads = it.unreads.remove(readHere)) }
         _state.value = state
+        isRegistered = true
         tasks.end(Task.LoadingAccount())
         debugLog("Register: ${times.done()}")
         _typing.value = emptyMap()
-        _outgoing.update { outgoing -> outgoing.filter { it.sentId == null } }
+        // Sent ones the store doesn't have yet stay until it does: until its catch-up at the latest.
+        val sent = _outgoing.value.mapNotNullTo(HashSet()) { it.sentId }
+        if (!isFromSaved) {
+            _outgoing.update { outgoing -> outgoing.filter { it.sentId == null } }
+        } else if (sent.isNotEmpty()) {
+            sentBefore += sent
+        }
         forgetFeeds()
         windows.toList().forEach { it.restart() }
         filling?.cancel()
@@ -550,6 +660,12 @@ class ZulipSession(
             fillInHistory()
         }
     }
+
+    /** Messages sent before the queue in use was made, which it may bring no event for. */
+    private val sentBefore = HashSet<Long>()
+
+    /** While register is under way: the messages the server took as read meanwhile, which its answer may not show. */
+    private var confirmedReads: MutableSet<Long>? = null
 
     /** The channels you were in when the queues being drained were saved. */
     private var subscribedBefore: Set<Int>? = null
@@ -635,6 +751,150 @@ class ZulipSession(
         }
     }
 
+    // region What the next start opens from
+
+    private val readsChanged = Channel<Unit>(Channel.CONFLATED)
+
+    /** Held while something is written. */
+    private val saving = Mutex()
+
+    /** The state as last written, or null if none was in this run. Guarded by [saving]. */
+    private var savedState: RealmState? = null
+
+    /** The pending reads as last written or read. Guarded by [saving]. */
+    private var savedReads: Set<Long> = emptySet()
+
+    private var openingSaved: Deferred<Unit>? = null
+
+    /**
+     * Shows the account as the last run saved it, with what the saved messages know better, and
+     * returns once it did, or once it's clear that there's nothing to show. [run] does it too,
+     * but called before anything shows, it spares the loading screen. A second call waits for the first.
+     */
+    suspend fun openSaved() {
+        val saved = savedParts ?: return
+        withContext(confined) { openingSaved ?: scope.async(confined) { open(saved) }.also { openingSaved = it } }.await()
+    }
+
+    private suspend fun open(saved: SavedParts) {
+        val started = api.timeSource.markNow()
+        try {
+            val (bytes, reads) = withContext(savingDispatcher) {
+                saved.read(SavedParts.Part.STATE) to saved.read(SavedParts.Part.PENDING_READS)?.decodeToString()
+                    ?.lines()?.mapNotNullTo(LinkedHashSet()) { it.toLongOrNull() }.orEmpty()
+            }
+            if (reads.isNotEmpty()) {
+                saving.withLock { savedReads = reads }
+                tellRead(reads)
+            }
+            if (bytes == null) return
+            val realm = withContext(dispatcher) { SavedRealm.decode(bytes, now()) }
+            // Without its messages, or beside those of another server version, it isn't worth much.
+            val current = realm?.takeIf { it.featureLevel == store.queues()?.featureLevel }?.let { withStored(it) }
+            if (current == null || _state.value != null || isClosed) return
+            _state.value = current.copy(unreads = current.unreads.remove(pendingRead))
+            isFromSaved = true
+            if (_status.value == ConnectionStatus.CONNECTING) _status.value = ConnectionStatus.UPDATING
+            debugLog("Saved state: ${bytes.size / 1000} kB, open after ${started.elapsedNow()}")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            debugLog("Saved state: unreadable: $e")
+        }
+    }
+
+    /**
+     * [realm] with what the store knows better, which every event goes into right away, while the
+     * state is saved now and then: which messages are unread, and the newest of direct conversations.
+     */
+    private suspend fun withStored(realm: RealmState): RealmState {
+        store.awaitLoaded()
+        val saved = realm.unreads.ids
+        val lowest = if (realm.oldUnreadsMissing) saved.minOrNull() ?: Long.MAX_VALUE else 0
+        val (read, came) = store.readAt {
+            val unread = idsWithFlags(MessageFlags.READ, set = false).filter { it !in saved && it >= lowest }
+            idsWithFlags(MessageFlags.READ, set = true).filter { it in saved } to unread.chunked(500).flatMap { get(it) }
+        }.first
+        return withContext(dispatcher) {
+            val unreads = came.groupBy { it.conversation }.entries.fold(realm.unreads.remove(read)) { unreads, (conversation, rows) ->
+                val (mentions, others) = rows.partition { realm.isUnreadMention(MessageFlags.names(it.flags), conversation) }
+                unreads.add(mentions.map { it.id }, conversation, mentioned = true).add(others.map { it.id }, conversation)
+            }
+            val direct = store.newest.value.orEmpty().entries.fold(realm.recentDirect) { direct, (conversation, newest) ->
+                if (conversation !is Conversation.Direct || (direct[conversation] ?: -1) >= newest.id) {
+                    direct
+                } else {
+                    direct.put(conversation, newest.id)
+                }
+            }
+            realm.copy(unreads = unreads, recentDirect = direct)
+        }
+    }
+
+    /**
+     * Saves [state] for the next start, and the reads the server hasn't heard of: call it when the
+     * app leaves the screen. While it's on screen, the session does it now and then by itself.
+     */
+    suspend fun saveState() {
+        val saved = savedParts ?: return
+        saveReads(saved)
+        saving.withLock {
+            // What openSaved found is there already. Only what the server said since is worth saving.
+            val state = withContext(confined) { _state.value.takeIf { isRegistered && !isClosed } } ?: return
+            if (state === savedState) return
+            try {
+                val bytes = withContext(dispatcher) { SavedRealm.encode(state) }
+                withContext(savingDispatcher) { saved.write(SavedParts.Part.STATE, bytes) }
+                savedState = state
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                debugLog("Saved state: not written: $e")
+            }
+        }
+    }
+
+    private suspend fun saveReads(saved: SavedParts) = saving.withLock {
+        val reads = withContext(confined) { if (isClosed) savedReads else pendingRead.toSet() }
+        if (reads == savedReads) return@withLock
+        try {
+            val bytes = if (reads.isEmpty()) null else reads.joinToString("\n").encodeToByteArray()
+            withContext(savingDispatcher) { saved.write(SavedParts.Part.PENDING_READS, bytes) }
+            savedReads = reads
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            debugLog("Saved reads: not written: $e")
+        }
+    }
+
+    /**
+     * Saves the state soon after something other than messages changed it, but not more often than
+     * every [SAVE_PACE]: unread messages and the like are in the store anyway.
+     */
+    private suspend fun keepState() {
+        while (true) {
+            _state.first { it != null && isRegistered && it.isWorthSaving(savedState) }
+            delay(SAVE_DELAY)
+            saveState()
+            delay(SAVE_PACE)
+        }
+    }
+
+    init {
+        if (savedParts != null) {
+            scope.launch(confined) { keepState() }
+            scope.launch(confined) {
+                for (change in readsChanged) {
+                    delay(READS_DELAY)
+                    saveReads(savedParts)
+                }
+            }
+        }
+    }
+
+    // endregion
+
     /**
      * For logging out: stops making event queues, forgets the saved ones, and deletes them
      * on the server, as far as it can be reached. Call it while the login still works.
@@ -684,6 +944,10 @@ class ZulipSession(
         filling = scope.launch(confined) {
             try {
                 store.catchUp(api, self)
+                if (sentBefore.isNotEmpty()) {
+                    _outgoing.update { outgoing -> outgoing.filterNot { it.sentId in sentBefore } }
+                    sentBefore.clear()
+                }
                 for (batch in unknownNewestDirect().entries.sortedByDescending { it.value }.chunked(ID_BATCH_SIZE)) {
                     val found = fetchByIds(batch.map { it.value }, self)
                     batch.filterNot { it.value in found }.forEach { uncertainDirect += it.key }
@@ -880,7 +1144,12 @@ class ZulipSession(
                 stopTyping(event.message.conversation(after.selfUserId), event.message.senderId)
                 if (event.localId != null) {
                     onSent(event.localId)
-                    _outgoing.update { outgoing -> outgoing.filterNot { it.localId == event.localId } }
+                }
+                // One sent before this queue was made has no local ID in the event.
+                if (_outgoing.value.isNotEmpty()) {
+                    _outgoing.update { outgoing ->
+                        outgoing.filterNot { (event.localId != null && it.localId == event.localId) || it.sentId == event.message.id }
+                    }
                 }
             }
 
@@ -965,7 +1234,7 @@ class ZulipSession(
 
     private fun isNewestTrusted(narrow: Narrow): Boolean {
         val realm = _state.value ?: return false
-        return isStoreCurrent && store.trusted(narrow, realm).find(LIVE) != null
+        return (isStoreCurrent || showsSaved) && store.trusted(narrow, realm).find(LIVE) != null
     }
 
     /** A page shown before, opening at the first message unread by now. */
@@ -1193,7 +1462,7 @@ class ZulipSession(
     private val freshTopicLists = HashSet<Int>()
 
     /** Lists of topics being fetched, by channel, and how it went. Only on [confined]. */
-    private val topicListFetches = HashMap<Int, kotlinx.coroutines.Deferred<Result<Unit>>>()
+    private val topicListFetches = HashMap<Int, Deferred<Result<Unit>>>()
 
     /**
      * The channel's topics as saved, newest first, kept current by events, or null while none
@@ -1387,7 +1656,8 @@ class ZulipSession(
             onSent(message.localId)
             // The event that replaces this entry usually arrives before this answer does.
             updateOutgoing(message.localId) { it.copy(sentId = id) }
-            if (id in cache) discardOutgoing(message.localId)
+            // Nor does any come for one sent before the queue was made: then the store has it by now, or tells once it does.
+            if (id in cache || store.message(id) != null) discardOutgoing(message.localId)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -1432,9 +1702,15 @@ class ZulipSession(
             val unread = messageIds.filter { it in unreads }
             if (unread.isEmpty()) return@launch
             apply(Event.UpdateFlags(op = "add", flag = MessageFlag.READ, messages = unread))
-            pendingRead += unread
-            if (readFlusher?.isActive != true) readFlusher = scope.launch(confined) { flushRead() }
+            tellRead(unread)
         }
+    }
+
+    /** Has the server mark these read, soon. On [confined]. */
+    private fun tellRead(ids: Collection<Long>) {
+        pendingRead += ids
+        readsChanged.trySend(Unit)
+        if (readFlusher?.isActive != true) readFlusher = scope.launch(confined) { flushRead() }
     }
 
     private suspend fun flushRead() {
@@ -1444,13 +1720,26 @@ class ZulipSession(
             val batch = pendingRead.take(READ_BATCH_SIZE).toSet()
             try {
                 api.updateFlag(batch, MessageFlag.READ, add = true)
+                confirmedReads?.addAll(batch)
                 pendingRead -= batch
                 failures = 0
+                readsChanged.trySend(Unit)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 val isPermanent = e is ZulipException && e.httpStatus in 400..499 && e.retryAfter == null
-                if (isPermanent) pendingRead -= batch else delay(backoff(failures++))
+                if (isPermanent) {
+                    pendingRead -= batch
+                    readsChanged.trySend(Unit)
+                } else {
+                    val wait = backoff(failures++)
+                    // Connecting cuts the wait short: the server is there again.
+                    if (_status.value == ConnectionStatus.LIVE) {
+                        delay(wait)
+                    } else {
+                        withTimeoutOrNull(wait) { _status.first { it == ConnectionStatus.LIVE } }
+                    }
+                }
             }
         }
     }
@@ -1460,12 +1749,13 @@ class ZulipSession(
      * (unread_ops.mark_topic_as_read and mark_pm_as_read). Shows at once. A topic goes to the
      * server as a narrow, which reaches unread messages this session doesn't know of; should
      * that fail, the ones it knows go in the usual batches. A direct conversation sends the ones
-     * it knows, as the web app does.
+     * it knows, as the web app does. So does a topic while what shows may be old: you can't mean
+     * messages you haven't been told about.
      */
     fun markConversationRead(conversation: Conversation) {
         scope.launch(confined) {
             val ids = _state.value?.unreads?.ids(conversation).orEmpty().toList()
-            if (conversation !is Conversation.Topic) return@launch markRead(ids)
+            if (conversation !is Conversation.Topic || _status.value != ConnectionStatus.LIVE) return@launch markRead(ids)
             if (ids.isNotEmpty()) apply(Event.UpdateFlags(op = "add", flag = MessageFlag.READ, messages = ids))
             try {
                 withContext(NonCancellable) { markAllRead(Narrow.InConversation(conversation)) }
@@ -1473,21 +1763,59 @@ class ZulipSession(
                 throw e
             } catch (e: Exception) {
                 if (ids.isEmpty()) return@launch
-                pendingRead += ids
-                if (readFlusher?.isActive != true) readFlusher = scope.launch(confined) { flushRead() }
+                tellRead(ids)
             }
         }
     }
 
+    /**
+     * Marks everything in [narrow] read. While what shows may be old, only what's known to be
+     * unread there: it shows at once, and the server hears once it can be reached.
+     */
     suspend fun markAllRead(narrow: Narrow) {
-        val self = _state.value?.selfUserId ?: return
+        val realm = _state.value ?: return
+        val self = realm.selfUserId
+        if (_status.value != ConnectionStatus.LIVE) return markRead(knownUnread(narrow, realm))
         var anchor: Long? = null
         do {
             anchor = api.markNarrowRead(narrow, self, anchor)
         } while (anchor != null)
     }
 
-    suspend fun markUnread(messageIds: Collection<Long>) = api.updateFlag(messageIds, MessageFlag.READ, add = false)
+    /** The messages of [narrow] known to be unread. */
+    private suspend fun knownUnread(narrow: Narrow, realm: RealmState): Collection<Long> = when (narrow) {
+        is Narrow.InConversation -> realm.unreads.ids(narrow.conversation)
+
+        is Narrow.InChannel ->
+            realm.unreads.byConversation.filterKeys { (it as? Conversation.Topic)?.channelId == narrow.channelId }.values.flatten()
+
+        Narrow.CombinedFeed -> realm.unreads.byConversation.filterKeys { !realm.isMuted(it) }.values.flatten()
+
+        Narrow.Mentions -> realm.unreads.mentions
+
+        Narrow.Starred -> realm.starred.filter { it in realm.unreads }
+
+        // Only the store knows what was reacted to.
+        Narrow.Reactions -> store.readAt {
+            ids(RowFilter.of(narrow, realm.selfUserId), 0, LIVE, false, Int.MAX_VALUE, unreadOnly = true)
+        }.first
+    }
+
+    suspend fun markUnread(messageIds: Collection<Long>) {
+        withContext(confined) {
+            // Else the ones marked read here would be marked read again after this.
+            val held = pendingRead.intersect(messageIds.toSet())
+            pendingRead -= held
+            try {
+                api.updateFlag(messageIds, MessageFlag.READ, add = false)
+                confirmedReads?.removeAll(messageIds.toSet())
+                readsChanged.trySend(Unit)
+            } catch (e: Throwable) {
+                if (held.isNotEmpty()) tellRead(held)
+                throw e
+            }
+        }
+    }
 
     suspend fun setStarred(messageId: Long, starred: Boolean) = api.updateFlag(listOf(messageId), MessageFlag.STARRED, starred)
 
@@ -1949,6 +2277,24 @@ class ZulipSession(
         const val READ_BATCH_SIZE = 500
         val READ_BATCH_DELAY = 500.milliseconds
         val TYPING_EXPIRY = 15.seconds
+
+        /** After this long without the server, what shows counts as old. */
+        val ABSENCE = 1.minutes
+
+        /** How long the first answer after an [ABSENCE] may take before the app says that what shows is old. */
+        val ABSENCE_GRACE = 1.seconds
+
+        /** How long the phone is without a network before the app says so, while what shows is old anyway. */
+        val OFFLINE_GRACE = 500.milliseconds
+
+        /** Changes of the state come in bursts, such as the settings of a channel. */
+        val SAVE_DELAY = 5.seconds
+
+        /** How far apart the state is saved while the app is on screen, at least. */
+        val SAVE_PACE = 2.minutes
+
+        /** Usually the server has them by then, and there's nothing to keep. */
+        val READS_DELAY = 1.seconds
 
         /** How long the server keeps an event queue the app isn't asking. */
         val LASTING_QUEUE = 24.hours

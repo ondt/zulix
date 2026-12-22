@@ -69,7 +69,7 @@ class HomeViewModel @Inject constructor(
     /** Asks the server for as long as it's collected, so only do that while the dots can be seen. */
     val presence: Flow<Presence?> = session.presence
 
-    /** Null until the first connection. Shared with every screen showing these lists, see [HomeStates]. */
+    /** Null until there's a state to show, saved or the server's. Shared with every screen showing these lists, see [HomeStates]. */
     val uiState: StateFlow<HomeUiState?> = states.home(login)
 
     /** Shows as soon as it's saved, a moment later. */

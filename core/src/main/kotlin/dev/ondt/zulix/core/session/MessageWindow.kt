@@ -127,17 +127,40 @@ class MessageWindow internal constructor(
 
     /** Whether [lo] to [hi] and [ids] are set, which a page shown from before doesn't do. */
     private var opened = false
+    private var openJob: Job? = null
+
+    /**
+     * Whether it opened on what an earlier run saved, before this one heard from the server, and
+     * hasn't gone on from there yet: [settle] does that. Until then it asks the server only for
+     * older messages the store has none of.
+     */
+    private var isSaved = false
+
+    /** With [isSaved], the newest message shown when the new event queue was made: what came after it is to be fetched. */
+    private var savedNewest: Long? = null
+
+    /**
+     * Whether what shows ends with the newest message as of the last time the app was connected.
+     * Until the server says what came since, that counts as the newest.
+     */
+    private var isAtSavedEnd = false
 
     init {
         scope.launch(session.confined) {
             session.windows += this@MessageWindow
             try {
-                launch { session.storeCurrent.drop(1).collect { publish() } }
-                open()
+                launch {
+                    session.storeCurrent.drop(1).collect {
+                        if (it) settle()
+                        publish()
+                    }
+                }
+                startOpening()
                 awaitCancellation()
             } finally {
                 if (anchor == Anchor.FirstUnread) session.remember(narrow, _state.value)
                 session.windows -= this@MessageWindow
+                openJob?.cancel()
                 fetch?.cancel()
                 prefetch?.cancel()
                 check?.cancel()
@@ -151,11 +174,17 @@ class MessageWindow internal constructor(
 
     fun retry() {
         scope.launch(session.confined) {
-            if (opened) _state.update { it.copy(error = null) } else open()
+            if (opened) _state.update { it.copy(error = null) } else startOpening()
         }
     }
 
     // region Opening
+
+    /** Opens, once: an opening still under way starts over. */
+    private fun startOpening() {
+        openJob?.cancel()
+        openJob = scope.launch(session.confined) { open() }
+    }
 
     /**
      * Opens at once from the store where it vouches for the messages around where to open,
@@ -164,17 +193,35 @@ class MessageWindow internal constructor(
      * screen meanwhile, so that what shows is never replaced by another set of messages: from
      * then on, messages only come above and below. Only if the server can't be reached do saved
      * messages show that the store can't vouch for.
+     *
+     * While the whole app shows what an earlier run saved ([ZulipSession.showsSaved]), whatever
+     * is saved of the narrow shows at once. Once the server answered, what's new comes below it
+     * and what was missing comes in among it ([settle]).
      */
     private suspend fun open() {
+        isSaved = false
         session.state.filterNotNull().first()
         // Spans that reach the newest message are only as current as the events, and those an
         // earlier run's queue held come with this run's first answer, which is usually a moment
         // away. Offline, the server is asked after that, and what's saved shows if it can't be.
-        if (!session.isStoreCurrent) withTimeoutOrNull(CURRENT_WAIT) { session.storeCurrent.first { it } }
+        if (!session.isStoreCurrent && !session.showsSaved) withTimeoutOrNull(CURRENT_WAIT) { session.storeCurrent.first { it } }
         val realm = session.state.filterNotNull().first()
         session.store.awaitLoaded()
         _state.update { it.copy(error = null) }
         val position = position(realm)
+        if (session.showsSaved) {
+            val at = position ?: LIVE
+            isSaved = true
+            if (showAround(at, realm) || showUnproven(at, realm)) {
+                isAtSavedEnd = hi == LIVE
+                savedNewest = ids.lastOrNull()
+                publish()
+                // The store may have become current while this read it.
+                if (session.isStoreCurrent) settle()
+                return
+            }
+            isSaved = false
+        }
         if (position != null && showAround(position, realm)) return
         fallback = position
         fetchServer(Fetch.INITIAL, position?.takeIf { it != LIVE }?.let(Anchor::At) ?: anchor, BEFORE, AFTER, includeAnchor = true)
@@ -235,8 +282,9 @@ class MessageWindow internal constructor(
      * server said so, whatever the store vouches for.
      */
     private suspend fun showAround(position: Long, realm: RealmState): Boolean {
-        val plan = opening(position, known(realm), session.store.plausible(narrow).union(proven), session.isStoreCurrent)
-            ?: return false
+        // While the app shows what's saved, a span that reached the newest message last time will do.
+        val isCurrent = session.isStoreCurrent || isSaved
+        val plan = opening(position, known(realm), session.store.plausible(narrow).union(proven), isCurrent) ?: return false
         val span = plan.trusted
         val below = page(realm, plan.from, if (position == LIVE) LIVE else position - 1, descending = true, BEFORE)
         lo = below.bound ?: plan.from
@@ -251,10 +299,74 @@ class MessageWindow internal constructor(
         // A window that only makes the narrow ready checks only what it shows.
         val checks = lo < span.first || (below.bound == null && lo > 0 && prefetches)
         if (checks) uncheckedBelow = span.first
-        publish { it.copy(isLoaded = true, initialAnchor = openingAt(position), isCheckingOlder = checks) }
+        publish { it.copy(isLoaded = true, initialAnchor = openingAt(position), isCheckingOlder = checks && !isSaved) }
         if (checks) checkOlder() else prefetchNearEdge()
         return true
     }
+
+    /**
+     * Shows whatever the store has around [position], for as long as the app shows what's saved:
+     * some of it may be missing, so all of it is checked once the server answers. Returns false
+     * if the store has nothing.
+     */
+    private suspend fun showUnproven(position: Long, realm: RealmState): Boolean {
+        val below = page(realm, 0, if (position == LIVE) LIVE else position - 1, descending = true, BEFORE)
+        val above = if (position == LIVE) Page.NONE else page(realm, position, LIVE, descending = false, AFTER)
+        lo = below.ids.lastOrNull() ?: above.ids.firstOrNull() ?: return false
+        hi = above.bound ?: LIVE
+        requery()
+        if (ids.isEmpty()) {
+            lo = 0
+            hi = -1
+            return false
+        }
+        opened = true
+        uncheckedBelow = ids.last() + 1
+        // The one to open at may be missing: then the next one there is.
+        val at = if (position == LIVE) null else ids.firstOrNull { it >= position }
+        publish { it.copy(isLoaded = true, initialAnchor = at) }
+        return true
+    }
+
+    /**
+     * The store became current, so a window that opened on what's saved goes on from there: it
+     * asks for what came after, unless the store has that from the events of the last run's
+     * queue, and has the server check what the store can't vouch for.
+     */
+    private fun settle() {
+        if (!isSaved || !opened) return
+        isSaved = false
+        val realm = session.state.value ?: return
+        val known = known(realm)
+        val newest = savedNewest
+        if (newest != null) {
+            val span = known.find(newest)
+            val unchecked = uncheckedBelow
+            when {
+                span == null -> uncheckedBelow = newest + 1
+                span.first > lo -> uncheckedBelow = span.first
+                unchecked != null && unchecked > span.first -> uncheckedBelow = null
+            }
+        }
+        if (hi == LIVE) {
+            when {
+                reachesNewest(known, newest ?: 0) -> {
+                    isAtSavedEnd = false
+                    savedNewest = null
+                }
+
+                newest == null -> fetchServer(Fetch.INITIAL, Anchor.Newest, BEFORE, 0, includeAnchor = true)
+
+                else -> fetchServer(Fetch.NEWER, Anchor.At(newest), 0, PAGE, includeAnchor = false)
+            }
+        }
+        checkOlder()
+        requeryLater()
+        prefetchNearEdge()
+    }
+
+    /** Whether the store has everything after [id], with events keeping it so. */
+    private fun reachesNewest(known: Spans, id: Long) = session.isStoreCurrent && known.find(LIVE)?.let { it.first <= id + 1 } == true
 
     /** Shows what the store has around [position], when the server can't be reached. */
     private suspend fun showSaved(position: Long, realm: RealmState) {
@@ -285,7 +397,7 @@ class MessageWindow internal constructor(
     fun loadOlder(): Job = scope.launch(session.confined) {
         val state = _state.value
         if (!opened || fetch?.isActive == true || check?.isActive == true) return@launch
-        if (uncheckedBelow != null) return@launch checkOlder()
+        if (uncheckedBelow != null && !isSaved) return@launch checkOlder()
         if (state.hasOldest || lo <= 0) return@launch
         val realm = session.state.value ?: return@launch
         var span = known(realm).find(lo - 1)
@@ -304,6 +416,16 @@ class MessageWindow internal constructor(
             prefetchNearEdge()
             return@launch
         }
+        if (isSaved) {
+            val found = page(realm, 0, lo - 1, descending = true, PAGE)
+            if (found.ids.isNotEmpty()) {
+                if (uncheckedBelow == null) uncheckedBelow = lo
+                lo = found.ids.last()
+                requery()
+                publish()
+                return@launch
+            }
+        }
         _state.update { it.copy(isLoadingOlder = true, error = null) }
         fetchServer(Fetch.OLDER, Anchor.At(lo), PAGE, 0, includeAnchor = false)
     }
@@ -321,15 +443,27 @@ class MessageWindow internal constructor(
             if (!opened || fetch?.isActive == true || hi == LIVE) return@launch
             span = known(session.state.value ?: return@launch).find(hi + 1)
         }
+        if (span == null && isSaved && hi != LIVE) {
+            // Only what's saved: what lies between is checked once the server answers.
+            hi = page(realm, hi + 1, LIVE, descending = false, PAGE).bound ?: LIVE
+            isAtSavedEnd = hi == LIVE
+            requery()
+            uncheckedBelow = (ids.lastOrNull() ?: lo) + 1
+            savedNewest = ids.lastOrNull()
+            publish()
+            return@launch
+        }
         if (span != null) {
             hi = page(realm, hi + 1, span.last, descending = false, PAGE).bound ?: span.last
+            if (isSaved) isAtSavedEnd = hi == LIVE
             requery()
+            if (isSaved) savedNewest = ids.lastOrNull()
             publish()
             prefetchNearEdge()
             return@launch
         }
         _state.update { it.copy(isLoadingNewer = true, error = null) }
-        val from = if (hi == LIVE) ids.lastOrNull() ?: lo else hi
+        val from = if (hi == LIVE) savedNewest ?: ids.lastOrNull() ?: lo else hi
         fetchServer(Fetch.NEWER, Anchor.At(from), 0, PAGE, includeAnchor = false)
     }
 
@@ -340,7 +474,7 @@ class MessageWindow internal constructor(
      * Where it fails, it stops, and paging up tries again.
      */
     private fun checkOlder() {
-        if (check?.isActive == true) return
+        if (isSaved || check?.isActive == true) return
         val from = uncheckedBelow ?: return
         _state.update { it.copy(isCheckingOlder = true) }
         asked = true
@@ -434,7 +568,7 @@ class MessageWindow internal constructor(
      * then newer. What comes is saved and known, but shows only once the window pages there.
      */
     private fun prefetchNearEdge() {
-        if (!prefetches || !opened || prefetch?.isActive == true || fetch?.isActive == true || check?.isActive == true) return
+        if (!prefetches || !opened || isSaved || prefetch?.isActive == true || fetch?.isActive == true || check?.isActive == true) return
         prefetch = scope.launch(session.confined) {
             val self = coroutineContext.job
             try {
@@ -496,14 +630,23 @@ class MessageWindow internal constructor(
                     if (fetched.proven.isLive) liveProven = true
                 }
                 when (kind) {
-                    Fetch.INITIAL -> if (span != null) {
-                        lo = span.first
-                        hi = span.last
+                    Fetch.INITIAL -> {
+                        isAtSavedEnd = false
+                        if (span != null) {
+                            lo = span.first
+                            hi = span.last
+                        }
                     }
 
                     Fetch.OLDER -> lo = span?.first ?: if (result.foundOldest) 0 else lo
 
-                    Fetch.NEWER -> hi = span?.last ?: hi
+                    Fetch.NEWER -> {
+                        isAtSavedEnd = false
+                        savedNewest = null
+                        // More came than fits a page. But where the store has it all by now, it all shows.
+                        val from = (at as? Anchor.At)?.messageId
+                        if (hi != LIVE || from == null || !reachesNewest(known(realm), from)) hi = span?.last ?: hi
+                    }
                 }
                 requery()
                 opened = true
@@ -524,6 +667,11 @@ class MessageWindow internal constructor(
                 val position = fallback
                 val realm = session.state.value
                 if (kind == Fetch.INITIAL && !opened && position != null && realm != null) showSaved(position, realm)
+                if (kind == Fetch.NEWER && isAtSavedEnd) {
+                    // What came since is still to be fetched: paging down tries again.
+                    isAtSavedEnd = false
+                    publish()
+                }
                 _state.update { it.copy(error = e, isLoadingOlder = false, isLoadingNewer = false) }
             } finally {
                 task?.let(session.tasks::end)
@@ -647,6 +795,19 @@ class MessageWindow internal constructor(
         }
     }
 
+    /**
+     * The store moved these messages, by an event of an earlier run's queue or because a fetch
+     * said so. A conversation whose messages all went to the same place tells where to, as in [movedAway].
+     */
+    internal fun followMove(moved: Map<Long, Conversation>) {
+        val conversation = (narrow as? Narrow.InConversation)?.conversation ?: return
+        if (!opened || ids.isEmpty() || !ids.all { it in moved }) return
+        val destination = ids.mapTo(HashSet()) { moved.getValue(it) }.singleOrNull() ?: return
+        if (destination == conversation) return
+        ids = emptyList()
+        _state.update { it.copy(movedTo = destination, messages = emptyList()) }
+    }
+
     /** After the store committed [change]. */
     internal fun onChange(change: Change) {
         if (!opened) return
@@ -669,9 +830,17 @@ class MessageWindow internal constructor(
         arrived.clear()
         if (!opened) {
             fetch?.cancel()
-            scope.launch(session.confined) { open() }
+            startOpening()
             return
         }
+        if (isSaved) {
+            // Goes on once the store is current, which the first answer on the new queue makes it.
+            savedNewest = ids.lastOrNull()
+            _state.update { it.copy(error = null) }
+            return
+        }
+        // One that asked the server before there was a queue still ends with the newest it knows of.
+        if (!session.isStoreCurrent && _state.value.hasNewest) isAtSavedEnd = true
         // What it showed so far is only known up to now: it goes on from where it started.
         if (check?.isActive == true) {
             check?.cancel()
@@ -705,7 +874,7 @@ class MessageWindow internal constructor(
         pinned.clear()
         pinned += now
         val hasNewest = hi == LIVE && (
-            liveProven ||
+            liveProven || isAtSavedEnd ||
                 (session.isStoreCurrent && realm != null && session.store.trusted(narrow, realm).find(LIVE) != null)
             )
         val newestTopic = (messages.lastOrNull()?.conversation as? Conversation.Topic)?.topic

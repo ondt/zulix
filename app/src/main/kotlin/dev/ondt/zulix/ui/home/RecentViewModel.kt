@@ -63,7 +63,7 @@ class RecentViewModel @Inject constructor(sessions: SessionManager, private val 
     val presence: Flow<Presence?> = session.presence
 
     /**
-     * Null until the first connection. As it opens, the list is [HomeStates.recent], worked out
+     * Null until there's a state to show, saved or the server's. As it opens, the list is [HomeStates.recent], worked out
      * already (the home screen keeps it going), so the first frame has it; the filter field and the
      * sort work theirs out from the same conversations.
      */

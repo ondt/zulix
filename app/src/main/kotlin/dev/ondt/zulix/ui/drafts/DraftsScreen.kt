@@ -86,14 +86,16 @@ import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.ChannelIcon
+import dev.ondt.zulix.ui.components.ConnectionNotice
 import dev.ondt.zulix.ui.components.EmptyState
+import dev.ondt.zulix.ui.components.NoticeMargin
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
+import dev.ondt.zulix.ui.components.noticeRoomOnceShown
 import dev.ondt.zulix.ui.compose.composeTarget
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.MessageContentView
 import dev.ondt.zulix.ui.feed.RecipientBarText
-import dev.ondt.zulix.ui.home.ConnectionBanner
 import dev.ondt.zulix.ui.home.SectionTitle
 import dev.ondt.zulix.ui.home.composeDirectNames
 import dev.ondt.zulix.ui.home.loadingSemantics
@@ -206,8 +208,7 @@ fun DraftsContent(
         containerColor = ZulixTheme.colors.background,
     ) { padding ->
         val bars = padding.behindGestureBar()
-        Column(Modifier.padding(bars).fillMaxSize()) {
-            ConnectionBanner(status)
+        Box(Modifier.padding(bars).fillMaxSize()) {
             val note = stringResource(R.string.drafts_note)
             when {
                 drafts.isEmpty() -> EmptyState(R.drawable.ic_drafts, stringResource(R.string.drafts_empty), text = note)
@@ -240,7 +241,7 @@ fun DraftsContent(
                     LazyColumn(
                         Modifier.fillMaxSize().onTouch { isTouched = it },
                         list,
-                        PaddingValues(bottom = padding.bottomBehind(bars) + DraftGap),
+                        PaddingValues(bottom = padding.bottomBehind(bars) + maxOf(DraftGap, noticeRoomOnceShown(status))),
                         verticalArrangement = Arrangement.spacedBy(DraftGap),
                     ) {
                         item(key = "note") {
@@ -260,6 +261,11 @@ fun DraftsContent(
                     }
                 }
             }
+            ConnectionNotice(
+                status,
+                Modifier.align(Alignment.BottomStart)
+                    .padding(start = NoticeMargin, end = NoticeMargin, bottom = padding.bottomBehind(bars) + NoticeMargin),
+            )
         }
     }
     if (isConfirming) {
@@ -295,7 +301,8 @@ private fun rememberRendered(
     val latestCanSwap by rememberUpdatedState(canSwap)
     // Again once the connection is back, if there was none.
     LaunchedEffect(text, isLive) {
-        if (content != null) return@LaunchedEffect
+        // Without a connection there's no asking.
+        if (content != null || !isLive) return@LaunchedEffect
         val result = render(text) ?: return@LaunchedEffect
         snapshotFlow { latestCanSwap() }.first { it }
         content = result

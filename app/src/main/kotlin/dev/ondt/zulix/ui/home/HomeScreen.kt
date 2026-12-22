@@ -93,14 +93,18 @@ import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.Avatar
+import dev.ondt.zulix.ui.components.BesideButton
 import dev.ondt.zulix.ui.components.ChannelIcon
+import dev.ondt.zulix.ui.components.ConnectionNotice
 import dev.ondt.zulix.ui.components.EmptyState
+import dev.ondt.zulix.ui.components.NoticeMargin
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.WithPresence
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.components.channelClickable
 import dev.ondt.zulix.ui.components.errorMessage
+import dev.ondt.zulix.ui.components.noticeRoom
 import dev.ondt.zulix.ui.content.InlineText
 import dev.ondt.zulix.ui.drafts.DraftsScreen
 import dev.ondt.zulix.ui.fabLook
@@ -168,7 +172,11 @@ fun HomeContent(
 ) {
     val tabs = layout.tabs
     var chosen by rememberSaveable { mutableStateOf<HomeView?>(null) }
-    val start = HomeView.start(tabs, state?.realm?.settings?.homeView)
+    // The one it opened on stays the start: fresh data with another home view doesn't take the tab
+    // you're looking at away.
+    val homeView = state?.realm?.settings?.homeView
+    val openedOn = remember(homeView != null) { homeView }
+    val start = HomeView.start(tabs, openedOn)
     // A tab you've just removed in Customize tabs leaves you on the first one.
     val view = chosen?.takeIf { it in tabs || it == HomeView.MORE } ?: start
     val viewStates = rememberSaveableStateHolder()
@@ -212,8 +220,7 @@ fun HomeContent(
                                     onSearch = { onNavigate(Screen.Search()) },
                                     actions = { ViewActions(tab, state) },
                                 )
-                                Column(Modifier.padding(sides).consumeWindowInsets(sides).fillMaxSize()) {
-                                    ConnectionBanner(status)
+                                Box(Modifier.padding(sides).consumeWindowInsets(sides).fillMaxSize()) {
                                     if (tab == HomeView.MORE) {
                                         MoreTab(state, layout, draftCount, onOpen = open, onNavigate)
                                     } else {
@@ -221,13 +228,22 @@ fun HomeContent(
                                             tab,
                                             serverAddress,
                                             state,
+                                            status,
                                             error,
                                             presence,
-                                            ListPadding,
+                                            PaddingValues(bottom = noticeRoom()),
                                             onNavigate,
                                             onOpenView = { other -> if (other in tabs) chosen = other else open(other) },
                                         )
                                     }
+                                    ConnectionNotice(
+                                        status,
+                                        Modifier.align(Alignment.BottomStart).padding(
+                                            start = NoticeMargin,
+                                            end = if (tab == HomeView.MORE) NoticeMargin else BesideButton,
+                                            bottom = NoticeMargin,
+                                        ),
+                                    )
                                 }
                             }
                         }
@@ -269,16 +285,21 @@ fun HomeListContent(
     containerColor = ZulixTheme.colors.background,
 ) { padding ->
     val bars = padding.behindGestureBar()
-    Column(Modifier.padding(bars).fillMaxSize()) {
-        ConnectionBanner(status)
+    Box(Modifier.padding(bars).fillMaxSize()) {
         HomeList(
             view,
             serverAddress,
             state,
+            status,
             error,
             presence,
-            PaddingValues(bottom = padding.bottomBehind(bars) + ListPadding.calculateBottomPadding()),
+            PaddingValues(bottom = padding.bottomBehind(bars) + noticeRoom()),
             onNavigate,
+        )
+        ConnectionNotice(
+            status,
+            Modifier.align(Alignment.BottomStart)
+                .padding(start = NoticeMargin, end = BesideButton, bottom = padding.bottomBehind(bars) + NoticeMargin),
         )
     }
 }
@@ -301,6 +322,7 @@ private fun HomeList(
     view: HomeView,
     serverAddress: String,
     state: HomeUiState?,
+    status: ConnectionStatus,
     error: Throwable?,
     presence: Flow<Presence?>,
     listPadding: PaddingValues,
@@ -309,10 +331,15 @@ private fun HomeList(
     onOpenView: (HomeView) -> Unit = { onNavigate(it.toScreen()) },
 ) {
     when {
-        state == null -> FirstConnection(serverAddress, error)
+        // Past the first connection, or without one, the lists are only being worked out: a moment.
+        state == null -> if (status == ConnectionStatus.CONNECTING) FirstConnection(serverAddress, error)
+
         view == HomeView.INBOX -> InboxTab(state, listPadding, onNavigate, onOpenView)
+
         view == HomeView.RECENT -> RecentList(listPadding, onNavigate)
+
         view == HomeView.CHANNELS -> ChannelsTab(state.channels, listPadding, onNavigate)
+
         view == HomeView.DIRECT -> DirectTab(state, presence, listPadding, onNavigate)
     }
 }
@@ -404,23 +431,7 @@ private fun MoreTab(
     Spacer(Modifier.height(18.dp))
     MenuRow(R.drawable.ic_edit, stringResource(R.string.customize_tabs), Modifier.clickable { onNavigate(Screen.CustomizeTabs) })
     MenuRow(R.drawable.ic_gear, stringResource(R.string.settings), Modifier.clickable { onNavigate(Screen.Settings) })
-}
-
-@Composable
-fun ConnectionBanner(status: ConnectionStatus) {
-    val text = when (status) {
-        ConnectionStatus.RECONNECTING -> R.string.reconnecting
-        ConnectionStatus.WAITING_FOR_NETWORK -> R.string.waiting_for_network
-        ConnectionStatus.CONNECTING, ConnectionStatus.LIVE -> return
-    }
-    Row(
-        Modifier.fillMaxWidth().background(ZulixTheme.colors.composeArea).padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
-        Text(stringResource(text), style = MaterialTheme.typography.bodySmall)
-    }
+    Spacer(Modifier.height(noticeRoom()))
 }
 
 @Composable
@@ -435,8 +446,6 @@ private fun FirstConnection(serverAddress: String, error: Throwable?) = Column(
     // What it's waiting for, which stays through an error: the next try is the same step.
     StartupTasks(fallback = if (error == null) stringResource(R.string.connecting, serverAddress) else null)
 }
-
-private val ListPadding = PaddingValues(bottom = 88.dp) // room for the floating button
 
 // region Inbox
 

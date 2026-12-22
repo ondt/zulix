@@ -96,7 +96,6 @@ import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.compose.composeTarget
 import dev.ondt.zulix.ui.compose.folded
 import dev.ondt.zulix.ui.compose.suggestTopics
-import dev.ondt.zulix.ui.home.ConnectionBanner
 import dev.ondt.zulix.ui.home.loadingSemantics
 import dev.ondt.zulix.ui.home.nameStyle
 import dev.ondt.zulix.ui.newconversation.Choice

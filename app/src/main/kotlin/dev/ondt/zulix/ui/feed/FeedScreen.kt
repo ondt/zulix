@@ -94,11 +94,14 @@ import dev.ondt.zulix.ui.MessagePlace
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
+import dev.ondt.zulix.ui.components.ConnectionNotice
 import dev.ondt.zulix.ui.components.EmptyState
+import dev.ondt.zulix.ui.components.NoticeMargin
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.components.channelClickable
 import dev.ondt.zulix.ui.components.errorMessage
+import dev.ondt.zulix.ui.components.noticeRoomOnceShown
 import dev.ondt.zulix.ui.components.withoutBottom
 import dev.ondt.zulix.ui.compose.ComposeBox
 import dev.ondt.zulix.ui.compose.EditBox
@@ -115,7 +118,6 @@ import dev.ondt.zulix.ui.content.LocalPictureToShow
 import dev.ondt.zulix.ui.content.PictureToShow
 import dev.ondt.zulix.ui.content.viewerImages
 import dev.ondt.zulix.ui.home.ChannelLabel
-import dev.ondt.zulix.ui.home.ConnectionBanner
 import dev.ondt.zulix.ui.home.StartupTasks
 import dev.ondt.zulix.ui.home.composeDirectNames
 import dev.ondt.zulix.ui.home.conversationTitle
@@ -128,9 +130,11 @@ import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.toScreen
 import dev.ondt.zulix.ui.widget.LocalWidgetHost
 import dev.ondt.zulix.ui.widget.copyText
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
 fun FeedScreen(
@@ -417,13 +421,13 @@ fun FeedContent(
         // With a text box, the bottom is the box's to fill, in its own color.
         val bars = if (composeBox != null) padding.withoutBottom() else padding.behindGestureBar()
         Column(Modifier.padding(bars).consumeWindowInsets(bars).fillMaxSize().imePadding()) {
-            ConnectionBanner(status)
             Box(Modifier.weight(1f)) {
                 val feed = state?.feed
                 val error = feed?.error
                 when {
                     // A tab may be the first screen after a start, which tells what it waits for.
-                    state == null || feed == null || (!feed.isLoaded && error == null) -> Loading(showsTasks = onBack == null)
+                    state == null || feed == null || (!feed.isLoaded && error == null) ->
+                        Loading(showsTasks = onBack == null, isSlow = status == ConnectionStatus.CONNECTING)
 
                     !feed.isLoaded && error != null -> EmptyState(
                         R.drawable.ic_exclamation_circle,
@@ -444,8 +448,12 @@ fun FeedContent(
                         pressed,
                         opened,
                         bottomPadding = if (composeBox == null) padding.bottomBehind(bars) else 0.dp,
+                        // At the top end of a list from the bottom up, so nothing moves when it comes.
+                        topPadding = noticeRoomOnceShown(status),
                     )
                 }
+                // At the top, as the bottom is where you read and write.
+                ConnectionNotice(status, Modifier.align(Alignment.TopCenter).padding(NoticeMargin))
                 // Above the text box and the keyboard, rather than on or behind them.
                 if (composeBox != null) SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
             }
@@ -460,15 +468,26 @@ fun FeedContent(
     }
 }
 
+/** Unless it's sure to be [isSlow], nothing shows at first: reading saved messages takes a moment, and a spinner would flash. */
 @Composable
-private fun Loading(showsTasks: Boolean) = Column(
-    Modifier.fillMaxSize().padding(32.dp).loadingSemantics(),
-    verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-    horizontalAlignment = Alignment.CenterHorizontally,
-) {
-    CircularProgressIndicator()
-    if (showsTasks) StartupTasks()
+private fun Loading(showsTasks: Boolean, isSlow: Boolean) {
+    var isShown by remember { mutableStateOf(isSlow) }
+    LaunchedEffect(Unit) {
+        delay(SPINNER_DELAY)
+        isShown = true
+    }
+    if (!isShown) return
+    Column(
+        Modifier.fillMaxSize().padding(32.dp).loadingSemantics(),
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        CircularProgressIndicator()
+        if (showsTasks) StartupTasks()
+    }
 }
+
+private val SPINNER_DELAY = 250.milliseconds
 
 @Composable
 private fun barColor(narrow: Narrow, realm: RealmState?) = with(ZulixTheme.colors) {
@@ -553,6 +572,7 @@ private fun MessageList(
     pressed: PressedMessage?,
     opened: Screen.Feed?,
     bottomPadding: Dp,
+    topPadding: Dp,
 ) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val items = state.items
     val feed = state.feed
@@ -608,7 +628,7 @@ private fun MessageList(
         LazyColumn(
             Modifier.fillMaxSize().background(background).onPlaced { viewport.coordinates = it },
             list,
-            PaddingValues(top = FeedPadding, bottom = FeedPadding + bottomPadding),
+            PaddingValues(top = FeedPadding + topPadding, bottom = FeedPadding + bottomPadding),
             reverseLayout = true,
         ) {
             if (feed.isLoadingNewer) item(key = "newer") { EdgeProgress() }
@@ -792,14 +812,23 @@ private fun LoadAtEdges(list: LazyListState, actions: FeedActions) {
 
 private const val EDGE = 15
 
-/** Stays at the bottom when a message arrives there, and goes there when you send one. */
+/** Rows, so a message or two with a date and the like above them are fewer. */
+private const val MANY_AT_ONCE = 6
+
+/**
+ * Stays at the bottom when a message arrives there, and goes there when you send one. When many
+ * come at once, as after a time without a connection, it stays where you were reading, with the
+ * first of them right below.
+ */
 @Composable
 private fun FollowNewest(list: LazyListState, items: List<FeedItem>, hasNewest: Boolean) {
     val newest = items.firstOrNull()
     var previousKey by remember { mutableStateOf(newest?.key) }
     LaunchedEffect(newest?.key) {
         if (newest?.key == previousKey) return@LaunchedEffect
+        val arrived = items.indexOfFirst { it.key == previousKey }
         previousKey = newest?.key
+        if (arrived > MANY_AT_ONCE && newest !is FeedItem.Outgoing) return@LaunchedEffect
         // The list holds its place by key, so an item that was at the bottom is now just above it.
         if (hasNewest && (newest is FeedItem.Outgoing || list.firstVisibleItemIndex <= 3)) list.animateScrollToItem(0)
     }

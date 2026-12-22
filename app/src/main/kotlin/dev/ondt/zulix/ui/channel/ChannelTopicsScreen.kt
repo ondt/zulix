@@ -61,10 +61,13 @@ import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
+import dev.ondt.zulix.ui.components.ConnectionNotice
 import dev.ondt.zulix.ui.components.EmptyState
+import dev.ondt.zulix.ui.components.NoticeMargin
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.components.errorMessage
+import dev.ondt.zulix.ui.components.noticeRoomOnceShown
 import dev.ondt.zulix.ui.fabLook
 import dev.ondt.zulix.ui.home.ConversationListItem
 import dev.ondt.zulix.ui.home.ConversationRow
@@ -87,6 +90,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -104,8 +108,8 @@ data class ChannelTopicsUiState(
     val error: Throwable? = null,
 )
 
-/** How the last refresh went, or null while it's under way, and whether you asked for it. */
-private data class Refresh(val result: Result<Unit>?, val isAsked: Boolean = false)
+/** How the last refresh went, or null while it's under way or waits for the connection, and whether you asked for it. */
+private data class Refresh(val result: Result<Unit>?, val isAsked: Boolean = false, val isWaiting: Boolean = false)
 
 private const val PAGE = 30
 
@@ -118,6 +122,8 @@ class ChannelTopicsViewModel @AssistedInject constructor(@Assisted private val c
     }
 
     private val session = sessions.requireLogin().session
+
+    val status: StateFlow<ConnectionStatus> = session.status
 
     private val refresh = MutableStateFlow(Refresh(null))
 
@@ -134,7 +140,7 @@ class ChannelTopicsViewModel @AssistedInject constructor(@Assisted private val c
                 realm,
                 topics = shown.takeUnless { it.isFromHistory && it.topics.isEmpty() }
                     ?.let { realm.topicRows(channelId, it.topics, saved.orEmpty(), previews) },
-                isFetching = refresh.result == null && (shown.isFromHistory || refresh.isAsked),
+                isFetching = refresh.result == null && !refresh.isWaiting && (shown.isFromHistory || refresh.isAsked),
                 error = refresh.result?.exceptionOrNull(),
             )
         }.flowOn(Dispatchers.Default).stateIn(
@@ -198,10 +204,18 @@ class ChannelTopicsViewModel @AssistedInject constructor(@Assisted private val c
         }
     }
 
-    /** Fetches the list again: quietly, unless you [asked]. */
+    /**
+     * Fetches the list again: quietly, unless you [asked]. With topics to show meanwhile, it waits
+     * until there's a connection: the notice says that they may be out of date.
+     */
     fun load(asked: Boolean = false) {
         refresh.value = Refresh(null, asked)
         viewModelScope.launch {
+            if (!asked && status.value != ConnectionStatus.LIVE && session.shownTopics(channelId).first().topics.isNotEmpty()) {
+                refresh.value = Refresh(null, isWaiting = true)
+                status.first { it == ConnectionStatus.LIVE }
+                refresh.value = Refresh(null)
+            }
             val result = try {
                 Result.success(session.refreshTopicList(channelId))
             } catch (e: IOException) {
@@ -263,6 +277,7 @@ fun ChannelTopicsScreen(
         hiltViewModel<ChannelTopicsViewModel, ChannelTopicsViewModel.Factory>(key = "topics$channelId") { it.create(channelId) },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val status by viewModel.status.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val resources = LocalResources.current
     LaunchedEffect(viewModel) {
@@ -272,7 +287,7 @@ fun ChannelTopicsScreen(
     }
     ChannelTopicsContent(
         channelId, state, onBack, onNavigate, onShowFeed, { viewModel.load(asked = true) }, viewModel::onVisible,
-        viewModel::markAllRead, snackbar,
+        viewModel::markAllRead, snackbar, status,
     )
 }
 
@@ -288,6 +303,7 @@ fun ChannelTopicsContent(
     onVisible: (IntRange) -> Unit = {},
     onMarkAllRead: () -> Unit = {},
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
+    status: ConnectionStatus = ConnectionStatus.LIVE,
 ) {
     val listState = rememberLazyListState()
     LaunchedEffect(listState) {
@@ -348,10 +364,17 @@ fun ChannelTopicsContent(
             // the first one shown would stay out of view.
             if (topics != null && error != null) FetchFailed(error, onRetry)
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                ChannelTopicsList(state, listState, padding.bottomBehind(bars), onNavigate, onRetry)
+                val bottom = padding.bottomBehind(bars)
+                ChannelTopicsList(state, listState, bottom + ButtonRoom + noticeRoomOnceShown(status), onNavigate, onRetry)
                 if (state?.isFetching == true && topics != null) {
                     LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
                 }
+                // Above the button, which is too wide to have it beside.
+                ConnectionNotice(
+                    status,
+                    Modifier.align(Alignment.BottomCenter)
+                        .padding(start = NoticeMargin, end = NoticeMargin, bottom = bottom + ButtonRoom),
+                )
             }
         }
     }
@@ -381,7 +404,7 @@ private fun ChannelTopicsList(
             LazyColumn(
                 Modifier.fillMaxSize(),
                 listState,
-                contentPadding = PaddingValues(bottom = bottomPadding + 88.dp),
+                contentPadding = PaddingValues(bottom = bottomPadding),
             ) {
                 items(topics, key = { it.conversation.key() }) { row ->
                     ConversationListItem(row, state.realm, Modifier.animateItem(), showChannel = false) {
@@ -392,6 +415,9 @@ private fun ChannelTopicsList(
         }
     }
 }
+
+/** The floating button with its margins. */
+private val ButtonRoom = 88.dp
 
 /** The list couldn't be fetched, while topics are shown: they may be out of date. */
 @Composable

@@ -167,16 +167,16 @@ class HomeStates @Inject constructor(
         }
     }
 
-    /** Null until the first connection. */
+    /** Null until there's a state to show, saved or the server's. */
     fun home(login: SessionState.LoggedIn): StateFlow<HomeUiState?> = lists(login).home
 
-    /** Recent's conversations and its saved filters. Null until the first connection. */
+    /** Recent's conversations and its saved filters. Null until there's a state to show, saved or the server's. */
     fun recentBase(login: SessionState.LoggedIn): StateFlow<RecentBase?> = lists(login).recentBase
 
-    /** Recent as it opens: the filter field empty and newest first. Null until the first connection. */
+    /** Recent as it opens: the filter field empty and newest first. Null until there's a state to show, saved or the server's. */
     fun recent(login: SessionState.LoggedIn): StateFlow<RecentUiState?> = lists(login).recent
 
-    /** Everyone and every channel New conversation lists, in its order. Null until the first connection. */
+    /** Everyone and every channel New conversation lists, in its order. Null until there's a state to show, saved or the server's. */
     fun picker(login: SessionState.LoggedIn): StateFlow<PickerChoices?> = lists(login).picker
 
     /**
