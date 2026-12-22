@@ -133,12 +133,7 @@ class MessageStore(
     private val onError: (Throwable) -> Unit = {},
     /** Whether the phone is on Wi-Fi or another network that doesn't count data. */
     private val unmetered: Flow<Boolean> = flowOf(true),
-    /**
-     * Messages marked read here whose request to the server isn't done yet, so that a fetch
-     * that answers before the server heard doesn't make them unread again. Asked on [confined].
-     */
-    private val pendingRead: () -> Set<Long> = { emptySet() },
-    /** What else you changed that the server hasn't confirmed, which a fetch doesn't undo either. */
+    /** What you changed that the server hasn't confirmed, which a fetch doesn't undo either. */
     private val localChanges: LocalChanges = LocalChanges.None,
     /**
      * Asked on [confined] before pruning, for the messages open screens show, which stay. From
@@ -1020,8 +1015,6 @@ class MessageStore(
     private data class Fetched(
         val messages: MessagesResult,
         val missed: MutableList<MessageDb.() -> Unit>,
-        /** Marked read here but not yet on the server when the fetch went out. */
-        val readBefore: Set<Long>,
         val changes: LocalChanges.Watch,
     ) {
         /** The lowest ID the batch vouches for: 0 if it reached the first message, null if it's empty otherwise. */
@@ -1049,10 +1042,9 @@ class MessageStore(
         touches.incrementAndGet()
         val missed = ArrayList<MessageDb.() -> Unit>()
         missedByFetch += missed
-        val readBefore = pendingRead().toSet()
         val changes = localChanges.watch()
         try {
-            return Fetched(request(), missed, readBefore, changes)
+            return Fetched(request(), missed, changes)
         } catch (e: Throwable) {
             missedByFetch.remove(missed)
             changes.end()
@@ -1069,7 +1061,7 @@ class MessageStore(
             throw e
         }
         val missed = missed.toList()
-        val rows = parsed.changedHere(readBefore + pendingRead(), changes)
+        val rows = changes.over(parsed)
         release()
         read(writes = true) { transaction { write(rows, missed) } }
     }
@@ -1108,7 +1100,7 @@ class MessageStore(
         }
         // Back on confined: the events that came while parsing are in missed too.
         val missed = fetched?.missed?.toList().orEmpty()
-        val messages = fetched?.let { parsed?.changedHere(it.readBefore + pendingRead(), it.changes) }
+        val messages = fetched?.let { fetch -> parsed?.let(fetch.changes::over) }
         fetched?.release()
         read(writes = true) {
             transaction {
@@ -1647,16 +1639,11 @@ class MessageStore(
         if (messages.isEmpty()) return
         val parsed = withContext(parsing) { messages.map { StoredMessage.from(it, selfUserId) } }
         val changes = localChanges.watch()
-        val rows = parsed.changedHere(pendingRead(), changes)
+        val rows = changes.over(parsed)
         changes.end()
         touches.incrementAndGet()
         read(writes = true) { upsert(rows) }
     }
-
-    /** With the read flag on those marked read here ([read]), and your other [changes], whatever the server said. On [confined]. */
-    private fun List<StoredMessage>.changedHere(read: Set<Long>, changes: LocalChanges.Watch): List<StoredMessage> = changes.over(
-        if (read.isEmpty()) this else map { if (it.id in read) it.copy(flags = it.flags or MessageFlags.READ) else it },
-    )
 
     /**
      * The saved messages with reactions, and which of [ids] are saved. Only the continuous

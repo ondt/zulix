@@ -451,14 +451,17 @@ class ZulipApi(
         call<JsonObject>(HttpMethod.Delete, "reminders/$reminderId")
     }
 
-    suspend fun updateFlag(messageIds: Collection<Long>, flag: String, add: Boolean) {
-        call<JsonObject>(HttpMethod.Post, "messages/flags") {
+    /** Returns the channels whose messages stayed read, because only those of channels you're in can be unread. */
+    suspend fun updateFlag(messageIds: Collection<Long>, flag: String, add: Boolean): Set<Int> {
+        @Serializable
+        class Answer(@SerialName("ignored_because_not_subscribed_channels") val ignored: Set<Int> = emptySet())
+        return call<Answer>(HttpMethod.Post, "messages/flags") {
             form(
                 "messages" to messageIds.joinToString(",", "[", "]"),
                 "op" to if (add) "add" else "remove",
                 "flag" to flag,
             )
-        }
+        }.ignored
     }
 
     suspend fun setReaction(messageId: Long, emoji: Emoji, add: Boolean) {

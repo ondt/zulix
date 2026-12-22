@@ -193,7 +193,7 @@ class ZulipSession(
     /** The saved messages, for the lists of conversations and the emoji you use. */
     val store = MessageStore(
         messageDb, scope, confined, storeDispatcher, dispatcher, now, historyLimits, onHistoryError,
-        connectivity.isUnmetered, pendingRead = { pendingRead },
+        connectivity.isUnmetered,
         localChanges = waiting, hold = { windows.flatMapTo(HashSet()) { it.hold() } }, tasks = tasks,
     )
 
@@ -663,7 +663,6 @@ class ZulipSession(
         // Not ended by a failure: the tries after it are the same task, which is what the screen waits for.
         tasks.show(Task.LoadingAccount(Task.LoadingAccount.Phase.Waiting))
         val times = RegisterTimes(api.timeSource)
-        val confirmed = LinkedHashSet<Long>().also { confirmedReads = it }
         val watch = waiting.watch()
         val snapshot = try {
             api.register(idleQueueTimeout = if (lasting) LASTING_QUEUE.inWholeSeconds.toInt() else null) { progress ->
@@ -681,11 +680,9 @@ class ZulipSession(
             // Until the next try, the screen waits for the account, not for a step of a try that failed.
             tasks.update(Task.LoadingAccount())
             if (e !is CancellationException) debugLog("Register: failed ${times.failed()}")
-            confirmedReads = null
             watch.end()
             throw e
         }
-        confirmedReads = null
         times.decoded()
         if (isClosed) {
             deleteQueues(listOf(snapshot.queueId))
@@ -695,18 +692,27 @@ class ZulipSession(
         val shown = _state.value
         val before = shown?.channels?.keys
         if (shown != null) wasShown = true
-        // Messages read here that the server didn't know of yet when it made this stay read.
-        val readHere = pendingRead + confirmed
+        // What you changed that the server didn't know of yet when it made this stays as you left it.
         val told = RealmState.from(snapshot)
         waiting.hearState { key ->
             when (key) {
-                is ChangeKey.Flag -> if (key.flag == MessageFlag.STARRED) onOrOff(key.messageId in told.starred) else null
+                is ChangeKey.Flag -> when (key.flag) {
+                    MessageFlag.STARRED -> onOrOff(key.messageId in told.starred)
+
+                    // The server may leave out old unread messages.
+                    MessageFlag.READ -> onOrOff(key.messageId !in told.unreads).takeUnless { it.isOn && told.oldUnreadsMissing }
+
+                    else -> null
+                }
+
                 is ChangeKey.Reaction -> null
+
                 is ChangeKey.Topic -> JsonPrimitive(told.visibility(key.topic).apiValue)
+
                 is ChangeKey.Setting -> snapshot.userSettings[key.name]
             }
         }
-        val state = watch.over(told).let { it.copy(unreads = it.unreads.remove(readHere)) }
+        val state = watch.over(told)
         watch.end()
         _state.value = state
         val isFirst = !isRegistered
@@ -770,9 +776,6 @@ class ZulipSession(
 
     /** Messages sent before the queue in use was made, which it may bring no event for. */
     private val sentBefore = HashSet<Long>()
-
-    /** While register is under way: the messages the server took as read meanwhile, which its answer may not show. */
-    private var confirmedReads: MutableSet<Long>? = null
 
     /** The channels you were in when the queues being drained were saved. */
     private var subscribedBefore: Set<Int>? = null
@@ -905,16 +908,11 @@ class ZulipSession(
 
     // region What the next start opens from
 
-    private val readsChanged = Channel<Unit>(Channel.CONFLATED)
-
     /** Held while something is written. */
     private val saving = Mutex()
 
     /** The state as last written, or null if none was in this run. Guarded by [saving]. */
     private var savedState: RealmState? = null
-
-    /** The pending reads as last written or read. Guarded by [saving]. */
-    private var savedReads: Set<Long> = emptySet()
 
     private var openingSaved: Deferred<Unit>? = null
 
@@ -937,21 +935,14 @@ class ZulipSession(
 
     private suspend fun openFrom(saved: SavedParts, started: TimeMark) {
         try {
-            val (bytes, reads) = withContext(savingDispatcher) {
-                saved.read(SavedParts.Part.STATE) to saved.read(SavedParts.Part.PENDING_READS)?.decodeToString()
-                    ?.lines()?.mapNotNullTo(LinkedHashSet()) { it.toLongOrNull() }.orEmpty()
-            }
-            if (reads.isNotEmpty()) {
-                saving.withLock { savedReads = reads }
-                tellRead(reads)
-            }
+            val bytes = withContext(savingDispatcher) { saved.read(SavedParts.Part.STATE) }
             if (bytes == null) return
             val realm = withContext(dispatcher) { SavedRealm.decode(bytes, now()) }
             // Without its messages, or beside those of another server version, it isn't worth much.
             val queues = store.queues()
             val current = realm?.takeIf { it.featureLevel == queues?.featureLevel }?.let { withStored(it) }
             if (current == null || _state.value != null || isClosed) return
-            _state.value = waiting.over(current).let { it.copy(unreads = it.unreads.remove(pendingRead)) }
+            _state.value = waiting.over(current)
             isFromSaved = true
             store.resumeHere()
             takeUp(queues)
@@ -994,12 +985,11 @@ class ZulipSession(
     }
 
     /**
-     * Saves [state] for the next start, and the reads the server hasn't heard of: call it when the
-     * app leaves the screen. While it's on screen, the session does it now and then by itself.
+     * Saves [state] for the next start: call it when the app
+     * leaves the screen. While it's on screen, the session does it now and then by itself.
      */
     suspend fun saveState() {
         val saved = savedParts ?: return
-        saveReads(saved)
         saving.withLock {
             // What openSaved found is there already. Only what the server said since is worth saving.
             val state = withContext(confined) { _state.value.takeIf { isRegistered && !isClosed } } ?: return
@@ -1013,24 +1003,6 @@ class ZulipSession(
             } catch (e: Exception) {
                 debugLog("Saved state: not written: $e")
             }
-        }
-    }
-
-    private suspend fun saveReads(saved: SavedParts) = saving.withLock {
-        writeReads(saved, withContext(confined) { if (isClosed) savedReads else pendingRead.toSet() })
-    }
-
-    /** Call it with [saving] held. */
-    private suspend fun writeReads(saved: SavedParts, reads: Set<Long>) {
-        if (reads == savedReads) return
-        try {
-            val bytes = if (reads.isEmpty()) null else reads.joinToString("\n").encodeToByteArray()
-            withContext(savingDispatcher) { saved.write(SavedParts.Part.PENDING_READS, bytes) }
-            savedReads = reads
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            debugLog("Saved reads: not written: $e")
         }
     }
 
@@ -1050,12 +1022,6 @@ class ZulipSession(
     init {
         if (savedParts != null) {
             scope.launch(confined) { keepState() }
-            scope.launch(confined) {
-                for (change in readsChanged) {
-                    delay(READS_DELAY)
-                    saveReads(savedParts)
-                }
-            }
         }
     }
 
@@ -1082,8 +1048,7 @@ class ZulipSession(
 
     /**
      * For starting over with nothing saved but the same login: stops making event queues and saving
-     * the state. What the server may not have heard of yet outlives this session: messages marked
-     * read in [SavedParts.Part.PENDING_READS], and your other changes in [SavedParts.Part.CHANGES].
+     * the state. What the server may not have heard of yet outlives this session, in [SavedParts.Part.CHANGES].
      * Returns the event queues on the server that nothing needs any more.
      */
     suspend fun retire(): List<String> {
@@ -1092,7 +1057,6 @@ class ZulipSession(
             isClosed = true
             // First, as it works even if the saved messages can't be read.
             waiting.close()
-            savedParts?.let { saving.withLock { writeReads(it, pendingRead.toSet()) } }
             val saved = store.queues()
             val ids = listOfNotNull(queue?.id, saved?.live?.id) + (draining + saved?.draining.orEmpty()).map { it.id }
             queue = null
@@ -1886,9 +1850,6 @@ class ZulipSession(
 
     // region Flags
 
-    private val pendingRead = LinkedHashSet<Long>()
-    private var readFlusher: Job? = null
-
     private val _markReadOnScroll = MutableStateFlow(MarkReadOnScroll.DEFAULT)
 
     /** This phone's "Automatically mark messages as read" for the account. The app keeps it and sets it. */
@@ -1909,91 +1870,92 @@ class ZulipSession(
         if (_markReadOnScroll.value.marksSeen(narrow, desktop)) markRead(messageIds)
     }
 
-    /** Marks messages read here at once, and on the server in batches, whatever [markReadOnScroll] says. */
+    /** Marks messages read, as [WaitingChanges], whatever [markReadOnScroll] says. */
     fun markRead(messageIds: Collection<Long>) {
-        scope.launch(confined) {
-            val unreads = _state.value?.unreads ?: return@launch
-            val unread = messageIds.filter { it in unreads }
-            if (unread.isEmpty()) return@launch
-            apply(Event.UpdateFlags(op = "add", flag = MessageFlag.READ, messages = unread))
-            tellRead(unread)
+        scope.launch(confined) { read(messageIds) }
+    }
+
+    /** Shows those that are unread as read, and has the server mark them, soon. On [confined]. */
+    private fun read(messageIds: Collection<Long>): List<WaitingChanges.Change> {
+        val unreads = _state.value?.unreads ?: return emptyList()
+        val keys = messageIds.filter { it in unreads }.map { ChangeKey.Flag(it, MessageFlag.READ) }
+        return waiting.set(keys, ON, place = { key -> unreads.conversationOf(key.messageId!!)?.place(key.messageId in unreads.mentions) }) {
+            OFF
         }
     }
 
-    /** Has the server mark these read, soon. On [confined]. */
-    private fun tellRead(ids: Collection<Long>) {
-        pendingRead += ids
-        readsChanged.trySend(Unit)
-        if (readFlusher?.isActive != true) readFlusher = scope.launch(confined) { flushRead() }
+    /**
+     * Marks messages read that you saw outside the app, in a notification, so this session may not
+     * have them yet. Returns once the server has it, which may take long. Works without [run], too.
+     */
+    suspend fun markReadOutside(messageIds: Collection<Long>) {
+        openSaved()
+        waiting.makeAndWait {
+            val marked = read(messageIds) + waiting.set(messageIds.map { ChangeKey.Flag(it, MessageFlag.READ) }, ON) { OFF }
+            waiting.tryNow()
+            marked
+        }
     }
 
-    private suspend fun flushRead() {
-        var failures = 0
-        while (pendingRead.isNotEmpty()) {
-            delay(READ_BATCH_DELAY)
-            val batch = pendingRead.take(READ_BATCH_SIZE).toSet()
-            try {
-                api.updateFlag(batch, MessageFlag.READ, add = true)
-                confirmedReads?.addAll(batch)
-                pendingRead -= batch
-                failures = 0
-                readsChanged.trySend(Unit)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                val isPermanent = e is ZulipException && e.httpStatus in 400..499 && e.retryAfter == null
-                if (isPermanent) {
-                    pendingRead -= batch
-                    readsChanged.trySend(Unit)
-                } else {
-                    val wait = backoff(failures++)
-                    // Connecting cuts the wait short: the server is there again.
-                    if (_status.value == ConnectionStatus.LIVE) {
-                        delay(wait)
-                    } else {
-                        withTimeoutOrNull(wait) { _status.first { it == ConnectionStatus.LIVE } }
-                    }
-                }
-            }
-        }
+    /** Where a message is, as the server says it of one that became unread. */
+    private fun Conversation.place(isMentioned: Boolean) = when (this) {
+        is Conversation.Topic -> Event.MessageDetail("stream", isMentioned, channelId = channelId, topic = topic)
+        is Conversation.Direct -> Event.MessageDetail("private", isMentioned, userIds = otherUserIds)
     }
 
     /**
      * Marks a whole conversation read, as the count in the web app's recent conversations does
-     * (unread_ops.mark_topic_as_read and mark_pm_as_read). Shows at once. A topic goes to the
-     * server as a narrow, which reaches unread messages this session doesn't know of; should
-     * that fail, the ones it knows go in the usual batches. A direct conversation sends the ones
-     * it knows, as the web app does. So does a topic while what shows may be old: you can't mean
-     * messages you haven't been told about.
+     * (unread_ops.mark_topic_as_read and mark_pm_as_read). Shows at once. A direct conversation sends
+     * the messages it knows, as the web app does. So does a topic while what shows may be
+     * old: you can't mean messages you haven't been told about.
      */
     fun markConversationRead(conversation: Conversation) {
         scope.launch(confined) {
             val ids = _state.value?.unreads?.ids(conversation).orEmpty().toList()
-            if (conversation !is Conversation.Topic || _status.value != ConnectionStatus.LIVE) return@launch markRead(ids)
-            if (ids.isNotEmpty()) apply(Event.UpdateFlags(op = "add", flag = MessageFlag.READ, messages = ids))
+            if (conversation !is Conversation.Topic || _status.value != ConnectionStatus.LIVE) {
+                read(ids)
+                return@launch
+            }
             try {
-                withContext(NonCancellable) { markAllRead(Narrow.InConversation(conversation)) }
+                markNarrowRead(Narrow.InConversation(conversation), ids)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (ids.isEmpty()) return@launch
-                tellRead(ids)
+                debugLog("Marking a topic read failed: $e")
             }
         }
     }
 
     /**
-     * Marks everything in [narrow] read. While what shows may be old, only what's known to be
-     * unread there: it shows at once, and the server hears once it can be reached.
+     * Marks everything in [narrow] read, what's known to be unread at once. While what shows may be
+     * old, only that. Finishes even if the caller goes away.
      */
-    suspend fun markAllRead(narrow: Narrow) {
-        val realm = _state.value ?: return
-        val self = realm.selfUserId
-        if (_status.value != ConnectionStatus.LIVE) return markRead(knownUnread(narrow, realm))
-        var anchor: Long? = null
-        do {
-            anchor = api.markNarrowRead(narrow, self, anchor)
-        } while (anchor != null)
+    suspend fun markAllRead(narrow: Narrow) = withContext(confined + NonCancellable) {
+        val realm = _state.value ?: return@withContext
+        val known = knownUnread(narrow, realm)
+        if (_status.value == ConnectionStatus.LIVE) markNarrowRead(narrow, known) else read(known)
+    }
+
+    /**
+     * Asks the server to mark [narrow] read, which reaches unread messages this session doesn't
+     * know of. That isn't one of the [WaitingChanges], as later it could mark messages you haven't seen, but
+     * the [known] ones are: should it fail, they go by ID. So it throws only if there are none.
+     */
+    private suspend fun markNarrowRead(narrow: Narrow, known: Collection<Long>) = withContext(confined + NonCancellable) {
+        val self = _state.value?.selfUserId ?: return@withContext
+        val marked = read(known)
+        try {
+            waiting.sendTogether(marked) {
+                var anchor: Long? = null
+                do {
+                    anchor = api.markNarrowRead(narrow, self, anchor)
+                } while (anchor != null)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (marked.isEmpty()) throw e
+        }
     }
 
     /** The messages of [narrow] known to be unread. */
@@ -2017,21 +1979,21 @@ class ZulipSession(
         }.first
     }
 
-    /** Carries on when the caller is cancelled, as then there'd be no telling what the server did. */
-    suspend fun markUnread(messageIds: Collection<Long>) {
-        withContext(confined + NonCancellable) {
-            // Else the ones marked read here would be marked read again after this.
-            val held = pendingRead.intersect(messageIds.toSet())
-            pendingRead -= held
-            try {
-                api.updateFlag(messageIds, MessageFlag.READ, add = false)
-                confirmedReads?.removeAll(messageIds.toSet())
-                readsChanged.trySend(Unit)
-            } catch (e: Throwable) {
-                if (held.isNotEmpty()) tellRead(held)
-                throw e
-            }
-        }
+    /**
+     * Marks messages unread, as [WaitingChanges]. Returns once the server has it, or throws why it
+     * refused, such as for a channel you aren't in.
+     */
+    suspend fun markUnread(messageIds: Collection<Long>) = waiting.makeAndWait {
+        loadIntoCache(messageIds)
+        val realm = _state.value ?: return@makeAndWait emptyList()
+        val keys = messageIds.filter { it !in realm.unreads }.map { ChangeKey.Flag(it, MessageFlag.READ) }
+        waiting.set(
+            keys,
+            OFF,
+            place = { key ->
+                cache[key.messageId!!]?.let { it.conversation.place(realm.isUnreadMention(it.flags, it.conversation)) }
+            },
+        ) { ON }
     }
 
     /** Stars a message, or takes the star off, as [setFlag] does. */
@@ -2310,8 +2272,6 @@ class ZulipSession(
         /** For gathering the reactions of a burst into one request. */
         val LOOK_UP_DELAY = 1.seconds
 
-        const val READ_BATCH_SIZE = 500
-        val READ_BATCH_DELAY = 500.milliseconds
         val TYPING_EXPIRY = 15.seconds
 
         /** After this long without the server, what shows counts as old. */
@@ -2328,9 +2288,6 @@ class ZulipSession(
 
         /** How far apart the state is saved while the app is on screen, at least. */
         val SAVE_PACE = 2.minutes
-
-        /** Usually the server has them by then, and there's nothing to keep. */
-        val READS_DELAY = 1.seconds
 
         /** How long the server keeps an event queue the app isn't asking. */
         val LASTING_QUEUE = 24.hours

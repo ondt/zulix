@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import androidx.core.app.RemoteInput
+import dagger.Lazy
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -13,6 +14,7 @@ import dev.ondt.zulix.core.api.ZulipApi
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.data.AccountStore
 import dev.ondt.zulix.data.AppScope
+import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.data.debug.StartTimes
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CancellationException
@@ -69,6 +71,7 @@ class NotificationReplies @Inject constructor(
     private val accounts: AccountStore,
     private val httpClient: HttpClient,
     private val notifications: MessageNotifications,
+    private val sessions: Lazy<SessionManager>,
 ) {
     /**
      * Sends [text] to [conversation], then marks the messages the notification showed as read,
@@ -83,6 +86,8 @@ class NotificationReplies @Inject constructor(
         }
         val api = ZulipApi(httpClient, account.credentials)
         val read = notifications.shownMessageIds(conversation)
+        // It takes a moment to open what's saved, so it's ready once the reply is sent.
+        val sessions = sessions.get()
         val isSent = try {
             withTimeout(SEND_TIMEOUT) { api.sendMessage(conversation, text, account.userId) }
             true
@@ -99,7 +104,7 @@ class NotificationReplies @Inject constructor(
         notifications.showReply(conversation, text, isSent)
         if (isSent && read.isNotEmpty()) {
             try {
-                withTimeoutOrNull(MARK_READ_TIMEOUT) { api.updateFlag(read, "read", add = true) }
+                withTimeoutOrNull(MARK_READ_TIMEOUT) { sessions.markReadOutside(account, read) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

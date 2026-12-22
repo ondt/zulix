@@ -270,7 +270,10 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
                 } else {
                     Conversation.Direct.of(detail.userIds, selfUserId)
                 }
-                unreads.add(listOf(id), conversation, detail.mentioned)
+                // One that was thought to be elsewhere moves.
+                val before = unreads.conversationOf(id)
+                (if (before == null || before == conversation) unreads else unreads.remove(listOf(id)))
+                    .add(listOf(id), conversation, detail.mentioned)
             },
         )
     }

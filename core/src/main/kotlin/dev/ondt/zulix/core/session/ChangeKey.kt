@@ -46,7 +46,12 @@ internal val ChangeKey.messageId: Long?
     }
 
 /** The events that say each of these has that value, as the server would send them: flags together, the rest one by one. */
-internal fun eventsOf(values: Map<ChangeKey, JsonElement>, selfUserId: Int): List<Event> {
+internal fun eventsOf(
+    values: Map<ChangeKey, JsonElement>,
+    selfUserId: Int,
+    /** Where the messages that become unread are, by ID. */
+    places: Map<Long, Event.MessageDetail>,
+): List<Event> {
     val events = ArrayList<Event>()
     val flags = LinkedHashMap<Pair<String, Boolean>, MutableList<Long>>()
     for ((key, value) in values) {
@@ -63,7 +68,11 @@ internal fun eventsOf(values: Map<ChangeKey, JsonElement>, selfUserId: Int): Lis
             is ChangeKey.Setting -> events += Event.UserSettingUpdated(key.name, value)
         }
     }
-    for ((change, ids) in flags) events += Event.UpdateFlags(if (change.second) "add" else "remove", change.first, ids)
+    for ((change, ids) in flags) {
+        val (flag, isOn) = change
+        val details = if (flag == MessageFlag.READ && !isOn) ids.mapNotNull { id -> places[id]?.let { id to it } }.toMap() else emptyMap()
+        events += Event.UpdateFlags(if (isOn) "add" else "remove", flag, ids, details = details)
+    }
     return events
 }
 
@@ -83,9 +92,14 @@ internal fun Event.saidValues(selfUserId: Int): Map<ChangeKey, JsonElement> = wh
 
 /** [this] without what it says of [keys], or null if nothing is left. */
 internal fun Event.without(keys: Set<ChangeKey>): Event? = when (this) {
-    is Event.UpdateFlags -> copy(messages = messages.filter { ChangeKey.Flag(it, flag) !in keys }).takeIf { it.messages.isNotEmpty() }
+    is Event.UpdateFlags -> messages.filter { ChangeKey.Flag(it, flag) !in keys }.takeIf { it.isNotEmpty() }?.let { left ->
+        copy(messages = left, details = details.filterKeys { ChangeKey.Flag(it, flag) !in keys })
+    }
+
     else -> null
 }
+
+internal val ChangeKey.isRead get() = this is ChangeKey.Flag && flag == MessageFlag.READ
 
 internal val JsonElement.isOn get() = this == ON
 
@@ -97,6 +111,7 @@ internal fun onOrOff(isOn: Boolean) = if (isOn) ON else OFF
 
 /** What you changed, for telling that the server refused it. */
 enum class ChangeKind {
+    READ,
     STAR,
     COLLAPSE,
     LINK_PREVIEWS,
@@ -109,6 +124,7 @@ enum class ChangeKind {
 internal val ChangeKey.kind: ChangeKind
     get() = when (this) {
         is ChangeKey.Flag -> when (flag) {
+            MessageFlag.READ -> ChangeKind.READ
             MessageFlag.STARRED -> ChangeKind.STAR
             MessageFlag.COLLAPSED -> ChangeKind.COLLAPSE
             MessageFlag.HIDE_LINK_PREVIEWS -> ChangeKind.LINK_PREVIEWS

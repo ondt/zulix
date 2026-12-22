@@ -40,7 +40,6 @@ class SavedAccounts @Inject constructor(@ApplicationContext private val context:
     private class Files(private val folder: File, private val unsentFolder: File, private val key: String) : SavedParts {
         private fun file(part: SavedParts.Part) = when (part) {
             SavedParts.Part.STATE -> File(folder, "$key.state")
-            SavedParts.Part.PENDING_READS -> File(folder, "$key.reads")
             SavedParts.Part.CHANGES -> File(unsentFolder, "$key.changes")
         }
 

@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.dropWhile
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
@@ -279,6 +280,15 @@ class SessionManager @Inject constructor(
         generation.update { it + 1 }
         // Nothing waits for these. Without an answer, the server drops them after a while.
         appScope.launch { withTimeoutOrNull(10.seconds) { login.session.deleteQueues(queueIds) } }
+    }
+
+    /**
+     * Marks messages of [account] read that you saw outside the app. Returns once the server has it;
+     * if it can't be told now, the next start tells it.
+     */
+    suspend fun markReadOutside(account: Account, messageIds: Collection<Long>) {
+        val login = state.first { it !is SessionState.Loading } as? SessionState.LoggedIn ?: return
+        if (login.account.credentials == account.credentials) login.session.markReadOutside(messageIds)
     }
 
     /** Logs out here even if the server can't be reached. */

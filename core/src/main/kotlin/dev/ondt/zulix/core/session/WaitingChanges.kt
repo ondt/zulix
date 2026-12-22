@@ -36,6 +36,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -59,7 +60,8 @@ import kotlin.time.Duration.Companion.seconds
  * sending messages, edits, moves, deletions, reports, reminders, votes and to-do lists aren't
  * here. Done twice they'd be done twice, or you should see how they went. While connected, a change that fails
  * waits longer each time ([backoff]) and the others go ahead of it; without a connection
- * nothing is tried until the event queue answers again ([connected]). There's no other timer.
+ * nothing is tried until the event queue answers again ([connected]), or you read something in a
+ * notification ([tryNow]). A request that hangs is given up after a while, so that it doesn't hold up the others.
  *
  * **Refusals.** Only when the server says no ([isRefusal]) is a change undone, back to what
  * the server last said it has. Whoever made it hears why from [makeAndWait], or if they're gone, or the app
@@ -95,6 +97,9 @@ internal class WaitingChanges(
         var isUncertain = false
         var isSending = false
 
+        /** Whether [sendTogether] should have done it, which an event is to confirm. */
+        var isExpected = false
+
         /** What an event said since the last request went out. */
         var heard: JsonElement? = null
 
@@ -107,6 +112,9 @@ internal class WaitingChanges(
 
         /** With how many others at most it's sent, since a request for more was refused. */
         var batch = BATCH_SIZE
+
+        /** For a message marked read or unread: where it is, to count it there. */
+        var place: Event.MessageDetail? = null
 
         /** Whether [show] had a state to show it in. */
         var isShown = false
@@ -134,9 +142,14 @@ internal class WaitingChanges(
 
     /**
      * Makes each of [keys] be [value], where [current] is what it shows now unless a change of
-     * it waits. Returns those that weren't so already.
+     * it waits. Returns those that weren't so already. [place] tells where a message marked read or unread is.
      */
-    fun set(keys: Collection<ChangeKey>, value: JsonElement, current: (ChangeKey) -> JsonElement): List<Change> {
+    fun set(
+        keys: Collection<ChangeKey>,
+        value: JsonElement,
+        place: (ChangeKey) -> Event.MessageDetail? = { null },
+        current: (ChangeKey) -> JsonElement,
+    ): List<Change> {
         if (isClosed) return emptyList()
         val changed = ArrayList<Change>()
         for (key in keys) {
@@ -145,6 +158,8 @@ internal class WaitingChanges(
             if (now == value) continue
             val change = before ?: Change(key, wanted = value, onServer = now).also { waiting[key] = it }
             change.wanted = value
+            change.place = place(key) ?: change.place
+            if (change.isExpected) change.isUncertain = true
             change.isResting = false
             change.isShown = false
             // The latest call is the one to tell.
@@ -206,7 +221,10 @@ internal class WaitingChanges(
         for (old in changes) {
             if (old.key in waiting) continue
             // The request may have reached the server or not.
-            waiting[old.key] = Change(old.key, old.wanted, old.onServer).also { it.isUncertain = true }
+            waiting[old.key] = Change(old.key, old.wanted, old.onServer).also {
+                it.isUncertain = true
+                it.place = old.place
+            }
         }
         save()
         wake()
@@ -222,7 +240,12 @@ internal class WaitingChanges(
         val self = state()?.selfUserId ?: return
         val hidden = waiting.values.filterNot { it.isShown }
         hidden.forEach { it.isShown = true }
-        eventsOf(hidden.associate { it.key to it.wanted }, self).forEach(show)
+        eventsOf(hidden.associate { it.key to it.wanted }, self, places()).forEach(show)
+    }
+
+    /** Where the messages marked read or unread are. */
+    private fun places(): Map<Long, Event.MessageDetail> = buildMap {
+        for ((key, change) in waiting) if (key.isRead) change.place?.let { put(key.messageId!!, it) }
     }
 
     // endregion
@@ -258,42 +281,93 @@ internal class WaitingChanges(
         doubtful = underWay
     }
 
+    /** Tries once more without waiting for [connected], which doesn't come while the app isn't on screen. */
+    fun tryNow() {
+        isStopped = false
+        wake()
+    }
+
     private fun wake() {
         if (sender?.isActive == true) return // it looks again before it ends
         sender = scope.launch(confined) {
-            while (true) send(next() ?: break)
+            while (true) {
+                val first = next() ?: break
+                // You read several in a moment, so they go together.
+                if (first.first().isMarkingRead) delay(READ_BATCH_DELAY)
+                send(next() ?: break)
+            }
         }
     }
 
-    /** What to send next: the first in order, but what failed goes after what didn't, with those that can go with it. */
+    private val Change.isMarkingRead get() = key.isRead && wanted.isOn
+
+    /**
+     * What to send next, with those that can go with it: the first in order, but what failed goes after
+     * what didn't, and what you read, which there may be much of, after all else.
+     */
     private fun next(): List<Change>? {
-        // Without a state, a refusal couldn't be undone.
-        if (isClosed || isStopped || state() == null) return null
+        if (isClosed || isStopped) return null
+        // Without a state, a refusal couldn't be undone. The server refuses no mark as read.
+        val canUndo = state() != null
         val due =
             waiting.values.filter {
-                !(it.key is ChangeKey.Topic && isDraining()) && !it.isSending && !it.isResting &&
+                (canUndo || it.isMarkingRead) && !(it.key is ChangeKey.Topic && isDraining()) && !it.isSending && !it.isResting &&
                     (it.isUncertain || it.wanted != it.onServer)
             }
-        val first = due.minByOrNull { it.failures } ?: return null
+        val first = due.minWithOrNull(compareBy({ it.isMarkingRead }, { it.failures })) ?: return null
         val flag = (first.key as? ChangeKey.Flag)?.flag ?: return listOf(first)
         return due.filter { (it.key as? ChangeKey.Flag)?.flag == flag && it.wanted == first.wanted && it.batch == first.batch }.take(
             first.batch,
         )
     }
 
-    private suspend fun send(changes: List<Change>) {
-        val value = changes.first().wanted
+    /**
+     * Has [request], which does more than these, tell the server of [changes] in place of a request of
+     * their own. If it fails, that's thrown, and they're sent as usual. So are those no event says are
+     * done soon after: the server may have some elsewhere, for example in a topic renamed just now.
+     */
+    suspend fun sendTogether(changes: List<Change>, request: suspend () -> Unit) {
+        val sent = changes.filter { waiting[it.key] === it && !it.isSending }
+        try {
+            sending(sent, request)
+            sent.forEach { it.isExpected = true }
+            rest(sent, EVENT_PATIENCE)
+        } catch (e: Exception) {
+            // Part of it may be done.
+            sent.forEach { it.isUncertain = true }
+            throw e
+        } finally {
+            settleAgreed()
+            save()
+            wake()
+        }
+    }
+
+    private suspend fun <T> sending(changes: List<Change>, request: suspend () -> T): T {
         changes.forEach {
             it.isSending = true
+            it.isExpected = false
             it.heard = null
         }
+        return try {
+            request()
+        } finally {
+            changes.forEach { it.isSending = false }
+        }
+    }
+
+    private suspend fun send(changes: List<Change>) {
+        val value = changes.first().wanted
+        var ignored = emptySet<Int>()
         val error = try {
-            supervisorScope {
-                // Longer each time, for a slow connection. One that's dead mustn't hold up the others for long.
-                val patience = REQUEST_PATIENCE * (changes.minOf { it.failures } + 1)
-                val request = async { withTimeout(patience) { request(changes.map { it.key }, value) } }
-                underWay = request
-                request.await()
+            ignored = sending(changes) {
+                supervisorScope {
+                    // Longer each time, for a slow connection. One that's dead mustn't hold up the others for long.
+                    val patience = REQUEST_PATIENCE * (changes.minOf { it.failures } + 1)
+                    val request = async { withTimeout(patience) { request(changes.map { it.key }, value) } }
+                    underWay = request
+                    request.await()
+                }
             }
             null
         } catch (e: CancellationException) {
@@ -301,11 +375,13 @@ internal class WaitingChanges(
             e // given up by connected(), or timed out
         } catch (e: Exception) {
             e
-        } finally {
-            changes.forEach { it.isSending = false }
         }
         when {
-            error == null -> changes.forEach { confirm(it, value) }
+            error == null -> {
+                val (refused, done) = changes.partition { it.key.isRead && it.place?.channelId in ignored }
+                done.forEach { confirm(it, value) }
+                refused.forEach { refuse(it, value, ZulipException("NOT_SUBSCRIBED", "You aren't subscribed to this channel.", 200)) }
+            }
 
             // Told to wait, which goes for every request.
             error is ZulipException && error.retryAfter != null -> delay(error.retryAfter)
@@ -318,9 +394,10 @@ internal class WaitingChanges(
         save()
     }
 
-    private suspend fun request(keys: List<ChangeKey>, value: JsonElement) {
+    /** Returns the channels whose messages the server left as they were, because you aren't in them. */
+    private suspend fun request(keys: List<ChangeKey>, value: JsonElement): Set<Int> {
         when (val key = keys.first()) {
-            is ChangeKey.Flag -> api.updateFlag(keys.map { it.messageId!! }, key.flag, value.isOn)
+            is ChangeKey.Flag -> return api.updateFlag(keys.map { it.messageId!! }, key.flag, value.isOn)
 
             is ChangeKey.Reaction -> try {
                 api.setReaction(key.messageId, key.emoji, value.isOn)
@@ -333,6 +410,7 @@ internal class WaitingChanges(
 
             is ChangeKey.Setting -> api.updateSettings(key.name to value.jsonPrimitive.content)
         }
+        return emptySet()
     }
 
     /** The server has [value], unless an event since said otherwise: another device may have changed it. */
@@ -355,7 +433,8 @@ internal class WaitingChanges(
 
         error.httpStatus == 500 -> {
             changes.forEach { it.serverErrors++ }
-            changes.any { it.serverErrors > SERVER_ERRORS }
+            // Reading can't be refused, so it's the server's trouble, and it goes on trying.
+            changes.any { it.serverErrors > SERVER_ERRORS && !it.isMarkingRead }
         }
 
         else -> error.httpStatus in 400..499 && error.httpStatus != 401 && error.httpStatus != 429
@@ -451,6 +530,11 @@ internal class WaitingChanges(
             return event
         }
         if (event is Event.UpdateMessage) follow(event, self)
+        if (event is Event.NewMessage) {
+            // Read in a notification before it came here.
+            val isRead = waiting[ChangeKey.Flag(event.message.id, MessageFlag.READ)]?.wanted == ON && MessageFlag.READ !in event.flags
+            return if (isRead) event.copy(flags = event.flags + MessageFlag.READ) else event
+        }
         val outdated = HashSet<ChangeKey>()
         var isNews = false
         for ((key, value) in event.saidValues(self)) {
@@ -465,8 +549,18 @@ internal class WaitingChanges(
         return if (outdated.isEmpty()) event else event.without(outdated)
     }
 
-    /** When a whole topic moves, the server takes its visibility along, so a change of it goes to the topic's new place. */
+    /**
+     * Moved messages are counted where they went. When a whole topic moves, the server takes its
+     * visibility along, so a change of it goes to the topic's new place.
+     */
     private fun follow(event: Event.UpdateMessage, self: Int) {
+        event.movedTo()?.let { to ->
+            for (id in event.messageIds) {
+                val change = waiting[ChangeKey.Flag(id, MessageFlag.READ)] ?: continue
+                change.place = change.place?.copy(channelId = to.channelId, topic = to.topic)
+            }
+            save()
+        }
         if (event.propagateMode != "change_all") return
         val (from, to) = event.topicMove() ?: return
         if (from == to) return
@@ -475,7 +569,7 @@ internal class WaitingChanges(
         val there = JsonPrimitive(state()?.visibility(to)?.apiValue ?: return)
         settle(change, isGone = true)
         if (moved !in waiting) waiting[moved] = Change(moved, change.wanted, there).also { it.isUncertain = true }
-        eventsOf(mapOf(change.key to JsonPrimitive(TopicVisibility.INHERIT.apiValue)), self).forEach(show)
+        eventsOf(mapOf(change.key to JsonPrimitive(TopicVisibility.INHERIT.apiValue)), self, emptyMap()).forEach(show)
         showPending()
         save()
         wake()
@@ -484,7 +578,7 @@ internal class WaitingChanges(
     /** Whether register says what the server has, which is newer than any event of an earlier queue. */
     private val ChangeKey.isInRegister: Boolean
         get() = when (this) {
-            is ChangeKey.Flag -> flag == MessageFlag.STARRED
+            is ChangeKey.Flag -> flag == MessageFlag.STARRED || flag == MessageFlag.READ
             is ChangeKey.Reaction -> false
             is ChangeKey.Topic, is ChangeKey.Setting -> true
         }
@@ -507,7 +601,7 @@ internal class WaitingChanges(
     fun over(state: RealmState): RealmState = state.with(waiting.mapValues { it.value.wanted })
 
     private fun RealmState.with(values: Map<ChangeKey, JsonElement>) =
-        eventsOf(values, selfUserId).fold(this) { state, event -> state.reduce(event) }
+        eventsOf(values, selfUserId, places()).fold(this) { state, event -> state.reduce(event) }
 
     /** [LocalChanges.Watch], also for a new state. */
     inner class Watch(
@@ -565,7 +659,7 @@ internal class WaitingChanges(
     private fun save() {
         val saved = saved ?: return
         if (!isLoaded || isClosed) return
-        saved.set(waiting.values.map { SavedChange(it.key, it.wanted, it.onServer) })
+        saved.set(waiting.values.map { SavedChange(it.key, it.wanted, it.onServer, it.place.takeUnless { _ -> it.wanted.isOn }) })
         needsWriting = true
         if (writer?.isActive == true) return
         writer = scope.launch(confined) {
@@ -591,7 +685,12 @@ internal class WaitingChanges(
     // endregion
 
     private companion object {
+        val READ_BATCH_DELAY = 500.milliseconds
+
         val REQUEST_PATIENCE = 15.seconds
+
+        /** How long after a request its events are waited for. */
+        val EVENT_PATIENCE = 10.seconds
 
         /** The server takes more, but an answer should come soon. */
         const val BATCH_SIZE = 500

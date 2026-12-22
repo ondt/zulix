@@ -33,10 +33,7 @@ interface SavedParts {
         /** The account's state, see [SavedRealm]. */
         STATE,
 
-        /** Messages marked read here that the server hasn't been told about yet. */
-        PENDING_READS,
-
-        /** The other changes the server may not know of yet, see [SavedChanges]. */
+        /** What you changed that the server may not know of yet, see [SavedChanges]. */
         CHANGES,
     }
 
