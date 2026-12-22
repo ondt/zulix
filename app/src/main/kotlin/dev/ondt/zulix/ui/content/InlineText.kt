@@ -2,7 +2,7 @@ package dev.ondt.zulix.ui.content
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.VisibleForTesting
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
@@ -27,9 +27,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.takeOrElse
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.Placeholder
@@ -58,6 +57,7 @@ import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.data.EmojiImages
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.EmojiImage
+import dev.ondt.zulix.ui.components.sharpIconMask
 import dev.ondt.zulix.ui.theme.CodeColors
 import dev.ondt.zulix.ui.theme.SourceCode
 import dev.ondt.zulix.ui.theme.SourceSans
@@ -203,17 +203,19 @@ private data class InlineIcon(
     fun content() = InlineTextContent(
         Placeholder((before + size + after).em, size.em, PlaceholderVerticalAlign.AboveBaseline),
     ) {
-        val painter = painterResource(id)
-        Canvas(Modifier.fillMaxSize()) {
-            val em = size.height / this@InlineIcon.size
-            // The placeholder sits on the baseline; move the icon to where its middle belongs, by whole
-            // pixels: Compose draws a vector as a bitmap, which anything less would blur.
-            val left = (before * em).roundToInt().toFloat()
-            val top = ((this@InlineIcon.size / 2 - middle) * em).roundToInt().toFloat()
-            translate(left, top) {
-                with(painter) { draw(Size(size.height, size.height), colorFilter = ColorFilter.tint(color)) }
-            }
-        }
+        val context = LocalContext.current
+        Spacer(
+            Modifier.fillMaxSize().drawWithCache {
+                val mask = sharpIconMask(context, id, size.height.roundToInt().coerceAtLeast(1))
+                val em = size.height / this@InlineIcon.size
+                // The placeholder sits on the baseline; move the icon to where its middle belongs, by
+                // whole pixels, as its edges are on them.
+                val left = (before * em).roundToInt().toFloat()
+                val top = ((this@InlineIcon.size / 2 - middle) * em).roundToInt().toFloat()
+                val tint = ColorFilter.tint(color)
+                onDrawBehind { drawImage(mask, Offset(left, top), colorFilter = tint) }
+            },
+        )
     }
 }
 

@@ -40,7 +40,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -78,7 +77,10 @@ fun AppIcon(
     size: Dp = 20.dp,
     tint: Color = LocalContentColor.current,
     contentDescription: String? = null,
-) = Icon(painterResource(id), contentDescription, modifier.size(size), tint)
+) {
+    val pixels = with(LocalDensity.current) { size.roundToPx() }.coerceAtLeast(1)
+    Icon(sharpIconPainter(id, pixels), contentDescription, modifier.size(size), tint)
+}
 
 @Composable
 fun AppIconButton(
