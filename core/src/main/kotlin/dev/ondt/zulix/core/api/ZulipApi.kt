@@ -43,16 +43,47 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import java.io.IOException
+import java.security.MessageDigest
+import java.time.Instant
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 /** An error the server reported. Network failures surface as [IOException] instead. */
-class ZulipException(val code: String, override val message: String, val httpStatus: Int, val retryAfter: Duration? = null) :
-    Exception(message)
+open class ZulipException(val code: String, override val message: String, val httpStatus: Int, val retryAfter: Duration? = null) :
+    Exception(message) {
+    companion object {
+        /** An edit named the text it was made from, and the message has another one by now. */
+        const val EXPECTATION_MISMATCH = "EXPECTATION_MISMATCH"
+        const val TOPIC_WILDCARD_MENTION_NOT_ALLOWED = "TOPIC_WILDCARD_MENTION_NOT_ALLOWED"
+        const val STREAM_WILDCARD_MENTION_NOT_ALLOWED = "STREAM_WILDCARD_MENTION_NOT_ALLOWED"
+    }
+}
+
+/**
+ * You asked to move a whole topic, and some of its messages are too old for you to move. Nothing
+ * moved. To move the [allowed] newest of its [total] messages, ask again with
+ * [PropagateMode.LATER] for the message [firstMovableId].
+ */
+class MovePartlyAllowedException(message: String, httpStatus: Int, val firstMovableId: Long, val allowed: Int, val total: Int) :
+    ZulipException(CODE, message, httpStatus) {
+    companion object {
+        const val CODE = "MOVE_MESSAGES_TIME_LIMIT_EXCEEDED"
+    }
+}
+
+/** Which messages of a topic move together with the one named. */
+enum class PropagateMode(val apiValue: String) {
+    ONE("change_one"),
+
+    /** It and all later ones. */
+    LATER("change_later"),
+    ALL("change_all"),
+}
 
 val ZulipJson = Json {
     ignoreUnknownKeys = true
@@ -239,7 +270,7 @@ class ZulipApi(
             parameter("allow_empty_topic_name", true)
         }.messages
 
-    /** The Markdown a message was written in, for quoting. */
+    /** The Markdown a message was written in, for quoting and editing. */
     suspend fun messageSource(messageId: Long): String = call<SourceResult>(HttpMethod.Get, "messages/$messageId") {
         parameter("apply_markdown", false)
         parameter("allow_empty_topic_name", true)
@@ -275,6 +306,99 @@ class ZulipApi(
                 "read_by_sender" to "true",
             )
         }.id
+    }
+
+    /**
+     * Changes the text of a message you sent. [previousContent] is the Markdown the edit was made
+     * from: if the message has another one by now, the server refuses with
+     * [ZulipException.EXPECTATION_MISMATCH] (feature level 379). Saving nothing leaves "(deleted)".
+     * That the time to edit has passed has no code of its own, only a message to show.
+     * Returns the files you uploaded that no message has any more, which you may want to delete.
+     */
+    suspend fun editMessage(messageId: Long, content: String, previousContent: String): List<ApiAttachment> {
+        @Serializable
+        class Result(@SerialName("detached_uploads") val detachedUploads: List<ApiAttachment> = emptyList())
+        return call<Result>(HttpMethod.Patch, "messages/$messageId") {
+            form("content" to content, "prev_content_sha256" to sha256(previousContent))
+        }.detachedUploads
+    }
+
+    /**
+     * Moves a message, and with [mode] others of its topic, to another topic, channel or both.
+     * Leave out what stays the same; an empty [topic] is general chat. The notices are messages
+     * from Notification Bot saying where the messages went or came from.
+     * Throws [MovePartlyAllowedException] when only the newer part of a whole topic may move.
+     */
+    suspend fun moveMessages(
+        messageId: Long,
+        mode: PropagateMode,
+        topic: String? = null,
+        channelId: Int? = null,
+        notifyOldTopic: Boolean = false,
+        notifyNewTopic: Boolean = true,
+    ) {
+        call<JsonObject>(HttpMethod.Patch, "messages/$messageId") {
+            form(
+                "stream_id" to channelId?.toString(),
+                "topic" to topic,
+                "propagate_mode" to mode.apiValue,
+                "send_notification_to_old_thread" to notifyOldTopic.toString(),
+                "send_notification_to_new_thread" to notifyNewTopic.toString(),
+            )
+        }
+    }
+
+    /** Deletes a message for everyone. */
+    suspend fun deleteMessage(messageId: Long) {
+        call<JsonObject>(HttpMethod.Delete, "messages/$messageId")
+    }
+
+    /** Every version of a message, oldest first. Only the moves where the organization shows no more. */
+    suspend fun messageHistory(messageId: Long): List<ApiMessageVersion> {
+        @Serializable
+        class Result(@SerialName("message_history") val versions: List<ApiMessageVersion>)
+        return call<Result>(HttpMethod.Get, "messages/$messageId/history") { parameter("allow_empty_topic_name", true) }.versions
+    }
+
+    /** Who has read a message, as far as they share that: never its sender, nor anyone you muted or who muted you. */
+    suspend fun readReceipts(messageId: Long): List<Int> {
+        @Serializable
+        class Result(@SerialName("user_ids") val userIds: List<Int>)
+        return call<Result>(HttpMethod.Get, "messages/$messageId/read_receipts").userIds
+    }
+
+    /**
+     * Reports a message to the moderators. [type] is the key of one of the
+     * [dev.ondt.zulix.core.model.MessageRules.reportTypes]; "other" needs a [description].
+     */
+    suspend fun reportMessage(messageId: Long, type: String, description: String) {
+        call<JsonObject>(HttpMethod.Post, "messages/$messageId/report") { form("report_type" to type, "description" to description) }
+    }
+
+    /**
+     * Your reminders that weren't sent yet, the next one first (feature level 399). The session
+     * keeps them in [dev.ondt.zulix.core.session.RealmState.reminders], so there's no need to ask.
+     */
+    suspend fun reminders(): List<ApiReminder> {
+        @Serializable
+        class Result(val reminders: List<ApiReminder>)
+        return call<Result>(HttpMethod.Get, "reminders").reminders
+    }
+
+    /**
+     * Has Notification Bot remind you of a message at [at], which must be in the future. The
+     * [note] goes with it (feature level 415). Returns the reminder's ID.
+     */
+    suspend fun createReminder(messageId: Long, at: Instant, note: String = ""): Int {
+        @Serializable
+        class Result(@SerialName("reminder_id") val id: Int)
+        return call<Result>(HttpMethod.Post, "reminders") {
+            form("message_id" to "$messageId", "scheduled_delivery_timestamp" to "${at.epochSecond}", "note" to note)
+        }.id
+    }
+
+    suspend fun deleteReminder(reminderId: Int) {
+        call<JsonObject>(HttpMethod.Delete, "reminders/$reminderId")
     }
 
     suspend fun updateFlag(messageIds: Collection<Long>, flag: String, add: Boolean) {
@@ -432,19 +556,21 @@ class ZulipApi(
     }
 
     companion object {
+        private fun sha256(text: String) = MessageDigest.getInstance("SHA-256").digest(text.encodeToByteArray()).toHexString()
+
         private fun jsonList(values: List<String>) = JsonArray(values.map(::JsonPrimitive)).toString()
 
         private val EVENT_TYPES = listOf(
             "message", "update_message", "update_message_flags", "delete_message",
             "subscription", "stream", "channel_folder", "realm_user", "user_topic", "muted_users",
             "user_settings", "typing", "reaction", "realm_emoji", "user_group", "submessage", "alert_words", "realm",
-            "user_status", "realm_playgrounds",
+            "user_status", "realm_playgrounds", "reminders",
         )
         private val FETCH_TYPES = listOf(
             "message", "update_message_flags", "subscription", "channel_folders",
             "realm", "realm_user", "user_topic", "muted_users", "user_settings", "recent_private_conversations",
             "realm_emoji", "starred_messages", "realm_user_groups", "alert_words",
-            "user_status", "realm_playgrounds",
+            "user_status", "realm_playgrounds", "reminders",
         )
     }
 }
@@ -553,10 +679,22 @@ private class GrowingBuffer(capacity: Int) {
 private suspend fun zulipError(response: HttpResponse): ZulipException {
     val text = response.bodyAsText()
     val error = runCatching { ZulipJson.parseToJsonElement(text) as JsonObject }.getOrNull()
+    val code = error?.get("code")?.jsonPrimitive?.contentOrNull ?: "HTTP_${response.status.value}"
+    val message = error?.get("msg")?.jsonPrimitive?.contentOrNull
+        ?: "The server answered with HTTP ${response.status.value}."
+    if (code == MovePartlyAllowedException.CODE) {
+        fun number(name: String) = (error?.get(name) as? JsonPrimitive)?.longOrNull
+        // The API allows for null here, for when nothing may move: then it's an error like any other.
+        val first = number("first_message_id_allowed_to_move")
+        val allowed = number("total_messages_allowed_to_move")
+        val total = number("total_messages_in_topic")
+        if (first != null && allowed != null && total != null) {
+            return MovePartlyAllowedException(message, response.status.value, first, allowed.toInt(), total.toInt())
+        }
+    }
     return ZulipException(
-        code = error?.get("code")?.jsonPrimitive?.contentOrNull ?: "HTTP_${response.status.value}",
-        message = error?.get("msg")?.jsonPrimitive?.contentOrNull
-            ?: "The server answered with HTTP ${response.status.value}.",
+        code = code,
+        message = message,
         httpStatus = response.status.value,
         retryAfter = error?.get("retry-after")?.jsonPrimitive?.doubleOrNull?.seconds
             ?: response.headers[HttpHeaders.RetryAfter]?.toDoubleOrNull()?.seconds,
