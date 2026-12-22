@@ -15,12 +15,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -86,6 +84,7 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.AlignmentLine
+import androidx.compose.ui.layout.LastBaseline
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
@@ -697,10 +696,9 @@ private fun MenuContent(
     Column(modifier.verticalScroll(rememberScrollState())) {
         if (target.canReact) QuickReactionRow(message, realm, quickReactions, onReact, onTouchMoreEmoji, onMoreEmoji)
         if (tiles.isNotEmpty()) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(IntrinsicSize.Min),
-                Arrangement.spacedBy(8.dp),
-            ) { tiles.forEach { Tile(it.lookFor(target), it.isDestructive, Modifier.weight(1f)) { onAction(it) } } }
+            TileRow(tiles, Modifier.padding(horizontal = 16.dp)) { tile, shift ->
+                Tile(tile.lookFor(target), tile.isDestructive, shift) { onAction(tile) }
+            }
         }
         if (target.canReact || tiles.isNotEmpty()) {
             HorizontalDivider(Modifier.padding(top = 12.dp, bottom = 4.dp), color = ZulixTheme.colors.divider)
@@ -775,24 +773,62 @@ private val MinReactionPlace = 48.dp
 private val MaxReactionPlace = 56.dp
 private val MoreEmojiCircle = 40.dp
 
+/**
+ * [tiles] beside each other, all as wide and as tall. Their icons are in line, and so are the first
+ * lines of their labels. [tile] gets how far down its content starts, in pixels: where the content
+ * is centered, or if some labels take a line more than others, halfway between where the short and
+ * the tall ones would be, so that neither look far off.
+ */
 @Composable
-private fun Tile(look: MessageAction.Look, isDestructive: Boolean, modifier: Modifier, onClick: () -> Unit) = Column(
-    modifier.fillMaxHeight().heightIn(min = 72.dp).clip(RoundedCornerShape(16.dp)).background(ZulixTheme.colors.sheetField)
-        .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 4.dp, vertical = 14.dp),
-    // From the top, so the icons are in line where only some labels take two lines.
-    Arrangement.spacedBy(6.dp),
-    Alignment.CenterHorizontally,
+private fun TileRow(tiles: List<MessageAction>, modifier: Modifier, tile: @Composable (MessageAction, shift: () -> Int) -> Unit) {
+    var shift by remember { mutableIntStateOf(0) }
+    Layout({ tiles.forEach { tile(it) { shift } } }, modifier.fillMaxWidth()) { measurables, constraints ->
+        val gap = TileGap.roundToPx()
+        val width = ((constraints.maxWidth - gap * (measurables.size - 1)) / measurables.size).coerceAtLeast(0)
+        val contents = measurables.map { it.minIntrinsicHeight(width) }
+        val height = max(TileMinHeight.roundToPx(), contents.max() + 2 * TilePadding.roundToPx())
+        shift = (height - (contents.min() + contents.max()) / 2) / 2
+        val placeables = measurables.map { it.measure(Constraints.fixed(width, height)) }
+        layout(constraints.maxWidth, height) {
+            placeables.forEachIndexed { index, placeable -> placeable.placeRelative(index * (width + gap), 0) }
+        }
+    }
+}
+
+private val TileGap = 8.dp
+private val TileMinHeight = 72.dp
+private val TilePadding = 14.dp
+
+/** The icons' own empty space above what they draw, which differs a little between them: 0.6 to 4 dp, mostly about this. */
+private val IconInset = 1.5.dp
+
+/** Its content is centered by what's seen, from the top of the icon to the label's baseline, and starts [shift] down. */
+@Composable
+private fun Tile(look: MessageAction.Look, isDestructive: Boolean, shift: () -> Int, onClick: () -> Unit) = Box(
+    Modifier.clip(RoundedCornerShape(16.dp)).background(ZulixTheme.colors.sheetField).clickable(role = Role.Button, onClick = onClick),
 ) {
     val colors = ZulixTheme.colors
-    AppIcon(look.icon, tint = if (isDestructive) colors.error else colors.menuIcon)
-    Text(
-        stringResource(look.short),
-        color = if (isDestructive) colors.error else colors.text,
-        textAlign = TextAlign.Center,
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
-        style = MaterialTheme.typography.labelMedium,
-    )
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 4.dp).layout { measurable, constraints ->
+            val content = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+            val belowBaseline = content.height - content[LastBaseline]
+            layout(content.width, content.height) {
+                content.place(0, shift() + ((belowBaseline - IconInset.toPx()) / 2).roundToInt())
+            }
+        },
+        Arrangement.spacedBy(6.dp),
+        Alignment.CenterHorizontally,
+    ) {
+        AppIcon(look.icon, tint = if (isDestructive) colors.error else colors.menuIcon)
+        Text(
+            stringResource(look.short),
+            color = if (isDestructive) colors.error else colors.text,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.labelMedium,
+        )
+    }
 }
 
 @Composable
