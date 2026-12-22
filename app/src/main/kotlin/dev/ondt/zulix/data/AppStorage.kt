@@ -82,6 +82,7 @@ class AppStorage @Inject constructor(
     private val messages: MessageDatabases,
     private val accounts: SavedAccounts,
     private val looks: ChannelLooks,
+    private val avatars: AvatarStore,
 ) {
     private val _report = MutableStateFlow<StorageReport?>(null)
 
@@ -117,8 +118,7 @@ class AppStorage @Inject constructor(
         Place(StoragePart.MESSAGES, messages.folder),
         // Coil's own choice of folder and size.
         place(StoragePart.PICTURES, SingletonImageLoader.get(context).diskCache),
-        // TODO: Ask the store of sharp profile pictures for its cache, as for the emoji's, once it's in the app.
-        Place(StoragePart.PICTURES, File(context.cacheDir, "avatars")),
+        place(StoragePart.PICTURES, avatars.loader.diskCache),
         place(StoragePart.EMOJI, EmojiImages.loader(context).diskCache),
         Place(StoragePart.EMOJI, CacheFile.folder(context)),
         Place(StoragePart.VIDEO_FRAMES, VideoFrameFetcher.folder(context)),
