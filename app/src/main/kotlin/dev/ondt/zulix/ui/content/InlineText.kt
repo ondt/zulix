@@ -186,23 +186,22 @@ private const val POP_DIRECTIONAL_ISOLATE = '\u2069'
 private class Written(val text: AnnotatedString, val marks: List<Mark>, val icons: Set<InlineIcon>)
 
 /**
- * An icon in the text, as the web app draws its icon font there: [size] em of the text tall,
- * [aspect] times as wide, its middle [middle] em above the baseline, with [before] and [after]
- * em of room beside it. It doesn't make the line taller.
+ * An icon in the text, as the web app draws its icon font there: [size] em of the text square,
+ * its middle [middle] em above the baseline, with [before] and [after] em of room beside it. It
+ * doesn't make the line taller.
  */
 private data class InlineIcon(
     @DrawableRes val id: Int,
     val size: Float,
     val middle: Float,
     val color: Color,
-    val aspect: Float = 1f,
     val before: Float = 0f,
     val after: Float = 0f,
 ) {
     val key = "icon:$id:$size:$middle:${color.value}:$before:$after"
 
     fun content() = InlineTextContent(
-        Placeholder((before + size * aspect + after).em, size.em, PlaceholderVerticalAlign.AboveBaseline),
+        Placeholder((before + size + after).em, size.em, PlaceholderVerticalAlign.AboveBaseline),
     ) {
         val painter = painterResource(id)
         Canvas(Modifier.fillMaxSize()) {
@@ -212,7 +211,7 @@ private data class InlineIcon(
             val left = (before * em).roundToInt().toFloat()
             val top = ((this@InlineIcon.size / 2 - middle) * em).roundToInt().toFloat()
             translate(left, top) {
-                with(painter) { draw(Size(this@InlineIcon.size * aspect * em, size.height), colorFilter = ColorFilter.tint(color)) }
+                with(painter) { draw(Size(size.height, size.height), colorFilter = ColorFilter.tint(color)) }
             }
         }
     }
@@ -471,18 +470,18 @@ private class InlineWriter(
      * below where the icon font puts it, 0.0937em of room before it and 0.125em after.
      */
     private fun privacyIcon(channel: Channel): InlineIcon {
-        val (id, size, aspect) = when {
-            channel.isArchived -> Triple(R.drawable.ic_archive, 0.75f, 1f)
-            channel.isPrivate -> Triple(R.drawable.ic_lock, 0.8f, 1024f / 960)
-            channel.isWebPublic -> Triple(R.drawable.ic_globe, 0.75f, 1f)
-            else -> Triple(R.drawable.ic_hashtag, 0.75f, 1f)
+        val (id, size) = when {
+            channel.isArchived -> R.drawable.ic_archive to 0.75f
+            channel.isPrivate -> R.drawable.ic_lock to 0.8f
+            channel.isWebPublic -> R.drawable.ic_globe to 0.75f
+            else -> R.drawable.ic_hashtag to 0.75f
         }
         return InlineIcon(
             id,
-            size,
+            // The web app's lock is 1024 wide and 960 tall. Here it's in a square as wide.
+            size = if (channel.isPrivate && !channel.isArchived) size * 1024 / 960 else size,
             middle = size / 2 - 0.0688f * size,
             color = colors.link,
-            aspect = aspect,
             before = 0.0937f,
             after = 0.125f,
         )

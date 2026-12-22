@@ -1,14 +1,17 @@
 <!-- Zulip's web/icons/more-vertical.svg (13.5): a Feather icon by Cole Bemis, under the MIT
-     License. Details in licenses/THIRDPARTY.md. -->
+     License. Details in licenses/THIRDPARTY.md. The viewport is square, so the dots
+     stay round, and the group centers them in it (the viewBox is 16 x 15). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="16"
-    android:viewportHeight="15">
-    <path android:fillColor="#FF000000"
-        android:pathData="M8 0.667 C7.08 0.667 6.333 1.413 6.333 2.333 C6.333 3.254 7.08 4 8 4 C8.92 4 9.667 3.254 9.667 2.333 C9.667 1.413 8.92 0.667 8 0.667 Z" />
-    <path android:fillColor="#FF000000"
-        android:pathData="M8 5.333 C7.08 5.333 6.333 6.08 6.333 7 C6.333 7.92 7.08 8.667 8 8.667 C8.92 8.667 9.667 7.92 9.667 7 C9.667 6.08 8.92 5.333 8 5.333 Z" />
-    <path android:fillColor="#FF000000"
-        android:pathData="M8 10 C7.08 10 6.333 10.746 6.333 11.667 C6.333 12.587 7.08 13.333 8 13.333 C8.92 13.333 9.667 12.587 9.667 11.667 C9.667 10.746 8.92 10 8 10 Z" />
+    android:viewportHeight="16">
+    <group android:translateY="1">
+        <path android:fillColor="#FF000000"
+            android:pathData="M8 0.667 C7.08 0.667 6.333 1.413 6.333 2.333 C6.333 3.254 7.08 4 8 4 C8.92 4 9.667 3.254 9.667 2.333 C9.667 1.413 8.92 0.667 8 0.667 Z" />
+        <path android:fillColor="#FF000000"
+            android:pathData="M8 5.333 C7.08 5.333 6.333 6.08 6.333 7 C6.333 7.92 7.08 8.667 8 8.667 C8.92 8.667 9.667 7.92 9.667 7 C9.667 6.08 8.92 5.333 8 5.333 Z" />
+        <path android:fillColor="#FF000000"
+            android:pathData="M8 10 C7.08 10 6.333 10.746 6.333 11.667 C6.333 12.587 7.08 13.333 8 13.333 C8.92 13.333 9.667 12.587 9.667 11.667 C9.667 10.746 8.92 10 8 10 Z" />
+    </group>
 </vector>
