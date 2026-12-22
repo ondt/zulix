@@ -274,7 +274,6 @@ fun FeedScreen(
     }
 
     val realm = state?.realm ?: return
-    val scope = rememberCoroutineScope()
     val clipboard = LocalClipboard.current
     viewModel.pressed?.let { current ->
         val message = current.message
@@ -282,6 +281,7 @@ fun FeedScreen(
         val latest = state?.items?.find { it.key == message.id } as? FeedItem.Posted
         val shown = remember(current) { mutableStateOf(latest ?: FeedItem.Posted(message, showSender = true)) }
         if (latest != null) SideEffect { shown.value = latest }
+        SideEffect { current.navigate = onNavigate }
         val text = copyText(message, realm)
         CompositionLocalProvider(LocalWidgetHost provides viewModel.widgets) {
             MessageActionsSheet(
@@ -295,13 +295,13 @@ fun FeedScreen(
                 onReact = { viewModel.toggleReaction(message, it) },
                 onMoreEmoji = { viewModel.reactingTo = message },
                 onAction = { action ->
-                    val with = MessageActionScope(message, realm, text, viewModel, current.length, clipboard, current.closed, onNavigate) {
+                    val with = MessageActionScope(message, realm, text, viewModel, current, clipboard) {
                         viewModel.actionDialog = it
                     }
-                    scope.launch { action.run(with) }
+                    viewModel.run(action, with)
                 },
                 onExtraAction = { viewModel.run(it, message) },
-                onCustomize = { onNavigate(Screen.MessageMenuSettings) },
+                onCustomize = { current.navigate(Screen.MessageMenuSettings) },
                 onDismiss = {
                     viewModel.pressed = null
                     current.closed.complete()

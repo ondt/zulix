@@ -101,6 +101,7 @@ import dev.ondt.zulix.core.model.Reaction
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.ContainerTransform
 import dev.ondt.zulix.ui.LocalContainerTransform
+import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
@@ -132,6 +133,12 @@ class PressedMessage(val message: Message, length: MessageLength) {
 
     /** Something was chosen, or the menu was dismissed. */
     internal var isClosing by mutableStateOf(false)
+
+    /** What the menu does once it has closed. */
+    internal var then: () -> Unit = {}
+
+    /** Opens a screen from the feed as it is now: after the screen turned, it's another one. */
+    internal var navigate: (Screen) -> Unit = {}
 
     /** Its row in the feed, or null while the feed doesn't show it. */
     internal var row: PressedRow? by mutableStateOf(null)
@@ -249,6 +256,7 @@ fun MessageActionsSheet(
     fun close(now: () -> Unit = {}, then: () -> Unit = {}) {
         if (pressed.isClosing) return
         pressed.isClosing = true
+        pressed.then = then
         now()
         scope.launch {
             sheet.hide()
@@ -260,7 +268,11 @@ fun MessageActionsSheet(
 
     LaunchedEffect(sheet) {
         // The screen turned while it was closing.
-        if (pressed.isClosing) return@LaunchedEffect onDismiss()
+        if (pressed.isClosing) {
+            onDismiss()
+            pressed.then()
+            return@LaunchedEffect
+        }
         // The window comes up with the message exactly over its row, so the row can go unnoticed.
         repeat(2) { withFrameNanos {} }
         // After the screen turned, it's open already.

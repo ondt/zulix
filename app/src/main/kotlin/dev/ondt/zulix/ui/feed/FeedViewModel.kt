@@ -506,6 +506,11 @@ class FeedViewModel @AssistedInject constructor(
         setOnScreen(false)
     }
 
+    /** Runs [action] here, so that it still does what it waits for the menu to close for if the screen turns meanwhile. */
+    fun run(action: MessageAction, with: MessageActionScope) {
+        viewModelScope.launch { action.run(with) }
+    }
+
     fun run(action: ExtraMessageAction, message: Message) {
         viewModelScope.launch { action.run(message) }
     }

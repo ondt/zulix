@@ -24,7 +24,6 @@ import dev.ondt.zulix.ui.content.MessageLength
 import dev.ondt.zulix.ui.history.editHistory
 import dev.ondt.zulix.ui.history.editHistoryAction
 import dev.ondt.zulix.ui.move.moveMessages
-import kotlinx.coroutines.Job
 import java.time.Instant
 import kotlin.time.Duration.Companion.seconds
 
@@ -299,22 +298,22 @@ class MessageActionScope(
     /** The message as plain text. */
     val text: String,
     val viewModel: FeedViewModel,
-    /** How much of it the feed shows. */
-    val length: MessageLength,
+    private val pressed: PressedMessage,
     private val clipboard: Clipboard,
-    private val menuClosed: Job,
-    private val onNavigate: (Screen) -> Unit,
     private val onShow: (@Composable (dismiss: () -> Unit) -> Unit) -> Unit,
 ) {
+    /** How much of it the feed shows. */
+    val length: MessageLength get() = pressed.length
+
     suspend fun copy(text: String) = clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, text)))
 
     /** For what changes the message's height, which shows once the message is back in its row. */
-    suspend fun afterMenu() = menuClosed.join()
+    suspend fun afterMenu() = pressed.closed.join()
 
     /** Opens [screen] once the menu has closed. */
     suspend fun open(screen: Screen) {
-        menuClosed.join()
-        onNavigate(screen)
+        afterMenu()
+        pressed.navigate(screen)
     }
 
     /**
@@ -323,7 +322,7 @@ class MessageActionScope(
      * [content] use this scope, which belongs to the screen as it was.
      */
     suspend fun show(content: @Composable (dismiss: () -> Unit) -> Unit) {
-        menuClosed.join()
+        afterMenu()
         onShow(content)
     }
 }
