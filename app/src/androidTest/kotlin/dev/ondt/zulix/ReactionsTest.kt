@@ -187,8 +187,15 @@ class ReactionsTest {
         fillReactions()
         openTopic()
         hold(hasContentDescription("heart, 3 reactions"))
-        listOf(":heart:", "Aaron Novák", "Žofie Malá", ":octopus:", "Iago Verona").forEach { waitFor(hasText(it) and hasAnyAncestor(isDialog())) }
+        val inSheet = hasAnyAncestor(isDialog())
+        listOf(":heart:", "Aaron Novák", "Žofie Malá").forEach { waitFor(hasText(it) and inSheet) }
         shoot("who")
+        tap(hasContentDescription("octopus, 1 reaction") and inSheet)
+        listOf(":octopus:", "Iago Verona").forEach { waitFor(hasText(it) and inSheet) }
+        waitForGone(hasText("Aaron Novák") and inSheet)
+        tap(hasContentDescription("All, 4 people") and inSheet)
+        listOf("All reactions", "Aaron Novák", "Iago Verona").forEach { waitFor(hasText(it) and inSheet) }
+        shoot("who_all")
     }
 
     @Test fun aRefusedReactionIsTakenBackWithTheReason() {

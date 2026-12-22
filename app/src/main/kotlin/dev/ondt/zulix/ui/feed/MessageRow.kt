@@ -101,7 +101,7 @@ fun MessageRow(
     sender: User?,
     onLongPress: () -> Unit,
     onReact: (Emoji) -> Unit,
-    onShowReactors: () -> Unit,
+    onShowReactors: (Emoji) -> Unit,
     modifier: Modifier = Modifier,
     statusEmoji: StatusEmoji? = null,
 ) {
@@ -136,7 +136,7 @@ private fun MessageRowContent(
     background: Color,
     onLongPress: () -> Unit,
     onReact: (Emoji) -> Unit,
-    onShowReactors: () -> Unit,
+    onShowReactors: (Emoji) -> Unit,
     statusEmoji: StatusEmoji?,
 ) {
     val message = item.message

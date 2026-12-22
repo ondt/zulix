@@ -51,3 +51,14 @@ fun RealmState.reactionPills(reactions: List<Reaction>): List<ReactionPill> {
 /** Everyone who reacted, pill by pill, as the web app's tooltip lists them: you first, then the others in order. */
 fun RealmState.reactorsByEmoji(reactions: List<Reaction>): List<Pair<Emoji, List<Reactor>>> =
     reactions.reactionGroups().map { group -> group.emoji to group.tooltipOrder(selfUserId).map(::reactor) }
+
+/**
+ * Everyone who reacted, once each, with their emoji in the order of the pills: you first, then the
+ * others in the order of their first reaction.
+ */
+fun RealmState.emojiByReactor(reactions: List<Reaction>): List<Pair<Reactor, List<Emoji>>> {
+    val emoji = LinkedHashMap<Int, MutableList<Emoji>>()
+    reactions.forEach { emoji.getOrPut(it.userId) { ArrayList(1) } }
+    reactions.reactionGroups().forEach { group -> group.userIds.forEach { emoji.getValue(it) += group.emoji } }
+    return emoji.entries.sortedBy { it.key != selfUserId }.map { (id, theirs) -> reactor(id) to theirs }
+}

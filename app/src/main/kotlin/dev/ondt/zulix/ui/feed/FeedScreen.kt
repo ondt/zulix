@@ -161,7 +161,7 @@ fun FeedScreen(
 
     var selected by remember { mutableStateOf<Message?>(null) }
     var reactingTo by remember { mutableStateOf<Message?>(null) }
-    var reactorsOf by remember { mutableStateOf<Long?>(null) }
+    var reactorsOf by remember { mutableStateOf<Pair<Long, Emoji>?>(null) }
     // The image viewer opened from here follows this feed.
     val environment = LocalContentEnvironment.current
     val feedEnvironment = remember(environment, screen) {
@@ -174,7 +174,8 @@ fun FeedScreen(
                 FeedActions(
                     viewModel::loadOlder, viewModel::loadNewer, viewModel::retry, viewModel::jumpToNewest,
                     viewModel::markAllRead, viewModel::onSeen, viewModel::retrySend, viewModel::discard,
-                    viewModel::toggleReaction, onShowReactors = { reactorsOf = it.id }, takeFocus = viewModel::takeFocus,
+                    viewModel::toggleReaction, onShowReactors = { message, emoji -> reactorsOf = message.id to emoji },
+                    takeFocus = viewModel::takeFocus,
                 )
             },
             onBack = onBack, onNavigate = onNavigate, onLongPress = { selected = it }, onShowTopics = onShowTopics,
@@ -214,10 +215,10 @@ fun FeedScreen(
             { reactingTo = null },
         )
     }
-    reactorsOf?.let { id ->
+    reactorsOf?.let { (id, emoji) ->
         // Looked up each time, so the list stays current. It closes when the last reaction goes.
         val message = state?.feed?.messages?.find { it.id == id && it.reactions.isNotEmpty() }
-        if (message == null) LaunchedEffect(Unit) { reactorsOf = null } else ReactorsSheet(message, realm, { reactorsOf = null })
+        if (message == null) LaunchedEffect(Unit) { reactorsOf = null } else ReactorsSheet(message, emoji, realm, { reactorsOf = null })
     }
 }
 
@@ -254,7 +255,7 @@ class FeedActions(
     val retrySend: (String) -> Unit = {},
     val discard: (String) -> Unit = {},
     val toggleReaction: (Message, Emoji) -> Unit = { _, _ -> },
-    val onShowReactors: (Message) -> Unit = {},
+    val onShowReactors: (Message, Emoji) -> Unit = { _, _ -> },
     /** The image the image viewer showed last, once, for the list to show it as it comes back. */
     val takeFocus: () -> ViewedImage? = { null },
 )
@@ -499,7 +500,7 @@ private fun MessageList(
                                 realm.users[item.message.senderId],
                                 { onLongPress(item.message) },
                                 onReact = { actions.toggleReaction(item.message, it) },
-                                onShowReactors = { actions.onShowReactors(item.message) },
+                                onShowReactors = { actions.onShowReactors(item.message, it) },
                                 statusEmoji = realm.statusEmojiOf(item.message.senderId),
                             )
                         }

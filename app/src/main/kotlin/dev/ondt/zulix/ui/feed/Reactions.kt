@@ -4,21 +4,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,7 +27,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -47,11 +40,7 @@ import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.session.Reactor
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.reactionPills
-import dev.ondt.zulix.core.session.reactorsByEmoji
 import dev.ondt.zulix.ui.absoluteUrl
-import dev.ondt.zulix.ui.components.AppBottomSheet
-import dev.ondt.zulix.ui.components.AppIcon
-import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.EmojiImage
 import dev.ondt.zulix.ui.content.InterelementSpace
 import dev.ondt.zulix.ui.theme.ZulixTheme
@@ -128,14 +117,14 @@ fun reactorNamer(): (Reactor) -> String {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ReactionRow(chips: List<ReactionChip>, onToggle: (Emoji) -> Unit, onShowReactors: () -> Unit) = FlowRow(
+fun ReactionRow(chips: List<ReactionChip>, onToggle: (Emoji) -> Unit, onShowReactors: (Emoji) -> Unit) = FlowRow(
     // As in the web app, the content's last margin s above them, and s below (reactions.css), which
     // is the message's bottom padding here.
     Modifier.padding(top = InterelementSpace),
     horizontalArrangement = Arrangement.spacedBy(ReactionGap),
     verticalArrangement = Arrangement.spacedBy(ReactionGap),
 ) {
-    chips.forEach { chip -> ReactionChip(chip, { onToggle(chip.emoji) }, onShowReactors) }
+    chips.forEach { chip -> ReactionChip(chip, { onToggle(chip.emoji) }, { onShowReactors(chip.emoji) }) }
 }
 
 @Composable
@@ -223,51 +212,5 @@ fun EmojiView(emoji: Emoji, imageUrls: List<String>, size: Dp, modifier: Modifie
             fallback = text,
             isCustom = emoji.type == Emoji.CUSTOM,
         )
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun ReactorsSheet(message: Message, realm: RealmState, onDismiss: () -> Unit) {
-    val nameOf = reactorNamer()
-    AppBottomSheet(onDismiss) {
-        LazyColumn(Modifier.fillMaxWidth()) {
-            // The web app's tooltip order: the pills in order, and in each you first, then the others as they reacted.
-            realm.reactorsByEmoji(message.reactions).forEach { (emoji, reactors) ->
-                item(key = "${emoji.type}${emoji.code}") {
-                    Row(
-                        Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (!realm.showsEmojiAsText) EmojiView(emoji, realm, 24.dp)
-                        Text(":${emoji.name}:", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleSmall)
-                        Text("${reactors.size}", style = MaterialTheme.typography.bodySmall, color = ZulixTheme.colors.textMuted)
-                    }
-                }
-                items(reactors, key = { "${emoji.type}${emoji.code} ${it.userId}" }) { reactor ->
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 20.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        // Someone you muted has no picture, as in the recent conversations.
-                        if (reactor.isMuted) {
-                            Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
-                                AppIcon(R.drawable.ic_user, size = 20.dp, tint = ZulixTheme.colors.text.copy(alpha = 0.7f))
-                            }
-                        } else {
-                            Avatar(realm.users[reactor.userId]?.avatarUrl?.let { absoluteUrl(it) }, 32.dp)
-                        }
-                        Text(
-                            nameOf(reactor),
-                            style = MaterialTheme.typography.bodyLarge,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-        }
     }
 }
