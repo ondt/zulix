@@ -64,7 +64,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -85,6 +84,7 @@ import dev.ondt.zulix.core.content.Inline
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.HomeLayout
+import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.model.User
@@ -134,6 +134,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
+import java.time.Instant
 
 /** [isCurrent]: whether the home screen is the one showing, rather than under another. */
 @Composable
@@ -728,7 +729,7 @@ private fun InboxRow(row: ConversationRow, realm: RealmState, modifier: Modifier
 
 /** Next to a count that includes a mention of you: the row's text, faded as in the web app. */
 @Composable
-private fun MentionMarker(onlyMuted: Boolean = false) = AppIcon(
+internal fun MentionMarker(onlyMuted: Boolean = false) = AppIcon(
     R.drawable.ic_at_sign,
     Modifier.padding(horizontal = 4.dp),
     16.dp,
@@ -756,21 +757,22 @@ private val InboxRowHeight = 38.dp
 private val InboxRowPadding = 5.dp
 
 /**
- * A topic's follow, unmute or mute mark in the Inbox, as the web app draws it without hover
- * (inbox_row.hbs, inbox.css): black or white at 45%. Its hover-only mark for a topic that
- * follows its channel has no place on a phone.
+ * A topic's follow, unmute or mute mark in the Inbox and a channel's topic list, as the web app
+ * draws it in its inbox without hover (inbox_row.hbs, inbox.css): black or white at 45%, also in
+ * a row drawn at [rowAlpha]. Its hover-only mark for a topic that follows its channel has no place
+ * on a phone.
  *
  * TODO: Make the mark tappable, opening the topic's visibility menu as on desktop. Parked until
  * muting and following are worked on as a feature.
  */
 @Composable
-private fun VisibilityMark(visibility: TopicVisibility) {
+internal fun VisibilityMark(visibility: TopicVisibility, rowAlpha: Float = 1f) {
     if (visibility == TopicVisibility.INHERIT) return
     AppIcon(
         visibility.icon,
         Modifier.padding(horizontal = 4.dp),
         16.dp,
-        ZulixTheme.colors.visibilityMarker(),
+        ZulixTheme.colors.visibilityMarker(rowAlpha),
         stringResource(
             when (visibility) {
                 TopicVisibility.FOLLOWED -> R.string.topic_followed
@@ -781,25 +783,9 @@ private fun VisibilityMark(visibility: TopicVisibility) {
     )
 }
 
-/** The Direct tab and a channel's topics: only the follow mark, the row's text at 50%, as in the web app's left sidebar. */
-@Composable
-private fun RowMarks(row: ConversationRow, followTint: Color) {
-    // A muted conversation's row is drawn at 60%, so its marker's 50% comes out at the web app's 30%.
-    if (row.hasMention) MentionMarker()
-    if (row.isFollowed) {
-        AppIcon(
-            R.drawable.ic_follow,
-            Modifier.padding(horizontal = 4.dp),
-            16.dp,
-            followTint,
-            stringResource(R.string.followed),
-        )
-    }
-}
-
 // endregion
 
-// region Recent and direct
+// region Direct
 
 /** Presence is only kept up to date while this tab is showing. */
 @Composable
@@ -829,8 +815,9 @@ private fun ConversationList(
     if (rows.isEmpty()) return EmptyState(R.drawable.ic_recent, stringResource(emptyText))
     LazyColumn(Modifier.fillMaxSize(), rememberTabListState(), listPadding) {
         items(rows, key = { it.conversation.key() }) { row ->
-            ConversationListItem(
+            DirectListItem(
                 row,
+                row.conversation as Conversation.Direct,
                 realm,
                 Modifier.animateItem(),
                 presenceOf = presenceOf,
@@ -843,18 +830,16 @@ private fun ConversationList(
 }
 
 @Composable
-internal fun ConversationListItem(
+private fun DirectListItem(
     row: ConversationRow,
+    conversation: Conversation.Direct,
     realm: RealmState,
     modifier: Modifier = Modifier,
-    showChannel: Boolean = true,
-    presenceOf: ((User) -> PresenceStatus?)? = null,
-    /** Recent's faded text by default; the Direct tab passes the violet dmPartnersIcon. */
-    groupIcon: Color = ZulixTheme.colors.text.copy(alpha = 0.6f),
+    presenceOf: ((User) -> PresenceStatus?)?,
+    groupIcon: Color,
     onClick: () -> Unit,
 ) {
     val colors = ZulixTheme.colors
-    val conversation = row.conversation
     Column(modifier.background(colors.row).clickable(onClick = onClick)) {
         // Two lines, 44.5dp, next to the 40dp avatar: centered, as Material centers a two-line item's leading content.
         Row(
@@ -862,52 +847,31 @@ internal fun ConversationListItem(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            when (conversation) {
-                is Conversation.Direct -> DirectAvatar(conversation, realm, 40, presenceOf, groupIcon)
-
-                is Conversation.Topic -> {
-                    val message = row.lastMessage
-                    // While it's fetched, or if it can't be, the same space stays empty.
-                    if (message == null) {
-                        Spacer(Modifier.size(40.dp))
-                    } else {
-                        Avatar(message.senderAvatarUrl?.let { absoluteUrl(it) }, 40.dp)
-                    }
-                }
-            }
+            DirectAvatar(conversation, realm, 40, presenceOf, groupIcon)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                val time = row.lastMessageAt?.let { Times.listStamp(it, use24HourTime(realm.settings)) }
-                val name = @Composable { modifier: Modifier ->
-                    val (text, statusEmoji) = conversationNameWithStatus(conversation, realm, oneToOneOnly = true)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val (name, statusEmoji) = conversationNameWithStatus(conversation, realm, oneToOneOnly = true)
                     Text(
-                        text,
-                        modifier,
+                        name,
+                        Modifier.weight(1f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodyLarge,
-                        fontStyle = conversation.nameStyle,
                         fontWeight = if (row.unread > 0) FontWeight.SemiBold else FontWeight.Normal,
                         inlineContent = statusEmoji,
                     )
-                }
-                if (conversation is Conversation.Topic && showChannel) {
-                    LineWithTime(time) { modifier ->
-                        ChannelAndTopic(realm.channels[conversation.channelId], modifier) { name(Modifier.weight(1f, fill = false)) }
-                    }
-                } else {
-                    LineWithTime(time) { name(it) }
+                    row.lastMessageAt?.let { ListTime(it, realm) }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     InlineText(
                         row.lastMessage?.let { message ->
                             // In a one-to-one conversation the row's name already says who wrote it, unless it was you.
-                            val fromOtherPerson =
-                                conversation is Conversation.Direct && conversation.otherUserIds == listOf(message.senderId)
-                            val sender = if (message.senderId == realm.selfUserId) stringResource(R.string.you) else message.senderName
-                            if (fromOtherPerson) {
+                            if (conversation.otherUserIds ==
+                                listOf(message.senderId)
+                            ) {
                                 message.content.preview
                             } else {
-                                listOf(Inline.Text(stringResource(R.string.message_preview, sender, ""))) + message.content.preview
+                                messagePreview(message, realm)
                             }
                         }.orEmpty(),
                         Modifier.weight(1f).padding(end = if (row.unread > 0) 8.dp else 0.dp),
@@ -915,7 +879,7 @@ internal fun ConversationListItem(
                         overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodyMedium.copy(color = colors.textMuted),
                     )
-                    RowMarks(row, colors.followMarker)
+                    if (row.hasMention) MentionMarker()
                     // 18.5sp, inside the preview's 20sp line, so it doesn't make the row taller.
                     UnreadCount(row.unread, if (row.isMuted) colors.mutedBadge else colors.listBadge)
                 }
@@ -924,66 +888,22 @@ internal fun ConversationListItem(
     }
 }
 
+/** "Sender: text", with "You" for your own. */
 @Composable
-private fun LineWithTime(time: String?, content: @Composable (Modifier) -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
-    content(Modifier.weight(1f))
-    if (time != null) {
-        Text(
-            time,
-            Modifier.padding(start = 8.dp),
-            style = MaterialTheme.typography.bodySmall,
-            color = ZulixTheme.colors.textMuted,
-        )
-    }
+internal fun messagePreview(message: Message, realm: RealmState): List<Inline> {
+    val sender = if (message.senderId == realm.selfUserId) stringResource(R.string.you) else message.senderName
+    return listOf(Inline.Text(stringResource(R.string.message_preview, sender, ""))) + message.content.preview
 }
 
-/**
- * The channel, a chevron and the topic on one line, as in the feed's recipient bar. The channel
- * is muted and at normal weight so the topic stands out. Each is cut short with an ellipsis: the
- * channel gets at most [CHANNEL_SHARE] of the line, or more when the topic is short enough to
- * leave room, and the topic gets the rest.
- */
+/** When a row's last message was sent, at the end of one of its lines. */
 @Composable
-private fun ChannelAndTopic(channel: Channel?, modifier: Modifier, topic: @Composable RowScope.() -> Unit) = Layout(
-    content = {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            // 17dp for the 16sp text, as the recipient bar's 18dp is for its 17sp.
-            ChannelIcon(channel, size = 17.dp)
-            Text(
-                channel?.name ?: stringResource(R.string.unknown_channel),
-                Modifier.padding(start = 4.dp).weight(1f, fill = false),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodyLarge,
-                color = ZulixTheme.colors.textMuted,
-            )
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            AppIcon(
-                R.drawable.ic_chevron_right,
-                Modifier.padding(horizontal = 4.dp),
-                size = 14.dp,
-                tint = ZulixTheme.colors.recipientBarChevron,
-            )
-            topic()
-        }
-    },
-    modifier = modifier,
-) { (channelPart, topicPart), constraints ->
-    val width = constraints.maxWidth
-    val topicWants = topicPart.maxIntrinsicWidth(constraints.maxHeight)
-    val channelMax = maxOf((width * CHANNEL_SHARE).toInt(), width - topicWants)
-    val channelPlaceable = channelPart.measure(constraints.copy(minWidth = 0, maxWidth = channelMax.coerceIn(0, width)))
-    val topicPlaceable = topicPart.measure(constraints.copy(minWidth = 0, maxWidth = width - channelPlaceable.width))
-    val height = maxOf(channelPlaceable.height, topicPlaceable.height)
-    layout(width, height) {
-        channelPlaceable.placeRelative(0, (height - channelPlaceable.height) / 2)
-        topicPlaceable.placeRelative(channelPlaceable.width, (height - topicPlaceable.height) / 2)
-    }
-}
-
-/** At 360dp the line is about 230dp beside the time, so the channel gets up to about 90dp. */
-private const val CHANNEL_SHARE = 0.4f
+internal fun ListTime(sentAt: Instant, realm: RealmState) = Text(
+    Times.listStamp(sentAt, use24HourTime(realm.settings)),
+    Modifier.padding(start = 8.dp),
+    maxLines = 1,
+    style = MaterialTheme.typography.bodySmall,
+    color = ZulixTheme.colors.textMuted,
+)
 
 @Composable
 internal fun ChannelLabel(channel: Channel?, modifier: Modifier = Modifier) =

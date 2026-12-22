@@ -163,7 +163,6 @@
     <string name="unknown_channel">Unknown channel</string>
     <string name="mentioned">You were mentioned</string>
     <string name="muted">Muted</string>
-    <string name="followed">Followed</string>
     <string name="presence_active">Active</string>
     <string name="presence_idle">Idle</string>
     <string name="presence_offline">Offline</string>

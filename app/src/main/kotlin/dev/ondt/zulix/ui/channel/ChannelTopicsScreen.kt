@@ -1,5 +1,7 @@
 package dev.ondt.zulix.ui.channel
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -7,16 +9,20 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -38,11 +44,19 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -56,30 +70,40 @@ import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.Narrow
+import dev.ondt.zulix.core.model.RESOLVED_TOPIC_PREFIX
 import dev.ondt.zulix.core.model.TopicVisibility
+import dev.ondt.zulix.core.model.isResolved
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.canPostIn
 import dev.ondt.zulix.core.store.ListedTopic
 import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.ui.Screen
+import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.ArchivedMark
+import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.ConnectionNotice
 import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.LoadingSpinner
 import dev.ondt.zulix.ui.components.NoticeMargin
 import dev.ondt.zulix.ui.components.RefreshFailed
 import dev.ondt.zulix.ui.components.ServerContent
+import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.noticeRoomOnceShown
+import dev.ondt.zulix.ui.content.InlineText
 import dev.ondt.zulix.ui.fabLook
-import dev.ondt.zulix.ui.home.ConversationListItem
 import dev.ondt.zulix.ui.home.ConversationRow
+import dev.ondt.zulix.ui.home.ListTime
+import dev.ondt.zulix.ui.home.MentionMarker
+import dev.ondt.zulix.ui.home.VisibilityMark
 import dev.ondt.zulix.ui.home.key
+import dev.ondt.zulix.ui.home.messagePreview
+import dev.ondt.zulix.ui.home.nameStyle
 import dev.ondt.zulix.ui.morphSpot
 import dev.ondt.zulix.ui.rememberMorphSpot
 import dev.ondt.zulix.ui.search.SearchMessagesButton
@@ -424,7 +448,7 @@ private fun ChannelTopicsList(
                 contentPadding = PaddingValues(bottom = bottomPadding),
             ) {
                 items(topics, key = { it.conversation.key() }) { row ->
-                    ConversationListItem(row, state.realm, Modifier.animateItem(), showChannel = false) {
+                    TopicRow(row, state.realm, Modifier.animateItem()) {
                         onNavigate(row.conversation.toScreen())
                     }
                 }
@@ -432,6 +456,89 @@ private fun ChannelTopicsList(
         }
     }
 }
+
+/**
+ * A topic is what several people talk about, so its name leads and the last sender's picture is
+ * small, by the message. Topics older than the saved history show only the name until their newest
+ * message is fetched, with its line kept free.
+ */
+@Composable
+private fun TopicRow(row: ConversationRow, realm: RealmState, modifier: Modifier, onClick: () -> Unit) {
+    val colors = ZulixTheme.colors
+    val topic = row.conversation as Conversation.Topic
+    val rowAlpha = if (row.isMuted) 0.6f else 1f
+    Column(modifier.background(colors.row).clickable(onClick = onClick)) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).alpha(rowAlpha),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row {
+                val style = MaterialTheme.typography.bodyLarge
+                TopicName(topic, realm, style, isUnread = row.unread > 0, Modifier.weight(1f).padding(end = 8.dp))
+                // On the name's first line.
+                Row(
+                    Modifier.heightIn(min = with(LocalDensity.current) { style.lineHeight.toDp() }),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (row.hasMention) MentionMarker()
+                    VisibilityMark(row.visibility, rowAlpha)
+                    val badge = realm.channels[topic.channelId]?.let { colors.inboxBadge(it.color) } ?: colors.listBadge
+                    UnreadCount(row.unread, if (row.isMuted) colors.mutedBadge else badge)
+                }
+            }
+            Row(Modifier.heightIn(min = PictureSize), verticalAlignment = Alignment.CenterVertically) {
+                val message = row.lastMessage
+                if (message != null) Avatar(message.senderAvatarUrl?.let { absoluteUrl(it) }, PictureSize, Modifier.padding(end = 8.dp))
+                InlineText(
+                    message?.let { messagePreview(it, realm) }.orEmpty(),
+                    Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodyMedium.copy(color = colors.textMuted),
+                )
+                row.lastMessageAt?.let { ListTime(it, realm) }
+            }
+        }
+        HorizontalDivider(thickness = 1.dp, color = colors.divider)
+    }
+}
+
+/** A resolved topic's check is Zulix's icon instead of the character its name starts with. */
+@Composable
+private fun TopicName(topic: Conversation.Topic, realm: RealmState, style: TextStyle, isUnread: Boolean, modifier: Modifier) {
+    val spokenCheck = RESOLVED_TOPIC_PREFIX.trim()
+    Text(
+        buildAnnotatedString {
+            if (topic.isResolved) {
+                appendInlineContent(CHECK, spokenCheck)
+                append(realm.topicName(topic.topic.removePrefix(RESOLVED_TOPIC_PREFIX)))
+            } else {
+                append(realm.topicName(topic.topic))
+            }
+        },
+        modifier,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        style = style,
+        fontStyle = topic.nameStyle,
+        fontWeight = if (isUnread) FontWeight.SemiBold else FontWeight.Normal,
+        inlineContent = if (topic.isResolved) ResolvedCheck else emptyMap(),
+    )
+}
+
+private const val CHECK = "check"
+
+/** 14sp wide with a 6sp gap, so that it grows with the name. */
+private val ResolvedCheck = mapOf(
+    CHECK to InlineTextContent(Placeholder(20.sp, 14.sp, PlaceholderVerticalAlign.TextCenter)) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
+            AppIcon(R.drawable.ic_check, size = with(LocalDensity.current) { 14.sp.toDp() }, tint = ZulixTheme.colors.textMuted)
+        }
+    },
+)
+
+/** The last sender's, as big as the pictures in Recent. */
+private val PictureSize = 20.dp
 
 /** The floating button with its margins. */
 private val ButtonRoom = 88.dp

@@ -30,9 +30,7 @@ data class ConversationRow(
     val lastMessageAt: Instant? = lastMessage?.sentAt,
     /** The newest message's ID, known even while [lastMessage] is still being fetched. */
     val newestId: Long? = lastMessage?.id,
-) {
-    val isFollowed get() = visibility == TopicVisibility.FOLLOWED
-}
+)
 
 data class InboxChannel(val channel: Channel, val unread: Int, val topics: List<ConversationRow>) {
     /** Like the web app's inbox, the bar shows @ when any of its topics does. */

@@ -225,10 +225,7 @@ data class ZulixColors(
     /** The chevron in a Recent row: hsl(0 0% 60%) on both themes (recent_view.css .recent_topic_name). */
     val recentChevron get() = Color(0xFF999999)
 
-    /** The follow icon in a channel's topic list: the row's text at 50%, as in the web app's left sidebar. */
-    val followMarker get() = text.copy(alpha = 0.5f)
-
-    /** Counts in every list but the Inbox's channels: the web app's grey, over the row. */
+    /** Counts in every list but the Inbox's channels and a channel's topics: the web app's grey, over the row. */
     val listBadge get() = BadgeColors(countBadge.compositeOver(row), countBadgeText)
 
     /** A muted conversation's count: just the number, quietly, as in the web app. */
