@@ -32,6 +32,7 @@ import io.ktor.http.userAgent
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.utils.io.exhausted
 import io.ktor.utils.io.readAvailable
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -42,7 +43,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import java.io.IOException
@@ -53,7 +53,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
-/** An error the server reported. Network failures surface as [IOException] instead. */
+/** An error the server reported, or an answer that made no sense. Network failures surface as [IOException] instead. */
 open class ZulipException(val code: String, override val message: String, val httpStatus: Int, val retryAfter: Duration? = null) :
     Exception(message) {
     companion object {
@@ -61,6 +61,17 @@ open class ZulipException(val code: String, override val message: String, val ht
         const val EXPECTATION_MISMATCH = "EXPECTATION_MISMATCH"
         const val TOPIC_WILDCARD_MENTION_NOT_ALLOWED = "TOPIC_WILDCARD_MENTION_NOT_ALLOWED"
         const val STREAM_WILDCARD_MENTION_NOT_ALLOWED = "STREAM_WILDCARD_MENTION_NOT_ALLOWED"
+    }
+}
+
+/**
+ * The server answered with success, but not with what was asked for: a field is missing, or it
+ * isn't JSON at all, such as a page from a proxy in front of the server. The request may have been
+ * carried out. Has no cause on purpose: those quote the answer, which may hold messages or keys.
+ */
+class UnreadableAnswerException(httpStatus: Int) : ZulipException(CODE, "The server's answer couldn't be read.", httpStatus) {
+    companion object {
+        const val CODE = "UNREADABLE_ANSWER"
     }
 }
 
@@ -123,7 +134,10 @@ class ZulipPublicApi(private val client: HttpClient) {
         }
 }
 
-/** The REST API as one logged-in user. Every call throws [ZulipException] or [IOException]. */
+/**
+ * The REST API as one logged-in user. Every call throws [ZulipException] or [IOException], the
+ * former also for an answer it can't read ([UnreadableAnswerException]).
+ */
 class ZulipApi(
     private val client: HttpClient,
     val credentials: Credentials,
@@ -178,7 +192,11 @@ class ZulipApi(
         answerWithin: Duration = 15.seconds,
     ): List<JsonObject> {
         @Serializable
-        class Result(val events: List<JsonObject>)
+        class Result(val events: List<JsonObject>) {
+            init {
+                events.forEach(Event::id) // without them there's no asking for the ones after
+            }
+        }
         return call<Result>(HttpMethod.Get, "events") {
             parameter("queue_id", queueId)
             parameter("last_event_id", lastEventId)
@@ -450,7 +468,7 @@ class ZulipApi(
         class Result(@SerialName("code_to_names") val names: Map<String, List<String>>)
         val response = client.get(resolveRealmUrl(credentials.realmUrl, dataUrl))
         if (!response.status.isSuccess()) throw ZulipException("", "HTTP ${response.status.value}", response.status.value)
-        return ZulipJson.decodeFromString<Result>(response.bodyAsText()).names
+        return response.reading { ZulipJson.decodeFromString<Result>(response.bodyAsText()) }.names
     }
 
     /** When everyone was last around. This only reads; [reportPresence] says you're here. */
@@ -601,8 +619,22 @@ private suspend inline fun <reified T> HttpClient.call(
         url.takeFrom(URLBuilder(baseUrl).appendPathSegments("api", "v1").appendPathSegments(path.split('/')))
         block()
     }
-    if (response.status.isSuccess()) return response.body()
+    if (response.status.isSuccess()) return response.reading { response.body() }
     throw zulipError(response)
+}
+
+/**
+ * Runs [read], which makes sense of this answer. Ktor and the JSON parser throw many kinds of
+ * exceptions when they can't, so all but a lost connection count as [UnreadableAnswerException].
+ */
+private inline fun <T> HttpResponse.reading(read: () -> T): T = try {
+    read()
+} catch (e: CancellationException) {
+    throw e
+} catch (e: IOException) {
+    throw e
+} catch (_: Exception) {
+    throw UnreadableAnswerException(status.value)
 }
 
 /** How far an answer has come, for the requests that tell. */
@@ -646,7 +678,7 @@ private suspend fun <T> HttpClient.callWithProgress(
     val total = response.headers[HttpHeaders.ContentLength]?.toLongOrNull()
         ?.takeIf { (encoding == null || encoding.equals("identity", ignoreCase = true)) && it in 0..MAX_PRESIZE }
     val body = GrowingBuffer(total?.toInt() ?: 256 * 1024)
-    val channel = response.bodyAsChannel()
+    val channel = response.reading { response.bodyAsChannel() }
     onProgress(Progress.Receiving(0, total))
     var told = timeSource.markNow()
     while (true) {
@@ -666,7 +698,7 @@ private suspend fun <T> HttpClient.callWithProgress(
     val size = body.size.toLong()
     onProgress(Progress.Receiving(size, total?.takeIf { size <= it }))
     onProgress(Progress.Reading(size))
-    ZulipJson.decodeFromString(deserializer, body.array.decodeToString(0, body.size))
+    response.reading { ZulipJson.decodeFromString(deserializer, body.array.decodeToString(0, body.size)) }
 }
 
 /** The most a body's stated length makes room for up front, against a wrong one. */
@@ -682,13 +714,17 @@ private class GrowingBuffer(capacity: Int) {
 }
 
 private suspend fun zulipError(response: HttpResponse): ZulipException {
-    val text = response.bodyAsText()
-    val error = runCatching { ZulipJson.parseToJsonElement(text) as JsonObject }.getOrNull()
-    val code = error?.get("code")?.jsonPrimitive?.contentOrNull ?: "HTTP_${response.status.value}"
-    val message = error?.get("msg")?.jsonPrimitive?.contentOrNull
+    val error = try {
+        response.reading { ZulipJson.parseToJsonElement(response.bodyAsText()) as? JsonObject }
+    } catch (_: UnreadableAnswerException) {
+        null // a proxy's error page, for example
+    }
+    fun field(name: String) = error?.get(name) as? JsonPrimitive
+    val code = field("code")?.contentOrNull ?: "HTTP_${response.status.value}"
+    val message = field("msg")?.contentOrNull
         ?: "The server answered with HTTP ${response.status.value}."
     if (code == MovePartlyAllowedException.CODE) {
-        fun number(name: String) = (error?.get(name) as? JsonPrimitive)?.longOrNull
+        fun number(name: String) = field(name)?.longOrNull
         // The API allows for null here, for when nothing may move: then it's an error like any other.
         val first = number("first_message_id_allowed_to_move")
         val allowed = number("total_messages_allowed_to_move")
@@ -701,7 +737,7 @@ private suspend fun zulipError(response: HttpResponse): ZulipException {
         code = code,
         message = message,
         httpStatus = response.status.value,
-        retryAfter = error?.get("retry-after")?.jsonPrimitive?.doubleOrNull?.seconds
-            ?: response.headers[HttpHeaders.RetryAfter]?.toDoubleOrNull()?.seconds,
+        retryAfter = (field("retry-after")?.doubleOrNull ?: response.headers[HttpHeaders.RetryAfter]?.toDoubleOrNull())
+            ?.takeIf { it >= 0 }?.seconds,
     )
 }

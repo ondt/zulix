@@ -48,6 +48,7 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulix.R
+import dev.ondt.zulix.core.api.UnreadableAnswerException
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.content.Inline
 import dev.ondt.zulix.core.model.Conversation
@@ -144,6 +145,8 @@ class EditHistoryViewModel @AssistedInject constructor(@Assisted private val scr
                 val channelId = (conversation as? Conversation.Topic)?.channelId
                 val versions = withContext(Dispatchers.Default) { messageVersions(history, channelId, movesOnly).reversed() }
                 _state.value = _state.value.copy(versions = versions)
+            } catch (e: UnreadableAnswerException) {
+                _state.value = _state.value.copy(error = e)
             } catch (e: ZulipException) {
                 // The message was deleted, or is somewhere you can't read it.
                 _state.value = _state.value.copy(versions = null, error = e)
