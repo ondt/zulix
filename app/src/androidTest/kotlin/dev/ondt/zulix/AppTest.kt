@@ -1,6 +1,7 @@
 package dev.ondt.zulix
 
 import android.Manifest
+import android.graphics.Color
 import android.os.Build
 import android.view.KeyEvent
 import android.view.inspector.WindowInspector
@@ -8,6 +9,7 @@ import androidx.activity.BackEventCompat
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.findViewTreeOnBackPressedDispatcherOwner
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeTimeoutException
@@ -15,6 +17,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
@@ -204,6 +207,29 @@ class AppTest {
         assertTrue(bounds(hasText("inbox.png")).bottom < covered(Type.statusBars()).top.asDp + 64.dp)
     }
 
+    /**
+     * How far the lowest light bar of [DemoServer]'s picture reaches right of the screen's middle,
+     * in pixels as drawn: it grows with the zoom and goes along with the picture.
+     */
+    private fun barReach(): Int {
+        compose.waitForIdle()
+        val screen = compose.onAllNodes(isRoot()).onLast().captureToImage().asAndroidBitmap()
+        fun isBar(x: Int, y: Int) = screen.getPixel(x, y).let { minOf(Color.red(it), Color.green(it), Color.blue(it)) } > 170
+        val middle = screen.width / 2
+        var bottom = screen.height - 1
+        while (true) {
+            while (bottom >= 0 && !isBar(middle, bottom)) bottom--
+            check(bottom >= 0) { "No bar on screen" }
+            var top = bottom
+            while (top > 0 && isBar(middle, top - 1)) top--
+            if (bottom - top >= 50) { // not an icon or text of the viewer's
+                val y = (top + bottom) / 2
+                return (middle until screen.width).first { !isBar(it, y) } - middle
+            }
+            bottom = top - 1
+        }
+    }
+
     /** Zoomed in, the picture moves as far as the finger, not that times the zoom. */
     @Test fun aZoomedImageMovesWithTheFinger() {
         start()
@@ -213,11 +239,10 @@ class AppTest {
         waitFor(hasContentDescription("Open in browser"))
         compose.waitForIdle()
         val picture = compose.onAllNodes(hasContentDescription("inbox.png")).onLast() // the viewer's, over the message's
-        val fitted = picture.getUnclippedBoundsInRoot()
+        val fitted = barReach()
         picture.performTouchInput { doubleClick(center) }
-        compose.waitForIdle()
-        val zoomed = picture.getUnclippedBoundsInRoot()
-        assertEquals((fitted.right - fitted.left).value * 2.5f, (zoomed.right - zoomed.left).value, 1f)
+        val zoomed = barReach()
+        assertEquals(fitted * 2.5f, zoomed.toFloat(), 4f) // each is off by up to a pixel
         var slop = 0f
         picture.performTouchInput {
             slop = viewConfiguration.touchSlop
@@ -228,10 +253,9 @@ class AppTest {
             }
             up()
         }
-        compose.waitForIdle()
+        val moved = zoomed - barReach()
         shoot("image_zoomed")
-        val moved = with(compose.density) { (zoomed.left - picture.getUnclippedBoundsInRoot().left).toPx() }
-        assertTrue("moved $moved px for 200", moved in 200f - slop - 1f..201f)
+        assertTrue("moved $moved px for 200", moved.toFloat() in 200f - slop - 2f..202f)
     }
 
     @Test fun topicsLineUpWithTheirChannel() {
