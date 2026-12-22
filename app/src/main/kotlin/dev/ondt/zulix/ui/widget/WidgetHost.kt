@@ -32,17 +32,20 @@ import kotlinx.serialization.json.JsonObject
 
 /**
  * What polls and to-do lists in a feed need from it: who's who, your submessages on their way,
- * and where to send new ones. Without one, widgets show but can't be changed.
+ * and where to send new ones. Without that, or without a host, widgets show but can't be changed.
  */
 @Stable
 class WidgetHost(
     val realm: StateFlow<RealmState?>,
     val local: StateFlow<Map<Long, List<LocalSubmessage>>>,
     /** Sends a widget event of yours for a message; the session shows it at once and handles failure. */
-    val send: (messageId: Long, event: JsonObject) -> Unit,
+    val send: ((messageId: Long, event: JsonObject) -> Unit)? = null,
     /** Sends a message, as a bot's buttons do; it shows in the feed while on its way, like one you typed. */
-    val reply: (to: Conversation, content: String) -> Unit,
-)
+    val reply: ((to: Conversation, content: String) -> Unit)? = null,
+) {
+    /** For showing widgets where they can't be changed. */
+    fun readOnly() = WidgetHost(realm, local)
+}
 
 val LocalWidgetHost = staticCompositionLocalOf<WidgetHost?> { null }
 
@@ -69,7 +72,7 @@ fun MessageBody(message: Message, onLongPress: () -> Unit) {
     val widget = remember(message.senderId, message.submessages, mine, self) {
         Widgets.of(message.senderId, message.submessages, self, mine)
     }
-    val send: ((JsonObject) -> Unit)? = host?.let { { event -> it.send(message.id, event) } }
+    val send: ((JsonObject) -> Unit)? = host?.send?.let { { event -> it(message.id, event) } }
     val haptics = LocalHapticFeedback.current
     val longPress = remember(onLongPress, haptics) {
         {
@@ -92,11 +95,11 @@ fun MessageBody(message: Message, onLongPress: () -> Unit) {
                 val realm by (host?.realm ?: noRealm).collectAsState()
                 ChoiceView(
                     widget,
-                    host?.let { h ->
+                    host?.reply?.let { reply ->
                         { choice: Choice ->
                             val nameIsShared = (realm?.users?.values?.count { it.name == message.senderName } ?: 0) > 1
                             val isChannel = message.conversation is Conversation.Topic
-                            h.reply(
+                            reply(
                                 message.conversation,
                                 choice.replyContent(isChannel, message.senderName, message.senderId, nameIsShared),
                             )

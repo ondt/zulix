@@ -13,6 +13,7 @@ import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.canDelete
 import dev.ondt.zulix.core.session.canEditContent
+import dev.ondt.zulix.core.session.canReport
 import dev.ondt.zulix.core.session.canViewEditHistory
 import dev.ondt.zulix.core.session.canViewReadReceipts
 import dev.ondt.zulix.ui.Screen
@@ -91,6 +92,18 @@ enum class MessageAction(
             val (message, viewModel) = message to viewModel
             val request = viewModel.dialogRequest()
             show { DeleteMessageDialog(message, request, viewModel, it) }
+        },
+    ),
+
+    REPORT(
+        "report",
+        Group.CHANGE,
+        Look(R.string.action_report, R.drawable.ic_flag, R.string.action_report_short),
+        isShown = { realm.canReport },
+        run = {
+            val viewModel = viewModel
+            val report = MessageReport(message, viewModel.dialogRequest())
+            show { ReportMessageDialog(report, viewModel, it) }
         },
     ),
 

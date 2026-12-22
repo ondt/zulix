@@ -570,6 +570,7 @@ private fun MessageList(
                         realm,
                         showChannel = narrow !is Narrow.InChannel,
                         onClick = { onNavigate(item.conversation.toScreen()) },
+                        modifier = Modifier.padding(top = 10.dp),
                     )
                 }
             }

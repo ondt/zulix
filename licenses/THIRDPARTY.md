@@ -15,7 +15,7 @@ list fall under its `Files: *` entry: Apache-2.0, copyright Dropbox, Kandra Labs
 | From | Files in the app | License |
 | --- | --- | --- |
 | Zulip's own icons (one of them Remix Icon's), play button and Z logo | 12 drawables | Apache-2.0 |
-| Lucide, through Zulip | 25 drawables | ISC (some icons derived from Feather, MIT) |
+| Lucide, through Zulip | 26 drawables | ISC (some icons derived from Feather, MIT) |
 | Feather, through Zulip | 18 drawables | MIT (Expat) |
 | Ionicons, through Zulip | 2 drawables | MIT (Expat) |
 | Material Icons by Google | 5 drawables | Apache-2.0 |
@@ -28,7 +28,7 @@ list fall under its `Files: *` entry: Apache-2.0, copyright Dropbox, Kandra Labs
 | Pygments styles, through Zulip | code colors | BSD-3-Clause as Zulip lists it |
 | katex.css rules | math layout code | MIT |
 
-All 77 drawables in `app/src/main/res/drawable` come from the sources below; none is Zulix's own
+All 78 drawables in `app/src/main/res/drawable` come from the sources below; none is Zulix's own
 drawing. `app/src/main/res/mipmap-anydpi/ic_launcher.xml` only puts the Z on the button color.
 
 ## Icons from Zulip
@@ -138,6 +138,12 @@ Comment: Not listed separately in Zulip's docs/THIRDPARTY, so under its "Files: 
 Files: app/src/main/res/drawable/ic_external_link.xml
 Source: Zulip 13.5, web/icons/external-link.svg
 Copyright: 2013-2023 Cole Bemis, Lucide Contributors 2025 (https://lucide.dev/icons/external-link)
+License: ISC (Lucide-ISC.txt)
+Comment: Converted to an Android vector drawable.
+
+Files: app/src/main/res/drawable/ic_flag.xml
+Source: Zulip 13.5, web/icons/flag.svg
+Copyright: 2013-2023 Cole Bemis (https://lucide.dev/icons/flag)
 License: ISC (Lucide-ISC.txt)
 Comment: Converted to an Android vector drawable.
 

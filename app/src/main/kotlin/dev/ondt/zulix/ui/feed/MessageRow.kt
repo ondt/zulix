@@ -147,19 +147,21 @@ internal fun messageBackground(item: FeedItem.Posted): Color = when (item.tint) 
 
 /**
  * The message as [MessageRow] draws it, for showing it over the feed: always with its sender, all
- * of it however long it is, and without the unread strip.
+ * of it however long it is, and without the unread strip. With [isContentHidden], only who sent it and when.
  */
 @Composable
-internal fun WholeMessage(item: FeedItem.Posted, sender: User?, statusEmoji: StatusEmoji?) = MessageRowContent(
-    item.copy(showSender = true, isTopEdge = true, isBottomEdge = true),
-    sender,
-    messageBackground(item),
-    onLongPress = {},
-    onReact = {},
-    onShowReactors = {},
-    statusEmoji,
-    isWhole = true,
-)
+internal fun WholeMessage(item: FeedItem.Posted, sender: User?, statusEmoji: StatusEmoji?, isContentHidden: Boolean = false) =
+    MessageRowContent(
+        item.copy(showSender = true, isTopEdge = true, isBottomEdge = true),
+        sender,
+        messageBackground(item),
+        onLongPress = {},
+        onReact = {},
+        onShowReactors = {},
+        statusEmoji,
+        isWhole = true,
+        isContentHidden = isContentHidden,
+    )
 
 /** How much further down the content of [item] starts in [WholeMessage] than in its row. */
 @Composable
@@ -181,6 +183,7 @@ private fun MessageRowContent(
     statusEmoji: StatusEmoji?,
     isWhole: Boolean = false,
     history: EditHistoryLink? = null,
+    isContentHidden: Boolean = false,
 ) {
     val message = item.message
     val haptics = LocalHapticFeedback.current
@@ -214,11 +217,11 @@ private fun MessageRowContent(
                     message.isMoved -> R.string.moved
                     else -> null
                 },
-                meMessage = message.content.takeIf { message.isMeMessage },
+                meMessage = message.content.takeIf { message.isMeMessage && !isContentHidden },
                 statusEmoji = statusEmoji,
                 noticeActions = history.takeIf { !item.isSaving }?.let { EditNoticeActions(it, longPress) },
             ) {
-                if (!message.isMeMessage) {
+                if (!message.isMeMessage && !isContentHidden) {
                     val top = if (item.showSender) Modifier.padding(top = SenderToContent) else Modifier
                     if (isWhole) {
                         Box(top) { MessageBody(message, onLongPress) }
@@ -439,7 +442,7 @@ fun RecipientHeader(
     date: LocalDate,
     realm: RealmState,
     showChannel: Boolean,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val colors = ZulixTheme.colors
@@ -449,7 +452,7 @@ fun RecipientHeader(
         else -> colors.recipientBar(channel?.color.orEmpty())
     }
     Row(
-        modifier.padding(top = 10.dp).fillMaxWidth().background(background).clickable(onClick = onClick)
+        modifier.fillMaxWidth().background(background).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .heightIn(min = 38.dp).padding(horizontal = Gutter),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,

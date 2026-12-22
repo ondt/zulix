@@ -311,6 +311,9 @@ class FeedViewModel @AssistedInject constructor(
 
     suspend fun delete(message: Message) = session.api.deleteMessage(message.id)
 
+    /** [type] is the key of a [dev.ondt.zulix.core.model.ReportType]. */
+    suspend fun report(message: Message, type: String, description: String) = session.api.reportMessage(message.id, type, description)
+
     fun quote(message: Message) = attempt {
         val self = session.state.value?.selfUserId ?: return@attempt
         val source = session.api.messageSource(message.id)

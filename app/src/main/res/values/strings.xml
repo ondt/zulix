@@ -245,6 +245,17 @@
     <string name="delete_message_title">Delete message?</string>
     <string name="delete_message_text">Deleting a message permanently removes it for everyone.</string>
     <string name="delete_message_failed">Error deleting message: <xliff:g id="reason">%s</xliff:g></string>
+    <string name="action_report">Report message</string>
+    <string name="action_report_short">Report</string>
+    <string name="report_title">Report a message</string>
+    <string name="report_intro">Your report will be sent to the private moderation requests channel for this organization.</string>
+    <string name="report_show_message">Show message</string>
+    <string name="report_hide_message">Hide message</string>
+    <string name="report_type">What\'s the problem with this message?</string>
+    <string name="report_description">Can you provide more details?</string>
+    <string name="report_needs_explanation">Please explain why you are reporting this message.</string>
+    <string name="report_length" translatable="false">%1$d/%2$d</string>
+    <string name="report_submit">Submit</string>
     <string name="action_star">Star</string>
     <string name="action_unstar">Unstar</string>
     <string name="action_mark_unread">Mark as unread from here</string>
