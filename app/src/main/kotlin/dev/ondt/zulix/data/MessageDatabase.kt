@@ -553,29 +553,39 @@ class SqliteMessageDb(private val context: Context, path: String?, private val s
     }
 
     override fun senders(keys: Collection<String>?): List<ConversationSender> {
-        // The index alone answers who wrote where; only the conversation's parts come from rows.
-        fun query(where: String) = "SELECT c.channel_id, c.topic, c.direct_users, s.sender_id, s.newest FROM " +
-            "(SELECT conversation, sender_id, MAX(id) AS newest FROM message $where GROUP BY conversation, sender_id) s "
-        fun read(sql: String, args: Array<String>) = db.rawQuery(sql, args).use { cursor ->
-            buildList {
-                while (cursor.moveToNext()) add(ConversationSender(cursor.conversation(0), cursor.getInt(3), cursor.getLong(4)))
+        // Only what the index has, so that no message is read. It gives a conversation's senders in a row.
+        fun query(where: String, args: Array<String>): List<ConversationSender> {
+            val sql = "SELECT conversation, sender_id, MAX(id) FROM message $where GROUP BY conversation, sender_id"
+            return db.rawQuery(sql, args).use { cursor ->
+                buildList {
+                    var key: String? = null
+                    var conversation: Conversation? = null
+                    while (cursor.moveToNext()) {
+                        val next = cursor.getString(0)
+                        if (next != key) {
+                            key = next
+                            conversation = MessageCodec.conversationOfKey(next, selfUserId)
+                        }
+                        conversation?.let { add(ConversationSender(it, cursor.getInt(1), cursor.getLong(2))) }
+                    }
+                }
             }
         }
-        // The conversation table is only current after a transaction, so what may run in one takes the messages'.
-        if (keys == null) {
-            return read(query("") + "CROSS JOIN conversation c ON c.conversation = s.conversation", emptyArray())
-        }
+        if (keys == null) return query("", emptyArray())
         return keys.distinct().chunked(CHUNK).flatMap { chunk ->
-            read(
-                query("WHERE conversation IN (${marks(chunk.size)})") + "CROSS JOIN message c ON c.id = s.newest",
-                chunk.toTypedArray(),
-            )
+            query("WHERE conversation IN (${marks(chunk.size)})", chunk.toTypedArray())
         }
     }
 
     override fun idsWithFlags(mask: Int, set: Boolean, ids: Collection<Long>?): List<Long> {
         val where = "flags & $mask ${if (set) "!=" else "="} 0"
         if (ids == null) return ids("SELECT id FROM message WHERE $where ORDER BY id", emptyArray())
+        if (set && ids.size > MANY) {
+            // Fewer reads than looking up each: the rest of all IDs. An index has those with a flag missing that has one.
+            val without = idsWithFlags(mask, set = false).toHashSet()
+            val wanted = ids.toHashSet()
+            return allIds().filter { it in wanted && it !in without }
+        }
         return ids.distinct().chunked(CHUNK).flatMap { chunk ->
             ids("SELECT id FROM message WHERE id IN (${marks(chunk.size)}) AND $where", strings(chunk))
         }.sorted()
@@ -824,6 +834,9 @@ class SqliteMessageDb(private val context: Context, path: String?, private val s
 
         /** Older phones take at most 999 values in one statement. */
         const val CHUNK = 500
+
+        /** From how many IDs on, going over an index of all is quicker than looking each up. */
+        const val MANY = 2000
 
         val json = Json { ignoreUnknownKeys = true }
     }
