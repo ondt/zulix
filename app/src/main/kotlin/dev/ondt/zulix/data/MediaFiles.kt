@@ -394,14 +394,16 @@ class VideoFrameFetcher(
             VideoFrameFetcher(data, context, client, folder, legacyMarkersCleared)
     }
 
-    private companion object {
-        const val TAG = "VideoFrame"
-        const val MAX_SIDE = 720
+    companion object {
+        private const val TAG = "VideoFrame"
+        private const val MAX_SIDE = 720
         const val MAX_FILES = 300
 
+        fun folder(context: Context) = File(context.cacheDir, "video_frames")
+
         /** The header and first frame are usually well under this, even with the header at the end. */
-        const val MAX_BYTES = 24L * 1024 * 1024
-        const val TIMEOUT_MS = 60_000L
+        private const val MAX_BYTES = 24L * 1024 * 1024
+        private const val TIMEOUT_MS = 60_000L
     }
 }
 

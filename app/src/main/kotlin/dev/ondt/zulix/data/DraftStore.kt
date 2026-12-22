@@ -32,6 +32,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -97,7 +98,7 @@ class DraftStore @Inject constructor(@ApplicationContext context: Context, @AppS
     private val store = DataStoreFactory.create(
         serializer = StoredDraftsSerializer,
         corruptionHandler = ReplaceFileCorruptionHandler { StoredDrafts() },
-        produceFile = { context.dataStoreFile("drafts.json") },
+        produceFile = { file(context) },
     )
 
     private val _drafts = MutableStateFlow(Drafts())
@@ -301,11 +302,14 @@ class DraftStore @Inject constructor(@ApplicationContext context: Context, @AppS
     /** Whether to open the keyboard for [edit], once. */
     fun takeEditFocus(edit: MessageEdit): Boolean = (focusOnEditOf == edit.message.id).also { if (it) focusOnEditOf = null }
 
-    private companion object {
-        const val TAG = "DraftStore"
+    companion object {
+        /** Where they're kept. */
+        fun file(context: Context): File = context.dataStoreFile("drafts.json")
+
+        private const val TAG = "DraftStore"
 
         /** One more than drafts.ts MINIMUM_MESSAGE_LENGTH_TO_SAVE_DRAFT, which a draft has to exceed. */
-        const val SHORTEST = 3
-        val SAVE_AFTER = 200.milliseconds
+        private const val SHORTEST = 3
+        private val SAVE_AFTER = 200.milliseconds
     }
 }

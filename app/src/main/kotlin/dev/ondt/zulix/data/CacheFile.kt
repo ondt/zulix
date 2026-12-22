@@ -16,7 +16,7 @@ import java.util.concurrent.Executors
  * new file renamed over the old one.
  */
 class CacheFile(context: Context, name: String) {
-    private val file = File(File(context.cacheDir, FOLDER), "$name.json")
+    private val file = File(folder(context), "$name.json")
     private val values = LinkedHashMap<String, String>()
     private var isRead = false
     private var isWriting = false
@@ -64,7 +64,8 @@ class CacheFile(context: Context, name: String) {
     }
 
     companion object {
-        private const val FOLDER = "emoji-state"
+        /** Where they all are. */
+        fun folder(context: Context) = File(context.cacheDir, "emoji-state")
 
         /** One thread for every file's writes, in order. */
         private val writer = Executors.newSingleThreadExecutor { Thread(it, "CacheFile").apply { isDaemon = true } }

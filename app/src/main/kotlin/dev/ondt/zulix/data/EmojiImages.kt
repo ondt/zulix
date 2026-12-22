@@ -66,7 +66,7 @@ object EmojiImages {
 
     fun bundledUrl(set: String, code: String) = "file:///android_asset/$FOLDER/$set/$code.webp"
 
-    private const val FOLDER = "emoji"
+    const val FOLDER = "emoji"
     private val SETS = listOf(Emojiset.GOOGLE, "twitter")
 
     /**

@@ -5,7 +5,6 @@ import android.os.Build
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.DataStoreFactory
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
-import androidx.datastore.dataStoreFile
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -48,7 +47,7 @@ abstract class AppModule {
             serializer = StoredStateSerializer(cipher),
             // Unreadable means logged out, which beats crashing at every start.
             corruptionHandler = ReplaceFileCorruptionHandler { StoredState() },
-            produceFile = { context.dataStoreFile("account.bin") },
+            produceFile = { AccountStore.file(context) },
         )
 
         @Provides

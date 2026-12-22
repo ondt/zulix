@@ -24,7 +24,7 @@ class ChannelLooks @Inject constructor(@param:ApplicationContext context: Contex
     @Serializable
     data class Look(val color: String, val isPrivate: Boolean, val isWebPublic: Boolean)
 
-    private val file = File(context.cacheDir, "channel-looks.json")
+    val file = File(context.cacheDir, "channel-looks.json")
 
     @Volatile private var looks: Map<Int, Look>? = null
 

@@ -17,7 +17,7 @@ import javax.inject.Singleton
  */
 @Singleton
 class SavedAccounts @Inject constructor(@ApplicationContext private val context: Context) {
-    private val folder get() = File(context.cacheDir, "accounts")
+    val folder get() = File(context.cacheDir, "accounts")
 
     fun open(account: Account): SavedParts = Files(folder, account.fileKey())
 

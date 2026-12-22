@@ -94,7 +94,7 @@ class ZulixApplication :
                 add(OkHttpNetworkFetcherFactory(callFactory = { client }))
                 // First frames of videos in messages, read with the same login as images.
                 add(VideoFrameKeyer())
-                add(VideoFrameFetcher.Factory(this@ZulixApplication, client, java.io.File(cacheDir, "video_frames")))
+                add(VideoFrameFetcher.Factory(this@ZulixApplication, client, VideoFrameFetcher.folder(this@ZulixApplication)))
                 // For EmojiImages.loader, which is built from this one.
                 add(OriginalEmoji.Keyer)
                 add(OriginalEmoji.Fetcher)

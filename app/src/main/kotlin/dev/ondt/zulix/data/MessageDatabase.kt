@@ -45,7 +45,7 @@ import javax.inject.Singleton
  */
 @Singleton
 class MessageDatabases @Inject constructor(@ApplicationContext private val context: Context) {
-    private val folder get() = File(context.cacheDir, "messages")
+    val folder get() = File(context.cacheDir, "messages")
 
     fun open(account: Account) = SqliteMessageDb(context, File(folder, fileName(account)).path, account.userId)
 
