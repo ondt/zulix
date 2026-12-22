@@ -111,7 +111,8 @@ fun StorageContent(report: StorageReport?, android: AndroidStorage?, onBack: () 
             SharesBar(report)
         }
         if (report == null) return@SettingsPage
-        for (usage in report.parts) PartRow(usage, report.total) { onOpen(usage.part) }
+        val colors = report.colors()
+        for (usage in report.parts) PartRow(usage, report.total, colors.getValue(usage.part)) { onOpen(usage.part) }
 
         if (android == null) return@SettingsPage
         SectionDivider()
@@ -144,22 +145,23 @@ private fun SharesBar(report: StorageReport?) {
         Box(modifier.background(ZulixTheme.colors.divider))
         return
     }
+    val colors = report.colors()
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         val shares = report.parts.map { it.part to it.bytes.toFloat() / report.total }
         for ((part, share) in shares) {
-            if (share >= SMALLEST_DRAWN) Box(Modifier.weight(share).fillMaxHeight().background(partColor(part)))
+            if (share >= SMALLEST_DRAWN) Box(Modifier.weight(share).fillMaxHeight().background(colors.getValue(part)))
         }
         val rest = shares.filter { it.second < SMALLEST_DRAWN }.map { it.second }.sum()
-        if (rest > 0) Box(Modifier.weight(rest.coerceAtLeast(SMALLEST_DRAWN)).fillMaxHeight().background(smallPartColor()))
+        if (rest > 0) Box(Modifier.weight(rest.coerceAtLeast(SMALLEST_DRAWN)).fillMaxHeight().background(BarColors.current.rest))
     }
 }
 
 @Composable
-private fun PartRow(usage: PartUsage, total: Long, onClick: () -> Unit) = Row(
+private fun PartRow(usage: PartUsage, total: Long, color: Color, onClick: () -> Unit) = Row(
     Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 12.dp),
     horizontalArrangement = Arrangement.spacedBy(14.dp),
 ) {
-    Box(Modifier.padding(top = 5.dp).size(14.dp).background(partColor(usage.part), RoundedCornerShape(3.dp)))
+    Box(Modifier.padding(top = 5.dp).size(14.dp).background(color, RoundedCornerShape(3.dp)))
     Column(Modifier.weight(1f)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(partName(usage.part), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
@@ -344,27 +346,15 @@ private val HISTORY = HistoryLimits()
 /** Parts with less of the total than this are drawn as one: about 4 dp of the bar on a phone. */
 private const val SMALLEST_DRAWN = 0.01f
 
-/**
- * Colors for the parts that can be large. Any two of them differ clearly, for people with
- * color blindness too, as largest first puts any two side by side. The rest share one grey.
- */
+/** The largest parts have a color each, by their place in the list, and the small ones are all grey. */
 @Composable
-private fun partColor(part: StoragePart): Color {
-    val isDark = ZulixTheme.colors.isDark
-    return when (part) {
-        StoragePart.MESSAGES -> if (isDark) Color(0xFF2F5FEE) else Color(0xFF2F6FEE)
-        StoragePart.APP -> if (isDark) Color(0xFFA33EA3) else Color(0xFFB927A1)
-        StoragePart.PICTURES -> if (isDark) Color(0xFFDE3B12) else Color(0xFF89240B)
-        StoragePart.EMOJI -> if (isDark) Color(0xFFF2E2A6) else Color(0xFFECAB13)
-        StoragePart.COMPILED -> if (isDark) Color(0xFF12DEDE) else Color(0xFF125454)
-        StoragePart.VIDEO_FRAMES -> if (isDark) Color(0xFF38C41C) else Color(0xFF0B890B)
-        StoragePart.ACCOUNT -> if (isDark) Color(0xFFCF84F5) else Color(0xFFDAA1F7)
-        else -> smallPartColor()
+private fun StorageReport.colors(): Map<StoragePart, Color> {
+    val colors = BarColors.current
+    return parts.withIndex().associate { (index, usage) ->
+        val isDrawn = usage.bytes >= total * SMALLEST_DRAWN
+        usage.part to (colors.parts.getOrNull(index)?.takeIf { isDrawn } ?: colors.rest)
     }
 }
-
-@Composable
-private fun smallPartColor() = if (ZulixTheme.colors.isDark) Color(0xFF8F8F8F) else Color(0xFF8A8A8A)
 
 @Composable
 private fun size(bytes: Long): String = Formatter.formatShortFileSize(LocalContext.current, bytes)
