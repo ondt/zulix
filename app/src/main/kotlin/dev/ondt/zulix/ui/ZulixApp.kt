@@ -52,6 +52,7 @@ import dev.ondt.zulix.ui.home.LocalStartup
 import dev.ondt.zulix.ui.home.StartupInfo
 import dev.ondt.zulix.ui.image.ImageViewerScreen
 import dev.ondt.zulix.ui.login.LoginScreen
+import dev.ondt.zulix.ui.move.MoveMessagesScreen
 import dev.ondt.zulix.ui.newconversation.NewConversationScreen
 import dev.ondt.zulix.ui.search.SearchScreen
 import dev.ondt.zulix.ui.settings.AboutScreen
@@ -76,13 +77,14 @@ import kotlinx.coroutines.launch
 data class LaunchRequest(val conversation: Conversation? = null, val loginRedirect: Uri? = null, val screen: Screen? = null)
 
 /**
- * A conversation's bubble: its feed, and what opens over it (images, videos, a message's history, search in it).
+ * A conversation's bubble: its feed, and what opens over it (images, videos, a message's history, moving messages,
+ * search in it).
  * Everything else, another conversation or the app's other screens, opens in the full app.
  */
 class Bubble(val conversation: Conversation, val openInApp: (Screen) -> Unit) {
     fun keeps(screen: NavKey, root: NavKey?) = when (screen) {
         is Screen.Feed -> screen.narrow == (root as? Screen.Feed)?.narrow
-        is Screen.ImageViewer, is Screen.VideoPlayer, is Screen.EditHistory -> true
+        is Screen.ImageViewer, is Screen.VideoPlayer, is Screen.EditHistory, is Screen.MoveMessages -> true
         is Screen.Search -> screen.scope != null
         else -> false
     }
@@ -298,6 +300,10 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
                                 )
                             }
                             entry<Screen.EditHistory> { EditHistoryScreen(it, ::back) }
+                            entry<Screen.MoveMessages> { screen ->
+                                // The move may end just as you go back yourself.
+                                MoveMessagesScreen(screen, onClose = { if (backStack.lastOrNull() == screen) back() })
+                            }
                             entry<Screen.Search> { SearchScreen(it.scope, ::back) }
                             entry<Screen.Settings> { SettingsScreen(::back, ::navigate) }
                             entry<Screen.AccountSettings> { AccountSettingsScreen(::back) }

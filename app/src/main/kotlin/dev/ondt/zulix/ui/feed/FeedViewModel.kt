@@ -25,6 +25,7 @@ import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.FeedState
 import dev.ondt.zulix.core.session.MessageEdit
 import dev.ondt.zulix.core.session.MessageWindow
+import dev.ondt.zulix.core.session.MoveNews
 import dev.ondt.zulix.core.session.OutgoingMessage
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.DraftStore
@@ -302,6 +303,10 @@ class FeedViewModel @AssistedInject constructor(
         val feed = openFeed.value.feed.state.value
         session.markUnread(feed.messages.filter { it.id >= message.id && it.conversation == message.conversation }.map { it.id })
     }
+
+    /** What to tell of a move of messages, once a feed shows again. */
+    val moveNews: StateFlow<MoveNews?> = session.moves.news
+    fun take(news: MoveNews): Boolean = session.moves.take(news)
 
     /** Asks the server who has read a message. */
     suspend fun readReceipts(messageId: Long): List<Int> = session.api.readReceipts(messageId)

@@ -114,6 +114,7 @@ import dev.ondt.zulix.ui.home.composeDirectNames
 import dev.ondt.zulix.ui.home.conversationTitle
 import dev.ondt.zulix.ui.home.loadingSemantics
 import dev.ondt.zulix.ui.home.nameStyle
+import dev.ondt.zulix.ui.move.TellMoves
 import dev.ondt.zulix.ui.search.SearchMessagesButton
 import dev.ondt.zulix.ui.search.searchScope
 import dev.ondt.zulix.ui.theme.ZulixTheme
@@ -162,6 +163,7 @@ fun FeedScreen(
             }
         }
     }
+    TellMoves(viewModel, snackbar, onNavigate)
     val mainActivity = LocalActivity.current as? MainActivity
     LifecycleResumeEffect(viewModel, mainActivity) {
         viewModel.setOnScreen(true)
@@ -411,7 +413,7 @@ private fun barColor(narrow: Narrow, realm: RealmState?) = with(ZulixTheme.color
         is Narrow.InConversation -> (narrow.conversation as? Conversation.Topic)?.channelId ?: return@with directMessageHeader
         else -> return@with navigation
     }
-    recipientBar(realm?.channels?.get(channelId)?.color.orEmpty())
+    recipientBar(realm?.channel(channelId)?.color.orEmpty())
 }
 
 @Composable
@@ -428,7 +430,7 @@ private fun FeedTitle(narrow: Narrow, realm: RealmState?, onNavigate: (Screen) -
         Narrow.Starred -> title(stringResource(R.string.starred))
 
         is Narrow.InChannel -> Column {
-            title(realm?.channels?.get(narrow.channelId)?.name.orEmpty())
+            title(realm?.channel(narrow.channelId)?.name.orEmpty())
             Text(stringResource(R.string.channel_feed), style = MaterialTheme.typography.bodySmall, color = ZulixTheme.colors.textMuted)
         }
 
@@ -436,7 +438,7 @@ private fun FeedTitle(narrow: Narrow, realm: RealmState?, onNavigate: (Screen) -
             is Conversation.Direct -> title(realm?.let { conversationTitle(conversation, it) }.orEmpty())
 
             is Conversation.Topic -> Column {
-                val channel = realm?.channels?.get(conversation.channelId)
+                val channel = realm?.channel(conversation.channelId)
                 Box(Modifier.channelClickable(conversation.channelId, onNavigate, generalChatOnly = channel?.isGeneralChatOnly == true)) {
                     ChannelLabel(channel)
                 }

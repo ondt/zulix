@@ -66,6 +66,27 @@ fun RealmState.suggest(query: Query): List<Suggestion> {
     }
 }
 
+/**
+ * The topics among [topics] that fit what's typed for one's name, as the web app's composebox_typeahead.ts
+ * initialize_topic_edit_typeahead: best matches first, and otherwise in the order they come. Not
+ * the topic that's typed in full already.
+ */
+fun RealmState.suggestTopics(topics: List<String>, typed: String): List<String> {
+    val wanted = typed.trim().folded()
+    fun rank(name: String): Int? = name.folded().let {
+        when {
+            it == wanted -> null
+            it.startsWith(wanted) -> 0
+            " $wanted" in it -> 1
+            else -> null
+        }
+    }
+    return topics.mapNotNull { topic -> rank(topicName(topic))?.let { it to topic } }
+        .sortedBy { it.first }
+        .take(MAX_SUGGESTIONS)
+        .map { it.second }
+}
+
 private val ACCENTS = Regex("\\p{M}+")
 
 /** Lowercase without accents, so "zofie" finds "Žofie". */
@@ -79,6 +100,6 @@ fun quote(message: Message, source: String, link: String): String {
 }
 
 fun composeTarget(conversation: Conversation, realm: RealmState): String = when (conversation) {
-    is Conversation.Topic -> "#${realm.channels[conversation.channelId]?.name ?: "?"} > ${realm.topicName(conversation.topic)}"
+    is Conversation.Topic -> "#${realm.channel(conversation.channelId)?.name ?: "?"} > ${realm.topicName(conversation.topic)}"
     is Conversation.Direct -> realm.directName(conversation)
 }

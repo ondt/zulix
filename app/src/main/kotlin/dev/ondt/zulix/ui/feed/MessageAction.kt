@@ -13,12 +13,14 @@ import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.canDelete
 import dev.ondt.zulix.core.session.canEditContent
+import dev.ondt.zulix.core.session.canMove
 import dev.ondt.zulix.core.session.canReport
 import dev.ondt.zulix.core.session.canViewEditHistory
 import dev.ondt.zulix.core.session.canViewReadReceipts
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.history.editHistory
 import dev.ondt.zulix.ui.history.editHistoryAction
+import dev.ondt.zulix.ui.move.moveMessages
 import kotlinx.coroutines.Job
 import java.time.Instant
 import kotlin.time.Duration.Companion.seconds
@@ -80,6 +82,14 @@ enum class MessageAction(
                 }
             }
         },
+    ),
+
+    MOVE(
+        "move",
+        Group.CHANGE,
+        Look(R.string.action_move, R.drawable.ic_move_alt, R.string.action_move_short),
+        isShown = { realm.canMove(message, now) },
+        run = { message.moveMessages(viewModel.narrow)?.let { open(it) } },
     ),
 
     DELETE(

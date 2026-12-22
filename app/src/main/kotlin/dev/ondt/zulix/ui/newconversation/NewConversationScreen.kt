@@ -194,7 +194,7 @@ private fun RecipientPicker(realm: RealmState, choices: PickerChoices, onPickCha
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
 
-    val words = remember(query) { query.folded().split(' ').filter { it.isNotEmpty() } }
+    val words = remember(query) { filterWords(query) }
     val channels = remember(choices, words) { choices.channels.filter { it.matches(words) }.map { it.value } }
     val people = remember(choices, words, pickedIds) {
         choices.people.filter { it.value.id !in pickedIds && it.matches(words) }.map { it.value }
@@ -260,10 +260,13 @@ private fun RecipientPicker(realm: RealmState, choices: PickerChoices, onPickCha
     }
 }
 
-private fun Choice<*>.matches(words: List<String>) = words.all { it in folded }
+/** What each name must contain to match the filter field's [query]. */
+internal fun filterWords(query: String): List<String> = query.folded().split(' ').filter { it.isNotEmpty() }
+
+internal fun Choice<*>.matches(words: List<String>) = words.all { it in folded }
 
 @Composable
-private fun PickerRow(name: String, onClick: () -> Unit, status: StatusEmoji? = null, icon: @Composable () -> Unit) = Row(
+internal fun PickerRow(name: String, onClick: () -> Unit, status: StatusEmoji? = null, icon: @Composable () -> Unit) = Row(
     Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 16.dp),
     horizontalArrangement = Arrangement.spacedBy(12.dp),
     verticalAlignment = Alignment.CenterVertically,

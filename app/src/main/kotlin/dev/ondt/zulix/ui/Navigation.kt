@@ -42,6 +42,20 @@ sealed interface Screen : NavKey {
     @Serializable
     data class EditHistory(val messageId: Long, val conversation: Conversation, val isEdited: Boolean, val isMoved: Boolean) : Screen
 
+    /**
+     * The form to move messages of the topic [from]: the message [messageId], and others with it if
+     * you choose so. [senderId] sent it at [sentAt], in seconds since 1970. [suggestsOne] when the
+     * feed it was opened from shows only some messages of a topic.
+     */
+    @Serializable
+    data class MoveMessages(
+        val from: Conversation.Topic,
+        val messageId: Long,
+        val senderId: Int,
+        val sentAt: Long,
+        val suggestsOne: Boolean,
+    ) : Screen
+
     /** Settings' first page, which opens the ones below. */
     @Serializable data object Settings : Screen
 

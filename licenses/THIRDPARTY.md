@@ -16,7 +16,7 @@ list fall under its `Files: *` entry: Apache-2.0, copyright Dropbox, Kandra Labs
 | --- | --- | --- |
 | Zulip's own icons (one of them Remix Icon's), play button and Z logo | 12 drawables | Apache-2.0 |
 | Lucide, through Zulip | 27 drawables | ISC (some icons derived from Feather, MIT) |
-| Feather, through Zulip | 18 drawables | MIT (Expat) |
+| Feather, through Zulip | 19 drawables | MIT (Expat) |
 | Ionicons, through Zulip | 2 drawables | MIT (Expat) |
 | Material Icons by Google | 5 drawables | Apache-2.0 |
 | Font Awesome 4.7 | 14 drawables | OFL-1.1 |
@@ -28,7 +28,7 @@ list fall under its `Files: *` entry: Apache-2.0, copyright Dropbox, Kandra Labs
 | Pygments styles, through Zulip | code colors | BSD-3-Clause as Zulip lists it |
 | katex.css rules | math layout code | MIT |
 
-All 79 drawables in `app/src/main/res/drawable` come from the sources below; none is Zulix's own
+All 80 drawables in `app/src/main/res/drawable` come from the sources below; none is Zulix's own
 drawing. `app/src/main/res/mipmap-anydpi/ic_launcher.xml` only puts the Z on the button color.
 
 ## Icons from Zulip
@@ -263,6 +263,13 @@ Comment: Converted to an Android vector drawable.
 
 Files: app/src/main/res/drawable/ic_more_vertical.xml
 Source: Zulip 13.5, web/icons/more-vertical.svg
+Copyright: 2013-2023 Cole Bemis (https://feathericons.com)
+License: Expat (MIT, Feather-MIT.txt)
+Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an Android vector
+ drawable.
+
+Files: app/src/main/res/drawable/ic_move_alt.xml
+Source: Zulip 13.5, web/icons/move-alt.svg
 Copyright: 2013-2023 Cole Bemis (https://feathericons.com)
 License: Expat (MIT, Feather-MIT.txt)
 Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an Android vector

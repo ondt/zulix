@@ -235,6 +235,8 @@
     <string name="action_quote_short">Quote</string>
     <string name="action_edit">Edit message</string>
     <string name="action_edit_short">Edit</string>
+    <string name="action_move">Move messages</string>
+    <string name="action_move_short">Move</string>
     <string name="action_read_receipts">View read receipts</string>
     <string name="action_edit_history">View edit history</string>
     <string name="action_move_history">View move history</string>
@@ -386,6 +388,59 @@
     <string name="detached_delete">Delete</string>
     <string name="detached_keep">Don\'t delete</string>
     <string name="detached_failed">One or more files could not be deleted.</string>
+
+    <!-- Moving messages -->
+    <string name="move_title">Move messages</string>
+    <string name="move_from">From</string>
+    <string name="move_confirm">Confirm</string>
+    <string name="move_channel">New channel</string>
+    <string name="move_channel_choose">Select a channel</string>
+    <string name="move_channel_filter">Filter channels</string>
+    <string name="move_topic">New topic</string>
+    <string name="move_topic_hint">Enter a topic (skip for <xliff:g id="general_chat">%s</xliff:g>)</string>
+    <string name="move_topic_clear">Clear topic</string>
+    <string name="move_topic_not_allowed">You are not allowed to start new topics in this channel. Choose an existing topic from the suggestions.</string>
+    <string name="move_topic_time_up">The time limit for editing this message\'s topic has passed.</string>
+    <string name="move_channel_time_up">The time limit for editing this message\'s channel has passed.</string>
+    <string name="move_merges">You are moving messages to a topic that already exists. Messages from these topics will be combined.</string>
+    <string name="move_which">Which messages should be moved?</string>
+    <string name="move_one">Move only this message</string>
+    <string name="move_later">Move this and all following messages in this topic</string>
+    <string name="move_all">Move all messages in this topic</string>
+    <plurals name="move_count">
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> message will be moved.</item>
+        <item quantity="other"><xliff:g id="count">%d</xliff:g> messages will be moved.</item>
+    </plurals>
+    <plurals name="move_count_at_least">
+        <item quantity="one">At least <xliff:g id="count">%d</xliff:g> message will be moved.</item>
+        <item quantity="other">At least <xliff:g id="count">%d</xliff:g> messages will be moved.</item>
+    </plurals>
+    <string name="move_notify_new">Send automated notice to new topic</string>
+    <string name="move_notify_old">Send automated notice to old topic</string>
+    <string name="move_sender_not_subscribed">Message sender (<xliff:g id="name">%1$s</xliff:g>) is not subscribed to #<xliff:g id="channel">%2$s</xliff:g>.</string>
+    <string name="move_participants_not_subscribed">Some topic participants (<xliff:g id="names">%1$s</xliff:g>) are not subscribed to #<xliff:g id="channel">%2$s</xliff:g>.</string>
+    <plurals name="move_many_not_subscribed">
+        <item quantity="one"><xliff:g id="count">%1$d</xliff:g> topic participant is not subscribed to #<xliff:g id="channel">%2$s</xliff:g>.</item>
+        <item quantity="other"><xliff:g id="count">%1$d</xliff:g> topic participants are not subscribed to #<xliff:g id="channel">%2$s</xliff:g>.</item>
+    </plurals>
+    <string name="move_subscribe_few">Subscribe them</string>
+    <string name="move_subscribe_all">Subscribe all of them</string>
+    <string name="move_subscribe_failed">Failed to subscribe participants: <xliff:g id="reason">%s</xliff:g></string>
+    <string name="move_deleted">This message was deleted.</string>
+    <string name="move_moved_already">This message has been moved to <xliff:g id="place">%s</xliff:g> in the meantime.</string>
+    <string name="move_partly_title">Move some messages?</string>
+    <string name="move_partly_text">You do not have permission to move some of the messages in this topic. Contact a moderator to move all messages.</string>
+    <plurals name="move_partly_allowed">
+        <item quantity="one">Do you still want to move the latest message?</item>
+        <item quantity="other">Do you still want to move the latest <xliff:g id="count">%d</xliff:g> messages?</item>
+    </plurals>
+    <plurals name="move_partly_left">
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> message will remain in the current topic.</item>
+        <item quantity="other"><xliff:g id="count">%d</xliff:g> messages will remain in the current topic.</item>
+    </plurals>
+    <string name="move_done_one">Message moved to <xliff:g id="place">%s</xliff:g>.</string>
+    <string name="move_done">Messages moved to <xliff:g id="place">%s</xliff:g>.</string>
+    <string name="move_done_open">Open</string>
 
     <!-- New conversation -->
     <string name="new_conversation_filter">Filter people and channels</string>
