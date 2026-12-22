@@ -229,6 +229,7 @@
     <string name="jump_to_newest">Jump to the newest message</string>
     <string name="mark_all_read">Mark all messages as read</string>
     <string name="action_copy">Copy text</string>
+    <string name="action_select_text">Select text</string>
     <string name="action_copy_link">Copy link to message</string>
     <string name="action_copy_link_short">Copy link</string>
     <string name="action_quote">Quote message</string>
@@ -365,6 +366,9 @@
     <string name="source_loading">Loading the original message</string>
     <string name="source_copy">Copy and close</string>
     <string name="close">Close</string>
+
+    <string name="select_text_hint">Touch and hold a word to start.</string>
+    <string name="select_text_share">Share</string>
 
     <!-- Compose -->
     <string name="quoting">Quoting…</string>

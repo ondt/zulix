@@ -72,14 +72,17 @@ fun InlineText(
     style: TextStyle = LocalTextStyle.current,
     maxLines: Int = Int.MAX_VALUE,
     overflow: TextOverflow = TextOverflow.Clip,
+    /** What copying puts before it, after another text (see [selectable]). */
+    copySeparator: String? = null,
 ) {
     val colors = ZulixTheme.colors
     val environment = LocalContentEnvironment.current
     val math = rememberInlineMath(inlines, style)
     val message = LocalMessageContext.current
     val textColor = style.color.takeOrElse { LocalContentColor.current }
-    val written = remember(inlines, colors, environment, math, message, textColor) {
-        InlineWriter(colors, environment, math, message, textColor).write(inlines)
+    val isSelectable = LocalIsSelectable.current
+    val written = remember(inlines, colors, environment, math, message, textColor, isSelectable) {
+        InlineWriter(colors, environment, math, message, textColor, isSelectable).write(inlines)
     }
     val inlineContent = remember(written, environment, math) {
         val emoji = if (environment.showsEmojiAsText) {
@@ -111,7 +114,7 @@ fun InlineText(
     val lineStyle = if (pictures.isEmpty()) style else style.copy(lineHeight = TextUnit.Unspecified)
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     Text(
-        written.text,
+        written.text.selectable(copySeparator),
         modifier.drawMarks(written) { layout },
         inlineContent = inlineContent + pictures,
         style = math.lineStyle(lineStyle),
@@ -255,6 +258,8 @@ private class InlineWriter(
     private val message: MessageContext,
     /** The text's color, for icons drawn in it. */
     private val textColor: Color,
+    /** Says how to copy it, and leaves links out (see [LocalIsSelectable]). */
+    private val isSelectable: Boolean = false,
 ) {
     private val out = AnnotatedString.Builder()
     private val marks = mutableListOf<Mark>()
@@ -271,8 +276,21 @@ private class InlineWriter(
 
     fun write(inlines: List<Inline>): Written {
         writeAll(inlines)
+        // An empty table cell, which copying a row still counts.
+        if (isSelectable && out.length == 0) glue(WORD_JOINER)
         return Written(out.toAnnotatedString(), marks, icons)
     }
+
+    /** What [write] writes is copied as [text]. */
+    private inline fun copiedAs(text: String, write: () -> Unit) {
+        if (!isSelectable) return write()
+        val index = out.pushStringAnnotation(COPIED_AS, text)
+        write()
+        out.pop(index)
+    }
+
+    /** A character that's only there for the layout. */
+    private fun glue(char: Char) = copiedAs("") { out.append(char) }
 
     private fun writeAll(inlines: List<Inline>): Unit = with(out) {
         for (inline in inlines) {
@@ -292,7 +310,11 @@ private class InlineWriter(
 
                 is Inline.Code -> code(inline.text, inline.changes)
 
-                is Inline.Math -> if (!math.append(out, inline, inLink)) code(inline.tex)
+                is Inline.Math -> {
+                    var isDrawn = false
+                    copiedAs(inline.tex) { isDrawn = math.append(out, inline, inLink) }
+                    if (!isDrawn) code(inline.tex)
+                }
 
                 is Inline.Link -> link(inline)
 
@@ -367,21 +389,21 @@ private class InlineWriter(
 
     private fun picture(key: String, text: String) {
         val start = out.length
-        out.appendInlineContent(key, text)
+        copiedAs(text) { out.appendInlineContent(key, text) }
         emoji += start until out.length
     }
 
-    private fun pad(padding: Padding) = out.withStyle(padding.style) { append('\u202F') }
+    private fun pad(padding: Padding) = out.withStyle(padding.style) { glue('\u202F') }
 
     /**
      * An icon is a placeholder, U+FFFC to the line breaker, which allows a break on either side:
      * [joined] puts a word joiner before or after it, against the text it belongs with.
      */
-    private fun icon(icon: InlineIcon, joined: Joined) {
+    private fun icon(icon: InlineIcon, joined: Joined, copied: String = "") {
         icons += icon
-        if (joined == Joined.BEFORE) out.append(WORD_JOINER)
-        out.appendInlineContent(icon.key, "\u2063")
-        if (joined == Joined.AFTER) out.append(WORD_JOINER)
+        if (joined == Joined.BEFORE) glue(WORD_JOINER)
+        copiedAs(copied) { out.appendInlineContent(icon.key, "\u2063") }
+        if (joined == Joined.AFTER) glue(WORD_JOINER)
     }
 
     private enum class Joined { BEFORE, AFTER }
@@ -394,19 +416,21 @@ private class InlineWriter(
         val emojiBefore = emoji.size
         inLink = true
         linkHasAlertWord = false
-        out.withLink(
-            LinkAnnotation.Clickable(
-                tag = link.url,
-                styles = TextLinkStyles(pressedStyle = SpanStyle(color = colors.linkActive)),
-                linkInteractionListener = { environment.onOpenLink(link.url) },
-            ),
-        ) {
+        val write: AnnotatedString.Builder.() -> Unit = {
             withStyle(SpanStyle(color = if (changeColor == null) colors.link else colors.changedLink)) {
                 val target = link.channel
                 val channel = target?.let { directory.channel(it.channelId) }
                 if (target != null && channel != null) channelLink(target, channel) else writeAll(link.children)
             }
         }
+        val annotation =
+            LinkAnnotation.Clickable(
+                tag = link.url,
+                styles = TextLinkStyles(pressedStyle = SpanStyle(color = colors.linkActive)),
+                linkInteractionListener = { environment.onOpenLink(link.url) },
+            )
+        // A link would take the long press that starts a selection.
+        if (isSelectable) out.write() else out.withLink(annotation) { write() }
         inLink = false
         // A link with an alert word in it (rendered_markdown.css a:has(.alert-word)).
         val decoration = (changeColor ?: if (linkHasAlertWord) colors.linkAlertWord else colors.link).copy(alpha = 0.3f)
@@ -426,8 +450,8 @@ private class InlineWriter(
      * the one in the link; the empty one shows as the organization names it, in italics.
      */
     private fun channelLink(target: Inline.ChannelLink, channel: Channel) {
-        icon(privacyIcon(channel), Joined.AFTER)
-        out.append(unbroken(channel.name))
+        icon(privacyIcon(channel), Joined.AFTER, copied = "#")
+        copiedAs(channel.name) { out.append(unbroken(channel.name)) }
         val topic = target.topic ?: return
         out.append(" > ")
         if (topic.isEmpty()) {
@@ -478,7 +502,7 @@ private class InlineWriter(
                     color = if (inLink) Color.Unspecified else changeColor ?: colors.codeText,
                 ),
             ) {
-                append(LEFT_TO_RIGHT_ISOLATE)
+                glue(LEFT_TO_RIGHT_ISOLATE)
                 var from = 0
                 for ((range, change) in changes) {
                     writeText(text.substring(from, range.first))
@@ -486,8 +510,8 @@ private class InlineWriter(
                     from = range.last + 1
                 }
                 writeText(text.substring(from))
-                append(WORD_JOINER)
-                append(POP_DIRECTIONAL_ISOLATE)
+                glue(WORD_JOINER)
+                glue(POP_DIRECTIONAL_ISOLATE)
             }
             inCode = false
         }
@@ -516,7 +540,8 @@ private class InlineWriter(
         val user = mention.userId?.takeIf { mention.kind == Inline.MentionKind.USER }?.let { directory.users[it] }
             ?.takeUnless { it.isInaccessible }
         background(BoxFont.TEXT, if (isGroup) colors.groupMentionChip else colors.directMentionChip, padding = Padding.MENTION) {
-            out.withStyle(style) { append(unbroken(mentionText(mention, user))) }
+            val text = mentionText(mention, user)
+            copiedAs(text) { out.withStyle(style) { append(unbroken(text)) } }
             // mention_content_wrapper.hbs, sized and placed as rendered_markdown.css .user-mention
             // i.zulip-icon-bot: the mention's 0.95em, 0.3 of that before it, its middle at half the
             // x-height (0.478em in Source Sans 3) plus 1px above the baseline.
@@ -563,7 +588,8 @@ private class InlineWriter(
         pad(Padding.TIME_MARGIN)
         background(BoxFont.TEXT, colors.timeChip, colors.timeRing, Padding.TIME) {
             icon(InlineIcon(R.drawable.ic_clock, size = 1f, middle = TEXT_MIDDLE, color = textColor, after = 3 * WEB_PX), Joined.AFTER)
-            out.append(unbroken(Times.dateAndTime(time.instant, environment.use24HourTime)))
+            val text = Times.dateAndTime(time.instant, environment.use24HourTime)
+            copiedAs(text) { out.append(unbroken(text)) }
         }
         pad(Padding.TIME_MARGIN)
     }
@@ -573,9 +599,9 @@ private class InlineWriter(
         val start = out.length
         val index = marks.size
         pad(padding)
-        out.append(WORD_JOINER)
+        glue(WORD_JOINER)
         content()
-        out.append(WORD_JOINER)
+        glue(WORD_JOINER)
         pad(padding)
         marks.add(index, Background(start, out.length, font, color, ring))
     }

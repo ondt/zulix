@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -67,6 +68,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
@@ -174,7 +176,12 @@ private fun Blocks(blocks: List<Block>, modifier: Modifier = Modifier, bareText:
     Column(modifier) {
         blocks.forEachIndexed { index, block ->
             if (index > 0) Spacer(Modifier.height(spacingBetween(blocks[index - 1], block, bareText).toDp()))
-            BlockView(block)
+            // Only what comes first in a list item follows its marker.
+            if (index == 0 || LocalItemMarker.current.isEmpty()) {
+                BlockView(block)
+            } else {
+                CompositionLocalProvider(LocalItemMarker provides "") { BlockView(block) }
+            }
         }
     }
 }
@@ -209,7 +216,7 @@ private fun BlockView(block: Block) {
         is Block.Spoiler -> SpoilerBlock(block)
         is Block.MathBlock -> MathBlockView(block) { CodeText(block.tex) }
         is Block.Images -> MediaGallery(block)
-        is Block.Media -> AudioPlayer(block)
+        is Block.Media -> DisableSelection { AudioPlayer(block) }
         is Block.Table -> TableView(block)
         is Block.LinkPreview -> LinkPreview(block)
         Block.Rule -> Rule()
@@ -256,7 +263,7 @@ private fun CodeBlock(block: Block.Code) {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Box(Modifier.fillMaxWidth()) {
             Box(Modifier.codeBlock()) {
-                Text(text, style = codeStyle(), softWrap = false)
+                Text(text.selectable(), style = codeStyle(), softWrap = false)
             }
             // Within the code's height, so a one-line block doesn't grow to the buttons' touch area.
             Box(Modifier.matchParentSize()) {
@@ -271,7 +278,8 @@ private fun CodeBlock(block: Block.Code) {
 }
 
 @Composable
-private fun CodeText(text: String) = Box(Modifier.codeBlock()) { Text(text, style = codeStyle(), softWrap = false) }
+private fun CodeText(text: String) =
+    Box(Modifier.codeBlock()) { Text(AnnotatedString(text).selectable(), style = codeStyle(), softWrap = false) }
 
 /**
  * The web app's pre (rendered_markdown.css): its background, 4px rounding, and padding of 5px, 7px
@@ -528,8 +536,12 @@ private fun ItemList(list: Block.ItemList) {
     Column {
         list.items.forEachIndexed { index, item ->
             if (index > 0) Spacer(Modifier.height(spacingBeforeItem(list, index).toDp()))
-            ListItem(if (start == null) bullet else "${start + index}.", markerStyle, markerEnd, textStart) {
-                CompositionLocalProvider(LocalBulletDepth provides bulletDepth) {
+            val marker = if (start == null) bullet else "${start + index}."
+            ListItem(marker, markerStyle, markerEnd, textStart) {
+                CompositionLocalProvider(
+                    LocalBulletDepth provides bulletDepth,
+                    LocalItemMarker provides if (LocalIsSelectable.current) LocalItemMarker.current + marker + " " else "",
+                ) {
                     Blocks(item, bareText = !list.loose)
                 }
             }
@@ -545,7 +557,8 @@ private fun ItemList(list: Block.ItemList) {
 @Composable
 private fun ListItem(marker: String, markerStyle: TextStyle, markerEnd: Dp, textStart: Dp, content: @Composable () -> Unit) {
     Layout({
-        Text(marker, style = markerStyle, maxLines = 1, softWrap = false)
+        // Copied with the item's text ([LocalItemMarker]).
+        DisableSelection { Text(marker, style = markerStyle, maxLines = 1, softWrap = false) }
         content()
     }) { measurables, constraints ->
         val indent = textStart.roundToPx()
@@ -610,7 +623,7 @@ private fun SpoilerBlock(block: Block.Spoiler) {
         ) {
             CompositionLocalProvider(LocalTextStyle provides LocalTextStyle.current.copy(fontWeight = FontWeight.Bold)) {
                 if (block.header.isEmpty()) {
-                    Text(stringResource(R.string.spoiler), Modifier.weight(1f))
+                    Text(AnnotatedString(stringResource(R.string.spoiler)).selectable(), Modifier.weight(1f))
                 } else {
                     Blocks(block.header, Modifier.weight(1f))
                 }
@@ -626,7 +639,7 @@ private fun SpoilerBlock(block: Block.Spoiler) {
                 HorizontalDivider(color = SpoilerBorder)
                 Column(Modifier.padding(px * 5)) {
                     Spacer(Modifier.height(InterelementSpace * leadingSpaces(block.content)))
-                    Blocks(block.content)
+                    CompositionLocalProvider(LocalItemMarker provides "") { Blocks(block.content) }
                     Spacer(Modifier.height(InterelementSpace * trailingSpaces(block.content)))
                 }
             }
@@ -711,12 +724,18 @@ private fun TableView(table: Block.Table) {
                                 else -> Alignment.TopStart
                             },
                         ) {
-                            InlineText(
-                                cell?.inlines.orEmpty(),
-                                style = LocalTextStyle.current.copy(
-                                    fontWeight = if (index == 0) FontWeight.Bold else null,
-                                ),
-                            )
+                            CompositionLocalProvider(
+                                LocalItemMarker provides if (index == 0 && column == 0) LocalItemMarker.current else "",
+                            ) {
+                                InlineText(
+                                    cell?.inlines.orEmpty(),
+                                    style = LocalTextStyle.current.copy(
+                                        fontWeight = if (index == 0) FontWeight.Bold else null,
+                                    ),
+                                    // As "Copy text" has it.
+                                    copySeparator = if (column > 0) " | " else null,
+                                )
+                            }
                         }
                     }
                 }

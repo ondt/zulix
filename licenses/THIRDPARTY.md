@@ -18,7 +18,7 @@ list fall under its `Files: *` entry: Apache-2.0, copyright Dropbox, Kandra Labs
 | Lucide, through Zulip | 32 drawables | ISC (some icons derived from Feather, MIT) |
 | Feather, through Zulip | 19 drawables | MIT (Expat) |
 | Ionicons, through Zulip | 2 drawables | MIT (Expat) |
-| Material Icons by Google | 5 drawables | Apache-2.0 |
+| Material Icons and Symbols by Google | 6 drawables | Apache-2.0 |
 | Font Awesome 4.7 | 14 drawables | OFL-1.1 |
 | Source Sans 3 and Source Code Pro by Adobe | 3 fonts | OFL-1.1 |
 | KaTeX fonts | 20 fonts | OFL-1.1 |
@@ -28,7 +28,7 @@ list fall under its `Files: *` entry: Apache-2.0, copyright Dropbox, Kandra Labs
 | Pygments styles, through Zulip | code colors | BSD-3-Clause as Zulip lists it |
 | katex.css rules | math layout code | MIT |
 
-All 85 drawables in `app/src/main/res/drawable` come from the sources below; none is Zulix's own
+All 86 drawables in `app/src/main/res/drawable` come from the sources below; none is Zulix's own
 drawing. `app/src/main/res/mipmap-anydpi/ic_launcher.xml` only puts the Z on the button color.
 
 ## Icons from Zulip
@@ -505,6 +505,13 @@ Comment: Modified by Zulix: the triangle is made taller and wider (y 5.14 to 18.
 
 Files: app/src/main/res/drawable/ic_screen_rotation.xml
 Source: Material Icons, screen_rotation (src/device/screen_rotation/materialicons/24px.svg)
+Copyright: Google LLC
+License: Apache-2.0 (Apache-2.0.txt)
+Comment: Path unchanged.
+
+Files: app/src/main/res/drawable/ic_text_select.xml
+Source: Material Symbols Outlined, text_select_start
+ (symbols/android/text_select_start/materialsymbolsoutlined/text_select_start_24px.xml)
 Copyright: Google LLC
 License: Apache-2.0 (Apache-2.0.txt)
 Comment: Path unchanged.

@@ -242,6 +242,19 @@ enum class MessageAction(
         Look(R.string.action_copy, R.drawable.ic_copy),
         run = { copy(text) },
     ),
+
+    // Not in the web app, where you select with the mouse.
+    SELECT_TEXT(
+        "select_text",
+        Group.TEXT,
+        Look(R.string.action_select_text, R.drawable.ic_text_select),
+        isShown = { message.hasSelectableText },
+        run = {
+            val message = message
+            val text = text
+            show { dismiss -> SelectTextSheet(message, text, dismiss) }
+        },
+    ),
     ;
 
     /** Groups have a line between them in the list. */

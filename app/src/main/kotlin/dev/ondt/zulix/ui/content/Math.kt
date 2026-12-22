@@ -5,6 +5,7 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.util.LruCache
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,6 +14,7 @@ import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -43,12 +45,14 @@ import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
@@ -204,30 +208,65 @@ fun MathBlockView(block: Block.MathBlock, fallback: @Composable () -> Unit) {
     val color = style.color.takeOrElse { LocalContentColor.current }
     val em = with(LocalDensity.current) { (if (style.fontSize.isSpecified) style.fontSize else 16.sp).toPx() } * KATEX_EM
     val paint = remember { mathPaint() }
+    fun DrawScope.draw() {
+        val baseline = max(box.height, tag?.height ?: 0f) * em
+        drawMath(box, (size.width - box.width * em) / 2, baseline, em, color, fonts, paint)
+        if (tag != null) drawMath(tag, size.width - tag.width * em, baseline, em, color, fonts, paint)
+    }
+
+    // At least as wide as the message, which the scrolling leaves as the minimum.
+    fun widthIn(message: Int) = max(ceil((box.width + 2 * (tag?.width ?: 0f)) * em).toInt(), message)
+    val height = ceil((max(box.height, tag?.height ?: 0f) + max(box.depth, tag?.depth ?: 0f)) * em).toInt()
     // Math reads left to right in any language, and scrolls from its left edge.
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        if (LocalIsSelectable.current) {
+            SelectableMath(block.tex, ::widthIn, height) { draw() }
+            return@CompositionLocalProvider
+        }
         Spacer(
             Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
                 .layout { measurable, constraints ->
-                    // At least as wide as the message, which the scrolling leaves as the minimum.
-                    val tagWidth = tag?.width ?: 0f
-                    val needed = ceil((box.width + 2 * tagWidth) * em).toInt()
-                    val height = ceil((max(box.height, tag?.height ?: 0f) + max(box.depth, tag?.depth ?: 0f)) * em).toInt()
-                    val width = max(needed, constraints.minWidth)
+                    val width = widthIn(constraints.minWidth)
                     val placeable = measurable.measure(Constraints.fixed(width, height))
                     layout(width, height) { placeable.place(0, 0) }
                 }
                 .semantics { contentDescription = block.tex }
-                .drawBehind {
-                    val baseline = max(box.height, tag?.height ?: 0f) * em
-                    drawMath(box, (size.width - box.width * em) / 2, baseline, em, color, fonts, paint)
-                    if (tag != null) drawMath(tag, size.width - tag.width * em, baseline, em, color, fonts, paint)
-                },
+                .drawBehind { draw() },
         )
     }
 }
+
+/** A display formula to select as one character of a text, copied as its [tex]. */
+@Composable
+private fun SelectableMath(tex: String, widthIn: (message: Int) -> Int, height: Int, draw: DrawScope.() -> Unit) =
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val placeholder = with(LocalDensity.current) {
+            Placeholder(widthIn(constraints.maxWidth).toSp(), height.toSp(), PlaceholderVerticalAlign.Center)
+        }
+        val text = remember(tex) {
+            buildAnnotatedString {
+                pushStringAnnotation(COPIED_AS, tex)
+                // A line break here would break the line the formula is on.
+                appendInlineContent(BLOCK, tex.replace('\n', ' '))
+                pop()
+            }
+        }
+        Text(
+            text.selectable(),
+            Modifier.horizontalScroll(rememberScrollState()),
+            inlineContent = mapOf(
+                BLOCK to InlineTextContent(placeholder) {
+                    Spacer(Modifier.fillMaxSize().semantics { contentDescription = tex }.drawBehind(draw))
+                },
+            ),
+            softWrap = false,
+            style = LocalTextStyle.current.copy(lineHeight = TextUnit.Unspecified),
+        )
+    }
+
+private const val BLOCK = "math"
 
 /**
  * Inline math in a paragraph: each of KaTeX's pieces (between which a line may break, as in the
