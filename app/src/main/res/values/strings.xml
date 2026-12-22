@@ -642,7 +642,7 @@
     <string name="debug_reset_button">Reset…</string>
     <string name="debug_reset_title">Reset saved data?</string>
     <string name="debug_reset_goes">This deletes the messages saved on this phone and the saved channels, people and unread counts, and downloads them again. Text of an edit you haven\'t saved is lost.</string>
-    <string name="debug_reset_stays">Your login, drafts, settings and notifications stay. So do changes the server hasn\'t heard of yet, such as stars. A message that\'s still being sent stays as a draft.</string>
+    <string name="debug_reset_stays">Your login, drafts, settings and notifications stay. So do changes the server hasn\'t heard of yet, such as messages you\'ve read or collapsed. A message that\'s still being sent stays as a draft.</string>
     <string name="debug_reset_offline">Without a connection, Zulix shows nothing until it\'s back.</string>
     <string name="debug_reset_confirm">Reset</string>
     <string name="memory">Memory</string>
