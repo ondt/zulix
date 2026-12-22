@@ -251,6 +251,9 @@ class FeedViewModel @AssistedInject constructor(
         _effects.send(FeedEffect.InsertText(quote(message, source, link(message, self))))
     }
 
+    /** The Markdown [message] was written in. */
+    suspend fun source(message: Message): String = session.api.messageSource(message.id)
+
     /** Quotes [message] in its conversation's own compose box, for a feed without one. Open that conversation next. */
     fun quoteInConversation(message: Message) = drafts.quoteLater(message)
 

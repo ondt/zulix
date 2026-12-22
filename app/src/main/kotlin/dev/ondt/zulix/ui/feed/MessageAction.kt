@@ -11,6 +11,7 @@ import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.core.session.canEditContent
 import dev.ondt.zulix.ui.Screen
 import kotlinx.coroutines.Job
 import java.time.Instant
@@ -74,6 +75,14 @@ enum class MessageAction(
             message.isRead && (conversation !is Conversation.Topic || conversation.channelId in realm.channels)
         },
         run = { viewModel.markUnreadFrom(message) },
+    ),
+
+    VIEW_SOURCE(
+        "view_source",
+        Group.DETAILS,
+        Look(R.string.action_view_source, R.drawable.ic_view_source, R.string.action_view_source_short),
+        isShown = { !realm.canEditContent(message, now) },
+        run = { show { dismiss -> SourceSheet(message, viewModel::source, ::copy, dismiss) } },
     ),
 
     COPY_LINK(

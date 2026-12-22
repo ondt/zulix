@@ -235,6 +235,8 @@
     <string name="action_mark_unread">Mark as unread from here</string>
     <string name="action_open_conversation">Go to conversation</string>
     <string name="action_mark_unread_short">Mark unread</string>
+    <string name="action_view_source">View original message</string>
+    <string name="action_view_source_short">View original</string>
     <string name="action_customize">Customize this menu</string>
     <string name="message_in_menu"><xliff:g id="sender">%1$s</xliff:g>, <xliff:g id="time">%2$s</xliff:g>: <xliff:g id="text">%3$s</xliff:g></string>
     <plurals name="reaction_count">
@@ -272,6 +274,12 @@
     </plurals>
     <string name="typing_many">Several people are typing…</string>
     <string name="open_failed">No app can open this link.</string>
+
+    <!-- The Markdown a message was written in -->
+    <string name="source_title">Original message</string>
+    <string name="source_loading">Loading the original message</string>
+    <string name="source_copy">Copy and close</string>
+    <string name="close">Close</string>
 
     <!-- Compose -->
     <string name="compose_placeholder">Message <xliff:g id="recipient">%s</xliff:g></string>
