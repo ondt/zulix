@@ -134,6 +134,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
@@ -606,6 +607,7 @@ private fun MessageList(
         }
     }
 
+    HoldPlace(list, items, before = if (feed.isLoadingNewer) 1 else 0)
     MarkSeen(list, items, isPaused = pressed != null, actions.onSeen)
     LoadAtEdges(list, actions)
     FollowNewest(list, items, feed.hasNewest)
@@ -770,6 +772,32 @@ private fun EdgeProgress() = Box(Modifier.fillMaxWidth().padding(16.dp), content
     CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
 }
 
+/**
+ * Keeps the rows on screen where they are when many come below them at once, as after a time
+ * without a connection. The list does so itself only for as many as it looks through for the row
+ * it's held to, about 100 either way. [before] is how many rows it has before [items].
+ */
+@Composable
+private fun HoldPlace(list: LazyListState, items: List<FeedItem>, before: Int) {
+    val previous = remember(list) { arrayOf(items) }
+    // Before the new rows are laid out.
+    SideEffect {
+        if (previous[0] === items) return@SideEffect
+        previous[0] = items
+        val index = list.firstVisibleItemIndex
+        val key = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.key ?: return@SideEffect
+        if (items.getOrNull(index - before)?.key == key) return@SideEffect
+        val now = items.indexOfFirst { it.key == key } + before
+        if (now >= before && abs(now - index) >= FAR) list.requestScrollToItem(now, list.firstVisibleItemScrollOffset)
+    }
+}
+
+/** Fewer rows than a list looks through by itself for the one it's held to. */
+private const val FAR = 90
+
+/** How much of a message has to show for it to count as seen, unless it's all there is. */
+private val SeenHeight = 24.dp
+
 /** Reports messages as seen only while the app is really in front. */
 @Composable
 private fun MarkSeen(
@@ -786,11 +814,17 @@ private fun MarkSeen(
     val latestMessages by rememberUpdatedState(messages)
     val paused by rememberUpdatedState(isPaused)
     val owner = LocalLifecycleOwner.current
-    LaunchedEffect(list, owner) {
+    val enough = with(LocalDensity.current) { SeenHeight.roundToPx() }
+    LaunchedEffect(list, owner, enough) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             snapshotFlow {
                 val byKey = if (paused) emptyMap() else latestMessages
-                list.layoutInfo.visibleItemsInfo.mapNotNull { info -> byKey[info.key]?.takeIf { !it.isRead }?.id }
+                val layout = list.layoutInfo
+                layout.visibleItemsInfo.mapNotNull { row ->
+                    // One that came below the newest you were reading peeks out by a few pixels.
+                    val shown = minOf(row.offset + row.size, layout.viewportEndOffset) - maxOf(row.offset, layout.viewportStartOffset)
+                    byKey[row.key]?.takeIf { !it.isRead && shown >= minOf(row.size, enough) }?.id
+                }
             }.distinctUntilChanged().filter { it.isNotEmpty() }.collect(onSeen)
         }
     }
