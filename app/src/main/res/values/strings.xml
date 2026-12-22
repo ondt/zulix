@@ -261,6 +261,21 @@
     <string name="action_mark_unread">Mark as unread from here</string>
     <string name="action_open_conversation">Go to conversation</string>
     <string name="action_mark_unread_short">Mark unread</string>
+    <string name="action_remind">Remind me about this</string>
+    <string name="action_remind_short">Remind me</string>
+    <string name="remind_title">Schedule reminder</string>
+    <string name="remind_note">Note</string>
+    <string name="remind_today">Today at <xliff:g id="time">%s</xliff:g></string>
+    <string name="remind_tomorrow">Tomorrow at <xliff:g id="time">%s</xliff:g></string>
+    <string name="remind_monday">Monday at <xliff:g id="time">%s</xliff:g></string>
+    <string name="remind_custom">Custom time</string>
+    <string name="remind_next">Next</string>
+    <string name="remind_ok">OK</string>
+    <string name="remind_too_soon">Pick a time at least <xliff:g id="minutes">%d</xliff:g> minutes from now.</string>
+    <string name="remind_failed">Failed: <xliff:g id="reason">%s</xliff:g></string>
+    <string name="reminder_scheduled">Your reminder has been scheduled for <xliff:g id="time">%s</xliff:g>.</string>
+    <!-- Such as "Dec 4, 2026 at 16:00". -->
+    <string name="date_at_time"><xliff:g id="date">%1$s</xliff:g> at <xliff:g id="time">%2$s</xliff:g></string>
     <string name="action_view_source">View original message</string>
     <string name="action_view_source_short">View original</string>
     <string name="action_customize">Customize this menu</string>

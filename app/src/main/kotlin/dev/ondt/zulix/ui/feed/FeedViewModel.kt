@@ -56,6 +56,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import java.io.IOException
+import java.time.Instant
 
 data class FeedUiState(
     val realm: RealmState,
@@ -71,6 +72,7 @@ data class ViewedImage(val messageId: Long, val spotKey: String?)
 sealed interface FeedEffect {
     data class InsertText(val text: String) : FeedEffect
     data class Failed(val error: Throwable) : FeedEffect
+    data class ReminderScheduled(val at: Instant) : FeedEffect
 }
 
 @HiltViewModel(assistedFactory = FeedViewModel.Factory::class)
@@ -313,6 +315,12 @@ class FeedViewModel @AssistedInject constructor(
 
     /** [type] is the key of a [dev.ondt.zulix.core.model.ReportType]. */
     suspend fun report(message: Message, type: String, description: String) = session.api.reportMessage(message.id, type, description)
+
+    /** Has the server remind you of [message], and says so once it will. The mark on the message comes with its event. */
+    suspend fun remind(message: Message, at: Instant, note: String) {
+        session.api.createReminder(message.id, at, note)
+        _effects.send(FeedEffect.ReminderScheduled(at))
+    }
 
     fun quote(message: Message) = attempt {
         val self = session.state.value?.selfUserId ?: return@attempt

@@ -127,6 +127,18 @@ enum class MessageAction(
         run = { viewModel.markUnreadFrom(message) },
     ),
 
+    REMIND(
+        "remind",
+        Group.LATER,
+        Look(R.string.action_remind, R.drawable.ic_alarm_clock, R.string.action_remind_short),
+        run = {
+            val viewModel = viewModel
+            val form = ReminderForm(message, viewModel.dialogRequest())
+            val maxNoteLength = realm.messageRules.maxReminderNoteLength
+            show { RemindSheet(form, maxNoteLength, viewModel, it) }
+        },
+    ),
+
     VIEW_SOURCE(
         "view_source",
         Group.DETAILS,

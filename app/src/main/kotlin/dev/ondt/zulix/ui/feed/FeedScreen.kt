@@ -143,6 +143,7 @@ fun FeedScreen(
 
     LaunchedEffect(state?.feed?.movedTo) { state?.feed?.movedTo?.let { onReplace(it.toScreen()) } }
     LaunchedEffect(composeState) { snapshotFlow { composeState.text.toString() }.collect(viewModel::saveDraft) }
+    val use24Hour by rememberUpdatedState(LocalContentEnvironment.current.use24HourTime)
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
             when (effect) {
@@ -152,6 +153,10 @@ fun FeedScreen(
 
                 is FeedEffect.Failed -> launch {
                     snackbar.showSnackbar((effect.error as? ZulipException)?.message ?: resources.getString(R.string.error_offline))
+                }
+
+                is FeedEffect.ReminderScheduled -> launch {
+                    snackbar.showSnackbar(resources.getString(R.string.reminder_scheduled, resources.fullDateTime(effect.at, use24Hour)))
                 }
             }
         }
