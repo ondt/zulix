@@ -81,6 +81,7 @@ import dev.ondt.zulix.ui.content.LongMessage
 import dev.ondt.zulix.ui.content.MessageContentView
 import dev.ondt.zulix.ui.content.MessageContext
 import dev.ondt.zulix.ui.content.MessageLength
+import dev.ondt.zulix.ui.content.rowFocus
 import dev.ondt.zulix.ui.history.editHistory
 import dev.ondt.zulix.ui.history.editHistoryAction
 import dev.ondt.zulix.ui.home.nameStyle
@@ -236,6 +237,7 @@ private fun MessageRowContent(
         Modifier
             .fillMaxWidth()
             .background(background)
+            .rowFocus(LocalMessageInFeed.current?.rowFocus)
             .combinedClickable(
                 onClick = {},
                 onLongClick = longPress,

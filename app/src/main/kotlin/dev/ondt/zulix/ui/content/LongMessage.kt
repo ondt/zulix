@@ -1,10 +1,12 @@
 package dev.ondt.zulix.ui.content
 
+import android.view.accessibility.AccessibilityManager
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,6 +28,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -35,6 +40,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
@@ -84,7 +90,35 @@ interface MessageInFeed {
 
     /** For a part that comes or goes at once: as [keepTop], or as [keepBottom] if only its bottom is on the screen. */
     fun keepInView()
+
+    /**
+     * As [keepTop], but its top goes to the top of the feed meanwhile, right below what covers it,
+     * as far along as [progress] is from its value now to 1. A message that will be [growth] pixels
+     * taller and still too short for that, with too little below it, goes as far as the feed can.
+     * It calls [onArrived] once it's there, unless you dragged the feed.
+     */
+    fun bringTopUp(growth: Int, progress: () -> Float, isChanging: () -> Boolean, onScrolled: () -> Unit, onArrived: () -> Unit)
+
+    /** For TalkBack to go to the message's row. */
+    val rowFocus: RowFocus
 }
+
+/** Moves the focus to a message's row, which takes none by itself. */
+class RowFocus {
+    internal val requester = FocusRequester()
+
+    // Not a state: it's read as the focus is asked for.
+    internal var isWanted = false
+
+    fun take() {
+        isWanted = true
+        requester.requestFocus()
+    }
+}
+
+/** The row [focus] moves the focus to. Goes right before what makes the row one thing to TalkBack. */
+internal fun Modifier.rowFocus(focus: RowFocus?): Modifier =
+    if (focus == null) this else focusRequester(focus.requester).focusProperties { canFocus = focus.isWanted }.focusable()
 
 /** The message being drawn, where it's in a feed, or null. */
 val LocalMessageInFeed = staticCompositionLocalOf<MessageInFeed?> { null }
@@ -146,10 +180,13 @@ class MessageLength internal constructor(isCondensed: Boolean, internal val wasU
      */
     internal var isTall = false
 
+    /** Whether it opens from a tap on "Show more", which brings its top to the top of the feed. */
+    internal var isOpenedByTap = false
+
     /** Whether some of it is behind "Show more" now. */
     val isCutShort get() = isLong && isCondensed
 
-    /** As a tap on "Show more". */
+    /** As a tap on "Show more", but its top stays where it is. */
     fun showAll() {
         isCondensed = false
     }
@@ -175,6 +212,10 @@ private class Fold(isOpen: Boolean, private val scope: CoroutineScope) {
     // reads it to wait for the layout that adds or drops the part outside the screen.
     private var measuredAt = end
 
+    /** How much taller it gets by opening from the height of the last layout that asked for the [height]. */
+    var growth = 0
+        private set
+
     /** 0 closed, 1 open, and between on the way. */
     val fraction get() = if (isFinishedEarly) end else opened.value
 
@@ -193,7 +234,7 @@ private class Fold(isOpen: Boolean, private val scope: CoroutineScope) {
     /** The height to show now. See [longMessageHeight]. */
     fun height(closed: Int, open: Int, span: Int): Int {
         measuredAt = fraction
-        return longMessageHeight(closed, open, measuredAt, span)
+        return longMessageHeight(closed, open, measuredAt, span).also { growth = open - it }
     }
 
     /** Opens or closes it at once. */
@@ -253,8 +294,8 @@ private fun Modifier.cutEdge(fold: Fold, background: Color, isCut: () -> Boolean
  * length of a long message ([LongMessage], which goes inside), this is kept on the server, so
  * [isCollapsed] may change at any time, from another device too.
  *
- * It opens and closes with the motion of "Show more" and "Show less", at the same edges: opening
- * keeps the message's start in place and closing its end. A message closed from its menu may have
+ * It opens and closes with the motion of "Show more" and "Show less", but opening keeps the
+ * message's start in place, as it may come from elsewhere. Closing keeps its end in place. A message closed from its menu may have
  * its end below the screen, though. Then its start stays in place, or if that isn't on the screen
  * either, the bar ends up at the bottom of the feed, so it never closes out of sight.
  *
@@ -332,9 +373,10 @@ private fun feedHeight(): () -> Int {
  *   the screen at the end. "Show less" first drops all but a feed's height above the screen, then
  *   shrinks what's left. Outside a feed nothing holds an edge in place, so there it moves the whole
  *   way.
- * - "Show more" keeps the message's start at its place on the screen: the rest shows downwards,
- *   pushing what's below down (the newest message grows past the bottom of the feed). "Show less"
- *   keeps its end there instead, so "Show more" comes back under your finger and the message's
+ * - "Show more" brings the message's start to the top of the feed in the same movement, so you can
+ *   read on from there: the rest shows downwards, pushing what's below down (the newest message
+ *   grows past the bottom of the feed). Opened from its menu, it keeps its start in place. "Show
+ *   less" keeps its end in place, so "Show more" comes back under your finger and the message's
  *   start moves down to it. Nothing scrolls afterwards. Drag the feed meanwhile and your scroll
  *   wins: the change finishes at once, still from the same edge, so "Show more" adds the rest
  *   below the start where your drag has put it.
@@ -352,13 +394,26 @@ fun LongMessage(length: MessageLength, background: Color, modifier: Modifier = M
     val em = with(LocalDensity.current) { (LocalTextStyle.current.fontSize.takeIf { it.isSp } ?: 16.sp).toPx() }
     val inFeed = LocalMessageInFeed.current
     val pictureToShow = LocalPictureToShow.current
+    val context = LocalContext.current
     val isCondensed = length.isCondensed
     if (fold.isOpen == isCondensed) {
         // Before the layout that follows, so the row still has its old size.
         SideEffect {
             if (fold.isOpen != isCondensed) return@SideEffect
+            val isTapped = length.isOpenedByTap
+            length.isOpenedByTap = false
             fold.move(isOpen = !isCondensed) { isChanging, onScrolled ->
-                if (isCondensed) inFeed?.keepBottom(isChanging, onScrolled) else inFeed?.keepTop(isChanging, onScrolled)
+                when {
+                    isCondensed -> inFeed?.keepBottom(isChanging, onScrolled)
+
+                    isTapped -> inFeed?.bringTopUp(fold.growth, { fold.fraction }, isChanging, onScrolled) {
+                        // The button TalkBack was on is far below by now.
+                        val accessibility = context.getSystemService(AccessibilityManager::class.java)
+                        if (accessibility.isTouchExplorationEnabled) inFeed.rowFocus.take()
+                    }
+
+                    else -> inFeed?.keepTop(isChanging, onScrolled)
+                }
             }
         }
     }
@@ -398,7 +453,10 @@ fun LongMessage(length: MessageLength, background: Color, modifier: Modifier = M
         ) {
             content()
         }
-        LengthToggle(isCondensed) { length.isCondensed = !length.isCondensed }
+        LengthToggle(isCondensed) {
+            length.isOpenedByTap = length.isCondensed
+            length.isCondensed = !length.isCondensed
+        }
     }, modifier) { measurables, constraints ->
         val loose = constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
         val body = measurables[0].measure(loose)

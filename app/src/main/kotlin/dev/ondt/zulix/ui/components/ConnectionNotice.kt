@@ -49,6 +49,9 @@ private val ConnectionStatus.notice: Int?
         ConnectionStatus.CONNECTING, ConnectionStatus.LIVE -> null
     }
 
+/** Whether [ConnectionNotice] shows, but for the moment it takes to go. */
+val ConnectionStatus.hasNotice: Boolean get() = notice != null
+
 /**
  * Says that what shows may be out of date, for as long as it may be: while the server is asked
  * what changed, and while it's out of reach. It lies over the screen's content, so nothing moves

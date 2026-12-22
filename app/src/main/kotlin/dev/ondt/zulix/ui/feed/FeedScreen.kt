@@ -60,6 +60,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
@@ -104,6 +105,8 @@ import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.components.channelClickable
 import dev.ondt.zulix.ui.components.errorMessage
+import dev.ondt.zulix.ui.components.hasNotice
+import dev.ondt.zulix.ui.components.noticeRoom
 import dev.ondt.zulix.ui.components.noticeRoomOnceShown
 import dev.ondt.zulix.ui.components.withoutBottom
 import dev.ondt.zulix.ui.compose.ComposeBox
@@ -462,6 +465,9 @@ private fun FeedScaffold(
         val bars = if (composeBox != null) padding.withoutBottom() else padding.behindGestureBar()
         Column(Modifier.padding(bars).consumeWindowInsets(bars).fillMaxSize().imePadding()) {
             Box(Modifier.weight(1f)) {
+                // With its margins, once it has been shown.
+                var noticeHeight by remember { mutableIntStateOf(0) }
+                val noticeRoom = with(LocalDensity.current) { noticeRoom().roundToPx() }
                 val feed = state?.feed
                 val error = feed?.error
                 when {
@@ -492,10 +498,14 @@ private fun FeedScaffold(
                         bottomPadding = if (composeBox == null) padding.bottomBehind(bars) else 0.dp,
                         // At the top end of a list from the bottom up, so nothing moves when it comes.
                         topPadding = noticeRoomOnceShown(status),
+                        noticeHeight = if (!status.hasNotice) 0 else noticeHeight.takeIf { it > 0 } ?: noticeRoom,
                     )
                 }
                 // At the top, as the bottom is where you read and write.
-                ConnectionNotice(status, Modifier.align(Alignment.TopCenter).padding(NoticeMargin))
+                ConnectionNotice(
+                    status,
+                    Modifier.align(Alignment.TopCenter).onSizeChanged { noticeHeight = it.height }.padding(NoticeMargin),
+                )
                 // Above the text box and the keyboard, rather than on or behind them.
                 if (composeBox != null) SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
             }
@@ -613,6 +623,8 @@ private fun MessageList(
     opened: Screen.Feed?,
     bottomPadding: Dp,
     topPadding: Dp,
+    /** How much of the feed's top the notice covers now, in pixels. */
+    noticeHeight: Int,
 ) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val items = state.items
     val feed = state.feed
@@ -638,23 +650,32 @@ private fun MessageList(
     )
 
     // For keeping an edge of a message in place as it grows or shrinks.
-    val viewport = remember(list) { FeedViewport(list, scope) }
+    val shape = with(LocalDensity.current) { Triple(constraints, density, fontScale) }
+    val covered by rememberUpdatedState(noticeHeight)
+    val viewport = remember(list) { FeedViewport(list, scope, feedChanges, shape) { covered } }
 
     // Back from the image viewer: at the message of the image it showed last, its end a third of
     // the way up, or further along where the image wouldn't be in view then.
     val height = constraints.maxHeight
+    val end = with(LocalDensity.current) { height - (FeedPadding + bottomPadding).roundToPx() }
+    val rowsBefore = (if (feed.isLoadingNewer) 1 else 0) + noteRows
     // Before the first layout, so the list never shows where it was first.
     val focus = remember(list) {
-        actions.takeFocus()?.also { focus ->
-            val index = items.indexOfFirst { it is FeedItem.Posted && it.message.id == focus.messageId }
-            if (index >= 0) list.requestScrollToItem(index + noteRows, -(height / 3))
+        actions.takeFocus().also { focus ->
+            if (focus == null) {
+                viewport.bringBack(items, rowsBefore, end)
+            } else {
+                val index = items.indexOfFirst { it is FeedItem.Posted && it.message.id == focus.messageId }
+                if (index >= 0) list.requestScrollToItem(index + rowsBefore, -(height / 3))
+            }
         }
     }
+    LaunchedEffect(viewport) { viewport.watchBroughtUp() }
 
-    HoldPlace(list, items, before = (if (feed.isLoadingNewer) 1 else 0) + noteRows)
+    HoldPlace(list, items, rowsBefore, viewport)
     MarkSeen(list, items, isPaused = pressed != null, actions.onSeen)
     LoadAtEdges(list, actions)
-    FollowNewest(list, items, feed.hasNewest)
+    FollowNewest(list, items, feed.hasNewest, viewport)
     ShowNote(list, noteRows)
 
     // Short conversations sit at the bottom, so the space above should look like part of them.
@@ -836,14 +857,15 @@ private fun EdgeProgress() = Box(Modifier.fillMaxWidth().padding(16.dp), content
  * edge, so its text would move by that. [before] is how many rows the list has before [items].
  */
 @Composable
-private fun HoldPlace(list: LazyListState, items: List<FeedItem>, before: Int) {
+private fun HoldPlace(list: LazyListState, items: List<FeedItem>, before: Int, viewport: FeedViewport) {
     val previous = remember(list) { arrayOf(items) }
     val room = with(LocalDensity.current) { edgeRoom(this) }
     // Before the new rows are laid out.
     SideEffect {
         val old = previous[0]
-        if (old === items) return@SideEffect
         previous[0] = items
+        // A message that's opening or closing has its own place.
+        if (viewport.holdAmong(items, before) || old === items) return@SideEffect
         val index = list.firstVisibleItemIndex
         val key = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.key ?: return@SideEffect
         if (items.getOrNull(index - before)?.key == key) return@SideEffect
@@ -925,17 +947,18 @@ private const val MANY_AT_ONCE = 6
 /**
  * Stays at the bottom when a message arrives there, and goes there when you send one. When many
  * come at once, as after a time without a connection, it stays where you were reading, with the
- * first of them right below.
+ * first of them right below. It also stays at a message you're reading from its start, where
+ * "Show more" brought you.
  */
 @Composable
-private fun FollowNewest(list: LazyListState, items: List<FeedItem>, hasNewest: Boolean) {
+private fun FollowNewest(list: LazyListState, items: List<FeedItem>, hasNewest: Boolean, viewport: FeedViewport) {
     val newest = items.firstOrNull()
     var previousKey by remember { mutableStateOf(newest?.key) }
     LaunchedEffect(newest?.key) {
         if (newest?.key == previousKey) return@LaunchedEffect
         val arrived = items.indexOfFirst { it.key == previousKey }
         previousKey = newest?.key
-        if (arrived > MANY_AT_ONCE && newest !is FeedItem.Outgoing) return@LaunchedEffect
+        if (newest !is FeedItem.Outgoing && (arrived > MANY_AT_ONCE || viewport.isAtBroughtUp)) return@LaunchedEffect
         // The list holds its place by key, so an item that was at the bottom is now just above it.
         if (hasNewest && (newest is FeedItem.Outgoing || list.firstVisibleItemIndex <= 3)) list.animateScrollToItem(0)
     }

@@ -29,6 +29,12 @@ import dev.ondt.zulix.ui.widget.WidgetDraft
 class FeedChanges {
     private val messages = HashMap<Long, MessageChanges>()
 
+    /**
+     * The message "Show more" brought to the top of the feed, until you scroll. The feed saves its
+     * place from the bottom, so on a screen of another shape it needs this to find it again.
+     */
+    internal var broughtUp: BroughtUp? = null
+
     /** Whether [message] is unread counts the first time. */
     fun of(message: Message): MessageChanges = messages.getOrPut(message.id) {
         MessageChanges(MessageLength(isCondensed = true, wasUnread = !message.isRead))
@@ -56,6 +62,9 @@ class FeedChanges {
         },
     )
 }
+
+/** The message with the [id], at the top of a feed that had this [shape]: its size and that of its text. */
+internal data class BroughtUp(val id: Long, val shape: Any)
 
 /**
  * What you changed on the screen in a message of a feed: how much of a long one shows, spoilers you
