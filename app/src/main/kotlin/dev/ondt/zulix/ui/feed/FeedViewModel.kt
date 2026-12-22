@@ -42,6 +42,7 @@ import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.push.OpenConversation
 import dev.ondt.zulix.push.TestNotification
 import dev.ondt.zulix.ui.Screen
+import dev.ondt.zulix.ui.components.ServerRequest
 import dev.ondt.zulix.ui.compose.QuotedMessage
 import dev.ondt.zulix.ui.compose.forward
 import dev.ondt.zulix.ui.compose.quote
@@ -460,7 +461,7 @@ class FeedViewModel @AssistedInject constructor(
     var actionDialog by mutableStateOf<(@Composable (dismiss: () -> Unit) -> Unit)?>(null)
 
     /** For what a dialog asks of the server. If it fails after the dialog closed, the feed says so. */
-    fun dialogRequest() = DialogRequest(viewModelScope) { _effects.trySend(FeedEffect.Failed(it)) }
+    fun dialogRequest() = ServerRequest(viewModelScope) { _effects.trySend(FeedEffect.Failed(it)) }
 
     suspend fun delete(message: Message) = session.api.deleteMessage(message.id)
 

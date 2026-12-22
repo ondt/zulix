@@ -1,0 +1,198 @@
+package dev.ondt.zulix.ui.components
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import dev.ondt.zulix.R
+import dev.ondt.zulix.core.api.ZulipException
+import dev.ondt.zulix.core.session.ConnectionStatus
+import dev.ondt.zulix.core.session.untilAnswered
+import dev.ondt.zulix.ui.home.loadingSemantics
+import dev.ondt.zulix.ui.theme.ZulixTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import java.io.IOException
+import kotlin.time.Duration.Companion.milliseconds
+
+/**
+ * Something to show that [request] fetches from the server: for a screen or a sheet of its own.
+ * For what a button asks, there's [ServerRequest]. Messages come from the message store, and what
+ * the account's state has is in the session, so neither needs this.
+ *
+ * Make it in a view model, with its [scope], and it stays as the screen turns. What it has got is
+ * never replaced by an error. If the server couldn't be reached and nothing shows yet, it asks
+ * again by itself once [status] says the connection is back. [ServerContentView] shows it.
+ */
+@Stable
+class ServerContent<T : Any>(
+    private val scope: CoroutineScope,
+    private val status: StateFlow<ConnectionStatus>,
+    initial: T? = null,
+    private val request: suspend () -> T,
+) {
+    /** What the server sent last, or null until it has. */
+    var value by mutableStateOf(initial)
+        private set
+
+    /** Why the last try failed. With a [value] it stays until a later try works, without one until the next try. */
+    var error by mutableStateOf<Throwable?>(null)
+        private set
+    var isLoading by mutableStateOf(false)
+        private set
+
+    /** Whether any try has failed. */
+    var hasFailed by mutableStateOf(false)
+        private set
+
+    private var job: Job? = null
+
+    /** Fetches it, unless that was started before. */
+    fun start() {
+        if (job == null) load()
+    }
+
+    /** Fetches it, again if it's there already. */
+    fun load() {
+        job?.cancel()
+        job = scope.launch {
+            try {
+                value = if (value == null) status.untilAnswered(::fail, ::ask) else ask()
+                error = null
+                isLoading = false
+            } catch (e: IOException) {
+                fail(e)
+            } catch (e: ZulipException) {
+                fail(e)
+            }
+        }
+    }
+
+    /** Drops what shows, because it's gone or no longer yours to see, and asks the server about it. */
+    fun startOver() {
+        value = null
+        load()
+    }
+
+    private suspend fun ask(): T {
+        if (value == null) error = null
+        isLoading = true
+        return request()
+    }
+
+    private fun fail(e: Throwable) {
+        error = e
+        hasFailed = true
+        isLoading = false
+    }
+
+    /** It won't show anymore, so there's no use in going on. */
+    fun close() {
+        job?.cancel()
+    }
+}
+
+/**
+ * Shows [from] with [content] once it's there, and starts fetching it. Until then there's a spinner,
+ * or why it failed and a way to try again, with [failure] saying what failed if that isn't clear.
+ * If only a later try fails, a line above the content says so. A sheet as low as its content is
+ * [isCompact].
+ */
+@Composable
+fun <T : Any> ServerContentView(
+    from: ServerContent<T>,
+    modifier: Modifier = Modifier,
+    failure: String? = null,
+    isCompact: Boolean = false,
+    content: @Composable (T) -> Unit,
+) {
+    LaunchedEffect(from) { from.start() }
+    val value = from.value
+    val error = from.error
+    when {
+        value != null -> Column(modifier) {
+            if (error != null) RefreshFailed(error, from::load, isRetrying = from.isLoading)
+            content(value)
+        }
+
+        error == null -> LoadingSpinner(modifier, isSlow = from.hasFailed)
+
+        isCompact -> Column(modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
+            if (failure != null) Text(failure, color = ZulixTheme.colors.error)
+            Text(
+                errorMessage(error),
+                Modifier.padding(top = 4.dp),
+                color = if (failure == null) ZulixTheme.colors.error else ZulixTheme.colors.textMuted,
+            )
+            TextButton(from::load, Modifier.padding(vertical = 8.dp).align(Alignment.End)) { Text(stringResource(R.string.retry)) }
+        }
+
+        else -> EmptyState(
+            R.drawable.ic_exclamation_circle,
+            failure ?: errorMessage(error),
+            modifier,
+            text = if (failure == null) null else errorMessage(error),
+            action = stringResource(R.string.retry),
+            onAction = from::load,
+        )
+    }
+}
+
+/**
+ * Unless it's sure to be [isSlow], nothing shows at first: most answers take a moment, and a
+ * spinner would flash. TalkBack reads it and what's [below] it as "Loading".
+ */
+@Composable
+fun LoadingSpinner(modifier: Modifier = Modifier, isSlow: Boolean = false, below: @Composable () -> Unit = {}) {
+    var isShown by remember { mutableStateOf(isSlow) }
+    LaunchedEffect(Unit) {
+        delay(SPINNER_DELAY)
+        isShown = true
+    }
+    Column(
+        modifier.loadingSemantics(),
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (isShown) {
+            CircularProgressIndicator()
+            below()
+        }
+    }
+}
+
+private val SPINNER_DELAY = 250.milliseconds
+
+/** What shows couldn't be fetched again, so it may be out of date. */
+@Composable
+fun RefreshFailed(error: Throwable, onRetry: () -> Unit, isRetrying: Boolean = false) = Row(
+    Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Text(
+        errorMessage(error),
+        Modifier.weight(1f),
+        style = MaterialTheme.typography.bodySmall,
+        color = ZulixTheme.colors.textMuted,
+    )
+    RequestButton(stringResource(R.string.retry), isRetrying, onRetry)
+}

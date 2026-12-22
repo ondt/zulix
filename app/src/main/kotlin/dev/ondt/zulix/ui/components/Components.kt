@@ -1,5 +1,6 @@
 package dev.ondt.zulix.ui.components
 
+import android.content.res.Resources
 import androidx.annotation.DrawableRes
 import androidx.annotation.PluralsRes
 import androidx.compose.animation.core.LinearEasing
@@ -40,6 +41,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -65,6 +67,7 @@ import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.data.AvatarStore
+import dev.ondt.zulix.data.LoginException
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.theme.BadgeColors
 import dev.ondt.zulix.ui.theme.SourceSans
@@ -294,8 +297,12 @@ fun EmptyState(
 
 /** An error in words a person can act on. */
 @Composable
-fun errorMessage(error: Throwable): String = when (error) {
+fun errorMessage(error: Throwable): String = LocalResources.current.errorMessage(error)
+
+/** The same for a snackbar or a toast. */
+fun Resources.errorMessage(error: Throwable): String = when (error) {
     is ZulipException -> error.message
-    is IOException -> stringResource(R.string.error_offline)
-    else -> stringResource(R.string.error_unexpected, error.message ?: error.javaClass.simpleName)
+    is LoginException -> error.message.orEmpty()
+    is IOException -> getString(R.string.error_offline)
+    else -> getString(R.string.error_unexpected, error.message ?: error.javaClass.simpleName)
 }

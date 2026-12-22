@@ -64,6 +64,8 @@ import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.SuggestedTime
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.AppBottomSheet
+import dev.ondt.zulix.ui.components.RequestError
+import dev.ondt.zulix.ui.components.ServerRequest
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.home.loadingSemantics
@@ -78,7 +80,7 @@ import java.time.ZoneOffset
 
 /** What you've filled in to be reminded of [message]. */
 @Stable
-class ReminderForm(val message: Message, val request: DialogRequest) {
+class ReminderForm(val message: Message, val request: ServerRequest) {
     val note = TextFieldState()
 
     /** What the last request asked for, to show its progress there. */
@@ -135,11 +137,9 @@ fun RemindSheet(form: ReminderForm, maxNoteLength: Int, viewModel: FeedViewModel
             )
             Note(form, tooLongBy = noteLength - maxNoteLength)
             form.request.error?.let {
-                Text(
+                RequestError(
                     stringResource(R.string.remind_failed, errorMessage(it)),
-                    Modifier.padding(horizontal = SidePadding).padding(bottom = 8.dp)
-                        .semantics { liveRegion = LiveRegionMode.Polite },
-                    color = ZulixTheme.colors.error,
+                    Modifier.padding(horizontal = SidePadding).padding(bottom = 8.dp),
                 )
             }
             val suggestions = remember(now) { SuggestedTime.at(now.atZone(ZoneId.systemDefault())) }

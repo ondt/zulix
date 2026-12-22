@@ -20,6 +20,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Message
+import dev.ondt.zulix.ui.components.RequestButton
+import dev.ondt.zulix.ui.components.RequestError
+import dev.ondt.zulix.ui.components.ServerRequest
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.home.loadingSemantics
 import dev.ondt.zulix.ui.theme.ZulixTheme
@@ -30,7 +33,7 @@ import dev.ondt.zulix.ui.theme.ZulixTheme
  * gone already, the server says so here.
  */
 @Composable
-fun DeleteMessageDialog(message: Message, request: DialogRequest, viewModel: FeedViewModel, onDismiss: () -> Unit) {
+fun DeleteMessageDialog(message: Message, request: ServerRequest, viewModel: FeedViewModel, onDismiss: () -> Unit) {
     fun close() {
         request.close()
         onDismiss()
@@ -44,27 +47,16 @@ fun DeleteMessageDialog(message: Message, request: DialogRequest, viewModel: Fee
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) {
                 Text(stringResource(R.string.delete_message_text))
-                request.error?.let {
-                    Text(
-                        stringResource(R.string.delete_message_failed, errorMessage(it)),
-                        Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                        color = ZulixTheme.colors.error,
-                    )
-                }
+                request.error?.let { RequestError(stringResource(R.string.delete_message_failed, errorMessage(it))) }
             }
         },
         confirmButton = {
-            TextButton(
+            RequestButton(
+                stringResource(R.string.delete),
+                request.isRunning,
                 { request.start { viewModel.delete(message) } },
-                enabled = !request.isRunning,
-                colors = ButtonDefaults.textButtonColors(contentColor = ZulixTheme.colors.error),
-            ) {
-                if (request.isRunning) {
-                    CircularProgressIndicator(Modifier.size(20.dp).loadingSemantics(), ZulixTheme.colors.error, strokeWidth = 2.dp)
-                } else {
-                    Text(stringResource(R.string.delete))
-                }
-            }
+                color = ZulixTheme.colors.error,
+            )
         },
         dismissButton = { TextButton(::close, enabled = !request.isRunning) { Text(stringResource(R.string.cancel)) } },
     )

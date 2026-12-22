@@ -64,6 +64,9 @@ import dev.ondt.zulix.ui.LocalContainerTransform
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.FullScreenDialog
+import dev.ondt.zulix.ui.components.RequestButton
+import dev.ondt.zulix.ui.components.RequestErrorBanner
+import dev.ondt.zulix.ui.components.ServerRequest
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.home.loadingSemantics
@@ -74,7 +77,7 @@ import dev.ondt.zulix.ui.widget.copyText
 
 /** What you've filled in to report [message]. */
 @Stable
-class MessageReport(message: Message, val request: DialogRequest) {
+class MessageReport(message: Message, val request: ServerRequest) {
     /** As it is now, or as it was last if it's gone. */
     var message by mutableStateOf(message)
 
@@ -132,13 +135,7 @@ private fun ReportForm(report: MessageReport, realm: RealmState, onSubmit: () ->
             title = { Text(stringResource(R.string.report_title)) },
             navigationIcon = { AppIconButton(R.drawable.ic_close, stringResource(R.string.cancel), onClose) },
             actions = {
-                TextButton(onSubmit, enabled = report.canSubmit) {
-                    if (report.request.isRunning) {
-                        CircularProgressIndicator(Modifier.size(20.dp).loadingSemantics(), strokeWidth = 2.dp)
-                    } else {
-                        Text(stringResource(R.string.report_submit))
-                    }
-                }
+                RequestButton(stringResource(R.string.report_submit), report.request.isRunning, onSubmit, enabled = report.canSubmit)
             },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulixTheme.colors.navigation),
         )
@@ -149,15 +146,7 @@ private fun ReportForm(report: MessageReport, realm: RealmState, onSubmit: () ->
         Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize().imePadding(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // Above what scrolls, so it's in view wherever you are.
-        report.request.error?.let {
-            Text(
-                errorMessage(it),
-                Modifier.fillMaxWidth().background(ZulixTheme.colors.errorBackground).padding(horizontal = 16.dp, vertical = 12.dp)
-                    .semantics { liveRegion = LiveRegionMode.Polite },
-                color = ZulixTheme.colors.error,
-            )
-        }
+        report.request.error?.let { RequestErrorBanner(errorMessage(it)) }
         Column(
             Modifier.verticalScroll(rememberScrollState()).widthIn(max = 640.dp).fillMaxWidth().padding(16.dp),
             Arrangement.spacedBy(16.dp),

@@ -41,6 +41,9 @@ import dev.ondt.zulix.core.model.Reminder
 import dev.ondt.zulix.ui.ContainerTransform
 import dev.ondt.zulix.ui.LocalContainerTransform
 import dev.ondt.zulix.ui.components.AppBottomSheet
+import dev.ondt.zulix.ui.components.RequestButton
+import dev.ondt.zulix.ui.components.RequestError
+import dev.ondt.zulix.ui.components.ServerRequest
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.content.ContentEnvironment
 import dev.ondt.zulix.ui.content.InterelementSpace
@@ -92,7 +95,7 @@ private val SidePadding = 20.dp
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ReminderSheet(reminder: Reminder, request: DialogRequest, viewModel: FeedViewModel, onDismiss: () -> Unit) {
+fun ReminderSheet(reminder: Reminder, request: ServerRequest, viewModel: FeedViewModel, onDismiss: () -> Unit) {
     fun close() {
         request.close()
         onDismiss()
@@ -145,23 +148,15 @@ fun ReminderSheet(reminder: Reminder, request: DialogRequest, viewModel: FeedVie
         HorizontalDivider(color = ZulixTheme.colors.divider)
         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
             request.error?.let {
-                Text(
-                    errorMessage(it),
-                    Modifier.padding(horizontal = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                    color = ZulixTheme.colors.error,
-                )
+                RequestError(errorMessage(it), Modifier.padding(horizontal = 8.dp))
             }
-            TextButton(
+            RequestButton(
+                stringResource(R.string.reminder_delete),
+                request.isRunning,
                 { request.start { viewModel.deleteReminder(shown) } },
-                enabled = !request.isRunning && !request.isDone,
-                colors = ButtonDefaults.textButtonColors(contentColor = ZulixTheme.colors.error),
-            ) {
-                if (request.isRunning) {
-                    CircularProgressIndicator(Modifier.size(20.dp).loadingSemantics(), ZulixTheme.colors.error, strokeWidth = 2.dp)
-                } else {
-                    Text(stringResource(R.string.reminder_delete))
-                }
-            }
+                enabled = !request.isDone,
+                color = ZulixTheme.colors.error,
+            )
         }
     }
 }
