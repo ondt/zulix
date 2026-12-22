@@ -17,17 +17,23 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -45,7 +51,9 @@ import dev.ondt.zulix.ui.Screen
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import javax.inject.Inject
+import kotlin.coroutines.resume
 
 /** A page that the debug page opens. */
 private class DebugPage(
@@ -75,6 +83,9 @@ class DebugViewModel @Inject constructor(
 
     fun set(option: DebugOption, isOn: Boolean) = options.set(option, isOn)
 
+    /** Returns what undoes it. */
+    suspend fun resetOptions(): () -> Unit = suspendCancellableCoroutine { done -> options.reset { done.resume(it) } }
+
     // It closes this screen, so it can't run in this screen's scope.
     fun resetSavedData() {
         appScope.launch { sessions.resetSavedData() }
@@ -88,7 +99,30 @@ class DebugViewModel @Inject constructor(
 @Composable
 fun DebugScreen(onBack: () -> Unit, onNavigate: (Screen) -> Unit, viewModel: DebugViewModel = hiltViewModel()) {
     val saved by viewModel.saved.collectAsStateWithLifecycle()
-    DebugContent(saved, onBack, onNavigate, viewModel::setOn, viewModel::set, viewModel::resetSavedData)
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val resources = LocalResources.current
+    DebugContent(
+        saved,
+        onBack,
+        onNavigate,
+        viewModel::setOn,
+        viewModel::set,
+        onReset = viewModel::resetSavedData,
+        onResetOptions = {
+            scope.launch {
+                val undo = viewModel.resetOptions()
+                snackbar.currentSnackbarData?.dismiss()
+                val result = snackbar.showSnackbar(
+                    resources.getString(R.string.debug_options_were_reset),
+                    actionLabel = resources.getString(R.string.undo),
+                    duration = SnackbarDuration.Long,
+                )
+                if (result == SnackbarResult.ActionPerformed) undo()
+            }
+        },
+        snackbar = snackbar,
+    )
 }
 
 @Composable
@@ -99,12 +133,21 @@ fun DebugContent(
     onSetOn: (Boolean) -> Unit,
     onSet: (DebugOption, Boolean) -> Unit,
     onReset: () -> Unit,
+    onResetOptions: () -> Unit,
+    snackbar: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     var isConfirming by rememberSaveable { mutableStateOf(false) }
-    SettingsPage(stringResource(R.string.debug), onBack) {
+    SettingsPage(stringResource(R.string.debug), onBack, snackbar) {
         MainSwitch(stringResource(R.string.debug_use), settings.isOn, onSetOn)
         if (!settings.isOn) return@SettingsPage
         for (page in Pages) PageRow(page.icon, stringResource(page.title), stringResource(page.summary)) { onNavigate(page.screen) }
+        SectionDivider()
+
+        Section {
+            SectionHeading(stringResource(R.string.debug_reset))
+            Muted(stringResource(R.string.debug_reset_summary))
+            OutlinedButton({ isConfirming = true }) { Text(stringResource(R.string.debug_reset_button)) }
+        }
         SectionDivider()
 
         Section {
@@ -112,13 +155,7 @@ fun DebugContent(
             for (option in DebugOption.entries) {
                 SwitchRow(stringResource(option.title), option in settings, { onSet(option, it) }, stringResource(option.summary))
             }
-        }
-        SectionDivider()
-
-        Section {
-            SectionHeading(stringResource(R.string.debug_reset))
-            Muted(stringResource(R.string.debug_reset_summary))
-            OutlinedButton({ isConfirming = true }) { Text(stringResource(R.string.debug_reset_button)) }
+            TextButton(onResetOptions, enabled = !settings.isDefault) { Text(stringResource(R.string.debug_options_reset)) }
         }
     }
     if (isConfirming) {

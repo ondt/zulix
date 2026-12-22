@@ -21,6 +21,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -313,7 +315,12 @@ internal fun rememberNotificationsAllowed(): Boolean {
 /** A page of Settings: a top bar with a back arrow, and the rest scrolling. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun SettingsPage(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun SettingsPage(
+    title: String,
+    onBack: () -> Unit,
+    snackbar: SnackbarHostState? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Scaffold(
         topBar = {
             TopAppBar(
@@ -322,6 +329,7 @@ internal fun SettingsPage(title: String, onBack: () -> Unit, content: @Composabl
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulixTheme.colors.navigation),
             )
         },
+        snackbarHost = { snackbar?.let { SnackbarHost(it) } },
         containerColor = ZulixTheme.colors.background,
     ) { padding ->
         Column(
