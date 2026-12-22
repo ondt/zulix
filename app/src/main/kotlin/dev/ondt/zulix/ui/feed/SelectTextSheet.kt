@@ -2,6 +2,9 @@ package dev.ondt.zulix.ui.feed
 
 import android.content.ClipData
 import android.content.Intent
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
@@ -12,7 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.contextmenu.builder.item
 import androidx.compose.foundation.text.contextmenu.modifier.appendTextContextMenuComponents
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.text.selection.rememberSelectionState
+import androidx.compose.foundation.text.selection.SelectionState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -24,17 +27,27 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.content.Block
@@ -46,7 +59,10 @@ import dev.ondt.zulix.ui.content.LocalIsSelectable
 import dev.ondt.zulix.ui.content.LocalMessageContext
 import dev.ondt.zulix.ui.content.MessageContentView
 import dev.ondt.zulix.ui.content.MessageContext
+import dev.ondt.zulix.ui.content.SelectedPlace
 import dev.ondt.zulix.ui.content.copiedText
+import dev.ondt.zulix.ui.content.select
+import dev.ondt.zulix.ui.content.selectable
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.filledButtonColors
 import kotlinx.coroutines.launch
@@ -65,7 +81,11 @@ val Message.hasSelectableText: Boolean
 fun SelectTextSheet(message: Message, text: String, onDismiss: () -> Unit) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
-    val selection = rememberSelectionState()
+    val scroll = rememberScrollState()
+    val selection = remember { SelectionState() }
+    // What's selected, to select it again when the screen turns or the theme or text size changes.
+    var selectedStart by rememberSaveable { mutableIntStateOf(0) }
+    var selectedText by rememberSaveable { mutableStateOf("") }
     fun close(first: suspend () -> Unit = {}) {
         scope.launch {
             first()
@@ -113,31 +133,55 @@ fun SelectTextSheet(message: Message, text: String, onDismiss: () -> Unit) {
             CompositionLocalProvider(LocalClipboard provides selectionClipboard) {
                 SelectionContainer(
                     selection,
-                    Modifier
-                        .appendTextContextMenuComponents {
-                            if (selection.selectedTexts.isEmpty()) return@appendTextContextMenuComponents
-                            item(ShareKey, share) {
-                                val send = Intent(Intent.ACTION_SEND).setType("text/plain")
-                                    .putExtra(Intent.EXTRA_TEXT, copiedText(selection.selectedTexts))
-                                context.startActivity(Intent.createChooser(send, null))
-                                // The toolbar, not the sheet.
-                                this.close()
+                    Modifier.appendTextContextMenuComponents {
+                        if (selection.selectedTexts.isEmpty()) return@appendTextContextMenuComponents
+                        item(ShareKey, share) {
+                            val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+                                .putExtra(Intent.EXTRA_TEXT, copiedText(selection.selectedTexts))
+                            context.startActivity(Intent.createChooser(send, null))
+                            // The toolbar, not the sheet.
+                            this.close()
+                        }
+                    },
+                ) {
+                    val normalSpec = LocalBringIntoViewSpec.current
+                    val edge = with(LocalDensity.current) { SCROLL_EDGE.toPx() }
+                    CompositionLocalProvider(LocalBringIntoViewSpec provides remember(scroll, edge) { EdgeScroll(scroll, edge) }) {
+                        // Inside the container, whose drags are then measured from where the sheet
+                        // stands, not the text: the selection follows the finger over the text scrolling by.
+                        Box(Modifier.verticalScroll(scroll)) {
+                            CompositionLocalProvider(
+                                // Code and tables scroll sideways as they do elsewhere.
+                                LocalBringIntoViewSpec provides normalSpec,
+                                // The copy button of a code block has its own text to copy.
+                                LocalClipboard provides clipboard,
+                                LocalContentEnvironment provides textOnly,
+                                LocalMessageContext provides MessageContext.of(message.flags, isMentionTinted = false),
+                                LocalIsSelectable provides true,
+                                LocalTextStyle provides MaterialTheme.typography.bodyLarge.copy(color = ZulixTheme.colors.text),
+                            ) {
+                                val place = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)
+                                if (message.submessages.isEmpty()) {
+                                    MessageContentView(message.content, place)
+                                } else {
+                                    Text(AnnotatedString(text).selectable(), place)
+                                }
                             }
                         }
-                        .verticalScroll(rememberScrollState()),
-                ) {
-                    CompositionLocalProvider(
-                        // The copy button of a code block has its own text to copy.
-                        LocalClipboard provides clipboard,
-                        LocalContentEnvironment provides textOnly,
-                        LocalMessageContext provides MessageContext.of(message.flags, isMentionTinted = false),
-                        LocalIsSelectable provides true,
-                        LocalTextStyle provides MaterialTheme.typography.bodyLarge.copy(color = ZulixTheme.colors.text),
-                    ) {
-                        val place = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)
-                        if (message.submessages.isEmpty()) MessageContentView(message.content, place) else Text(text, place)
                     }
                 }
+            }
+        }
+        // In the sheet's content, so that it ends before a closing window clears the selection.
+        LaunchedEffect(selection) {
+            if (selectedText.isNotEmpty()) {
+                while (selection.getSelectableTexts().isEmpty()) withFrameNanos {}
+                selection.select(SelectedPlace(selectedStart, selectedText))
+            }
+            snapshotFlow { selection.selectedTexts }.collect {
+                val place = SelectedPlace.of(selection)
+                selectedStart = place?.start ?: 0
+                selectedText = place?.text.orEmpty()
             }
         }
         HorizontalDivider(color = ZulixTheme.colors.divider)
@@ -154,5 +198,31 @@ fun SelectTextSheet(message: Message, text: String, onDismiss: () -> Unit) {
         }
     }
 }
+
+/**
+ * Scrolls [scroll] while a selection is dragged within [edge] px of its top or bottom, by as much
+ * as the finger is past that line at each move, so faster closer to the edge and beyond it. The
+ * selection asks for this itself, but would only scroll once the finger has left the text. It asks
+ * for no more than there is to scroll, since the sheet would take the rest and move.
+ */
+private class EdgeScroll(private val scroll: ScrollState, private val edge: Float) : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+        val margin = minOf(edge, containerSize / 4)
+        val above = offset - margin
+        val below = offset + size - (containerSize - margin)
+        val distance = when {
+            above < 0 && below > 0 -> 0f
+            above < 0 -> above
+            below > 0 -> below
+            else -> 0f
+        }
+        // ScrollState keeps the fraction of a pixel that value is rounded by, so up to half a pixel less may be left.
+        val up = (scroll.value - 0.5f).coerceAtLeast(0f)
+        val down = (scroll.maxValue - scroll.value - 0.5f).coerceAtLeast(0f)
+        return distance.coerceIn(-up, down)
+    }
+}
+
+private val SCROLL_EDGE = 40.dp
 
 private data object ShareKey
