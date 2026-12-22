@@ -75,6 +75,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.util.Locale
@@ -174,7 +175,7 @@ class ZulipSession(
         beforeStore = { store.inOrder(it) },
         state = { _state.value },
         isDraining = { draining.isNotEmpty() },
-        show = ::apply,
+        show = ::apply, onConfirmed = ::onConfirmed,
     )
 
     /** What you changed that the server refused, so it was undone, where no screen was there to say so. Each comes once. */
@@ -700,6 +701,7 @@ class ZulipSession(
         waiting.hearState { key ->
             when (key) {
                 is ChangeKey.Flag -> if (key.flag == MessageFlag.STARRED) onOrOff(key.messageId in told.starred) else null
+                is ChangeKey.Reaction -> null
                 is ChangeKey.Topic -> JsonPrimitive(told.visibility(key.topic).apiValue)
                 is ChangeKey.Setting -> snapshot.userSettings[key.name]
             }
@@ -2045,9 +2047,10 @@ class ZulipSession(
      */
     private suspend fun setFlag(messageId: Long, flag: String, on: Boolean) {
         val value = onOrOff(on)
-        waiting.setAndWait(listOf(ChangeKey.Flag(messageId, flag)), value, prepare = { loadIntoCache(listOf(messageId)) }) {
+        waiting.makeAndWait {
+            loadIntoCache(listOf(messageId))
             // One that's gone has nothing to change.
-            cache[messageId]?.let { onOrOff(flag in it.flags) } ?: value
+            waiting.set(listOf(ChangeKey.Flag(messageId, flag)), value) { cache[messageId]?.let { onOrOff(flag in it.flags) } ?: value }
         }
     }
 
@@ -2099,36 +2102,25 @@ class ZulipSession(
 
     // region Reactions
 
-    private val pendingReactions = HashSet<Pair<Long, Emoji>>()
-
     /**
-     * Adds your reaction, or takes it back. Shows at once, and undoes that if the server refuses.
-     * Finishes even if the caller goes away, for example when you leave the screen right after tapping.
+     * Adds your reaction, or takes it back, as one of the [WaitingChanges]: it shows at once, and stays that
+     * way without a connection. Returns once the server has it, or throws why it refused. The
+     * change doesn't need the caller to stay for that, for example when you leave the screen right after tapping.
      */
-    suspend fun toggleReaction(messageId: Long, emoji: Emoji) = withContext(confined + NonCancellable) {
-        val self = _state.value?.selfUserId ?: return@withContext
+    suspend fun toggleReaction(messageId: Long, emoji: Emoji) = waiting.makeAndWait {
         loadIntoCache(listOf(messageId))
-        val message = cache[messageId] ?: return@withContext
-        if (!pendingReactions.add(messageId to emoji)) return@withContext // a double tap
-        val isAdding = Reaction(emoji, self) !in message.reactions
-        fun show(isAdded: Boolean) = apply(
-            Event.Reaction(if (isAdded) "add" else "remove", messageId, emoji.name, emoji.code, emoji.type, self),
-        )
-        show(isAdding)
-        try {
-            api.setReaction(messageId, emoji, isAdding)
-        } catch (e: Exception) {
-            // Then another of your devices got there first, and this is already how it should be.
-            val isAlreadyDone = e is ZulipException && e.code in setOf("REACTION_ALREADY_EXISTS", "REACTION_DOES_NOT_EXIST")
-            if (!isAlreadyDone) {
-                show(!isAdding)
-                throw e
-            }
-        } finally {
-            pendingReactions -= messageId to emoji
-        }
-        val pick = EmojiPick(messageId, emoji.type, emoji.code)
-        _emojiPicks.update { picks -> if (isAdding) (picks - pick + pick).takeLast(MAX_PICKS) else picks - pick }
+        val self = _state.value?.selfUserId
+        val message = cache[messageId]
+        if (self == null || message == null) return@makeAndWait emptyList()
+        val isAdded = Reaction(emoji, self) in message.reactions
+        waiting.set(listOf(ChangeKey.Reaction(messageId, emoji)), onOrOff(!isAdded)) { onOrOff(isAdded) }
+    }
+
+    /** The server has a change of yours. The emoji you react with count for the picker. */
+    private fun onConfirmed(key: ChangeKey, value: JsonElement) {
+        if (key !is ChangeKey.Reaction) return
+        val pick = EmojiPick(key.messageId, key.emoji.type, key.emoji.code)
+        _emojiPicks.update { picks -> if (value.isOn) (picks - pick + pick).takeLast(MAX_PICKS) else picks - pick }
     }
 
     /**
@@ -2146,15 +2138,16 @@ class ZulipSession(
      * Mutes, unmutes or follows a topic, or sets it back to its channel's default, on every device of
      * yours, as one of the [WaitingChanges]. Returns once the server has it, or throws why it refused.
      */
-    suspend fun setTopicVisibility(topic: Conversation.Topic, visibility: TopicVisibility) =
-        waiting.setAndWait(listOf(ChangeKey.Topic(topic)), JsonPrimitive(visibility.apiValue)) {
+    suspend fun setTopicVisibility(topic: Conversation.Topic, visibility: TopicVisibility) = waiting.makeAndWait {
+        waiting.set(listOf(ChangeKey.Topic(topic)), JsonPrimitive(visibility.apiValue)) {
             // Nothing to change while there's no state.
             JsonPrimitive((_state.value?.visibility(topic) ?: visibility).apiValue)
         }
+    }
 
     /** Changes a setting of the account, as one of the [WaitingChanges]. Returns once the server has it, or throws why it refused. */
     private suspend fun changeSetting(name: String, value: JsonPrimitive, current: (UserSettings) -> JsonPrimitive) =
-        waiting.setAndWait(listOf(ChangeKey.Setting(name)), value) { _state.value?.settings?.let(current) ?: value }
+        waiting.makeAndWait { waiting.set(listOf(ChangeKey.Setting(name)), value) { _state.value?.settings?.let(current) ?: value } }
 
     private var emojiNames: Map<String, List<String>>? = null
 

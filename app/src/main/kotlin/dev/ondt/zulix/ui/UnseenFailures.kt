@@ -89,5 +89,6 @@ private val ChangeKind.failureText
         ChangeKind.STAR -> R.string.unseen_star
         ChangeKind.TOPIC_VISIBILITY -> R.string.unseen_topic_visibility
         ChangeKind.SETTING -> R.string.unseen_setting
+        ChangeKind.REACTION -> R.string.unseen_reaction
         ChangeKind.OTHER -> R.string.unseen_change
     }

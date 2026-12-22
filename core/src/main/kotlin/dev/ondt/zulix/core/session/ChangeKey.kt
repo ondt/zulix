@@ -3,6 +3,7 @@ package dev.ondt.zulix.core.session
 import dev.ondt.zulix.core.api.Event
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.model.Conversation
+import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.MessageFlag
 import dev.ondt.zulix.core.model.TopicVisibility
 import kotlinx.serialization.SerialName
@@ -20,6 +21,11 @@ internal sealed interface ChangeKey {
     @SerialName("flag")
     data class Flag(val messageId: Long, val flag: String) : ChangeKey
 
+    /** Your reaction to a message with an emoji, true or false. */
+    @Serializable
+    @SerialName("reaction")
+    data class Reaction(val messageId: Long, val emoji: Emoji) : ChangeKey
+
     /** Whether you mute, unmute or follow a topic: [TopicVisibility.apiValue]. */
     @Serializable
     @SerialName("topic")
@@ -35,17 +41,25 @@ internal sealed interface ChangeKey {
 internal val ChangeKey.messageId: Long?
     get() = when (this) {
         is ChangeKey.Flag -> messageId
+        is ChangeKey.Reaction -> messageId
         is ChangeKey.Topic, is ChangeKey.Setting -> null
     }
 
 /** The events that say each of these has that value, as the server would send them: flags together, the rest one by one. */
-internal fun eventsOf(values: Map<ChangeKey, JsonElement>): List<Event> {
+internal fun eventsOf(values: Map<ChangeKey, JsonElement>, selfUserId: Int): List<Event> {
     val events = ArrayList<Event>()
     val flags = LinkedHashMap<Pair<String, Boolean>, MutableList<Long>>()
     for ((key, value) in values) {
         when (key) {
             is ChangeKey.Flag -> flags.getOrPut(key.flag to value.isOn, ::ArrayList) += key.messageId
+
+            is ChangeKey.Reaction -> {
+                val emoji = key.emoji
+                events += Event.Reaction(if (value.isOn) "add" else "remove", key.messageId, emoji.name, emoji.code, emoji.type, selfUserId)
+            }
+
             is ChangeKey.Topic -> events += Event.UserTopic(key.topic.channelId, key.topic.topic, value.int)
+
             is ChangeKey.Setting -> events += Event.UserSettingUpdated(key.name, value)
         }
     }
@@ -54,10 +68,16 @@ internal fun eventsOf(values: Map<ChangeKey, JsonElement>): List<Event> {
 }
 
 /** What [event] says the server now has, for the changes that may wait for it. */
-internal fun Event.saidValues(): Map<ChangeKey, JsonElement> = when (this) {
+internal fun Event.saidValues(selfUserId: Int): Map<ChangeKey, JsonElement> = when (this) {
     is Event.UpdateFlags -> JsonPrimitive(op == "add").let { value -> messages.associate { ChangeKey.Flag(it, flag) to value } }
+
+    is Event.Reaction ->
+        if (userId == selfUserId) mapOf(ChangeKey.Reaction(messageId, Emoji(type, code, name)) to onOrOff(op == "add")) else emptyMap()
+
     is Event.UserTopic -> mapOf(ChangeKey.Topic(Conversation.Topic(channelId, topic)) to JsonPrimitive(visibilityPolicy))
+
     is Event.UserSettingUpdated -> mapOf(ChangeKey.Setting(property) to value)
+
     else -> emptyMap()
 }
 
@@ -80,6 +100,7 @@ enum class ChangeKind {
     STAR,
     COLLAPSE,
     LINK_PREVIEWS,
+    REACTION,
     TOPIC_VISIBILITY,
     SETTING,
     OTHER,
@@ -93,6 +114,8 @@ internal val ChangeKey.kind: ChangeKind
             MessageFlag.HIDE_LINK_PREVIEWS -> ChangeKind.LINK_PREVIEWS
             else -> ChangeKind.OTHER
         }
+
+        is ChangeKey.Reaction -> ChangeKind.REACTION
 
         is ChangeKey.Topic -> ChangeKind.TOPIC_VISIBILITY
 

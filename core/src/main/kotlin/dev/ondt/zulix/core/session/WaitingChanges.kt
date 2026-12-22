@@ -5,7 +5,10 @@ import dev.ondt.zulix.core.api.UnreadableAnswerException
 import dev.ondt.zulix.core.api.ZulipApi
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.model.MessageFlag
+import dev.ondt.zulix.core.model.Reaction
 import dev.ondt.zulix.core.model.TopicVisibility
+import dev.ondt.zulix.core.model.withReaction
+import dev.ondt.zulix.core.model.withoutReaction
 import dev.ondt.zulix.core.store.LocalChanges
 import dev.ondt.zulix.core.store.MessageFlags
 import dev.ondt.zulix.core.store.StoredMessage
@@ -59,7 +62,7 @@ import kotlin.time.Duration.Companion.seconds
  * nothing is tried until the event queue answers again ([connected]). There's no other timer.
  *
  * **Refusals.** Only when the server says no ([isRefusal]) is a change undone, back to what
- * the server last said it has. Whoever made it hears why from [setAndWait], or if they're gone, or the app
+ * the server last said it has. Whoever made it hears why from [makeAndWait], or if they're gone, or the app
  * ended since, [refusals] does. When a request for several messages is refused, it may be for one of them, so it's
  * halved until that one is alone.
  *
@@ -83,6 +86,8 @@ internal class WaitingChanges(
     /** Whether events of an earlier queue are still to come, which may say that a topic was renamed. */
     private val isDraining: () -> Boolean,
     private val show: (Event) -> Unit,
+    /** Called with what a change set, once the server has it. */
+    private val onConfirmed: (ChangeKey, JsonElement) -> Unit,
 ) : LocalChanges {
     /** One change. Its value is [wanted] here and [onServer] there, as far as the app knows. */
     class Change(val key: ChangeKey, var wanted: JsonElement, var onServer: JsonElement) {
@@ -161,21 +166,15 @@ internal class WaitingChanges(
     }
 
     /**
-     * As [set], and returns once the server has the changes, which may take until there's a
-     * connection again, or throws why it refused. They don't need the caller to stay for that.
-     * [prepare] runs before.
+     * Runs [make], which calls [set], even if the caller goes away right after a tap. Returns once
+     * the server has the changes, which may take until there's a connection again, or throws why it
+     * refused. They don't need the caller to stay for that.
      */
-    suspend fun setAndWait(
-        keys: Collection<ChangeKey>,
-        value: JsonElement,
-        prepare: suspend () -> Unit = {},
-        current: (ChangeKey) -> JsonElement,
-    ) {
+    suspend fun makeAndWait(make: suspend () -> List<Change>) {
         var awaited = emptyList<Pair<Change, CompletableDeferred<ZulipException?>>>()
         try {
             withContext(confined + NonCancellable) {
-                prepare()
-                awaited = set(keys, value, current).onEach { it.isAwaited = true }.map { it to it.outcome }
+                awaited = make().onEach { it.isAwaited = true }.map { it to it.outcome }
             }
             val refusals = awaited.mapNotNull { (_, outcome) -> outcome.await() }
             refusals.firstOrNull()?.let { throw it }
@@ -220,10 +219,10 @@ internal class WaitingChanges(
     }
 
     private fun showPending() {
-        if (state() == null) return
+        val self = state()?.selfUserId ?: return
         val hidden = waiting.values.filterNot { it.isShown }
         hidden.forEach { it.isShown = true }
-        eventsOf(hidden.associate { it.key to it.wanted }).forEach(show)
+        eventsOf(hidden.associate { it.key to it.wanted }, self).forEach(show)
     }
 
     // endregion
@@ -322,7 +321,16 @@ internal class WaitingChanges(
     private suspend fun request(keys: List<ChangeKey>, value: JsonElement) {
         when (val key = keys.first()) {
             is ChangeKey.Flag -> api.updateFlag(keys.map { it.messageId!! }, key.flag, value.isOn)
+
+            is ChangeKey.Reaction -> try {
+                api.setReaction(key.messageId, key.emoji, value.isOn)
+            } catch (e: ZulipException) {
+                // Sent before, or another of your devices got there first: it's already how it should be.
+                if (e.code != "REACTION_ALREADY_EXISTS" && e.code != "REACTION_DOES_NOT_EXIST") throw e
+            }
+
             is ChangeKey.Topic -> api.setTopicVisibility(key.topic.channelId, key.topic.topic, value.int)
+
             is ChangeKey.Setting -> api.updateSettings(key.name to value.jsonPrimitive.content)
         }
     }
@@ -413,11 +421,12 @@ internal class WaitingChanges(
         save()
     }
 
-    /** [change] is done: the server has what shows. */
-    private fun settle(change: Change, refusal: ZulipException? = null) {
+    /** [change] is done: the server has what shows, or [isGone], what it was about. */
+    private fun settle(change: Change, refusal: ZulipException? = null, isGone: Boolean = false) {
         waiting -= change.key
         for (watch in watches) watch.known[change.key] = change.onServer
         if (refusal != null && !change.isAwaited) _refusals.trySend(Refusal(change.key.kind, refusal))
+        if (refusal == null && !isGone) onConfirmed(change.key, change.onServer)
         change.outcome.complete(refusal)
     }
 
@@ -433,17 +442,18 @@ internal class WaitingChanges(
      */
     fun hear(event: Event, isDrained: Boolean = false): Event? {
         if (waiting.isEmpty()) return event
+        val self = state()?.selfUserId ?: return event
         if (event is Event.DeleteMessages) {
             // Also sent for messages moved to where you can't read them. The server would only refuse.
             val gone = (event.messageIds + listOfNotNull(event.messageId)).toSet()
-            waiting.values.filter { it.key.messageId in gone }.forEach { settle(it) }
+            waiting.values.filter { it.key.messageId in gone }.forEach { settle(it, isGone = true) }
             save()
             return event
         }
-        if (event is Event.UpdateMessage) follow(event)
+        if (event is Event.UpdateMessage) follow(event, self)
         val outdated = HashSet<ChangeKey>()
         var isNews = false
-        for ((key, value) in event.saidValues()) {
+        for ((key, value) in event.saidValues(self)) {
             val change = waiting[key] ?: continue
             if (isDrained && key.isInRegister) continue
             isNews = true
@@ -456,16 +466,16 @@ internal class WaitingChanges(
     }
 
     /** When a whole topic moves, the server takes its visibility along, so a change of it goes to the topic's new place. */
-    private fun follow(event: Event.UpdateMessage) {
+    private fun follow(event: Event.UpdateMessage, self: Int) {
         if (event.propagateMode != "change_all") return
         val (from, to) = event.topicMove() ?: return
         if (from == to) return
         val change = waiting[ChangeKey.Topic(from)] ?: return
         val moved = ChangeKey.Topic(to)
         val there = JsonPrimitive(state()?.visibility(to)?.apiValue ?: return)
-        settle(change)
+        settle(change, isGone = true)
         if (moved !in waiting) waiting[moved] = Change(moved, change.wanted, there).also { it.isUncertain = true }
-        eventsOf(mapOf(change.key to JsonPrimitive(TopicVisibility.INHERIT.apiValue))).forEach(show)
+        eventsOf(mapOf(change.key to JsonPrimitive(TopicVisibility.INHERIT.apiValue)), self).forEach(show)
         showPending()
         save()
         wake()
@@ -475,6 +485,7 @@ internal class WaitingChanges(
     private val ChangeKey.isInRegister: Boolean
         get() = when (this) {
             is ChangeKey.Flag -> flag == MessageFlag.STARRED
+            is ChangeKey.Reaction -> false
             is ChangeKey.Topic, is ChangeKey.Setting -> true
         }
 
@@ -495,7 +506,8 @@ internal class WaitingChanges(
     /** [state] with your changes. */
     fun over(state: RealmState): RealmState = state.with(waiting.mapValues { it.value.wanted })
 
-    private fun RealmState.with(values: Map<ChangeKey, JsonElement>) = eventsOf(values).fold(this) { state, event -> state.reduce(event) }
+    private fun RealmState.with(values: Map<ChangeKey, JsonElement>) =
+        eventsOf(values, selfUserId).fold(this) { state, event -> state.reduce(event) }
 
     /** [LocalChanges.Watch], also for a new state. */
     inner class Watch(
@@ -508,6 +520,7 @@ internal class WaitingChanges(
         fun over(state: RealmState): RealmState = state.with(values())
 
         override fun over(rows: List<StoredMessage>): List<StoredMessage> {
+            val self = state()?.selfUserId ?: return rows
             val ids = rows.mapTo(HashSet()) { it.id }
             val changes = values().entries.filter { it.key.messageId in ids }.groupBy { it.key.messageId }
             if (changes.isEmpty()) return rows
@@ -517,6 +530,13 @@ internal class WaitingChanges(
                         is ChangeKey.Flag -> {
                             val bit = MessageFlags.bit(key.flag) ?: 0
                             row.copy(flags = if (value.isOn) row.flags or bit else row.flags and bit.inv())
+                        }
+
+                        is ChangeKey.Reaction -> {
+                            val yours = Reaction(key.emoji, self)
+                            row.copy(
+                                reactions = if (value.isOn) row.reactions.withReaction(yours) else row.reactions.withoutReaction(yours),
+                            )
                         }
 
                         is ChangeKey.Topic, is ChangeKey.Setting -> row
