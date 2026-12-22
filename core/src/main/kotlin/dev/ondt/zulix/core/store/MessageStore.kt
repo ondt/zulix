@@ -487,7 +487,7 @@ class MessageStore(
         val lowest = unread.minOrNull()
         fun isListed(id: Long) = !oldUnreadsMissing || (lowest != null && id >= lowest)
         setFlags(idsWithFlags(MessageFlags.READ, set = false).filter { it !in unread && isListed(it) }, MessageFlags.READ, on = true)
-        setFlags(idsWithFlags(MessageFlags.READ, set = true).filter { it in unread }, MessageFlags.READ, on = false)
+        setFlags(idsWithFlags(MessageFlags.READ, set = true, unread), MessageFlags.READ, on = false)
         setFlags(idsWithFlags(MessageFlags.STARRED, set = true).filter { it !in starred }, MessageFlags.STARRED, on = false)
         setFlags(starred, MessageFlags.STARRED, on = true)
         starredMissing = starred - idsWithFlags(MessageFlags.STARRED, set = true).toSet()

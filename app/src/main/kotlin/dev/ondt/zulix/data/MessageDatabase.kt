@@ -475,7 +475,11 @@ class SqliteMessageDb(private val context: Context, path: String?, private val s
 
     override fun setFlags(ids: Collection<Long>?, mask: Int, on: Boolean) = transaction {
         // Only rows that change, which the indexes on flags find quickly for "every message".
-        val needed = if (on) "flags & $mask != $mask" else "flags & $mask != 0"
+        val needed = when {
+            !on -> "flags & $mask != 0"
+            mask.countOneBits() == 1 -> "flags & $mask = 0"
+            else -> "flags & $mask != $mask"
+        }
         val set = if (on) "flags = flags | $mask" else "flags = flags & ${mask.inv()}"
         val changed = if (ids == null) {
             ids("SELECT id FROM message WHERE $needed", emptyArray())
@@ -512,8 +516,9 @@ class SqliteMessageDb(private val context: Context, path: String?, private val s
 
     override fun newestByConversation(keys: Collection<String>?): List<StoredMessage> {
         val columns = SELECTED.replace("content", "NULL").replace("submessages", "NULL")
-        val join = "SELECT $columns FROM message JOIN conversation c ON message.id = c.newest_id"
-        if (keys == null) return read("$join ORDER BY message.id DESC", emptyArray())
+        // CROSS JOIN has SQLite start with the few conversations, not go over every message.
+        val join = "SELECT $columns FROM conversation c CROSS JOIN message ON message.id = c.newest_id"
+        if (keys == null) return read("$join ORDER BY c.newest_id DESC", emptyArray())
         return keys.distinct().chunked(CHUNK).flatMap { chunk ->
             read("$join WHERE c.conversation IN (${marks(chunk.size)})", chunk.toTypedArray())
         }.sortedByDescending { it.id }
@@ -537,21 +542,33 @@ class SqliteMessageDb(private val context: Context, path: String?, private val s
     }
 
     override fun senders(keys: Collection<String>?): List<ConversationSender> {
-        val query = "SELECT channel_id, topic, direct_users, sender_id, MAX(id) FROM message"
-        val group = "GROUP BY conversation, sender_id"
+        // The index alone answers who wrote where; only the conversation's parts come from rows.
+        fun query(where: String) = "SELECT c.channel_id, c.topic, c.direct_users, s.sender_id, s.newest FROM " +
+            "(SELECT conversation, sender_id, MAX(id) AS newest FROM message $where GROUP BY conversation, sender_id) s "
         fun read(sql: String, args: Array<String>) = db.rawQuery(sql, args).use { cursor ->
             buildList {
                 while (cursor.moveToNext()) add(ConversationSender(cursor.conversation(0), cursor.getInt(3), cursor.getLong(4)))
             }
         }
-        if (keys == null) return read("$query $group", emptyArray())
+        // The conversation table is only current after a transaction, so what may run in one takes the messages'.
+        if (keys == null) {
+            return read(query("") + "CROSS JOIN conversation c ON c.conversation = s.conversation", emptyArray())
+        }
         return keys.distinct().chunked(CHUNK).flatMap { chunk ->
-            read("$query WHERE conversation IN (${marks(chunk.size)}) $group", chunk.toTypedArray())
+            read(
+                query("WHERE conversation IN (${marks(chunk.size)})") + "CROSS JOIN message c ON c.id = s.newest",
+                chunk.toTypedArray(),
+            )
         }
     }
 
-    override fun idsWithFlags(mask: Int, set: Boolean): List<Long> =
-        ids("SELECT id FROM message WHERE flags & $mask ${if (set) "!=" else "="} 0 ORDER BY id", emptyArray())
+    override fun idsWithFlags(mask: Int, set: Boolean, ids: Collection<Long>?): List<Long> {
+        val where = "flags & $mask ${if (set) "!=" else "="} 0"
+        if (ids == null) return ids("SELECT id FROM message WHERE $where ORDER BY id", emptyArray())
+        return ids.distinct().chunked(CHUNK).flatMap { chunk ->
+            ids("SELECT id FROM message WHERE id IN (${marks(chunk.size)}) AND $where", strings(chunk))
+        }.sorted()
+    }
 
     override fun ids(filter: RowFilter, from: Long, to: Long, descending: Boolean, limit: Int, unreadOnly: Boolean): List<Long> {
         if (from > to) return emptyList()

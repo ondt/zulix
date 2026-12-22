@@ -901,7 +901,7 @@ class ZulipSession(
         val lowest = if (realm.oldUnreadsMissing) saved.minOrNull() ?: Long.MAX_VALUE else 0
         val (read, came) = store.readAt {
             val unread = idsWithFlags(MessageFlags.READ, set = false).filter { it !in saved && it >= lowest }
-            idsWithFlags(MessageFlags.READ, set = true).filter { it in saved } to unread.chunked(500).flatMap { get(it) }
+            idsWithFlags(MessageFlags.READ, set = true, saved) to unread.chunked(500).flatMap { get(it) }
         }.first
         return withContext(dispatcher) {
             val unreads = came.groupBy { it.conversation }.entries.fold(realm.unreads.remove(read)) { unreads, (conversation, rows) ->

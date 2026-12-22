@@ -240,8 +240,11 @@ interface MessageDb {
     /** Everyone who wrote in each conversation, or in those with these [keys], as far as the saved messages go. */
     fun senders(keys: Collection<String>? = null): List<ConversationSender>
 
-    /** IDs of rows whose flags have any bit of [mask] if [set], or none of them if not. By ID. */
-    fun idsWithFlags(mask: Int, set: Boolean): List<Long>
+    /**
+     * IDs of rows whose flags have any bit of [mask] if [set], or none of them if not. By ID. Only
+     * those among [ids], if given, which saves going over every row where no index helps.
+     */
+    fun idsWithFlags(mask: Int, set: Boolean, ids: Collection<Long>? = null): List<Long>
 
     /**
      * IDs of the rows [filter] finds from [from] to [to], both included: the first [limit]

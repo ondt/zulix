@@ -193,8 +193,8 @@ class InMemoryMessageDb : MessageDb {
             .groupBy { it.conversation to it.senderId }
             .map { (key, list) -> ConversationSender(list.last().conversation, key.second, list.maxOf { it.id }) }
 
-    @Synchronized override fun idsWithFlags(mask: Int, set: Boolean): List<Long> =
-        messages.values.filter { (it.flags and mask != 0) == set }.map { it.id }
+    @Synchronized override fun idsWithFlags(mask: Int, set: Boolean, ids: Collection<Long>?): List<Long> =
+        (if (ids == null) messages.values else get(ids)).filter { (it.flags and mask != 0) == set }.map { it.id }
 
     @Synchronized
     override fun ids(filter: RowFilter, from: Long, to: Long, descending: Boolean, limit: Int, unreadOnly: Boolean): List<Long> {
