@@ -67,7 +67,10 @@ import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.ArchivedMark
 import dev.ondt.zulix.ui.components.ConnectionNotice
 import dev.ondt.zulix.ui.components.EmptyState
+import dev.ondt.zulix.ui.components.LoadingSpinner
 import dev.ondt.zulix.ui.components.NoticeMargin
+import dev.ondt.zulix.ui.components.RefreshFailed
+import dev.ondt.zulix.ui.components.ServerContent
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.components.errorMessage
@@ -111,8 +114,8 @@ data class ChannelTopicsUiState(
     val error: Throwable? = null,
 )
 
-/** How the last refresh went, or null while it's under way or waits for the connection, and whether you asked for it. */
-private data class Refresh(val result: Result<Unit>?, val isAsked: Boolean = false, val isWaiting: Boolean = false)
+/** How fetching the list goes, and whether you asked for that. */
+private data class Refresh(val isRunning: Boolean, val isAsked: Boolean, val error: Throwable?)
 
 private const val PAGE = 30
 
@@ -128,7 +131,22 @@ class ChannelTopicsViewModel @AssistedInject constructor(@Assisted private val c
 
     val status: StateFlow<ConnectionStatus> = session.status
 
-    private val refresh = MutableStateFlow(Refresh(null))
+    /** You asked for the list, so it doesn't wait for a connection and shows that it's on its way. */
+    private var isAsked by mutableStateOf(false)
+    private var isWaiting by mutableStateOf(false)
+
+    /** Only that the server's list is here: the topics themselves are the session's, which keeps them current. */
+    private val list = ServerContent(viewModelScope, status) {
+        // With topics to show meanwhile, the notice about the connection says that they may be out of date.
+        if (!isAsked && status.value != ConnectionStatus.LIVE && session.shownTopics(channelId).first().topics.isNotEmpty()) {
+            isWaiting = true
+            status.first { it == ConnectionStatus.LIVE }
+        }
+        isWaiting = false
+        session.refreshTopicList(channelId)
+    }
+
+    private val refresh = snapshotFlow { Refresh(list.isLoading && !isWaiting, isAsked, list.error) }
 
     // The saved list shows at once, and is fetched again quietly where events may not have kept it current.
     val uiState: StateFlow<ChannelTopicsUiState?> =
@@ -143,8 +161,8 @@ class ChannelTopicsViewModel @AssistedInject constructor(@Assisted private val c
                 realm,
                 topics = shown.takeUnless { it.isFromHistory && it.topics.isEmpty() }
                     ?.let { realm.topicRows(channelId, it.topics, saved.orEmpty(), previews) },
-                isFetching = refresh.result == null && !refresh.isWaiting && (shown.isFromHistory || refresh.isAsked),
-                error = refresh.result?.exceptionOrNull(),
+                isFetching = refresh.isRunning && (shown.isFromHistory || refresh.isAsked),
+                error = refresh.error,
             )
         }.flowOn(Dispatchers.Default).stateIn(
             viewModelScope,
@@ -207,27 +225,10 @@ class ChannelTopicsViewModel @AssistedInject constructor(@Assisted private val c
         }
     }
 
-    /**
-     * Fetches the list again: quietly, unless you [asked]. With topics to show meanwhile, it waits
-     * until there's a connection: the notice says that they may be out of date.
-     */
+    /** Fetches the list again: quietly, unless you [asked]. */
     fun load(asked: Boolean = false) {
-        refresh.value = Refresh(null, asked)
-        viewModelScope.launch {
-            if (!asked && status.value != ConnectionStatus.LIVE && session.shownTopics(channelId).first().topics.isNotEmpty()) {
-                refresh.value = Refresh(null, isWaiting = true)
-                status.first { it == ConnectionStatus.LIVE }
-                refresh.value = Refresh(null)
-            }
-            val result = try {
-                Result.success(session.refreshTopicList(channelId))
-            } catch (e: IOException) {
-                Result.failure(e)
-            } catch (e: ZulipException) {
-                Result.failure(e)
-            }
-            refresh.value = Refresh(result)
-        }
+        isAsked = asked
+        list.load()
     }
 }
 
@@ -369,7 +370,7 @@ fun ChannelTopicsContent(
         Column(Modifier.padding(bars).fillMaxSize()) {
             // Above the list rather than in it: the list holds its place by key, so a row put above
             // the first one shown would stay out of view.
-            if (topics != null && error != null && !shown.isGone) FetchFailed(error, onRetry)
+            if (topics != null && error != null && !shown.isGone) RefreshFailed(error, onRetry, isRetrying = state.isFetching)
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 val bottom = padding.bottomBehind(bars)
                 if (shown.isGone) {
@@ -405,7 +406,7 @@ private fun ChannelTopicsList(
         state == null || topics == null -> if (error != null) {
             EmptyState(R.drawable.ic_exclamation_circle, errorMessage(error), action = stringResource(R.string.retry), onAction = onRetry)
         } else {
-            CircularProgressIndicator()
+            LoadingSpinner()
         }
 
         topics.isEmpty() -> EmptyState(R.drawable.ic_topic_list, stringResource(R.string.topics_empty))
@@ -429,21 +430,6 @@ private fun ChannelTopicsList(
 
 /** The floating button with its margins. */
 private val ButtonRoom = 88.dp
-
-/** The list couldn't be fetched, while topics are shown: they may be out of date. */
-@Composable
-private fun FetchFailed(error: Throwable, onRetry: () -> Unit) = Row(
-    Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
-    verticalAlignment = Alignment.CenterVertically,
-) {
-    Text(
-        errorMessage(error),
-        Modifier.weight(1f),
-        style = MaterialTheme.typography.bodySmall,
-        color = ZulixTheme.colors.textMuted,
-    )
-    TextButton(onRetry) { Text(stringResource(R.string.retry)) }
-}
 
 /**
  * Scrolled to the very top, the list stays there when another topic comes first, such as when the
