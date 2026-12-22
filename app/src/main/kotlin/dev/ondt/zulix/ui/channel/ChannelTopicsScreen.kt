@@ -312,7 +312,8 @@ fun ChannelTopicsContent(
             if (items.isEmpty()) 0..0 else items.first().index..items.last().index
         }.collect(onVisible)
     }
-    val channel = state?.realm?.channels?.get(channelId)
+    val shown = shownChannel(channelId, state?.realm, status)
+    val channel = shown.channel
     Scaffold(
         topBar = {
             TopAppBar(
@@ -344,7 +345,7 @@ fun ChannelTopicsContent(
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
             // The new topic grows out of it (a container transform).
-            if (channel != null) {
+            if (channel != null && !channel.isArchived && state?.realm?.channels?.containsKey(channelId) == true) {
                 val spot = rememberMorphSpot("new topic $channelId", fabLook(extended = true))
                 ExtendedFloatingActionButton(
                     text = { Text(stringResource(R.string.new_topic)) },
@@ -362,10 +363,14 @@ fun ChannelTopicsContent(
         Column(Modifier.padding(bars).fillMaxSize()) {
             // Above the list rather than in it: the list holds its place by key, so a row put above
             // the first one shown would stay out of view.
-            if (topics != null && error != null) FetchFailed(error, onRetry)
+            if (topics != null && error != null && !shown.isGone) FetchFailed(error, onRetry)
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 val bottom = padding.bottomBehind(bars)
-                ChannelTopicsList(state, listState, bottom + ButtonRoom + noticeRoomOnceShown(status), onNavigate, onRetry)
+                if (shown.isGone) {
+                    EmptyState(R.drawable.ic_exclamation_circle, stringResource(R.string.channel_gone))
+                } else {
+                    ChannelTopicsList(state, listState, bottom + ButtonRoom + noticeRoomOnceShown(status), onNavigate, onRetry)
+                }
                 if (state?.isFetching == true && topics != null) {
                     LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
                 }

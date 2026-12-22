@@ -641,8 +641,9 @@ class ZulipSession(
             awaitCancellation()
         }
         featureLevel = snapshot.featureLevel
-        val before = _state.value?.channels?.keys
-        if (before != null) wasShown = true
+        val shown = _state.value
+        val before = shown?.channels?.keys
+        if (shown != null) wasShown = true
         // Messages read here that the server didn't know of yet when it made this stay read.
         val readHere = pendingRead + confirmed
         val state = RealmState.from(snapshot).let { it.copy(unreads = it.unreads.remove(readHere)) }
@@ -669,6 +670,9 @@ class ZulipSession(
         // Before any event of this queue, which may change flags again.
         store.reconcile(state.unreads.ids, state.oldUnreadsMissing, state.starred, state.unreads.mentions)
         takeUp(saved)
+        // As if the event had come that said so.
+        val gone = (shown?.channels?.keys.orEmpty() + shown?.otherChannels?.keys.orEmpty()).filter { state.channel(it) == null }
+        if (gone.isNotEmpty()) store.onChannels(Event.ChannelsDeleted(gone)) { false }
         // Without a queue from before, there's no knowing what changed meanwhile.
         if (isFirst && draining.isEmpty()) {
             missedEvents = true
@@ -760,7 +764,9 @@ class ZulipSession(
                 for (json in old.events) {
                     val event = withoutOutdated(Event.parse(ZulipJson, json))
                     store.onDrainedEvent(event, state.selfUserId, _state.value ?: state, applied = counted) ?: counted()
-                    store.onChannels(event) { state.channels[it]?.isPrivate == true }
+                    // To a queue made without the archived_channels capability, an archived channel was deleted.
+                    val isGone = event !is Event.ChannelsDeleted || event.channelIds.none { state.channel(it) != null }
+                    if (isGone) store.onChannels(event) { state.channels[it]?.isPrivate == true }
                     (event as? Event.UpdateMessage)?.topicMove()?.let { (from, to) -> onTopicMoved(from, to) }
                 }
             }
@@ -1392,7 +1398,7 @@ class ZulipSession(
             if (isPrepared) {
                 // After every answer on the event queue: only what came into the ready set since,
                 // and channels you joined since.
-                for (channelId in realm.channels.keys) {
+                for (channelId in realm.channels.values.filterNot { it.isArchived }.map { it.id }) {
                     if (probed.size >= PROBE_CAP) break
                     if (learnWhatReachedYou(channelId)) delay(READY_PACE)
                 }
@@ -1404,7 +1410,7 @@ class ZulipSession(
                 conversations.mapNotNull { (it as? Conversation.Topic)?.channelId } +
                     store.newest.value.orEmpty().keys.mapNotNull { (it as? Conversation.Topic)?.channelId } +
                     realm.channels.keys
-                ).distinct()
+                ).distinct().filter { realm.channels[it]?.isArchived != true }
             for (channelId in channels) {
                 if (probed.size >= PROBE_CAP) break
                 if (learnWhatReachedYou(channelId)) delay(READY_PACE)

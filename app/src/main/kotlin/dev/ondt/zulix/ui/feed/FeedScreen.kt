@@ -46,6 +46,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -82,6 +83,7 @@ import dev.ondt.zulix.MainActivity
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.content.Image
+import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.Message
@@ -92,6 +94,7 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.ui.MessagePlace
 import dev.ondt.zulix.ui.Screen
+import dev.ondt.zulix.ui.channel.shownChannel
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.ConnectionNotice
@@ -379,7 +382,6 @@ class FeedActions(
     val expand: (Message) -> Unit = {},
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FeedContent(
     narrow: Narrow,
@@ -398,10 +400,49 @@ fun FeedContent(
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
     composeBox: (@Composable (RealmState) -> Unit)? = null,
 ) {
+    val shown = shownChannel(narrow.channelId, state?.realm, status)
+    // The messages may still be on their way out.
+    val isGone = shown.isGone && state?.items.isNullOrEmpty()
+    FeedScaffold(
+        narrow, state, status, shown.channel, isGone, changes, actions, onBack, onNavigate, onLongPress, onShowTopics,
+        pressed, opened, snackbar,
+        // What you wrote is among the drafts.
+        composeBox.takeIf { !isGone },
+    )
+}
+
+/** The channel a feed is about, or null for one of all channels or of direct messages. */
+private val Narrow.channelId: Int?
+    get() = when (this) {
+        is Narrow.InChannel -> channelId
+        is Narrow.InConversation -> (conversation as? Conversation.Topic)?.channelId
+        else -> null
+    }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FeedScaffold(
+    narrow: Narrow,
+    state: FeedUiState?,
+    status: ConnectionStatus,
+    /** As it last was, if it's gone. */
+    channel: Channel?,
+    isGone: Boolean,
+    changes: FeedChanges,
+    actions: FeedActions,
+    onBack: (() -> Unit)?,
+    onNavigate: (Screen) -> Unit,
+    onLongPress: (Message) -> Unit,
+    onShowTopics: (() -> Unit)?,
+    pressed: PressedMessage?,
+    opened: Screen.Feed?,
+    snackbar: SnackbarHostState,
+    composeBox: (@Composable (RealmState) -> Unit)?,
+) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { FeedTitle(narrow, state?.realm, onNavigate) },
+                title = { FeedTitle(narrow, state?.realm, channel, onNavigate) },
                 navigationIcon = {
                     if (onBack != null) AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack)
                 },
@@ -413,7 +454,7 @@ fun FeedContent(
                     }
                     FeedMenu(narrow, actions, onNavigate)
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = barColor(narrow, state?.realm)),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = barColor(narrow, channel)),
             )
         },
         snackbarHost = { if (composeBox == null) SnackbarHost(snackbar) },
@@ -426,6 +467,8 @@ fun FeedContent(
                 val feed = state?.feed
                 val error = feed?.error
                 when {
+                    isGone -> EmptyState(R.drawable.ic_exclamation_circle, stringResource(R.string.channel_gone))
+
                     // A tab may be the first screen after a start, which tells what it waits for.
                     state == null || feed == null || (!feed.isLoaded && error == null) ->
                         Loading(showsTasks = onBack == null, isSlow = status == ConnectionStatus.CONNECTING)
@@ -491,17 +534,16 @@ private fun Loading(showsTasks: Boolean, isSlow: Boolean) {
 private val SPINNER_DELAY = 250.milliseconds
 
 @Composable
-private fun barColor(narrow: Narrow, realm: RealmState?) = with(ZulixTheme.colors) {
-    val channelId = when (narrow) {
-        is Narrow.InChannel -> narrow.channelId
-        is Narrow.InConversation -> (narrow.conversation as? Conversation.Topic)?.channelId ?: return@with directMessageHeader
-        else -> return@with navigation
+private fun barColor(narrow: Narrow, channel: Channel?) = with(ZulixTheme.colors) {
+    when {
+        narrow.channelId != null -> recipientBar(channel?.color.orEmpty())
+        narrow is Narrow.InConversation -> directMessageHeader
+        else -> navigation
     }
-    recipientBar(realm?.channel(channelId)?.color.orEmpty())
 }
 
 @Composable
-private fun FeedTitle(narrow: Narrow, realm: RealmState?, onNavigate: (Screen) -> Unit) {
+private fun FeedTitle(narrow: Narrow, realm: RealmState?, channel: Channel?, onNavigate: (Screen) -> Unit) {
     @Composable
     fun title(text: String, style: FontStyle? = null) = Text(text, fontStyle = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
     when (narrow) {
@@ -514,7 +556,7 @@ private fun FeedTitle(narrow: Narrow, realm: RealmState?, onNavigate: (Screen) -
         Narrow.Starred -> title(stringResource(R.string.starred))
 
         is Narrow.InChannel -> Column {
-            title(realm?.channel(narrow.channelId)?.name.orEmpty())
+            title(channel?.name.orEmpty())
             Text(stringResource(R.string.channel_feed), style = MaterialTheme.typography.bodySmall, color = ZulixTheme.colors.textMuted)
         }
 
@@ -522,7 +564,6 @@ private fun FeedTitle(narrow: Narrow, realm: RealmState?, onNavigate: (Screen) -
             is Conversation.Direct -> title(realm?.let { conversationTitle(conversation, it) }.orEmpty())
 
             is Conversation.Topic -> Column {
-                val channel = realm?.channel(conversation.channelId)
                 Box(Modifier.channelClickable(conversation.channelId, onNavigate, generalChatOnly = channel?.isGeneralChatOnly == true)) {
                     ChannelLabel(channel)
                 }
@@ -579,6 +620,8 @@ private fun MessageList(
     val feed = state.feed
     val realm = state.realm
     val scope = rememberCoroutineScope()
+    // The rows before the newest message: the note that the channel is archived.
+    val noteRows = if (feed.hasNewest && narrow.channelId?.let(realm::channel)?.isArchived == true) 1 else 0
 
     // Opens with the first unread message about a quarter of the way down, the newest at the bottom
     // otherwise. A message opened from another feed stays where it was there, unless the text box
@@ -589,7 +632,10 @@ private fun MessageList(
     }
     val list = rememberLazyListState(
         initialFirstVisibleItemIndex = feed.initialAnchor
-            ?.let { anchor -> items.indexOfFirst { it is FeedItem.Posted && it.message.id <= anchor } }?.coerceAtLeast(0) ?: 0,
+            ?.let { anchor -> items.indexOfFirst { it is FeedItem.Posted && it.message.id <= anchor } }?.let {
+                it.coerceAtLeast(0) + noteRows
+            }
+            ?: 0,
         initialFirstVisibleItemScrollOffset = if (feed.initialAnchor == null) 0 else placedBottom ?: -(constraints.maxHeight * 3 / 4),
     )
 
@@ -603,14 +649,15 @@ private fun MessageList(
     val focus = remember(list) {
         actions.takeFocus()?.also { focus ->
             val index = items.indexOfFirst { it is FeedItem.Posted && it.message.id == focus.messageId }
-            if (index >= 0) list.requestScrollToItem(index, -(height / 3))
+            if (index >= 0) list.requestScrollToItem(index + noteRows, -(height / 3))
         }
     }
 
-    HoldPlace(list, items, before = if (feed.isLoadingNewer) 1 else 0)
+    HoldPlace(list, items, before = (if (feed.isLoadingNewer) 1 else 0) + noteRows)
     MarkSeen(list, items, isPaused = pressed != null, actions.onSeen)
     LoadAtEdges(list, actions)
     FollowNewest(list, items, feed.hasNewest)
+    ShowNote(list, noteRows)
 
     // Short conversations sit at the bottom, so the space above should look like part of them.
     val background = when ((narrow as? Narrow.InConversation)?.conversation) {
@@ -633,6 +680,7 @@ private fun MessageList(
             PaddingValues(top = FeedPadding + topPadding, bottom = FeedPadding + bottomPadding),
             reverseLayout = true,
         ) {
+            if (noteRows > 0) item(key = "archived") { ArchivedNote() }
             if (feed.isLoadingNewer) item(key = "newer") { EdgeProgress() }
             items(items, key = { it.key }, contentType = { it::class }) { item ->
                 when (item) {
@@ -767,6 +815,16 @@ private fun CheckingOlder() = Text(
     textAlign = TextAlign.Center,
 )
 
+/** Below the newest message, where the web app has it too (bookend.hbs). */
+@Composable
+private fun ArchivedNote() = Text(
+    stringResource(R.string.channel_archived),
+    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+    color = ZulixTheme.colors.textMuted,
+    style = MaterialTheme.typography.bodySmall,
+    textAlign = TextAlign.Center,
+)
+
 @Composable
 private fun EdgeProgress() = Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
     CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
@@ -882,6 +940,17 @@ private fun FollowNewest(list: LazyListState, items: List<FeedItem>, hasNewest: 
         if (arrived > MANY_AT_ONCE && newest !is FeedItem.Outgoing) return@LaunchedEffect
         // The list holds its place by key, so an item that was at the bottom is now just above it.
         if (hasNewest && (newest is FeedItem.Outgoing || list.firstVisibleItemIndex <= 3)) list.animateScrollToItem(0)
+    }
+}
+
+/** Brings a note that comes below the newest message into view if you were at the very end. */
+@Composable
+private fun ShowNote(list: LazyListState, noteRows: Int) {
+    var previous by remember { mutableIntStateOf(noteRows) }
+    LaunchedEffect(noteRows) {
+        val isNew = noteRows > previous
+        previous = noteRows
+        if (isNew && list.firstVisibleItemIndex <= noteRows && list.firstVisibleItemScrollOffset <= 0) list.animateScrollToItem(0)
     }
 }
 

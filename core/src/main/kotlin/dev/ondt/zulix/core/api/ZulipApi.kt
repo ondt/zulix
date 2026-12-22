@@ -168,6 +168,8 @@ class ZulipApi(
                     put("empty_topic_name", true)
                     // As the web app: old messages still mention deactivated groups.
                     put("include_deactivated_groups", true)
+                    // Without it, archiving a channel looks as if the channel and its messages were deleted.
+                    put("archived_channels", true)
                 }.toString(),
                 "include_subscribers" to "false",
                 "client_gravatar" to "false",

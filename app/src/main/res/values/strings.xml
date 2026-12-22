@@ -200,6 +200,8 @@
 
     <!-- Messages -->
     <string name="feed_empty">Nothing here yet</string>
+    <string name="channel_gone">This channel doesn\'t exist, or you are not allowed to view it.</string>
+    <string name="channel_archived">This channel has been archived.</string>
     <string name="today">Today</string>
     <string name="yesterday">Yesterday</string>
     <string name="edited">EDITED</string>

@@ -242,12 +242,16 @@ fun channelSymbol(isPrivate: Boolean, isWebPublic: Boolean): Int = when {
     else -> R.drawable.ic_hashtag
 }
 
-/** Hash, lock or globe in the channel's color. */
+/** Hash, lock or globe in the channel's color, or a box if it's archived. */
 @Composable
 fun ChannelIcon(channel: Channel?, modifier: Modifier = Modifier, size: Dp = 18.dp) {
     val colors = ZulixTheme.colors
     AppIcon(
-        id = channelSymbol(isPrivate = channel?.isPrivate == true, isWebPublic = channel?.isWebPublic == true),
+        id = if (channel?.isArchived == true) {
+            R.drawable.ic_archive
+        } else {
+            channelSymbol(isPrivate = channel?.isPrivate == true, isWebPublic = channel?.isWebPublic == true)
+        },
         modifier = modifier,
         size = size,
         tint = if (channel == null) colors.textMuted else colors.channelIcon(channel.color),

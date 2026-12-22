@@ -281,7 +281,7 @@ class MessageActionTarget(
 ) {
     /**
      * The web app's should_display_add_reaction_option, but for its hover button, which a phone hasn't
-     * got. The server doesn't list the channels archived before the app connected, so one it didn't list counts as archived.
+     * got. A channel you can't see counts as archived.
      */
     val canReact: Boolean
         get() {
