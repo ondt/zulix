@@ -163,7 +163,7 @@ class AppTest {
         tap("engineering")
         waitFor("Builds, bugs and code review")
         shoot("topics")
-        compose.onNodeWithContentDescription("Channel feed").performClick()
+        compose.onNodeWithContentDescription("Show channel feed").performClick()
         waitFor("Found it.")
         shoot("channel_feed")
         val lowest = compose.onAllNodes(hasAnyAncestor(hasScrollAction())).let { nodes ->
@@ -178,7 +178,7 @@ class AppTest {
         tap("Channels")
         tap("engineering")
         waitFor("Builds, bugs and code review")
-        compose.onNodeWithContentDescription("Channel feed").performClick()
+        compose.onNodeWithContentDescription("Show channel feed").performClick()
         waitFor("Found it.")
         assumeTrue(covered(Type.tappableElement()).bottom > 0)
         assertEquals((screen.bottom - navigationBar).value, bounds(hasScrollAction()).bottom.value, 1f)
@@ -349,13 +349,20 @@ class AppTest {
         tap("engineering")
         waitFor("Builds, bugs and code review")
         shoot("topics")
-        compose.onNodeWithContentDescription("Channel feed").performClick()
+        compose.onNodeWithContentDescription("Show channel feed").performClick()
         waitFor("Found it.")
         shoot("channel_feed")
     }
 
     private fun systemBack(action: OnBackPressedDispatcher.() -> Unit) = activity!!.onActivity { it.onBackPressedDispatcher.action() }
     private fun backEvent(progress: Float, edge: Int = BackEventCompat.EDGE_LEFT) = BackEventCompat(0f, 500f, progress, edge)
+
+    /** The topic stays in Recent once it's read, while the Inbox only has unread ones. */
+    private fun startInRecent() {
+        start()
+        tap("Recent")
+        waitFor("Filter topics")
+    }
 
     /** Where the conversation's back arrow is, a little while into going back. */
     private fun arrowWhileGoingBack(goBack: () -> Unit): DpRect {
@@ -374,7 +381,7 @@ class AppTest {
 
     /** A tap on Android's back looks exactly like the app's back arrow, and ends on the previous screen. */
     @Test fun aBackTapGoesBackLikeTheBackArrow() {
-        start()
+        startInRecent()
         val arrow = arrowWhileGoingBack { press("Back") }
         // Android 16 starts a back on the press of the button, may send progress, and ends it on the release.
         val android16 = arrowWhileGoingBack {
@@ -439,7 +446,7 @@ class AppTest {
 
     /** A back gesture that goes through ends on the previous screen. */
     @Test fun aBackGestureGoesBack() {
-        start()
+        startInRecent()
         tap("flaky CI")
         waitFor("Found it.")
         compose.waitForIdle()
@@ -589,7 +596,7 @@ class AppTest {
     /** Back closes the message menu, the reaction list or the emoji picker first, and only then leaves the conversation. */
     @Test fun backClosesASheetBeforeTheScreen() {
         server.react(server.idOf("Found it."), 9, "heart", "2764")
-        start()
+        startInRecent()
         openConversation()
 
         openMessageMenu()
@@ -701,6 +708,7 @@ class AppTest {
         compose.onNodeWithContentDescription("New message").performClick()
         waitFor("Filter people and channels")
         shoot("new_conversation")
+        compose.onNode(hasSetTextAction()).performTextInput("iago") // the keyboard leaves no room for the whole list
         tap("Iago Verona")
         tap("Start")
         waitFor(hasContentDescription("Message Iago Verona"))

@@ -156,6 +156,7 @@ class ReactionsTest {
         shoot("picker_failed")
         server.emojiListFails = false
         tap("Try again")
+        tap(hasContentDescription("Custom"))
         waitFor(hasContentDescription("party_fox"))
         shoot("picker")
         compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput("slow")
