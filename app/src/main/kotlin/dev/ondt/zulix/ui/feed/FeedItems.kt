@@ -3,6 +3,7 @@ package dev.ondt.zulix.ui.feed
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.MentionTint
 import dev.ondt.zulix.core.model.Message
+import dev.ondt.zulix.core.model.Reminder
 import dev.ondt.zulix.core.model.mentionTint
 import dev.ondt.zulix.core.session.OutgoingMessage
 import dev.ondt.zulix.core.session.RealmState
@@ -33,6 +34,8 @@ sealed interface FeedItem {
         val tint: MentionTint? = null,
         /** An edit of yours is on its way to the server. */
         val isSaving: Boolean = false,
+        /** Yours for this message, the next one first. */
+        val reminders: List<Reminder> = emptyList(),
     ) : FeedItem {
         override val key get() = message.id
     }
@@ -70,6 +73,7 @@ fun feedItems(
             message.reactionChips(realm),
             tint = message.mentionTint(realm.selfUserId) { it in realm.channels },
             isSaving = message.id in saving,
+            reminders = realm.remindersFor(message.id),
         )
         previous = message
     }

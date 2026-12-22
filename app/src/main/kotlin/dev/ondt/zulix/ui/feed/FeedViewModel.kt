@@ -20,6 +20,7 @@ import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.EmojiSection
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.Narrow
+import dev.ondt.zulix.core.model.Reminder
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.FeedState
 import dev.ondt.zulix.core.session.MessageEdit
@@ -320,6 +321,14 @@ class FeedViewModel @AssistedInject constructor(
     suspend fun remind(message: Message, at: Instant, note: String) {
         session.api.createReminder(message.id, at, note)
         _effects.send(FeedEffect.ReminderScheduled(at))
+    }
+
+    suspend fun deleteReminder(reminder: Reminder) = session.api.deleteReminder(reminder.id)
+
+    /** Opens one of the reminders under a message. */
+    fun openReminder(reminder: Reminder) {
+        val request = dialogRequest()
+        actionDialog = { ReminderSheet(reminder, request, this, it) }
     }
 
     fun quote(message: Message) = attempt {

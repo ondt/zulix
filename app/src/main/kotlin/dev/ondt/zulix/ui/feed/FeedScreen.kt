@@ -82,6 +82,7 @@ import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.Narrow
+import dev.ondt.zulix.core.model.Reminder
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.push.MessageNotifications
@@ -189,6 +190,7 @@ fun FeedScreen(
                     viewModel::markAllRead, viewModel::onSeen, viewModel::retrySend, viewModel::discard,
                     viewModel::toggleReaction, onShowReactors = { message, emoji -> reactorsOf = message.id to emoji },
                     takeFocus = viewModel::takeFocus,
+                    onOpenReminder = viewModel::openReminder,
                 )
             },
             onBack = onBack, onNavigate = onNavigate, onLongPress = { pressed = PressedMessage(it) }, onShowTopics = onShowTopics,
@@ -307,6 +309,7 @@ class FeedActions(
     val onShowReactors: (Message, Emoji) -> Unit = { _, _ -> },
     /** The image the image viewer showed last, once, for the list to show it as it comes back. */
     val takeFocus: () -> ViewedImage? = { null },
+    val onOpenReminder: (Reminder) -> Unit = {},
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -567,6 +570,7 @@ private fun MessageList(
                                 modifier = if (pressed?.message?.id == item.message.id) Modifier.pressedRow(pressed) else Modifier,
                                 statusEmoji = realm.statusEmojiOf(item.message.senderId),
                                 history = editHistoryLink(item.message, realm, onNavigate),
+                                onOpenReminder = actions.onOpenReminder,
                             )
                         }
                     }

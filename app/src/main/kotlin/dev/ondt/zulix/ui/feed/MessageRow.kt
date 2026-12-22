@@ -53,6 +53,7 @@ import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.MentionTint
 import dev.ondt.zulix.core.model.Message
+import dev.ondt.zulix.core.model.Reminder
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.session.OutgoingMessage
 import dev.ondt.zulix.core.session.RealmState
@@ -113,6 +114,7 @@ fun MessageRow(
     statusEmoji: StatusEmoji? = null,
     /** What a tap on EDITED or MOVED opens. */
     history: EditHistoryLink? = null,
+    onOpenReminder: (Reminder) -> Unit = {},
 ) {
     val message = item.message
     val colors = ZulixTheme.colors
@@ -124,7 +126,10 @@ fun MessageRow(
         label = "unread",
     )
     Box(modifier.fillMaxWidth()) {
-        MessageRowContent(item, sender, background, onLongPress, onReact, onShowReactors, statusEmoji, history = history)
+        MessageRowContent(
+            item, sender, background, onLongPress, onReact, onShowReactors, statusEmoji,
+            history = history, onOpenReminder = onOpenReminder,
+        )
         // In a layer of its own, so the fade redraws only the strip and not the message.
         Box(
             Modifier.matchParentSize().graphicsLayer().drawBehind {
@@ -183,6 +188,7 @@ private fun MessageRowContent(
     statusEmoji: StatusEmoji?,
     isWhole: Boolean = false,
     history: EditHistoryLink? = null,
+    onOpenReminder: (Reminder) -> Unit = {},
     isContentHidden: Boolean = false,
 ) {
     val message = item.message
@@ -230,6 +236,7 @@ private fun MessageRowContent(
                     }
                 }
                 if (item.reactions.isNotEmpty()) ReactionRow(item.reactions, onReact, onShowReactors)
+                if (item.reminders.isNotEmpty()) ReminderMarks(item.reminders, onOpenReminder, longPress)
             }
         }
     }
