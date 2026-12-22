@@ -5,10 +5,12 @@ import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -18,10 +20,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
@@ -124,19 +131,31 @@ private val PLACEHOLDER_AFTER = 150.milliseconds
 private const val SLOW_LOG_MS = 100
 private const val TAG = "EmojiImage"
 
-/** An emoji drawn with the phone's font, filling the space a picture would. */
+/**
+ * An emoji drawn with the phone's font, whole and in the middle of the space a picture would fill.
+ *
+ * The line it's laid out on is scaled to that space. In the phone's own font, the line is as high
+ * as the emoji itself, or a little higher, whichever font the emoji comes from. So neither that
+ * font's proportions nor the font size setting, which the scaling cancels out, cut anything off.
+ */
 @Composable
-private fun FontEmoji(text: String) = BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-    val density = LocalDensity.current
-    // Sized like the pictures, so it doesn't follow the font size setting.
-    Text(
-        text,
-        Modifier.clearAndSetSemantics {},
-        maxLines = 1,
-        softWrap = false,
-        textAlign = TextAlign.Center,
-        fontSize = with(density) { (maxHeight * 0.86f).toSp() },
-        lineHeight = with(density) { (maxHeight * 1.15f).toSp() },
+private fun FontEmoji(text: String) {
+    val measurer = rememberTextMeasurer(cacheSize = 1)
+    // For the few that the phone draws as plain signs.
+    val color = LocalTextStyle.current.color.takeOrElse { LocalContentColor.current }
+    Spacer(
+        Modifier.fillMaxSize().drawWithCache {
+            if (size.isEmpty()) return@drawWithCache onDrawBehind {}
+            val style = TextStyle(color, fontSize = size.minDimension.toSp(), fontFamily = FontFamily.Default)
+            val line = measurer.measure(text, style, softWrap = false, maxLines = 1)
+            val scale = minOf(size.width / line.size.width, size.height / line.size.height)
+            onDrawBehind {
+                withTransform({
+                    translate((size.width - line.size.width * scale) / 2, (size.height - line.size.height * scale) / 2)
+                    scale(scale, scale, Offset.Zero)
+                }) { drawText(line) }
+            }
+        },
     )
 }
 
