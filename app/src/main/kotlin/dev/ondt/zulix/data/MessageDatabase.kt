@@ -18,6 +18,7 @@ import dev.ondt.zulix.core.store.ConversationSender
 import dev.ondt.zulix.core.store.DbChanges
 import dev.ondt.zulix.core.store.HistoryMeta
 import dev.ondt.zulix.core.store.LIVE
+import dev.ondt.zulix.core.store.ListedConversation
 import dev.ondt.zulix.core.store.ListedTopic
 import dev.ondt.zulix.core.store.MessageCodec
 import dev.ondt.zulix.core.store.MessageDb
@@ -118,7 +119,6 @@ class SqliteMessageDb(private val context: Context, path: String?, private val s
                 sender_id INTEGER NOT NULL,
                 sender_name TEXT NOT NULL,
                 timestamp INTEGER NOT NULL,
-                preview TEXT NOT NULL,
                 reactions TEXT,
                 content TEXT NOT NULL,
                 flags INTEGER NOT NULL,
@@ -132,14 +132,18 @@ class SqliteMessageDb(private val context: Context, path: String?, private val s
             db.execSQL("CREATE INDEX message_conversation ON message (conversation, id)")
             db.execSQL("CREATE INDEX message_sender ON message (conversation, sender_id, id)")
             // A query must repeat these WHERE clauses exactly, with the numbers written out, to use them.
-            db.execSQL("CREATE INDEX message_reacted ON message (id) WHERE reactions IS NOT NULL")
+            // Holds the reactions too, so that counting them reads nothing else.
+            db.execSQL("CREATE INDEX message_reacted ON message (sender_id, id, conversation, reactions) WHERE reactions IS NOT NULL")
+            db.execSQL("CREATE INDEX message_from ON message (sender_id, id)")
+            db.execSQL("CREATE INDEX message_direct ON message (id) WHERE channel_id IS NULL")
             db.execSQL("CREATE INDEX message_channel ON message (channel_id, id) WHERE channel_id IS NOT NULL")
             db.execSQL("CREATE INDEX message_unread ON message (id) WHERE flags & 1 = 0")
             db.execSQL("CREATE INDEX message_starred ON message (id) WHERE flags & 2 != 0")
             db.execSQL("CREATE INDEX message_mentioned ON message (id) WHERE flags & ${MessageFlags.MENTIONS} != 0")
             db.execSQL("CREATE TABLE meta (id INTEGER PRIMARY KEY CHECK (id = 0), json TEXT NOT NULL)")
             db.execSQL("CREATE TABLE queue (id INTEGER PRIMARY KEY CHECK (id = 0), json TEXT NOT NULL)")
-            // The newest message of each conversation, kept in the same transactions as the messages.
+            // What the lists show of each conversation: its newest message, and who wrote in it, most
+            // recent first. Kept in the same transactions as the messages.
             db.execSQL(
                 """CREATE TABLE conversation (
                 conversation TEXT PRIMARY KEY,
@@ -147,9 +151,12 @@ class SqliteMessageDb(private val context: Context, path: String?, private val s
                 topic TEXT,
                 direct_users TEXT,
                 newest_id INTEGER NOT NULL,
-                newest_ts INTEGER NOT NULL)""",
+                newest_ts INTEGER NOT NULL,
+                sender_id INTEGER NOT NULL,
+                sender_name TEXT NOT NULL,
+                preview TEXT NOT NULL,
+                senders TEXT NOT NULL)""",
             )
-            db.execSQL("CREATE INDEX conversation_newest ON conversation (newest_id)")
             // Ranges where every message of a narrow is here. A null last is "up to now".
             db.execSQL(
                 """CREATE TABLE span (
@@ -228,6 +235,9 @@ class SqliteMessageDb(private val context: Context, path: String?, private val s
     /** Conversations, by key, whose messages this transaction changed. */
     private val touched = HashSet<String>()
 
+    /** Messages this transaction wrote, whole or their content or place. */
+    private val written = HashSet<Long>()
+
     private val changes = ChangeCollector()
 
     /**
@@ -249,11 +259,12 @@ class SqliteMessageDb(private val context: Context, path: String?, private val s
         depth = 1
         try {
             val result = block()
-            updateNewest()
+            updateConversations()
             db.setTransactionSuccessful()
             return result
         } catch (e: Throwable) {
             touched.clear()
+            written.clear()
             changes.clear()
             // Damaged, deleted, or replaced by an empty file: start over.
             if (e is SQLiteDatabaseCorruptException || (e is SQLiteException && (isGone() || "no such table" in e.message.orEmpty()))) {
@@ -273,35 +284,50 @@ class SqliteMessageDb(private val context: Context, path: String?, private val s
     override fun takeChanges(): DbChanges = changes.take()
 
     /** Brings the conversation table up to date for the conversations this transaction touched. */
-    private fun updateNewest() {
+    private fun updateConversations() {
         for (key in touched) {
-            changes.conversationTouched(key)
+            changes.conversationChanged(key)
             val old = longOrNull("SELECT newest_id FROM conversation WHERE conversation = ?", arrayOf(key))
-            db.rawQuery(
-                "SELECT id, timestamp, channel_id, topic, direct_users FROM message WHERE conversation = ? ORDER BY id DESC LIMIT 1",
-                arrayOf(key),
-            ).use { cursor ->
-                if (!cursor.moveToFirst()) {
-                    if (old != null) db.delete("conversation", "conversation = ?", arrayOf(key))
-                } else {
-                    val values = ContentValues().apply {
-                        put("newest_id", cursor.getLong(0))
-                        put("newest_ts", cursor.getLong(1))
-                        if (cursor.isNull(2)) putNull("channel_id") else put("channel_id", cursor.getInt(2))
-                        put("topic", cursor.getString(3))
-                        put("direct_users", cursor.getString(4))
-                    }
-                    if (db.update("conversation", values, "conversation = ?", arrayOf(key)) == 0) {
-                        values.put("conversation", key)
-                        db.insertOrThrow("conversation", null, values)
-                    }
-                }
-                val new = if (cursor.moveToFirst()) cursor.getLong(0) else null
-                if (old != new) changes.conversationChanged(key)
+            val newest = longOrNull("SELECT MAX(id) FROM message WHERE conversation = ?", arrayOf(key))
+            if (newest == null) {
+                if (old != null) db.delete("conversation", "conversation = ?", arrayOf(key))
+                continue
+            }
+            val values = ContentValues()
+            if (newest != old || newest in written) values.putNewest(newest)
+            values.put("senders", sendersOf(key))
+            if (old != null) {
+                db.update("conversation", values, "conversation = ?", arrayOf(key))
+            } else {
+                values.put("conversation", key)
+                db.insertOrThrow("conversation", null, values)
             }
         }
         touched.clear()
+        written.clear()
     }
+
+    /** Parses the message's HTML here, on the store's thread: that takes less than reading it, and few messages need it. */
+    private fun ContentValues.putNewest(id: Long) = db.rawQuery(
+        "SELECT timestamp, channel_id, topic, direct_users, sender_id, sender_name, content FROM message WHERE id = ?",
+        arrayOf("$id"),
+    ).use { cursor ->
+        cursor.moveToFirst()
+        put("newest_id", id)
+        put("newest_ts", cursor.getLong(0))
+        if (cursor.isNull(1)) putNull("channel_id") else put("channel_id", cursor.getInt(1))
+        put("topic", cursor.getString(2))
+        put("direct_users", cursor.getString(3))
+        put("sender_id", cursor.getInt(4))
+        put("sender_name", cursor.getString(5))
+        put("preview", MessageCodec.encodePreview(StoredMessage.previewOf(cursor.getString(6))))
+    }
+
+    /** Who wrote in a conversation, most recent first, read from an index alone. */
+    private fun sendersOf(key: String): String = db.rawQuery(
+        "SELECT sender_id FROM message WHERE conversation = ? GROUP BY sender_id ORDER BY MAX(id) DESC",
+        arrayOf(key),
+    ).use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.getInt(0)) } }.joinToString(",")
 
     // endregion
 
@@ -361,6 +387,7 @@ class SqliteMessageDb(private val context: Context, path: String?, private val s
                         changes.inserted(message.id, message.conversation, message.flags)
                     }
                     touched += key
+                    written += message.id
                 }
             }
         }
@@ -379,7 +406,6 @@ class SqliteMessageDb(private val context: Context, path: String?, private val s
         long(message.senderId.toLong())
         string(message.senderName)
         long(message.timestamp)
-        string(MessageCodec.encodePreview(message.preview))
         string(MessageCodec.encodeReactions(message.reactions))
         string(message.content)
         long(message.flags.toLong())
@@ -448,12 +474,14 @@ class SqliteMessageDb(private val context: Context, path: String?, private val s
             if (oldKey != key) changes.moved(id, move.to) else changes.updated(id)
         }
         touched += key
+        // The topic's name may have changed only in case, which leaves the key and the newest message as they were.
+        written += existing.keys
     }
 
     override fun edit(id: Long, edit: ContentEdit) = transaction {
-        val flags = longOrNull("SELECT flags FROM message WHERE id = ?", arrayOf("$id"))?.toInt() ?: return@transaction
+        val key = keysOf(listOf(id))[id] ?: return@transaction
+        val flags = longOrNull("SELECT flags FROM message WHERE id = ?", arrayOf("$id"))?.toInt() ?: 0
         val values = ContentValues().apply {
-            put("preview", MessageCodec.encodePreview(edit.preview))
             put("content", edit.content)
             edit.isMeMessage?.let { put("is_me", if (it) 1 else 0) }
             edit.editedAt?.let { put("edited_at", it) }
@@ -461,6 +489,8 @@ class SqliteMessageDb(private val context: Context, path: String?, private val s
         }
         db.update("message", values, "id = ?", arrayOf("$id"))
         changes.updated(id)
+        touched += key
+        written += id
     }
 
     override fun setReactions(id: Long, reactions: List<Reaction>) = transaction {
@@ -519,29 +549,45 @@ class SqliteMessageDb(private val context: Context, path: String?, private val s
 
     override fun timestamp(id: Long): Long? = longOrNull("SELECT timestamp FROM message WHERE id = ?", arrayOf("$id"))
 
-    override fun newestByConversation(keys: Collection<String>?): List<StoredMessage> {
-        val columns = SELECTED.replace("content", "NULL").replace("submessages", "NULL")
-        // CROSS JOIN has SQLite start with the few conversations, not go over every message.
-        val join = "SELECT $columns FROM conversation c CROSS JOIN message ON message.id = c.newest_id"
-        if (keys == null) return read("$join ORDER BY c.newest_id DESC", emptyArray())
+    override fun conversations(keys: Collection<String>?): List<ListedConversation> {
+        fun query(where: String, args: Array<String>) = db.rawQuery(
+            "SELECT channel_id, topic, direct_users, newest_id, newest_ts, sender_id, sender_name, preview, senders FROM conversation $where",
+            args,
+        ).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) {
+                    add(
+                        ListedConversation(
+                            cursor.conversation(0),
+                            cursor.getLong(3),
+                            cursor.getLong(4),
+                            cursor.getInt(5),
+                            cursor.getString(6),
+                            MessageCodec.decodePreview(cursor.getString(7)),
+                            cursor.getString(8).split(',').map(String::toInt),
+                        ),
+                    )
+                }
+            }
+        }
+        if (keys == null) return query("", emptyArray())
         return keys.distinct().chunked(CHUNK).flatMap { chunk ->
-            read("$join WHERE c.conversation IN (${marks(chunk.size)})", chunk.toTypedArray())
-        }.sortedByDescending { it.id }
+            query("WHERE conversation IN (${marks(chunk.size)})", chunk.toTypedArray())
+        }
     }
 
+    // SQLite would go over the messages themselves unless told not to.
     override fun reacted(from: Long): List<ReactedMessage> = db.rawQuery(
-        "SELECT id, channel_id, topic, direct_users, reactions FROM message WHERE reactions IS NOT NULL AND id >= ?",
+        "SELECT id, conversation, reactions FROM message INDEXED BY message_reacted WHERE reactions IS NOT NULL AND id >= ?",
         arrayOf("$from"),
     ).use { cursor ->
+        val conversations = HashMap<String, Conversation?>()
         buildList {
             while (cursor.moveToNext()) {
-                add(
-                    ReactedMessage(
-                        cursor.getLong(0),
-                        cursor.conversation(1),
-                        DecodedLater(cursor.getString(4)),
-                    ),
-                )
+                val conversation = conversations.getOrPut(cursor.getString(1)) {
+                    MessageCodec.conversationOfKey(cursor.getString(1), selfUserId)
+                } ?: continue
+                add(ReactedMessage(cursor.getLong(0), conversation, DecodedLater(cursor.getString(2))))
             }
         }
     }
@@ -776,16 +822,15 @@ class SqliteMessageDb(private val context: Context, path: String?, private val s
                         senderId = cursor.getInt(4),
                         senderName = cursor.getString(5),
                         timestamp = cursor.getLong(6),
-                        preview = MessageCodec.decodePreview(cursor.getString(7)),
-                        reactions = MessageCodec.decodeReactions(cursor.getString(8)),
-                        content = cursor.getString(9).orEmpty(),
-                        flags = cursor.getInt(10),
-                        isMeMessage = cursor.getInt(11) != 0,
-                        editedAt = cursor.longOrNull(12),
-                        movedAt = cursor.longOrNull(13),
-                        avatarUrl = cursor.getString(14),
-                        submessages = cursor.getString(15),
-                        topicLinks = cursor.getString(16),
+                        reactions = MessageCodec.decodeReactions(cursor.getString(7)),
+                        content = cursor.getString(8).orEmpty(),
+                        flags = cursor.getInt(9),
+                        isMeMessage = cursor.getInt(10) != 0,
+                        editedAt = cursor.longOrNull(11),
+                        movedAt = cursor.longOrNull(12),
+                        avatarUrl = cursor.getString(13),
+                        submessages = cursor.getString(14),
+                        topicLinks = cursor.getString(15),
                     ),
                 )
             }
@@ -817,20 +862,23 @@ class SqliteMessageDb(private val context: Context, path: String?, private val s
     private fun strings(ids: List<Long>) = Array(ids.size) { ids[it].toString() }
 
     private companion object {
-        /** 4 added whole messages, 5 dropped rows without them, 6 added lists of topics, 7 keeps the collapsed and hide_link_previews flags. */
-        const val VERSION = 7
+        /**
+         * 4 added whole messages, 5 dropped rows without them, 6 added lists of topics, 7 keeps the
+         * collapsed and hide_link_previews flags, 8 keeps what the lists show with the conversation.
+         */
+        const val VERSION = 8
 
         val TABLES = listOf("message", "meta", "queue", "conversation", "span", "channel_received", "opened", "topic_list", "topic")
 
         /** Every column but the ID, in the order rows are bound. */
-        const val COLUMNS = "id, conversation, channel_id, topic, direct_users, sender_id, sender_name, timestamp, preview, " +
+        const val COLUMNS = "id, conversation, channel_id, topic, direct_users, sender_id, sender_name, timestamp, " +
             "reactions, content, flags, is_me, edited_at, moved_at, avatar_url, submessages, topic_links"
-        const val COLUMN_COUNT = 18
+        const val COLUMN_COUNT = 17
         val UPDATE_COLUMNS = COLUMNS.removePrefix("id, ").split(", ").joinToString(", ") { "$it = ?" }
 
         /** What [read] reads, in its order. */
         const val SELECTED = "message.id, message.channel_id, message.topic, message.direct_users, sender_id, sender_name, " +
-            "timestamp, preview, reactions, content, flags, is_me, edited_at, moved_at, avatar_url, submessages, topic_links"
+            "timestamp, reactions, content, flags, is_me, edited_at, moved_at, avatar_url, submessages, topic_links"
 
         /** Older phones take at most 999 values in one statement. */
         const val CHUNK = 500

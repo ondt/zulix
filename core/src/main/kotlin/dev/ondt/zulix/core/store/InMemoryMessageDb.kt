@@ -14,8 +14,6 @@ class InMemoryMessageDb : MessageDb {
     private val messages = TreeMap<Long, StoredMessage>()
     private val byConversation = HashMap<String, TreeSet<Long>>()
 
-    /** The newest message of each conversation, as the database's conversation table. */
-    private val newest = HashMap<String, Long>()
     private val spans = HashMap<String, Spans>()
     private val receivedFrom = HashMap<Int, Long>()
     private val opened = HashMap<String, Long>()
@@ -31,21 +29,14 @@ class InMemoryMessageDb : MessageDb {
         try {
             return block()
         } finally {
-            if (--depth == 0) updateNewest()
+            if (--depth == 0) {
+                touched.forEach(changes::conversationChanged)
+                touched.clear()
+            }
         }
     }
 
     @Synchronized override fun takeChanges(): DbChanges = changes.take()
-
-    private fun updateNewest() {
-        for (key in touched) {
-            changes.conversationTouched(key)
-            val id = byConversation[key]?.lastOrNull()
-            val old = if (id == null) newest.remove(key) else newest.put(key, id)
-            if (old != id) changes.conversationChanged(key)
-        }
-        touched.clear()
-    }
 
     @Synchronized override fun meta() = meta
 
@@ -133,7 +124,6 @@ class InMemoryMessageDb : MessageDb {
         change(id) {
             it.copy(
                 content = edit.content,
-                preview = edit.preview,
                 isMeMessage = edit.isMeMessage ?: it.isMeMessage,
                 editedAt = edit.editedAt ?: it.editedAt,
                 flags = if (edit.contentFlags == null) {
@@ -177,10 +167,20 @@ class InMemoryMessageDb : MessageDb {
 
     @Synchronized override fun timestamp(id: Long): Long? = messages[id]?.timestamp
 
-    @Synchronized override fun newestByConversation(keys: Collection<String>?): List<StoredMessage> =
-        (if (keys == null) newest.values else keys.mapNotNull(newest::get))
-            .map { messages.getValue(it).copy(content = "", submessages = null) }
-            .sortedByDescending { it.id }
+    @Synchronized override fun conversations(keys: Collection<String>?): List<ListedConversation> =
+        (if (keys == null) byConversation.values else keys.mapNotNull(byConversation::get)).filter { it.isNotEmpty() }.map { ids ->
+            val newestFirst = ids.descendingSet().map(messages::getValue)
+            val newest = newestFirst.first()
+            ListedConversation(
+                newest.conversation,
+                newest.id,
+                newest.timestamp,
+                newest.senderId,
+                newest.senderName,
+                StoredMessage.previewOf(newest.content),
+                newestFirst.map { it.senderId }.distinct(),
+            )
+        }
 
     @Synchronized override fun reacted(from: Long) = messages.tailMap(from, true).values.filter { it.reactions.isNotEmpty() }.map {
         ReactedMessage(it.id, it.conversation, it.reactions)

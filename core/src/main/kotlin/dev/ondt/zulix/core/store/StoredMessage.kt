@@ -57,7 +57,43 @@ object MessageFlags {
     fun names(bits: Int): Set<String> = byName.filterValues { bits and it != 0 }.keys
 }
 
-/** A message as the store keeps it, whole. Its [preview] is there so that lists don't parse HTML. */
+/**
+ * A conversation as the lists show it: its newest saved message and who wrote in it. Kept with
+ * the conversation, so that a start reads neither the messages nor their HTML.
+ */
+data class ListedConversation(
+    val conversation: Conversation,
+    /** The newest saved message's, as the rest here. */
+    val id: Long,
+    val timestamp: Long,
+    val senderId: Int,
+    val senderName: String,
+    val preview: List<Inline>,
+    /** Everyone who wrote in it, most recent first, as far as the saved messages go. */
+    val senders: List<Int>,
+) {
+    /**
+     * The newest message as a [Message] for the lists. It has no avatar, which the lists take
+     * from the sender's current one, no reactions, and no flags, because unread counts come
+     * from the server's.
+     */
+    fun toMessage() = Message(
+        id = id,
+        conversation = conversation,
+        senderId = senderId,
+        senderName = senderName,
+        senderAvatarUrl = null,
+        html = "",
+        content = MessageContent(listOf(Block.Paragraph(preview))),
+        sentAt = Instant.ofEpochSecond(timestamp),
+        flags = emptySet(),
+        isMeMessage = false,
+        isEdited = false,
+        reactions = emptyList(),
+    )
+}
+
+/** A message as the store keeps it, whole. */
 data class StoredMessage(
     val id: Long,
     val conversation: Conversation,
@@ -65,8 +101,6 @@ data class StoredMessage(
     val senderName: String,
     /** Seconds since 1970, as the server gives it. */
     val timestamp: Long,
-    /** One line of text and emoji, see [MessageContent.preview]. */
-    val preview: List<Inline>,
     val reactions: List<Reaction>,
     /** The HTML. */
     val content: String = "",
@@ -84,34 +118,14 @@ data class StoredMessage(
     /** The server's JSON, null when there are none. */
     val topicLinks: String? = null,
 ) {
-    /**
-     * As a [Message] for the lists. It has no avatar, which the lists take from the
-     * sender's current one, and no flags, because unread counts come from the server's.
-     */
-    fun toMessage() = Message(
-        id = id,
-        conversation = conversation,
-        senderId = senderId,
-        senderName = senderName,
-        senderAvatarUrl = null,
-        html = "",
-        content = MessageContent(listOf(Block.Paragraph(preview))),
-        sentAt = Instant.ofEpochSecond(timestamp),
-        flags = emptySet(),
-        isMeMessage = false,
-        isEdited = false,
-        reactions = reactions,
-    )
-
     companion object {
-        /** A full row. Parses the HTML for the preview, so call it off the store's thread. */
+        /** A full row. */
         fun from(message: ApiMessage, selfUserId: Int, flags: Collection<String> = message.flags) = StoredMessage(
             id = message.id,
             conversation = message.conversation(selfUserId),
             senderId = message.senderId,
             senderName = message.senderFullName,
             timestamp = message.timestamp,
-            preview = previewOf(message.content),
             reactions = message.reactions.map { it.toReaction() },
             content = message.content,
             flags = MessageFlags.of(flags),
@@ -126,6 +140,7 @@ data class StoredMessage(
         /** Longer than any phone shows on one line. */
         private const val PREVIEW_LENGTH = 200
 
+        /** One line of text and emoji for the lists, see [MessageContent.preview]. */
         fun previewOf(html: String): List<Inline> {
             var left = PREVIEW_LENGTH
             val kept = ArrayList<Inline>()

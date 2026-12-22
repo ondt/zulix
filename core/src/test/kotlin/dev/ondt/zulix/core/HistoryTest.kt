@@ -253,7 +253,7 @@ class HistoryTest {
         server.push(reaction("remove", 30, 8))
         server.push("""{"type":"delete_message","message_ids":[10,11],"message_type":"stream","stream_id":7,"topic":"lunch"}""")
         settle()
-        assertEquals(listOf(Inline.Text("edited now")), row(30)!!.preview)
+        assertEquals(listOf(Inline.Text("edited now")), StoredMessage.previewOf(row(30)!!.content))
         assertEquals(listOf(Reaction(party, 5)), row(30)!!.reactions)
         assertEquals(Conversation.Topic(7, "dinner"), row(19)!!.conversation)
         assertEquals(Conversation.Topic(9, "lunch"), row(18)!!.conversation)

@@ -318,40 +318,35 @@ class MessageStore(
 
     // region Lists
 
-    /** What the lists show of each conversation, by key: its newest row, and that as a [Message]. */
-    private val newestByKey = HashMap<String, Pair<StoredMessage, Message>>()
-    private val sendersByKey = HashMap<String, Pair<Conversation, List<Int>>>()
+    /** What the lists show of each conversation, by key, and its newest message as a [Message]. */
+    private val newestByKey = HashMap<String, Pair<ListedConversation, Message>>()
     private var isPublished = false
 
     /** [newestByKey]'s values, newest first, as [newest] has them. */
-    private var newestInOrder: List<Pair<StoredMessage, Message>> = emptyList()
+    private var newestInOrder: List<Pair<ListedConversation, Message>> = emptyList()
 
     /** What [setNewest] took out of [newestByKey] and put in since [newestInOrder] was last brought up to date. */
-    private val newestGone = Collections.newSetFromMap(IdentityHashMap<Pair<StoredMessage, Message>, Boolean>())
-    private val newestCame = ArrayList<Pair<StoredMessage, Message>>()
+    private val newestGone = Collections.newSetFromMap(IdentityHashMap<Pair<ListedConversation, Message>, Boolean>())
+    private val newestCame = ArrayList<Pair<ListedConversation, Message>>()
 
     /**
      * Brings [newest] and [senders] up to date. After the first time, only for the conversations
-     * [changes] touched, from the conversation table, without going over every message.
+     * [changes] touched.
      */
     private fun publish(changes: DbChanges?) {
         try {
             if (changes == null || !isPublished) {
-                setNewest(newestByKey.keys.toSet(), db.newestByConversation())
-                setSenders(sendersByKey.keys.toSet(), db.senders())
+                setNewest(newestByKey.keys.toSet(), db.conversations())
                 isPublished = true
-            } else {
-                val newestKeys = changes.conversations +
-                    newestByKey.filterValues { it.first.id in changes.updated || it.first.id in changes.deleted }.keys
-                if (newestKeys.isNotEmpty()) setNewest(newestKeys, db.newestByConversation(newestKeys))
-                if (changes.touched.isNotEmpty()) setSenders(changes.touched, db.senders(changes.touched))
+            } else if (changes.conversations.isNotEmpty()) {
+                setNewest(changes.conversations, db.conversations(changes.conversations))
             }
         } catch (e: Exception) {
             onError(e)
             return
         }
         _from.value = meta?.from
-        _senders.value = sendersByKey.values.associate { it }
+        _senders.value = newestByKey.values.associate { (row, _) -> row.conversation to row.senders }
         _newest.value = newestInOrder().associate { (row, message) -> row.conversation to message }
     }
 
@@ -360,13 +355,13 @@ class MessageStore(
      * second, sorting them all each time adds up, so only what changed is sorted, and merged
      * into the rest, which is in order already.
      */
-    private fun newestInOrder(): List<Pair<StoredMessage, Message>> {
-        val newestFirst = compareByDescending<Pair<StoredMessage, Message>> { it.first.id }
+    private fun newestInOrder(): List<Pair<ListedConversation, Message>> {
+        val newestFirst = compareByDescending<Pair<ListedConversation, Message>> { it.first.id }
         val came = newestCame.filter { it !in newestGone }.sortedWith(newestFirst)
         val kept = newestInOrder.filter { it !in newestGone }
         newestGone.clear()
         newestCame.clear()
-        val merged = ArrayList<Pair<StoredMessage, Message>>(kept.size + came.size)
+        val merged = ArrayList<Pair<ListedConversation, Message>>(kept.size + came.size)
         var i = 0
         var j = 0
         while (i < kept.size || j < came.size) {
@@ -376,26 +371,19 @@ class MessageStore(
         return merged
     }
 
-    private fun setNewest(keys: Set<String>, rows: List<StoredMessage>) {
+    private fun setNewest(keys: Set<String>, rows: List<ListedConversation>) {
         val old = keys.mapNotNull { newestByKey.remove(it) }
         val oldById = old.associateBy { it.first.id }
         // Keep the same objects for what didn't change, so screens can skip them.
-        val kept = Collections.newSetFromMap(IdentityHashMap<Pair<StoredMessage, Message>, Boolean>())
+        val kept = Collections.newSetFromMap(IdentityHashMap<Pair<ListedConversation, Message>, Boolean>())
         for (row in rows) {
-            val same = oldById[row.id]?.takeIf { it.first == row }
+            // A topic is the same whatever its case, but shows as it's written now.
+            val same = oldById[row.id]?.takeIf { it.first == row && it.first.conversation.toString() == row.conversation.toString() }
             val entry = same ?: (row to row.toMessage())
             newestByKey.put(MessageCodec.key(row.conversation), entry)?.let { replaced -> if (replaced !== entry) newestGone += replaced }
             if (same != null) kept += same else newestCame += entry
         }
         old.filterNot { it in kept }.forEach { newestGone += it }
-    }
-
-    private fun setSenders(keys: Set<String>, senders: List<ConversationSender>) {
-        keys.forEach(sendersByKey::remove)
-        for ((conversation, people) in senders.groupBy { it.conversation }) {
-            sendersByKey[MessageCodec.key(conversation)] =
-                conversation to people.sortedByDescending { it.newestId }.map { it.senderId }
-        }
     }
 
     // endregion
@@ -546,7 +534,6 @@ class MessageStore(
         val edit = event.renderedContent?.let { html ->
             ContentEdit(
                 html,
-                StoredMessage.previewOf(html),
                 event.isMeMessage,
                 editedAt = event.editTimestamp.takeUnless { event.renderingOnly },
                 contentFlags = if (event.renderingOnly) null else MessageFlags.of(event.flags),

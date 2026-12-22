@@ -42,8 +42,14 @@ abstract class MessageDbContract {
         flags: Int = 0,
         reactions: List<Reaction> = emptyList(),
     ) = StoredMessage(
-        id = id, conversation = conversation, senderId = sender, senderName = "Aaron", timestamp = 1_700_000_000 + id,
-        preview = listOf(Inline.Text("m$id")), reactions = reactions, content = "<p>m$id</p>", flags = flags,
+        id = id,
+        conversation = conversation,
+        senderId = sender,
+        senderName = "Aaron",
+        timestamp = 1_700_000_000 + id,
+        reactions = reactions,
+        content = "<p>m$id</p>",
+        flags = flags,
     )
 
     private fun ids() = db.get((0L..1000).toList()).map { it.id }
@@ -56,7 +62,6 @@ abstract class MessageDbContract {
             avatarUrl = "https://example.com/a.png",
             submessages = """[{"msg_type":"widget"}]""",
             topicLinks = """[{"text":"#1","url":"https://example.com/1"}]""",
-            preview = listOf(Inline.Text("Hi "), Inline.Emoji("🙂", "smile", "1f642"), Inline.CustomEmoji("/e/3.png", "party")),
         )
         db.upsert(listOf(message, full(11, aaron)))
         assertEquals(listOf(message, full(11, aaron)), db.get(listOf(11, 10, 12)))
@@ -106,7 +111,6 @@ abstract class MessageDbContract {
             1,
             ContentEdit(
                 "<p>new</p>",
-                listOf(Inline.Text("new")),
                 isMeMessage = null,
                 editedAt = 300,
                 contentFlags = MessageFlags.STREAM_WILDCARD_MENTIONED or MessageFlags.READ,
@@ -114,11 +118,11 @@ abstract class MessageDbContract {
         )
         val edited = db.get(listOf(1)).single()
         assertEquals("<p>new</p>", edited.content)
-        assertEquals(listOf(Inline.Text("new")), edited.preview)
+        assertEquals(listOf(Inline.Text("new")), db.conversations().single().preview)
         assertEquals(300L, edited.editedAt)
         assertEquals(MessageFlags.READ or MessageFlags.STARRED or MessageFlags.STREAM_WILDCARD_MENTIONED, edited.flags)
         // A change of rendering only isn't an edit.
-        db.edit(1, ContentEdit("<p>new!</p>", listOf(Inline.Text("new!")), isMeMessage = true, editedAt = null, contentFlags = null))
+        db.edit(1, ContentEdit("<p>new!</p>", isMeMessage = true, editedAt = null, contentFlags = null))
         assertEquals(listOf(300L, true), db.get(listOf(1)).single().let { listOf(it.editedAt, it.isMeMessage) })
     }
 
@@ -157,18 +161,16 @@ abstract class MessageDbContract {
 
     @Test fun keepsTheNewestOfEachConversation() {
         db.upsert(listOf(full(1), full(2, Conversation.Topic(7, "LUNCH")), full(3, aaron), full(4, dinner)))
-        assertEquals(listOf(4L, 3, 2), db.newestByConversation().map { it.id })
-        // Without the HTML, which lists don't need.
-        assertEquals("", db.newestByConversation().first().content)
+        assertEquals(listOf(4L, 3, 2), db.conversations().map { it.id }.sortedDescending())
         db.delete(listOf(2))
         db.move(listOf(4), Move(lunch, movedAt = 1))
-        assertEquals(listOf(4L, 3), db.newestByConversation().map { it.id })
+        assertEquals(listOf(4L, 3), db.conversations().map { it.id }.sortedDescending())
         db.replace(3L..10, emptyList())
-        assertEquals(listOf(1L), db.newestByConversation().map { it.id })
+        assertEquals(listOf(1L), db.conversations().map { it.id }.sortedDescending())
         db.upsert(listOf(full(9, aaron), full(8, dinner)))
         assertEquals(
             listOf(9L, 8),
-            db.newestByConversation(listOf(MessageCodec.key(aaron), MessageCodec.key(dinner), "t9:x")).map { it.id },
+            db.conversations(listOf(MessageCodec.key(aaron), MessageCodec.key(dinner), "t9:x")).map { it.id }.sortedDescending(),
         )
     }
 
@@ -239,7 +241,6 @@ abstract class MessageDbContract {
         assertEquals(setOf(3L), changes.deleted)
         assertEquals(mapOf(2L to dinner), changes.moved)
         assertEquals(setOf("t7:lunch", "t7:dinner", "d8"), changes.conversations)
-        assertEquals(setOf("t7:lunch", "t7:dinner", "d8"), changes.touched)
         assertTrue(db.takeChanges().isEmpty())
     }
 
@@ -277,7 +278,7 @@ abstract class MessageDbContract {
         db.clear()
         assertEquals(
             listOf(0, null, null, emptyMap<String, Spans>(), emptyList<StoredMessage>()),
-            listOf(db.count(0), db.meta(), db.queues(), db.spans(), db.newestByConversation()),
+            listOf(db.count(0), db.meta(), db.queues(), db.spans(), db.conversations()),
         )
         assertNull(db.topicList(7))
     }

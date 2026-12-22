@@ -1,6 +1,5 @@
 package dev.ondt.zulix.core.store
 
-import dev.ondt.zulix.core.content.Inline
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.Reaction
@@ -114,7 +113,6 @@ sealed interface RowFilter {
 /** An edit of a message's content. */
 data class ContentEdit(
     val content: String,
-    val preview: List<Inline>,
     /** Null if the edit didn't say. */
     val isMeMessage: Boolean?,
     /** When it was edited, or null for a change of rendering only, which isn't an edit. */
@@ -144,10 +142,8 @@ data class DbChanges(
     val deleted: Set<Long> = emptySet(),
     /** Of [updated], those now in another conversation. */
     val moved: Map<Long, Conversation> = emptyMap(),
-    /** Conversations, by [MessageCodec.key], whose newest message changed, came or went. */
+    /** Conversations, by [MessageCodec.key], that may have another [ListedConversation] now, or none. */
     val conversations: Set<String> = emptySet(),
-    /** Conversations, by [MessageCodec.key], that rows came into or left, so who wrote there may have changed. */
-    val touched: Set<String> = emptySet(),
 ) {
     fun isEmpty() = inserted.isEmpty() && updated.isEmpty() && deleted.isEmpty() && conversations.isEmpty()
 }
@@ -230,11 +226,8 @@ interface MessageDb {
     /** When a saved message was sent, in seconds, or null if it isn't saved. */
     fun timestamp(id: Long): Long?
 
-    /**
-     * The newest message of every conversation, or of those with these [keys], newest first,
-     * from the table each transaction keeps current. Without their content, which lists don't need.
-     */
-    fun newestByConversation(keys: Collection<String>? = null): List<StoredMessage>
+    /** Every conversation with saved messages, or those with these [keys], in no order. */
+    fun conversations(keys: Collection<String>? = null): List<ListedConversation>
 
     /**
      * Every saved message with reactions, from this ID on. The reactions themselves may only be
@@ -327,7 +320,6 @@ class ChangeCollector {
     private val inserted = HashMap<Long, InsertedRow>()
     private val moved = HashMap<Long, Conversation>()
     private val conversations = HashSet<String>()
-    private val touched = HashSet<String>()
 
     private fun touch(id: Long, existed: Boolean) {
         existedBefore.putIfAbsent(id, existed)
@@ -359,10 +351,6 @@ class ChangeCollector {
         conversations += key
     }
 
-    fun conversationTouched(key: String) {
-        touched += key
-    }
-
     fun take(): DbChanges {
         val insertedNow = HashMap<Long, InsertedRow>()
         val updated = HashSet<Long>()
@@ -375,7 +363,7 @@ class ChangeCollector {
                 before && !now -> deleted += id
             }
         }
-        return DbChanges(insertedNow, updated, deleted, moved.filterKeys { it in updated }, conversations.toSet(), touched.toSet())
+        return DbChanges(insertedNow, updated, deleted, moved.filterKeys { it in updated }, conversations.toSet())
             .also { clear() }
     }
 
@@ -385,6 +373,5 @@ class ChangeCollector {
         inserted.clear()
         moved.clear()
         conversations.clear()
-        touched.clear()
     }
 }

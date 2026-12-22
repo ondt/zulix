@@ -14,6 +14,7 @@ import dev.ondt.zulix.core.store.LIVE
 import dev.ondt.zulix.core.store.MessageFlags
 import dev.ondt.zulix.core.store.Span
 import dev.ondt.zulix.core.store.Spans
+import dev.ondt.zulix.core.store.StoredMessage
 import dev.ondt.zulix.core.store.Unchecked
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -138,7 +139,7 @@ class QueueTest {
         server.all[30] = server.sentAt(30, 1_700_000_030)
         server.push("""{"type":"message","message":${server.all[30]},"flags":[]}""")
         start()
-        assertEquals(listOf(Inline.Text("edited")), row(5)!!.preview)
+        assertEquals(listOf(Inline.Text("edited")), StoredMessage.previewOf(row(5)!!.content))
         assertEquals(Conversation.Topic(7, "dinner"), row(6)!!.conversation)
         assertNull(row(7))
         assertEquals(listOf(Reaction(party, 8)), row(8)!!.reactions)
@@ -172,7 +173,7 @@ class QueueTest {
             server.push(delete(7))
         }
         start()
-        assertEquals(listOf(Inline.Text("second")), row(5)!!.preview)
+        assertEquals(listOf(Inline.Text("second")), StoredMessage.previewOf(row(5)!!.content))
         assertEquals(listOf(Reaction(party, 5)), row(8)!!.reactions)
         assertEquals(listOf(Reaction(party, 8)), row(30)!!.reactions)
         assertEquals(Conversation.Topic(7, "dinner"), row(6)!!.conversation)
@@ -191,7 +192,7 @@ class QueueTest {
         stop()
         server.failures.clear()
         start()
-        assertEquals(listOf(Inline.Text("edited")), row(5)!!.preview)
+        assertEquals(listOf(Inline.Text("edited")), StoredMessage.previewOf(row(5)!!.content))
         assertTrue(store.queues()!!.draining.isEmpty())
         assertEquals(setOf("q1", "q2"), requests("DELETE events").map { it["queue_id"] }.toSet())
         assertEquals(listOf("q3"), server.queues.keys.toList())
@@ -303,7 +304,7 @@ class QueueTest {
         start()
         assertEquals(MessageFlags.READ or MessageFlags.STARRED, flags(30))
         assertEquals(MessageFlags.READ, flags(4))
-        assertEquals(listOf(Inline.Text("edited")), row(3)!!.preview)
+        assertEquals(listOf(Inline.Text("edited")), StoredMessage.previewOf(row(3)!!.content))
     }
 
     @Test fun aFetchDoesntUndoWhatYouJustRead() = test {

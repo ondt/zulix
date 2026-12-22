@@ -245,7 +245,7 @@ class RecentTest {
 
     @Test fun sendersFromTheSavedHistoryMostRecentFirst() {
         val store = InMemoryMessageDb()
-        fun save(id: Long, conversation: Conversation, sender: Int) = store.upsert(listOf(StoredMessage(id, conversation, sender, "", 1_700_000_000 + id, emptyList(), emptyList())))
+        fun save(id: Long, conversation: Conversation, sender: Int) = store.upsert(listOf(StoredMessage(id, conversation, sender, "", 1_700_000_000 + id, emptyList())))
         save(1, lunch, 2)
         save(2, lunch, 3)
         save(3, Conversation.Topic(10, "LUNCH"), 2)
