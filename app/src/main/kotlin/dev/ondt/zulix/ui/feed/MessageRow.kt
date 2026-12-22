@@ -179,11 +179,8 @@ internal fun WholeMessage(
     statusEmoji: StatusEmoji?,
     isContentHidden: Boolean = false,
     staysCollapsed: Boolean = false,
-    /**
-     * For a message whose row has no sender: how much of the picture, name and time shows, read as
-     * it's drawn. The text then keeps the width it has in the row, so its lines break the same.
-     */
-    senderAlpha: (() -> Float)? = null,
+    /** The text keeps the width it has in the row, so its lines break the same, also if the row has no sender. */
+    breaksAsRow: Boolean = false,
 ) = MessageRowContent(
     item.copy(showSender = true, isTopEdge = true, isBottomEdge = true),
     sender,
@@ -194,7 +191,7 @@ internal fun WholeMessage(
     statusEmoji,
     isCollapsed = staysCollapsed && item.message.isCollapsed,
     isContentHidden = isContentHidden,
-    senderAlpha = senderAlpha.takeIf { !item.showSender && !item.message.isMeMessage },
+    hasRoomForStar = breaksAsRow && !item.showSender && !item.message.isMeMessage,
 )
 
 /** Where a message's text starts, for the same message drawn elsewhere to start in the same place. */
@@ -221,7 +218,7 @@ private fun MessageRowContent(
     history: EditHistoryLink? = null,
     onOpenReminder: (Reminder) -> Unit = {},
     isContentHidden: Boolean = false,
-    senderAlpha: (() -> Float)? = null,
+    hasRoomForStar: Boolean = false,
 ) {
     val message = withPreviewsAsChosen(item.message)
     val haptics = LocalHapticFeedback.current
@@ -258,7 +255,7 @@ private fun MessageRowContent(
                 meMessage = message.content.takeIf { message.isMeMessage && !isContentHidden },
                 statusEmoji = statusEmoji,
                 noticeActions = history.takeIf { !item.isSaving }?.let { EditNoticeActions(it, longPress) },
-                senderAlpha = senderAlpha,
+                hasRoomForStar = hasRoomForStar,
             ) {
                 if (!message.isMeMessage && !isContentHidden) {
                     val top = (if (item.showSender) Modifier.padding(top = SenderToContent) else Modifier).bodyTop()
@@ -359,15 +356,14 @@ private fun MessageLayout(
     meAlpha: Float = 1f,
     statusEmoji: StatusEmoji? = null,
     noticeActions: EditNoticeActions? = null,
-    /** See [WholeMessage]. */
-    senderAlpha: (() -> Float)? = null,
+    /** Leaves the room beside the text that the star takes in a message without a sender line. */
+    hasRoomForStar: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val colors = ZulixTheme.colors
-    val senderFade = if (senderAlpha == null) Modifier else Modifier.graphicsLayer { alpha = senderAlpha() }
     Row {
         if (showSender || meMessage != null) {
-            Avatar(avatarUrl?.let { absoluteUrl(it) }, AvatarSize, senderFade.padding(top = 2.dp))
+            Avatar(avatarUrl?.let { absoluteUrl(it) }, AvatarSize, Modifier.padding(top = 2.dp))
             Spacer(Modifier.width(10.dp))
         } else {
             // The web app's "edited" grid area: centered on the first line, with 5.5px to spare at its end.
@@ -379,7 +375,7 @@ private fun MessageLayout(
         CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.bodyLarge.copy(color = colors.text)) {
             Column(Modifier.weight(1f)) {
                 if (showSender || meMessage != null) {
-                    Row(if (meMessage != null) Modifier.padding(top = meMessageTop()).bodyTop() else senderFade) {
+                    Row(if (meMessage != null) Modifier.padding(top = meMessageTop()).bodyTop() else Modifier) {
                         if (meMessage != null) {
                             Row(Modifier.weight(1f).alignByBaseline()) {
                                 Box(Modifier.weight(1f, fill = false).alignByBaseline().alpha(meAlpha)) {
@@ -427,7 +423,7 @@ private fun MessageLayout(
                         )
                     }
                 }
-                if (senderAlpha != null && isStarred) {
+                if (hasRoomForStar && isStarred) {
                     Column(Modifier.padding(end = StarSize + StarGap)) { content() }
                 } else {
                     content()

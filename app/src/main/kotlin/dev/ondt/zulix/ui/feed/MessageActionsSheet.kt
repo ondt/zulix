@@ -67,6 +67,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -371,11 +372,12 @@ private val BackLowering = 24.dp
  *
  * It's laid out once, as wide as its row, and scaled down a little for the card's margins, so its
  * lines never break anew. As it rises, its text goes straight from its place in the row to its
- * place in the card; the card's height, margins, corners, outline and shadow grow; and what only
- * the card has, such as the sender of a message that follows another, fades in. What only the row
- * has goes the other way: a picture of the row, its text exactly over the card's, fades out. It
- * has the unread strip, "Show more" and so on. All this happens as it's laid out and drawn,
- * without composing it again.
+ * place in the card; and the card's height, margins, corners, outline and shadow grow. Over the
+ * whole card, a cover in the message's color fades out, with a picture of the row on it, its text
+ * exactly over the card's. So what only the row has, such as the unread strip and "Show more",
+ * fades out, and what only the card has, such as the sender of a message that follows another,
+ * fades in just as evenly wherever it is. All this happens as it's laid out and drawn, without
+ * composing it again.
  *
  * Where the feed cuts the row off, at the top bar or the text box, the message comes out from
  * behind them. If the row isn't on the screen anymore, the card fades in its place instead.
@@ -405,6 +407,8 @@ private fun PressedCard(
     // Of the finished card, before it's scaled.
     var cardHeight by remember { mutableIntStateOf(0) }
     var isCut by remember { mutableStateOf(false) }
+    // Where the row's picture starts in the card.
+    var pictureTop by remember { mutableIntStateOf(0) }
     fun bottom() = min(place.edge, place.opened) - gap
 
     /** 0 is the row, 1 the card. */
@@ -433,11 +437,18 @@ private fun PressedCard(
                             realm.users[item.message.senderId],
                             realm.statusEmojiOf(item.message.senderId),
                             staysCollapsed = true,
-                            senderAlpha = ::rise,
+                            breaksAsRow = true,
                         )
                     }
                 }
-                Box(Modifier.graphicsLayer { alpha = 1f - rise() }.drawBehind { pressed.picture?.let { drawLayer(it) } })
+                Box(
+                    Modifier.graphicsLayer { alpha = 1f - rise() }.drawBehind {
+                        pressed.picture?.let {
+                            drawRect(background)
+                            translate(top = pictureTop.toFloat()) { drawLayer(it) }
+                        }
+                    },
+                )
                 // It only shows the message: a tap closes the menu, as beside it.
                 Box(Modifier.clickable(interactionSource = null, indication = null, onClick = onClick))
             },
@@ -489,7 +500,7 @@ private fun PressedCard(
                         alpha = rise,
                     )
                 },
-        ) { (whole, picture, touch), constraints ->
+        ) { (whole, cover, touch), constraints ->
             // All of it is laid out once, and only the part that shows changes.
             val row = pressed.row
             val width = row?.size?.width ?: constraints.maxWidth
@@ -504,12 +515,11 @@ private fun PressedCard(
             val body = message[BodyTop].takeIf { it != AlignmentLine.Unspecified } ?: 0
             val rowStart = body - pressed.rowBody
             val start = lerp(-rowStart.toFloat(), padding, rise).roundToInt()
-            val rowPicture = picture.measure(Constraints.fixed(width, row?.size?.height ?: 0))
-            val cover = touch.measure(Constraints.fixed(width, height))
+            pictureTop = start + rowStart
+            val covers = listOf(cover, touch).map { it.measure(Constraints.fixed(width, height)) }
             layout(width, height) {
                 message.place(0, start)
-                rowPicture.place(0, start + rowStart)
-                cover.place(0, 0)
+                covers.forEach { it.place(0, 0) }
             }
         }
     }
