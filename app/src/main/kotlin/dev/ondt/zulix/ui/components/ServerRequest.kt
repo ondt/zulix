@@ -28,6 +28,7 @@ import dev.ondt.zulix.ui.home.loadingSemantics
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -39,11 +40,12 @@ import java.io.IOException
  * session's to send, and needs neither.
  *
  * Make it in a view model, with its [scope], next to what's typed. Then it goes on while the
- * screen turns. Once started it's always finished, also when the dialog or the screen is left. If
- * it fails after [close], [onFailedUnseen] has to tell. [RequestButton] and [RequestError] show it.
+ * screen turns. Once started it's always finished, also when the dialog or the screen is left. If it
+ * fails after that, [onFailedUnseen] has to tell, as [dev.ondt.zulix.ui.UnseenFailures] does for every
+ * request it makes. [RequestButton] and [RequestError] show it.
  */
 @Stable
-class ServerRequest(private val scope: CoroutineScope, private val onFailedUnseen: (Throwable) -> Unit = {}) {
+class ServerRequest(private val scope: CoroutineScope, private val onFailedUnseen: (Throwable) -> Unit) {
     var isRunning by mutableStateOf(false)
         private set
 
@@ -78,7 +80,8 @@ class ServerRequest(private val scope: CoroutineScope, private val onFailedUnsee
         }
     }
 
-    private fun fail(e: Throwable) = if (isClosed) onFailedUnseen(e) else error = e
+    // The scope ends with the view model, and so with its screen.
+    private fun fail(e: Throwable) = if (isClosed || !scope.isActive) onFailedUnseen(e) else error = e
 
     /** Forgets how the last request went, for a button that stays and can be used again. One that's running goes on. */
     fun reset() {

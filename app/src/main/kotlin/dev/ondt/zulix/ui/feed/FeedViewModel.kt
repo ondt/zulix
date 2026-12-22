@@ -1,5 +1,6 @@
 package dev.ondt.zulix.ui.feed
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
@@ -13,6 +14,7 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.ondt.zulix.R
 import dev.ondt.zulix.core.api.Anchor
 import dev.ondt.zulix.core.api.ApiAttachment
 import dev.ondt.zulix.core.api.ZulipException
@@ -26,8 +28,8 @@ import dev.ondt.zulix.core.model.Reminder
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.FeedState
 import dev.ondt.zulix.core.session.MessageEdit
+import dev.ondt.zulix.core.session.MessageMove
 import dev.ondt.zulix.core.session.MessageWindow
-import dev.ondt.zulix.core.session.MoveNews
 import dev.ondt.zulix.core.session.OutgoingMessage
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.canWriteIn
@@ -42,6 +44,7 @@ import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.push.OpenConversation
 import dev.ondt.zulix.push.TestNotification
 import dev.ondt.zulix.ui.Screen
+import dev.ondt.zulix.ui.UnseenFailures
 import dev.ondt.zulix.ui.components.ServerContent
 import dev.ondt.zulix.ui.components.ServerRequest
 import dev.ondt.zulix.ui.compose.QuotedMessage
@@ -117,6 +120,7 @@ class FeedViewModel @AssistedInject constructor(
     private val notifications: MessageNotifications,
     val menu: MessageMenu,
     private val testNotification: TestNotification,
+    private val unseenFailures: UnseenFailures,
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
@@ -351,7 +355,7 @@ class FeedViewModel @AssistedInject constructor(
 
     /** Files that an edit left in no message, to ask whether to delete them. */
     val detachedFiles: StateFlow<List<ApiAttachment>> = session.edits.detached
-    val detachedFilesRequest = ServerRequest(viewModelScope)
+    val detachedFilesRequest = dialogRequest(R.string.unseen_delete_files)
 
     fun deleteDetachedFiles() {
         detachedFilesRequest.reset()
@@ -444,8 +448,8 @@ class FeedViewModel @AssistedInject constructor(
     }
 
     /** What to tell of a move of messages, once a feed shows again. */
-    val moveNews: StateFlow<MoveNews?> = session.moves.news
-    fun take(news: MoveNews): Boolean = session.moves.take(news)
+    val moveNews: StateFlow<MessageMove?> = session.moves.news
+    fun take(news: MessageMove): Boolean = session.moves.take(news)
 
     /** What you changed on the screen in the messages. */
     val changes = FeedChanges()
@@ -470,8 +474,8 @@ class FeedViewModel @AssistedInject constructor(
     /** The open dialog or sheet of a message action. */
     var actionDialog by mutableStateOf<(@Composable (dismiss: () -> Unit) -> Unit)?>(null)
 
-    /** For what a dialog asks of the server. If it fails after the dialog closed, the feed says so. */
-    fun dialogRequest() = ServerRequest(viewModelScope) { _effects.trySend(FeedEffect.Failed(it)) }
+    /** For what a dialog asks of the server. [failure] tells of an error after the dialog or the feed was left. */
+    fun dialogRequest(@StringRes failure: Int) = unseenFailures.request(viewModelScope, session, failure)
 
     /** The user IDs of who has read [message]. */
     fun readReceipts(message: Message) = ServerContent(viewModelScope, status) { session.api.readReceipts(message.id) }
@@ -494,7 +498,7 @@ class FeedViewModel @AssistedInject constructor(
 
     /** Opens one of the reminders under a message. */
     fun openReminder(reminder: Reminder) {
-        val request = dialogRequest()
+        val request = dialogRequest(R.string.unseen_delete_reminder)
         actionDialog = { ReminderSheet(reminder, request, this, it) }
     }
 

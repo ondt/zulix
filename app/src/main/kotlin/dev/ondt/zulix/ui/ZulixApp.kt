@@ -167,6 +167,7 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
     }
 
     if (bubble == null) AskForNotifications()
+    TellUnseenFailures(state.session)
     // For crash reports: which screens were open, by name only.
     LaunchedEffect(backStack) {
         snapshotFlow { backStack.joinToString(" > ") { it::class.simpleName ?: "?" } }.collect { CrashRecorder.screens = it }

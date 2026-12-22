@@ -13,6 +13,7 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.ondt.zulix.R
 import dev.ondt.zulix.core.api.MovePartlyAllowedException
 import dev.ondt.zulix.core.api.PropagateMode
 import dev.ondt.zulix.core.api.ZulipException
@@ -30,6 +31,7 @@ import dev.ondt.zulix.core.session.nextMoveLimit
 import dev.ondt.zulix.core.store.ShownTopics
 import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.ui.Screen
+import dev.ondt.zulix.ui.UnseenFailures
 import dev.ondt.zulix.ui.components.ServerRequest
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.coroutineScope
@@ -75,8 +77,11 @@ sealed interface Gone {
 }
 
 @HiltViewModel(assistedFactory = MoveMessagesViewModel.Factory::class)
-class MoveMessagesViewModel @AssistedInject constructor(@Assisted private val screen: Screen.MoveMessages, sessions: SessionManager) :
-    ViewModel() {
+class MoveMessagesViewModel @AssistedInject constructor(
+    @Assisted private val screen: Screen.MoveMessages,
+    sessions: SessionManager,
+    unseenFailures: UnseenFailures,
+) : ViewModel() {
     @AssistedFactory
     interface Factory {
         fun create(screen: Screen.MoveMessages): MoveMessagesViewModel
@@ -108,15 +113,14 @@ class MoveMessagesViewModel @AssistedInject constructor(@Assisted private val sc
 
     var unsubscribed by mutableStateOf<Unsubscribed?>(null)
         private set
-    val subscribing = ServerRequest(viewModelScope)
+    val subscribing = unseenFailures.request(viewModelScope, session, R.string.move_subscribe_failed)
 
     private var goneNow by mutableStateOf<Gone?>(null)
 
     /** Not what your own move does. */
     val gone: Gone? get() = goneNow.takeUnless { moving.isRunning || moving.isDone }
 
-    val moving = ServerRequest(viewModelScope)
-    private var started: Deferred<Throwable?>? = null
+    val moving = unseenFailures.request(viewModelScope, session, R.string.unseen_move)
     private var lastMove: MessageMove? = null
 
     /** The server would move only some of the messages, and asks whether to. */
@@ -235,14 +239,7 @@ class MoveMessagesViewModel @AssistedInject constructor(@Assisted private val sc
     private fun start(move: MessageMove) {
         moving.start {
             lastMove = move
-            // The session's own, which also tells the feeds how it went.
-            val answer = moves.start(move).also { started = it }.await()
-            started = null
-            answer?.let { throw it }
+            moves.move(move)
         }
-    }
-
-    override fun onCleared() {
-        started?.let(moves::leave)
     }
 }

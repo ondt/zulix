@@ -90,7 +90,9 @@ data class LoginUiState(val server: ServerSettings? = null, val isBusy: Boolean 
 @HiltViewModel
 class LoginViewModel @Inject constructor(private val logins: LoginRepository) : ViewModel() {
     private var server by mutableStateOf<ServerSettings?>(null)
-    private val request = ServerRequest(viewModelScope)
+
+    /** Leaving this screen without a login leaves the app, so there's nowhere to tell. */
+    private val request = ServerRequest(viewModelScope, onFailedUnseen = {})
     val uiState: LoginUiState get() = LoginUiState(server, request.isRunning, request.error)
 
     /** A login page to open in the browser, without its existing logins if [isPrivate]. */

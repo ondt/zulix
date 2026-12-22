@@ -907,6 +907,13 @@
     <string name="notification_test_text">Notifications are working.</string>
 
     <!-- Errors -->
+    <!-- What failed after its dialog or screen was left. The reason is an error message. -->
+    <string name="unseen_report">Couldn\'t report the message: <xliff:g id="reason">%s</xliff:g></string>
+    <string name="unseen_remind">Couldn\'t set the reminder: <xliff:g id="reason">%s</xliff:g></string>
+    <string name="unseen_delete_reminder">Couldn\'t delete the reminder: <xliff:g id="reason">%s</xliff:g></string>
+    <string name="unseen_delete_files">Couldn\'t delete the files: <xliff:g id="reason">%s</xliff:g></string>
+    <string name="unseen_move">Couldn\'t move the messages: <xliff:g id="reason">%s</xliff:g></string>
+    <string name="unseen_test_notification">Couldn\'t send a test notification: <xliff:g id="reason">%s</xliff:g></string>
     <string name="error_offline">Can\'t reach the server. Check your connection.</string>
     <string name="error_unexpected">Something went wrong: <xliff:g id="detail">%s</xliff:g></string>
     <string name="reset_zoom">Reset zoom</string>

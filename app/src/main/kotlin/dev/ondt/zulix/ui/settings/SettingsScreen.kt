@@ -63,6 +63,7 @@ import dev.ondt.zulix.data.LocalDebugOptions
 import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.push.PushRegistrar
 import dev.ondt.zulix.ui.Screen
+import dev.ondt.zulix.ui.UnseenFailures
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
@@ -88,6 +89,7 @@ class SettingsViewModel @Inject constructor(
     private val hints: Hints,
     accounts: AccountStore,
     drafts: DraftStore,
+    unseenFailures: UnseenFailures,
     @param:AppScope private val appScope: CoroutineScope,
 ) : ViewModel() {
     /** The login's account from the first frame, as it was when the screen opened, until the saved one is read. */
@@ -106,7 +108,7 @@ class SettingsViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), realm.value?.settings?.desktopMarkReadOnScroll)
 
     /** The test notification. */
-    val test = ServerRequest(viewModelScope)
+    val test = unseenFailures.request(viewModelScope, sessions.requireLogin().session, R.string.unseen_test_notification)
 
     /** Why the last emoji set change failed, if it did. */
     val emojisetError = MutableStateFlow<Throwable?>(null)

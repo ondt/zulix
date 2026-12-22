@@ -13,7 +13,6 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.api.PropagateMode
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.model.Narrow
-import dev.ondt.zulix.core.session.MoveNews
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.compose.composeTarget
@@ -32,26 +31,19 @@ fun TellMoves(viewModel: FeedViewModel, snackbar: SnackbarHostState, onNavigate:
     LaunchedEffect(viewModel, lifecycle) {
         // Only once this feed is the screen in front, as the form may still be closing.
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            viewModel.moveNews.filterNotNull().collect { news ->
-                if (!viewModel.take(news)) return@collect
-                when (news) {
-                    is MoveNews.Failed -> snackbar.showSnackbar(resources.errorMessage(news.error))
-
-                    is MoveNews.Moved -> {
-                        val move = news.move
-                        val here = viewModel.conversation
-                        if (here == move.to || (move.isWhole && here == move.from)) return@collect
-                        val realm = viewModel.uiState.value?.realm ?: return@collect
-                        val text = if (move.mode == PropagateMode.ONE) R.string.move_done_one else R.string.move_done
-                        val result = snackbar.showSnackbar(
-                            resources.getString(text, composeTarget(move.to, realm)),
-                            actionLabel = resources.getString(R.string.move_done_open),
-                            duration = SnackbarDuration.Long,
-                        )
-                        if (result == SnackbarResult.ActionPerformed) {
-                            onNavigate(Screen.Feed(Narrow.InConversation(move.to), move.messageId))
-                        }
-                    }
+            viewModel.moveNews.filterNotNull().collect { move ->
+                if (!viewModel.take(move)) return@collect
+                val here = viewModel.conversation
+                if (here == move.to || (move.isWhole && here == move.from)) return@collect
+                val realm = viewModel.uiState.value?.realm ?: return@collect
+                val text = if (move.mode == PropagateMode.ONE) R.string.move_done_one else R.string.move_done
+                val result = snackbar.showSnackbar(
+                    resources.getString(text, composeTarget(move.to, realm)),
+                    actionLabel = resources.getString(R.string.move_done_open),
+                    duration = SnackbarDuration.Long,
+                )
+                if (result == SnackbarResult.ActionPerformed) {
+                    onNavigate(Screen.Feed(Narrow.InConversation(move.to), move.messageId))
                 }
             }
         }

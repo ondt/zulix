@@ -111,7 +111,7 @@ enum class MessageAction(
         isShown = { realm.canDelete(message, now) },
         run = {
             val (message, viewModel) = message to viewModel
-            val request = viewModel.dialogRequest()
+            val request = viewModel.dialogRequest(R.string.delete_message_failed)
             show { DeleteMessageDialog(message, request, viewModel, it) }
         },
     ),
@@ -123,7 +123,7 @@ enum class MessageAction(
         isShown = { realm.canReport },
         run = {
             val viewModel = viewModel
-            val report = MessageReport(message, viewModel.dialogRequest())
+            val report = MessageReport(message, viewModel.dialogRequest(R.string.unseen_report))
             show { ReportMessageDialog(report, viewModel, it) }
         },
     ),
@@ -154,7 +154,7 @@ enum class MessageAction(
         Look(R.string.action_remind, R.drawable.ic_alarm_clock, R.string.action_remind_short),
         run = {
             val viewModel = viewModel
-            val form = ReminderForm(message, viewModel.dialogRequest())
+            val form = ReminderForm(message, viewModel.dialogRequest(R.string.unseen_remind))
             val maxNoteLength = realm.messageRules.maxReminderNoteLength
             show { RemindSheet(form, maxNoteLength, viewModel, it) }
         },

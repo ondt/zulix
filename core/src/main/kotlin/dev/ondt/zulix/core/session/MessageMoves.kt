@@ -88,13 +88,7 @@ data class MessageMove(
     val to: Conversation.Topic get() = Conversation.Topic(channelId ?: from.channelId, topic ?: from.topic)
 }
 
-/** How a move went that the feeds should tell about, as its form is gone. */
-sealed interface MoveNews {
-    data class Moved(val move: MessageMove) : MoveNews
-    data class Failed(val error: Throwable) : MoveNews
-}
-
-/** What moving messages takes besides the call itself. It lives as long as the session, so a move goes on when its form closes. */
+/** What moving messages takes besides the call itself. It lives as long as the session. */
 class MessageMoves internal constructor(private val session: ZulipSession) {
     /** What you chose the last time you moved something, as the web app keeps it until it's reloaded. */
     @Volatile var notifyOldTopic = false
@@ -112,30 +106,20 @@ class MessageMoves internal constructor(private val session: ZulipSession) {
         if (mode == PropagateMode.ONE) onlyOne += topic else onlyOne -= topic
     }
 
-    private val _news = MutableStateFlow<MoveNews?>(null)
-    val news: StateFlow<MoveNews?> = _news.asStateFlow()
+    private val _news = MutableStateFlow<MessageMove?>(null)
+
+    /** A move that was done, for the feeds to tell about, as its form is gone. */
+    val news: StateFlow<MessageMove?> = _news.asStateFlow()
 
     /** Whether [news] is yours to tell: only one feed gets it. */
-    fun take(news: MoveNews): Boolean = _news.compareAndSet(news, null)
+    fun take(news: MessageMove): Boolean = _news.compareAndSet(news, null)
 
-    /** Moves messages. Gives the error, or null once it's done, and then [news] tells the feeds. */
-    fun start(move: MessageMove): Deferred<Throwable?> = session.scope.async {
+    /** Moves messages, and then [news] tells the feeds. */
+    suspend fun move(move: MessageMove) {
         notifyOldTopic = move.notifyOldTopic
         notifyNewTopic = move.notifyNewTopic
-        try {
-            with(move) { session.api.moveMessages(messageId, mode, topic, channelId, notifyOldTopic, notifyNewTopic) }
-            _news.value = MoveNews.Moved(move)
-            null
-        } catch (e: IOException) {
-            e
-        } catch (e: ZulipException) {
-            e
-        }
-    }
-
-    /** The form closed before [move], from [start], was over: if it fails, [news] has it. */
-    fun leave(move: Deferred<Throwable?>) {
-        session.scope.launch { move.await()?.let { _news.value = MoveNews.Failed(it) } }
+        with(move) { session.api.moveMessages(messageId, mode, topic, channelId, notifyOldTopic, notifyNewTopic) }
+        _news.value = move
     }
 
     /**
