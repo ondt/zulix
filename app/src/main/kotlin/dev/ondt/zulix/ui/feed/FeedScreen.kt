@@ -105,6 +105,7 @@ import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.ArchivedMark
 import dev.ondt.zulix.ui.components.ConnectionNotice
 import dev.ondt.zulix.ui.components.EmptyState
+import dev.ondt.zulix.ui.components.LoadingSpinner
 import dev.ondt.zulix.ui.components.NoticeMargin
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
@@ -491,7 +492,9 @@ private fun FeedScaffold(
 
                     // A tab may be the first screen after a start, which tells what it waits for.
                     state == null || feed == null || (!feed.isLoaded && error == null) ->
-                        Loading(showsTasks = onBack == null, isSlow = status == ConnectionStatus.CONNECTING)
+                        LoadingSpinner(Modifier.fillMaxSize().padding(32.dp), isSlow = status == ConnectionStatus.CONNECTING) {
+                            if (onBack == null) StartupTasks()
+                        }
 
                     !feed.isLoaded && error != null -> EmptyState(
                         R.drawable.ic_exclamation_circle,
@@ -535,27 +538,6 @@ private fun FeedScaffold(
         }
     }
 }
-
-/** Unless it's sure to be [isSlow], nothing shows at first: reading saved messages takes a moment, and a spinner would flash. */
-@Composable
-private fun Loading(showsTasks: Boolean, isSlow: Boolean) {
-    var isShown by remember { mutableStateOf(isSlow) }
-    LaunchedEffect(Unit) {
-        delay(SPINNER_DELAY)
-        isShown = true
-    }
-    if (!isShown) return
-    Column(
-        Modifier.fillMaxSize().padding(32.dp).loadingSemantics(),
-        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        CircularProgressIndicator()
-        if (showsTasks) StartupTasks()
-    }
-}
-
-private val SPINNER_DELAY = 250.milliseconds
 
 @Composable
 private fun barColor(narrow: Narrow, channel: Channel?) = with(ZulixTheme.colors) {
