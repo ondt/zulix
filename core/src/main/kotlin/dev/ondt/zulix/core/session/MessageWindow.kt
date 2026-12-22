@@ -772,7 +772,10 @@ class MessageWindow internal constructor(
                     else -> emptyList()
                 }
                 // One the store doesn't have is fetched; the store tells about the rest.
-                for (id in joining) if (id in lo..hi && id !in session.cache) session.lookUp(narrow, id)
+                for (id in joining) {
+                    if (id in session.cache) continue
+                    if (id in lo..hi) session.lookUp(narrow, id) else proven = proven.removeIds(listOf(id))
+                }
             }
 
             else -> Unit

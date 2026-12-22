@@ -214,6 +214,7 @@ class MessageStore(
         isPublished = false
         topicState = emptyMap()
         changedTopics += loadedTopics
+        starredMissing = emptySet()
         wasReset.set(true)
     }
 
@@ -256,6 +257,8 @@ class MessageStore(
     private fun commit(upTo: Long) {
         val changes = runCatching { db.takeChanges() }.onFailure(onError).getOrNull()
         publish(changes)
+        if (starredMissing.isNotEmpty() && changes != null) starredMissing -= changes.inserted.keys
+        starredHoles = starredMissing
         _spans.value = spanState
         _receivedFrom.value = receivedState
         publishTopics()
@@ -452,6 +455,7 @@ class MessageStore(
         setFlags(idsWithFlags(MessageFlags.READ, set = true).filter { it in unread }, MessageFlags.READ, on = false)
         setFlags(idsWithFlags(MessageFlags.STARRED, set = true).filter { it !in starred }, MessageFlags.STARRED, on = false)
         setFlags(starred, MessageFlags.STARRED, on = true)
+        starredMissing = starred - idsWithFlags(MessageFlags.STARRED, set = true).toSet()
         val unmarked = unreadMentions.chunked(500).flatMap { get(it) }.filter { it.flags and MessageFlags.MENTIONS == 0 }
         setFlags(unmarked.map { it.id }, MessageFlags.MENTIONED, on = true)
     }
@@ -506,7 +510,11 @@ class MessageStore(
                 move(event.messageIds, move)
                 movedInLists(event.messageIds, from, move.to, wholeTopic = event.propagateMode == "change_all", newest)
             }
-            edit?.let { edit(event.messageId, it) }
+            edit?.let { edit ->
+                edit(event.messageId, edit)
+                val mentions = (edit.contentFlags ?: 0) and MessageFlags.MENTIONS != 0
+                if (mentions && missing(listOf(event.messageId)).isNotEmpty()) joinedUnseen(NarrowKey.MENTIONS, event.messageId)
+            }
         }
         return effect to into?.holes
     }
@@ -524,13 +532,17 @@ class MessageStore(
             {
                 val newest = topicsWithMaxIn(ids)
                 delete(ids)
+                if (starredMissing.isNotEmpty()) starredMissing -= ids.toSet()
                 lostNewest(newest)
             }
         }
 
         is Event.Reaction -> {
             {
-                get(listOf(event.messageId)).firstOrNull()?.let { message ->
+                val message = get(listOf(event.messageId)).firstOrNull()
+                if (message == null) {
+                    if (event.op != "remove") joinedUnseen(NarrowKey.REACTIONS, event.messageId)
+                } else {
                     val reaction = Reaction(Emoji(event.type, event.code, event.name), event.userId)
                     val reactions = if (event.op == "remove") {
                         message.reactions.withoutReaction(reaction)
@@ -554,10 +566,45 @@ class MessageStore(
             val on = event.op == "add"
             // "All" only ever marks everything read.
             val ids = if (event.all) null else event.messages
-            ({ setFlags(ids, bit, on) })
+            (
+                {
+                    setFlags(ids, bit, on)
+                    if (bit == MessageFlags.STARRED && ids != null) {
+                        starredMissing = if (on) starredMissing + missing(ids) else starredMissing - ids.toSet()
+                    }
+                }
+                )
         }
 
         else -> null
+    }
+
+    // endregion
+
+    // region Messages that joined a view unseen
+
+    /**
+     * Starred messages that aren't saved, for example older than the history or from before you
+     * joined their channel. The server lists every starred message at register and events tell of
+     * the rest, so the starred view is complete but for these. On the store's thread.
+     */
+    private var starredMissing: Set<Long> = emptySet()
+
+    /** [starredMissing] as of the last commit. */
+    @Volatile private var starredHoles: Set<Long> = emptySet()
+
+    private fun MessageDb.missing(ids: Collection<Long>): List<Long> {
+        val have = ids.chunked(500).flatMapTo(HashSet()) { chunk -> get(chunk).map { it.id } }
+        return ids.filter { it !in have }
+    }
+
+    /**
+     * An event said something of a message that isn't saved which may put it in the view [key]:
+     * the view no longer counts as complete there. Where the store has every message you
+     * received, it's one you never did, which that view leaves out.
+     */
+    private fun MessageDb.joinedUnseen(key: String, id: Long) {
+        if (spanState[NarrowKey.ALL]?.find(id)?.checked != true) updateSpans(key) { it.removeIds(listOf(id)) }
     }
 
     // endregion
@@ -961,7 +1008,8 @@ class MessageStore(
         }
         val own = spans[NarrowKey.of(narrow)]?.takeIf { isEventFed(narrow, realm.channels::containsKey) } ?: Spans.EMPTY
         val all = spans[NarrowKey.ALL] ?: Spans.EMPTY
-        return if (checkedOnly) trusted(own, all, received) else own.union(all.intersect(received))
+        val found = if (checkedOnly) trusted(own, all, received) else own.union(all.intersect(received))
+        return if (narrow == Narrow.Starred) found.removeIds(starredHoles) else found
     }
 
     /**
@@ -1030,6 +1078,8 @@ class MessageStore(
             upsert(rows)
             // The combined feed leaves out what's muted, so it proves nothing of the store.
             if (span != null && narrow != Narrow.CombinedFeed) updateSpans(key) { it.add(span) }
+            // Those that didn't come there aren't ones you can see.
+            if (narrow == Narrow.Starred && span != null) starredMissing = starredMissing.filterTo(HashSet()) { it !in span }
             if (narrow is Narrow.InChannel && span != null && result.foundNewest && live) {
                 // Every message of the channel in the span came, and those that never reached you
                 // say so: every one after the newest of those reached you.
