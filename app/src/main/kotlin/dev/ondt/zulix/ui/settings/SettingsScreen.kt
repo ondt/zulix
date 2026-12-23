@@ -10,13 +10,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,8 +53,6 @@ import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.ConfirmDialog
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupRow
-import dev.ondt.zulix.ui.components.IconAlignment
-import dev.ondt.zulix.ui.components.LocalCentersIcons
 import dev.ondt.zulix.ui.components.MainButton
 import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.home.ChannelTouchSettings
@@ -201,6 +199,7 @@ fun SettingsContent(
         Group {
             val self = realm?.users?.get(account.userId)
             GroupRow(
+                verticalAlignment = ListItemDefaults.verticalAlignment(),
                 lead = { Avatar(self?.avatarUrl?.let { absoluteUrl(it) }, 56.dp) },
                 below = {
                     Column {
@@ -294,7 +293,6 @@ private fun PushProblemCard(
 ) = Group {
     val color = MaterialTheme.colorScheme.error
     GroupRow(
-        verticalAlignment = IconAlignment,
         lead = { AppIcon(R.drawable.ic_symbol_notifications_off, tint = color) },
     ) {
         Column(Modifier.padding(vertical = 6.dp), Arrangement.spacedBy(12.dp)) {
@@ -341,8 +339,6 @@ internal fun SettingsPage(
         topBar = { PageTopBar(title, onBack, actions) },
         snackbarHost = { snackbar?.let { SnackbarHost(it) } },
     ) { padding ->
-        CompositionLocalProvider(LocalCentersIcons provides true) {
-            Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(padding).padding(vertical = 4.dp), content = content)
-        }
+        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(padding).padding(vertical = 4.dp), content = content)
     }
 }

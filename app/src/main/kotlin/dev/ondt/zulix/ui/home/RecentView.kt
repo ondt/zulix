@@ -362,6 +362,7 @@ private fun RecentRow(
         shapes = shapes,
         // Less than Material's 10 above and below: the two lines are further apart, for the pictures in the second.
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = ListItemDefaults.verticalAlignment(),
         lead = { Box(Modifier.width(32.dp), contentAlignment = Alignment.Center) { Lead(conversation, realm, presenceOf) } },
     ) {
         // With one other person, the picture at the start is them.

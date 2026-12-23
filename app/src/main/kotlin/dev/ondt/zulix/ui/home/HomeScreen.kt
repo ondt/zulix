@@ -35,6 +35,7 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -556,6 +557,7 @@ private fun YourRow(realm: RealmState) {
     Group {
         GroupRow(
             onClick = { openPerson(self.id, null) },
+            verticalAlignment = ListItemDefaults.verticalAlignment(),
             lead = {
                 WithPresence({ presence }, MaterialTheme.colorScheme.surfaceContainer) {
                     Avatar(self.avatarUrl?.let { absoluteUrl(it) }, 40.dp)

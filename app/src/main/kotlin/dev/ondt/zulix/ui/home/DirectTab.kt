@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -220,6 +221,7 @@ private fun PictureRow(
         shapes = shapes,
         // More than Material's 10 above and below, for the height of its two-line rows with a picture this large.
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = ListItemDefaults.verticalAlignment(),
         lead = {
             Box(dimmed) { DirectAvatar(conversation, realm, 40, presenceOf, background = MaterialTheme.colorScheme.surfaceContainer) }
         },

@@ -24,7 +24,6 @@ import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -126,11 +125,12 @@ private fun groupColors(
     )
 }
 
-/** For icons and radio buttons before text. Material's is the top from three lines on, so in one list some would be higher than others. */
-val IconAlignment = Alignment.CenterVertically
-
-/** Whether [GroupRow]'s icons have [IconAlignment], as on the pages of Settings, or Material's own. */
-val LocalCentersIcons = staticCompositionLocalOf { false }
+/**
+ * For rows with icons, switches, radio buttons or only text. From three lines on, Material's own alignment is the top,
+ * and the least height of such a row is larger than its text needs, so there would be more space below than above, and
+ * a switch or an icon would be higher than in the rows around it. Only rows that start with a picture have Material's.
+ */
+val RowAlignment = Alignment.CenterVertically
 
 /** Around the content of a row that ends in icon buttons, which bring space of their own. */
 private val ButtonsPadding = PaddingValues(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
@@ -154,8 +154,7 @@ fun GroupRow(
     color: Color = Color.Unspecified,
     lead: (@Composable () -> Unit)? = null,
     elevation: Dp = 0.dp,
-    verticalAlignment: Alignment.Vertical =
-        if (icon != null && LocalCentersIcons.current) IconAlignment else ListItemDefaults.verticalAlignment(),
+    verticalAlignment: Alignment.Vertical = RowAlignment,
     end: (@Composable () -> Unit)? = null,
     buttons: (@Composable RowScope.() -> Unit)? = null,
 ) = GroupRow(
@@ -186,7 +185,7 @@ fun GroupRow(
     color: Color = Color.Unspecified,
     elevation: Dp = 0.dp,
     contentPadding: PaddingValues? = null,
-    verticalAlignment: Alignment.Vertical = ListItemDefaults.verticalAlignment(),
+    verticalAlignment: Alignment.Vertical = RowAlignment,
     lead: (@Composable () -> Unit)? = null,
     below: (@Composable () -> Unit)? = null,
     end: (@Composable () -> Unit)? = null,
@@ -242,6 +241,7 @@ fun GroupSwitch(title: String, isOn: Boolean, onChange: (Boolean) -> Unit, modif
         modifier.semantics { role = Role.Switch }, // Material's row says it's a checkbox
         trailingContent = { Switch(isOn, onCheckedChange = null) },
         supportingContent = summary?.let { { Text(it) } },
+        verticalAlignment = RowAlignment,
         colors = groupColors(),
     ) { Text(title) }
 
@@ -261,6 +261,6 @@ fun GroupChoice(
     leadingContent = { RadioButton(isSelected, onClick = null) },
     trailingContent = end,
     supportingContent = below,
-    verticalAlignment = IconAlignment,
+    verticalAlignment = RowAlignment,
     colors = groupColors(),
 ) { Text(title) }

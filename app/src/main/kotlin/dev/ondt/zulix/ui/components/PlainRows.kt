@@ -32,6 +32,7 @@ fun PlainRow(
     leadingContent = icon?.let { { AppIcon(it) } },
     trailingContent = end,
     supportingContent = summary?.let { { Text(it) } },
+    verticalAlignment = RowAlignment,
     colors = plainColors(),
 ) { Text(title) }
 
@@ -51,6 +52,7 @@ fun PlainSwitch(
     isEnabled,
     trailingContent = { Switch(isOn, onCheckedChange = null, enabled = isEnabled) },
     supportingContent = summary?.let { { Text(it) } },
+    verticalAlignment = RowAlignment,
     colors = plainColors(),
 ) { Text(title) }
 
@@ -70,7 +72,7 @@ fun PlainChoice(
     isEnabled,
     leadingContent = { RadioButton(isSelected, onClick = null, enabled = isEnabled) },
     supportingContent = summary?.let { { Text(it) } },
-    verticalAlignment = IconAlignment,
+    verticalAlignment = RowAlignment,
     // The radio button says what's chosen; the row stays as it is.
     shapes = ListItemDefaults.shapes().let { it.copy(selectedShape = it.shape) },
     colors = plainColors(),

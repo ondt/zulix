@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -316,6 +317,7 @@ private fun ChannelLine(
     onLongClick = presses.onLongClick,
     onLongClickLabel = presses.longLabel,
     shapes = shapes,
+    verticalAlignment = ListItemDefaults.verticalAlignment(),
     lead = { Box(Modifier.width(32.dp), contentAlignment = Alignment.Center) { lead() } },
 ) { Row(verticalAlignment = Alignment.CenterVertically, content = content) }
 

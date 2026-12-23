@@ -35,7 +35,6 @@ import dev.ondt.zulix.ui.components.GroupChoice
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
-import dev.ondt.zulix.ui.components.IconAlignment
 import dev.ondt.zulix.ui.components.ReorderableRows
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.feed.CustomReaction
@@ -45,8 +44,6 @@ import dev.ondt.zulix.ui.feed.EmojiView
 import dev.ondt.zulix.ui.feed.MessageAction
 import dev.ondt.zulix.ui.feed.MessageMenu
 import dev.ondt.zulix.ui.feed.QuickReactions
-import java.util.Collections
-import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -54,6 +51,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import java.util.Collections
+import javax.inject.Inject
 
 @HiltViewModel
 class MessageMenuViewModel @Inject constructor(private val menu: MessageMenu, sessions: SessionManager) : ViewModel() {
@@ -213,7 +212,6 @@ fun MessageMenuContent(
                 GroupRow(
                     name,
                     lead = { ActionIcon(action) },
-                    verticalAlignment = IconAlignment,
                     buttons = { AddButton(name, { onChooseTiles(tiles + action) }, tiles.size < MessageAction.MAX_TILES) },
                 )
             }

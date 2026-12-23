@@ -13,11 +13,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.onClick as onClickAction
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
 import sh.calvin.reorderable.ReorderableColumn
+import androidx.compose.ui.semantics.onClick as onClickAction
 
 /**
  * Rows of a [Group] to reorder, and to remove unless [canRemove] is false. Drag a handle, or tap it for the same moves in a menu. A
@@ -63,7 +63,6 @@ fun <T> ReorderableRows(
             onClick = onClick?.let { { it(row) } },
             lead = { lead(row) },
             elevation = if (isDragging) 6.dp else 0.dp,
-            verticalAlignment = IconAlignment,
             buttons = {
                 if (canRemove) {
                     AppIconButton(
