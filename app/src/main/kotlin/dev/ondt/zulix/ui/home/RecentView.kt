@@ -3,7 +3,6 @@ package dev.ondt.zulix.ui.home
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +27,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -82,6 +82,7 @@ import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.ChannelSquare
 import dev.ondt.zulix.ui.components.GroupMargin
+import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.controlLabel
 import dev.ondt.zulix.ui.components.errorMessage
@@ -151,13 +152,12 @@ fun RecentList(
     @Composable
     fun LazyItemScope.Found(row: RecentConversation, index: Int, count: Int, leftOut: LeftOut? = null) = RecentRow(
         row, ui.realm, recentTime(row.lastMessage.sentAt, now, use24Hour), leftOut,
-        Modifier.animateItem()
-            .padding(
-                start = GroupMargin,
-                end = GroupMargin,
-                bottom = if (index == count - 1) GroupMargin else ListItemDefaults.SegmentedGap,
-            )
-            .clip(groupShapes(index, count).shape),
+        Modifier.animateItem().padding(
+            start = GroupMargin,
+            end = GroupMargin,
+            bottom = if (index == count - 1) GroupMargin else ListItemDefaults.SegmentedGap,
+        ),
+        groupShapes(index, count),
         presenceOf = { presence?.of(it) },
         onClick = {
             focusManager.clearFocus()
@@ -361,6 +361,7 @@ private fun RecentRow(
     time: String,
     leftOut: LeftOut?,
     modifier: Modifier,
+    shapes: ListItemShapes,
     presenceOf: (User) -> PresenceStatus?,
     onClick: () -> Unit,
     onMarkRead: () -> Unit,
@@ -371,33 +372,30 @@ private fun RecentRow(
     val haptics = LocalHapticFeedback.current
     val hasMenu = conversation is Conversation.Topic || unread
     val isLarge = LocalDensity.current.fontScale > LARGE_FONT
-    Row(
-        modifier.fillMaxWidth().background(ZulixTheme.colors.card)
-            .combinedClickable(
-                onClick = onClick,
-                onLongClickLabel = stringResource(R.string.recent_topic_menu),
-                onLongClick = if (hasMenu) {
-                    {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onMenu()
-                    }
-                } else {
-                    null
-                },
-            )
-            .heightIn(min = 64.dp)
-            .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    GroupRow(
+        modifier.heightIn(min = 64.dp),
+        onClick = onClick,
+        onLongClick = if (hasMenu) {
+            {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                onMenu()
+            }
+        } else {
+            null
+        },
+        onLongClickLabel = stringResource(R.string.recent_topic_menu),
+        shapes = shapes,
+        // Less than Material's 10 above and below: the two lines are further apart, for the pictures in the second.
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        lead = { Box(Modifier.width(32.dp), contentAlignment = Alignment.Center) { Lead(conversation, realm, presenceOf) } },
     ) {
-        Box(Modifier.width(32.dp), contentAlignment = Alignment.Center) { Lead(conversation, realm, presenceOf) }
         // With one other person, the picture at the start is them.
         val pictures: (@Composable () -> Unit)? = if (conversation is Conversation.Direct && conversation.otherUserIds.size < 2) {
             null
         } else {
             { Participants(row.senders, realm, if (leftOut == null) MAX_AVATARS else 2) }
         }
-        Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (isLarge) {
                 Title(row, realm, onMenu, Modifier.fillMaxWidth(), maxLines = 2)
                 Row(verticalAlignment = Alignment.CenterVertically) {

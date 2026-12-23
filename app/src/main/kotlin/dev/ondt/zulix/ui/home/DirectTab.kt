@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -29,8 +30,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.pluralStringResource
@@ -57,6 +56,7 @@ import dev.ondt.zulix.ui.channel.MUTED
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupMargin
+import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.SwitchRow
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.ViewSheet
@@ -151,7 +151,7 @@ internal fun DirectTab(
             modifier = { Modifier.animateItem() },
         ) { row, shapes ->
             val time = row.lastMessageAt?.let { recentTime(it, now, use24Hour) }
-            DirectRow(row, realm, time, shapes.shape, presenceOf) { open(row.conversation) }
+            DirectRow(row, realm, time, shapes, presenceOf) { open(row.conversation) }
         }
         if (people.isNotEmpty()) {
             item(key = "people", contentType = "heading") { GroupHeading(stringResource(R.string.direct_start), Modifier.animateItem()) }
@@ -160,7 +160,7 @@ internal fun DirectTab(
                     shapes,
                 ->
                 val conversation = Conversation.Direct.of(listOf(person.id), realm.selfUserId)
-                PersonRow(conversation, realm, shapes.shape, presenceOf) { open(conversation) }
+                PersonRow(conversation, realm, shapes, presenceOf) { open(conversation) }
             }
         }
         if (rows.isEmpty() && people.isEmpty()) {
@@ -206,20 +206,21 @@ private fun DirectViewSheet(viewModel: DirectViewModel, onOpenFeed: () -> Unit) 
 private fun PictureRow(
     conversation: Conversation.Direct,
     realm: RealmState,
-    shape: Shape,
+    shapes: ListItemShapes,
     presenceOf: (User) -> PresenceStatus?,
     isDimmed: Boolean = false,
     onClick: () -> Unit,
     content: @Composable () -> Unit,
-) = Row(
-    Modifier.fillMaxWidth().clip(shape).background(ZulixTheme.colors.card).clickable(onClick = onClick)
-        .then(if (isDimmed) Modifier.alpha(MUTED) else Modifier)
-        .heightIn(min = 64.dp).padding(12.dp),
-    horizontalArrangement = Arrangement.spacedBy(12.dp),
-    verticalAlignment = Alignment.CenterVertically,
 ) {
-    DirectAvatar(conversation, realm, 40, presenceOf, background = ZulixTheme.colors.card)
-    content()
+    val dimmed = if (isDimmed) Modifier.alpha(MUTED) else Modifier
+    GroupRow(
+        Modifier.heightIn(min = 64.dp),
+        onClick = onClick,
+        shapes = shapes,
+        // More than Material's 10 above and below, for the height of its two-line rows with a picture this large.
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        lead = { Box(dimmed) { DirectAvatar(conversation, realm, 40, presenceOf, background = ZulixTheme.colors.card) } },
+    ) { Box(dimmed) { content() } }
 }
 
 @Composable
@@ -227,7 +228,7 @@ private fun DirectRow(
     row: ConversationRow,
     realm: RealmState,
     time: String?,
-    shape: Shape,
+    shapes: ListItemShapes,
     presenceOf: (User) -> PresenceStatus?,
     onClick: () -> Unit,
 ) {
@@ -235,7 +236,7 @@ private fun DirectRow(
     val conversation = row.conversation as Conversation.Direct
     val isUnread = row.unread > 0
     val isLarge = LocalDensity.current.fontScale > LARGE_FONT
-    PictureRow(conversation, realm, shape, presenceOf, isDimmed = row.isMuted, onClick) {
+    PictureRow(conversation, realm, shapes, presenceOf, isDimmed = row.isMuted, onClick) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Names(conversation, realm, isUnread, row.isMuted, Modifier.weight(1f), maxLines = if (isLarge) 2 else 1)
@@ -323,9 +324,9 @@ private fun GroupSize(people: Int) {
 private fun PersonRow(
     conversation: Conversation.Direct,
     realm: RealmState,
-    shape: Shape,
+    shapes: ListItemShapes,
     presenceOf: (User) -> PresenceStatus?,
     onClick: () -> Unit,
-) = PictureRow(conversation, realm, shape, presenceOf, onClick = onClick) {
+) = PictureRow(conversation, realm, shapes, presenceOf, onClick = onClick) {
     Names(conversation, realm, isUnread = false, isMuted = false, Modifier.fillMaxWidth(), maxLines = 2)
 }

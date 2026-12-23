@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -160,6 +161,7 @@ fun GroupRow(
 fun GroupRow(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
+    onClickLabel: String? = null,
     onLongClick: (() -> Unit)? = null,
     onLongClickLabel: String? = null,
     isEnabled: Boolean = true,
@@ -167,6 +169,7 @@ fun GroupRow(
     container: Color = ZulixTheme.colors.card,
     color: Color = Color.Unspecified,
     elevation: Dp = 0.dp,
+    contentPadding: PaddingValues? = null,
     lead: (@Composable () -> Unit)? = null,
     below: (@Composable () -> Unit)? = null,
     end: (@Composable () -> Unit)? = null,
@@ -174,7 +177,7 @@ fun GroupRow(
     content: @Composable () -> Unit,
 ) {
     val colors = groupColors(container, color.takeOrElse { ZulixTheme.colors.text })
-    val padding = if (buttons == null) ListItemDefaults.ContentPadding else ButtonsPadding
+    val padding = contentPadding ?: if (buttons == null) ListItemDefaults.ContentPadding else ButtonsPadding
     val leading = if (buttons == null || lead == null) lead else ({ Box(Modifier.padding(ButtonsContentPadding)) { lead() } })
     val trailing = if (buttons == null) end else ({ Row(content = buttons) })
     if (onClick == null) {
@@ -194,7 +197,8 @@ fun GroupRow(
         SegmentedListItem(
             onClick,
             shapes,
-            modifier,
+            // Material's row has no parameter for it.
+            if (onClickLabel == null) modifier else modifier.semantics { onClick(onClickLabel, null) },
             isEnabled,
             leadingContent = leading,
             trailingContent = trailing,

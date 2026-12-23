@@ -7,7 +7,6 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -226,10 +225,33 @@ fun Modifier.channelClickable(
     isFolded: Boolean = false,
     onFold: () -> Unit = {},
 ): Modifier {
+    val presses = channelPresses(channelId, onNavigate, touch, generalChatOnly, isFolded, onFold)
+    return then(if (touch.folds && !generalChatOnly) Modifier.foldState(isFolded) else Modifier).combinedClickable(
+        onClickLabel = presses.label,
+        onClick = presses.onClick,
+        onLongClickLabel = presses.longLabel,
+        onLongClick = presses.onLongClick,
+    )
+}
+
+/** What a tap and a long press on a channel do, with what TalkBack calls them. */
+class ChannelPresses(val label: String?, val onClick: () -> Unit, val longLabel: String? = null, val onLongClick: (() -> Unit)? = null)
+
+/** The same as [channelClickable], for a Material row, which takes them itself. */
+@Composable
+fun channelPresses(
+    channelId: Int,
+    onNavigate: (Screen) -> Unit,
+    touch: ChannelTouch,
+    generalChatOnly: Boolean,
+    isFolded: Boolean = false,
+    onFold: () -> Unit = {},
+): ChannelPresses {
     if (generalChatOnly) {
-        return clickable(onClickLabel = stringResource(R.string.action_open_conversation)) {
-            onNavigate(Conversation.Topic(channelId, "").toScreen())
-        }
+        return ChannelPresses(
+            stringResource(R.string.action_open_conversation),
+            { onNavigate(Conversation.Topic(channelId, "").toScreen()) },
+        )
     }
     val haptics = LocalHapticFeedback.current
     fun act(action: ChannelAction) = when (action) {
@@ -237,11 +259,11 @@ fun Modifier.channelClickable(
         ChannelAction.FEED -> onNavigate(Screen.Feed(Narrow.InChannel(channelId)))
         ChannelAction.FOLD -> onFold()
     }
-    return then(if (touch.folds) Modifier.foldState(isFolded) else Modifier).combinedClickable(
-        onClickLabel = touch.tap.label(isFolded),
+    return ChannelPresses(
+        touch.tap.label(isFolded),
         onClick = { act(touch.tap) },
         // TalkBack offers it only where it does something else.
-        onLongClickLabel = if (touch.hold == touch.tap) null else touch.hold.label(isFolded),
+        longLabel = if (touch.hold == touch.tap) null else touch.hold.label(isFolded),
         onLongClick = {
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
             act(touch.hold)

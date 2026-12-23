@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,7 +36,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -62,12 +62,14 @@ import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.channel.MUTED
 import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.components.ChannelPresses
 import dev.ondt.zulix.ui.components.ChannelSquare
 import dev.ondt.zulix.ui.components.ChoiceGroup
 import dev.ondt.zulix.ui.components.ChoiceMenu
 import dev.ondt.zulix.ui.components.GroupMargin
+import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.UnreadCount
-import dev.ondt.zulix.ui.components.channelClickable
+import dev.ondt.zulix.ui.components.channelPresses
 import dev.ondt.zulix.ui.components.controlLabel
 import dev.ondt.zulix.ui.components.foldLabel
 import dev.ondt.zulix.ui.components.foldState
@@ -165,8 +167,8 @@ internal fun ChannelsTab(
                     }
                 }
                 if (!isFolded) {
-                    channels(group, isExpanded = key in expanded, onExpand = { expanded = expanded + key }) { row, shape ->
-                        SubscribedRow(row, touch, shape, open)
+                    channels(group, isExpanded = key in expanded, onExpand = { expanded = expanded + key }) { row, shapes ->
+                        SubscribedRow(row, touch, shapes, open)
                     }
                 }
             }
@@ -180,9 +182,9 @@ internal fun ChannelsTab(
                 modifier = { Modifier.animateItem() },
             ) { channel, shapes ->
                 when {
-                    channel == null -> CreateRow(shapes.shape, notYet)
-                    kind == ChannelKind.AVAILABLE -> AvailableRow(channel, realm, touch, shapes.shape, open, onSubscribe = notYet)
-                    else -> ArchivedRow(channel, touch, shapes.shape, open)
+                    channel == null -> CreateRow(shapes, notYet)
+                    kind == ChannelKind.AVAILABLE -> AvailableRow(channel, realm, touch, shapes, open, onSubscribe = notYet)
+                    else -> ArchivedRow(channel, touch, shapes, open)
                 }
             }
         }
@@ -208,7 +210,7 @@ private fun LazyListScope.channels(
     group: ChannelGroup,
     isExpanded: Boolean,
     onExpand: () -> Unit,
-    row: @Composable (ChannelRow, Shape) -> Unit,
+    row: @Composable (ChannelRow, ListItemShapes) -> Unit,
 ) {
     val hidesInactive = group.inactive.isNotEmpty() && !isExpanded
     // Null: the row for the inactive ones.
@@ -218,7 +220,7 @@ private fun LazyListScope.channels(
         contentType = { if (it == null) "inactive" else "channel" },
         modifier = { Modifier.animateItem() },
     ) { channel, shapes ->
-        if (channel == null) InactiveRow(group.inactive.size, shapes.shape, onExpand) else row(channel, shapes.shape)
+        if (channel == null) InactiveRow(group.inactive.size, shapes, onExpand) else row(channel, shapes)
     }
 }
 
@@ -301,20 +303,18 @@ private fun Mention(onlyMuted: Boolean) = AppIcon(
 /** A row in a group: its icon, always as wide, then the rest. */
 @Composable
 private fun ChannelLine(
-    shape: Shape,
-    touch: Modifier,
+    shapes: ListItemShapes,
+    presses: ChannelPresses,
     lead: @Composable () -> Unit,
-    minHeight: Int = 56,
     content: @Composable RowScope.() -> Unit,
-) = Row(
-    Modifier.fillMaxWidth().clip(shape).background(ZulixTheme.colors.card).then(touch)
-        .heightIn(min = minHeight.dp).padding(horizontal = 12.dp, vertical = 8.dp),
-    verticalAlignment = Alignment.CenterVertically,
-) {
-    Box(Modifier.width(32.dp), contentAlignment = Alignment.Center) { lead() }
-    Spacer(Modifier.width(12.dp))
-    content()
-}
+) = GroupRow(
+    onClick = presses.onClick,
+    onClickLabel = presses.label,
+    onLongClick = presses.onLongClick,
+    onLongClickLabel = presses.longLabel,
+    shapes = shapes,
+    lead = { Box(Modifier.width(32.dp), contentAlignment = Alignment.Center) { lead() } },
+) { Row(verticalAlignment = Alignment.CenterVertically, content = content) }
 
 @Composable
 private fun ChannelName(name: String, isUnread: Boolean, modifier: Modifier = Modifier) {
@@ -338,12 +338,12 @@ private fun isLargeFont() = LocalDensity.current.fontScale > LARGE_FONT
 
 /** Of a muted one only the icon and the name are dimmed: what's unread in it stays as easy to read. */
 @Composable
-private fun SubscribedRow(row: ChannelRow, touch: ChannelTouch, shape: Shape, onNavigate: (Screen) -> Unit) {
+private fun SubscribedRow(row: ChannelRow, touch: ChannelTouch, shapes: ListItemShapes, onNavigate: (Screen) -> Unit) {
     val channel = row.channel
     val dimmed = if (channel.isMuted) Modifier.alpha(MUTED) else Modifier
     ChannelLine(
-        shape,
-        Modifier.channelClickable(channel.id, onNavigate, touch, generalChatOnly = channel.isGeneralChatOnly),
+        shapes,
+        channelPresses(channel.id, onNavigate, touch, channel.isGeneralChatOnly),
         lead = { ChannelSquare(channel, 32.dp, dimmed, plainSize = 20.dp) },
     ) {
         Row(Modifier.weight(1f).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -364,9 +364,9 @@ private fun SubscribedRow(row: ChannelRow, touch: ChannelTouch, shape: Shape, on
 }
 
 @Composable
-private fun InactiveRow(count: Int, shape: Shape, onExpand: () -> Unit) = ChannelLine(
-    shape,
-    Modifier.clickable(role = Role.Button, onClick = onExpand),
+private fun InactiveRow(count: Int, shapes: ListItemShapes, onExpand: () -> Unit) = ChannelLine(
+    shapes,
+    ChannelPresses(null, onExpand),
     lead = { AppIcon(R.drawable.ic_symbol_keyboard_arrow_down, size = 20.dp, tint = ZulixTheme.colors.textMuted) },
 ) {
     Text(
@@ -377,9 +377,9 @@ private fun InactiveRow(count: Int, shape: Shape, onExpand: () -> Unit) = Channe
 }
 
 @Composable
-private fun CreateRow(shape: Shape, onCreate: () -> Unit) = ChannelLine(
-    shape,
-    Modifier.clickable(role = Role.Button, onClick = onCreate),
+private fun CreateRow(shapes: ListItemShapes, onCreate: () -> Unit) = ChannelLine(
+    shapes,
+    ChannelPresses(null, onCreate),
     lead = { AppIcon(R.drawable.ic_symbol_add_circle, size = 24.dp, tint = ZulixTheme.colors.brandText) },
 ) {
     Text(
@@ -396,7 +396,7 @@ private fun AvailableRow(
     channel: Channel,
     realm: RealmState,
     touch: ChannelTouch,
-    shape: Shape,
+    shapes: ListItemShapes,
     onNavigate: (Screen) -> Unit,
     onSubscribe: () -> Unit,
 ) {
@@ -410,10 +410,9 @@ private fun AvailableRow(
     }
     val canSubscribe = remember(realm, channel) { realm.canRead(channel) }
     ChannelLine(
-        shape,
-        Modifier.channelClickable(channel.id, onNavigate, touch, generalChatOnly = channel.isGeneralChatOnly),
+        shapes,
+        channelPresses(channel.id, onNavigate, touch, channel.isGeneralChatOnly),
         lead = { ChannelSquare(channel, 32.dp, plainSize = 20.dp) },
-        minHeight = 64,
     ) {
         Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
             ChannelName(channel.name, isUnread = false)
@@ -443,9 +442,9 @@ private fun AvailableRow(
 }
 
 @Composable
-private fun ArchivedRow(channel: Channel, touch: ChannelTouch, shape: Shape, onNavigate: (Screen) -> Unit) = ChannelLine(
-    shape,
-    Modifier.channelClickable(channel.id, onNavigate, touch, generalChatOnly = channel.isGeneralChatOnly),
+private fun ArchivedRow(channel: Channel, touch: ChannelTouch, shapes: ListItemShapes, onNavigate: (Screen) -> Unit) = ChannelLine(
+    shapes,
+    channelPresses(channel.id, onNavigate, touch, channel.isGeneralChatOnly),
     lead = { ChannelSquare(channel, 32.dp, plainSize = 20.dp) },
 ) { ChannelName(channel.name, isUnread = false, Modifier.weight(1f)) }
 
