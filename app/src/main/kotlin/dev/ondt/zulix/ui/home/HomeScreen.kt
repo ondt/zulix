@@ -419,13 +419,6 @@ private fun HomeUiState?.unreadIn(view: HomeView): Int = when (view) {
     else -> null
 } ?: 0
 
-/**
- * Material 3's own label for a badge with a number (BadgeTokens.LargeLabelTextFont), taken
- * from a default Typography rather than Zulix's: labelSmall in sans serif (Roboto), Medium,
- * 11sp on a 16sp line, 0.5sp letter spacing.
- */
-private val MaterialBadgeLabel = Typography().labelSmall
-
 private const val MAX_BADGE_FONT_SCALE = 1.3f
 
 /** How far out a badge moves when the text is twice as large. */
@@ -443,7 +436,7 @@ private fun CountBadge(count: Int) {
                 containerColor = ZulixTheme.colors.tabBadge,
                 contentColor = ZulixTheme.colors.tabBadgeText,
             ) {
-                Text(if (count > 999) "999+" else "$count", maxLines = 1, softWrap = false, style = MaterialBadgeLabel)
+                Text(if (count > 999) "999+" else "$count", maxLines = 1, softWrap = false)
             }
         }
     }
@@ -640,12 +633,12 @@ internal fun ChannelLabel(channel: Channel?, modifier: Modifier = Modifier, with
             Modifier.weight(1f, fill = false),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (channel?.isArchived == true) {
             Spacer(Modifier.width(4.dp))
-            ArchivedMark(MaterialTheme.typography.bodySmall)
+            ArchivedMark(MaterialTheme.typography.labelMedium)
         }
     }
 

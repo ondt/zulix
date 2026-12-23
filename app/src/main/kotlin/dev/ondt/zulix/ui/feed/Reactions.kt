@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -34,7 +33,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.Message
@@ -44,6 +42,7 @@ import dev.ondt.zulix.core.session.reactionPills
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.EmojiImage
 import dev.ondt.zulix.ui.content.InterelementSpace
+import dev.ondt.zulix.ui.theme.MessageTypography
 import dev.ondt.zulix.ui.theme.ZulixTheme
 
 /** One emoji under a message. */
@@ -204,7 +203,7 @@ fun EmojiView(emoji: Emoji, realm: RealmState, size: Dp, modifier: Modifier = Mo
 fun EmojiView(emoji: Emoji, imageUrls: List<String>, size: Dp, modifier: Modifier = Modifier) {
     val text = emoji.text
     if (imageUrls.isEmpty() && text == null) {
-        val style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalTextStyle.current.fontFamily)
+        val style = MessageTypography.bodySmall.copy(fontFamily = LocalTextStyle.current.fontFamily)
         Text(":${emoji.name}:", modifier.clearAndSetSemantics {}, maxLines = 1, style = style)
     } else {
         // A custom emoji drawn above 64 px uses the copy made from its upload, once it's been fetched.

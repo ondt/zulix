@@ -15,7 +15,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.ondt.zulix.R
-import dev.ondt.zulix.ui.theme.pageTitleStyle
 
 /**
  * The top bar of a page of groups (Groups.kt). It stays in the page's own color when something scrolls under it: Material's
@@ -27,7 +26,7 @@ fun PageTopBar(title: String, onBack: (() -> Unit)?, actions: @Composable RowSco
     TopAppBar(
         title = {
             // With a large system font a long title shrinks before it's cut off.
-            val style = pageTitleStyle
+            val style = MaterialTheme.typography.titleLarge
             Text(
                 title,
                 autoSize = TextAutoSize.StepBased(minFontSize = style.fontSize * 0.6f, maxFontSize = style.fontSize, stepSize = 0.5.sp),

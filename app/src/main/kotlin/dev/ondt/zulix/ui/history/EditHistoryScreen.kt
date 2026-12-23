@@ -252,7 +252,7 @@ private fun VersionHeader(version: MessageVersion, realm: RealmState, modifier: 
             title,
             Modifier.padding(end = 8.dp),
             color = ZulixTheme.colors.textStrong,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Medium,
             style = MaterialTheme.typography.bodyLarge,
         )
         Text(time, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)

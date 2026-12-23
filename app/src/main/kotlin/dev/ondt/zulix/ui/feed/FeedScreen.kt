@@ -674,14 +674,14 @@ private fun FeedTitle(narrow: Narrow, realm: RealmState?, channel: Channel?, onN
 
         is Narrow.InChannel -> ChannelBarTitle(channel) { withSymbol ->
             Column {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (withSymbol) ChannelIcon(channel)
                     Text(channel?.name.orEmpty(), Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (channel?.isArchived == true) ArchivedMark(LocalTextStyle.current)
                 }
                 Text(
                     stringResource(R.string.channel_feed),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

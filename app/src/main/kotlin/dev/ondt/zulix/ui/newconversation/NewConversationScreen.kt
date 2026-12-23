@@ -490,7 +490,7 @@ private fun RecentRow(conversation: Conversation, realm: RealmState, onClick: ()
         if (conversation is Conversation.Topic) {
             Text(
                 channel?.name.orEmpty(),
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

@@ -44,7 +44,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
-import dev.ondt.zulix.ui.theme.pageTitleStyle
 
 // A list's View sheet: what the list shows and in which order, all in one place. Each choice counts at
 // once, on the list behind it. It opens at half the screen, so what changes often comes first.
@@ -60,13 +59,15 @@ fun ViewSheet(
     content: @Composable ColumnScope.() -> Unit,
 ) = AppBottomSheet(onDismiss, sheet) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = SheetMargin).withoutSpaceAbove(pageTitleStyle.lineHeight).heightIn(min = 48.dp),
+        Modifier.fillMaxWidth().padding(horizontal = SheetMargin).withoutSpaceAbove(MaterialTheme.typography.titleLarge.lineHeight).heightIn(
+            min = 48.dp,
+        ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             stringResource(R.string.recent_view),
             Modifier.semantics { heading() },
-            style = pageTitleStyle,
+            style = MaterialTheme.typography.titleLarge,
         )
         Text(
             summary.orEmpty(),

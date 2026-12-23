@@ -456,7 +456,7 @@ private fun DraftItem(
                 Times.listStamp(draft.updatedAt, LocalContentEnvironment.current.use24HourTime),
                 Modifier.weight(1f),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
             )
             if (isSelected == null) {
                 val clipboard = LocalClipboard.current

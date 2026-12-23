@@ -94,6 +94,7 @@ import dev.ondt.zulix.ui.history.editHistory
 import dev.ondt.zulix.ui.history.editHistoryAction
 import dev.ondt.zulix.ui.home.nameStyle
 import dev.ondt.zulix.ui.home.recipientBarName
+import dev.ondt.zulix.ui.theme.MessageTypography
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.messageTextStyle
 import dev.ondt.zulix.ui.theme.webEm
@@ -575,12 +576,13 @@ fun OutgoingRow(
             if (error != null) {
                 Text(
                     stringResource(R.string.send_failed, errorMessage(error)),
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = messageTextStyle.fontFamily),
+                    style = MessageTypography.bodySmall.copy(fontFamily = messageTextStyle.fontFamily),
                     color = MaterialTheme.colorScheme.error,
                 )
+                val button = MessageTypography.labelLarge.copy(fontFamily = messageTextStyle.fontFamily)
                 Row {
-                    TextButton(onRetry) { Text(stringResource(R.string.retry), fontFamily = messageTextStyle.fontFamily) }
-                    TextButton(onDiscard) { Text(stringResource(R.string.discard), fontFamily = messageTextStyle.fontFamily) }
+                    TextButton(onRetry) { Text(stringResource(R.string.retry), style = button) }
+                    TextButton(onDiscard) { Text(stringResource(R.string.discard), style = button) }
                 }
             }
         }
@@ -649,7 +651,7 @@ fun RecipientHeader(
         }
         // As high as the bar and up to its end, to be easy to hit.
         Box(Modifier.dateClickable(onDateClick).fillMaxHeight().padding(end = Gutter), Alignment.Center) {
-            Text(dayName(date), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(dayName(date), style = MessageTypography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -662,11 +664,7 @@ private fun Modifier.dateClickable(onClick: (() -> Unit)?): Modifier =
  * As in the web app, a little larger than the messages: 1.0714em of the base on a 1.2 line
  * (message_header.css .message-header-contents), so 17sp there and 16sp in Roboto, on 20.5sp.
  */
-internal val RecipientBarText
-    @Composable get() = MaterialTheme.typography.bodyLarge.copy(
-        lineHeight = 20.5.sp,
-        fontWeight = FontWeight.SemiBold,
-    )
+internal val RecipientBarText = MessageTypography.bodyLarge.copy(lineHeight = 20.5.sp, fontWeight = FontWeight.SemiBold)
 
 @Composable
 fun DateDivider(date: LocalDate, background: Color, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) = Row(
@@ -677,7 +675,7 @@ fun DateDivider(date: LocalDate, background: Color, modifier: Modifier = Modifie
     Text(
         dayName(date),
         Modifier.dateClickable(onClick).padding(horizontal = 10.dp, vertical = 10.dp),
-        style = MaterialTheme.typography.labelMedium,
+        style = MessageTypography.labelMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     HorizontalDivider(Modifier.weight(1f))

@@ -314,7 +314,7 @@ private fun BrowserMethods(
                 Text(stringResource(R.string.login_private))
                 Text(
                     stringResource(R.string.login_private_help),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

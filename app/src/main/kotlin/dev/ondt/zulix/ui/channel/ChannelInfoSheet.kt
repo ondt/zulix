@@ -147,8 +147,8 @@ private fun posters(channel: Channel, realm: RealmState): String? {
 
 @Composable
 private fun Fact(label: String, text: String) = Column(Modifier.semantics(mergeDescendants = true) {}) {
-    Text(label, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyMedium)
-    Note(text)
+    Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+    Text(text, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyMedium)
 }
 
 @Composable

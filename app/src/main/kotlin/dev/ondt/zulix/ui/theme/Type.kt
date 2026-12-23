@@ -73,13 +73,17 @@ object WebFont {
     const val SPACE_WIDTH = 0.2f
 }
 
+/** Material's own, in Zulix's own font. */
+internal val ZulixTypography = Typography(fontFamily = Roboto)
+
 /**
- * Material's own sizes and weights, on lines of Zulix's own. Where the web app has the same kind of
+ * For messages, what's between them and the image viewer: Material's sizes and weights, on lines of Zulix's own
+ * without extra room between letters. Where the web app has the same kind of
  * text, the line follows it, relative to its 16px text on a 140% line (WEB_FONT_SIZE_PX_DEFAULT and
  * WEB_LINE_HEIGHT_PERCENT_DEFAULT): bodyLarge has that text's line, and labelMedium a date divider's.
  * Zulix doesn't follow your web font size setting; the phone's font size applies on top instead.
  */
-internal val ZulixTypography = Typography().run {
+val MessageTypography = Typography().run {
     fun TextStyle.on(line: Double) = copy(fontFamily = Roboto, lineHeight = line.sp, letterSpacing = 0.sp)
     Typography(
         displayLarge = displayLarge.on(75.582),
@@ -100,5 +104,5 @@ internal val ZulixTypography = Typography().run {
     )
 }
 
-/** The title of a page, in its top bar, and of a View sheet: titleLarge on Material's own line. */
-val pageTitleStyle = ZulixTypography.titleLarge.copy(lineHeight = 28.sp)
+/** Code, logs and other text where every letter is as wide, in what isn't a message. */
+val monospaceStyle = ZulixTypography.bodySmall.copy(fontFamily = SourceCode, letterSpacing = 0.sp)

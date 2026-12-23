@@ -278,7 +278,7 @@ private fun TabText(text: String, isChosen: Boolean, modifier: Modifier = Modifi
     text,
     modifier.clearAndSetSemantics {},
     color = if (isChosen) MaterialTheme.colorScheme.onSurface else ZulixTheme.colors.reactionText,
-    fontWeight = if (isChosen) FontWeight.SemiBold else FontWeight.Normal,
+    fontWeight = if (isChosen) FontWeight.Medium else FontWeight.Normal,
     maxLines = 1,
     overflow = TextOverflow.Ellipsis,
     style = MaterialTheme.typography.bodyLarge,

@@ -371,7 +371,7 @@ private fun CreateRow(shapes: ListItemShapes, onCreate: () -> Unit) = ChannelLin
     Text(
         stringResource(R.string.channels_create),
         color = MaterialTheme.colorScheme.primary,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Medium,
         style = MaterialTheme.typography.bodyLarge,
     )
 }

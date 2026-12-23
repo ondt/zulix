@@ -60,6 +60,7 @@ import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.theme.SourceCode
 import dev.ondt.zulix.ui.theme.mainButtonColors
+import dev.ondt.zulix.ui.theme.monospaceStyle
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -266,7 +267,7 @@ private fun CrashReportPage(title: String, text: String?, onBack: () -> Unit, on
                         text,
                         Modifier.padding(16.dp),
                         softWrap = false,
-                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = SourceCode, fontSize = 12.sp, lineHeight = 17.sp),
+                        style = monospaceStyle,
                     )
                 }
             }

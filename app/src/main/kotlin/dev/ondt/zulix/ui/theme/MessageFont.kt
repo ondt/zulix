@@ -57,7 +57,7 @@ enum class MessageFont(
      * capitals (14.9).
      */
     ROBOTO(
-        text = ZulixTypography.bodyLarge.copy(fontSize = 15.sp),
+        text = MessageTypography.bodyLarge.copy(fontSize = 15.sp),
         webEm = 16f / 15,
         marks = Marks,
         hasSmallCaps = false,
@@ -71,7 +71,7 @@ enum class MessageFont(
 
     /** The web app's font, at its 16px (WEB_FONT_SIZE_PX_DEFAULT). */
     SOURCE_SANS(
-        text = ZulixTypography.bodyLarge.copy(fontFamily = SourceSans, fontSize = 16.sp),
+        text = MessageTypography.bodyLarge.copy(fontFamily = SourceSans, fontSize = 16.sp),
         webEm = 1f,
         marks = SourceSans,
         hasSmallCaps = true,

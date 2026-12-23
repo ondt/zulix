@@ -88,7 +88,6 @@ import dev.ondt.zulix.ui.components.markSize
 import dev.ondt.zulix.ui.components.rememberNotYet
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.mainButtonColors
-import dev.ondt.zulix.ui.theme.pageTitleStyle
 import dev.ondt.zulix.ui.toScreen
 
 // Everything unread, by channel. Its rows are flat and as wide as the screen, unlike the groups of the other lists.
@@ -113,7 +112,7 @@ internal fun InboxTopBar(state: HomeUiState?, onBack: (() -> Unit)?, viewModel: 
                 stringResource(HomeView.INBOX.title),
                 Modifier.semantics { heading() },
                 maxLines = 1,
-                style = pageTitleStyle,
+                style = MaterialTheme.typography.titleLarge,
             )
             if (state != null) {
                 val inbox = state.inbox
@@ -126,7 +125,7 @@ internal fun InboxTopBar(state: HomeUiState?, onBack: (() -> Unit)?, viewModel: 
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.labelMedium,
                 )
             }
         }

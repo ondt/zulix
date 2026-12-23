@@ -416,7 +416,7 @@ private fun ChannelTopicsContent(
                 title = {
                     ChannelBarTitle(channel) { withSymbol ->
                         Column {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 if (withSymbol) ChannelIcon(channel)
                                 Text(
                                     channel?.name.orEmpty(),
@@ -429,7 +429,7 @@ private fun ChannelTopicsContent(
                             val changes = state?.let { viewChanges(it.view, it.query) }.orEmpty()
                             Text(
                                 if (changes.isEmpty()) stringResource(R.string.channel_topics) else changes.joinToString(", "),
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MaterialTheme.typography.labelMedium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 color = if (changes.isEmpty()) colors.onSurfaceVariant else colors.primary,

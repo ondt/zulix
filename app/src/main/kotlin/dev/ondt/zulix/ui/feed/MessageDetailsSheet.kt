@@ -35,6 +35,7 @@ import dev.ondt.zulix.ui.components.withTopicCheck
 import dev.ondt.zulix.ui.theme.SourceCode
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.mainButtonColors
+import dev.ondt.zulix.ui.theme.monospaceStyle
 import kotlinx.coroutines.launch
 import java.time.Instant
 
@@ -76,7 +77,7 @@ fun MessageDetailsSheet(
                 Text(
                     remember(text) { text.withTopicCheck((message.conversation as? Conversation.Topic)?.topic) },
                     Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
-                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = SourceCode),
+                    style = monospaceStyle,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }

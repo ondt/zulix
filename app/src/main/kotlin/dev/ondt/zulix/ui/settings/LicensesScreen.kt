@@ -51,6 +51,7 @@ import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.content.MessageContentView
 import dev.ondt.zulix.ui.theme.SourceCode
 import dev.ondt.zulix.ui.theme.messageTextStyle
+import dev.ondt.zulix.ui.theme.monospaceStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
@@ -114,7 +115,7 @@ fun LicenseTextScreen(name: String, onBack: () -> Unit) {
             }
         }
     }
-    val mono = MaterialTheme.typography.bodySmall.copy(fontFamily = SourceCode, fontSize = 12.sp, lineHeight = 17.sp)
+    val mono = monospaceStyle
     // Source Code Pro's characters are all 0.6 em wide.
     val charWidth = with(LocalDensity.current) { (mono.fontSize * 0.6f).toPx() }
     val margin = with(LocalDensity.current) { Margin.toPx() }

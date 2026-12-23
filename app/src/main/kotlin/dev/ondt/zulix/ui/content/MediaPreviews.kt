@@ -99,6 +99,7 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.morphSpot
 import dev.ondt.zulix.ui.rememberMorphSpot
+import dev.ondt.zulix.ui.theme.MessageTypography
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.messageFont
 import dev.ondt.zulix.ui.theme.webEm
@@ -180,7 +181,7 @@ private fun MissingPicture(@StringRes reason: Int, modifier: Modifier) = Box(mod
         textAlign = TextAlign.Center,
         overflow = TextOverflow.Ellipsis,
         autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 14.sp),
-        style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalTextStyle.current.fontFamily, lineHeight = 1.25.em),
+        style = MessageTypography.bodySmall.copy(fontFamily = LocalTextStyle.current.fontFamily, lineHeight = 1.25.em),
     )
 }
 

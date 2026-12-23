@@ -568,7 +568,7 @@ private fun Participants(senders: List<Int>, realm: RealmState, max: Int = MAX_A
                 Modifier.padding(start = 2.dp),
                 maxLines = 1,
                 style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
