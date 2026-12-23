@@ -73,9 +73,8 @@ import dev.ondt.zulix.data.LoginException
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.home.ChannelAction
 import dev.ondt.zulix.ui.home.ChannelTouch
-import dev.ondt.zulix.ui.theme.AppFont
 import dev.ondt.zulix.ui.theme.BadgeColors
-import dev.ondt.zulix.ui.theme.LocalAppFont
+import dev.ondt.zulix.ui.theme.Roboto
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.filledButtonColors
 import dev.ondt.zulix.ui.toScreen
@@ -170,9 +169,9 @@ private const val CROSSFADE_MS = 200
 
 /**
  * The unread count in every list, sized as the web app's (app_components.css .unread_count):
- * digits at 0.8571em of the base at normal weight, so 14sp, on a box 1.3333em of that,
- * 18.5sp, with 4sp each side and 4sp corners. Like there it has no minimum width: every
- * digit of a font is as wide, so one digit is always a 15 by 18.5 pill. Callers
+ * digits at 0.8571em of the base at normal weight, so 14sp there and 13sp in Roboto, on a box
+ * of 18.5sp, with 4sp each side and 4sp corners. Like there it has no minimum width: every
+ * digit of Roboto is as wide, so one digit is always a 15 by 18.5 pill. Callers
  * choose the colors from [dev.ondt.zulix.ui.theme.ZulixColors]: a channel's shade in the
  * Inbox ([dev.ondt.zulix.ui.theme.ZulixColors.inboxBadge]), the web app's grey elsewhere
  * ([dev.ondt.zulix.ui.theme.ZulixColors.listBadge]), or no fill for muted conversations
@@ -201,14 +200,14 @@ fun UnreadCount(
             .clearAndSetSemantics { contentDescription = spoken },
         contentAlignment = Alignment.Center,
     ) {
-        Text(if (count > 999) "999+" else "$count", color = colors.text, style = unreadCountStyle(LocalAppFont.current))
+        Text(if (count > 999) "999+" else "$count", color = colors.text, style = UnreadCountStyle)
     }
 }
 
-private fun unreadCountStyle(font: AppFont) = TextStyle(
-    fontFamily = font.family,
+private val UnreadCountStyle = TextStyle(
+    fontFamily = Roboto,
     fontWeight = FontWeight.Normal,
-    fontSize = font.size(14f),
+    fontSize = 13.sp,
     lineHeight = 18.5.sp,
     lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
 )

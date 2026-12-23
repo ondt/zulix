@@ -20,7 +20,7 @@ list fall under its `Files: *` entry: Apache-2.0, copyright Dropbox, Kandra Labs
 | Ionicons, through Zulip | 2 drawables | MIT (Expat) |
 | Material Icons and Symbols by Google | 47 drawables | Apache-2.0 |
 | Font Awesome 4.7 | 14 drawables | OFL-1.1 |
-| Source Sans 3 and Source Code Pro by Adobe | 3 fonts | OFL-1.1 |
+| Source Code Pro by Adobe | 1 font | OFL-1.1 |
 | Roboto by Google | 2 fonts | OFL-1.1 |
 | KaTeX fonts | 20 fonts | OFL-1.1 |
 | Noto Color Emoji by Google | 1620 pictures | OFL-1.1 |
@@ -598,12 +598,6 @@ License: OFL-1.1 (FontAwesome-OFL.md)
 ## Fonts
 
 ```text
-Files: app/src/main/res/font/source_sans.ttf
-       app/src/main/res/font/source_sans_italic.ttf
-Source: Source Sans 3, version 3.052, variable fonts, https://github.com/adobe-fonts/source-sans
-Copyright: 2010-2024 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'
-License: OFL-1.1 (SourceSans-OFL.md)
-
 Files: app/src/main/res/font/source_code.ttf
 Source: Source Code Pro, variable font (version 1.026 of its upright style),
  https://github.com/adobe-fonts/source-code-pro
@@ -615,8 +609,7 @@ Files: app/src/main/res/font/roboto.ttf
 Source: Roboto, version 3.016, variable fonts, https://github.com/googlefonts/roboto-3-classic
 Copyright: 2011 The Roboto Project Authors (https://github.com/googlefonts/roboto-classic)
 License: OFL-1.1 (Roboto-OFL.md)
-Comment: Reduced by tools/generate-roboto.py to the characters Source Sans 3 has too, the normal
- width and the weights from 400 to 700.
+Comment: Reduced by tools/generate-roboto.py to the characters, the width and the weights Zulix uses.
 
 Files: app/src/main/assets/katex/*.ttf
 Source: KaTeX 0.17.0, https://katex.org

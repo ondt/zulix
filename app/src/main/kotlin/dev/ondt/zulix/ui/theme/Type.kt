@@ -1,0 +1,98 @@
+package dev.ondt.zulix.ui.theme
+
+import androidx.compose.material3.Typography
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import dev.ondt.zulix.R
+
+private fun variable(resource: Int, weight: FontWeight, style: FontStyle = FontStyle.Normal) = Font(
+    resource,
+    weight,
+    style,
+    variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)),
+)
+
+/**
+ * What Zulix writes everything in, except code, math and notifications. Bundled, because a phone's own
+ * font isn't always Roboto: Samsung's phones have theirs, and one you can choose.
+ */
+val Roboto = FontFamily(
+    variable(R.font.roboto, FontWeight.Normal),
+    variable(R.font.roboto, FontWeight.Medium),
+    variable(R.font.roboto, FontWeight.SemiBold),
+    variable(R.font.roboto, FontWeight.Bold),
+    variable(R.font.roboto_italic, FontWeight.Normal, FontStyle.Italic),
+    variable(R.font.roboto_italic, FontWeight.SemiBold, FontStyle.Italic),
+    variable(R.font.roboto_italic, FontWeight.Bold, FontStyle.Italic),
+)
+
+val SourceCode = FontFamily(
+    variable(R.font.source_code, FontWeight.Normal),
+    variable(R.font.source_code, FontWeight.Bold),
+)
+
+/** The bullets of lists and the narrow no-break space, which Roboto doesn't have (tools/generate-marks-font.py). */
+val Marks = FontFamily(Font(R.font.marks))
+
+/**
+ * [Roboto]'s measures in em, from the upright font at weight 400: what's drawn around or beside text by
+ * hand needs them.
+ */
+object RobotoMetrics {
+    /** How far a line's own height reaches above and below the baseline (the hhea table). */
+    const val ASCENT = 0.928f
+    const val DESCENT = 0.244f
+
+    /** The middle of a line, above the baseline: where the web app's align-self: center puts an icon in a line of text. */
+    const val MIDDLE = (ASCENT - DESCENT) / 2
+    const val X_HEIGHT = 0.528f
+
+    /** The width of "0", which is CSS's ch. Every digit is as wide. */
+    const val DIGIT_WIDTH = 0.562f
+    const val SPACE_WIDTH = 0.248f
+}
+
+/**
+ * Material's own sizes and weights, on lines of Zulix's own. Where the web app has the same kind of
+ * text, the line follows it, relative to its 16px text on a 140% line (WEB_FONT_SIZE_PX_DEFAULT and
+ * WEB_LINE_HEIGHT_PERCENT_DEFAULT): bodyLarge is that text's line, and labelMedium a date divider's.
+ * Zulix doesn't follow your web font size setting; the phone's font size applies on top instead.
+ */
+internal val ZulixTypography = Typography().run {
+    fun TextStyle.on(line: Double) = copy(fontFamily = Roboto, lineHeight = line.sp, letterSpacing = 0.sp)
+    Typography(
+        displayLarge = displayLarge.on(75.582),
+        displayMedium = displayMedium.on(59.67),
+        displaySmall = displaySmall.on(47.736),
+        headlineLarge = headlineLarge.on(42.432),
+        headlineMedium = headlineMedium.on(34.476),
+        headlineSmall = headlineSmall.on(29.835),
+        titleLarge = titleLarge.on(26.52),
+        titleMedium = titleMedium.on(22.542),
+        titleSmall = titleSmall.on(19.0),
+        bodyLarge = bodyLarge.on(22.5),
+        bodyMedium = bodyMedium.on(20.0),
+        bodySmall = bodySmall.on(18.564),
+        labelLarge = labelLarge.on(21.216),
+        labelMedium = labelMedium.on(17.901),
+        labelSmall = labelSmall.on(15.249),
+    )
+}
+
+/**
+ * The text of messages, and of whatever else [dev.ondt.zulix.ui.content.MessageContentView] shows.
+ * Roboto at 15 is as wide as the web app's Source Sans 3 at 16, and between as tall by its small
+ * letters (14.5) and by its capitals (14.9).
+ */
+val messageTextStyle = ZulixTypography.bodyLarge.copy(fontSize = 15.sp)
+
+/**
+ * One em of the web app's 16px text, in ems of [messageTextStyle]. The web app's sizes in em that
+ * aren't Roboto's text, such as those of emoji, pictures and code, are times this.
+ */
+const val WEB_EM = 16f / 15

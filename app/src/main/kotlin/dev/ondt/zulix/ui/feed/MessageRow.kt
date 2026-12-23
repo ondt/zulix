@@ -92,7 +92,6 @@ import dev.ondt.zulix.ui.history.editHistory
 import dev.ondt.zulix.ui.history.editHistoryAction
 import dev.ondt.zulix.ui.home.nameStyle
 import dev.ondt.zulix.ui.home.recipientBarName
-import dev.ondt.zulix.ui.theme.LocalAppFont
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.messageTextStyle
 import dev.ondt.zulix.ui.widget.MessageBody
@@ -632,11 +631,10 @@ private fun Modifier.dateClickable(onClick: (() -> Unit)?): Modifier =
 
 /**
  * As in the web app, a little larger than the messages: 1.0714em of the base on a 1.2 line
- * (message_header.css .message-header-contents), so 17sp on 20.5sp.
+ * (message_header.css .message-header-contents), so 17sp there and 16sp in Roboto, on 20.5sp.
  */
 internal val RecipientBarText
     @Composable get() = MaterialTheme.typography.bodyLarge.copy(
-        fontSize = LocalAppFont.current.size(17f),
         lineHeight = 20.5.sp,
         fontWeight = FontWeight.SemiBold,
     )
@@ -672,6 +670,6 @@ private fun dayName(date: LocalDate): String {
  * never makes the sender line taller.
  */
 private val MessageTimeStyle @Composable get() = MaterialTheme.typography.bodySmall.copy(
-    fontSize = LocalAppFont.current.size(15f),
+    fontSize = 14.sp,
     lineHeight = 19.sp,
 )

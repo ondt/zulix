@@ -53,8 +53,6 @@ import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.home.ChannelAction
 import dev.ondt.zulix.ui.home.ChannelTouch
 import dev.ondt.zulix.ui.home.ChannelTouches
-import dev.ondt.zulix.ui.theme.AppFont
-import dev.ondt.zulix.ui.theme.LocalAppFont
 import dev.ondt.zulix.ui.theme.ZulixTheme
 
 // region Zulip account
@@ -162,7 +160,7 @@ private val PREVIEW = listOf("1f604", "1f44d", "1f680", "1f389")
 fun AppSettingsScreen(onBack: () -> Unit, onNavigate: (Screen) -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
     val markReadOnScroll by viewModel.markReadOnScroll.collectAsStateWithLifecycle()
     val desktopMarkReadOnScroll by viewModel.desktopMarkReadOnScroll.collectAsStateWithLifecycle()
-    AppSettingsContent(markReadOnScroll, onBack, onNavigate, viewModel::setMarkReadOnScroll, desktopMarkReadOnScroll, viewModel::setFont)
+    AppSettingsContent(markReadOnScroll, onBack, onNavigate, viewModel::setMarkReadOnScroll, desktopMarkReadOnScroll)
 }
 
 /** [desktopMarkReadOnScroll] is the account's own setting, or null before Zulix has heard it. */
@@ -173,7 +171,6 @@ fun AppSettingsContent(
     onNavigate: (Screen) -> Unit,
     onSetMarkReadOnScroll: (MarkReadOnScroll) -> Unit = {},
     desktopMarkReadOnScroll: MarkReadOnScroll? = null,
-    onSetFont: (AppFont) -> Unit = {},
 ) = SettingsPage(stringResource(R.string.settings_app), onBack) {
     PageNote(stringResource(R.string.settings_app_note))
     SectionDivider()
@@ -188,9 +185,6 @@ fun AppSettingsContent(
     }
     SectionDivider()
 
-    Section { FontChoices(onSetFont) }
-    SectionDivider()
-
     PageRow(R.drawable.ic_edit, stringResource(R.string.customize_tabs), stringResource(R.string.settings_customize_tabs_summary)) {
         onNavigate(Screen.CustomizeTabs)
     }
@@ -199,18 +193,6 @@ fun AppSettingsContent(
     }
     PageRow(R.drawable.ic_smile, stringResource(R.string.message_menu), stringResource(R.string.message_menu_summary)) {
         onNavigate(Screen.MessageMenuSettings)
-    }
-}
-
-/** Each font's name is written in it. */
-@Composable
-private fun FontChoices(onSelect: (AppFont) -> Unit) {
-    val selected = LocalAppFont.current
-    SectionHeading(stringResource(R.string.settings_font))
-    Column(Modifier.selectableGroup()) {
-        for (font in AppFont.entries) {
-            ChoiceRow(stringResource(font.title), font == selected, titleFont = font.family) { onSelect(font) }
-        }
     }
 }
 

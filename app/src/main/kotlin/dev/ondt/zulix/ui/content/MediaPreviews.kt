@@ -99,7 +99,7 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.morphSpot
 import dev.ondt.zulix.ui.rememberMorphSpot
-import dev.ondt.zulix.ui.theme.LocalAppFont
+import dev.ondt.zulix.ui.theme.WEB_EM
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.delay
 
@@ -111,11 +111,11 @@ import kotlinx.coroutines.delay
  */
 private const val WEB_PX = 1f / 14
 
-/** One em of the current text, in dp, the same in every font ([dev.ondt.zulix.ui.theme.AppFont.webEm]). */
+/** One em of the web app's text beside the current text ([WEB_EM]), in dp. */
 @Composable
 private fun emDp(style: TextStyle = LocalTextStyle.current): Dp {
     val size = if (style.fontSize.isSp) style.fontSize else 16.sp
-    return with(LocalDensity.current) { size.toDp() } * LocalAppFont.current.webEm
+    return with(LocalDensity.current) { size.toDp() } * WEB_EM
 }
 
 /** --color-background-image-thumbnail: shows through the 3px frame around each preview. */
@@ -546,7 +546,7 @@ internal fun pictureContent(inlines: List<Inline>, style: TextStyle): Map<String
     val environment = LocalContentEnvironment.current
     val em = emDp(style)
     // What a placeholder's em is.
-    val textSize = em / LocalAppFont.current.webEm
+    val textSize = em / WEB_EM
     val box = em * (10f * environment.mediaPreviewSize / 100f)
     // The web app lets these run past the text; here they stop short of the screen's edge.
     val limit = (LocalConfiguration.current.screenWidthDp * 0.75f).dp
@@ -686,7 +686,7 @@ internal fun AudioPlayer(media: Block.Media) {
     val duration = if (isThis && state.duration > 0) state.duration else headerDuration
     val fraction = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
     val small = LocalTextStyle.current.copy(
-        fontSize = LocalAppFont.current.size(13f),
+        fontSize = 12.sp,
         lineHeight = 18.sp,
         fontFeatureSettings = "tnum",
         color = colors.textMuted,

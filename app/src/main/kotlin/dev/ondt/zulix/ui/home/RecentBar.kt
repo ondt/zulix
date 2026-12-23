@@ -144,7 +144,7 @@ fun RecentTopBar(onBack: (() -> Unit)?, onSearch: () -> Unit, viewModel: RecentV
     }
 }
 
-/** Material's 14sp button and chip label, in the SemiBold of Zulix's Source Sans or Roboto's Medium. */
+/** Material's 14sp button and chip label, on Material's 20sp line. */
 internal val controlLabel @Composable get() = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp, lineHeight = 20.sp)
 
 /**

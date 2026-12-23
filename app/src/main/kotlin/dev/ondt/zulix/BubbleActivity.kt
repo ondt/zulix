@@ -5,7 +5,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -17,8 +16,6 @@ import dev.ondt.zulix.data.debug.StartTimes
 import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.ui.BubbleApp
 import dev.ondt.zulix.ui.Screen
-import dev.ondt.zulix.ui.theme.FontSetting
-import dev.ondt.zulix.ui.theme.LocalAppFont
 import javax.inject.Inject
 
 /**
@@ -32,8 +29,6 @@ class BubbleActivity : ComponentActivity() {
 
     @Inject lateinit var userInput: UserInput
 
-    @Inject lateinit var fonts: FontSetting
-
     override fun onCreate(savedInstanceState: Bundle?) {
         StartTimes.runsWithoutScreen()
         super.onCreate(savedInstanceState)
@@ -41,11 +36,8 @@ class BubbleActivity : ComponentActivity() {
         val conversation = MessageNotifications.conversation(intent) ?: return finish()
         setContent {
             val state by sessions.state.collectAsStateWithLifecycle()
-            val font by fonts.font.collectAsStateWithLifecycle()
             when (val current = state) {
-                is SessionState.LoggedIn -> font?.let {
-                    CompositionLocalProvider(LocalAppFont provides it) { BubbleApp(current, conversation, ::openInApp) }
-                }
+                is SessionState.LoggedIn -> BubbleApp(current, conversation, ::openInApp)
 
                 // Logging out cancels the notifications and so their bubbles; this is only a moment.
                 is SessionState.LoggedOut -> LaunchedEffect(Unit) { openInApp(null) }

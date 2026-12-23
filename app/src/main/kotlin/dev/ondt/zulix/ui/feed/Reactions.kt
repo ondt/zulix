@@ -43,7 +43,6 @@ import dev.ondt.zulix.core.session.reactionPills
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.EmojiImage
 import dev.ondt.zulix.ui.content.InterelementSpace
-import dev.ondt.zulix.ui.theme.LocalAppFont
 import dev.ondt.zulix.ui.theme.ZulixTheme
 
 /** One emoji under a message. */
@@ -61,7 +60,7 @@ data class ReactionChip(
 
 /*
  * The pill is the web app's, scaled to our message text. The web app sizes it for 14px message text and
- * ours is 16sp, or what looks as big in Roboto, so every size below is the web app's times 16/14, about
+ * ours looks as big as 16sp there, so every size below is the web app's times 16/14, about
  * 1.14, rounded to half a dp. The pill is drawn smaller than 48dp, but Compose still takes a touch within
  * 48dp of it as a tap on it, picking the nearest pill.
  */
@@ -82,12 +81,12 @@ private val ReactionPadding = PaddingValues(start = 4.5.dp, end = 5.5.dp, top = 
 private val ReactionItemMargin = 3.5.dp
 private val ReactionEmojiMarginVertical = 1.dp
 
-/** 12.6px count on a 13px line. */
-private val ReactionCountSize = 14.5f
+/** 12.6px count on a 13px line: 14.5sp in the web app's font, 13.5sp in Roboto. */
+private val ReactionCountSize = 13.5.sp
 private val ReactionCountLine = 15.sp
 
-/** 0.8em of the 14px text: 11.2px. */
-private val ReactionNameSize = 13f
+/** 0.8em of the 14px text: 11.2px, so 13sp in the web app's font and 12sp in Roboto. */
+private val ReactionNameSize = 12.sp
 
 /** 4px between pills, across and down. */
 private val ReactionGap = 4.5.dp
@@ -168,7 +167,7 @@ private fun ReactionChip(chip: ReactionChip, onToggle: (() -> Unit)?, onShowReac
                 Modifier.padding(horizontal = ReactionItemMargin).widthIn(max = 160.dp),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                style = text.copy(fontSize = LocalAppFont.current.size(ReactionNameSize)),
+                style = text.copy(fontSize = ReactionNameSize),
                 color = colors.reactionText,
             )
         } else {
@@ -186,7 +185,7 @@ private fun ReactionChip(chip: ReactionChip, onToggle: (() -> Unit)?, onShowReac
             Modifier.padding(horizontal = ReactionItemMargin).clearAndSetSemantics {},
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            style = text.copy(fontSize = LocalAppFont.current.size(ReactionCountSize), lineHeight = ReactionCountLine),
+            style = text.copy(fontSize = ReactionCountSize, lineHeight = ReactionCountLine),
             color = colors.reactionText,
             fontWeight = if (chip.isYours) FontWeight.SemiBold else FontWeight.Normal,
         )

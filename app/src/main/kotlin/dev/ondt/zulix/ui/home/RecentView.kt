@@ -93,7 +93,6 @@ import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.content.InlineText
 import dev.ondt.zulix.ui.feed.directNamesWithStatus
 import dev.ondt.zulix.ui.feed.namesWithStatus
-import dev.ondt.zulix.ui.theme.LocalAppFont
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.toScreen
 import dev.ondt.zulix.ui.use24HourTime
@@ -573,7 +572,7 @@ private fun TimeText(time: String, unread: Boolean) = Text(
     Modifier.padding(start = 8.dp),
     color = if (unread) ZulixTheme.colors.brandText else ZulixTheme.colors.textMuted,
     maxLines = 1,
-    style = MaterialTheme.typography.bodySmall.copy(fontSize = LocalAppFont.current.size(13f)),
+    style = MaterialTheme.typography.bodySmall,
 )
 
 /** The @ and the unread count, which marks the conversation as read when tapped. Compose widens its touch target to 48dp. */

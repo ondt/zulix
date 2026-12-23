@@ -43,7 +43,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -74,8 +73,6 @@ import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.ServerRequest
 import dev.ondt.zulix.ui.home.ChannelTouchSettings
 import dev.ondt.zulix.ui.home.ChannelTouches
-import dev.ondt.zulix.ui.theme.AppFont
-import dev.ondt.zulix.ui.theme.FontSetting
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -98,7 +95,6 @@ class SettingsViewModel @Inject constructor(
     drafts: DraftStore,
     unseenFailures: UnseenFailures,
     private val channelTouchSettings: ChannelTouchSettings,
-    private val fontSetting: FontSetting,
     @param:AppScope private val appScope: CoroutineScope,
 ) : ViewModel() {
     /** The login's account from the first frame, as it was when the screen opened, until the saved one is read. */
@@ -152,8 +148,6 @@ class SettingsViewModel @Inject constructor(
     val channelTouches: StateFlow<ChannelTouches?> = channelTouchSettings.touches
 
     fun changeChannelTouches(change: (ChannelTouches) -> ChannelTouches) = channelTouchSettings.change(change)
-
-    fun setFont(font: AppFont) = fontSetting.choose(font)
 
     fun dismissPushesWhileOnlineHint() {
         appScope.launch { hints.dismissPushesWhileOnline() }
@@ -409,18 +403,17 @@ internal fun SwitchRow(title: String, isOn: Boolean, onChange: (Boolean) -> Unit
 
 /** One of several to choose from, with a line on what it does if the name doesn't say. */
 @Composable
-internal fun ChoiceRow(title: String, isSelected: Boolean, summary: String? = null, titleFont: FontFamily? = null, onSelect: () -> Unit) =
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(isSelected, role = Role.RadioButton, onClick = onSelect),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RadioButton(isSelected, onClick = null)
-        Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
-            Text(title, fontFamily = titleFont)
-            summary?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = ZulixTheme.colors.textMuted) }
-        }
+internal fun ChoiceRow(title: String, isSelected: Boolean, summary: String? = null, onSelect: () -> Unit) = Row(
+    Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(isSelected, role = Role.RadioButton, onClick = onSelect),
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    RadioButton(isSelected, onClick = null)
+    Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+        Text(title)
+        summary?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = ZulixTheme.colors.textMuted) }
     }
+}
 
 /** A one-time note, gone for good once dismissed. */
 @Composable
