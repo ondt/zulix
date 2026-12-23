@@ -1,6 +1,5 @@
 package dev.ondt.zulix.ui.home
 
-import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
@@ -9,18 +8,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
@@ -34,61 +29,16 @@ import dev.ondt.zulix.core.recent.RecentSortBy
 import dev.ondt.zulix.core.recent.RecentView
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.components.AppIcon
-import dev.ondt.zulix.ui.components.AppIconButton
-import dev.ondt.zulix.ui.components.FieldTopBar
 import dev.ondt.zulix.ui.components.GroupMargin
-import dev.ondt.zulix.ui.components.PillField
 import dev.ondt.zulix.ui.components.controlLabel
 import dev.ondt.zulix.ui.theme.ZulixTheme
 
 // What's above Recent's rows: the field that finds a conversation by its name, then the filters that are set.
 
-/**
- * Recent's top bar: "Find a conversation", which filters the list under it as you type, and in it
- * View, which opens [RecentViewSheet]. A tap into it makes room for finding: its arrow, or back,
- * leaves that and clears the text.
- */
+/** Recent's top bar: "Find a conversation", and in it View, which opens [RecentViewSheet]. */
 @Composable
-fun RecentTopBar(onBack: (() -> Unit)?, viewModel: RecentViewModel = hiltViewModel()) {
-    val focusManager = LocalFocusManager.current
-    val isFinding = viewModel.isFinding
-    val leave = {
-        viewModel.field.clearText()
-        focusManager.clearFocus()
-    }
-    BackHandler(isFinding, leave)
-    DisposableEffect(viewModel) { onDispose { viewModel.isFieldFocused = false } }
-    val hasBack = onBack != null && !isFinding
-    FieldTopBar(
-        start = { if (hasBack) AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.back), onBack, iconSize = 24.dp) },
-        hasStart = hasBack,
-    ) {
-        PillField(
-            viewModel.field,
-            stringResource(R.string.recent_find),
-            stringResource(R.string.recent_clear_filter),
-            isFinding,
-            Modifier.weight(1f).onFocusChanged { viewModel.isFieldFocused = it.isFocused },
-            end = {
-                AppIconButton(
-                    R.drawable.ic_symbol_tune,
-                    stringResource(R.string.recent_view),
-                    {
-                        focusManager.clearFocus()
-                        viewModel.isViewOpen = true
-                    },
-                    iconSize = 24.dp,
-                )
-            },
-        ) {
-            if (isFinding) {
-                AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.recent_stop_finding), leave, iconSize = 24.dp)
-            } else {
-                AppIcon(R.drawable.ic_filter_alt, size = 24.dp)
-            }
-        }
-    }
-}
+fun RecentTopBar(onBack: (() -> Unit)?, viewModel: RecentViewModel = hiltViewModel()) =
+    FindTopBar(viewModel.finding, stringResource(R.string.recent_find), onBack, onView = { viewModel.isViewOpen = true })
 
 /** Under the top bar, scrolling with the list: a chip for everything that's set, which takes it back. */
 @Composable
@@ -110,7 +60,7 @@ internal fun RecentChips(ui: RecentUiState, viewModel: RecentViewModel) {
 }
 
 /** Something in the view that isn't at its default, and how to put it back. */
-private class SetFilter(@param:DrawableRes val icon: Int, val label: String, val remove: () -> Unit)
+internal class SetFilter(@param:DrawableRes val icon: Int, val label: String, val remove: () -> Unit)
 
 /** In the order of the sheet. */
 @Composable
@@ -137,7 +87,7 @@ private fun setFilters(ui: RecentUiState, viewModel: RecentViewModel): List<SetF
 }
 
 @Composable
-private fun RemovableChip(chip: SetFilter) {
+internal fun RemovableChip(chip: SetFilter) {
     val colors = ZulixTheme.colors
     val remove = stringResource(R.string.recent_remove)
     InputChip(

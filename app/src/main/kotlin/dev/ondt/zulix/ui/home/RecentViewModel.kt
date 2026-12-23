@@ -1,7 +1,5 @@
 package dev.ondt.zulix.ui.home
 
-import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -70,19 +68,14 @@ class RecentViewModel @Inject constructor(sessions: SessionManager, private val 
     private val login = sessions.requireLogin()
     private val session = login.session
 
-    /** The text in "Find a conversation", which isn't kept, as in the web app. */
-    val field = TextFieldState()
+    /** "Find a conversation". */
+    val finding = Finding()
+    val field get() = finding.field
 
     /** Whether the sheet with the filters and the sorting is open. */
     var isViewOpen by mutableStateOf(false)
 
     private val query = snapshotFlow { field.text.toString() }
-
-    /** Whether the field has the focus. */
-    var isFieldFocused by mutableStateOf(false)
-
-    /** From the tap into the field until it's left: the top bar and the list are then about finding by name. */
-    val isFinding by derivedStateOf { isFieldFocused || field.text.isNotEmpty() }
 
     /** Asks the server for as long as it's collected, so only while direct messages are shown. */
     val presence: Flow<Presence?> = session.presence

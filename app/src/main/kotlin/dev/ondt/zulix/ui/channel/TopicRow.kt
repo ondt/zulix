@@ -95,7 +95,7 @@ internal fun rememberTopicTimes(realm: RealmState, now: Instant): TopicTimes {
 
 private val timeStyle: TextStyle @Composable get() = MaterialTheme.typography.bodySmall
 
-/** Of a muted topic: its name, icons and count. */
+/** How much is left of what's muted: of a topic, its name, icons and count. */
 internal const val MUTED = 0.62f
 
 /** Of a muted topic's time, which is small and grey already: any less wouldn't be readable. */

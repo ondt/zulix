@@ -4,10 +4,13 @@ import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.TopicVisibility
+import dev.ondt.zulix.core.model.User
+import dev.ondt.zulix.core.recent.directMatches
 import dev.ondt.zulix.core.recent.matches
 import dev.ondt.zulix.core.session.InboxView
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.inboxConversations
+import dev.ondt.zulix.ui.compose.folded
 import java.time.Instant
 
 // What the home tabs show, worked out from the live state. Ordering follows the web app.
@@ -143,3 +146,40 @@ fun RealmState.directConversations(saved: Map<Conversation, Message>): List<Conv
     recentDirect.entries.sortedByDescending { it.value }.map { (conversation, newestId) ->
         row(conversation, saved[conversation]?.takeIf { it.id >= newestId })
     }
+
+/**
+ * The channels with [query] in their name: every word of it begins one of the name's, in any order. A folder
+ * named so has all of its channels. As the web app's filter of the channel list (stream_list_sort.ts), which
+ * brings the inactive ones along.
+ */
+fun List<ChannelGroup>.found(query: String): List<ChannelGroup> = mapNotNull { group ->
+    val rows = group.active + group.inactive
+    val isFolderFound = (group.section as? ChannelSection.Folder)?.name?.hasWords(query) == true
+    val found = if (isFolderFound) rows else rows.filter { it.channel.name.hasWords(query) }
+    if (found.isEmpty()) null else group.copy(active = found, inactive = emptyList())
+}
+
+fun String.hasWords(query: String): Boolean {
+    val words = folded().split(WordEnds)
+    return query.folded().split(WordEnds).all { part -> words.any { it.startsWith(part) } }
+}
+
+private val WordEnds = Regex("[\\s:/_-]+")
+
+/** What you could subscribe to. */
+fun RealmState.availableChannels(): List<Channel> = otherChannels.values.filterNot { it.isArchived }.byName()
+
+/** Yours and others. */
+fun RealmState.archivedChannels(): List<Channel> = (channels.values + otherChannels.values).filter { it.isArchived }.byName()
+
+private fun List<Channel>.byName() = sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+
+/** Whether one of the people in it is who [query] names, yourself only in the one with yourself (pm_list_data.ts). */
+fun RealmState.isFound(conversation: Conversation.Direct, query: String): Boolean =
+    directMatches(query, conversation.recipientIds(selfUserId).mapNotNull(users::get))
+
+/** The people [query] names that you have no conversation with yet, in their order in New conversation. */
+fun RealmState.peopleToWriteTo(query: String): List<User> = users.values.filter { user ->
+    user.id != selfUserId && user.isActive && !user.isBot && user.id !in mutedUserIds &&
+        Conversation.Direct.of(listOf(user.id), selfUserId) !in recentDirect && directMatches(query, listOf(user))
+}.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })

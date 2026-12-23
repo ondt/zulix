@@ -31,8 +31,6 @@ data class ZulixColors(
     /** The web app's grey unread counter. */
     val countBadge: Color,
     val countBadgeText: Color,
-    /** Muted conversations: just the number, in a quieter color. */
-    val quietBadgeText: Color,
     /**
      * The round counts on the tabs: the web app's counter grey, hsl(240 10% 50%), drawn solid, and
      * bluer on dark.
@@ -207,9 +205,6 @@ data class ZulixColors(
      */
     val visibilityMarker get() = (if (isDark) Color.White else Color.Black).copy(alpha = 0.45f)
 
-    /** A row's name: grey for a muted one, which can still be opened, so it stays as readable as other text. */
-    fun rowTitle(isMuted: Boolean): Color = if (isMuted) textMuted else text
-
     /**
      * The chevron between a channel and a topic in a recipient bar, and in lists drawn like one:
      * the web app's --color-message-header-icon-non-interactive, black or white at 30%
@@ -222,9 +217,6 @@ data class ZulixColors(
 
     /** The same grey over another [fill]. */
     fun badgeOn(fill: Color) = BadgeColors(countBadge.compositeOver(fill), countBadgeText)
-
-    /** A muted conversation's count: just the number, quietly, as in the web app. */
-    val mutedBadge get() = BadgeColors(Color.Transparent, quietBadgeText)
 }
 
 /** How much of a channel's color a shade gets, on the dark and light theme, on the web app's scale. [BAR] is its recipient bar. */
@@ -297,7 +289,6 @@ val LightColors = ZulixColors(
     divider = hsl(0, 0, 0, 10),
     countBadge = hsl(240, 10, 50, 20),
     countBadgeText = hsl(0, 0, 0, 90),
-    quietBadgeText = hsl(240, 15, 50),
     tabBadge = hsl(240, 10, 50), // 4.6:1 with white
     tabBadgeText = Color.White,
     composeArea = hsl(232, 30, 92),
@@ -385,7 +376,6 @@ val DarkColors = ZulixColors(
     divider = hsl(0, 0, 100, 10),
     countBadge = hsl(240, 10, 50, 35),
     countBadgeText = hsl(0, 0, 100, 85),
-    quietBadgeText = hsl(240, 15, 65),
     tabBadge = Color(0xFF6A6A98), // 3.2:1 on the bar, 5.0:1 with white
     tabBadgeText = Color.White,
     composeArea = hsl(228, 11, 17),

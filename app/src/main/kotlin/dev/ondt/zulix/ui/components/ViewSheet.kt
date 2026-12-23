@@ -115,63 +115,72 @@ fun SheetHeading(text: Int) = Text(
 /**
  * One of a few: Material's connected buttons, each as wide as its label needs. The chosen one has a
  * check, or each has the [icon] of its own. Where the labels don't fit beside each other, the icons
- * go first, and then, as with large text, it's a list of radio buttons.
+ * go first, and then, as with large text, it's a list of radio buttons, or [ifTooWide].
  */
 @Composable
-fun <T> ChoiceGroup(choices: List<Pair<T, String>>, chosen: T, onChoose: (T) -> Unit, icon: ((T) -> Int)? = null) =
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val measurer = rememberTextMeasurer()
-        val style = controlLabel
-        val density = LocalDensity.current
-        val gap = ButtonGroupDefaults.ConnectedSpaceBetween
-        val bare = choices.map { (_, label) ->
-            with(density) { measurer.measure(label, style, maxLines = 1).size.width.toDp() } + ButtonPadding * 2
-        }
-        val withIcons = choices.mapIndexed { index, (choice, _) ->
-            bare[index] + if (icon != null || choice == chosen) IconSize + IconGap else 0.dp
-        }
-        fun fits(widths: List<Dp>) = widths.fold(gap * (choices.size - 1)) { sum, width -> sum + width } <= maxWidth
+fun <T> ChoiceGroup(
+    choices: List<Pair<T, String>>,
+    chosen: T,
+    onChoose: (T) -> Unit,
+    icon: ((T) -> Int)? = null,
+    ifTooWide: (@Composable () -> Unit)? = null,
+) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val measurer = rememberTextMeasurer()
+    val style = controlLabel
+    val density = LocalDensity.current
+    val gap = ButtonGroupDefaults.ConnectedSpaceBetween
+    val bare = choices.map { (_, label) ->
+        with(density) { measurer.measure(label, style, maxLines = 1).size.width.toDp() } + ButtonPadding * 2
+    }
+    val withIcons = choices.mapIndexed { index, (choice, _) ->
+        bare[index] + if (icon != null || choice == chosen) IconSize + IconGap else 0.dp
+    }
+    fun fits(widths: List<Dp>) = widths.fold(gap * (choices.size - 1)) { sum, width -> sum + width } <= maxWidth
 
-        val hasIcons = fits(withIcons)
-        if (!hasIcons && (icon == null || !fits(bare))) {
+    val hasIcons = fits(withIcons)
+    if (!hasIcons && (icon == null || !fits(bare))) {
+        if (ifTooWide != null) {
+            ifTooWide()
+        } else {
             Column(Modifier.selectableGroup()) {
                 for ((choice, label) in choices) RadioRow(label, choice == chosen, icon?.invoke(choice)) { onChoose(choice) }
             }
-            return@BoxWithConstraints
         }
-        val widths = if (hasIcons) withIcons else bare
-        val colors = ZulixTheme.colors
-        Row(Modifier.fillMaxWidth().selectableGroup(), Arrangement.spacedBy(gap), Alignment.CenterVertically) {
-            choices.forEachIndexed { index, (choice, label) ->
-                val isChosen = choice == chosen
-                ToggleButton(
-                    checked = isChosen,
-                    onCheckedChange = { if (!isChosen) onChoose(choice) },
-                    modifier = Modifier.weight(widths[index].value).semantics { role = Role.RadioButton },
-                    shapes = when (index) {
-                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                        choices.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                    },
-                    colors = ToggleButtonDefaults.colors(
-                        containerColor = colors.sheetButton,
-                        contentColor = colors.text,
-                        checkedContainerColor = colors.fab,
-                        checkedContentColor = colors.onFab,
-                    ),
-                    // The width is worked out above, to the pixel or so.
-                    contentPadding = PaddingValues(horizontal = ButtonPadding - 1.dp),
-                ) {
-                    val shown = icon?.invoke(choice) ?: R.drawable.ic_symbol_check.takeIf { isChosen }
-                    if (hasIcons && shown != null) {
-                        AppIcon(shown, size = IconSize)
-                        Spacer(Modifier.width(IconGap))
-                    }
-                    Text(label, style = style, maxLines = 1, softWrap = false)
+        return@BoxWithConstraints
+    }
+    val widths = if (hasIcons) withIcons else bare
+    val colors = ZulixTheme.colors
+    Row(Modifier.fillMaxWidth().selectableGroup(), Arrangement.spacedBy(gap), Alignment.CenterVertically) {
+        choices.forEachIndexed { index, (choice, label) ->
+            val isChosen = choice == chosen
+            ToggleButton(
+                checked = isChosen,
+                onCheckedChange = { if (!isChosen) onChoose(choice) },
+                modifier = Modifier.weight(widths[index].value).semantics { role = Role.RadioButton },
+                shapes = when (index) {
+                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    choices.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                },
+                colors = ToggleButtonDefaults.colors(
+                    containerColor = colors.sheetButton,
+                    contentColor = colors.text,
+                    checkedContainerColor = colors.fab,
+                    checkedContentColor = colors.onFab,
+                ),
+                // The width is worked out above, to the pixel or so.
+                contentPadding = PaddingValues(horizontal = ButtonPadding - 1.dp),
+            ) {
+                val shown = icon?.invoke(choice) ?: R.drawable.ic_symbol_check.takeIf { isChosen }
+                if (hasIcons && shown != null) {
+                    AppIcon(shown, size = IconSize)
+                    Spacer(Modifier.width(IconGap))
                 }
+                Text(label, style = style, maxLines = 1, softWrap = false)
             }
         }
     }
+}
 
 private val ButtonPadding = 13.dp
 private val IconSize = 18.dp

@@ -27,7 +27,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * What the Inbox shows and what's folded in it, kept on this phone for each account. The web app keeps
+ * What the Inbox shows and what's folded in it and in the list of channels, kept on this phone for each account. The web app keeps
  * them in the browser's local storage ("inbox-filters" and "inbox_collapsed_containers" in
  * inbox_ui.ts), so they aren't Zulip settings and aren't shared with your other devices.
  */

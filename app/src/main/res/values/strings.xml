@@ -105,6 +105,16 @@
     <string name="inbox_show_all">Show all unread</string>
     <string name="inbox_view_recent">View recent conversations</string>
     <string name="recent_empty">No recent conversations</string>
+    <string name="direct_find">Find someone</string>
+    <string name="direct_none_found">Nobody has that in their name</string>
+    <string name="direct_nothing_unread">No unread direct messages</string>
+    <!-- Above the people who are found by name but whom you haven't written to yet -->
+    <string name="direct_start">Start a conversation</string>
+    <!-- How many are in a group conversation, you included -->
+    <plurals name="direct_people">
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> person</item>
+        <item quantity="other"><xliff:g id="count">%d</xliff:g> people</item>
+    </plurals>
     <string name="direct_empty">No direct messages yet</string>
 
     <!-- Recent conversations -->
@@ -197,6 +207,18 @@
     <string name="topic_unstar_all">Unstar all messages in topic</string>
     <string name="topic_move">Move topic</string>
     <string name="topic_rename">Rename topic</string>
+    <string name="channels_find">Find a channel</string>
+    <string name="channels_none_found">No channel has that in its name</string>
+    <string name="channels_which">Which channels to show</string>
+    <string name="channels_subscribed">Subscribed</string>
+    <string name="channels_available">Available</string>
+    <string name="channels_archived">Archived</string>
+    <string name="channels_available_empty">There are no other channels you can see</string>
+    <string name="channels_archived_empty">No channel is archived</string>
+    <string name="channels_subscribe">Subscribe</string>
+    <string name="channels_create">Create a channel</string>
+    <!-- Under a channel's name: "14 subscribers · What we are reading" -->
+    <string name="channels_about"><xliff:g id="subscribers">%1$s</xliff:g> · <xliff:g id="description">%2$s</xliff:g></string>
     <string name="channels_empty">You aren\'t subscribed to any channels</string>
     <string name="section_direct">Direct messages</string>
     <string name="section_pinned">Pinned channels</string>

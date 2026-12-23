@@ -477,9 +477,9 @@ private fun Quiet(text: String, modifier: Modifier = Modifier) = Text(
 )
 
 @Composable
-private fun TimeText(time: String, unread: Boolean) = Text(
+internal fun TimeText(time: String, unread: Boolean, modifier: Modifier = Modifier.padding(start = 8.dp)) = Text(
     time,
-    Modifier.padding(start = 8.dp),
+    modifier,
     color = if (unread) ZulixTheme.colors.brandText else ZulixTheme.colors.textMuted,
     maxLines = 1,
     style = MaterialTheme.typography.bodySmall,

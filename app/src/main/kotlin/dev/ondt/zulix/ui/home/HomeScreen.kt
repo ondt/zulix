@@ -1,6 +1,5 @@
 package dev.ondt.zulix.ui.home
 
-import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -8,37 +7,30 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -50,8 +42,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -67,14 +57,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -98,17 +86,13 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.debug.StartContentShown
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.TabCrossfade
-import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
-import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.ArchivedMark
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.BesideButton
 import dev.ondt.zulix.ui.components.ChannelIcon
-import dev.ondt.zulix.ui.components.ChannelSquare
 import dev.ondt.zulix.ui.components.ConnectionNotice
-import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.GroupSquare
@@ -118,11 +102,9 @@ import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.WithPresence
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
-import dev.ondt.zulix.ui.components.channelClickable
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.noticeRoom
 import dev.ondt.zulix.ui.components.topicNameText
-import dev.ondt.zulix.ui.content.InlineText
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.drafts.DraftsScreen
 import dev.ondt.zulix.ui.fabLook
@@ -137,12 +119,10 @@ import dev.ondt.zulix.ui.rememberTabSwitch
 import dev.ondt.zulix.ui.search.SearchTab
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.toScreen
-import dev.ondt.zulix.ui.use24HourTime
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
-import java.time.Instant
 
 /** [isCurrent]: whether the home screen is the one showing, rather than under another. */
 @Composable
@@ -262,7 +242,7 @@ fun HomeContent(
                                 } else if (inboxList != null) {
                                     InboxTopBar(state, inboxList, onBack = null)
                                 } else {
-                                    HomeTopBar(tab, onBack = null, actions = { ViewActions(tab, onNavigate) })
+                                    HomeTopBar(tab, onBack = null)
                                 }
                                 Box(Modifier.padding(sides).consumeWindowInsets(sides).fillMaxSize()) {
                                     if (moreScroll != null) {
@@ -334,15 +314,7 @@ fun HomeListContent(
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
     inboxList: LazyListState? = if (view == HomeView.INBOX) rememberLazyListState() else null,
 ) = Scaffold(
-    topBar = {
-        if (inboxList !=
-            null
-        ) {
-            InboxTopBar(state, inboxList, onBack)
-        } else {
-            HomeTopBar(view, onBack, actions = { ViewActions(view, onNavigate) })
-        }
-    },
+    topBar = { if (inboxList != null) InboxTopBar(state, inboxList, onBack) else HomeTopBar(view, onBack) },
     floatingActionButton = { if (state != null) NewMessageButton(onNavigate) },
     snackbarHost = { SnackbarHost(snackbar) },
     containerColor = ZulixTheme.colors.background,
@@ -408,41 +380,20 @@ private fun HomeList(
 
         view == HomeView.RECENT -> RecentList(listPadding, snackbar, onNavigate)
 
-        view == HomeView.CHANNELS -> ChannelsTab(state.channels, lists.touches.channels, listPadding, onNavigate)
+        view == HomeView.CHANNELS -> ChannelsTab(state, lists.touches.channels, listPadding, onNavigate)
 
         view == HomeView.DIRECT -> DirectTab(state, presence, listPadding, onNavigate)
     }
     if (state != null && view != HomeView.RECENT) StartContentShown() // Recent may come a moment later
 }
 
-/**
- * The top bar of a list, as a tab or as its own screen, with the view's own [actions] at its end.
- * Recent's has a field instead: [RecentTopBar]. The Inbox has its own: [InboxTopBar].
- */
-@OptIn(ExperimentalMaterial3Api::class)
+/** The top bar of a list, as a tab or as its own screen: a field to find something in it. The Inbox has its own, [InboxTopBar]. */
 @Composable
-private fun HomeTopBar(view: HomeView, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}) =
-    if (view == HomeView.RECENT) {
-        RecentTopBar(onBack)
-    } else {
-        TopAppBar(
-            title = { Text(stringResource(view.title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            navigationIcon = { if (onBack != null) AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack) },
-            actions = actions,
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulixTheme.colors.navigation),
-        )
-    }
-
-/** A list's own actions at the end of its top bar: every direct message in one feed. */
-@Composable
-private fun ViewActions(view: HomeView, onNavigate: (Screen) -> Unit) {
-    if (view == HomeView.DIRECT) {
-        AppIconButton(
-            R.drawable.ic_all_messages,
-            stringResource(R.string.direct_message_feed),
-            { onNavigate(Screen.Feed(Narrow.AllDirect)) },
-        )
-    }
+private fun HomeTopBar(view: HomeView, onBack: (() -> Unit)?) = when (view) {
+    HomeView.RECENT -> RecentTopBar(onBack)
+    HomeView.CHANNELS -> ChannelsTopBar(onBack)
+    HomeView.DIRECT -> DirectTopBar(onBack)
+    else -> Unit
 }
 
 private fun HomeUiState?.unreadIn(view: HomeView): Int = when (view) {
@@ -654,108 +605,9 @@ internal fun sectionName(section: ChannelSection) = when (section) {
     is ChannelSection.Rest -> stringResource(if (section.hasOthers) R.string.section_other else R.string.section_channels)
 }
 
-/** Next to a count that includes a mention of you: the row's text, faded as in the web app. */
-@Composable
-internal fun MentionMarker(onlyMuted: Boolean = false) = AppIcon(
-    R.drawable.ic_at_sign,
-    Modifier.padding(horizontal = 4.dp),
-    16.dp,
-    ZulixTheme.colors.mentionMarker(onlyMuted),
-    stringResource(R.string.mentioned),
-)
-
 // endregion
 
 // region Direct
-
-/** Presence is only kept up to date while this tab is showing. */
-@Composable
-private fun DirectTab(state: HomeUiState, presence: Flow<Presence?>, listPadding: PaddingValues, onNavigate: (Screen) -> Unit) {
-    val current = presence.collectAsStateWithLifecycle(null)
-    ConversationList(
-        state.direct,
-        state.realm,
-        R.string.direct_empty,
-        listPadding,
-        onNavigate,
-        presenceOf = remember(current) { { current.value?.of(it) } },
-    )
-}
-
-@Composable
-private fun ConversationList(
-    rows: List<ConversationRow>,
-    realm: RealmState,
-    @StringRes emptyText: Int,
-    listPadding: PaddingValues,
-    onNavigate: (Screen) -> Unit,
-    presenceOf: ((User) -> PresenceStatus?)? = null,
-) {
-    if (rows.isEmpty()) return EmptyState(R.drawable.ic_recent, stringResource(emptyText))
-    LazyColumn(Modifier.fillMaxSize(), rememberTabListState(), listPadding) {
-        items(rows, key = { it.conversation.key() }) { row ->
-            DirectListItem(
-                row,
-                row.conversation as Conversation.Direct,
-                realm,
-                Modifier.animateItem(),
-                presenceOf = presenceOf,
-            ) {
-                onNavigate(row.conversation.toScreen())
-            }
-        }
-    }
-}
-
-@Composable
-private fun DirectListItem(
-    row: ConversationRow,
-    conversation: Conversation.Direct,
-    realm: RealmState,
-    modifier: Modifier = Modifier,
-    presenceOf: ((User) -> PresenceStatus?)?,
-    onClick: () -> Unit,
-) {
-    val colors = ZulixTheme.colors
-    Column(modifier.background(colors.row).clickable(onClick = onClick)) {
-        // Two lines, 44.5dp, next to the 40dp avatar: centered, as Material centers a two-line item's leading content.
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            DirectAvatar(conversation, realm, 40, presenceOf)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    val (name, statusEmoji) = conversationNameWithStatus(conversation, realm, oneToOneOnly = true)
-                    Text(
-                        name,
-                        Modifier.weight(1f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = colors.rowTitle(row.isMuted),
-                        fontWeight = if (row.unread > 0) FontWeight.SemiBold else FontWeight.Normal,
-                        inlineContent = statusEmoji,
-                    )
-                    row.lastMessageAt?.let { ListTime(it, realm) }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    InlineText(
-                        row.lastMessage?.let { messagePreview(it, realm) }.orEmpty(),
-                        Modifier.weight(1f).padding(end = if (row.unread > 0) 8.dp else 0.dp),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodyMedium.copy(color = colors.textMuted),
-                    )
-                    if (row.hasMention) MentionMarker()
-                    // 18.5sp, inside the preview's 20sp line, so it doesn't make the row taller.
-                    UnreadCount(row.unread, if (row.isMuted) colors.mutedBadge else colors.listBadge)
-                }
-            }
-        }
-    }
-}
 
 /** "Sender: text", without the name in a one-to-one conversation when the other person wrote last. Nothing of someone you muted. */
 @Composable
@@ -766,16 +618,6 @@ internal fun messagePreview(message: Message, realm: RealmState): List<Inline> {
     val sender = if (message.senderId == realm.selfUserId) stringResource(R.string.you) else message.senderName
     return listOf(Inline.Text(stringResource(R.string.message_preview, sender, ""))) + message.content.preview
 }
-
-/** When a row's last message was sent, at the end of one of its lines. */
-@Composable
-internal fun ListTime(sentAt: Instant, realm: RealmState) = Text(
-    Times.listStamp(sentAt, use24HourTime(realm.settings)),
-    Modifier.padding(start = 8.dp),
-    maxLines = 1,
-    style = MaterialTheme.typography.bodySmall,
-    color = ZulixTheme.colors.textMuted,
-)
 
 @Composable
 internal fun ChannelLabel(channel: Channel?, modifier: Modifier = Modifier, withSymbol: Boolean = true) =
@@ -855,74 +697,6 @@ internal fun DirectAvatar(
         } else {
             WithPresence(remember(presenceOf, user) { { presenceOf(user) } }, background, picture)
         }
-    }
-}
-
-// endregion
-
-// region Channels
-
-@Composable
-private fun ChannelsTab(groups: List<ChannelGroup>, touch: ChannelTouch, listPadding: PaddingValues, onNavigate: (Screen) -> Unit) {
-    if (groups.isEmpty()) return EmptyState(R.drawable.ic_hashtag, stringResource(R.string.channels_empty))
-    var expanded by rememberSaveable { mutableStateOf(emptySet<Int>()) }
-    LazyColumn(Modifier.fillMaxSize(), rememberTabListState(), listPadding) {
-        groups.forEachIndexed { index, group ->
-            if (groups.size > 1) {
-                item(key = "section$index", contentType = "section") { SectionTitle(sectionName(group.section)) }
-            }
-            val shown = if (index in expanded) group.active + group.inactive else group.active
-            items(shown, key = { it.channel.id }, contentType = { "channel" }) { row ->
-                ChannelListItem(row, touch, Modifier.animateItem(), onNavigate)
-            }
-            if (group.inactive.isNotEmpty() && index !in expanded) {
-                item(key = "inactive$index", contentType = "more") {
-                    Text(
-                        pluralStringResource(R.plurals.inactive_channels, group.inactive.size, group.inactive.size),
-                        Modifier.fillMaxWidth().clickable { expanded = expanded + index }.padding(
-                            start = 60.dp,
-                            top = 12.dp,
-                            bottom = 12.dp,
-                        ),
-                        color = ZulixTheme.colors.icon,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ChannelListItem(row: ChannelRow, touch: ChannelTouch, modifier: Modifier, onNavigate: (Screen) -> Unit) = Column(
-    modifier.background(ZulixTheme.colors.row)
-        .channelClickable(row.channel.id, onNavigate, touch, generalChatOnly = row.channel.isGeneralChatOnly),
-) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ChannelSquare(row.channel, 32.dp, plainSize = 20.dp)
-        Text(
-            row.channel.name,
-            Modifier.weight(1f).padding(start = 12.dp),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.bodyLarge,
-            color = ZulixTheme.colors.rowTitle(row.channel.isMuted),
-            fontWeight = if (row.unread > 0 && !row.channel.isMuted) FontWeight.SemiBold else FontWeight.Normal,
-        )
-        if (row.hasMention) MentionMarker(onlyMuted = row.mentionsOnlyMuted)
-        // The web app's mark for a muted channel in the Inbox.
-        if (row.channel.isMuted) {
-            AppIcon(
-                R.drawable.ic_mute,
-                Modifier.padding(horizontal = 4.dp),
-                16.dp,
-                ZulixTheme.colors.visibilityMarker,
-                stringResource(R.string.muted),
-            )
-        }
-        UnreadCount(row.unread, if (row.channel.isMuted) ZulixTheme.colors.mutedBadge else ZulixTheme.colors.listBadge)
     }
 }
 
