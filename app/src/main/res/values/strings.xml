@@ -913,6 +913,7 @@
     <string name="crash_kind_crash">Crash, without details</string>
     <string name="settings_connecting">Connecting to your Zulip server…</string>
     <string name="settings_notifications">Notifications</string>
+    <string name="settings_push_title">Notifications don\'t work</string>
     <string name="settings_push_error">Push registration failed: <xliff:g id="reason">%s</xliff:g></string>
     <string name="settings_push_missing">This phone isn\'t registered for push notifications.</string>
     <string name="settings_push_blocked">Android is blocking this app\'s notifications.</string>

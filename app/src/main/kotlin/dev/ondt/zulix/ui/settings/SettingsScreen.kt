@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -293,25 +294,26 @@ private fun PushProblemCard(
     onRetry: () -> Unit,
     onOpenAndroidSettings: () -> Unit,
 ) = Group {
-    val color = MaterialTheme.colorScheme.error
     GroupRow(
-        lead = { AppIcon(R.drawable.ic_symbol_notifications_off, tint = color) },
-    ) {
-        Column(Modifier.padding(vertical = 6.dp), Arrangement.spacedBy(12.dp)) {
-            Text(
+        // Beside the title: in the middle it would be next to the button.
+        verticalAlignment = Alignment.Top,
+        lead = { AppIcon(R.drawable.ic_symbol_notifications_off, tint = MaterialTheme.colorScheme.error) },
+        below = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    when (problem) {
+                        PushProblem.BLOCKED -> stringResource(R.string.settings_push_blocked)
+                        PushProblem.FAILED -> stringResource(R.string.settings_push_error, error.orEmpty())
+                        PushProblem.MISSING -> stringResource(R.string.settings_push_missing)
+                    },
+                )
                 when (problem) {
-                    PushProblem.BLOCKED -> stringResource(R.string.settings_push_blocked)
-                    PushProblem.FAILED -> stringResource(R.string.settings_push_error, error.orEmpty())
-                    PushProblem.MISSING -> stringResource(R.string.settings_push_missing)
-                },
-                color = color,
-            )
-            when (problem) {
-                PushProblem.BLOCKED -> MainButton(stringResource(R.string.settings_open_android), onOpenAndroidSettings)
-                PushProblem.FAILED, PushProblem.MISSING -> MainButton(stringResource(R.string.retry), onRetry, isBusy = isRegistering)
+                    PushProblem.BLOCKED -> MainButton(stringResource(R.string.settings_open_android), onOpenAndroidSettings)
+                    PushProblem.FAILED, PushProblem.MISSING -> MainButton(stringResource(R.string.retry), onRetry, isBusy = isRegistering)
+                }
             }
-        }
-    }
+        },
+    ) { Text(stringResource(R.string.settings_push_title)) }
 }
 
 /** Whether Android lets Zulix show notifications, checked again each time the screen comes back. */
