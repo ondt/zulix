@@ -337,6 +337,7 @@ fun ChannelTopicsScreen(
     val sheet = rememberModalBottomSheetState()
     LaunchedEffect(viewModel) {
         viewModel.failures.collect { error ->
+            page.untilShown()
             // The menu stays open after a choice, and would cover the snackbar.
             launch {
                 sheet.hide()

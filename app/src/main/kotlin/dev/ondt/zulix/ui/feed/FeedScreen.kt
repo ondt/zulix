@@ -190,8 +190,9 @@ fun FeedScreen(
 
     LaunchedEffect(state?.feed?.movedTo) { state?.feed?.movedTo?.let { onReplace(it.toScreen()) } }
     val use24Hour by rememberUpdatedState(LocalContentEnvironment.current.use24HourTime)
-    LaunchedEffect(viewModel) {
+    LaunchedEffect(viewModel, page) {
         viewModel.effects.collect { effect ->
+            page?.untilShown()
             when (effect) {
                 // Into the text that shows.
                 is FeedEffect.InsertText -> {
