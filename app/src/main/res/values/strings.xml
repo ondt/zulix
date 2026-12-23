@@ -37,6 +37,7 @@
     <string name="tab_direct">Direct</string>
     <string name="tab_combined">Combined</string>
     <string name="tab_starred">Starred</string>
+    <string name="tab_search">Search</string>
     <string name="tab_more">More</string>
     <string name="recent_conversations">Recent conversations</string>
     <string name="combined_feed">Combined feed</string>
@@ -111,7 +112,7 @@
     <!-- How many conversations show, of how many there are -->
     <string name="recent_count_of"><xliff:g id="shown">%1$d</xliff:g> of <xliff:g id="total">%2$d</xliff:g></string>
     <string name="recent_unread">Unread</string>
-    <string name="recent_unread_count">Unread <xliff:g id="count">%d</xliff:g></string>
+    <string name="recent_only_unread">Only unread</string>
     <string name="recent_view">View</string>
     <string name="recent_reset">Reset</string>
     <string name="recent_remove">Remove</string>
@@ -279,20 +280,25 @@
 
     <!-- Search. The magnifier always means searching messages; narrowing the list on screen has the funnel. -->
     <string name="search_messages">Search messages</string>
+    <string name="search_this_topic">Search in this topic</string>
+    <string name="search_this_channel">Search in this channel</string>
+    <string name="search_this_conversation">Search in this conversation</string>
     <string name="search_clear">Clear</string>
-    <string name="search_scope_all">Searches all channels and direct messages you can see</string>
-    <string name="search_scope_topic">Only this topic. Remove the chip to search all messages.</string>
-    <string name="search_scope_channel">Only this channel. Remove the chip to search all messages.</string>
-    <string name="search_scope_direct">Only this conversation. Remove the chip to search all messages.</string>
-    <!-- Before the channel's icon and name, as in "in #general › topic". -->
+    <string name="search_leave">Stop searching</string>
+    <!-- Before a channel's name, on the chip that limits a search to it -->
     <string name="search_in">in</string>
     <string name="search_with">with <xliff:g id="people">%s</xliff:g></string>
     <string name="search_with_yourself">with yourself</string>
     <string name="search_remove_scope">Search all messages instead</string>
-    <string name="search_from">From</string>
-    <string name="search_in_channel">In channel</string>
-    <string name="search_has_link">Has link</string>
-    <string name="search_starred">Starred</string>
+    <string name="search_recent">Recent searches</string>
+    <!-- A recent search: where it looked, then the words -->
+    <string name="search_recent_scoped"><xliff:g id="scope">%1$s</xliff:g>, <xliff:g id="words">%2$s</xliff:g></string>
+    <string name="search_recent_remove">Remove \u201c<xliff:g id="search">%s</xliff:g>\u201d</string>
+    <string name="search_narrow_by">Narrow by</string>
+    <string name="search_person">Person</string>
+    <string name="search_channel_or_topic">Channel or topic</string>
+    <string name="search_has">Has a link, picture or file</string>
+    <string name="search_date">Date</string>
     <string name="search_coming_soon">Message search is coming soon</string>
 
     <!-- Channel -->

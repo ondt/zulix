@@ -104,7 +104,6 @@ import dev.ondt.zulix.ui.home.loadingSemantics
 import dev.ondt.zulix.ui.home.nameStyle
 import dev.ondt.zulix.ui.home.recipientBarName
 import dev.ondt.zulix.ui.home.rememberTabListState
-import dev.ondt.zulix.ui.search.SearchMessagesButton
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.messageTextStyle
 import kotlinx.coroutines.flow.first
@@ -137,7 +136,6 @@ fun DraftsScreen(
     }
     DraftsContent(
         drafts, realm, status, from, onBack,
-        onSearch = { onNavigate(Screen.Search()) },
         onOpen = { draft ->
             val conversation = draft.conversation
             when {
@@ -177,7 +175,6 @@ fun DraftsContent(
     status: ConnectionStatus,
     from: Conversation?,
     onBack: (() -> Unit)?,
-    onSearch: () -> Unit,
     onOpen: (Draft) -> Unit,
     onDelete: (Set<String>) -> Unit,
     onDeleteAll: () -> Unit,
@@ -199,7 +196,7 @@ fun DraftsContent(
     Scaffold(
         topBar = {
             if (selected.isEmpty()) {
-                DraftsTopBar(onBack, onSearch, hasDrafts = drafts.isNotEmpty(), selectAll, onDeleteAll = { isConfirming = true })
+                DraftsTopBar(onBack, hasDrafts = drafts.isNotEmpty(), selectAll, onDeleteAll = { isConfirming = true })
             } else {
                 SelectionTopBar(selected.size, clear, selectAll.takeIf { selected.size < drafts.size }) {
                     onDelete(selected)
@@ -351,17 +348,10 @@ private fun draftsFrom(conversation: Conversation, realm: RealmState): Annotated
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DraftsTopBar(
-    onBack: (() -> Unit)?,
-    onSearch: () -> Unit,
-    hasDrafts: Boolean,
-    onSelectAll: () -> Unit,
-    onDeleteAll: () -> Unit,
-) = TopAppBar(
+private fun DraftsTopBar(onBack: (() -> Unit)?, hasDrafts: Boolean, onSelectAll: () -> Unit, onDeleteAll: () -> Unit) = TopAppBar(
     title = { Text(stringResource(R.string.drafts), maxLines = 1, overflow = TextOverflow.Ellipsis) },
     navigationIcon = { if (onBack != null) AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack) },
     actions = {
-        SearchMessagesButton(onSearch)
         if (hasDrafts) {
             var isOpen by remember { mutableStateOf(false) }
             Box {

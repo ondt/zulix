@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -55,6 +56,7 @@ import dev.ondt.zulix.core.recent.RecentSortBy
 import dev.ondt.zulix.core.recent.RecentView
 import dev.ondt.zulix.core.recent.folderChoices
 import dev.ondt.zulix.core.recent.hasFolders
+import dev.ondt.zulix.core.recent.widest
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.theme.ZulixTheme
@@ -74,8 +76,18 @@ internal fun RecentViewSheet(ui: RecentUiState, viewModel: RecentViewModel, onDi
         ) {
             Text(
                 stringResource(R.string.recent_view),
-                Modifier.weight(1f).semantics { heading() },
+                Modifier.semantics { heading() },
                 style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp, lineHeight = TitleLine, fontWeight = FontWeight.Normal),
+            )
+            Text(
+                if (filters == filters.widest) {
+                    pluralStringResource(R.plurals.recent_count, ui.total, ui.total)
+                } else {
+                    stringResource(R.string.recent_count_of, ui.rows.size, ui.total)
+                },
+                Modifier.weight(1f).padding(start = 12.dp),
+                color = ZulixTheme.colors.textMuted,
+                style = MaterialTheme.typography.bodyMedium,
             )
             if (filters != RecentFilters() || !ui.sort.isDefault) {
                 TextButton(viewModel::resetView, contentPadding = PaddingValues(horizontal = 12.dp)) {
@@ -86,6 +98,12 @@ internal fun RecentViewSheet(ui: RecentUiState, viewModel: RecentViewModel, onDi
         Column(
             Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
         ) {
+            SwitchRow(
+                R.string.recent_only_unread,
+                filters.unread,
+                viewModel::setUnread,
+                summary = if (filters.unread) null else pluralStringResource(R.plurals.recent_count, ui.unread, ui.unread),
+            )
             Heading(R.string.recent_topics)
             ChoiceGroup(RecentView.entries.map { it to stringResource(it.shortLabel) }, filters.view, viewModel::setView)
 
@@ -95,7 +113,8 @@ internal fun RecentViewSheet(ui: RecentUiState, viewModel: RecentViewModel, onDi
                 R.string.section_direct,
                 filters.includeDms && !hasFolder,
                 viewModel::setIncludeDms,
-                notNow = if (hasFolder) R.string.recent_folders_hold_channels else null,
+                isEnabled = !hasFolder,
+                summary = if (hasFolder) stringResource(R.string.recent_folders_hold_channels) else null,
             )
             SwitchRow(R.string.recent_only_took_part, filters.participated, viewModel::setParticipated)
 
@@ -225,11 +244,9 @@ private fun RadioRow(label: String, isChosen: Boolean, onChoose: () -> Unit) = R
     Text(label, Modifier.padding(vertical = 4.dp), style = MaterialTheme.typography.bodyLarge)
 }
 
-/** [notNow]: why it can't be changed at the moment. */
 @Composable
-private fun SwitchRow(title: Int, isOn: Boolean, onChange: (Boolean) -> Unit, notNow: Int? = null) {
+private fun SwitchRow(title: Int, isOn: Boolean, onChange: (Boolean) -> Unit, isEnabled: Boolean = true, summary: String? = null) {
     val colors = ZulixTheme.colors
-    val isEnabled = notNow == null
     Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(isOn, isEnabled, Role.Switch, onValueChange = onChange),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -241,7 +258,7 @@ private fun SwitchRow(title: Int, isOn: Boolean, onChange: (Boolean) -> Unit, no
                 color = if (isEnabled) colors.text else colors.text.copy(alpha = 0.38f),
                 style = MaterialTheme.typography.bodyLarge,
             )
-            if (notNow != null) Text(stringResource(notNow), color = colors.textMuted, style = MaterialTheme.typography.bodySmall)
+            if (summary != null) Text(summary, color = colors.textMuted, style = MaterialTheme.typography.bodySmall)
         }
         Switch(
             isOn,

@@ -123,7 +123,7 @@ class BaselineProfileGenerator {
         scrollList(Direction.UP)
         backTo(By.text("Combined feed"))
 
-        device.find(By.desc("Search messages")).click()
+        device.find(By.text("Search")).click()
         device.find(By.clazz(EDIT_TEXT)).text = "cache"
         device.pressEnter()
         device.waitForIdle()

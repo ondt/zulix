@@ -25,7 +25,7 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Everything the home screen can show, in the order of the desktop app's left sidebar. */
+/** Everything the home screen can show: search, then the order of the desktop app's left sidebar. More lists them in this order. */
 enum class HomeView(
     @param:StringRes val title: Int,
     /** Short enough for a fifth of a phone's width. */
@@ -37,6 +37,7 @@ enum class HomeView(
     /** For the views that are a feed of messages. */
     val narrow: Narrow? = null,
 ) {
+    SEARCH(R.string.tab_search, R.string.tab_search, R.drawable.ic_symbol_search, R.drawable.ic_symbol_search_selected),
     INBOX(R.string.tab_inbox, R.string.tab_inbox, R.drawable.ic_symbol_inbox, R.drawable.ic_symbol_inbox_selected),
     RECENT(R.string.recent_conversations, R.string.tab_recent, R.drawable.ic_symbol_schedule, R.drawable.ic_symbol_schedule_selected),
     COMBINED_FEED(

@@ -878,28 +878,28 @@ class AppTest {
         assertEquals("COMBINED_FEED,INBOX,CHANNELS,MENTIONS", saved)
     }
 
-    /** The magnifier opens message search: everything from a tab, the conversation as a removable chip from one. */
-    @Test fun searchOpensFromInboxAndAConversation() {
+    /** More's first entry searches everything, a conversation's menu only there, as a removable chip. */
+    @Test fun searchOpensFromMoreAndAConversation() {
         start()
         waitFor("flaky CI")
-        press("Search messages")
-        waitFor("Searches all channels and direct messages you can see")
-        waitFor("Message search is coming soon")
+        tap("More")
+        tap("Search")
+        waitFor("Narrow by")
         shoot("search")
-        compose.onNode(hasSetTextAction()).assertIsFocused().performTextInput("release notes")
-        waitFor("release notes") // kept, though nothing is searched yet
+        compose.onNode(hasSetTextAction()).performTextInput("release notes")
+        waitFor("Message search is coming soon")
         press("Back")
-        waitFor("flaky CI")
-        compose.onNodeWithText("Message search is coming soon").assertDoesNotExist()
+        waitFor("Settings")
 
+        tap("Inbox")
         tap("flaky CI")
         waitFor("Found it.")
-        press("Search messages")
-        waitFor("Only this topic.")
+        press("More options")
+        tap("Search in this topic")
+        waitFor("Narrow by")
         shoot("search_topic")
-        compose.onNodeWithText("Searches all channels", substring = true).assertDoesNotExist()
+        compose.onNode(hasSetTextAction()).assertIsFocused()
         press("Search all messages instead") // the chip's cross
-        waitFor("Searches all channels and direct messages you can see")
         compose.onNodeWithContentDescription("Search all messages instead").assertDoesNotExist()
         press("Back")
         waitFor("Found it.")

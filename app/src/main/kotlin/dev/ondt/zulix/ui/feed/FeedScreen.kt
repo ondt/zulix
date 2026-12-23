@@ -147,23 +147,19 @@ import dev.ondt.zulix.ui.home.ChannelLabel
 import dev.ondt.zulix.ui.home.StartupTasks
 import dev.ondt.zulix.ui.home.composeDirectNames
 import dev.ondt.zulix.ui.home.conversationTitle
-import dev.ondt.zulix.ui.home.loadingSemantics
 import dev.ondt.zulix.ui.home.nameStyle
 import dev.ondt.zulix.ui.move.TellMoves
-import dev.ondt.zulix.ui.search.SearchMessagesButton
-import dev.ondt.zulix.ui.search.searchScope
+import dev.ondt.zulix.ui.search.SearchHereItem
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.toScreen
 import dev.ondt.zulix.ui.widget.LocalWidgetHost
 import dev.ondt.zulix.ui.widget.copyText
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import kotlin.math.abs
-import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
 fun FeedScreen(
@@ -518,8 +514,6 @@ private fun FeedScaffold(
                     if (onBack != null) AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack)
                 },
                 actions = {
-                    // Everything from a feed tab, only this conversation or channel from one of those.
-                    SearchMessagesButton { onNavigate(Screen.Search(narrow.searchScope)) }
                     if (onShowTopics != null) {
                         AppIconButton(R.drawable.ic_topic_list, stringResource(R.string.show_topics), onShowTopics)
                     }
@@ -681,6 +675,10 @@ private fun FeedMenu(narrow: Narrow, actions: FeedActions, onNavigate: (Screen) 
     Box {
         AppIconButton(R.drawable.ic_more_vertical, stringResource(R.string.more_options), { isOpen = true })
         DropdownMenu(isOpen, { isOpen = false }) {
+            SearchHereItem(narrow) {
+                isOpen = false
+                onNavigate(Screen.Search(narrow))
+            }
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.mark_all_read)) },
                 leadingIcon = { AppIcon(R.drawable.ic_mark_as_read, tint = ZulixTheme.colors.menuIcon) },

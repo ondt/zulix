@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -28,7 +27,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -98,7 +96,7 @@ import dev.ondt.zulix.ui.home.messagePreview
 import dev.ondt.zulix.ui.home.nameStyle
 import dev.ondt.zulix.ui.morphSpot
 import dev.ondt.zulix.ui.rememberMorphSpot
-import dev.ondt.zulix.ui.search.SearchMessagesButton
+import dev.ondt.zulix.ui.search.SearchHereItem
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.toScreen
 import kotlinx.coroutines.Dispatchers
@@ -355,11 +353,10 @@ fun ChannelTopicsContent(
                 },
                 navigationIcon = { AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack) },
                 actions = {
-                    SearchMessagesButton { onNavigate(Screen.Search(Narrow.InChannel(channelId))) }
                     // Switches to the channel's feed in place (ChannelScreen), from the same spot as the
-                    // feed's button back: both bars end with search, this, more options.
+                    // feed's button back: both bars end with this, then more options.
                     AppIconButton(R.drawable.ic_all_messages, stringResource(R.string.show_channel_feed), onShowFeed)
-                    TopicsMenu(onMarkAllRead, onShowInfo = { showsInfo = true }.takeIf { channel != null })
+                    TopicsMenu(channelId, onMarkAllRead, onNavigate, onShowInfo = { showsInfo = true }.takeIf { channel != null })
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulixTheme.colors.recipientBar(channel?.color.orEmpty())),
             )
@@ -531,11 +528,16 @@ private fun KeepTopInView(list: LazyListState, firstKey: Any) {
 
 /** Like the channel feed's menu, so both views of a channel have the same top bar. */
 @Composable
-private fun TopicsMenu(onMarkAllRead: () -> Unit, onShowInfo: (() -> Unit)?) {
+private fun TopicsMenu(channelId: Int, onMarkAllRead: () -> Unit, onNavigate: (Screen) -> Unit, onShowInfo: (() -> Unit)?) {
     var isOpen by remember { mutableStateOf(false) }
     Box {
         AppIconButton(R.drawable.ic_more_vertical, stringResource(R.string.more_options), { isOpen = true })
         DropdownMenu(isOpen, { isOpen = false }) {
+            val here = Narrow.InChannel(channelId)
+            SearchHereItem(here) {
+                isOpen = false
+                onNavigate(Screen.Search(here))
+            }
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.mark_all_read)) },
                 leadingIcon = { AppIcon(R.drawable.ic_mark_as_read, tint = ZulixTheme.colors.menuIcon) },

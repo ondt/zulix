@@ -141,5 +141,6 @@ fun Conversation.toScreen() = Screen.Feed(Narrow.InConversation(this))
 fun HomeView.toScreen(): Screen = when {
     narrow != null -> Screen.Feed(narrow)
     this == HomeView.DRAFTS -> Screen.Drafts()
+    this == HomeView.SEARCH -> Screen.Search()
     else -> Screen.HomeList(this)
 }

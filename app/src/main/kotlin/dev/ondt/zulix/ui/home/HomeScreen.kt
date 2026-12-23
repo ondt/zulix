@@ -140,7 +140,7 @@ import dev.ondt.zulix.ui.feed.statusEmojiOf
 import dev.ondt.zulix.ui.morphSpot
 import dev.ondt.zulix.ui.rememberMorphSpot
 import dev.ondt.zulix.ui.rememberTabSwitch
-import dev.ondt.zulix.ui.search.SearchMessagesButton
+import dev.ondt.zulix.ui.search.SearchTab
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.filledButtonColors
 import dev.ondt.zulix.ui.toScreen
@@ -229,13 +229,13 @@ fun HomeContent(
     val motion = MaterialTheme.motionScheme
     val snackbar = remember { SnackbarHostState() }
 
-    if (view == HomeView.DRAFTS || view == HomeView.MORE) StartContentShown()
+    if (view in WithoutList) StartContentShown()
     Scaffold(
         bottomBar = { HomeNavigation(tabs, view, state) { tab -> if (tab == view) reselected.tryEmit(tab) else chosen = tab } },
         floatingActionButton = {
             // Only the lists have it: it shrinks away on the others.
             AnimatedVisibility(
-                state != null && view.narrow == null && view != HomeView.DRAFTS && view != HomeView.MORE,
+                state != null && view.narrow == null && view !in WithoutList,
                 enter = scaleIn(motion.fastSpatialSpec()) + fadeIn(motion.fastEffectsSpec()),
                 exit = scaleOut(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec()),
             ) {
@@ -258,21 +258,15 @@ fun HomeContent(
                             feed(tab.narrow)
                         } else if (tab == HomeView.DRAFTS) {
                             drafts()
+                        } else if (tab == HomeView.SEARCH) {
+                            Box(Modifier.padding(sides).consumeWindowInsets(sides)) { SearchTab() }
                         } else {
                             Column(Modifier.fillMaxSize()) {
-                                val search = { onNavigate(Screen.Search()) }
                                 val moreScroll = if (tab == HomeView.MORE) rememberTabScrollState() else null
                                 if (moreScroll != null) {
-                                    PageTopBar(stringResource(tab.title), moreScroll.canScrollBackward, onBack = null) {
-                                        AppIconButton(
-                                            R.drawable.ic_symbol_search,
-                                            stringResource(R.string.search_messages),
-                                            search,
-                                            iconSize = 24.dp,
-                                        )
-                                    }
+                                    PageTopBar(stringResource(tab.title), moreScroll.canScrollBackward, onBack = null)
                                 } else {
-                                    HomeTopBar(tab, onBack = null, search, actions = { ViewActions(tab, state, onNavigate) })
+                                    HomeTopBar(tab, onBack = null, actions = { ViewActions(tab, state, onNavigate) })
                                 }
                                 Box(Modifier.padding(sides).consumeWindowInsets(sides).fillMaxSize()) {
                                     if (moreScroll != null) {
@@ -310,6 +304,9 @@ fun HomeContent(
     }
 }
 
+/** The tabs that aren't a list of conversations, nor a feed. */
+private val WithoutList = setOf(HomeView.SEARCH, HomeView.DRAFTS, HomeView.MORE)
+
 /** A list from the home screen that isn't a tab, as its own screen, opened from More. */
 @Composable
 fun HomeListScreen(
@@ -339,7 +336,7 @@ fun HomeListContent(
     onNavigate: (Screen) -> Unit,
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
 ) = Scaffold(
-    topBar = { HomeTopBar(view, onBack, onSearch = { onNavigate(Screen.Search()) }, actions = { ViewActions(view, state, onNavigate) }) },
+    topBar = { HomeTopBar(view, onBack, actions = { ViewActions(view, state, onNavigate) }) },
     floatingActionButton = { if (state != null) NewMessageButton(onNavigate) },
     snackbarHost = { SnackbarHost(snackbar) },
     containerColor = ZulixTheme.colors.background,
@@ -410,23 +407,19 @@ private fun HomeList(
 }
 
 /**
- * The top bar of a list, as a tab or as its own screen. Its end has message search first, in the
- * same place on every tab (a feed tab's top bar has it there too), then [actions] of the view's
- * own, as a feed's top bar has its menu. Recent's has a field instead: [RecentTopBar].
+ * The top bar of a list, as a tab or as its own screen, with the view's own [actions] at its end.
+ * Recent's has a field instead: [RecentTopBar].
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun HomeTopBar(view: HomeView, onBack: (() -> Unit)?, onSearch: () -> Unit, actions: @Composable RowScope.() -> Unit = {}) =
+private fun HomeTopBar(view: HomeView, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}) =
     if (view == HomeView.RECENT) {
-        RecentTopBar(onBack, onSearch)
+        RecentTopBar(onBack)
     } else {
         TopAppBar(
             title = { Text(stringResource(view.title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
             navigationIcon = { if (onBack != null) AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack) },
-            actions = {
-                SearchMessagesButton(onSearch)
-                actions()
-            },
+            actions = actions,
             colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulixTheme.colors.navigation),
         )
     }
@@ -559,7 +552,7 @@ private fun tabSizes(labels: List<String>, room: Dp): TabSizes {
     }
 }
 
-/** You, the views that aren't tabs, in the desktop app's order, and the settings. */
+/** You, the views that aren't tabs, and the settings. */
 @Composable
 private fun MoreTab(
     state: HomeUiState?,
@@ -1107,6 +1100,8 @@ internal fun DirectAvatar(
      * in the inbox (inbox.css).
      */
     groupIcon: Color,
+    /** What the picture is on, drawn around the presence dot. */
+    background: Color = ZulixTheme.colors.row,
 ) {
     if (conversation.otherUserIds.size > 1) {
         Box(Modifier.size(size.dp), contentAlignment = Alignment.Center) {
@@ -1118,7 +1113,7 @@ internal fun DirectAvatar(
         if (user == null || presenceOf == null) {
             picture()
         } else {
-            WithPresence(remember(presenceOf, user) { { presenceOf(user) } }, ZulixTheme.colors.row, picture)
+            WithPresence(remember(presenceOf, user) { { presenceOf(user) } }, background, picture)
         }
     }
 }

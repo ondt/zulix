@@ -67,6 +67,7 @@ class SessionManager @Inject constructor(
     private val httpClient: HttpClient,
     private val pushRegistrar: Lazy<PushRegistrar>,
     private val drafts: DraftStore,
+    private val recentSearches: RecentSearches,
     private val emojiPreloader: EmojiPreloader,
     private val emojiPicks: EmojiPickStore,
     private val markReads: MarkReadStore,
@@ -303,6 +304,7 @@ class SessionManager @Inject constructor(
                 withTimeoutOrNull(5.seconds) { login.session.closeQueues() }
             }
             drafts.clear()
+            recentSearches.clear(account)
             accounts.setAccount(null)
         }
     }

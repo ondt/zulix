@@ -73,6 +73,9 @@ class RecentViewModel @Inject constructor(sessions: SessionManager, private val 
     /** The text in "Find a conversation", which isn't kept, as in the web app. */
     val field = TextFieldState()
 
+    /** Whether the sheet with the filters and the sorting is open. */
+    var isViewOpen by mutableStateOf(false)
+
     private val query = snapshotFlow { field.text.toString() }
 
     /** Whether the field has the focus. */

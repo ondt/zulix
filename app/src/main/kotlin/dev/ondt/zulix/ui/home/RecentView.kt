@@ -10,8 +10,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -26,6 +28,7 @@ import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -42,7 +45,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -65,7 +67,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ondt.zulix.R
@@ -87,8 +88,10 @@ import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.ChannelIcon
+import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.errorMessage
+import dev.ondt.zulix.ui.components.groupShapes
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.content.InlineText
 import dev.ondt.zulix.ui.feed.directNamesWithStatus
@@ -145,7 +148,6 @@ fun RecentList(
     val presence = if (hasDirect) viewModel.presence.collectAsStateWithLifecycle(null).value else null
     val use24Hour = use24HourTime(ui.realm.settings)
     val focusManager = LocalFocusManager.current
-    var isViewOpen by rememberSaveable { mutableStateOf(false) }
     val listState = rememberTabListState()
     LaunchedEffect(viewModel, listState) {
         // Other text finds other conversations, the best from the top.
@@ -153,8 +155,15 @@ fun RecentList(
     }
 
     @Composable
-    fun LazyItemScope.Found(row: RecentConversation, hasDivider: Boolean, leftOut: LeftOut? = null) = RecentRow(
-        row, ui.realm, recentTime(row.lastMessage.sentAt, now, use24Hour), leftOut, hasDivider, Modifier.animateItem(),
+    fun LazyItemScope.Found(row: RecentConversation, index: Int, count: Int, leftOut: LeftOut? = null) = RecentRow(
+        row, ui.realm, recentTime(row.lastMessage.sentAt, now, use24Hour), leftOut,
+        Modifier.animateItem()
+            .padding(
+                start = GroupMargin,
+                end = GroupMargin,
+                bottom = if (index == count - 1) GroupMargin else ListItemDefaults.SegmentedGap,
+            )
+            .clip(groupShapes(index, count).shape),
         presenceOf = { presence?.of(it) },
         onClick = {
             focusManager.clearFocus()
@@ -166,17 +175,17 @@ fun RecentList(
 
     // Above the keyboard, so that every match can be scrolled into view.
     LazyColumn(Modifier.fillMaxSize().imePadding(), listState, listPadding) {
-        item(key = "controls", contentType = "controls") { RecentControls(ui, viewModel.isFinding, viewModel) { isViewOpen = true } }
+        item(key = "chips", contentType = "chips") { RecentChips(ui, viewModel) }
         if (ui.rows.isEmpty() && ui.leftOut.isEmpty()) {
             item(key = "empty", contentType = "empty") { NothingLeft(ui, viewModel) }
         }
         itemsIndexed(ui.rows, key = { _, row -> "c" + row.conversation.key() }, contentType = { _, _ -> "row" }) { index, row ->
-            Found(row, hasDivider = index > 0)
+            Found(row, index, ui.rows.size)
         }
         if (ui.leftOut.isNotEmpty()) {
             item(key = "left out", contentType = "left out") { LeftOutHeading(ui.leftOut.size, Modifier.animateItem()) }
             itemsIndexed(ui.leftOut, key = { _, it -> "c" + it.row.conversation.key() }, contentType = { _, _ -> "row" }) { index, it ->
-                Found(it.row, hasDivider = index > 0, it.reason)
+                Found(it.row, index, ui.leftOut.size, it.reason)
             }
         }
         if (ui.hasOlder && ui.hasAny) {
@@ -191,7 +200,7 @@ fun RecentList(
             }
         }
     }
-    if (isViewOpen) RecentViewSheet(ui, viewModel) { isViewOpen = false }
+    if (viewModel.isViewOpen) RecentViewSheet(ui, viewModel) { viewModel.isViewOpen = false }
     val menuRow = menuFor?.let { open -> ui.rows.find { it.conversation == open } ?: ui.leftOut.find { it.row.conversation == open }?.row }
     if (menuRow != null) TopicSheet(menuRow, ui.realm, viewModel, sheet) { menuFor = null }
 }
@@ -199,7 +208,7 @@ fun RecentList(
 /** Between what the view shows of the text in the field and what else has it in its name. */
 @Composable
 private fun LeftOutHeading(count: Int, modifier: Modifier) = Row(
-    modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp).semantics { heading() },
+    modifier.fillMaxWidth().padding(start = 28.dp, end = 28.dp, top = 8.dp, bottom = 8.dp).semantics { heading() },
     horizontalArrangement = Arrangement.spacedBy(8.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
@@ -210,7 +219,7 @@ private fun LeftOutHeading(count: Int, modifier: Modifier) = Row(
 /** In place of the rows: what the view leaves out, and a button to include each. Not EmptyState, which scrolls by itself. */
 @Composable
 private fun NothingLeft(ui: RecentUiState, viewModel: RecentViewModel) = Column(
-    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 32.dp),
+    Modifier.fillMaxWidth().padding(horizontal = GroupMargin, vertical = 32.dp),
     Arrangement.spacedBy(8.dp),
     Alignment.CenterHorizontally,
 ) {
@@ -248,10 +257,10 @@ private fun NothingLeft(ui: RecentUiState, viewModel: RecentViewModel) = Column(
     )
     Column(Modifier.padding(top = 16.dp).widthIn(max = 480.dp).clip(RoundedCornerShape(16.dp))) {
         ui.outside.forEachIndexed { index, (reason, count) ->
-            if (index > 0) HorizontalDivider(color = colors.background)
+            if (index > 0) Spacer(Modifier.height(ListItemDefaults.SegmentedGap))
             val (icon, name) = reason.outside
             Row(
-                Modifier.fillMaxWidth().background(colors.row).heightIn(min = 56.dp).padding(start = 16.dp, end = 4.dp),
+                Modifier.fillMaxWidth().background(colors.card).heightIn(min = 56.dp).padding(start = 16.dp, end = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -455,21 +464,19 @@ private fun RecentRow(
     realm: RealmState,
     time: String,
     leftOut: LeftOut?,
-    hasDivider: Boolean,
     modifier: Modifier,
     presenceOf: (User) -> PresenceStatus?,
     onClick: () -> Unit,
     onMarkRead: () -> Unit,
     onMenu: () -> Unit,
-) = Column(modifier.fillMaxWidth().background(ZulixTheme.colors.row)) {
+) {
     val conversation = row.conversation
     val unread = row.unread > 0
     val haptics = LocalHapticFeedback.current
-    if (hasDivider) HorizontalDivider(thickness = 1.dp, color = ZulixTheme.colors.background)
     val hasMenu = conversation is Conversation.Topic || unread
     val isLarge = LocalDensity.current.fontScale > LARGE_FONT
     Row(
-        Modifier.fillMaxWidth()
+        modifier.fillMaxWidth().background(ZulixTheme.colors.card)
             .combinedClickable(
                 onClick = onClick,
                 onLongClickLabel = stringResource(R.string.recent_topic_menu),
@@ -483,7 +490,7 @@ private fun RecentRow(
                 },
             )
             .heightIn(min = 64.dp)
-            .padding(start = 14.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -494,7 +501,7 @@ private fun RecentRow(
         } else {
             { Participants(row.senders, realm, if (leftOut == null) MAX_AVATARS else 2) }
         }
-        Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
             if (isLarge) {
                 Title(row, realm, onMenu, Modifier.fillMaxWidth(), maxLines = 2)
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -623,7 +630,7 @@ private fun Lead(conversation: Conversation, realm: RealmState, presenceOf: (Use
         is Conversation.Direct -> if (conversation.otherUserIds.size > 1) {
             AppIcon(R.drawable.ic_symbol_group, size = 24.dp, tint = colors.textMuted)
         } else {
-            DirectAvatar(conversation, realm, size = 32, presenceOf, groupIcon = colors.textMuted)
+            DirectAvatar(conversation, realm, size = 32, presenceOf, groupIcon = colors.textMuted, background = colors.card)
         }
     }
 }

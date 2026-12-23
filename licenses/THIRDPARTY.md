@@ -18,7 +18,7 @@ list fall under its `Files: *` entry: Apache-2.0, copyright Dropbox, Kandra Labs
 | Lucide, through Zulip | 29 drawables, one of them also as a font | ISC (some icons derived from Feather, MIT) |
 | Feather, through Zulip | 18 drawables | MIT (Expat) |
 | Ionicons, through Zulip | 2 drawables | MIT (Expat) |
-| Material Icons and Symbols by Google | 64 drawables | Apache-2.0 |
+| Material Icons and Symbols by Google | 68 drawables | Apache-2.0 |
 | Font Awesome 4.7 | 11 drawables | OFL-1.1 |
 | Source Code Pro by Adobe | 1 font | OFL-1.1 |
 | Roboto by Google | 2 fonts | OFL-1.1 |
@@ -512,9 +512,9 @@ Source: Material Symbols Rounded (https://fonts.gstatic.com/s/i/short-term/relea
 Copyright: Google LLC
 License: Apache-2.0 (Apache-2.0.txt)
 Comment: Paths unchanged. The file is named after the symbol: add_circle, add_reaction,
- alternate_email, arrow_back, arrow_downward, arrow_upward, bug_report, chat, check, close,
- database, delete, do_not_disturb_on, done_all, drag_indicator, edit, edit_note, edit_square,
- error, folder, group, inbox, info, inventory_2, lock, logout, manage_accounts,
+ alternate_email, arrow_back, arrow_downward, arrow_upward, attach_file, bug_report,
+ calendar_today, chat, check, close, database, delete, do_not_disturb_on, done_all,
+ drag_indicator, edit, edit_note, edit_square, error, folder, group, history, inbox, info, inventory_2, lock, logout, manage_accounts,
  mark_chat_unread, memory, menu, notifications, notifications_off, person, public, restart_alt,
  schedule, search, settings, smartphone, star, swap_vert, tag, timer, tune, view_agenda,
  visibility_off.
@@ -524,7 +524,7 @@ Source: Material Symbols Rounded (https://fonts.gstatic.com/s/i/short-term/relea
 Copyright: Google LLC
 License: Apache-2.0 (Apache-2.0.txt)
 Comment: Paths unchanged. Filled: add_reaction, group, inbox, schedule, star, view_agenda.
-  Weight 600: alternate_email, edit_note, menu, tag.
+  Weight 600: alternate_email, edit_note, menu, search, tag.
 
 Files: app/src/main/res/drawable/ic_text_select.xml
 Source: Material Symbols Outlined, text_select_start
