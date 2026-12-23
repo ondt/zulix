@@ -76,7 +76,7 @@ internal fun FindTopBar(finding: Finding, hint: String, onBack: (() -> Unit)?, o
             if (isFinding) {
                 AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.recent_stop_finding), leave)
             } else {
-                AppIcon(R.drawable.ic_filter_alt)
+                AppIcon(R.drawable.ic_symbol_filter_alt)
             }
         }
     }

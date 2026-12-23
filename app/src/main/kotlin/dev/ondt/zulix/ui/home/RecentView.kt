@@ -239,7 +239,7 @@ private fun NothingLeft(ui: RecentUiState, viewModel: RecentViewModel) = Column(
     val isFinding = viewModel.field.text.isNotEmpty()
     AppIcon(
         when {
-            isFinding -> R.drawable.ic_filter_alt
+            isFinding -> R.drawable.ic_symbol_filter_alt
             unread -> R.drawable.ic_symbol_done_all
             else -> R.drawable.ic_symbol_schedule
         },
@@ -297,8 +297,8 @@ private fun NothingLeft(ui: RecentUiState, viewModel: RecentViewModel) = Column(
 /** What [LeftOut] left out, as a group of conversations. */
 private val LeftOut.outside: Pair<Int, Int>
     get() = when (this) {
-        LeftOut.NOT_FOLLOWED -> R.drawable.ic_follow to R.string.recent_topics_not_followed
-        LeftOut.MUTED -> R.drawable.ic_symbol_notifications_off to R.string.recent_topics_muted
+        LeftOut.NOT_FOLLOWED -> R.drawable.ic_symbol_rss_feed to R.string.recent_topics_not_followed
+        LeftOut.MUTED -> R.drawable.ic_symbol_volume_off to R.string.recent_topics_muted
         LeftOut.DIRECT -> R.drawable.ic_symbol_chat to R.string.section_direct
         LeftOut.NOT_IN_FOLDER -> R.drawable.ic_symbol_folder to R.string.recent_other_folders
         LeftOut.NOT_PARTICIPATED -> R.drawable.ic_symbol_person to R.string.recent_took_no_part

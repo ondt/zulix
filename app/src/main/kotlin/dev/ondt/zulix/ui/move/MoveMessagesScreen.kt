@@ -272,7 +272,7 @@ private fun ChannelPicker(channels: List<Channel>, onPick: (Channel) -> Unit, on
                 { query = it },
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp),
                 placeholder = { Text(stringResource(R.string.move_channel_filter)) },
-                leadingIcon = { AppIcon(R.drawable.ic_filter_alt) },
+                leadingIcon = { AppIcon(R.drawable.ic_symbol_filter_alt) },
                 singleLine = true,
             )
             LazyColumn(Modifier.fillMaxSize()) {

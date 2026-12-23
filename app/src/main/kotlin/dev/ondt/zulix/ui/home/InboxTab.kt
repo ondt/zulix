@@ -255,7 +255,7 @@ private fun InboxChips(view: InboxView, viewModel: HomeViewModel) = FlowRow(
         stringResource(R.string.recent_followed),
         view.followed,
         { viewModel.changeInboxView { it.copy(followed = !it.followed) } },
-        icon = R.drawable.ic_follow,
+        icon = R.drawable.ic_symbol_rss_feed,
     )
 }
 
@@ -271,7 +271,7 @@ private fun InboxViewSheet(state: HomeUiState, lists: ChannelListState, viewMode
                 onDismiss()
                 viewModel.isFindingInInbox = true
             },
-            icon = R.drawable.ic_filter_alt,
+            icon = R.drawable.ic_symbol_filter_alt,
             end = { AppIcon(R.drawable.ic_symbol_chevron_right) },
         )
         PlainSwitch(
@@ -306,7 +306,11 @@ private fun InboxEmpty(view: InboxView, isFinding: Boolean, onShowAll: () -> Uni
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
 ) {
-    AppIcon(if (isFinding) R.drawable.ic_filter_alt else R.drawable.ic_symbol_inbox, size = 48.dp, tint = MaterialTheme.colorScheme.primary)
+    AppIcon(
+        if (isFinding) R.drawable.ic_symbol_filter_alt else R.drawable.ic_symbol_inbox,
+        size = 48.dp,
+        tint = MaterialTheme.colorScheme.primary,
+    )
     Text(
         stringResource(
             when {

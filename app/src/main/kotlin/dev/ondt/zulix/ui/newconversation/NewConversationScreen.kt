@@ -397,7 +397,7 @@ private fun RecipientPicker(
                     overflow = TextOverflow.Ellipsis,
                 )
             },
-            leadingIcon = { AppIcon(R.drawable.ic_filter_alt) },
+            leadingIcon = { AppIcon(R.drawable.ic_symbol_filter_alt) },
             singleLine = true,
         )
         if (pickedIds.isNotEmpty()) {

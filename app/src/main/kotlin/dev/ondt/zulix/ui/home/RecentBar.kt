@@ -66,7 +66,13 @@ private fun setFilters(ui: RecentUiState, viewModel: RecentViewModel): List<SetF
             add(SetFilter(R.drawable.ic_symbol_mark_chat_unread, stringResource(R.string.recent_unread)) { viewModel.setUnread(false) })
         }
         if (filters.view != RecentView.STANDARD) {
-            val icon = if (filters.view == RecentView.FOLLOWED_TOPICS) R.drawable.ic_follow else R.drawable.ic_symbol_notifications_off
+            val icon = if (filters.view ==
+                RecentView.FOLLOWED_TOPICS
+            ) {
+                R.drawable.ic_symbol_rss_feed
+            } else {
+                R.drawable.ic_symbol_notifications_off
+            }
             add(SetFilter(icon, stringResource(filters.view.shortLabel)) { viewModel.setView(RecentView.STANDARD) })
         }
         if (filters.folder != FolderFilter.Any) {

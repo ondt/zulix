@@ -171,7 +171,7 @@ internal fun DirectTab(
         if (rows.isEmpty() && people.isEmpty()) {
             item(key = "empty", contentType = "empty") {
                 when {
-                    query.isNotEmpty() -> NothingHere(R.drawable.ic_filter_alt, R.string.direct_none_found)
+                    query.isNotEmpty() -> NothingHere(R.drawable.ic_symbol_filter_alt, R.string.direct_none_found)
                     isOnlyUnread -> NothingHere(R.drawable.ic_symbol_done_all, R.string.direct_nothing_unread)
                     else -> NothingHere(R.drawable.ic_symbol_chat, R.string.direct_empty)
                 }
@@ -293,7 +293,7 @@ private fun Names(
         AppIcon(R.drawable.ic_bot, Modifier.padding(start = 6.dp), markSize, ZulixTheme.colors.botIcon, stringResource(R.string.bot))
     }
     if (isMuted) {
-        Mark(R.drawable.ic_symbol_notifications_off, R.string.muted, Modifier.padding(start = 6.dp))
+        Mark(R.drawable.ic_symbol_volume_off, R.string.muted, Modifier.padding(start = 6.dp))
     }
 }
 

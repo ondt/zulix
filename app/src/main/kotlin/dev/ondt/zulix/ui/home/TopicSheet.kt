@@ -173,13 +173,13 @@ internal fun conversationName(conversation: Conversation, realm: RealmState): An
     is Conversation.Direct -> AnnotatedString(realm.directNames(conversation).joinToString(", "))
 }
 
-/** As on the redesigned screens, with Material's bells for the two the web app has bells for. */
+/** Speakers, not bells, which stand for reminders and notifications. */
 @get:DrawableRes
 internal val TopicVisibility.symbol get() = when (this) {
-    TopicVisibility.MUTED -> R.drawable.ic_symbol_notifications_off
-    TopicVisibility.UNMUTED -> R.drawable.ic_symbol_notifications
-    TopicVisibility.INHERIT -> R.drawable.ic_inherit
-    TopicVisibility.FOLLOWED -> R.drawable.ic_follow
+    TopicVisibility.MUTED -> R.drawable.ic_symbol_volume_off
+    TopicVisibility.UNMUTED -> R.drawable.ic_symbol_volume_up
+    TopicVisibility.INHERIT -> R.drawable.ic_symbol_settings_backup_restore
+    TopicVisibility.FOLLOWED -> R.drawable.ic_symbol_rss_feed
 }
 
 private val TopicVisibility.label get() = when (this) {

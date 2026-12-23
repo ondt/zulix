@@ -155,7 +155,7 @@ private fun FilterField(state: TextFieldState, hint: String) {
         stringResource(R.string.recent_clear_filter),
         isActive = isFocused || state.text.isNotEmpty(),
         Modifier.fillMaxWidth().padding(horizontal = GroupMargin).padding(bottom = 8.dp).onFocusChanged { isFocused = it.isFocused },
-    ) { AppIcon(R.drawable.ic_filter_alt) }
+    ) { AppIcon(R.drawable.ic_symbol_filter_alt) }
 }
 
 @Composable

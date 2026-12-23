@@ -91,7 +91,7 @@ private fun FindField(field: TextFieldState, onFocus: () -> Unit, onDone: () -> 
         onKeyboardAction = { onDone() },
         container = container,
         activeContainer = container,
-    ) { AppIcon(R.drawable.ic_filter_alt) }
+    ) { AppIcon(R.drawable.ic_symbol_filter_alt) }
 }
 
 private val ResolvedFilter.label

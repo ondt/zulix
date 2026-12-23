@@ -192,7 +192,7 @@ private fun EmojiPicker(realm: RealmState, yours: Set<Emoji>, choices: EmojiChoi
                 Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)
                     .heightIn(min = SearchBarDefaults.InputFieldHeight).semantics { contentDescription = filterLabel },
                 placeholder = { Text(filterLabel) },
-                leadingIcon = { AppIcon(R.drawable.ic_filter_alt) },
+                leadingIcon = { AppIcon(R.drawable.ic_symbol_filter_alt) },
                 singleLine = true,
                 shape = SearchBarDefaults.inputFieldShape,
                 colors = filterColors(),
@@ -319,7 +319,7 @@ private fun EmojiTabs(categories: List<EmojiCategory>, selected: Int, onSelect: 
                                 .background(if (isDragging) pill else fading)
                                 .indication(interactions, ripple()),
                             contentAlignment = Alignment.Center,
-                        ) { AppIcon(category.icon, size = 22.dp) }
+                        ) { AppIcon(category.icon) }
                     }
                 }
             }
@@ -610,15 +610,15 @@ private val EmojiCategory.title
 
 private val EmojiCategory.icon
     @DrawableRes get() = when (this) {
-        EmojiCategory.FREQUENT -> R.drawable.ic_emoji_frequent
-        EmojiCategory.SMILEYS -> R.drawable.ic_emoji_smileys
-        EmojiCategory.PEOPLE -> R.drawable.ic_emoji_people
-        EmojiCategory.ANIMALS -> R.drawable.ic_emoji_animals
-        EmojiCategory.FOOD -> R.drawable.ic_emoji_food
-        EmojiCategory.ACTIVITIES -> R.drawable.ic_emoji_activities
-        EmojiCategory.TRAVEL -> R.drawable.ic_emoji_travel
-        EmojiCategory.OBJECTS -> R.drawable.ic_emoji_objects
-        EmojiCategory.SYMBOLS -> R.drawable.ic_emoji_symbols
-        EmojiCategory.FLAGS -> R.drawable.ic_emoji_flags
-        EmojiCategory.CUSTOM -> R.drawable.ic_emoji_custom
+        EmojiCategory.FREQUENT -> R.drawable.ic_symbol_history
+        EmojiCategory.SMILEYS -> R.drawable.ic_symbol_mood
+        EmojiCategory.PEOPLE -> R.drawable.ic_symbol_emoji_people
+        EmojiCategory.ANIMALS -> R.drawable.ic_symbol_pets
+        EmojiCategory.FOOD -> R.drawable.ic_symbol_restaurant
+        EmojiCategory.ACTIVITIES -> R.drawable.ic_symbol_sports_soccer
+        EmojiCategory.TRAVEL -> R.drawable.ic_symbol_directions_car
+        EmojiCategory.OBJECTS -> R.drawable.ic_symbol_lightbulb
+        EmojiCategory.SYMBOLS -> R.drawable.ic_symbol_emoji_symbols
+        EmojiCategory.FLAGS -> R.drawable.ic_symbol_flag
+        EmojiCategory.CUSTOM -> R.drawable.ic_symbol_category
     }

@@ -15,12 +15,11 @@ Apache-2.0, copyright Dropbox, Kandra Labs and contributors.
 
 | From | Files in the app | License |
 | --- | --- | --- |
-| Zulip's own icons, play button and Z logo | 8 drawables, one in 5 sizes | Apache-2.0 |
-| Lucide, through Zulip | 8 drawables, one of them also as a font | ISC (some icons derived from Feather, MIT) |
+| Zulip's own icons, play button and Z logo | 7 drawables, one in 5 sizes | Apache-2.0 |
+| Lucide, through Zulip | 6 drawables, one of them also as a font | ISC (some icons derived from Feather, MIT) |
 | Feather, through Zulip | 5 drawables | MIT (Expat) |
 | Ionicons, through Zulip | 1 drawable | MIT (Expat) |
-| Material Icons and Symbols by Google | 88 drawables | Apache-2.0 |
-| Font Awesome 4.7 | 11 drawables | OFL-1.1 |
+| Material Icons and Symbols by Google | 101 drawables | Apache-2.0 |
 | Source Sans 3 and Source Code Pro by Adobe | 3 fonts | OFL-1.1 |
 | Roboto by Google | 2 fonts | OFL-1.1 |
 | KaTeX fonts | 20 fonts | OFL-1.1 |
@@ -90,13 +89,6 @@ License: Expat (MIT, Feather-MIT.txt)
 Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an Android vector
  drawable.
 
-Files: app/src/main/res/drawable/ic_dm_groups_3.xml
-Source: Zulip 13.5, web/icons/dm-groups-3.svg
-Copyright: 2012-2015 Dropbox, Inc., 2015-2023 Kandra Labs, Inc., and contributors
-License: Apache-2.0 (Apache-2.0.txt)
-Comment: Not listed separately in Zulip's docs/THIRDPARTY, so under its "Files: *" entry. Converted
- to an Android vector drawable and moved 0.53 left to look centered.
-
 Files: app/src/main/res/drawable/ic_download.xml
 Source: Zulip 13.5, web/icons/download.svg
 Copyright: 2013-2023 Cole Bemis (https://feathericons.com)
@@ -108,13 +100,6 @@ Source: Zulip 13.5, web/icons/external-link.svg
 Copyright: 2013-2023 Cole Bemis, Lucide Contributors 2025 (https://lucide.dev/icons/external-link)
 License: ISC (Lucide-ISC.txt)
 Comment: Converted to an Android vector drawable.
-
-Files: app/src/main/res/drawable/ic_follow.xml
-Source: Zulip 13.5, web/icons/follow.svg
-Copyright: 2013-2023 Cole Bemis (https://lucide.dev/icons/rss)
-License: ISC (Lucide-ISC.txt)
-Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an Android vector
- drawable.
 
 Files: app/src/main/res/drawable/ic_globe.xml
 Source: Zulip 13.5, web/icons/globe.svg
@@ -130,13 +115,6 @@ Copyright: 2012-2015 Dropbox, Inc., 2015-2023 Kandra Labs, Inc., and contributor
 License: Apache-2.0 (Apache-2.0.txt)
 Comment: Not listed separately in Zulip's docs/THIRDPARTY, so under its "Files: *" entry. Converted
  to an Android vector drawable.
-
-Files: app/src/main/res/drawable/ic_inherit.xml
-Source: Zulip 13.5, web/icons/inherit.svg
-Copyright: 2013-2023 Cole Bemis (https://lucide.dev/icons/bell)
-License: ISC (Lucide-ISC.txt)
-Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an Android vector
- drawable.
 
 Files: app/src/main/res/drawable/ic_lock.xml
 Source: Zulip 13.5, web/icons/lock.svg
@@ -194,12 +172,6 @@ Google's Material Icons, https://github.com/google/material-design-icons, under 
 (the same text as Zulip's, in Apache-2.0.txt).
 
 ```text
-Files: app/src/main/res/drawable/ic_filter_alt.xml
-Source: Material Icons Outlined, filter_alt (src/action/filter_alt/materialiconsoutlined/24px.svg)
-Copyright: Google LLC
-License: Apache-2.0 (Apache-2.0.txt)
-Comment: Path unchanged, drawn 1.125 times as large around the center.
-
 Files: app/src/main/res/drawable/ic_pause.xml
 Source: Material Icons Round, pause (src/av/pause/materialiconsround/24px.svg)
 Copyright: Google LLC
@@ -225,14 +197,16 @@ Copyright: Google LLC
 License: Apache-2.0 (Apache-2.0.txt)
 Comment: Paths unchanged. The file is named after the symbol: add_circle, add_reaction, alarm,
  alternate_email, arrow_back, arrow_downward, arrow_drop_down, arrow_upward, attach_file,
- bug_report, calendar_today, chat, check, chevron_right, close, cloud_off, code, content_copy,
- database, dataset_linked, delete, do_not_disturb_on, done_all, drag_indicator, drive_file_move,
- edit, edit_note, edit_square, error, flag, folder, format_quote, forward, group, history, image,
- inbox, info, keyboard_arrow_down, link, logout, manage_accounts, mark_chat_read,
- mark_chat_unread, memory, menu, more_vert, notifications, notifications_off, person, public,
- remove_done, reply, restart_alt, schedule, search, send, settings, smartphone, star, swap_vert,
- tag, text_select_start, timer, topic, tune, unfold_less, unfold_more, view_agenda, visibility,
- visibility_off.
+ bug_report, calendar_today, category, chat, check, chevron_right, close, cloud_off, code,
+ content_copy, database, dataset_linked, delete, directions_car, do_not_disturb_on, done_all,
+ drag_indicator, drive_file_move, edit, edit_note, edit_square, emoji_people, emoji_symbols,
+ error, filter_alt, flag, folder, format_quote, forward, group, history, image, inbox, info,
+ keyboard_arrow_down, lightbulb, link, logout, manage_accounts, mark_chat_read,
+ mark_chat_unread, memory, menu, mood, more_vert, notifications, notifications_off, person,
+ pets, public, remove_done, reply, restart_alt, restaurant, rss_feed, schedule, search, send,
+ settings, settings_backup_restore, smartphone, sports_soccer, star, swap_vert, tag,
+ text_select_start, timer, topic, tune, unfold_less, unfold_more, view_agenda, visibility,
+ visibility_off, volume_off, volume_up.
 
 Files: app/src/main/res/drawable/ic_symbol_*_selected.xml
 Source: Material Symbols Rounded (https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsrounded/<name>/fill1/24px.svg, or wght600 in place of fill1)
@@ -247,29 +221,6 @@ Source: Material Icons Outlined, zoom_in_map (src/maps/zoom_in_map/materialicons
 Copyright: Google LLC
 License: Apache-2.0 (Apache-2.0.txt)
 Comment: Path unchanged.
-```
-
-## Icons from Font Awesome 4.7
-
-Glyphs of the Font Awesome 4.7.0 font (fonts/fontawesome-webfont.svg in the font-awesome 4.7.0
-package), converted to Android vector drawables, in font units. The font is under the SIL Open Font
-License 1.1; Font Awesome's CSS, which Zulix doesn't use, is under MIT.
-
-```text
-Files: app/src/main/res/drawable/ic_emoji_activities.xml (fa-futbol-o)
-       app/src/main/res/drawable/ic_emoji_animals.xml (fa-leaf)
-       app/src/main/res/drawable/ic_emoji_custom.xml (fa-cog)
-       app/src/main/res/drawable/ic_emoji_flags.xml (fa-flag)
-       app/src/main/res/drawable/ic_emoji_food.xml (fa-cutlery)
-       app/src/main/res/drawable/ic_emoji_frequent.xml (fa-star-o)
-       app/src/main/res/drawable/ic_emoji_objects.xml (fa-lightbulb-o)
-       app/src/main/res/drawable/ic_emoji_people.xml (fa-thumbs-o-up)
-       app/src/main/res/drawable/ic_emoji_smileys.xml (fa-smile-o)
-       app/src/main/res/drawable/ic_emoji_symbols.xml (fa-hashtag)
-       app/src/main/res/drawable/ic_emoji_travel.xml (fa-car)
-Source: Font Awesome 4.7.0 by Dave Gandy, https://fontawesome.com/v4.7.0/
-Copyright: Dave Gandy 2016
-License: OFL-1.1 (FontAwesome-OFL.md)
 ```
 
 ## Fonts

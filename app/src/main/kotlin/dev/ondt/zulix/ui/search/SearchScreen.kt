@@ -74,7 +74,7 @@ import kotlin.time.Duration.Companion.milliseconds
 
 /*
  * Search is for all messages, or for one conversation or channel, which its menu opens it with as a
- * removable chip. The magnifying glass always means that, and the funnel (ic_filter_alt) "narrow the
+ * removable chip. The magnifying glass always means that, and the funnel (ic_symbol_filter_alt) "narrow the
  * list you're on": fields such as Recent's "Find a conversation" have the funnel.
  */
 

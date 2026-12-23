@@ -531,7 +531,7 @@ private fun ChannelTopicsList(
         !state.hasTopics -> EmptyState(R.drawable.ic_symbol_topic, stringResource(R.string.topics_empty))
 
         groups.isEmpty() -> EmptyState(
-            R.drawable.ic_filter_alt,
+            R.drawable.ic_symbol_filter_alt,
             stringResource(R.string.topics_no_match),
             action = stringResource(R.string.topics_reset_view),
             onAction = onResetView,

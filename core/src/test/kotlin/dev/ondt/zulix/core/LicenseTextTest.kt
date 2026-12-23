@@ -25,8 +25,8 @@ class LicenseTextTest {
 
     /** A .md license text is no document: below the font's notice, its license stays line for line. */
     @Test fun markdownLicenseTextsAreLicenseTexts() {
-        val file = File("../licenses/FontAwesome-OFL.md")
-        assertEquals("FontAwesome-OFL.md", licenseAsset(file.name))
+        val file = File("../licenses/SourceCodePro-OFL.md")
+        assertEquals("SourceCodePro-OFL.md", licenseAsset(file.name))
         val lines = file.readText().lines().map { it.trimEnd() }.dropLastWhile { it.isEmpty() }
         val banner = lines.indexOfFirst { it.startsWith("SIL OPEN FONT LICENSE") } - 1
         assertEquals(
