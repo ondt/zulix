@@ -1,31 +1,10 @@
 package dev.ondt.zulix.ui.home
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -33,10 +12,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.HomeLayout
+import dev.ondt.zulix.ui.components.AddButton
 import dev.ondt.zulix.ui.components.AppIcon
-import dev.ondt.zulix.ui.components.AppIconButton
-import dev.ondt.zulix.ui.theme.ZulixTheme
-import sh.calvin.reorderable.ReorderableColumn
+import dev.ondt.zulix.ui.components.Group
+import dev.ondt.zulix.ui.components.GroupHeading
+import dev.ondt.zulix.ui.components.GroupNote
+import dev.ondt.zulix.ui.components.GroupRow
+import dev.ondt.zulix.ui.components.ReorderableRows
+import dev.ondt.zulix.ui.settings.SettingsPage
 import javax.inject.Inject
 
 @HiltViewModel
@@ -52,123 +35,33 @@ fun CustomizeTabsScreen(onBack: () -> Unit, viewModel: CustomizeTabsViewModel = 
 }
 
 /** The tabs, then the views that are only under More, which can be added as tabs. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CustomizeTabsContent(layout: HomeLayout<HomeView>, onBack: () -> Unit, onChoose: (HomeLayout<HomeView>) -> Unit) {
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.customize_tabs)) },
-                navigationIcon = { AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack) },
-                actions = {
-                    TextButton({ onChoose(HomeView.defaultLayout) }, enabled = layout != HomeView.defaultLayout) {
-                        Text(stringResource(R.string.reset))
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulixTheme.colors.navigation),
-            )
-        },
-        containerColor = ZulixTheme.colors.background,
-    ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState())) {
-            SectionTitle(stringResource(R.string.customize_tabs_bar))
-            ReorderableViews(
-                layout.tabs,
-                canRemove = layout.tabs.size > 1,
-                onReorder = { onChoose(layout.withTabs(it)) },
-                onRemove = { onChoose(layout.remove(it)) },
-            )
-            Help(stringResource(R.string.customize_tabs_help, HomeLayout.MAX_TABS))
-
-            SectionTitle(stringResource(R.string.customize_tabs_more))
-            layout.onlyUnderMore(HomeView.choosable).forEach { view ->
-                ViewRow(view) {
-                    AppIconButton(
-                        R.drawable.ic_plus,
-                        stringResource(R.string.add_tab, stringResource(view.title)),
-                        { onChoose(layout.addTab(view)) },
-                        enabled = layout.canAddTab,
-                    )
-                }
-            }
+fun CustomizeTabsContent(layout: HomeLayout<HomeView>, onBack: () -> Unit, onChoose: (HomeLayout<HomeView>) -> Unit) = SettingsPage(
+    stringResource(R.string.customize_tabs),
+    onBack,
+    actions = {
+        TextButton({ onChoose(HomeView.defaultLayout) }, enabled = layout != HomeView.defaultLayout) {
+            Text(stringResource(R.string.reset))
         }
-    }
-}
-
-/** Drag handles to reorder, with the same moves as actions for a screen reader, where dragging doesn't work. */
-@Composable
-private fun ReorderableViews(
-    views: List<HomeView>,
-    canRemove: Boolean,
-    onReorder: (List<HomeView>) -> Unit,
-    onRemove: (HomeView) -> Unit,
-) = ReorderableColumn(views, onSettle = { from, to -> onReorder(views.moved(from, to)) }) { index, view, isDragging ->
-    val moveUp = stringResource(R.string.move_up)
-    val moveDown = stringResource(R.string.move_down)
-    ReorderableItem {
-        Surface(shadowElevation = if (isDragging) 6.dp else 0.dp) {
-            ViewRow(
-                view,
-                Modifier.semantics {
-                    customActions = listOfNotNull(
-                        CustomAccessibilityAction(moveUp) {
-                            onReorder(views.moved(index, index - 1))
-                            true
-                        }.takeIf { index > 0 },
-                        CustomAccessibilityAction(moveDown) {
-                            onReorder(views.moved(index, index + 1))
-                            true
-                        }
-                            .takeIf { index < views.lastIndex },
-                    )
-                },
-            ) {
-                AppIconButton(
-                    R.drawable.ic_minus,
-                    stringResource(R.string.remove_tab, stringResource(view.title)),
-                    { onRemove(view) },
-                    enabled = canRemove,
-                )
-                AppIconButton(
-                    R.drawable.ic_grip_vertical,
-                    stringResource(R.string.move_tab, stringResource(view.title)),
-                    onClick = {},
-                    modifier = Modifier.draggableHandle(),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun Help(text: String) = Text(
-    text,
-    Modifier.padding(16.dp),
-    style = MaterialTheme.typography.bodySmall,
-    color = ZulixTheme.colors.textMuted,
-)
-
-internal fun <T> List<T>.moved(from: Int, to: Int) = toMutableList().apply { add(to, removeAt(from)) }
-
-@Composable
-internal fun ViewRow(view: HomeView, modifier: Modifier = Modifier, end: @Composable RowScope.() -> Unit = {}) =
-    MenuRow(view.icon, stringResource(view.title), modifier, end)
-
-@Composable
-internal fun MenuRow(icon: Int, title: String, modifier: Modifier = Modifier, end: @Composable RowScope.() -> Unit = {}) =
-    MenuRow({ AppIcon(icon, size = 20.dp, tint = ZulixTheme.colors.icon) }, title, modifier, end)
-
-@Composable
-internal fun MenuRow(
-    icon: @Composable () -> Unit,
-    title: String,
-    modifier: Modifier = Modifier,
-    end: @Composable RowScope.() -> Unit = {},
-) = Row(
-    modifier.fillMaxWidth().background(ZulixTheme.colors.row).heightIn(min = 52.dp).padding(start = 16.dp, end = 4.dp),
-    verticalAlignment = Alignment.CenterVertically,
+    },
 ) {
-    icon()
-    Text(title, Modifier.weight(1f).padding(start = 14.dp, end = 8.dp), style = MaterialTheme.typography.bodyLarge)
-    end()
+    GroupHeading(stringResource(R.string.customize_tabs_bar))
+    Group {
+        ReorderableRows(
+            layout.tabs,
+            { onChoose(layout.withTabs(it)) },
+            name = { stringResource(it.title) },
+            lead = { AppIcon(it.icon, size = 24.dp) },
+            canBeEmpty = false,
+        )
+    }
+    GroupNote(stringResource(R.string.customize_tabs_help, HomeLayout.MAX_TABS))
+
+    GroupHeading(stringResource(R.string.customize_tabs_more))
+    Group {
+        for (view in layout.onlyUnderMore(HomeView.choosable)) {
+            val title = stringResource(view.title)
+            GroupRow(title, icon = view.icon, buttons = { AddButton(title, { onChoose(layout.addTab(view)) }, layout.canAddTab) })
+        }
+    }
 }

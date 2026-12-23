@@ -15,8 +15,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -36,6 +34,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -49,6 +48,13 @@ import dev.ondt.zulix.data.DebugSettings
 import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.data.debug.Simulation
 import dev.ondt.zulix.ui.Screen
+import dev.ondt.zulix.ui.components.AppSwitch
+import dev.ondt.zulix.ui.components.Group
+import dev.ondt.zulix.ui.components.GroupHeading
+import dev.ondt.zulix.ui.components.GroupMargin
+import dev.ondt.zulix.ui.components.GroupRow
+import dev.ondt.zulix.ui.components.GroupSwitch
+import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -66,12 +72,12 @@ private class DebugPage(
 
 /** All of them, in order. */
 private val Pages = listOf(
-    DebugPage(R.drawable.ic_archive, R.string.storage, R.string.storage_summary, Screen.Storage),
-    DebugPage(R.drawable.ic_memory, R.string.memory, R.string.memory_summary, Screen.Memory),
-    DebugPage(R.drawable.ic_globe, R.string.connection_log, R.string.connection_log_summary, Screen.ConnectionLog),
-    DebugPage(R.drawable.ic_bell, R.string.push_log, R.string.push_log_summary, Screen.PushLog),
-    DebugPage(R.drawable.ic_clock, R.string.start_times, R.string.start_times_summary, Screen.StartTimes),
-    DebugPage(R.drawable.ic_exclamation_circle, R.string.crash_reports, R.string.crash_reports_summary, Screen.CrashReports),
+    DebugPage(R.drawable.ic_symbol_database, R.string.storage, R.string.storage_summary, Screen.Storage),
+    DebugPage(R.drawable.ic_symbol_memory, R.string.memory, R.string.memory_summary, Screen.Memory),
+    DebugPage(R.drawable.ic_symbol_public, R.string.connection_log, R.string.connection_log_summary, Screen.ConnectionLog),
+    DebugPage(R.drawable.ic_symbol_notifications, R.string.push_log, R.string.push_log_summary, Screen.PushLog),
+    DebugPage(R.drawable.ic_symbol_timer, R.string.start_times, R.string.start_times_summary, Screen.StartTimes),
+    DebugPage(R.drawable.ic_symbol_error, R.string.crash_reports, R.string.crash_reports_summary, Screen.CrashReports),
 )
 
 @HiltViewModel
@@ -153,30 +159,48 @@ fun DebugContent(
     SettingsPage(stringResource(R.string.debug), onBack, snackbar) {
         MainSwitch(stringResource(R.string.debug_use), settings.isOn, onSetOn)
         if (!settings.isOn) return@SettingsPage
-        if (settings.simulation !=
-            Simulation.NORMAL
-        ) {
+        if (settings.simulation != Simulation.NORMAL) {
             NetworkSimulationMark(settings.simulation, onEnd = { onSimulation(Simulation.NORMAL) })
         }
-        for (page in Pages) PageRow(page.icon, stringResource(page.title), stringResource(page.summary)) { onNavigate(page.screen) }
-        SectionDivider()
+        Group {
+            for (page in Pages) {
+                GroupRow(
+                    stringResource(page.title),
+                    icon = page.icon,
+                    summary = stringResource(page.summary),
+                    onClick = { onNavigate(page.screen) },
+                )
+            }
+        }
 
         NetworkSimulationChoices(settings.simulation, settings.isSimulationForNextStart, onSimulation, onSimulationForNextStart)
-        SectionDivider()
 
-        Section {
-            SectionHeading(stringResource(R.string.debug_reset))
-            Muted(stringResource(R.string.debug_reset_summary))
-            OutlinedButton({ isConfirming = true }) { Text(stringResource(R.string.debug_reset_button)) }
-        }
-        SectionDivider()
-
-        Section {
-            SectionHeading(stringResource(R.string.debug_options))
+        GroupHeading(stringResource(R.string.debug_options))
+        Group {
             for (option in DebugOption.entries) {
-                SwitchRow(stringResource(option.title), option in settings, { onSet(option, it) }, stringResource(option.summary))
+                GroupSwitch(
+                    stringResource(option.title),
+                    option in settings,
+                    { onSet(option, it) },
+                    summary = stringResource(option.summary),
+                )
             }
-            TextButton(onResetOptions, enabled = !settings.isDefault) { Text(stringResource(R.string.debug_options_reset)) }
+        }
+        Group {
+            GroupRow(
+                stringResource(R.string.debug_options_reset),
+                icon = R.drawable.ic_symbol_restart_alt,
+                onClick = onResetOptions,
+                isEnabled = !settings.isDefault,
+            )
+        }
+        Group {
+            GroupRow(
+                stringResource(R.string.debug_reset),
+                icon = R.drawable.ic_symbol_delete,
+                summary = stringResource(R.string.debug_reset_summary),
+                onClick = { isConfirming = true },
+            )
         }
     }
     if (isConfirming) {
@@ -204,22 +228,17 @@ fun DebugContent(
 /** Material's main switch: a filled bar across the top of a page whose rest depends on it. */
 @Composable
 private fun MainSwitch(title: String, isOn: Boolean, onChange: (Boolean) -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val container by animateColorAsState(if (isOn) colors.primaryContainer else colors.surfaceContainerHighest, label = "main switch")
+    val colors = ZulixTheme.colors
+    val container by animateColorAsState(if (isOn) colors.selected else colors.card, label = "main switch")
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = ContentPadding, vertical = 14.dp)
+        Modifier.fillMaxWidth().padding(start = GroupMargin, end = GroupMargin, bottom = GroupMargin)
             .clip(RoundedCornerShape(28.dp)).background(container)
             .toggleable(isOn, role = Role.Switch, onValueChange = onChange)
             .heightIn(min = 72.dp).padding(horizontal = 20.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            title,
-            Modifier.weight(1f),
-            style = MaterialTheme.typography.titleLarge,
-            color = if (isOn) colors.onPrimaryContainer else colors.onSurface,
-        )
-        Switch(isOn, onCheckedChange = null)
+        Text(title, Modifier.weight(1f), style = LargeTitle, color = if (isOn) colors.onSelected else colors.text)
+        AppSwitch(isOn)
     }
 }

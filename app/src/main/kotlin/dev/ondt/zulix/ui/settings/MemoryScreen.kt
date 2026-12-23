@@ -3,15 +3,10 @@ package dev.ondt.zulix.ui.settings
 import android.content.Context
 import android.os.Debug
 import android.text.format.Formatter
-import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -20,7 +15,8 @@ import coil3.SingletonImageLoader
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.ondt.zulix.R
-import dev.ondt.zulix.ui.theme.ZulixTheme
+import dev.ondt.zulix.ui.components.Group
+import dev.ondt.zulix.ui.components.GroupNote
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
@@ -90,27 +86,17 @@ fun MemoryScreen(onBack: () -> Unit, viewModel: MemoryViewModel = hiltViewModel(
 fun MemoryContent(usage: MemoryUsage?, onBack: () -> Unit) = SettingsPage(stringResource(R.string.memory), onBack) {
     val context = LocalContext.current
     fun size(bytes: Long) = Formatter.formatShortFileSize(context, bytes)
-    Section {
-        Column(Modifier.semantics(mergeDescendants = true) {}) {
-            Text(stringResource(R.string.memory_total), color = ZulixTheme.colors.textMuted)
-            Text(
-                usage?.let { size(it.total) } ?: stringResource(R.string.storage_counting),
-                style = MaterialTheme.typography.headlineMedium,
-            )
-        }
-        Muted(stringResource(R.string.memory_total_note))
-    }
+    Group { TotalRow(stringResource(R.string.memory_total), usage?.let { size(it.total) }) }
+    GroupNote(stringResource(R.string.memory_total_note))
     if (usage == null) return@SettingsPage
-    SectionDivider()
-    Section {
+    Group {
         SizeRow(stringResource(R.string.memory_java), size(usage.java), stringResource(R.string.memory_java_note, size(usage.javaLimit)))
         SizeRow(stringResource(R.string.memory_native), size(usage.native), stringResource(R.string.memory_native_note))
         SizeRow(stringResource(R.string.memory_graphics), size(usage.graphics), stringResource(R.string.memory_graphics_note))
         SizeRow(stringResource(R.string.memory_code), size(usage.code), stringResource(R.string.memory_code_note))
         SizeRow(stringResource(R.string.memory_rest), size(usage.rest), stringResource(R.string.memory_rest_note))
     }
-    SectionDivider()
-    Section {
+    Group {
         SizeRow(
             stringResource(R.string.memory_pictures),
             size(usage.pictures),

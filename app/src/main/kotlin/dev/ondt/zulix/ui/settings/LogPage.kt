@@ -5,21 +5,18 @@ import android.content.res.Resources
 import android.os.Build
 import android.text.format.DateFormat
 import android.widget.Toast
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.plus
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,13 +29,16 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.BuildConfig
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.session.Trouble
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.AppIconButton
+import dev.ondt.zulix.ui.components.GroupHeading
+import dev.ondt.zulix.ui.components.GroupRow
+import dev.ondt.zulix.ui.components.PageTopBar
+import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -52,7 +52,6 @@ import java.util.Locale
  * A page of one of the debug logs. [copy] makes the text that the Copy button gives, off the main
  * thread; null hides it. So does null [onClear] its button.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun LogPage(
     title: String,
@@ -67,11 +66,13 @@ internal fun LogPage(
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     val copied = stringResource(R.string.copied)
+    val list = rememberLazyListState()
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(title) },
-                navigationIcon = { AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack) },
+            PageTopBar(
+                title,
+                list.canScrollBackward,
+                onBack,
                 actions = {
                     if (copy != null) {
                         AppIconButton(R.drawable.ic_copy, stringResource(R.string.crash_copy), {
@@ -84,14 +85,17 @@ internal fun LogPage(
                             }
                         })
                     }
-                    if (onClear != null) AppIconButton(R.drawable.ic_trash, stringResource(R.string.log_clear), { isConfirming = true })
+                    if (onClear !=
+                        null
+                    ) {
+                        AppIconButton(R.drawable.ic_symbol_delete, stringResource(R.string.log_clear), { isConfirming = true })
+                    }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulixTheme.colors.navigation),
             )
         },
         containerColor = ZulixTheme.colors.background,
     ) { padding ->
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = padding, content = content)
+        LazyColumn(Modifier.fillMaxSize(), list, padding + PaddingValues(vertical = 4.dp), content = content)
     }
     if (isConfirming && onClear != null) {
         AlertDialog(
@@ -111,27 +115,18 @@ internal fun LogPage(
 private fun header(title: String) = "$title, Zulix ${BuildConfig.VERSION_NAME}, Android ${Build.VERSION.RELEASE}"
 
 /** [entries], newest last, as rows with the newest first, under the day each group of them is from. */
-internal fun <T> LazyListScope.logRows(entries: List<T>, at: (T) -> Long, row: @Composable (T) -> Unit) {
+internal fun <T> LazyListScope.logRows(entries: List<T>, at: (T) -> Long, row: @Composable (T, ListItemShapes) -> Unit) {
     val days = entries.asReversed().groupBy { Times.day(Instant.ofEpochMilli(at(it))) }
     for ((day, ofDay) in days) {
-        item(contentType = "day") {
-            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp)) {
-                SectionHeading(Times.recentDate(day, withYear = true))
-            }
-        }
-        items(ofDay.size, contentType = { "entry" }) { row(ofDay[it]) }
+        item(contentType = "day") { GroupHeading(Times.recentDate(day, withYear = true)) }
+        groupItems(ofDay, contentType = { "entry" }, row = row)
     }
 }
 
 /** One entry: what happened, then when, with [details] on it. TalkBack reads it as one. */
 @Composable
-internal fun LogRow(at: Long, title: String, details: List<String>) = Column(
-    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).semantics(mergeDescendants = true) {},
-    verticalArrangement = Arrangement.spacedBy(2.dp),
-) {
-    Text(title, style = MaterialTheme.typography.bodyLarge)
-    Muted((listOf(clock(at)) + details).joinToString(", "))
-}
+internal fun LogRow(at: Long, title: String, details: List<String>, shapes: ListItemShapes) =
+    GroupRow(title, summary = (listOf(clock(at)) + details).joinToString(", "), shapes = shapes)
 
 @Composable
 internal fun clock(at: Long): String = Times.timeWithSeconds(Instant.ofEpochMilli(at), DateFormat.is24HourFormat(LocalContext.current))

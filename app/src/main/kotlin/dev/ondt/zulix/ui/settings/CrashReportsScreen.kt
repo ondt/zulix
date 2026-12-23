@@ -6,7 +6,6 @@ import android.content.Intent
 import android.os.Build
 import android.text.format.DateFormat
 import android.widget.Toast
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -22,7 +20,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -30,8 +27,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,7 +54,10 @@ import dev.ondt.zulix.core.crash.CrashFile
 import dev.ondt.zulix.core.crash.CrashKind
 import dev.ondt.zulix.data.CrashStore
 import dev.ondt.zulix.ui.Times
-import dev.ondt.zulix.ui.components.AppIconButton
+import dev.ondt.zulix.ui.components.Group
+import dev.ondt.zulix.ui.components.GroupNote
+import dev.ondt.zulix.ui.components.GroupRow
+import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.theme.SourceCode
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.flow.StateFlow
@@ -137,27 +135,27 @@ fun CrashReportsScreen(onBack: () -> Unit, onOpen: (String) -> Unit, viewModel: 
     var confirmDelete by remember { mutableStateOf(false) }
     val context = LocalContext.current
     SettingsPage(stringResource(R.string.crash_reports), onBack) {
-        PageNote(stringResource(R.string.crash_reports_note))
-        SectionDivider()
+        GroupNote(stringResource(R.string.crash_reports_note))
         if (all.isEmpty()) {
-            Section { Text(stringResource(R.string.crash_reports_none), color = ZulixTheme.colors.textMuted) }
+            GroupNote(stringResource(R.string.crash_reports_none))
             return@SettingsPage
         }
-        for (file in all) {
-            Column(
-                Modifier.fillMaxWidth().clickable { onOpen(file.name) }.heightIn(min = 64.dp)
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-            ) {
-                Text(
+        Group {
+            for (file in all) {
+                GroupRow(
                     Times.dateAndTime(Instant.ofEpochMilli(file.timeMillis), DateFormat.is24HourFormat(context)),
-                    style = MaterialTheme.typography.bodyLarge,
+                    summary = kindName(file.kind),
+                    onClick = { onOpen(file.name) },
                 )
-                Text(kindName(file.kind), style = MaterialTheme.typography.bodyMedium, color = ZulixTheme.colors.textMuted)
             }
         }
-        SectionDivider()
-        Section {
-            OutlinedButton({ confirmDelete = true }) { Text(stringResource(R.string.crash_reports_delete_all)) }
+        Group {
+            GroupRow(
+                stringResource(R.string.crash_reports_delete_all),
+                icon = R.drawable.ic_symbol_delete,
+                color = ZulixTheme.colors.error,
+                onClick = { confirmDelete = true },
+            )
         }
     }
     if (confirmDelete) {
@@ -219,7 +217,6 @@ private fun kindName(kind: CrashKind) = stringResource(
  * A report exactly as Copy and Share give it: monospace, selectable, scrolling both ways so that
  * stack trace lines stay whole. [text] is null while it's read, empty if it's gone.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CrashReportPage(title: String, text: String?, onBack: () -> Unit, onDelete: (() -> Unit)? = null) {
     val context = LocalContext.current
@@ -228,13 +225,8 @@ private fun CrashReportPage(title: String, text: String?, onBack: () -> Unit, on
     val copied = stringResource(R.string.copied)
     val label = stringResource(R.string.crash_report)
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(title) },
-                navigationIcon = { AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack) },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulixTheme.colors.navigation),
-            )
-        },
+        // The note under it stays where it is.
+        topBar = { PageTopBar(title, isScrolled = false, onBack) },
         bottomBar = {
             if (!text.isNullOrEmpty()) {
                 Surface(color = ZulixTheme.colors.navigation) {
@@ -262,12 +254,7 @@ private fun CrashReportPage(title: String, text: String?, onBack: () -> Unit, on
         containerColor = ZulixTheme.colors.background,
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            Text(
-                stringResource(R.string.crash_report_note),
-                Modifier.padding(16.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = ZulixTheme.colors.textMuted,
-            )
+            GroupNote(stringResource(R.string.crash_report_note))
             HorizontalDivider(color = ZulixTheme.colors.divider)
             when {
                 text == null -> Unit

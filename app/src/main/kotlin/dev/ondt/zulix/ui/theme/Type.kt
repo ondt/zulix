@@ -91,6 +91,9 @@ internal val ZulixTypography = Typography().run {
  */
 val messageTextStyle = ZulixTypography.bodyLarge.copy(fontSize = 15.sp)
 
+/** The title in the top bar of a page of groups. */
+val pageTitleStyle = ZulixTypography.titleLarge.copy(fontWeight = FontWeight.Normal, lineHeight = 28.sp)
+
 /**
  * One em of the web app's 16px text, in ems of [messageTextStyle]. The web app's sizes in em that
  * aren't Roboto's text, such as those of emoji, pictures and code, are times this.

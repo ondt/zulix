@@ -75,6 +75,8 @@ data class ZulixColors(
     val searchField: Color,
     /** [searchField] while it has the focus or text. */
     val searchFieldActive: Color,
+    /** The rows of a group on the screen's background (Groups.kt), a step lighter than it. */
+    val card: Color,
     /** Behind a sheet with controls. */
     val sheet: Color,
     /** The buttons of a connected group on [sheet] that aren't chosen. */
@@ -156,8 +158,6 @@ data class ZulixColors(
     val dmPartnersIcon: Color,
     /** The bot icon by a bot's name: the web app's --color-icon-bot (components.css). */
     val botIcon: Color,
-    /** The icons of the settings pages' list: the web app's settings menu, hsl(0 0% 53%) (settings.css). */
-    val settingsIcon: Color,
     val presenceActive: Color,
     val presenceIdle: Color,
     val presenceOffline: Color,
@@ -358,6 +358,7 @@ val LightColors = ZulixColors(
     onSelected = Color(0xFF35358A),
     searchField = Color(0xFFE2E2E8),
     searchFieldActive = Color(0xFFDCDCE4),
+    card = Color.White,
     sheet = Color(0xFFF4F4F8),
     sheetButton = Color(0xFFE2E2E9),
     brandText = hsl(255, 54, 50),
@@ -404,7 +405,6 @@ val LightColors = ZulixColors(
     reactionText = hsl(210, 20, 25),
     dmPartnersIcon = hsl(240, 30, 60),
     botIcon = hsl(180, 8, 65),
-    settingsIcon = hsl(0, 0, 53),
     presenceActive = Color(0xFF43A35E),
     presenceIdle = Color(0xFFF5B266),
     presenceOffline = Color(0xFFBCC0CF),
@@ -443,6 +443,7 @@ val DarkColors = ZulixColors(
     onSelected = Color(0xFFD5CFFF), // 8:1
     searchField = Color(0xFF2B2B2D),
     searchFieldActive = Color(0xFF333336),
+    card = Color(0xFF303034),
     sheet = Color(0xFF2A2A2D),
     sheetButton = Color(0xFF3A3A3F),
     brandText = hsl(246, 96, 79),
@@ -489,7 +490,6 @@ val DarkColors = ZulixColors(
     reactionText = hsl(0, 0, 100, 80),
     dmPartnersIcon = hsl(240, 35, 58),
     botIcon = hsl(180, 5, 50),
-    settingsIcon = hsl(0, 0, 53),
     presenceActive = Color(0xFF4CDC75),
     presenceIdle = Color(0xFFAE640A),
     presenceOffline = Color(0xFF545764),

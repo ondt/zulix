@@ -3,9 +3,7 @@ package dev.ondt.zulix.ui.settings
 import android.content.Intent
 import android.provider.Settings
 import androidx.annotation.StringRes
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,7 +16,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -33,6 +30,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -45,8 +43,14 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.Account
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.absoluteUrl
-import dev.ondt.zulix.ui.components.BusyLabel
+import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.EmojiImage
+import dev.ondt.zulix.ui.components.Group
+import dev.ondt.zulix.ui.components.GroupChoice
+import dev.ondt.zulix.ui.components.GroupHeading
+import dev.ondt.zulix.ui.components.GroupNote
+import dev.ondt.zulix.ui.components.GroupRow
+import dev.ondt.zulix.ui.components.GroupSwitch
 import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.ServerRequest
 import dev.ondt.zulix.ui.components.errorMessage
@@ -82,57 +86,44 @@ fun AccountSettingsContent(
     pushesWhileOnlineError: Throwable? = null,
     onSetPushesWhileOnline: (Boolean) -> Unit = {},
 ) = SettingsPage(stringResource(R.string.settings_account), onBack) {
-    val muted = ZulixTheme.colors.textMuted
-    val small = MaterialTheme.typography.bodySmall
-    PageNote(stringResource(R.string.settings_account_note))
-    SectionDivider()
+    GroupNote(stringResource(R.string.settings_account_note))
     if (realm == null) {
-        Section { Text(stringResource(R.string.settings_connecting), color = muted) }
+        GroupNote(stringResource(R.string.settings_connecting))
         return@SettingsPage
     }
 
-    Section {
-        EmojisetChoices(realm, onSetEmojiset)
-        emojisetError?.let { Text(stringResource(R.string.settings_emojiset_error, errorMessage(it)), color = ZulixTheme.colors.error) }
-    }
-    SectionDivider()
+    GroupHeading(stringResource(R.string.settings_emojiset))
+    EmojisetChoices(realm, onSetEmojiset)
+    emojisetError?.let { ErrorNote(stringResource(R.string.settings_emojiset_error, errorMessage(it))) }
 
-    Section {
-        SectionHeading(stringResource(R.string.settings_notifications))
-        val isOn = realm.settings.pushesWhileOnline
-        SwitchRow(stringResource(R.string.settings_pushes_while_online), isOn, onSetPushesWhileOnline)
-        if (!isOn) Text(stringResource(R.string.settings_pushes_while_online_off), style = small, color = muted)
-        pushesWhileOnlineError?.let {
-            Text(stringResource(R.string.settings_pushes_while_online_error, errorMessage(it)), color = ZulixTheme.colors.error)
-        }
-    }
-    SectionDivider()
+    GroupHeading(stringResource(R.string.settings_notifications))
+    val isOn = realm.settings.pushesWhileOnline
+    Group { GroupSwitch(stringResource(R.string.settings_pushes_while_online), isOn, onSetPushesWhileOnline) }
+    pushesWhileOnlineError?.let { ErrorNote(stringResource(R.string.settings_pushes_while_online_error, errorMessage(it))) }
+    if (!isOn) GroupNote(stringResource(R.string.settings_pushes_while_online_off))
 
-    Section { Text(stringResource(R.string.settings_account_follows), style = small, color = muted) }
+    GroupNote(stringResource(R.string.settings_account_follows))
 }
+
+@Composable
+private fun ErrorNote(text: String) = GroupNote(text, color = ZulixTheme.colors.error)
 
 /** The web app's "Emoji theme" setting: each set the server offers, with a few emoji drawn in it. */
 @Composable
-private fun EmojisetChoices(realm: RealmState, onSelect: (String) -> Unit) {
-    SectionHeading(stringResource(R.string.settings_emojiset))
-    Column(Modifier.selectableGroup()) {
-        for (set in realm.emojisets) {
-            val isSelected = set.key == realm.settings.emojiset
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    .selectable(isSelected, role = Role.RadioButton, onClick = { onSelect(set.key) }),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioButton(isSelected, onClick = null)
-                Text(set.name, Modifier.weight(1f))
+private fun EmojisetChoices(realm: RealmState, onSelect: (String) -> Unit) = Group(Modifier.selectableGroup()) {
+    for (set in realm.emojisets) {
+        GroupChoice(
+            set.name,
+            isSelected = set.key == realm.settings.emojiset,
+            onSelect = { onSelect(set.key) },
+            end = {
                 Row(
                     Modifier.clearAndSetSemantics {},
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (set.isText) {
-                        Text(":relaxed:", color = ZulixTheme.colors.textMuted)
+                        Text(":relaxed:", style = MaterialTheme.typography.bodyLarge)
                     } else {
                         for (code in PREVIEW) {
                             EmojiImage(
@@ -143,8 +134,8 @@ private fun EmojisetChoices(realm: RealmState, onSelect: (String) -> Unit) {
                         }
                     }
                 }
-            }
-        }
+            },
+        )
     }
 }
 
@@ -172,27 +163,31 @@ fun AppSettingsContent(
     onSetMarkReadOnScroll: (MarkReadOnScroll) -> Unit = {},
     desktopMarkReadOnScroll: MarkReadOnScroll? = null,
 ) = SettingsPage(stringResource(R.string.settings_app), onBack) {
-    PageNote(stringResource(R.string.settings_app_note))
-    SectionDivider()
+    GroupNote(stringResource(R.string.settings_app_note))
 
-    Section {
-        MarkReadChoices(markReadOnScroll, desktopMarkReadOnScroll, onSetMarkReadOnScroll)
-        Text(
-            stringResource(R.string.settings_mark_read_note),
-            style = MaterialTheme.typography.bodySmall,
-            color = ZulixTheme.colors.textMuted,
+    GroupHeading(stringResource(R.string.settings_mark_read))
+    MarkReadChoices(markReadOnScroll, desktopMarkReadOnScroll, onSetMarkReadOnScroll)
+    GroupNote(stringResource(R.string.settings_mark_read_note))
+
+    Group {
+        GroupRow(
+            stringResource(R.string.customize_tabs),
+            icon = R.drawable.ic_symbol_edit,
+            summary = stringResource(R.string.settings_customize_tabs_summary),
+            onClick = { onNavigate(Screen.CustomizeTabs) },
         )
-    }
-    SectionDivider()
-
-    PageRow(R.drawable.ic_edit, stringResource(R.string.customize_tabs), stringResource(R.string.settings_customize_tabs_summary)) {
-        onNavigate(Screen.CustomizeTabs)
-    }
-    PageRow(R.drawable.ic_hash, stringResource(R.string.channel_touch), stringResource(R.string.channel_touch_summary)) {
-        onNavigate(Screen.ChannelTouchSettings)
-    }
-    PageRow(R.drawable.ic_smile, stringResource(R.string.message_menu), stringResource(R.string.message_menu_summary)) {
-        onNavigate(Screen.MessageMenuSettings)
+        GroupRow(
+            stringResource(R.string.channel_touch),
+            icon = R.drawable.ic_symbol_tag,
+            summary = stringResource(R.string.channel_touch_summary),
+            onClick = { onNavigate(Screen.ChannelTouchSettings) },
+        )
+        GroupRow(
+            stringResource(R.string.message_menu),
+            icon = R.drawable.ic_symbol_add_reaction,
+            summary = stringResource(R.string.message_menu_summary),
+            onClick = { onNavigate(Screen.MessageMenuSettings) },
+        )
     }
 }
 
@@ -201,19 +196,17 @@ fun AppSettingsContent(
  * and a fourth that follows the account's own setting, saying what that is now.
  */
 @Composable
-private fun MarkReadChoices(selected: MarkReadOnScroll, desktop: MarkReadOnScroll?, onSelect: (MarkReadOnScroll) -> Unit) {
-    SectionHeading(stringResource(R.string.settings_mark_read))
-    Column(Modifier.selectableGroup()) {
+private fun MarkReadChoices(selected: MarkReadOnScroll, desktop: MarkReadOnScroll?, onSelect: (MarkReadOnScroll) -> Unit) =
+    Group(Modifier.selectableGroup()) {
         for (policy in MarkReadOnScroll.entries) {
             val summary = when {
                 policy != MarkReadOnScroll.SAME_AS_DESKTOP -> null
                 desktop == null -> stringResource(R.string.settings_mark_read_desktop_unknown)
                 else -> stringResource(R.string.settings_mark_read_desktop_now, markReadName(desktop))
             }
-            ChoiceRow(markReadName(policy), policy == selected, summary) { onSelect(policy) }
+            GroupChoice(markReadName(policy), policy == selected, { onSelect(policy) }, summary)
         }
     }
-}
 
 @Composable
 private fun markReadName(policy: MarkReadOnScroll) = stringResource(
@@ -235,12 +228,10 @@ fun ChannelTouchScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltVi
 @Composable
 fun ChannelTouchContent(touches: ChannelTouches, onBack: () -> Unit, onChange: ((ChannelTouches) -> ChannelTouches) -> Unit) =
     SettingsPage(stringResource(R.string.channel_touch), onBack) {
-        PageNote(stringResource(R.string.channel_touch_note))
-        SectionDivider()
+        GroupNote(stringResource(R.string.channel_touch_note))
         ChannelTouchChoices(R.string.channel_touch_channels, touches.channels, ChannelTouches.inChannels) { change ->
             onChange { it.copy(channels = change(it.channels)) }
         }
-        SectionDivider()
         ChannelTouchChoices(R.string.channel_touch_inbox, touches.inbox, ChannelTouches.inInbox) { change ->
             onChange { it.copy(inbox = change(it.inbox)) }
         }
@@ -252,24 +243,19 @@ private fun ChannelTouchChoices(
     touch: ChannelTouch,
     choices: List<ChannelAction>,
     onChange: ((ChannelTouch) -> ChannelTouch) -> Unit,
-) = Column(Modifier.padding(vertical = 14.dp)) {
-    Box(Modifier.padding(start = ContentPadding, end = ContentPadding, bottom = 4.dp)) { SectionHeading(stringResource(heading)) }
-    ChannelActionRow(stringResource(R.string.channel_touch_tap), touch.tap, choices) { action -> onChange { it.copy(tap = action) } }
-    ChannelActionRow(stringResource(R.string.channel_touch_hold), touch.hold, choices) { action -> onChange { it.copy(hold = action) } }
+) {
+    GroupHeading(stringResource(heading))
+    Group {
+        ChannelActionRow(stringResource(R.string.channel_touch_tap), touch.tap, choices) { action -> onChange { it.copy(tap = action) } }
+        ChannelActionRow(stringResource(R.string.channel_touch_hold), touch.hold, choices) { action -> onChange { it.copy(hold = action) } }
+    }
 }
 
 /** Shows what's chosen, and opens the choices. */
 @Composable
 private fun ChannelActionRow(title: String, selected: ChannelAction, choices: List<ChannelAction>, onSelect: (ChannelAction) -> Unit) {
     var isChoosing by rememberSaveable { mutableStateOf(false) }
-    Column(
-        Modifier.fillMaxWidth().clickable { isChoosing = true }.heightIn(min = 64.dp)
-            .padding(horizontal = ContentPadding, vertical = 8.dp),
-        Arrangement.Center,
-    ) {
-        Text(title, style = MaterialTheme.typography.bodyLarge)
-        Text(stringResource(selected.title), style = MaterialTheme.typography.bodyMedium, color = ZulixTheme.colors.textMuted)
-    }
+    GroupRow(title, summary = stringResource(selected.title), onClick = { isChoosing = true })
     if (!isChoosing) return
     AlertDialog(
         onDismissRequest = { isChoosing = false },
@@ -287,6 +273,20 @@ private fun ChannelActionRow(title: String, selected: ChannelAction, choices: Li
         },
         confirmButton = { TextButton({ isChoosing = false }) { Text(stringResource(R.string.cancel)) } },
     )
+}
+
+/** One of the choices in a dialog. */
+@Composable
+private fun ChoiceRow(title: String, isSelected: Boolean, summary: String?, onSelect: () -> Unit) = Row(
+    Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(isSelected, role = Role.RadioButton, onClick = onSelect),
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    RadioButton(isSelected, onClick = null)
+    Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+        Text(title, style = MaterialTheme.typography.bodyLarge, color = ZulixTheme.colors.text)
+        summary?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = ZulixTheme.colors.textMuted) }
+    }
 }
 
 private val ChannelAction.title
@@ -334,33 +334,30 @@ fun NotificationStatusContent(
     onRetry: () -> Unit,
     onOpenAndroidSettings: () -> Unit,
 ) = SettingsPage(stringResource(R.string.settings_notifications), onBack) {
-    Section {
-        val push = account.push
-        when (pushStatus(account, areNotificationsAllowed)) {
-            PushStatus.BLOCKED -> {
-                Text(stringResource(R.string.settings_push_blocked), color = ZulixTheme.colors.error)
-                OutlinedButton(onOpenAndroidSettings) { Text(stringResource(R.string.settings_open_android)) }
-            }
-
-            PushStatus.FAILED -> {
-                Text(stringResource(R.string.settings_push_error, push?.error.orEmpty()), color = ZulixTheme.colors.error)
-                OutlinedButton(onRetry) { Text(stringResource(R.string.retry)) }
-            }
-
-            PushStatus.PENDING -> {
-                Text(stringResource(R.string.settings_push_pending))
-                OutlinedButton(onRetry) { Text(stringResource(R.string.retry)) }
-            }
-
-            PushStatus.OK -> {
-                Text(stringResource(R.string.settings_push_ok))
-                OutlinedButton(onSendTest, enabled = !test.isRunning) {
-                    BusyLabel(stringResource(R.string.settings_send_test), test.isRunning)
+    val status = pushStatus(account, areNotificationsAllowed)
+    val isBroken = status == PushStatus.BLOCKED || status == PushStatus.FAILED
+    val color = if (isBroken) ZulixTheme.colors.error else ZulixTheme.colors.text
+    Group {
+        GroupRow(lead = { AppIcon(status.icon, size = 24.dp, tint = if (isBroken) color else ZulixTheme.colors.textMuted) }) {
+            Column(Modifier.padding(vertical = 6.dp), Arrangement.spacedBy(12.dp)) {
+                Text(
+                    when (status) {
+                        PushStatus.BLOCKED -> stringResource(R.string.settings_push_blocked)
+                        PushStatus.FAILED -> stringResource(R.string.settings_push_error, account.push?.error.orEmpty())
+                        PushStatus.PENDING -> stringResource(R.string.settings_push_pending)
+                        PushStatus.OK -> stringResource(R.string.settings_push_ok)
+                    },
+                    color = color,
+                )
+                when (status) {
+                    PushStatus.BLOCKED -> MainButton(stringResource(R.string.settings_open_android), onOpenAndroidSettings)
+                    PushStatus.FAILED, PushStatus.PENDING -> MainButton(stringResource(R.string.retry), onRetry)
+                    PushStatus.OK -> MainButton(stringResource(R.string.settings_send_test), onSendTest, isBusy = test.isRunning)
                 }
+                if (test.isDone) Text(stringResource(R.string.settings_test_sent), color = ZulixTheme.colors.textMuted)
+                test.error?.let { RequestError(errorMessage(it)) }
             }
         }
-        if (test.isDone) Text(stringResource(R.string.settings_test_sent), color = ZulixTheme.colors.textMuted)
-        test.error?.let { RequestError(errorMessage(it)) }
     }
 }
 
@@ -384,24 +381,28 @@ fun AboutScreen(
 @Composable
 fun AboutContent(featureLevel: Int?, onBack: () -> Unit, onVersionClick: () -> Unit, onOpenLicenses: () -> Unit) {
     SettingsPage(stringResource(R.string.settings_about), onBack) {
-        val muted = ZulixTheme.colors.textMuted
-        // All of it takes the taps meant for the version, which is a small line on its own.
-        Box(Modifier.fillMaxWidth().clickable(onClick = onVersionClick)) {
-            Section {
-                Column {
-                    Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
-                    Text(stringResource(R.string.settings_version, BuildConfig.VERSION_NAME), color = muted)
-                    if (featureLevel != null) Text(stringResource(R.string.settings_server, featureLevel), color = muted)
-                }
-            }
+        Group {
+            // All of it takes the taps meant for the version, which is a small line on its own.
+            GroupRow(
+                onClick = onVersionClick,
+                below = {
+                    Column {
+                        Text(stringResource(R.string.settings_version, BuildConfig.VERSION_NAME))
+                        if (featureLevel != null) Text(stringResource(R.string.settings_server, featureLevel))
+                    }
+                },
+            ) { Text(stringResource(R.string.app_name), style = LargeTitle) }
         }
-        SectionDivider()
-        Section {
-            SectionHeading(stringResource(R.string.settings_about_credits))
-            Text(stringResource(R.string.settings_licenses), style = MaterialTheme.typography.bodySmall, color = muted)
+        GroupHeading(stringResource(R.string.settings_about_credits))
+        Group {
+            GroupRow(
+                stringResource(R.string.licenses),
+                icon = R.drawable.ic_symbol_info,
+                summary = stringResource(R.string.licenses_summary),
+                onClick = onOpenLicenses,
+            )
         }
-        SectionDivider()
-        PageRow(R.drawable.ic_info, stringResource(R.string.licenses), stringResource(R.string.licenses_summary), onOpenLicenses)
+        GroupNote(stringResource(R.string.settings_licenses))
     }
 }
 

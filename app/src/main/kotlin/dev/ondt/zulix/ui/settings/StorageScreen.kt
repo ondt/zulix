@@ -2,7 +2,6 @@ package dev.ondt.zulix.ui.settings
 
 import android.text.format.Formatter
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,10 +9,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,9 +22,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -45,6 +44,10 @@ import dev.ondt.zulix.data.StoragePart
 import dev.ondt.zulix.data.StorageReport
 import dev.ondt.zulix.data.VideoFrameFetcher
 import dev.ondt.zulix.ui.Times
+import dev.ondt.zulix.ui.components.Group
+import dev.ondt.zulix.ui.components.GroupHeading
+import dev.ondt.zulix.ui.components.GroupNote
+import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -100,38 +103,42 @@ fun StorageScreen(onBack: () -> Unit, onOpen: (StoragePart) -> Unit, viewModel: 
 @Composable
 fun StorageContent(report: StorageReport?, android: AndroidStorage?, onBack: () -> Unit, onOpen: (StoragePart) -> Unit) =
     SettingsPage(stringResource(R.string.storage), onBack) {
-        Section {
-            Column(Modifier.semantics(mergeDescendants = true) {}) {
-                Text(stringResource(R.string.storage_total), color = ZulixTheme.colors.textMuted)
-                Text(
-                    report?.let { size(it.total) } ?: stringResource(R.string.storage_counting),
-                    style = MaterialTheme.typography.headlineMedium,
-                )
-            }
-            SharesBar(report)
-        }
+        Group { TotalRow(stringResource(R.string.storage_total), report?.let { size(it.total) }) { SharesBar(report) } }
         if (report == null) return@SettingsPage
         val colors = report.colors()
-        for (usage in report.parts) PartRow(usage, report.total, colors.getValue(usage.part)) { onOpen(usage.part) }
+        Group {
+            for (usage in report.parts) PartRow(usage, report.total, colors.getValue(usage.part)) { onOpen(usage.part) }
+        }
 
         if (android == null) return@SettingsPage
-        SectionDivider()
-        Section {
-            SectionHeading(stringResource(R.string.storage_android))
-            when (android) {
-                AndroidStorage.Unknown -> Muted(stringResource(R.string.storage_android_unknown))
+        GroupHeading(stringResource(R.string.storage_android))
+        when (android) {
+            AndroidStorage.Unknown -> GroupNote(stringResource(R.string.storage_android_unknown))
 
-                is AndroidStorage.Known -> {
-                    val (theirs, ours) = android.split to report.counted
+            is AndroidStorage.Known -> {
+                val (theirs, ours) = android.split to report.counted
+                Group {
                     AndroidRow(stringResource(R.string.storage_android_app), theirs.app, ours.app)
                     AndroidRow(stringResource(R.string.storage_android_data), theirs.data, ours.data)
                     AndroidRow(stringResource(R.string.storage_android_cache), theirs.cache, ours.cache)
                     AndroidRow(stringResource(R.string.storage_android_total), theirs.total, ours.total)
-                    Muted(stringResource(R.string.storage_android_note))
                 }
+                GroupNote(stringResource(R.string.storage_android_note))
             }
         }
     }
+
+/** What it all comes to, as the page's first row, with [below] under it. "Counting" until [value] is there. */
+@Composable
+internal fun TotalRow(label: String, value: String?, below: @Composable () -> Unit = {}) = GroupRow {
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), Arrangement.spacedBy(12.dp)) {
+        Column {
+            Muted(label)
+            Text(value ?: stringResource(R.string.storage_counting), style = MaterialTheme.typography.headlineMedium)
+        }
+        below()
+    }
+}
 
 /**
  * Each part's share, in the order of the list below, which says the same in words. Parts too small
@@ -157,20 +164,22 @@ private fun SharesBar(report: StorageReport?) {
 }
 
 @Composable
-private fun PartRow(usage: PartUsage, total: Long, color: Color, onClick: () -> Unit) = Row(
-    Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 12.dp),
-    horizontalArrangement = Arrangement.spacedBy(14.dp),
-) {
-    Box(Modifier.padding(top = 5.dp).size(14.dp).background(color, RoundedCornerShape(3.dp)))
-    Column(Modifier.weight(1f)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(partName(usage.part), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-            Text(size(usage.bytes), style = MaterialTheme.typography.bodyLarge)
+private fun PartRow(usage: PartUsage, total: Long, color: Color, onClick: () -> Unit) = GroupRow(onClick = onClick) {
+    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        val line = with(LocalDensity.current) { LocalTextStyle.current.lineHeight.toDp() }
+        Box(Modifier.height(line), Alignment.Center) {
+            Box(Modifier.size(14.dp).background(color, RoundedCornerShape(3.dp)))
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            val muted = ZulixTheme.colors.textMuted
-            Text(partSummary(usage), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = muted)
-            Text(share(usage.bytes, total), style = MaterialTheme.typography.bodyMedium, color = muted)
+        Column(Modifier.weight(1f)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(partName(usage.part), Modifier.weight(1f))
+                Text(size(usage.bytes))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                val muted = ZulixTheme.colors.textMuted
+                Text(partSummary(usage), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = muted)
+                Text(share(usage.bytes, total), style = MaterialTheme.typography.bodyMedium, color = muted)
+            }
         }
     }
 }
@@ -205,28 +214,24 @@ fun StorageDetailsContent(
 ) = SettingsPage(partName(part), onBack) {
     val usage = report?.parts?.find { it.part == part }
     if (report == null || usage == null) {
-        Section { Muted(stringResource(if (report == null) R.string.storage_counting else R.string.storage_part_gone)) }
+        GroupNote(stringResource(if (report == null) R.string.storage_counting else R.string.storage_part_gone))
         return@SettingsPage
     }
-    Section {
-        Text(
-            stringResource(R.string.storage_size_and_share, size(usage.bytes), share(usage.bytes, report.total)),
-            style = MaterialTheme.typography.titleLarge,
-        )
-        Muted(partSummary(usage))
+    Group {
+        GroupRow(below = { Text(partSummary(usage)) }) {
+            Text(stringResource(R.string.storage_size_and_share, size(usage.bytes), share(usage.bytes, report.total)), style = LargeTitle)
+        }
     }
 
     // First what's in it, once that's read, so that the files below don't move under your finger.
     if (!isRead) {
-        SectionDivider()
-        Section { Muted(stringResource(R.string.storage_counting)) }
+        GroupNote(stringResource(R.string.storage_counting))
         return@SettingsPage
     }
     if (part == StoragePart.MESSAGES) for (file in messageFiles) MessageFileSections(file)
     if (part == StoragePart.APP && apk != null) {
-        SectionDivider()
-        Section {
-            SectionHeading(stringResource(R.string.storage_apk))
+        GroupHeading(stringResource(R.string.storage_apk))
+        Group {
             listOf(
                 R.string.storage_apk_code to apk.code,
                 R.string.storage_apk_libraries to apk.libraries,
@@ -237,31 +242,26 @@ fun StorageDetailsContent(
     }
 
     if (usage.count == 0) return@SettingsPage
-    SectionDivider()
-    Section {
-        val more = usage.count - usage.largest.size
-        SectionHeading(stringResource(if (more > 0) R.string.storage_largest_files else R.string.storage_files))
-        for (file in usage.largest) SizeRow(file.path, size(file.bytes), isPath = true)
-        if (more > 0) {
-            val rest = usage.bytes - usage.largest.sumOf { it.bytes }
-            Muted(pluralStringResource(R.plurals.storage_more_files, more, number(more.toLong()), size(rest)))
-        }
+    val more = usage.count - usage.largest.size
+    GroupHeading(stringResource(if (more > 0) R.string.storage_largest_files else R.string.storage_files))
+    Group { for (file in usage.largest) SizeRow(file.path, size(file.bytes), isPath = true) }
+    if (more > 0) {
+        val rest = usage.bytes - usage.largest.sumOf { it.bytes }
+        GroupNote(pluralStringResource(R.plurals.storage_more_files, more, number(more.toLong()), size(rest)))
     }
 }
 
 @Composable
 private fun MessageFileSections(file: MessageFile) {
-    SectionDivider()
-    Section {
+    Group {
         SizeRow(stringResource(R.string.storage_database), number(file.messages))
         file.completeSince?.let { SizeRow(stringResource(R.string.storage_database_complete), date(it)) }
         file.oldest?.let { SizeRow(stringResource(R.string.storage_database_oldest), date(it)) }
         SizeRow(stringResource(R.string.storage_database_free), size(file.freeBytes))
     }
-    SectionDivider()
-    Section {
-        SectionHeading(stringResource(R.string.storage_tables))
-        if (file.tables.any { it.bytes == null }) Muted(stringResource(R.string.storage_tables_unknown))
+    GroupHeading(stringResource(R.string.storage_tables))
+    if (file.tables.any { it.bytes == null }) GroupNote(stringResource(R.string.storage_tables_unknown))
+    Group {
         for (table in file.tables) {
             val kind = table.rows?.let { pluralStringResource(R.plurals.storage_rows, it.toInt(), number(it)) }
                 ?: stringResource(R.string.storage_index)
@@ -272,17 +272,15 @@ private fun MessageFileSections(file: MessageFile) {
 
 /** A name with its size, or another value, at the end of the line, and [note] below. */
 @Composable
-internal fun SizeRow(name: String, value: String, note: String? = null, isPath: Boolean = false) = Row(
-    Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
-    horizontalArrangement = Arrangement.spacedBy(12.dp),
-    verticalAlignment = Alignment.Top,
-) {
-    val style = if (isPath) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge
-    Column(Modifier.weight(1f)) {
-        Text(name, style = style)
-        note?.let { Muted(it) }
+internal fun SizeRow(name: String, value: String, note: String? = null, isPath: Boolean = false) = GroupRow {
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
+        val style = if (isPath) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge
+        Column(Modifier.weight(1f)) {
+            Text(name, style = style)
+            note?.let { Muted(it) }
+        }
+        Text(value, style = style)
     }
-    Text(value, style = style)
 }
 
 @Composable

@@ -15,11 +15,11 @@ list fall under its `Files: *` entry: Apache-2.0, copyright Dropbox, Kandra Labs
 | From | Files in the app | License |
 | --- | --- | --- |
 | Zulip's own icons (one of them Remix Icon's), play button and Z logo | 11 drawables, one in 5 sizes | Apache-2.0 |
-| Lucide, through Zulip | 32 drawables, one of them also as a font | ISC (some icons derived from Feather, MIT) |
-| Feather, through Zulip | 19 drawables | MIT (Expat) |
+| Lucide, through Zulip | 29 drawables, one of them also as a font | ISC (some icons derived from Feather, MIT) |
+| Feather, through Zulip | 18 drawables | MIT (Expat) |
 | Ionicons, through Zulip | 2 drawables | MIT (Expat) |
-| Material Icons and Symbols by Google | 47 drawables | Apache-2.0 |
-| Font Awesome 4.7 | 14 drawables | OFL-1.1 |
+| Material Icons and Symbols by Google | 64 drawables | Apache-2.0 |
+| Font Awesome 4.7 | 11 drawables | OFL-1.1 |
 | Source Code Pro by Adobe | 1 font | OFL-1.1 |
 | Roboto by Google | 2 fonts | OFL-1.1 |
 | KaTeX fonts | 20 fonts | OFL-1.1 |
@@ -222,19 +222,6 @@ Copyright: 2015-present Ionic (http://ionic.io/)
 License: Expat (MIT, Ionicons-MIT.txt)
 Comment: Converted to an Android vector drawable.
 
-Files: app/src/main/res/drawable/ic_grip_vertical.xml
-Source: Zulip 13.5, web/icons/grip-vertical.svg
-Copyright: 2013-2023 Cole Bemis, Lucide Contributors 2025 (https://lucide.dev/icons/grip-vertical)
-License: ISC (Lucide-ISC.txt)
-Comment: Converted to an Android vector drawable.
-
-Files: app/src/main/res/drawable/ic_hash.xml
-Source: Zulip 13.5, web/icons/hash.svg
-Copyright: 2013-2023 Cole Bemis (https://feathericons.com)
-License: Expat (MIT, Feather-MIT.txt)
-Comment: Converted to an Android vector drawable, moved 0.34 right and 0.5 down in a 17 x 17
- viewport.
-
 Files: app/src/main/res/drawable/ic_hashtag.xml
 Source: Zulip 13.5, web/icons/hashtag.svg
 Copyright: 2012-2015 Dropbox, Inc., 2015-2023 Kandra Labs, Inc., and contributors
@@ -297,12 +284,6 @@ License: ISC (Lucide-ISC.txt)
 Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an Android vector
  drawable.
 
-Files: app/src/main/res/drawable/ic_minus.xml
-Source: Zulip 13.5, web/icons/minus.svg
-Copyright: 2013-2023 Cole Bemis, Lucide Contributors 2025 (https://lucide.dev/icons/minus)
-License: ISC (Lucide-ISC.txt)
-Comment: Converted to an Android vector drawable.
-
 Files: app/src/main/res/drawable/ic_more_vertical.xml
 Source: Zulip 13.5, web/icons/more-vertical.svg
 Copyright: 2013-2023 Cole Bemis (https://feathericons.com)
@@ -343,13 +324,6 @@ Copyright: 2013-2023 Cole Bemis (https://feathericons.com)
 License: Expat (MIT, Feather-MIT.txt)
 Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an Android vector
  drawable.
-
-Files: app/src/main/res/drawable/ic_plus.xml
-Source: Zulip 13.5, web/icons/plus.svg
-Upstream: https://lucide.dev/icons/plus
-Copyright: 2013-2022 Cole Bemis
-License: ISC (Lucide-ISC.txt)
-Comment: Converted to an Android vector drawable, without the 0.7 opacity of the original.
 
 Files: app/src/main/res/drawable/ic_quote_message.xml
 Source: Zulip 13.5, web/icons/quote-message.svg
@@ -514,12 +488,6 @@ Copyright: Google LLC
 License: Apache-2.0 (Apache-2.0.txt)
 Comment: Paths unchanged, drawn 1.125 times as large around the center.
 
-Files: app/src/main/res/drawable/ic_memory.xml
-Source: Material Icons Outlined, memory (src/hardware/memory/materialiconsoutlined/24px.svg)
-Copyright: Google LLC
-License: Apache-2.0 (Apache-2.0.txt)
-Comment: Path unchanged.
-
 Files: app/src/main/res/drawable/ic_pause.xml
 Source: Material Icons Round, pause (src/av/pause/materialiconsround/24px.svg)
 Copyright: Google LLC
@@ -543,10 +511,13 @@ Files: app/src/main/res/drawable/ic_symbol_*.xml, without _selected
 Source: Material Symbols Rounded (https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsrounded/<name>/default/24px.svg)
 Copyright: Google LLC
 License: Apache-2.0 (Apache-2.0.txt)
-Comment: Paths unchanged. The file is named after the symbol: add_reaction, alternate_email,
- arrow_back, chat, check, close, done_all, edit_note, edit_square, folder, group, inbox,
- inventory_2, lock, mark_chat_unread, menu, notifications, notifications_off, person, public,
- schedule, search, star, swap_vert, tag, tune, view_agenda, visibility_off.
+Comment: Paths unchanged. The file is named after the symbol: add_circle, add_reaction,
+ alternate_email, arrow_back, arrow_downward, arrow_upward, bug_report, chat, check, close,
+ database, delete, do_not_disturb_on, done_all, drag_indicator, edit, edit_note, edit_square,
+ error, folder, group, inbox, info, inventory_2, lock, logout, manage_accounts,
+ mark_chat_unread, memory, menu, notifications, notifications_off, person, public, restart_alt,
+ schedule, search, settings, smartphone, star, swap_vert, tag, timer, tune, view_agenda,
+ visibility_off.
 
 Files: app/src/main/res/drawable/ic_symbol_*_selected.xml
 Source: Material Symbols Rounded (https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsrounded/<name>/fill1/24px.svg, or wght600 in place of fill1)
@@ -576,10 +547,7 @@ package), converted to Android vector drawables, in font units. The font is unde
 License 1.1; Font Awesome's CSS, which Zulix doesn't use, is under MIT.
 
 ```text
-Files: app/src/main/res/drawable/ic_account.xml (fa-user-circle-o)
-       app/src/main/res/drawable/ic_bell.xml (fa-bell-o)
-       app/src/main/res/drawable/ic_phone.xml (fa-mobile)
-       app/src/main/res/drawable/ic_emoji_activities.xml (fa-futbol-o)
+Files: app/src/main/res/drawable/ic_emoji_activities.xml (fa-futbol-o)
        app/src/main/res/drawable/ic_emoji_animals.xml (fa-leaf)
        app/src/main/res/drawable/ic_emoji_custom.xml (fa-cog)
        app/src/main/res/drawable/ic_emoji_flags.xml (fa-flag)

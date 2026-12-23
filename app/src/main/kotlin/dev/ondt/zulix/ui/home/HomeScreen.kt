@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -113,7 +114,10 @@ import dev.ondt.zulix.ui.components.BesideButton
 import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.ConnectionNotice
 import dev.ondt.zulix.ui.components.EmptyState
+import dev.ondt.zulix.ui.components.Group
+import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.NoticeMargin
+import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.WithPresence
 import dev.ondt.zulix.ui.components.behindGestureBar
@@ -125,11 +129,14 @@ import dev.ondt.zulix.ui.components.foldState
 import dev.ondt.zulix.ui.components.noticeRoom
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.content.InlineText
+import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.drafts.DraftsScreen
 import dev.ondt.zulix.ui.fabLook
 import dev.ondt.zulix.ui.feed.FeedScreen
+import dev.ondt.zulix.ui.feed.StatusEmojiView
 import dev.ondt.zulix.ui.feed.directNamesWithStatus
 import dev.ondt.zulix.ui.feed.namesWithStatus
+import dev.ondt.zulix.ui.feed.statusEmojiOf
 import dev.ondt.zulix.ui.morphSpot
 import dev.ondt.zulix.ui.rememberMorphSpot
 import dev.ondt.zulix.ui.rememberTabSwitch
@@ -253,15 +260,23 @@ fun HomeContent(
                             drafts()
                         } else {
                             Column(Modifier.fillMaxSize()) {
-                                HomeTopBar(
-                                    tab,
-                                    onBack = null,
-                                    onSearch = { onNavigate(Screen.Search()) },
-                                    actions = { ViewActions(tab, state, onNavigate) },
-                                )
+                                val search = { onNavigate(Screen.Search()) }
+                                val moreScroll = if (tab == HomeView.MORE) rememberTabScrollState() else null
+                                if (moreScroll != null) {
+                                    PageTopBar(stringResource(tab.title), moreScroll.canScrollBackward, onBack = null) {
+                                        AppIconButton(
+                                            R.drawable.ic_symbol_search,
+                                            stringResource(R.string.search_messages),
+                                            search,
+                                            iconSize = 24.dp,
+                                        )
+                                    }
+                                } else {
+                                    HomeTopBar(tab, onBack = null, search, actions = { ViewActions(tab, state, onNavigate) })
+                                }
                                 Box(Modifier.padding(sides).consumeWindowInsets(sides).fillMaxSize()) {
-                                    if (tab == HomeView.MORE) {
-                                        MoreTab(state, layout, draftCount, onOpen = open, onNavigate)
+                                    if (moreScroll != null) {
+                                        MoreTab(state, layout, draftCount, moreScroll, onOpen = open, onNavigate)
                                     } else {
                                         HomeList(
                                             tab,
@@ -544,28 +559,63 @@ private fun tabSizes(labels: List<String>, room: Dp): TabSizes {
     }
 }
 
-/** The views that aren't tabs, in the desktop app's order. */
+/** You, the views that aren't tabs, in the desktop app's order, and the settings. */
 @Composable
 private fun MoreTab(
     state: HomeUiState?,
     layout: HomeLayout<HomeView>,
     draftCount: Int,
+    scroll: ScrollState,
     onOpen: (HomeView) -> Unit,
     onNavigate: (Screen) -> Unit,
-) = Column(Modifier.fillMaxSize().verticalScroll(rememberTabScrollState())) {
-    layout.onlyUnderMore(HomeView.choosable).forEach { view ->
-        ViewRow(view, Modifier.clickable { onOpen(view) }) {
-            val badge = Modifier.padding(end = 12.dp)
-            if (view == HomeView.DRAFTS) {
-                UnreadCount(draftCount, ZulixTheme.colors.listBadge, badge, description = R.plurals.draft_count)
-            } else {
-                UnreadCount(state.unreadIn(view), ZulixTheme.colors.listBadge, badge)
+) = Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(top = 4.dp)) {
+    state?.realm?.let { YourRow(it) }
+    Group {
+        for (view in layout.onlyUnderMore(HomeView.choosable)) {
+            GroupRow(
+                stringResource(view.title),
+                icon = view.icon,
+                onClick = { onOpen(view) },
+                end = {
+                    if (view == HomeView.DRAFTS) {
+                        UnreadCount(draftCount, ZulixTheme.colors.listBadge, description = R.plurals.draft_count)
+                    } else {
+                        UnreadCount(state.unreadIn(view), ZulixTheme.colors.listBadge)
+                    }
+                },
+            )
+        }
+    }
+    Group {
+        GroupRow(
+            stringResource(R.string.settings),
+            icon = R.drawable.ic_symbol_settings,
+            onClick = { onNavigate(Screen.Settings) },
+        )
+    }
+    Spacer(Modifier.height(noticeRoom()))
+}
+
+/** Opens your card, as a tap on anyone's picture does. */
+@Composable
+private fun YourRow(realm: RealmState) {
+    val self = realm.users[realm.selfUserId] ?: return
+    val openPerson = LocalContentEnvironment.current.onOpenPerson
+    // Known without asking the server who is around.
+    val presence = Presence(emptyMap(), self.id, realm.settings.isPresenceShared).of(self)
+    val statusText = realm.statusText(self.id)
+    Group {
+        GroupRow(
+            onClick = { openPerson(self.id, null) },
+            lead = { WithPresence({ presence }, ZulixTheme.colors.card) { Avatar(self.avatarUrl?.let { absoluteUrl(it) }, 40.dp) } },
+            below = if (statusText.isEmpty()) null else ({ Text(statusText, maxLines = 2, overflow = TextOverflow.Ellipsis) }),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(self.name, Modifier.weight(1f, fill = false), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                realm.statusEmojiOf(self.id)?.let { StatusEmojiView(it) }
             }
         }
     }
-    Spacer(Modifier.height(18.dp))
-    MenuRow(R.drawable.ic_gear, stringResource(R.string.settings), Modifier.clickable { onNavigate(Screen.Settings) })
-    Spacer(Modifier.height(noticeRoom()))
 }
 
 @Composable

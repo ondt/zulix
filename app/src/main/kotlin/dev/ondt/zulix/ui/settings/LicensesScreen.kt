@@ -2,26 +2,23 @@ package dev.ondt.zulix.ui.settings
 
 import android.content.res.AssetManager
 import android.util.Log
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.plus
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -48,7 +45,9 @@ import dev.ondt.zulix.core.licenses.LicensedComponent
 import dev.ondt.zulix.core.licenses.formatLicenseFile
 import dev.ondt.zulix.core.licenses.licenseAsset
 import dev.ondt.zulix.core.licenses.parseLicenseIndex
-import dev.ondt.zulix.ui.components.AppIconButton
+import dev.ondt.zulix.ui.components.GroupRow
+import dev.ondt.zulix.ui.components.PageTopBar
+import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.content.MessageContentView
 import dev.ondt.zulix.ui.theme.SourceCode
 import dev.ondt.zulix.ui.theme.ZulixTheme
@@ -82,14 +81,8 @@ fun LicensesScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
     val assets = LocalContext.current.assets
     val components by produceState(readIndex.orEmpty()) { value = assets.licenseIndex() }
     LicensePage(stringResource(R.string.licenses), onBack) {
-        items(components, key = { it.name }) { component ->
-            Column(
-                Modifier.fillMaxWidth().clickable { onOpen(component.name) }.heightIn(min = 64.dp)
-                    .padding(horizontal = Margin, vertical = 10.dp),
-            ) {
-                Text(component.name, style = MaterialTheme.typography.bodyLarge)
-                Text(component.license, style = MaterialTheme.typography.bodyMedium, color = ZulixTheme.colors.textMuted)
-            }
+        groupItems(components, key = { it.name }) { component, shapes ->
+            GroupRow(component.name, summary = component.license, onClick = { onOpen(component.name) }, shapes = shapes)
         }
     }
 }
@@ -209,19 +202,13 @@ private fun LazyListScope.verbatim(file: LicenseFile.Verbatim, width: Float, sty
 }
 
 /** A top bar with a back arrow, like Settings' pages, over a list that scrolls by itself. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LicensePage(title: String, onBack: () -> Unit, modifier: Modifier = Modifier, content: LazyListScope.() -> Unit) {
+    val list = rememberLazyListState()
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(title) },
-                navigationIcon = { AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack) },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulixTheme.colors.navigation),
-            )
-        },
+        topBar = { PageTopBar(title, list.canScrollBackward, onBack) },
         containerColor = ZulixTheme.colors.background,
     ) { padding ->
-        LazyColumn(modifier.fillMaxSize(), contentPadding = padding, content = content)
+        LazyColumn(modifier.fillMaxSize(), list, padding + PaddingValues(vertical = 4.dp), content = content)
     }
 }

@@ -29,7 +29,6 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -42,6 +41,10 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulix.R
 import dev.ondt.zulix.data.debug.DebugLogs
 import dev.ondt.zulix.data.debug.StartEntry
+import dev.ondt.zulix.ui.components.Group
+import dev.ondt.zulix.ui.components.GroupHeading
+import dev.ondt.zulix.ui.components.GroupNote
+import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -116,34 +119,29 @@ fun StartTimesContent(entries: List<StartEntry>?, onBack: () -> Unit, onClear: (
     }
     val columns = rememberColumns(entries.orEmpty())
     LogPage(stringResource(R.string.start_times), onBack, copy, onClear.takeUnless { entries.isNullOrEmpty() }) {
-        item { PageNote(stringResource(R.string.start_times_note)) }
+        item { GroupNote(stringResource(R.string.start_times_note)) }
         if (entries == null) return@LogPage
         if (entries.isEmpty()) {
-            item { Section { Muted(stringResource(R.string.start_times_empty)) } }
+            item { GroupNote(stringResource(R.string.start_times_empty)) }
             return@LogPage
         }
         val medians = resources.medians(entries)
         if (medians.isNotEmpty()) {
             item {
-                SectionDivider()
-                Section {
-                    SectionHeading(stringResource(R.string.start_median))
-                    for ((name, value, note) in medians) SizeRow(name, value, note)
-                }
-                SectionDivider()
+                GroupHeading(stringResource(R.string.start_median))
+                Group { for ((name, value, note) in medians) SizeRow(name, value, note) }
             }
         }
         // The longest that isn't far from the usual fills the width. Longer ones are cut off, or the rest would be too short to compare.
         val totals = entries.map { it.total }.filter { it > 0 }
         val typical = totals.median() ?: 1
         val scale = totals.filter { it <= typical * 2 }.maxOrNull() ?: 1
-        logRows(entries, { it.at }) { entry ->
+        logRows(entries, { it.at }) { entry, shapes ->
             if (entry.kind == StartEntry.Kind.NOT_RECORDED) {
-                LogRow(entry.at, resources.title(entry), emptyList())
+                LogRow(entry.at, resources.title(entry), emptyList(), shapes)
             } else {
-                Start(entry, scale, columns)
+                GroupRow(shapes = shapes) { Start(entry, scale, columns) }
             }
-            SectionDivider()
         }
     }
 }
@@ -197,9 +195,7 @@ private fun rememberColumns(entries: List<StartEntry>): PartColumns {
 @Composable
 private fun Start(entry: StartEntry, scale: Long, columns: PartColumns) {
     val resources = LocalResources.current
-    BoxWithConstraints(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp).semantics(mergeDescendants = true) {},
-    ) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         // Large text leaves too little next to it, so the bars go below it.
         val isBeside = maxWidth - columns.names - columns.times - PART_GAP * 2 >= NARROWEST_BARS
         Column {

@@ -671,9 +671,9 @@
     <string name="customize_tabs_help">Choose up to <xliff:g id="count">%d</xliff:g>. More is always the last tab and holds the rest.</string>
     <string name="add_tab">Add <xliff:g id="view">%s</xliff:g></string>
     <string name="remove_tab">Remove <xliff:g id="view">%s</xliff:g></string>
-    <string name="move_tab">Drag to move <xliff:g id="view">%s</xliff:g></string>
     <string name="move_up">Move up</string>
     <string name="move_down">Move down</string>
+    <string name="not_yet">Not available yet</string>
     <string name="reset">Reset</string>
     <string name="message_menu">Message menu</string>
     <string name="message_menu_summary">What shows first when you hold a message</string>
@@ -796,7 +796,6 @@
     <string name="debug_image_errors_summary">Show the technical reason and the address when a picture can\'t be loaded.</string>
     <string name="debug_reset">Reset saved data</string>
     <string name="debug_reset_summary">Delete the saved messages and account state, and download them again. You stay logged in.</string>
-    <string name="debug_reset_button">Reset…</string>
     <string name="debug_reset_title">Reset saved data?</string>
     <string name="debug_reset_goes">This deletes the messages saved on this phone and the saved channels, people and unread counts, and downloads them again. Text of an edit you haven\'t saved is lost.</string>
     <string name="debug_reset_stays">Your login, drafts, settings and notifications stay. So do changes the server hasn\'t heard of yet, such as messages you\'ve read or collapsed. A message that\'s still being sent stays as a draft.</string>

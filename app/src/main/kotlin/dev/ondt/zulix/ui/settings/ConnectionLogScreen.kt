@@ -16,6 +16,7 @@ import dev.ondt.zulix.data.debug.ConnectionEntry
 import dev.ondt.zulix.data.debug.ConnectionEntry.What
 import dev.ondt.zulix.data.debug.DebugLogs
 import dev.ondt.zulix.data.debug.Simulation
+import dev.ondt.zulix.ui.components.GroupNote
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -47,10 +48,10 @@ fun ConnectionLogContent(entries: List<ConnectionEntry>?, onBack: () -> Unit, on
         { resources: Resources -> logText(all, { it.at }, resources::title, resources::details) }
     }
     LogPage(stringResource(R.string.connection_log), onBack, copy, onClear.takeUnless { entries.isNullOrEmpty() }) {
-        item { PageNote(stringResource(R.string.connection_log_note)) }
+        item { GroupNote(stringResource(R.string.connection_log_note)) }
         if (entries == null) return@LogPage
-        if (entries.isEmpty()) item { Section { Muted(stringResource(R.string.log_empty)) } }
-        logRows(entries, { it.at }) { LogRow(it.at, resources.title(it), resources.details(it)) }
+        if (entries.isEmpty()) item { GroupNote(stringResource(R.string.log_empty)) }
+        logRows(entries, { it.at }) { entry, shapes -> LogRow(entry.at, resources.title(entry), resources.details(entry), shapes) }
     }
 }
 

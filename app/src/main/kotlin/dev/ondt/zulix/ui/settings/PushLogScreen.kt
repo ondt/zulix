@@ -23,6 +23,8 @@ import dev.ondt.zulix.push.NotificationReason
 import dev.ondt.zulix.push.PushConditions
 import dev.ondt.zulix.push.PushConditionsReader
 import dev.ondt.zulix.ui.Times
+import dev.ondt.zulix.ui.components.Group
+import dev.ondt.zulix.ui.components.GroupNote
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -90,17 +92,17 @@ fun PushLogContent(conditions: PushConditions?, entries: List<PushEntry>?, onBac
         val facts = resources.facts(conditions, entries) { Times.dateAndTime(Instant.ofEpochMilli(it), use24Hour) }
         for (group in facts) {
             item {
-                Section { for (fact in group) SizeRow(fact.name, fact.value, fact.note) }
-                SectionDivider()
+                Group { for (fact in group) SizeRow(fact.name, fact.value, fact.note) }
             }
         }
-        item { PageNote(stringResource(R.string.push_log_note)) }
-        if (entries.isEmpty()) item { Section { Muted(stringResource(R.string.log_empty)) } }
-        logRows(entries, { it.at }) { entry ->
+        item { GroupNote(stringResource(R.string.push_log_note)) }
+        if (entries.isEmpty()) item { GroupNote(stringResource(R.string.log_empty)) }
+        logRows(entries, { it.at }) { entry, shapes ->
             LogRow(
                 entry.at,
                 resources.title(entry),
                 resources.details(entry) { Times.timeWithSeconds(Instant.ofEpochMilli(it), use24Hour) },
+                shapes,
             )
         }
     }

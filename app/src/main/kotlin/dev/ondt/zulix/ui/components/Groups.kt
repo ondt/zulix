@@ -1,0 +1,245 @@
+package dev.ondt.zulix.ui.components
+
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.ListItemColors
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.ListItemShapes
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import dev.ondt.zulix.ui.theme.ZulixTheme
+
+// Material's segmented lists: rows in rounded groups, on the screen's background.
+
+/** Between a group and the screen's edges, and below each group. */
+val GroupMargin = 12.dp
+
+/** Where headings and notes begin: above the rows' own content. */
+private val TextMargin = GroupMargin + 16.dp
+
+/**
+ * Rows that belong together. Every row has the small corners of one in the middle ([groupShapes]), and
+ * the group rounds the outer ones, so a row needn't know where in the group it is.
+ */
+@Composable
+fun Group(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = Column(
+    Modifier.fillMaxWidth().padding(start = GroupMargin, end = GroupMargin, bottom = GroupMargin).clip(MaterialTheme.shapes.large)
+        .then(modifier),
+    Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+    content = content,
+)
+
+/** The same for the rows of a lazy list, where nothing surrounds them, so each gets the shapes of its place. */
+fun <T> LazyListScope.groupItems(
+    rows: List<T>,
+    key: ((T) -> Any)? = null,
+    contentType: (T) -> Any? = { null },
+    row: @Composable (T, ListItemShapes) -> Unit,
+) = itemsIndexed(rows, key?.let { { _, item -> it(item) } }, { _, item -> contentType(item) }) { index, item ->
+    val below = if (index == rows.lastIndex) GroupMargin else ListItemDefaults.SegmentedGap
+    Box(Modifier.padding(start = GroupMargin, end = GroupMargin, bottom = below)) { row(item, groupShapes(index, rows.size)) }
+}
+
+/** The shapes of a row, by default of one between two others. */
+@Composable
+fun groupShapes(index: Int = 1, count: Int = 3): ListItemShapes = ListItemDefaults.segmentedShapes(index, count).let {
+    // The radio button and the switch say what's chosen; the row stays as it is.
+    it.copy(selectedShape = it.shape)
+}
+
+/** What the group below it is, with [end] at the end of the line. */
+@Composable
+fun GroupHeading(text: String, modifier: Modifier = Modifier, end: @Composable RowScope.() -> Unit = {}) = Row(
+    modifier.fillMaxWidth().padding(start = TextMargin, end = GroupMargin).heightIn(min = 36.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Text(
+        text,
+        Modifier.weight(1f).padding(vertical = 8.dp).semantics { heading() },
+        style = MaterialTheme.typography.titleSmall,
+        color = ZulixTheme.colors.sectionHeading,
+    )
+    end()
+}
+
+/** Explains the group above it, or the whole page at its top. */
+@Composable
+fun GroupNote(text: String, modifier: Modifier = Modifier, color: Color = ZulixTheme.colors.textMuted) = Text(
+    text,
+    modifier.fillMaxWidth().padding(start = TextMargin, end = TextMargin, bottom = GroupMargin),
+    style = MaterialTheme.typography.bodyMedium,
+    color = color,
+)
+
+@Composable
+private fun groupColors(container: Color = ZulixTheme.colors.card, content: Color = ZulixTheme.colors.text): ListItemColors {
+    val muted = ZulixTheme.colors.textMuted
+    return ListItemDefaults.segmentedColors(
+        containerColor = container,
+        contentColor = content,
+        leadingContentColor = muted,
+        trailingContentColor = muted,
+        supportingContentColor = muted,
+        disabledContainerColor = container,
+        selectedContainerColor = container,
+        selectedContentColor = content,
+        selectedLeadingContentColor = muted,
+        selectedTrailingContentColor = muted,
+        selectedSupportingContentColor = muted,
+    )
+}
+
+/** Around the content of a row that ends in icon buttons, which bring space of their own. */
+private val ButtonsPadding = PaddingValues(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
+
+/**
+ * A row with an icon, its name, a line on what it is, and more at its [end]. [color] is for one that does
+ * something drastic. [buttons] go at the end too, and are pressed apart from the row.
+ */
+@Composable
+fun GroupRow(
+    title: String,
+    modifier: Modifier = Modifier,
+    @DrawableRes icon: Int? = null,
+    summary: String? = null,
+    onClick: (() -> Unit)? = null,
+    isEnabled: Boolean = true,
+    shapes: ListItemShapes = groupShapes(),
+    color: Color = Color.Unspecified,
+    lead: (@Composable () -> Unit)? = null,
+    elevation: Dp = 0.dp,
+    end: (@Composable () -> Unit)? = null,
+    buttons: (@Composable RowScope.() -> Unit)? = null,
+) = GroupRow(
+    modifier,
+    onClick,
+    isEnabled,
+    shapes,
+    color = color,
+    elevation = elevation,
+    lead = lead ?: icon?.let { { AppIcon(it, size = 24.dp, tint = color.takeOrElse { LocalContentColor.current }) } },
+    below = summary?.let { { Text(it) } },
+    end = end,
+    buttons = buttons,
+) { Text(title, if (buttons == null) Modifier else Modifier.padding(vertical = 6.dp)) }
+
+/** Any other row: [content] with something before, [below] and after it. */
+@Composable
+fun GroupRow(
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    isEnabled: Boolean = true,
+    shapes: ListItemShapes = groupShapes(),
+    container: Color = ZulixTheme.colors.card,
+    color: Color = Color.Unspecified,
+    elevation: Dp = 0.dp,
+    lead: (@Composable () -> Unit)? = null,
+    below: (@Composable () -> Unit)? = null,
+    end: (@Composable () -> Unit)? = null,
+    buttons: (@Composable RowScope.() -> Unit)? = null,
+    content: @Composable () -> Unit,
+) {
+    val colors = groupColors(container, color.takeOrElse { ZulixTheme.colors.text })
+    val padding = if (buttons == null) ListItemDefaults.ContentPadding else ButtonsPadding
+    val trailing = if (buttons == null) end else ({ Row(content = buttons) })
+    if (onClick == null) {
+        SegmentedListItem(
+            shapes,
+            modifier,
+            isEnabled,
+            leadingContent = lead,
+            trailingContent = trailing,
+            supportingContent = below,
+            verticalAlignment = Alignment.CenterVertically,
+            colors = colors,
+            elevation = ListItemDefaults.elevation(elevation),
+            contentPadding = padding,
+            content = content,
+        )
+    } else {
+        SegmentedListItem(
+            onClick,
+            shapes,
+            modifier,
+            isEnabled,
+            leadingContent = lead,
+            trailingContent = trailing,
+            supportingContent = below,
+            verticalAlignment = Alignment.CenterVertically,
+            colors = colors,
+            elevation = ListItemDefaults.elevation(elevation),
+            contentPadding = padding,
+            content = content,
+        )
+    }
+}
+
+/** Turns something on and off, with a line on what it does if the name doesn't say. */
+@Composable
+fun GroupSwitch(title: String, isOn: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, summary: String? = null) =
+    SegmentedListItem(
+        isOn,
+        onChange,
+        groupShapes(),
+        modifier.semantics { role = Role.Switch }, // Material's row says it's a checkbox
+        trailingContent = { AppSwitch(isOn) },
+        supportingContent = summary?.let { { Text(it) } },
+        verticalAlignment = Alignment.CenterVertically,
+        colors = groupColors(),
+    ) { Text(title) }
+
+/** As on the redesigned screens: off, it's only an outline. The row around it takes the taps. */
+@Composable
+fun AppSwitch(isOn: Boolean) = Switch(
+    isOn,
+    onCheckedChange = null,
+    colors = SwitchDefaults.colors(uncheckedTrackColor = Color.Transparent),
+)
+
+/** One of several to choose from. Its group needs [androidx.compose.foundation.selection.selectableGroup]. */
+@Composable
+fun GroupChoice(
+    title: String,
+    isSelected: Boolean,
+    onSelect: () -> Unit,
+    summary: String? = null,
+    below: (@Composable () -> Unit)? = summary?.let { { Text(it) } },
+    end: (@Composable () -> Unit)? = null,
+) = SegmentedListItem(
+    isSelected,
+    onSelect,
+    groupShapes(),
+    leadingContent = { RadioButton(isSelected, onClick = null) },
+    trailingContent = end,
+    supportingContent = below,
+    verticalAlignment = Alignment.CenterVertically,
+    colors = groupColors(),
+) { Text(title) }
