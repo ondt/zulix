@@ -256,13 +256,12 @@ private val LazyGridState.position get() = firstVisibleItemIndex to firstVisible
 private fun EmojiTabs(categories: List<EmojiCategory>, selected: Int, onSelect: (Int) -> Unit) =
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val fits = maxWidth / categories.size >= MIN_TAB_WIDTH * LocalDensity.current.fontScale.coerceAtLeast(1f)
-        val tabWidth = if (fits) maxWidth / categories.size else SCROLLING_TAB_WIDTH
+        val tabWidth = if (fits) (maxWidth - TABS_PADDING * 2) / categories.size else SCROLLING_TAB_WIDTH
         val pillWidth = (tabWidth - 4.dp).coerceAtMost(PILL_WIDTH)
         val scroll = rememberScrollState()
         var isDragging by remember { mutableStateOf(false) }
         val dragged =
             Modifier.dragAcrossTabs(categories.size, selected, scroll.takeIf { !fits }, onSelect, onDragging = { isDragging = it })
-        val divider = @Composable { HorizontalDivider() }
         val tabs = @Composable {
             // The ripple goes on the pill instead of the whole tab.
             CompositionLocalProvider(LocalRippleConfiguration provides null) {
@@ -296,11 +295,11 @@ private fun EmojiTabs(categories: List<EmojiCategory>, selected: Int, onSelect: 
         if (fits) {
             SecondaryTabRow(
                 selected,
-                dragged,
+                Modifier.padding(horizontal = TABS_PADDING).then(dragged),
                 containerColor = Color.Transparent,
                 contentColor = MaterialTheme.colorScheme.onSurface,
                 indicator = {},
-                divider = divider,
+                divider = {},
                 tabs = tabs,
             )
         } else {
@@ -310,13 +309,14 @@ private fun EmojiTabs(categories: List<EmojiCategory>, selected: Int, onSelect: 
                 scroll,
                 containerColor = Color.Transparent,
                 contentColor = MaterialTheme.colorScheme.onSurface,
-                edgePadding = SCROLLING_TABS_PADDING,
+                edgePadding = TABS_PADDING,
                 indicator = {},
                 minTabWidth = SCROLLING_TAB_WIDTH,
-                divider = divider,
+                divider = {},
                 tabs = tabs,
             )
         }
+        HorizontalDivider(Modifier.align(Alignment.BottomCenter))
     }
 
 /**
@@ -354,7 +354,7 @@ private fun Modifier.dragAcrossTabs(
                 val index = if (scroll == null) {
                     fromStart() / (size.width / count) // whole pixels, as Material's row shares them
                 } else {
-                    (fromStart() + scroll.value - SCROLLING_TABS_PADDING.toPx()) / SCROLLING_TAB_WIDTH.toPx()
+                    (fromStart() + scroll.value - TABS_PADDING.toPx()) / SCROLLING_TAB_WIDTH.toPx()
                 }.toInt().coerceIn(0, count - 1)
                 if (index == last) return
                 last = index
@@ -417,9 +417,11 @@ private suspend fun AwaitPointerEventScope.awaitSideways(down: PointerInputChang
     }
 }
 
+/** Before the first tab and after the last, so that the pill of neither touches the edge of the screen. */
+private val TABS_PADDING = 8.dp
+
 /** The tabs where they don't all fit. */
 private val SCROLLING_TAB_WIDTH = 48.dp
-private val SCROLLING_TABS_PADDING = 8.dp
 
 /** How far a finger at the edge scrolls them in a second: five tabs. */
 private val EDGE_SCROLL_SPEED = 240.dp
