@@ -290,8 +290,8 @@
     <string name="person_mute_bot">Mute this bot</string>
     <string name="person_unmute">Unmute this user</string>
     <string name="person_unmute_bot">Unmute this bot</string>
-    <string name="mute_user_title">Mute user</string>
-    <string name="mute_user_text">Are you sure you want to mute <xliff:g id="name">%s</xliff:g>? Messages sent by muted users will never trigger notifications, will be marked as read, and will be hidden.</string>
+    <string name="mute_user_title">Mute <xliff:g id="name">%s</xliff:g>?</string>
+    <string name="mute_user_text">Their messages will be hidden and marked as read, and will never trigger notifications.</string>
     <string name="mute">Mute</string>
     <string name="person_deactivated">This user has been deactivated.</string>
     <string name="person_bot_deactivated">This bot has been deactivated.</string>
@@ -757,7 +757,8 @@
     </plurals>
     <string name="undo">Undo</string>
     <string name="drafts_delete_all">Delete all drafts</string>
-    <string name="drafts_delete_all_text">Are you sure you want to delete all drafts? This action cannot be undone.</string>
+    <string name="drafts_delete_all_title">Delete all drafts?</string>
+    <string name="drafts_delete_all_text">This can\u2019t be undone.</string>
     <string name="draft_no_channel">You can\'t open this channel anymore. You can still copy the draft.</string>
 
     <!-- Editing a message in the compose box -->

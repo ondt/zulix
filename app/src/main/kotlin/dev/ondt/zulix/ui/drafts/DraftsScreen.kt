@@ -389,7 +389,7 @@ private fun SelectionTopBar(count: Int, onCancel: () -> Unit, onSelectAll: (() -
 
 @Composable
 private fun DeleteAllDialog(onDismiss: () -> Unit, onDelete: () -> Unit) = ConfirmDialog(
-    stringResource(R.string.drafts_delete_all),
+    stringResource(R.string.drafts_delete_all_title),
     stringResource(R.string.delete),
     onDelete,
     onDismiss,

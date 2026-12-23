@@ -26,11 +26,11 @@ internal fun MuteRow(user: User, isMuted: Boolean, onClick: () -> Unit) {
     )
 }
 
-/** Asks before [name] is muted, in the web app's words (confirm_mute_user.hbs). */
+/** Asks before [name] is muted, saying what the web app does (confirm_mute_user.hbs). */
 @Composable
 internal fun MuteUserDialog(name: String, onConfirm: () -> Unit, onDismiss: () -> Unit) = ConfirmDialog(
-    stringResource(R.string.mute_user_title),
+    stringResource(R.string.mute_user_title, name),
     stringResource(R.string.mute),
     onConfirm,
     onDismiss,
-) { Text(stringResource(R.string.mute_user_text, name)) }
+) { Text(stringResource(R.string.mute_user_text)) }
