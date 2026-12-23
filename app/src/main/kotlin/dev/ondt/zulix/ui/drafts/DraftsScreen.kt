@@ -23,8 +23,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -82,11 +80,13 @@ import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
+import dev.ondt.zulix.ui.components.AppMenu
 import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.ConfirmDialog
 import dev.ondt.zulix.ui.components.ConnectionNotice
 import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.LoadingSpinner
+import dev.ondt.zulix.ui.components.MenuAction
 import dev.ondt.zulix.ui.components.NoticeMargin
 import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.components.behindGestureBar
@@ -352,24 +352,14 @@ private fun DraftsTopBar(onBack: (() -> Unit)?, hasDrafts: Boolean, onSelectAll:
             var isOpen by remember { mutableStateOf(false) }
             Box {
                 AppIconButton(R.drawable.ic_symbol_more_vert, stringResource(R.string.more_options), { isOpen = true })
-                DropdownMenu(isOpen, { isOpen = false }) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.drafts_select_all)) },
-                        leadingIcon = { AppIcon(R.drawable.ic_symbol_check, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                        onClick = {
-                            isOpen = false
-                            onSelectAll()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.drafts_delete_all)) },
-                        leadingIcon = { AppIcon(R.drawable.ic_symbol_delete, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                        onClick = {
-                            isOpen = false
-                            onDeleteAll()
-                        },
-                    )
-                }
+                AppMenu(
+                    isOpen,
+                    { isOpen = false },
+                    listOf(
+                        MenuAction(stringResource(R.string.drafts_select_all), R.drawable.ic_symbol_check, onClick = onSelectAll),
+                        MenuAction(stringResource(R.string.drafts_delete_all), R.drawable.ic_symbol_delete, onClick = onDeleteAll),
+                    ),
+                )
             }
         }
     }
