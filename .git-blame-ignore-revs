@@ -1,2 +1,2 @@
 # Bulk formatting commits for git blame to skip. Enable with: git config blame.ignoreRevsFile .git-blame-ignore-revs
-e37f0e1d0848e0449f5779c1ef452ced35f58978 # Format Kotlin with ktlint
+e77fb9699b8b8e7f3c3e0bda6f387b54debbd3fa # Format Kotlin with ktlint
