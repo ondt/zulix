@@ -102,7 +102,11 @@ fun ChannelSquare(channel: Channel?, size: Dp, modifier: Modifier = Modifier, pl
         (if (hasSquare) size * SYMBOL else plainSize) * scale,
         size,
         tint,
-        if (hasSquare) tint.copy(alpha = 0.19f) else Color.Transparent,
+        when {
+            !hasSquare -> Color.Transparent
+            channel == null -> tint.copy(alpha = 0.19f)
+            else -> colors.channelSquare(channel.color)
+        },
         modifier,
     )
 }

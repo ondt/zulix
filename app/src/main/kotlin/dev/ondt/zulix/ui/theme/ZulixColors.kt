@@ -186,10 +186,27 @@ data class ZulixColors(
     fun recipientBar(channelColor: String): Color = channelShade(readable(channelColor), ChannelShade.BAR)
 
     /**
-     * A channel's own color, adjusted to stay visible on either theme: the web app's
-     * privacy icon color, the readable color on dark and 12 points darker in HSL on light.
+     * The web app's privacy icon color: a channel's own color, the readable one on dark and 12 points
+     * darker in HSL on light.
      */
-    fun channelIcon(channelColor: String): Color = readable(channelColor).let { if (isDark) it else darkenedHsl(it, 0.12f) }
+    private fun webChannelIcon(channelColor: String): Color = readable(channelColor).let { if (isDark) it else darkenedHsl(it, 0.12f) }
+
+    /** The lightest of the backgrounds channel symbols are drawn on. A new one for them belongs in this list. */
+    private val lightestBehindIcons: Color =
+        listOf(background, navigation, row, card, sheet, topicBar, feedTopBar, composeArea).maxBy { it.luminance() }
+
+    /**
+     * The color of a channel's symbol: [webChannelIcon]. On dark, black, navy and the like would nearly disappear
+     * in that, so they're made lighter until they stand out from their [channelSquare] by [MIN_ICON_CONTRAST].
+     * On light even the palest are about as visible as those Zulip gives channels itself.
+     */
+    fun channelIcon(channelColor: String): Color = channelIcons.getOrPut(channelColor to lightestBehindIcons) {
+        val icon = webChannelIcon(channelColor)
+        if (isDark) lightenedUntilVisible(icon, channelSquare(channelColor).compositeOver(lightestBehindIcons)) else icon
+    }
+
+    /** The faint square behind a channel's symbol. */
+    fun channelSquare(channelColor: String): Color = webChannelIcon(channelColor).copy(alpha = 0.19f)
 
     /**
      * The @ next to a count when it holds a mention, as in the web app: the row's text
@@ -226,6 +243,22 @@ private enum class ChannelShade(val dark: Float, val light: Float) {
 
 @Immutable
 data class BadgeColors(val fill: Color, val text: Color)
+
+/** By the channel's color and the lightest background behind it, which differs by theme. Each is worked out once and kept. */
+private val channelIcons = ConcurrentHashMap<Pair<String, Color>, Color>()
+
+/** Just under the weakest color Zulip gives channels itself, #a47462 with 2.63:1, so that all of those stay as they are. */
+private const val MIN_ICON_CONTRAST = 2.6f
+
+/** The color, lighter in small steps of HSL lightness, which keeps blue blue, until it reaches [MIN_ICON_CONTRAST] on [behind]. */
+private fun lightenedUntilVisible(color: Color, behind: Color): Color {
+    if (contrast(color, behind) >= MIN_ICON_CONTRAST) return color
+    for (step in 1..100) {
+        val candidate = darkenedHsl(color, -step / 100f)
+        if (contrast(candidate, behind) >= MIN_ICON_CONTRAST) return candidate
+    }
+    return Color.White
+}
 
 private fun contrast(a: Color, b: Color): Float {
     val (light, dark) = a.luminance().let { la -> b.luminance().let { lb -> if (la > lb) la to lb else lb to la } }
