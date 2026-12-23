@@ -405,8 +405,8 @@ Copyright: 2012-2015 Dropbox, Inc., 2015-2023 Kandra Labs, Inc., and contributor
 License: Apache-2.0 (Apache-2.0.txt)
 Comment: Zulip's logo mark. Zulip's docs/THIRDPARTY doesn't list the logo files separately, so they
  fall under its "Files: *" entry, Apache-2.0. The launcher icon only scales and centers the
- path, and draws it in white on #6D37FF. The splash screen does the same with nothing behind
- it, in #6D37FF or white. The notification icon is drawn from it by
+ path, and draws it in white on #6847E5. The splash screen does the same with nothing behind
+ it, in #6847E5 or white. The notification icon is drawn from it by
  tools/generate-notification-icon.py, with its flat edges moved by at most 0.02 dp onto whole
  pixels. Apache-2.0 grants no trademark rights (section 6), and "Zulip" is a trademark of Kandra
  Labs.
