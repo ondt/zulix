@@ -14,12 +14,12 @@ import androidx.compose.ui.unit.sp
 import dev.ondt.zulix.R
 
 /**
- * The top bar of a page of groups (Groups.kt). It stays in the page's own color when something scrolls under it: Material's
- * other color is the one of the groups, which would run into the bar.
+ * A page's top bar. It stays in the page's own color when something scrolls under it: Material's other color is the one of
+ * the groups on it (Groups.kt), which would run into the bar. [isForm]: going back leaves something unsent, so it's a cross.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PageTopBar(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}) {
+fun PageTopBar(title: String, onBack: (() -> Unit)?, isForm: Boolean = false, actions: @Composable RowScope.() -> Unit = {}) {
     TopAppBar(
         title = {
             // With a large system font a long title shrinks before it's cut off.
@@ -33,7 +33,11 @@ fun PageTopBar(title: String, onBack: (() -> Unit)?, actions: @Composable RowSco
             )
         },
         navigationIcon = {
-            if (onBack != null) AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.back), onBack)
+            when {
+                onBack == null -> {}
+                isForm -> AppIconButton(R.drawable.ic_symbol_close, stringResource(R.string.cancel), onBack)
+                else -> AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.back), onBack)
+            }
         },
         actions = actions,
     )

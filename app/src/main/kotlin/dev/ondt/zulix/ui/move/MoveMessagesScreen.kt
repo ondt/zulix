@@ -41,7 +41,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -70,7 +69,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -93,6 +91,7 @@ import dev.ondt.zulix.ui.components.ChannelSquare
 import dev.ondt.zulix.ui.components.ConfirmDialog
 import dev.ondt.zulix.ui.components.FilterField
 import dev.ondt.zulix.ui.components.NoMatches
+import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.components.RequestButton
 import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.RequestErrorBanner
@@ -185,14 +184,10 @@ private fun MoveScaffold(
     content: @Composable () -> Unit,
 ) = Scaffold(
     topBar = {
-        TopAppBar(
-            title = { Text(stringResource(R.string.move_title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            navigationIcon = { AppIconButton(R.drawable.ic_symbol_close, stringResource(R.string.cancel), onClose) },
-            actions = {
-                // In the bar, so that the keyboard never covers it.
-                RequestButton(stringResource(R.string.move_confirm), isBusy, onConfirm, enabled = canConfirm)
-            },
-        )
+        PageTopBar(stringResource(R.string.move_title), onClose, isForm = true) {
+            // In the bar, so that the keyboard never covers it.
+            RequestButton(stringResource(R.string.move_confirm), isBusy, onConfirm, enabled = canConfirm)
+        }
     },
 ) { padding ->
     Column(

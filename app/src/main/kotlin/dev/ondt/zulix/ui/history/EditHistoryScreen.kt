@@ -19,7 +19,6 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -36,7 +35,6 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -57,7 +55,7 @@ import dev.ondt.zulix.core.session.messageVersions
 import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.Times
-import dev.ondt.zulix.ui.components.AppIconButton
+import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.components.ServerContent
 import dev.ondt.zulix.ui.components.ServerContentView
 import dev.ondt.zulix.ui.components.withTopicCheck
@@ -155,10 +153,7 @@ fun EditHistoryScreen(
                 viewModel.isMoved -> R.string.edit_and_move_history
                 else -> R.string.edit_history
             }
-            TopAppBar(
-                title = { Text(stringResource(title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = { AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.back), onBack) },
-            )
+            PageTopBar(stringResource(title), onBack)
         },
         containerColor = ZulixTheme.colors.feedBackground,
     ) { padding ->

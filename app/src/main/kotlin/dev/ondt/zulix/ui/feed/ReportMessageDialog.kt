@@ -26,7 +26,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -55,8 +54,8 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.ContainerTransform
 import dev.ondt.zulix.ui.LocalContainerTransform
 import dev.ondt.zulix.ui.Times
-import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.FullScreenDialog
+import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.components.RequestButton
 import dev.ondt.zulix.ui.components.RequestErrorBanner
 import dev.ondt.zulix.ui.components.ServerRequest
@@ -122,13 +121,9 @@ fun ReportMessageDialog(report: MessageReport, viewModel: FeedViewModel, onDismi
 @Composable
 private fun ReportForm(report: MessageReport, realm: RealmState, onSubmit: () -> Unit, onClose: () -> Unit) = Scaffold(
     topBar = {
-        TopAppBar(
-            title = { Text(stringResource(R.string.report_title)) },
-            navigationIcon = { AppIconButton(R.drawable.ic_symbol_close, stringResource(R.string.cancel), onClose) },
-            actions = {
-                RequestButton(stringResource(R.string.report_submit), report.request.isRunning, onSubmit, enabled = report.canSubmit)
-            },
-        )
+        PageTopBar(stringResource(R.string.report_title), onClose, isForm = true) {
+            RequestButton(stringResource(R.string.report_submit), report.request.isRunning, onSubmit, enabled = report.canSubmit)
+        }
     },
 ) { padding ->
     Column(

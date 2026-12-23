@@ -28,7 +28,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -70,12 +69,12 @@ import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
-import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.ChannelSquare
 import dev.ondt.zulix.ui.components.FilterField
 import dev.ondt.zulix.ui.components.MainButton
 import dev.ondt.zulix.ui.components.NoMatches
+import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.TopicCheckTransformation
 import dev.ondt.zulix.ui.components.topicNameText
@@ -250,27 +249,12 @@ fun NewConversationContent(
     val channel = channelId?.let(realm.channels::get)?.takeIf { !it.isArchived }
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    val title = when {
-                        channel == null -> stringResource(if (forwarding == null) R.string.new_message else R.string.forward_title)
-                        forwarding == null -> stringResource(R.string.new_conversation_topic_in, channel.name)
-                        else -> stringResource(R.string.forward_to, channel.name)
-                    }
-                    Text(
-                        title,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                navigationIcon = {
-                    AppIconButton(
-                        R.drawable.ic_symbol_arrow_back,
-                        stringResource(R.string.back),
-                        { if (channelId != null && initialChannelId == null) channelId = null else onBack() },
-                    )
-                },
-            )
+            val title = when {
+                channel == null -> stringResource(if (forwarding == null) R.string.new_message else R.string.forward_title)
+                forwarding == null -> stringResource(R.string.new_conversation_topic_in, channel.name)
+                else -> stringResource(R.string.forward_to, channel.name)
+            }
+            PageTopBar(title, { if (channelId != null && initialChannelId == null) channelId = null else onBack() })
         },
     ) { padding ->
         Column(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize().imePadding()) {

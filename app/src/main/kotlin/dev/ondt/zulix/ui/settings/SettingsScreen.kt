@@ -336,7 +336,7 @@ internal fun SettingsPage(
 ) {
     val scroll = rememberScrollState()
     Scaffold(
-        topBar = { PageTopBar(title, onBack, actions) },
+        topBar = { PageTopBar(title, onBack, actions = actions) },
         snackbarHost = { snackbar?.let { SnackbarHost(it) } },
     ) { padding ->
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(padding).padding(vertical = 4.dp), content = content)

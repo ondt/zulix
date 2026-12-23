@@ -88,6 +88,7 @@ import dev.ondt.zulix.ui.components.ConnectionNotice
 import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.LoadingSpinner
 import dev.ondt.zulix.ui.components.NoticeMargin
+import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.components.noticeRoomOnceShown
@@ -344,12 +345,9 @@ private fun draftsFrom(conversation: Conversation, realm: RealmState): Annotated
     else -> AnnotatedString(stringResource(R.string.drafts_from_self))
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DraftsTopBar(onBack: (() -> Unit)?, hasDrafts: Boolean, onSelectAll: () -> Unit, onDeleteAll: () -> Unit) = TopAppBar(
-    title = { Text(stringResource(R.string.drafts), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-    navigationIcon = { if (onBack != null) AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.back), onBack) },
-    actions = {
+private fun DraftsTopBar(onBack: (() -> Unit)?, hasDrafts: Boolean, onSelectAll: () -> Unit, onDeleteAll: () -> Unit) =
+    PageTopBar(stringResource(R.string.drafts), onBack) {
         if (hasDrafts) {
             var isOpen by remember { mutableStateOf(false) }
             Box {
@@ -374,8 +372,7 @@ private fun DraftsTopBar(onBack: (() -> Unit)?, hasDrafts: Boolean, onSelectAll:
                 }
             }
         }
-    },
-)
+    }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -386,7 +383,8 @@ private fun SelectionTopBar(count: Int, onCancel: () -> Unit, onSelectAll: (() -
         if (onSelectAll != null) AppIconButton(R.drawable.ic_symbol_check, stringResource(R.string.drafts_select_all), onSelectAll)
         AppIconButton(R.drawable.ic_symbol_delete, stringResource(R.string.delete), onDelete)
     },
-    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+    // As Material's bar is with something under it, so that it stands out while choosing.
+    colors = TopAppBarDefaults.topAppBarColors().let { it.copy(containerColor = it.scrolledContainerColor) },
 )
 
 @Composable
