@@ -18,7 +18,7 @@ list fall under its `Files: *` entry: Apache-2.0, copyright Dropbox, Kandra Labs
 | Lucide, through Zulip | 32 drawables, one of them also as a font | ISC (some icons derived from Feather, MIT) |
 | Feather, through Zulip | 19 drawables | MIT (Expat) |
 | Ionicons, through Zulip | 2 drawables | MIT (Expat) |
-| Material Icons and Symbols by Google | 48 drawables | Apache-2.0 |
+| Material Icons and Symbols by Google | 47 drawables | Apache-2.0 |
 | Font Awesome 4.7 | 14 drawables | OFL-1.1 |
 | Source Sans 3 and Source Code Pro by Adobe | 3 fonts | OFL-1.1 |
 | Roboto by Google | 2 fonts | OFL-1.1 |
@@ -546,7 +546,7 @@ License: Apache-2.0 (Apache-2.0.txt)
 Comment: Paths unchanged. The file is named after the symbol: add_reaction, alternate_email,
  arrow_back, chat, check, close, done_all, edit_note, edit_square, folder, group, inbox,
  inventory_2, lock, mark_chat_unread, menu, notifications, notifications_off, person, public,
- schedule, search, smart_toy, star, swap_vert, tag, tune, view_agenda, visibility_off.
+ schedule, search, star, swap_vert, tag, tune, view_agenda, visibility_off.
 
 Files: app/src/main/res/drawable/ic_symbol_*_selected.xml
 Source: Material Symbols Rounded (https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsrounded/<name>/fill1/24px.svg, or wght600 in place of fill1)

@@ -543,7 +543,7 @@ private fun Title(row: RecentConversation, realm: RealmState, onMenu: () -> Unit
         if (!isArchived) VisibilityIcon(row, onMenu)
         val person = (row.conversation as? Conversation.Direct)?.otherUserIds?.singleOrNull()
         if (person != null && realm.users[person]?.isBot == true) {
-            AppIcon(R.drawable.ic_symbol_smart_toy, Modifier.padding(start = 6.dp), 16.dp, colors.botIcon, stringResource(R.string.bot))
+            AppIcon(R.drawable.ic_bot, Modifier.padding(start = 6.dp), 16.dp, colors.botIcon, stringResource(R.string.bot))
         }
     }
 
