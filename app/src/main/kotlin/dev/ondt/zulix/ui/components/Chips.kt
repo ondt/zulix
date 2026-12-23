@@ -12,7 +12,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
 
-/** Material's filter chip. While it's on, a check takes the place of [icon]. [opensMore]: a tap asks what to filter by. */
+/**
+ * Material's filter chip. While it's on, a check takes the place of [icon]. [opensMore]: a tap asks what to filter by.
+ * A row of chips starts where what's right above it does: with the title below a title, with the field below a field.
+ */
 @Composable
 fun AppFilterChip(
     label: String,
