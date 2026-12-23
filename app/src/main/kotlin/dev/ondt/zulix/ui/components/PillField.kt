@@ -105,8 +105,6 @@ fun PillField(
             unfocusedPlaceholderColor = quiet,
             focusedLeadingIconColor = colors.onSurface,
             unfocusedLeadingIconColor = quiet,
-            focusedTrailingIconColor = colors.onSurface,
-            unfocusedTrailingIconColor = colors.onSurface,
         ),
     )
 }

@@ -126,6 +126,7 @@ internal fun InboxTopBar(state: HomeUiState?, onBack: (() -> Unit)?, viewModel: 
                 R.drawable.ic_symbol_tune,
                 stringResource(R.string.recent_view),
                 { viewModel.isInboxViewOpen = true },
+                tint = MaterialTheme.colorScheme.onSurfaceVariant, // as the actions in Material's bars
             )
         }
     }
