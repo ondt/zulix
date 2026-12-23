@@ -155,7 +155,6 @@ import dev.ondt.zulix.ui.ScreenBack
 import dev.ondt.zulix.ui.ScreenMotion
 import dev.ondt.zulix.ui.SpotPlace
 import dev.ondt.zulix.ui.ViewerImage
-import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.viewerImages
 import dev.ondt.zulix.ui.home.loadingSemantics
@@ -548,7 +547,7 @@ fun ImageViewerScreen(
                     alpha = shown.coerceIn(0f, 1f) * (1f - dragged() / BAR_FADE).coerceIn(0f, 1f)
                 }
                 .fadingWith(morph, barLayer),
-            navigationIcon = { AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back), back, tint = Color.White) },
+            navigationIcon = { ViewerButton(R.drawable.ic_arrow_left, stringResource(R.string.back), back) },
             actions = {
                 // The lightbox's Reset zoom, while there's a zoom to reset; a double tap does the same.
                 AnimatedVisibility(
@@ -556,27 +555,25 @@ fun ImageViewerScreen(
                     enter = fadeIn(motion.fastEffectsSpec()) + scaleIn(motion.fastSpatialSpec()),
                     exit = fadeOut(motion.fastEffectsSpec()) + scaleOut(motion.fastSpatialSpec()),
                 ) {
-                    AppIconButton(
+                    ViewerButton(
                         R.drawable.ic_zoom_in_map,
                         stringResource(R.string.reset_zoom),
                         { currentKey?.let { animateZoom(it, Zoom()) } },
-                        tint = Color.White,
                     )
                 }
                 if (ImageDownloads.canSave && image != null) {
-                    AppIconButton(R.drawable.ic_download, stringResource(R.string.audio_download), {
+                    ViewerButton(R.drawable.ic_download, stringResource(R.string.audio_download), {
                         scope.launch {
                             val done = ImageDownloads.save(context, absolute(image.url), image.title)
                             snackbar.showSnackbar(if (done) saved else notSaved)
                         }
-                    }, tint = Color.White)
+                    })
                 }
                 if (image != null) {
-                    AppIconButton(
+                    ViewerButton(
                         R.drawable.ic_external_link,
                         stringResource(R.string.open_in_browser),
                         { onOpenExternally(image) },
-                        tint = Color.White,
                     )
                 }
             },

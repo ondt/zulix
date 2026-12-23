@@ -57,6 +57,7 @@ import dev.ondt.zulix.ui.home.HomeStates
 import dev.ondt.zulix.ui.home.LocalStartup
 import dev.ondt.zulix.ui.home.StartupInfo
 import dev.ondt.zulix.ui.image.ImageViewerScreen
+import dev.ondt.zulix.ui.image.ViewerTheme
 import dev.ondt.zulix.ui.login.LoginScreen
 import dev.ondt.zulix.ui.move.MoveMessagesScreen
 import dev.ondt.zulix.ui.newconversation.NewConversationScreen
@@ -336,16 +337,25 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
                                 })
                             }
                             entry<Screen.ImageViewer>(metadata = { ContainerTransform.metadata(it) }) {
-                                ImageViewerScreen(it, environment::absolute, ::back, onOpenExternally = { image -> links.open(image.url) })
+                                ViewerTheme {
+                                    ImageViewerScreen(
+                                        it,
+                                        environment::absolute,
+                                        ::back,
+                                        onOpenExternally = { image -> links.open(image.url) },
+                                    )
+                                }
                             }
                             entry<Screen.VideoPlayer> {
-                                VideoPlayerScreen(
-                                    environment.absolute(it.url),
-                                    it.title,
-                                    ::back,
-                                    onOpenExternally = { links.openVideo(it.url, isFile = true) },
-                                    onDownload = { links.open(it.url) },
-                                )
+                                ViewerTheme {
+                                    VideoPlayerScreen(
+                                        environment.absolute(it.url),
+                                        it.title,
+                                        ::back,
+                                        onOpenExternally = { links.openVideo(it.url, isFile = true) },
+                                        onDownload = { links.open(it.url) },
+                                    )
+                                }
                             }
                             entry<Screen.EditHistory> { EditHistoryScreen(it, ::back) }
                             entry<Screen.MoveMessages> { screen ->

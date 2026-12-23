@@ -73,7 +73,7 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.data.Media3
 import dev.ondt.zulix.data.MediaClient
 import dev.ondt.zulix.ui.components.AppIcon
-import dev.ondt.zulix.ui.components.AppIconButton
+import dev.ondt.zulix.ui.image.ViewerButton
 import kotlinx.coroutines.delay
 import okhttp3.OkHttpClient
 import kotlin.math.roundToInt
@@ -151,7 +151,7 @@ fun VideoPlayerScreen(url: String, title: String, onBack: () -> Unit, onOpenExte
                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack, tint = Color.White)
+                    ViewerButton(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack)
                     Text(
                         title,
                         Modifier.weight(1f).padding(horizontal = 8.dp),
@@ -159,12 +159,11 @@ fun VideoPlayerScreen(url: String, title: String, onBack: () -> Unit, onOpenExte
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    AppIconButton(R.drawable.ic_download, stringResource(R.string.audio_download), onDownload, tint = Color.White)
-                    AppIconButton(
+                    ViewerButton(R.drawable.ic_download, stringResource(R.string.audio_download), onDownload)
+                    ViewerButton(
                         R.drawable.ic_external_link,
                         stringResource(R.string.open_in_other_app),
                         onOpenExternally,
-                        tint = Color.White,
                     )
                 }
                 if (model.isPrepared && !model.isBuffering && !model.failed) {
@@ -212,14 +211,13 @@ fun VideoPlayerScreen(url: String, title: String, onBack: () -> Unit, onOpenExte
                         modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
                     )
                     Text(if (duration > 0) time(duration) else "-:--", color = Color.White, fontSize = 12.sp)
-                    AppIconButton(
+                    ViewerButton(
                         R.drawable.ic_screen_rotation,
                         stringResource(R.string.rotate_video),
                         onClick = {
                             model.landscape = !model.landscape
                             touched++
                         },
-                        tint = Color.White,
                     )
                 }
             }
