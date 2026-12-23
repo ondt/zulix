@@ -9,12 +9,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -23,7 +21,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,7 +36,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -56,6 +52,7 @@ import dev.ondt.zulix.ui.LocalContainerTransform
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.FullScreenDialog
 import dev.ondt.zulix.ui.components.PageTopBar
+import dev.ondt.zulix.ui.components.PlainChoice
 import dev.ondt.zulix.ui.components.RequestButton
 import dev.ondt.zulix.ui.components.RequestErrorBanner
 import dev.ondt.zulix.ui.components.ServerRequest
@@ -132,22 +129,26 @@ private fun ReportForm(report: MessageReport, realm: RealmState, onSubmit: () ->
     ) {
         report.request.error?.let { RequestErrorBanner(errorMessage(it)) }
         Column(
-            Modifier.verticalScroll(rememberScrollState()).widthIn(max = 640.dp).fillMaxWidth().padding(16.dp),
+            Modifier.verticalScroll(rememberScrollState()).widthIn(max = 640.dp).fillMaxWidth().padding(vertical = 16.dp),
             Arrangement.spacedBy(16.dp),
         ) {
-            Text(stringResource(R.string.report_intro))
-            Preview(report, realm)
+            Text(stringResource(R.string.report_intro), FormMargin)
+            Box(FormMargin) { Preview(report, realm) }
             Column {
-                Question(stringResource(R.string.report_type))
+                Question(stringResource(R.string.report_type), FormMargin.padding(bottom = 4.dp))
                 Types(realm.messageRules.reportTypes, report.type) { report.type = it }
             }
-            Explanation(report)
+            Box(FormMargin) { Explanation(report) }
         }
     }
 }
 
+/** The rows bring margins of their own. */
+private val FormMargin = Modifier.padding(horizontal = 16.dp)
+
 @Composable
-private fun Question(text: String) = Text(text, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+private fun Question(text: String, modifier: Modifier = Modifier) =
+    Text(text, modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
 
 /** The conversation and the message, whose content shows when you ask for it. Nothing in it can be used. */
 @Composable
@@ -193,16 +194,7 @@ private fun Preview(report: MessageReport, realm: RealmState) {
 @Composable
 private fun Types(types: List<ReportType>, chosen: String, onChoose: (String) -> Unit) = Column(Modifier.selectableGroup()) {
     for (type in types) {
-        val isSelected = type.key == chosen
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                .selectable(isSelected, role = Role.RadioButton, onClick = { onChoose(type.key) }).padding(vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            RadioButton(isSelected, onClick = null)
-            Text(type.name, Modifier.weight(1f))
-        }
+        PlainChoice(type.name, type.key == chosen, { onChoose(type.key) })
     }
 }
 
