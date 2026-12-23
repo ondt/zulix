@@ -61,7 +61,7 @@ fun <T> ChoiceMenu(isOpen: Boolean, onDismiss: () -> Unit, options: List<Pair<T,
     }
 
 /** On dark, Material's is darker than the rows under the menu, which would look like a hole in the list. */
-private val menuColor: Color
+val menuColor: Color
     @Composable get() =
         if (ZulixTheme.colors.isDark) MaterialTheme.colorScheme.surfaceBright else MenuDefaults.groupStandardContainerColor
 

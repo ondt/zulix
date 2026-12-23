@@ -31,7 +31,7 @@ enum class FeedLook(private val dark: Backgrounds, private val light: Background
     /** The bars and the gaps above them have the background of the top bar, and the messages are blocks on it. */
     MESSAGES(
         dark = Backgrounds(
-            message = Color(0xFF232327),
+            message = Color(0xFF1C1C20),
             mention = Color(0xFF2A2A3D),
             groupMention = Color(0xFF1F3232),
             bar = Color(0xFF131316),

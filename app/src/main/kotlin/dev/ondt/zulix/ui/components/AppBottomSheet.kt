@@ -71,7 +71,7 @@ fun AppBottomSheet(
                 back.attach(view)
                 onDispose { back.detach() }
             }
-            content()
+            CompositionLocalProvider(LocalIsOnSheet provides true) { content() }
         }
     }
 }

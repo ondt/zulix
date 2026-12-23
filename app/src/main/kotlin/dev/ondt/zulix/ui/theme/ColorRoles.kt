@@ -5,11 +5,12 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 
 // Material's roles. The grays are Material's tones in the hue of the dark page, which is a little violet, with three
-// differences: a plain message is surfaceContainer, so that lists and feeds have the same blocks, which makes that role a
-// step stronger. The page is white on light. And nothing gets a tint where it floats.
+// differences. A plain message is surfaceContainer, so that lists and feeds have the same blocks: on dark that role is only
+// 1.1:1 from the page, no lighter than a sheet, and what's above it is darker and more violet than Material's. The page is
+// white on light. And nothing gets a tint where it floats.
 
 internal val DarkRoles = darkColorScheme(
-    primary = Color(0xFFA096FD), // 7.3:1 on the page, and 4.5:1 on every other surface
+    primary = Color(0xFFA096FD), // 7.3:1 on the page, and 4.7:1 or more on every other surface
     onPrimary = Color(0xFF131316),
     primaryContainer = Color(0xFF4A4480), // Zulip's violet as a fill
     onPrimaryContainer = Color(0xFFE4DFFF), // 6.7:1
@@ -28,7 +29,7 @@ internal val DarkRoles = darkColorScheme(
     surface = Color(0xFF131316),
     onSurface = Color(0xFFE2E2E6),
     surfaceVariant = Color(0xFF46464A),
-    onSurfaceVariant = Color(0xFFA2A2A6), // 7.3:1 on the page, and 4.5:1 on every other surface
+    onSurfaceVariant = Color(0xFFA2A2A6), // 7.3:1 on the page, and 4.7:1 or more on every other surface
     surfaceTint = Color(0xFF131316),
     inverseSurface = Color(0xFFE2E2E6),
     inverseOnSurface = Color(0xFF303033),
@@ -39,12 +40,12 @@ internal val DarkRoles = darkColorScheme(
     outline = Color(0xFF909094),
     outlineVariant = Color(0xFF46464A),
     surfaceDim = Color(0xFF131316),
-    surfaceBright = Color(0xFF39393C),
+    surfaceBright = Color(0xFF363641),
     surfaceContainerLowest = Color(0xFF0E0E12),
     surfaceContainerLow = Color(0xFF1B1B1E),
-    surfaceContainer = Color(0xFF232327),
-    surfaceContainerHigh = Color(0xFF2A2A2D),
-    surfaceContainerHighest = Color(0xFF343437),
+    surfaceContainer = Color(0xFF1C1C20),
+    surfaceContainerHigh = Color(0xFF28282F),
+    surfaceContainerHighest = Color(0xFF30303A),
 )
 
 internal val LightRoles = lightColorScheme(

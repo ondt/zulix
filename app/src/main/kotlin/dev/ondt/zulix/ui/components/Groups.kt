@@ -24,6 +24,7 @@ import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,6 +37,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.ondt.zulix.ui.theme.ZulixTheme
 
 // Material's segmented lists: rows in rounded groups, on the screen's background.
 
@@ -104,11 +106,17 @@ fun GroupNote(text: String, modifier: Modifier = Modifier, color: Color = Materi
     color = color,
 )
 
+/** Whether groups are on a sheet, which on dark has their usual color. */
+internal val LocalIsOnSheet = compositionLocalOf { false }
+
 @Composable
-private fun groupColors(
-    container: Color = MaterialTheme.colorScheme.surfaceContainer,
-    content: Color = MaterialTheme.colorScheme.onSurface,
-): ListItemColors {
+private fun groupContainer(): Color {
+    val isLighter = LocalIsOnSheet.current && ZulixTheme.colors.isDark
+    return with(MaterialTheme.colorScheme) { if (isLighter) surfaceContainerHigh else surfaceContainer }
+}
+
+@Composable
+private fun groupColors(container: Color = groupContainer(), content: Color = MaterialTheme.colorScheme.onSurface): ListItemColors {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     return ListItemDefaults.segmentedColors(
         containerColor = container,
@@ -181,7 +189,7 @@ fun GroupRow(
     onLongClickLabel: String? = null,
     isEnabled: Boolean = true,
     shapes: ListItemShapes = groupShapes(),
-    container: Color = MaterialTheme.colorScheme.surfaceContainer,
+    container: Color = groupContainer(),
     color: Color = Color.Unspecified,
     elevation: Dp = 0.dp,
     contentPadding: PaddingValues? = null,

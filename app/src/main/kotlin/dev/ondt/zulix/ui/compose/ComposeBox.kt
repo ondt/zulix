@@ -60,6 +60,7 @@ import dev.ondt.zulix.ui.components.MenuAction
 import dev.ondt.zulix.ui.components.MenuGroup
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.UnreadCount
+import dev.ondt.zulix.ui.components.menuColor
 import dev.ondt.zulix.ui.components.pillFieldColors
 import dev.ondt.zulix.ui.feed.StatusEmojiView
 import dev.ondt.zulix.ui.feed.statusEmojiOf
@@ -124,7 +125,7 @@ fun SendOptions(draftCount: Int, canStartNew: () -> Boolean, onViewDrafts: () ->
         val viewDrafts = MenuAction(
             stringResource(R.string.view_drafts),
             R.drawable.ic_symbol_description,
-            end = { UnreadCount(draftCount, description = R.plurals.drafts_for_conversation) },
+            end = { UnreadCount(draftCount, background = menuColor, description = R.plurals.drafts_for_conversation) },
             onClick = onViewDrafts,
         )
         // Asked only once it's open.
