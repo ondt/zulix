@@ -26,7 +26,6 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.recent.FolderFilter
@@ -39,6 +38,7 @@ import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.FieldTopBar
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.PillField
+import dev.ondt.zulix.ui.components.controlLabel
 import dev.ondt.zulix.ui.theme.ZulixTheme
 
 // What's above Recent's rows: the field that finds a conversation by its name, then the filters that are set.
@@ -89,9 +89,6 @@ fun RecentTopBar(onBack: (() -> Unit)?, viewModel: RecentViewModel = hiltViewMod
         }
     }
 }
-
-/** Material's 14sp button and chip label, on Material's 20sp line. */
-internal val controlLabel @Composable get() = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp, lineHeight = 20.sp)
 
 /** Under the top bar, scrolling with the list: a chip for everything that's set, which takes it back. */
 @Composable

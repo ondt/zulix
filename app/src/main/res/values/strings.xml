@@ -185,6 +185,12 @@
     <string name="topic_visibility_unmute">Unmute</string>
     <string name="topic_visibility_follow">Follow</string>
     <string name="copy_link_to_topic">Copy link to topic</string>
+    <string name="topic_resolve">Mark as resolved</string>
+    <string name="topic_unresolve">Mark as unresolved</string>
+    <string name="topic_view_links">View links</string>
+    <string name="topic_unstar_all">Unstar all messages in topic</string>
+    <string name="topic_move">Move topic</string>
+    <string name="topic_rename">Rename topic</string>
     <string name="channels_empty">You aren\'t subscribed to any channels</string>
     <string name="section_direct">Direct messages</string>
     <string name="section_pinned">Pinned channels</string>
@@ -330,6 +336,23 @@
     <string name="state_expanded">Expanded</string>
     <string name="new_topic">New topic</string>
     <string name="topics_empty">No topics yet</string>
+    <string name="topics_no_match">No topics match your filters.</string>
+    <string name="topics_reset_view">Show all topics</string>
+    <string name="topics_new">New</string>
+    <string name="topics_last_week">Last 7 days</string>
+    <string name="topics_older">Older</string>
+    <string name="topics_others">Other topics</string>
+    <string name="topics_find">Find a topic by name</string>
+    <string name="topics_found">“<xliff:g id="name">%s</xliff:g>”</string>
+    <string name="topics_state">State</string>
+    <string name="topics_all">All</string>
+    <string name="topics_unresolved">Unresolved</string>
+    <string name="topics_resolved">Resolved</string>
+    <string name="topics_only_unread">Only unread</string>
+    <string name="topics_hide_muted">Hide muted</string>
+    <string name="topics_sort_last_message">Last message</string>
+    <string name="topics_sort_name">Name</string>
+    <string name="topics_by_name">By name</string>
     <string name="loading_older">Loading older messages…</string>
     <string name="older_failed">Older messages can\'t be loaded now.</string>
     <string name="newer_failed">Newer messages can\'t be loaded now.</string>

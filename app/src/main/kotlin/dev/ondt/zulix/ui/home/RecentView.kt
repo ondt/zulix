@@ -1,6 +1,5 @@
 package dev.ondt.zulix.ui.home
 
-import android.content.ClipData
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -30,10 +29,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SheetState
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,14 +40,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.ClipEntry
-import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -76,7 +70,6 @@ import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.recent.LeftOut
 import dev.ondt.zulix.core.recent.MAX_AVATARS
 import dev.ondt.zulix.core.recent.RecentConversation
-import dev.ondt.zulix.core.recent.directNames
 import dev.ondt.zulix.core.recent.participants
 import dev.ondt.zulix.core.session.PresenceStatus
 import dev.ondt.zulix.core.session.RealmState
@@ -84,12 +77,12 @@ import dev.ondt.zulix.data.debug.StartContentShown
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.absoluteUrl
-import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.UnreadCount
+import dev.ondt.zulix.ui.components.controlLabel
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.groupShapes
 import dev.ondt.zulix.ui.components.topicNameText
@@ -202,7 +195,17 @@ fun RecentList(
     }
     if (viewModel.isViewOpen) RecentViewSheet(ui, viewModel) { viewModel.isViewOpen = false }
     val menuRow = menuFor?.let { open -> ui.rows.find { it.conversation == open } ?: ui.leftOut.find { it.row.conversation == open }?.row }
-    if (menuRow != null) TopicSheet(menuRow, ui.realm, viewModel, sheet) { menuFor = null }
+    if (menuRow != null) {
+        TopicSheet(
+            menuRow.conversation,
+            ui.realm,
+            viewModel.link(menuRow),
+            sheet,
+            viewModel::setVisibility,
+            onMarkRead = { viewModel.markRead(menuRow.conversation) },
+            onDismiss = { menuFor = null },
+        )
+    }
 }
 
 /** Between what the view shows of the text in the field and what else has it in its name. */
@@ -304,86 +307,6 @@ private val LeftOut.label
 
 // region Menu
 
-/**
- * The web app's topic menu, from the visibility icon or a long press: the topic's visibility,
- * marking it read and copying its link. For a direct message, only marking it read.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun TopicSheet(row: RecentConversation, realm: RealmState, viewModel: RecentViewModel, sheet: SheetState, onDismiss: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    val clipboard = LocalClipboard.current
-    fun close(then: suspend () -> Unit = {}) {
-        scope.launch {
-            then()
-            sheet.hide()
-            onDismiss()
-        }
-    }
-    val topic = row.conversation as? Conversation.Topic
-    AppBottomSheet(onDismiss, sheet) {
-        Row(
-            Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (topic != null) ChannelIcon(realm.channels[topic.channelId], size = 18.dp)
-            Text(
-                recentName(row, realm),
-                Modifier.weight(1f),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.titleMedium,
-                fontStyle = row.conversation.nameStyle,
-            )
-        }
-        val channel = topic?.let { realm.channels[it.channelId] }
-        // The web app's switcher; Unmute only where it means something, as there. Since Zulip 7.0.
-        if (topic != null && channel != null && !channel.isArchived && realm.featureLevel >= 170) {
-            val choices = listOfNotNull(
-                TopicVisibility.MUTED,
-                TopicVisibility.INHERIT,
-                TopicVisibility.UNMUTED.takeIf { channel.isMuted || row.visibility == TopicVisibility.UNMUTED },
-                TopicVisibility.FOLLOWED,
-            )
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-                choices.forEachIndexed { index, choice ->
-                    SegmentedButton(
-                        row.visibility == choice,
-                        { viewModel.setVisibility(topic, choice) },
-                        SegmentedButtonDefaults.itemShape(index, choices.size),
-                        // The web app's visibility picker draws these in --color-icon-purple (app_components.css).
-                        icon = { AppIcon(choice.recentIcon, size = 18.dp, tint = ZulixTheme.colors.menuIcon) },
-                        label = { Text(stringResource(choice.label), maxLines = 1) },
-                    )
-                }
-            }
-        }
-        HorizontalDivider(Modifier.padding(top = 12.dp), color = ZulixTheme.colors.divider)
-        if (row.unread > 0) {
-            SheetAction(R.string.recent_mark_read, R.drawable.ic_mark_as_read) {
-                close { viewModel.markRead(row.conversation) }
-            }
-        }
-        val link = viewModel.link(row)
-        if (link != null) {
-            SheetAction(R.string.copy_link_to_topic, R.drawable.ic_link_alt) {
-                close { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, link))) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SheetAction(text: Int, icon: Int, onClick: () -> Unit) = Row(
-    Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 14.dp),
-    horizontalArrangement = Arrangement.spacedBy(16.dp),
-    verticalAlignment = Alignment.CenterVertically,
-) {
-    AppIcon(icon, tint = ZulixTheme.colors.menuIcon)
-    Text(stringResource(text), style = MaterialTheme.typography.bodyLarge)
-}
-
 internal val TopicVisibility.icon get() = when (this) {
     TopicVisibility.MUTED -> R.drawable.ic_mute
     TopicVisibility.INHERIT -> R.drawable.ic_inherit
@@ -391,43 +314,22 @@ internal val TopicVisibility.icon get() = when (this) {
     TopicVisibility.FOLLOWED -> R.drawable.ic_follow
 }
 
-/** The same in Recent, with Material's bells for the two the web app has bells for. */
-private val TopicVisibility.recentIcon get() = when (this) {
-    TopicVisibility.MUTED -> R.drawable.ic_symbol_notifications_off
-    TopicVisibility.UNMUTED -> R.drawable.ic_symbol_notifications
-    TopicVisibility.INHERIT, TopicVisibility.FOLLOWED -> icon
-}
-
-private val TopicVisibility.label get() = when (this) {
-    TopicVisibility.MUTED -> R.string.topic_visibility_mute
-    TopicVisibility.INHERIT -> R.string.topic_visibility_default
-    TopicVisibility.UNMUTED -> R.string.topic_visibility_unmute
-    TopicVisibility.FOLLOWED -> R.string.topic_visibility_follow
-}
-
 // endregion
 
 // region Words
 
-/** The topic, or the names in a direct conversation as the web app sorts them. */
-@Composable
-private fun recentName(row: RecentConversation, realm: RealmState): AnnotatedString = when (val c = row.conversation) {
-    is Conversation.Topic -> topicNameText(c.topic, realm)
-    is Conversation.Direct -> AnnotatedString(realm.directNames(c).joinToString(", "))
-}
-
-/** [recentName] with each person's status emoji after their name, as the web app's recent conversations show them. */
+/** [conversationName] with each person's status emoji after their name, as the web app's recent conversations show them. */
 @Composable
 private fun recentNameWithStatus(row: RecentConversation, realm: RealmState): Pair<AnnotatedString, Map<String, InlineTextContent>> {
     val names = (row.conversation as? Conversation.Direct)
         ?.takeIf { direct -> direct.recipientIds(realm.selfUserId).any { realm.statusEmoji(it) != null } }
         ?.let { realm.directNamesWithStatus(it) }
-    return if (names != null) namesWithStatus(names) else recentName(row, realm) to emptyMap()
+    return if (names != null) namesWithStatus(names) else conversationName(row.conversation, realm) to emptyMap()
 }
 
 /** "2 min" within the hour, then the time today, "Yesterday", the weekday and the date. */
 @Composable
-private fun recentTime(sentAt: Instant, now: Instant, use24Hour: Boolean): String {
+internal fun recentTime(sentAt: Instant, now: Instant, use24Hour: Boolean): String {
     val minutes = Duration.between(sentAt, now).toMinutes()
     val today = Times.day(now)
     return when {
@@ -449,7 +351,7 @@ private val AvatarSize = 20.dp
 private val AvatarGap = 2.dp
 
 /** Above this font size a row's second line is too short for everything on it, and it gets a third. */
-private const val LARGE_FONT = 1.3f
+internal const val LARGE_FONT = 1.3f
 
 /**
  * A Material list item: the channel's icon in its color (or the other person's picture), the topic
@@ -648,7 +550,7 @@ private fun VisibilityIcon(row: RecentConversation, onMenu: () -> Unit) {
     )
     // 0.45, as desktop: the lowest that still has 3:1 contrast on both themes. Compose widens its touch target to 48dp.
     AppIcon(
-        row.visibility.recentIcon,
+        row.visibility.symbol,
         Modifier.padding(start = 6.dp)
             .clickable(onClickLabel = stringResource(R.string.recent_topic_menu), role = Role.Button, onClick = onMenu)
             .semantics { contentDescription = description },

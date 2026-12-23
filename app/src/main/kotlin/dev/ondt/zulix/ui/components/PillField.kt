@@ -56,6 +56,8 @@ fun PillField(
     modifier: Modifier = Modifier,
     imeAction: ImeAction = ImeAction.Done,
     onKeyboardAction: KeyboardActionHandler? = null,
+    container: Color = if (isActive) ZulixTheme.colors.searchFieldActive else ZulixTheme.colors.searchField,
+    activeContainer: Color = ZulixTheme.colors.searchFieldActive,
     end: (@Composable () -> Unit)? = null,
     start: @Composable () -> Unit,
 ) {
@@ -79,8 +81,8 @@ fun PillField(
         // With large text the field grows, and keeps the text off its edges.
         contentPadding = PaddingValues(vertical = 8.dp),
         colors = TextFieldDefaults.colors(
-            focusedContainerColor = colors.searchFieldActive,
-            unfocusedContainerColor = if (isActive) colors.searchFieldActive else colors.searchField,
+            focusedContainerColor = activeContainer,
+            unfocusedContainerColor = container,
             focusedIndicatorColor = Color.Transparent,
             unfocusedIndicatorColor = Color.Transparent,
             focusedPlaceholderColor = quiet,

@@ -18,7 +18,7 @@ list fall under its `Files: *` entry: Apache-2.0, copyright Dropbox, Kandra Labs
 | Lucide, through Zulip | 29 drawables, one of them also as a font | ISC (some icons derived from Feather, MIT) |
 | Feather, through Zulip | 18 drawables | MIT (Expat) |
 | Ionicons, through Zulip | 2 drawables | MIT (Expat) |
-| Material Icons and Symbols by Google | 68 drawables | Apache-2.0 |
+| Material Icons and Symbols by Google | 72 drawables | Apache-2.0 |
 | Font Awesome 4.7 | 11 drawables | OFL-1.1 |
 | Source Code Pro by Adobe | 1 font | OFL-1.1 |
 | Roboto by Google | 2 fonts | OFL-1.1 |
@@ -31,7 +31,7 @@ list fall under its `Files: *` entry: Apache-2.0, copyright Dropbox, Kandra Labs
 | Pygments styles, through Zulip | code colors | BSD-3-Clause as Zulip lists it |
 | katex.css rules | math layout code | MIT |
 
-All 88 drawables in `app/src/main/res` come from the sources below; none is Zulix's own
+All drawables in `app/src/main/res` come from the sources below; none is Zulix's own
 drawing. `app/src/main/res/mipmap-anydpi/ic_launcher.xml` only puts the Z on the button color.
 
 ## Icons from Zulip
@@ -513,8 +513,9 @@ Copyright: Google LLC
 License: Apache-2.0 (Apache-2.0.txt)
 Comment: Paths unchanged. The file is named after the symbol: add_circle, add_reaction,
  alternate_email, arrow_back, arrow_downward, arrow_upward, attach_file, bug_report,
- calendar_today, chat, check, close, database, delete, do_not_disturb_on, done_all,
- drag_indicator, edit, edit_note, edit_square, error, folder, group, history, inbox, info, inventory_2, lock, logout, manage_accounts,
+ calendar_today, chat, check, close, database, dataset_linked, delete, do_not_disturb_on,
+ done_all, drag_indicator, drive_file_move, edit, edit_note, edit_square, error, folder, group,
+ history, inbox, info, inventory_2, link, lock, logout, manage_accounts, mark_chat_read,
  mark_chat_unread, memory, menu, notifications, notifications_off, person, public, restart_alt,
  schedule, search, settings, smartphone, star, swap_vert, tag, timer, tune, view_agenda,
  visibility_off.

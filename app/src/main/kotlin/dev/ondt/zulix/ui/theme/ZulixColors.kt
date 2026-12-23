@@ -77,6 +77,8 @@ data class ZulixColors(
     val searchFieldActive: Color,
     /** The rows of a group on the screen's background (Groups.kt), a step lighter than it. */
     val card: Color,
+    /** A [card] with something new in it, among others without: a step lighter still on dark. */
+    val unreadCard: Color,
     /** Behind a sheet with controls. */
     val sheet: Color,
     /** The buttons of a connected group on [sheet] that aren't chosen. */
@@ -227,7 +229,10 @@ data class ZulixColors(
     val recipientBarChevron get() = (if (isDark) Color.White else Color.Black).copy(alpha = 0.3f)
 
     /** Counts in every list but the Inbox's channels and a channel's topics: the web app's grey, over the row. */
-    val listBadge get() = BadgeColors(countBadge.compositeOver(row), countBadgeText)
+    val listBadge get() = badgeOn(row)
+
+    /** The same grey over another [fill]. */
+    fun badgeOn(fill: Color) = BadgeColors(countBadge.compositeOver(fill), countBadgeText)
 
     /** A muted conversation's count: just the number, quietly, as in the web app. */
     val mutedBadge get() = BadgeColors(Color.Transparent, quietBadgeText)
@@ -359,6 +364,7 @@ val LightColors = ZulixColors(
     searchField = Color(0xFFE2E2E8),
     searchFieldActive = Color(0xFFDCDCE4),
     card = Color.White,
+    unreadCard = Color.White,
     sheet = Color(0xFFF4F4F8),
     sheetButton = Color(0xFFE2E2E9),
     brandText = hsl(255, 54, 50),
@@ -444,6 +450,7 @@ val DarkColors = ZulixColors(
     searchField = Color(0xFF2B2B2D),
     searchFieldActive = Color(0xFF333336),
     card = Color(0xFF303034),
+    unreadCard = Color(0xFF3B3B42),
     sheet = Color(0xFF2A2A2D),
     sheetButton = Color(0xFF3A3A3F),
     brandText = hsl(246, 96, 79),

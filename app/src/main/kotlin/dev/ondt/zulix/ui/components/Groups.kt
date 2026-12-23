@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.ListItemColors
@@ -62,10 +63,11 @@ fun <T> LazyListScope.groupItems(
     rows: List<T>,
     key: ((T) -> Any)? = null,
     contentType: (T) -> Any? = { null },
+    modifier: LazyItemScope.() -> Modifier = { Modifier },
     row: @Composable (T, ListItemShapes) -> Unit,
 ) = itemsIndexed(rows, key?.let { { _, item -> it(item) } }, { _, item -> contentType(item) }) { index, item ->
     val below = if (index == rows.lastIndex) GroupMargin else ListItemDefaults.SegmentedGap
-    Box(Modifier.padding(start = GroupMargin, end = GroupMargin, bottom = below)) { row(item, groupShapes(index, rows.size)) }
+    Box(modifier().padding(start = GroupMargin, end = GroupMargin, bottom = below)) { row(item, groupShapes(index, rows.size)) }
 }
 
 /** The shapes of a row, by default of one between two others. */
@@ -141,8 +143,8 @@ fun GroupRow(
 ) = GroupRow(
     modifier,
     onClick,
-    isEnabled,
-    shapes,
+    isEnabled = isEnabled,
+    shapes = shapes,
     color = color,
     elevation = elevation,
     lead = lead ?: icon?.let { { AppIcon(it, size = 24.dp, tint = color.takeOrElse { LocalContentColor.current }) } },
@@ -156,6 +158,8 @@ fun GroupRow(
 fun GroupRow(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
     isEnabled: Boolean = true,
     shapes: ListItemShapes = groupShapes(),
     container: Color = ZulixTheme.colors.card,
@@ -194,6 +198,8 @@ fun GroupRow(
             trailingContent = trailing,
             supportingContent = below,
             verticalAlignment = Alignment.CenterVertically,
+            onLongClick = onLongClick,
+            onLongClickLabel = onLongClickLabel,
             colors = colors,
             elevation = ListItemDefaults.elevation(elevation),
             contentPadding = padding,

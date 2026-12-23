@@ -1,7 +1,6 @@
 package dev.ondt.zulix.ui.channel
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,17 +8,17 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -29,10 +28,13 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -43,11 +45,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
@@ -57,43 +60,36 @@ import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.api.ZulipException
+import dev.ondt.zulix.core.content.topicLink
 import dev.ondt.zulix.core.model.Conversation
-import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.canPostIn
-import dev.ondt.zulix.core.store.ListedTopic
 import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.ui.Screen
-import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.ArchivedMark
-import dev.ondt.zulix.ui.components.Avatar
+import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.ConnectionNotice
 import dev.ondt.zulix.ui.components.EmptyState
+import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.LoadingSpinner
 import dev.ondt.zulix.ui.components.NoticeMargin
 import dev.ondt.zulix.ui.components.RefreshFailed
 import dev.ondt.zulix.ui.components.ServerContent
-import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.components.errorMessage
+import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.noticeRoomOnceShown
-import dev.ondt.zulix.ui.components.topicNameText
-import dev.ondt.zulix.ui.content.InlineText
 import dev.ondt.zulix.ui.fabLook
-import dev.ondt.zulix.ui.feed.MutedAvatar
 import dev.ondt.zulix.ui.home.ConversationRow
-import dev.ondt.zulix.ui.home.ListTime
-import dev.ondt.zulix.ui.home.MentionMarker
-import dev.ondt.zulix.ui.home.VisibilityMark
+import dev.ondt.zulix.ui.home.LARGE_FONT
+import dev.ondt.zulix.ui.home.TopicSheet
 import dev.ondt.zulix.ui.home.key
-import dev.ondt.zulix.ui.home.messagePreview
-import dev.ondt.zulix.ui.home.nameStyle
 import dev.ondt.zulix.ui.morphSpot
 import dev.ondt.zulix.ui.rememberMorphSpot
 import dev.ondt.zulix.ui.search.SearchHereItem
@@ -102,6 +98,7 @@ import dev.ondt.zulix.ui.toScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -109,20 +106,31 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.IOException
+import java.time.Instant
+import java.time.LocalDate
+import kotlin.time.Duration.Companion.minutes
 
 data class ChannelTopicsUiState(
     val realm: RealmState,
     /** Null while there's nothing to show: no saved list, and no saved messages in the channel. */
-    val topics: List<ConversationRow>?,
+    val groups: List<TopicGroup>?,
+    /** Whether the channel has topics, though the view may leave out all of them. */
+    val hasTopics: Boolean = false,
+    val view: TopicView = TopicView(),
+    /** The text to find, as [groups] have it. */
+    val query: String = "",
     /** Shown as a thin bar: the server's list is on its way where the shown one is incomplete, or you asked again. */
     val isFetching: Boolean = false,
     /** Why the list couldn't be fetched last time. */
@@ -132,17 +140,25 @@ data class ChannelTopicsUiState(
 /** How fetching the list goes, and whether you asked for that. */
 private data class Refresh(val isRunning: Boolean, val isAsked: Boolean, val error: Throwable?)
 
+/** Which topics to show, when it is, and for which time the list was opened. */
+private data class Viewed(val view: TopicView, val query: String, val today: LocalDate, val opened: Int)
+
 private const val PAGE = 30
 
 @OptIn(FlowPreview::class)
 @HiltViewModel(assistedFactory = ChannelTopicsViewModel.Factory::class)
-class ChannelTopicsViewModel @AssistedInject constructor(@Assisted private val channelId: Int, sessions: SessionManager) : ViewModel() {
+class ChannelTopicsViewModel @AssistedInject constructor(
+    @Assisted private val channelId: Int,
+    sessions: SessionManager,
+    private val views: TopicViewSettings,
+) : ViewModel() {
     @AssistedFactory
     interface Factory {
         fun create(channelId: Int): ChannelTopicsViewModel
     }
 
-    private val session = sessions.requireLogin().session
+    private val login = sessions.requireLogin()
+    private val session = login.session
 
     val status: StateFlow<ConnectionStatus> = session.status
 
@@ -163,30 +179,65 @@ class ChannelTopicsViewModel @AssistedInject constructor(@Assisted private val c
 
     private val refresh = snapshotFlow { Refresh(list.isLoading && !isWaiting, isAsked, list.error) }
 
-    // The saved list shows at once, and is fetched again quietly where events may not have kept it current.
-    val uiState: StateFlow<ChannelTopicsUiState?> =
-        combine(session.state.filterNotNull(), session.store.newest, session.topicPreviews, session.shownTopics(channelId), refresh) {
+    /** The text in the View sheet's field, which isn't kept, as in Recent. */
+    val field = TextFieldState()
+
+    /** Counts up when Zulix leaves the screen: nobody looks at the list then, so coming back is opening it again. */
+    private val opened = ProcessLifecycleOwner.get().lifecycle.currentStateFlow.map { it.isAtLeast(Lifecycle.State.STARTED) }
+        .distinctUntilChanged().filter { !it }.runningFold(0) { count, _ -> count + 1 }.stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+
+    private val viewed = combine(
+        views.view(login.account, channelId),
+        snapshotFlow { field.text.toString() },
+        flow {
+            while (true) {
+                emit(LocalDate.now())
+                // Also after a sleep, or a change of the time zone.
+                delay(1.minutes)
+            }
+        }.distinctUntilChanged(),
+        opened,
+        ::Viewed,
+    )
+
+    /** Only touched while working out the rows, one after another. */
+    private val seen = SeenUnread()
+    private var seenIn = 0
+
+    private val topics =
+        combine(session.state.filterNotNull(), session.store.newest, session.topicPreviews, session.shownTopics(channelId)) {
                 realm,
                 saved,
                 previews,
                 shown,
-                refresh,
             ->
-            ChannelTopicsUiState(
-                realm,
-                topics = shown.takeUnless { it.isFromHistory && it.topics.isEmpty() }
-                    ?.let { realm.topicRows(channelId, it.topics, saved.orEmpty(), previews) },
-                isFetching = refresh.isRunning && (shown.isFromHistory || refresh.isAsked),
-                error = refresh.error,
-            )
-        }.flowOn(Dispatchers.Default).stateIn(
-            viewModelScope,
-            SharingStarted.WhileSubscribed(5_000),
-            // The channel's name and description show from the first frame; the topics are being fetched.
-            session.state.value?.let { ChannelTopicsUiState(it, topics = null) },
-        )
+            val rows = shown.takeUnless { it.isFromHistory && it.topics.isEmpty() }
+                ?.let { realm.topicRows(channelId, it.topics, saved.orEmpty(), previews) }
+            Triple(realm, rows, shown.isFromHistory)
+        }
 
-    /** The rows on screen. */
+    // The saved list shows at once, and is fetched again quietly where events may not have kept it current.
+    val uiState: StateFlow<ChannelTopicsUiState?> = combine(topics, viewed, refresh) { (realm, rows, isFromHistory), viewed, refresh ->
+        if (seenIn != viewed.opened) seen.clear()
+        seenIn = viewed.opened
+        rows?.let(seen::update)
+        ChannelTopicsUiState(
+            realm,
+            groups = rows?.let { realm.topicGroups(it, viewed.view, viewed.query, seen, viewed.today) },
+            hasTopics = !rows.isNullOrEmpty(),
+            view = viewed.view,
+            query = viewed.query,
+            isFetching = refresh.isRunning && (isFromHistory || refresh.isAsked),
+            error = refresh.error,
+        )
+    }.flowOn(Dispatchers.Default).stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        // The channel's name and description show from the first frame; the topics are being fetched.
+        session.state.value?.let { ChannelTopicsUiState(it, groups = null) },
+    )
+
+    /** The list's items on screen. */
     private val visible = MutableStateFlow(0..<PAGE)
 
     init {
@@ -199,10 +250,10 @@ class ChannelTopicsViewModel @AssistedInject constructor(@Assisted private val c
         viewModelScope.launch {
             // Asked again after reconnecting, for what failed before.
             combine(uiState, visible, session.status) { state, visible, status ->
-                val rows = state?.topics?.takeIf { status == ConnectionStatus.LIVE } ?: return@combine emptyMap()
+                val rows = state?.groups?.takeIf { status == ConnectionStatus.LIVE }?.items() ?: return@combine emptyMap()
                 val near = (visible.first - PAGE / 2).coerceAtLeast(0)..(visible.last + PAGE).coerceAtMost(rows.lastIndex)
                 near.mapNotNull { index ->
-                    val row = rows[index]
+                    val row = rows[index] ?: return@mapNotNull null
                     val topic = row.conversation as? Conversation.Topic
                     if (row.lastMessage == null && topic != null && row.newestId != null) topic to row.newestId else null
                 }.toMap()
@@ -219,8 +270,8 @@ class ChannelTopicsViewModel @AssistedInject constructor(@Assisted private val c
         }
     }
 
-    fun onVisible(rows: IntRange) {
-        visible.value = rows
+    fun onVisible(items: IntRange) {
+        visible.value = items
     }
 
     private val _failures = Channel<Exception>(Channel.BUFFERED)
@@ -228,16 +279,33 @@ class ChannelTopicsViewModel @AssistedInject constructor(@Assisted private val c
     /** What failed to reach the server, for a snackbar. */
     val failures = _failures.receiveAsFlow()
 
-    fun markAllRead() {
+    fun markAllRead() = tell { session.markAllRead(Narrow.InChannel(channelId)) }
+
+    fun markRead(conversation: Conversation) = session.markConversationRead(conversation)
+
+    /** After a refusal the icon goes back to what it was. */
+    fun setVisibility(topic: Conversation.Topic, visibility: TopicVisibility) = tell { session.setTopicVisibility(topic, visibility) }
+
+    private fun tell(request: suspend () -> Unit) {
         viewModelScope.launch {
             try {
-                session.markAllRead(Narrow.InChannel(channelId))
+                request()
             } catch (e: IOException) {
                 _failures.send(e)
             } catch (e: ZulipException) {
                 _failures.send(e)
             }
         }
+    }
+
+    fun link(topic: Conversation.Topic, newestId: Long?): String =
+        topicLink(login.account.realmUrl, channelId, session.state.value?.channel(channelId)?.name, topic.topic, newestId)
+
+    fun changeView(change: (TopicView) -> TopicView) = views.change(login.account, channelId, change)
+
+    fun resetView() {
+        field.clearText()
+        changeView { TopicView() }
     }
 
     /** Fetches the list again: quietly, unless you [asked]. */
@@ -247,43 +315,8 @@ class ChannelTopicsViewModel @AssistedInject constructor(@Assisted private val c
     }
 }
 
-/**
- * The server's topic list as saved and kept current, brought up to date with what the store
- * has, with each topic's newest message from the store. Where that one can't be read,
- * [previews] has the newest one that can. Muted topics go last.
- */
-internal fun RealmState.topicRows(
-    channelId: Int,
-    fetched: List<ListedTopic>,
-    saved: Map<Conversation, Message>,
-    previews: Map<Long, Long> = emptyMap(),
-): List<ConversationRow> {
-    val newest = LinkedHashMap<Conversation.Topic, Long>()
-    for (topic in fetched) newest[Conversation.Topic(channelId, topic.name)] = topic.maxId
-    fun bump(message: Message) {
-        val topic = message.conversation as? Conversation.Topic ?: return
-        if (topic.channelId == channelId && message.id > (newest[topic] ?: 0)) newest[topic] = message.id
-    }
-    saved.values.forEach(::bump)
-    return newest.entries
-        .sortedWith(
-            compareBy<Map.Entry<Conversation.Topic, Long>> { visibility(it.key) == TopicVisibility.MUTED }
-                .thenByDescending { it.value },
-        )
-        .map { (topic, newestId) ->
-            // Only a message still in this topic: one moved away since the list was fetched is another's.
-            fun known(id: Long) = saved[topic]?.takeIf { it.id >= id }
-            ConversationRow(
-                topic,
-                unreads.count(topic),
-                unreads.hasMention(topic),
-                isMuted = visibility(topic) == TopicVisibility.MUTED,
-                visibility = visibility(topic),
-                lastMessage = (known(newestId) ?: previews[newestId]?.let(::known))?.let(::withSender),
-                newestId = newestId,
-            )
-        }
-}
+/** What's at each place of the list: a heading (null), then its rows. */
+private fun List<TopicGroup>.items(): List<ConversationRow?> = flatMap { listOf(null) + it.rows }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -299,55 +332,104 @@ fun ChannelTopicsScreen(
     val status by viewModel.status.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val resources = LocalResources.current
+    var menuFor by remember { mutableStateOf<ConversationRow?>(null) }
+    val sheet = rememberModalBottomSheetState()
     LaunchedEffect(viewModel) {
         viewModel.failures.collect { error ->
+            // The menu stays open after a choice, and would cover the snackbar.
+            launch {
+                sheet.hide()
+                menuFor = null
+            }
             launch { snackbar.showSnackbar(resources.errorMessage(error)) }
         }
     }
+    val listState = rememberLazyListState()
+    LaunchedEffect(viewModel, listState) {
+        snapshotFlow {
+            val items = listState.layoutInfo.visibleItemsInfo
+            if (items.isEmpty()) 0..0 else items.first().index..items.last().index
+        }.collect(viewModel::onVisible)
+    }
+    LaunchedEffect(viewModel, listState) {
+        // Another view shows other topics, from the top.
+        snapshotFlow { state?.takeIf { it.groups != null }?.let { it.view to it.query } }.filterNotNull().drop(1)
+            .collect { listState.scrollToItem(0) }
+    }
+    var isViewOpen by rememberSaveable { mutableStateOf(false) }
     ChannelTopicsContent(
-        channelId, state, onBack, onNavigate, onShowFeed, { viewModel.load(asked = true) }, viewModel::onVisible,
-        viewModel::markAllRead, snackbar, status,
+        channelId, state, listState, onBack, onNavigate, onShowFeed,
+        onRetry = { viewModel.load(asked = true) },
+        onView = { isViewOpen = true },
+        onResetView = viewModel::resetView,
+        onMarkAllRead = viewModel::markAllRead,
+        onMarkRead = viewModel::markRead,
+        onMenu = { menuFor = it },
+        snackbar,
+        status,
     )
+    val ui = state ?: return
+    if (isViewOpen) TopicViewSheet(ui.view, viewModel) { isViewOpen = false }
+    menuFor?.let { row ->
+        val topic = row.conversation as Conversation.Topic
+        TopicSheet(
+            topic,
+            ui.realm,
+            viewModel.link(topic, row.newestId),
+            sheet,
+            viewModel::setVisibility,
+            onMarkRead = { viewModel.markRead(topic) },
+            onDismiss = { menuFor = null },
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ChannelTopicsContent(
+private fun ChannelTopicsContent(
     channelId: Int,
     state: ChannelTopicsUiState?,
+    listState: LazyListState,
     onBack: () -> Unit,
     onNavigate: (Screen) -> Unit,
     onShowFeed: () -> Unit,
     onRetry: () -> Unit,
-    onVisible: (IntRange) -> Unit = {},
-    onMarkAllRead: () -> Unit = {},
-    snackbar: SnackbarHostState = remember { SnackbarHostState() },
-    status: ConnectionStatus = ConnectionStatus.LIVE,
+    onView: () -> Unit,
+    onResetView: () -> Unit,
+    onMarkAllRead: () -> Unit,
+    onMarkRead: (Conversation) -> Unit,
+    onMenu: (ConversationRow) -> Unit,
+    snackbar: SnackbarHostState,
+    status: ConnectionStatus,
 ) {
-    val listState = rememberLazyListState()
-    LaunchedEffect(listState) {
-        snapshotFlow {
-            val items = listState.layoutInfo.visibleItemsInfo
-            if (items.isEmpty()) 0..0 else items.first().index..items.last().index
-        }.collect(onVisible)
-    }
+    val colors = ZulixTheme.colors
     val shown = shownChannel(channelId, state?.realm, status)
     val channel = shown.channel
     var showsInfo by rememberSaveable { mutableStateOf(false) }
     if (showsInfo && channel != null && state != null) ChannelInfoSheet(channel, state.realm) { showsInfo = false }
+    val isScrolled by remember(listState) { derivedStateOf { listState.canScrollBackward } }
     Scaffold(
         topBar = {
+            val container by animateColorAsState(
+                if (isScrolled) colors.navigation else colors.background,
+                MaterialTheme.motionScheme.defaultEffectsSpec(),
+                label = "top bar",
+            )
             TopAppBar(
                 title = {
                     Column {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (channel != null) ChannelIcon(channel)
                             Text(channel?.name.orEmpty(), Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             if (channel?.isArchived == true) ArchivedMark(LocalTextStyle.current)
                         }
+                        val changes = state?.let { viewChanges(it.view, it.query) }.orEmpty()
                         Text(
-                            stringResource(R.string.channel_topics),
+                            if (changes.isEmpty()) stringResource(R.string.channel_topics) else changes.joinToString(", "),
                             style = MaterialTheme.typography.bodySmall,
-                            color = ZulixTheme.colors.textMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            color = if (changes.isEmpty()) colors.textMuted else colors.brandText,
                         )
                     }
                 },
@@ -356,9 +438,9 @@ fun ChannelTopicsContent(
                     // Switches to the channel's feed in place (ChannelScreen), from the same spot as the
                     // feed's button back: both bars end with this, then more options.
                     AppIconButton(R.drawable.ic_all_messages, stringResource(R.string.show_channel_feed), onShowFeed)
-                    TopicsMenu(channelId, onMarkAllRead, onNavigate, onShowInfo = { showsInfo = true }.takeIf { channel != null })
+                    TopicsMenu(channelId, onView, onMarkAllRead, onNavigate, onShowInfo = { showsInfo = true }.takeIf { channel != null })
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulixTheme.colors.recipientBar(channel?.color.orEmpty())),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = container, scrolledContainerColor = container),
             )
         },
         snackbarHost = { SnackbarHost(snackbar) },
@@ -371,26 +453,37 @@ fun ChannelTopicsContent(
                     icon = { AppIcon(R.drawable.ic_symbol_edit_square, size = 24.dp) },
                     onClick = { spot.open { onNavigate(Screen.NewConversation(channelId)) } },
                     modifier = Modifier.morphSpot(spot),
+                    // Out of the way of the rows' ends, once you're looking for one.
+                    expanded = !isScrolled && LocalDensity.current.fontScale <= LARGE_FONT,
                 )
             }
         },
-        containerColor = ZulixTheme.colors.background,
+        containerColor = colors.background,
     ) { padding ->
         val bars = padding.behindGestureBar()
-        val topics = state?.topics
+        val hasList = state?.groups != null
         val error = state?.error
         Column(Modifier.padding(bars).fillMaxSize()) {
             // Above the list rather than in it: the list holds its place by key, so a row put above
             // the first one shown would stay out of view.
-            if (topics != null && error != null && !shown.isGone) RefreshFailed(error, onRetry, isRetrying = state.isFetching)
+            if (hasList && error != null && !shown.isGone) RefreshFailed(error, onRetry, isRetrying = state.isFetching)
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 val bottom = padding.bottomBehind(bars)
                 if (shown.isGone) {
                     EmptyState(R.drawable.ic_exclamation_circle, stringResource(R.string.channel_gone))
                 } else {
-                    ChannelTopicsList(state, listState, bottom + ButtonRoom + noticeRoomOnceShown(status), onNavigate, onRetry)
+                    ChannelTopicsList(
+                        state,
+                        listState,
+                        bottom + ButtonRoom + noticeRoomOnceShown(status),
+                        onNavigate,
+                        onRetry,
+                        onResetView,
+                        onMarkRead,
+                        onMenu,
+                    )
                 }
-                if (state?.isFetching == true && topics != null) {
+                if (state?.isFetching == true && hasList) {
                     LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
                 }
                 // Above the button, which is too wide to have it beside.
@@ -411,11 +504,14 @@ private fun ChannelTopicsList(
     bottomPadding: Dp,
     onNavigate: (Screen) -> Unit,
     onRetry: () -> Unit,
+    onResetView: () -> Unit,
+    onMarkRead: (Conversation) -> Unit,
+    onMenu: (ConversationRow) -> Unit,
 ) {
-    val topics = state?.topics
+    val groups = state?.groups
     val error = state?.error
     when {
-        state == null || topics == null -> if (error != null) {
+        state == null || groups == null -> if (error != null) {
             EmptyState(
                 R.drawable.ic_exclamation_circle,
                 errorMessage(error),
@@ -427,18 +523,46 @@ private fun ChannelTopicsList(
             LoadingSpinner()
         }
 
-        topics.isEmpty() -> EmptyState(R.drawable.ic_topic_list, stringResource(R.string.topics_empty))
+        !state.hasTopics -> EmptyState(R.drawable.ic_topic_list, stringResource(R.string.topics_empty))
+
+        groups.isEmpty() -> EmptyState(
+            R.drawable.ic_filter_alt,
+            stringResource(R.string.topics_no_match),
+            action = stringResource(R.string.topics_reset_view),
+            onAction = onResetView,
+            bottomPadding = bottomPadding,
+        )
 
         else -> {
-            KeepTopInView(listState, topics.first().conversation.key())
-            LazyColumn(
-                Modifier.fillMaxSize(),
-                listState,
-                contentPadding = PaddingValues(bottom = bottomPadding),
-            ) {
-                items(topics, key = { it.conversation.key() }) { row ->
-                    TopicRow(row, state.realm, Modifier.animateItem()) {
-                        onNavigate(row.conversation.toScreen())
+            val now by produceState(Instant.now()) {
+                while (true) {
+                    delay(30_000)
+                    value = Instant.now()
+                }
+            }
+            val times = rememberTopicTimes(state.realm, now)
+            KeepPlace(listState, groups)
+            LazyColumn(Modifier.fillMaxSize(), listState, contentPadding = PaddingValues(top = 4.dp, bottom = bottomPadding)) {
+                for ((section, rows) in groups) {
+                    item(key = section, contentType = "heading") {
+                        GroupHeading(stringResource(section.title), Modifier.animateItem())
+                    }
+                    groupItems(
+                        rows,
+                        key = { it.conversation.key() },
+                        contentType = { if (section == TopicSection.NEW) "new" else "read" },
+                        modifier = { Modifier.animateItem() },
+                    ) { row, shapes ->
+                        TopicRow(
+                            row,
+                            section,
+                            state.realm,
+                            times,
+                            shapes,
+                            onClick = { onNavigate(row.conversation.toScreen()) },
+                            onMarkRead = { onMarkRead(row.conversation) },
+                            onMenu = { onMenu(row) },
+                        )
                     }
                 }
             }
@@ -446,89 +570,68 @@ private fun ChannelTopicsList(
     }
 }
 
-/**
- * A topic is what several people talk about, so its name leads and the last sender's picture is
- * small, by the message. Topics older than the saved history show only the name until their newest
- * message is fetched, with its line kept free.
- */
-@Composable
-private fun TopicRow(row: ConversationRow, realm: RealmState, modifier: Modifier, onClick: () -> Unit) {
-    val colors = ZulixTheme.colors
-    val topic = row.conversation as Conversation.Topic
-    Column(modifier.background(colors.row).clickable(onClick = onClick)) {
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Row {
-                val style = MaterialTheme.typography.bodyLarge
-                Text(
-                    topicNameText(topic.topic, realm),
-                    Modifier.weight(1f).padding(end = 8.dp),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    style = style,
-                    fontStyle = topic.nameStyle,
-                    color = colors.rowTitle(row.isMuted),
-                    fontWeight = if (row.unread > 0) FontWeight.SemiBold else FontWeight.Normal,
-                )
-                // On the name's first line.
-                Row(
-                    Modifier.heightIn(min = with(LocalDensity.current) { style.lineHeight.toDp() }),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (row.hasMention) MentionMarker()
-                    VisibilityMark(row.visibility)
-                    val badge = realm.channels[topic.channelId]?.let { colors.inboxBadge(it.color) } ?: colors.listBadge
-                    UnreadCount(row.unread, if (row.isMuted) colors.mutedBadge else badge)
-                }
-            }
-            Row(Modifier.heightIn(min = PictureSize), verticalAlignment = Alignment.CenterVertically) {
-                val message = row.lastMessage
-                val picture = Modifier.padding(end = 8.dp)
-                when (message?.senderId) {
-                    null -> Unit
-                    in realm.mutedUserIds -> MutedAvatar(PictureSize, picture)
-                    else -> Avatar(message.senderAvatarUrl?.let { absoluteUrl(it) }, PictureSize, picture)
-                }
-                InlineText(
-                    message?.let { messagePreview(it, realm) }.orEmpty(),
-                    Modifier.weight(1f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodyMedium.copy(color = colors.textMuted),
-                )
-                row.lastMessageAt?.let { ListTime(it, realm) }
-            }
-        }
-        HorizontalDivider(thickness = 1.dp, color = colors.divider)
+private val TopicSection.title
+    get() = when (this) {
+        TopicSection.NEW -> R.string.topics_new
+        TopicSection.TODAY -> R.string.today
+        TopicSection.YESTERDAY -> R.string.yesterday
+        TopicSection.LAST_WEEK -> R.string.topics_last_week
+        TopicSection.OLDER -> R.string.topics_older
+        TopicSection.OTHERS -> R.string.topics_others
     }
-}
-
-/** The last sender's, as big as the pictures in Recent. */
-private val PictureSize = 20.dp
 
 /** The floating button with its margins. */
 private val ButtonRoom = 88.dp
 
+/** Where a topic is in the list, and what moves it. */
+private data class Place(val index: Int, val section: TopicSection, val newestId: Long?)
+
 /**
- * Scrolled to the very top, the list stays there when another topic comes first, such as when the
- * server's list replaces the saved history's. Elsewhere it holds its place by key.
+ * Holds what's on screen in place while topics move. The list itself follows the key of the first row
+ * shown, so it would go to the top along with that one when it gets a message; this takes the first one that
+ * stayed where it was. Scrolled to the very top, the list stays there instead, so what's new shows.
  */
 @Composable
-private fun KeepTopInView(list: LazyListState, firstKey: Any) {
-    val shownFirst = remember { arrayOf(firstKey) }
-    if (shownFirst[0] != firstKey) {
-        shownFirst[0] = firstKey
-        // As of the last layout, which still has the old first row.
-        val wasAtTop = Snapshot.withoutReadObservation { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0 }
-        if (wasAtTop) list.requestScrollToItem(0)
+private fun KeepPlace(list: LazyListState, groups: List<TopicGroup>) {
+    val places = remember(groups) {
+        buildMap<Any, Place> {
+            for ((section, rows) in groups) {
+                put(section, Place(size, section, null))
+                for (row in rows) put(row.conversation.key(), Place(size, section, row.newestId))
+            }
+        }
+    }
+    val last = remember { arrayOf(places) }
+    val old = last[0]
+    if (old === places) return
+    last[0] = places
+    // As of the last layout, which still has the old rows.
+    Snapshot.withoutReadObservation {
+        if (list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0) {
+            list.requestScrollToItem(0)
+            return@withoutReadObservation
+        }
+        fun stayed(key: Any): Boolean {
+            val before = old[key] ?: return false
+            val after = places[key] ?: return false
+            return before.section == after.section && before.newestId == after.newestId
+        }
+        val visible = list.layoutInfo.visibleItemsInfo
+        if (visible.isEmpty() || stayed(visible.first().key)) return@withoutReadObservation
+        val anchor = visible.find { stayed(it.key) } ?: return@withoutReadObservation
+        list.requestScrollToItem(places.getValue(anchor.key).index, -anchor.offset)
     }
 }
 
-/** Like the channel feed's menu, so both views of a channel have the same top bar. */
+/** Like the channel feed's menu, so both views of a channel have the same top bar, but for View. */
 @Composable
-private fun TopicsMenu(channelId: Int, onMarkAllRead: () -> Unit, onNavigate: (Screen) -> Unit, onShowInfo: (() -> Unit)?) {
+private fun TopicsMenu(
+    channelId: Int,
+    onView: () -> Unit,
+    onMarkAllRead: () -> Unit,
+    onNavigate: (Screen) -> Unit,
+    onShowInfo: (() -> Unit)?,
+) {
     var isOpen by remember { mutableStateOf(false) }
     Box {
         AppIconButton(R.drawable.ic_more_vertical, stringResource(R.string.more_options), { isOpen = true })
@@ -538,6 +641,14 @@ private fun TopicsMenu(channelId: Int, onMarkAllRead: () -> Unit, onNavigate: (S
                 isOpen = false
                 onNavigate(Screen.Search(here))
             }
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.recent_view)) },
+                leadingIcon = { AppIcon(R.drawable.ic_symbol_tune, tint = ZulixTheme.colors.menuIcon) },
+                onClick = {
+                    isOpen = false
+                    onView()
+                },
+            )
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.mark_all_read)) },
                 leadingIcon = { AppIcon(R.drawable.ic_mark_as_read, tint = ZulixTheme.colors.menuIcon) },
