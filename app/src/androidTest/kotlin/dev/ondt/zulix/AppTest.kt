@@ -144,6 +144,18 @@ class AppTest {
         compose.waitForIdle()
         return covered(Type.ime()).bottom.asDp
     }
+
+    /** Once the keyboard has slid in: until then the button moves, and a tap can miss it. */
+    private fun send() {
+        waitForKeyboard()
+        var before: DpRect? = null
+        compose.waitUntil(TIMEOUT) {
+            Thread.sleep(100)
+            val now = bounds(hasContentDescription("Send"))
+            (now == before).also { before = now }
+        }
+        press("Send")
+    }
     private fun bounds(matcher: SemanticsMatcher) = compose.onAllNodes(matcher).onFirst().getUnclippedBoundsInRoot()
     private val screen get() = compose.onRoot().getUnclippedBoundsInRoot()
 
@@ -303,7 +315,7 @@ class AppTest {
         server.deliver(server.post(8, 2, "flaky CI", "<p>Merged, thanks all!</p>", 0, isUnread = true))
         waitFor("Merged, thanks all!")
         compose.onNode(hasSetTextAction()).performTextInput("Nice work & thank you")
-        compose.onNodeWithContentDescription("Send").performClick()
+        send()
         waitFor("Nice work & thank you")
         compose.waitUntil(TIMEOUT) { server.requests.any { it.first == "POST messages" } }
         val sent = server.requests.last { it.first == "POST messages" }.second
@@ -331,7 +343,7 @@ class AppTest {
         tap("lunch")
         waitFor("Pizza today?")
         compose.onNode(hasSetTextAction()).performTextInput("Yes please")
-        compose.onNodeWithContentDescription("Send").performClick()
+        send()
         waitFor("You do not have permission to post in this channel.")
         shoot("send_failed")
     }
@@ -842,9 +854,9 @@ class AppTest {
         press("Remove Direct messages")
         press("Add Mentions")
         press("Add Combined feed")
-        val handle = bounds(hasContentDescription("Drag to move Combined feed"))
-        val first = bounds(hasContentDescription("Drag to move Inbox"))
-        compose.onNodeWithContentDescription("Drag to move Combined feed").performTouchInput {
+        val handle = bounds(hasContentDescription("Move Combined feed"))
+        val first = bounds(hasContentDescription("Move Inbox"))
+        compose.onNodeWithContentDescription("Move Combined feed").performTouchInput {
             down(center)
             repeat(20) {
                 moveBy(Offset(0f, (first.top - handle.top).toPx() * 1.1f / 20))
@@ -884,8 +896,8 @@ class AppTest {
         tap("Search")
         waitFor("Narrow by")
         shoot("search")
-        compose.onNode(hasSetTextAction()).performTextInput("release notes")
-        waitFor("Message search is coming soon")
+        compose.onNode(hasSetTextAction()).performTextInput("Pizza")
+        waitFor("Pizza today?")
         press("Back")
         waitFor("Settings")
 

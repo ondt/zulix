@@ -270,6 +270,8 @@ class DemoServer : AutoCloseable {
 
         "reaction" in narrow -> sender == 5 && !reactions[id].isNullOrEmpty()
 
+        "\"search\"" in narrow -> Regex("\"operator\":\"search\",\"operand\":\"(.*?)\"").find(narrow)?.let { it.groupValues[1] in html } == true
+
         "\"dm\"" in narrow -> channel == null && people.filter { it != 5 } == Regex("\\d+").findAll(narrow).map { it.value.toInt() }.filter { it != 5 }.toList()
 
         else -> {
@@ -303,6 +305,7 @@ class DemoServer : AutoCloseable {
         val recent = messages.filter { it.channel == null }.groupBy { it.people }.entries.joinToString { (people, all) ->
             """{"user_ids":${people - 5},"max_message_id":${all.maxOf { it.id }}}"""
         }
+        val you = """{"direct_members":[5],"direct_subgroups":[]}"""
         return """{"server_emoji_data_url":"/static/emoji.json","realm_emoji":{"3":{"id":"3","name":"party_fox","source_url":"/avatar/fox","deactivated":false}},
             "queue_id":"q","last_event_id":-1,"zulip_feature_level":517,"user_id":5,"realm_name":"Example Org",
             "realm_empty_topic_display_name":"general chat","max_message_length":10000,"max_topic_length":60,
@@ -310,7 +313,8 @@ class DemoServer : AutoCloseable {
             "subscriptions":[${channels.joinToString { (id, name, color) ->
             """{"stream_id":$id,"name":"$name","color":"$color",
                 "description":"${if (id == 2) "Builds, bugs and code review" else ""}","invite_only":${id == 5},"is_muted":${id == 4},"pin_to_top":${id == 2},
-                "folder_id":${if (id == 1) 1 else null},"is_recently_active":true}"""
+                "folder_id":${if (id == 1) 1 else null},"is_recently_active":true,
+                "can_send_message_group":$you,"can_create_topic_group":$you}"""
         }}],
             "channel_folders":[{"id":1,"name":"Product","order":0,"is_archived":false}],
             "unread_msgs":{"count":0,"pms":[$direct],"streams":[$topics],"huddles":[],"mentions":${unread.filter { it.isMention }.map { it.id }},"old_unreads_missing":false},

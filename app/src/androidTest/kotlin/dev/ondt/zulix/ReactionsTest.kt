@@ -128,6 +128,8 @@ class ReactionsTest {
         openTopic()
         tap(hasContentDescription("octopus, 1 reaction"))
         waitFor(hasContentDescription("octopus, 2 reactions"))
+        // Taken back before it's sent, the server would hear of neither.
+        compose.waitUntil(TIMEOUT) { reactionRequests().size == 1 }
         tap(hasContentDescription("octopus, 2 reactions"))
         waitFor(hasContentDescription("octopus, 1 reaction"))
         compose.waitUntil(TIMEOUT) { reactionRequests().size == 2 }

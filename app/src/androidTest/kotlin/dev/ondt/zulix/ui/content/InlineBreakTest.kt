@@ -90,7 +90,8 @@ class InlineBreakTest {
             )
             if (layout.getLineForOffset(comma) != layout.getLineForOffset(written.pills.single().last)) {
                 val pillAlone = measurer.measure(written.text.subSequence(written.pills.single().first, comma + 1), style)
-                assertTrue("comma split at width $width", pillAlone.size.width > width)
+                // Where they fit to the pixel, rounding decides.
+                assertTrue("comma split at width $width", pillAlone.size.width >= width)
             }
         }
     }
