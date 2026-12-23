@@ -24,6 +24,7 @@ import dev.ondt.zulix.data.debug.StartTimes
 import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.ui.LaunchRequest
 import dev.ondt.zulix.ui.ZulixApp
+import dev.ondt.zulix.ui.components.showNavigationButtonsPlainly
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -41,6 +42,7 @@ class ZulixActivity : ComponentActivity() {
         val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        window.showNavigationButtonsPlainly()
         splash.setKeepOnScreenCondition { sessions.state.value == SessionState.Loading }
         // After a restart the saved screens already include whatever this intent asked for.
         if (savedInstanceState == null) request = read(intent)

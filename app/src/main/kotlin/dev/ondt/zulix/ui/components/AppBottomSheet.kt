@@ -66,6 +66,7 @@ fun AppBottomSheet(
         ModalBottomSheet(onDismissRequest, sheetState = sheetState) {
             // In the sheet's own window.
             val view = LocalView.current
+            SideEffect { (view.parent as? DialogWindowProvider)?.window?.showNavigationButtonsPlainly() }
             DisposableEffect(view, back) {
                 back.attach(view)
                 onDispose { back.detach() }
@@ -102,6 +103,7 @@ fun SheetWindow(onDismissRequest: () -> Unit, content: @Composable (backShrinkin
         val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
         // The sheet has its own animation, and what's behind it must not move or fade with the window.
         window.setWindowAnimations(0)
+        window.showNavigationButtonsPlainly()
         with(WindowCompat.getInsetsController(window, view)) {
             isAppearanceLightStatusBars = false // on a scrim
             isAppearanceLightNavigationBars = !isDark

@@ -1,5 +1,7 @@
 package dev.ondt.zulix.ui.components
 
+import android.os.Build
+import android.view.Window
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.platform.LocalView
@@ -22,10 +24,19 @@ fun FullScreenDialog(onDismissRequest: () -> Unit, content: @Composable () -> Un
     val isDark = ZulixTheme.colors.isDark
     SideEffect {
         val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
+        window.showNavigationButtonsPlainly()
         with(WindowCompat.getInsetsController(window, view)) {
             isAppearanceLightStatusBars = !isDark
             isAppearanceLightNavigationBars = !isDark
         }
     }
     content()
+}
+
+/**
+ * Android draws a translucent strip behind its three navigation buttons, which is of another color than the page or the
+ * sheet around it.
+ */
+fun Window.showNavigationButtonsPlainly() {
+    if (Build.VERSION.SDK_INT >= 29) isNavigationBarContrastEnforced = false
 }

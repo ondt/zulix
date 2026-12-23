@@ -16,6 +16,7 @@ import dev.ondt.zulix.data.debug.StartTimes
 import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.ui.BubbleApp
 import dev.ondt.zulix.ui.Screen
+import dev.ondt.zulix.ui.components.showNavigationButtonsPlainly
 import javax.inject.Inject
 
 /**
@@ -33,6 +34,7 @@ class BubbleActivity : ComponentActivity() {
         StartTimes.runsWithoutScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        window.showNavigationButtonsPlainly()
         val conversation = MessageNotifications.conversation(intent) ?: return finish()
         setContent {
             val state by sessions.state.collectAsStateWithLifecycle()
