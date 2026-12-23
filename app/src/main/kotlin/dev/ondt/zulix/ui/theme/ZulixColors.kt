@@ -82,14 +82,14 @@ data class ZulixColors(
     val card: Color,
     /** A [card] with something new in it, among others without: a step lighter still on dark. */
     val unreadCard: Color,
-    /** Behind a sheet with controls. */
+    /** Behind a sheet with controls, and dialogs. */
     val sheet: Color,
     /** The buttons of a connected group on [sheet] that aren't chosen. */
     val sheetButton: Color,
     /** The web app's text-only brand buttons; Material's primary, so text buttons, progress and toggles. */
     val brandText: Color,
-    /** Icons in menus, as in the web app's popover menus. */
-    val menuIcon: Color,
+    /** Icons in the menus that aren't redesigned yet, as in the web app's popover menus. */
+    val oldMenuIcon: Color,
     /** The chevron on the jump to newest button. */
     val scrollButtonIcon: Color,
     /** The border and label of a focused text field: neutral, as in the web app. */
@@ -101,8 +101,6 @@ data class ZulixColors(
      * light sheet and lighter than the dark one, as other apps' search fields on sheets.
      */
     val sheetField: Color,
-    /** Dialogs. */
-    val modal: Color,
     /** Dropdown menus. */
     val popover: Color,
     /** Behind error banners. */
@@ -155,11 +153,7 @@ data class ZulixColors(
     val reactionBorder: Color,
     val reactionBorderYours: Color,
     val reactionText: Color,
-    /**
-     * The group icon of a direct conversation in the Direct tab: the web app's
-     * --color-left-sidebar-dm-partners-icon, which left_sidebar.css gives the group icon
-     * in the left sidebar's direct message list. Recent and the Inbox use faded text.
-     */
+    /** The group icon in a notification: the web app's --color-left-sidebar-dm-partners-icon. */
     val dmPartnersIcon: Color,
     /** The bot icon by a bot's name: the web app's --color-icon-bot (components.css). */
     val botIcon: Color,
@@ -168,6 +162,9 @@ data class ZulixColors(
     val presenceOffline: Color,
     val presenceDeactivated: Color,
 ) {
+    /** Icons in a screen's menu. */
+    val menuIcon: Color get() = textMuted
+
     /**
      * Every shade of a channel's color comes from one scale, the web app's recipient
      * bar (stream_color.ts): the theme's base, black or #F9F9F9, mixed in CIELAB toward
@@ -345,12 +342,11 @@ val LightColors = ZulixColors(
     sheet = Color(0xFFF4F4F8),
     sheetButton = Color(0xFFE2E2E9),
     brandText = hsl(255, 54, 50),
-    menuIcon = hsl(240, 35, 60),
+    oldMenuIcon = hsl(240, 35, 60),
     scrollButtonIcon = hsl(240, 30, 50, 95),
     inputFocus = hsl(229, 22, 10, 80),
     inputPill = hsl(237, 68, 94),
     sheetField = hsl(0, 0, 91),
-    modal = hsl(0, 0, 93),
     popover = Color.White,
     errorBackground = hsl(0, 35, 92),
     link = hsl(200, 100, 32), // 36 in the web app, too light on a mention's background
@@ -432,12 +428,11 @@ val DarkColors = ZulixColors(
     sheet = Color(0xFF2A2A2D),
     sheetButton = Color(0xFF3A3A3F),
     brandText = hsl(246, 96, 79),
-    menuIcon = hsl(240, 35, 60),
+    oldMenuIcon = hsl(240, 35, 60),
     scrollButtonIcon = hsl(244, 96, 82),
     inputFocus = hsl(0, 0, 100, 50),
     inputPill = hsl(240, 65, 60, 38),
     sheetField = hsl(0, 0, 20),
-    modal = hsl(0, 0, 14),
     popover = hsl(0, 0, 17),
     errorBackground = hsl(0, 52, 18),
     link = hsl(200, 100, 50),

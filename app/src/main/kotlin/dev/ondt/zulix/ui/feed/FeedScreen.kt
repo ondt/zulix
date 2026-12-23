@@ -30,7 +30,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalTextStyle
@@ -112,6 +111,7 @@ import dev.ondt.zulix.ui.channel.ChannelPage
 import dev.ondt.zulix.ui.channel.shownChannel
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
+import dev.ondt.zulix.ui.components.AppMenu
 import dev.ondt.zulix.ui.components.ArchivedMark
 import dev.ondt.zulix.ui.components.ChannelBarTitle
 import dev.ondt.zulix.ui.components.ChannelIcon
@@ -523,7 +523,9 @@ private fun FeedScaffold(
                 modifier = page?.topBar ?: Modifier,
                 title = { FeedTitle(narrow, state?.realm, channel, onNavigate) },
                 navigationIcon = {
-                    if (onBack != null) AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack)
+                    if (onBack != null) {
+                        AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.back), onBack, iconSize = 24.dp)
+                    }
                 },
                 actions = {
                     FeedMenu(narrow, actions, onNavigate, onShowInfo = { showsInfo = true }.takeIf { channel != null })
@@ -551,7 +553,7 @@ private fun FeedScaffold(
                 val error = feed?.error
                 if (feed?.isLoaded == true) StartContentShown()
                 when {
-                    isGone -> EmptyState(R.drawable.ic_exclamation_circle, stringResource(R.string.channel_gone))
+                    isGone -> EmptyState(R.drawable.ic_symbol_error, stringResource(R.string.channel_gone))
 
                     found != null && (state == null || feed == null || (!feed.isLoaded && error == null)) -> FoundLoading()
 
@@ -564,7 +566,7 @@ private fun FeedScaffold(
                     !feed.isLoaded && error != null && found != null -> FoundFailed(error, status, actions.retry)
 
                     !feed.isLoaded && error != null -> EmptyState(
-                        R.drawable.ic_exclamation_circle,
+                        R.drawable.ic_symbol_error,
                         errorMessage(error),
                         action = stringResource(R.string.retry),
                         onAction = actions.retry,
@@ -713,15 +715,15 @@ private fun FeedMenu(narrow: Narrow, actions: FeedActions, onNavigate: (Screen) 
     if (narrow == Narrow.Starred || narrow == Narrow.Mentions || narrow == Narrow.Reactions || narrow is Narrow.SentBy) return
     var isOpen by remember { mutableStateOf(false) }
     Box {
-        AppIconButton(R.drawable.ic_more_vertical, stringResource(R.string.more_options), { isOpen = true })
-        DropdownMenu(isOpen, { isOpen = false }) {
+        AppIconButton(R.drawable.ic_symbol_more_vert, stringResource(R.string.more_options), { isOpen = true }, iconSize = 24.dp)
+        AppMenu(isOpen, { isOpen = false }) {
             SearchHereItem(narrow) {
                 isOpen = false
                 onNavigate(Screen.Search(narrow))
             }
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.mark_all_read)) },
-                leadingIcon = { AppIcon(R.drawable.ic_mark_as_read, tint = ZulixTheme.colors.menuIcon) },
+                leadingIcon = { AppIcon(R.drawable.ic_symbol_mark_chat_read, tint = ZulixTheme.colors.menuIcon) },
                 onClick = {
                     isOpen = false
                     actions.markAllRead()

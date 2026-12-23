@@ -147,7 +147,7 @@ fun <T : Any> ServerContentView(
         }
 
         else -> EmptyState(
-            R.drawable.ic_exclamation_circle,
+            R.drawable.ic_symbol_error,
             failure ?: errorMessage(error),
             modifier,
             text = if (failure == null) null else errorMessage(error),

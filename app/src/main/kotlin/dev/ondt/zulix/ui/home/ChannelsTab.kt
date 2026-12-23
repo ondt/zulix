@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
@@ -64,6 +63,7 @@ import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.channel.MUTED
 import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.components.AppMenu
 import dev.ondt.zulix.ui.components.ChannelSquare
 import dev.ondt.zulix.ui.components.ChoiceGroup
 import dev.ondt.zulix.ui.components.GroupMargin
@@ -240,9 +240,9 @@ private fun KindMenu(kind: ChannelKind, onChoose: (ChannelKind) -> Unit) = Box {
     ) {
         Text(stringResource(kind.label), style = controlLabel)
         Spacer(Modifier.width(8.dp))
-        AppIcon(R.drawable.ic_chevron_down, size = 20.dp, contentDescription = stringResource(R.string.channels_which))
+        AppIcon(R.drawable.ic_symbol_keyboard_arrow_down, size = 20.dp, contentDescription = stringResource(R.string.channels_which))
     }
-    DropdownMenu(isOpen, { isOpen = false }) {
+    AppMenu(isOpen, { isOpen = false }) {
         for (option in ChannelKind.entries) {
             DropdownMenuItem(
                 text = { Text(stringResource(option.label), fontWeight = if (option == kind) FontWeight.SemiBold else null) },
@@ -286,7 +286,7 @@ private fun SectionHeading(group: ChannelGroup, isFolded: Boolean, canFold: Bool
             if (canFold) {
                 val turn by animateFloatAsState(if (isFolded) 0f else 180f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "fold")
                 AppIcon(
-                    R.drawable.ic_chevron_down,
+                    R.drawable.ic_symbol_keyboard_arrow_down,
                     Modifier.padding(start = 6.dp).graphicsLayer { rotationZ = turn },
                     18.dp,
                     colors.sectionHeading,
@@ -379,7 +379,7 @@ private fun SubscribedRow(row: ChannelRow, touch: ChannelTouch, shape: Shape, on
 private fun InactiveRow(count: Int, shape: Shape, onExpand: () -> Unit) = ChannelLine(
     shape,
     Modifier.clickable(role = Role.Button, onClick = onExpand),
-    lead = { AppIcon(R.drawable.ic_chevron_down, size = 20.dp, tint = ZulixTheme.colors.textMuted) },
+    lead = { AppIcon(R.drawable.ic_symbol_keyboard_arrow_down, size = 20.dp, tint = ZulixTheme.colors.textMuted) },
 ) {
     Text(
         pluralStringResource(R.plurals.inactive_channels, count, count),

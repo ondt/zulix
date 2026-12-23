@@ -360,7 +360,7 @@ private fun DraftsTopBar(onBack: (() -> Unit)?, hasDrafts: Boolean, onSelectAll:
                 DropdownMenu(isOpen, { isOpen = false }) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.drafts_select_all)) },
-                        leadingIcon = { AppIcon(R.drawable.ic_check, tint = ZulixTheme.colors.menuIcon) },
+                        leadingIcon = { AppIcon(R.drawable.ic_check, tint = ZulixTheme.colors.oldMenuIcon) },
                         onClick = {
                             isOpen = false
                             onSelectAll()
@@ -368,7 +368,7 @@ private fun DraftsTopBar(onBack: (() -> Unit)?, hasDrafts: Boolean, onSelectAll:
                     )
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.drafts_delete_all)) },
-                        leadingIcon = { AppIcon(R.drawable.ic_trash, tint = ZulixTheme.colors.menuIcon) },
+                        leadingIcon = { AppIcon(R.drawable.ic_trash, tint = ZulixTheme.colors.oldMenuIcon) },
                         onClick = {
                             isOpen = false
                             onDeleteAll()

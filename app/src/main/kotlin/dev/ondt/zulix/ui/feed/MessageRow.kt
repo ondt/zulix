@@ -601,8 +601,8 @@ fun RecipientHeader(
     ) {
         Row(Modifier.weight(1f), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             if (conversation is Conversation.Direct) {
-                // The header's text color, which the web app's user icon takes (message_header.css).
-                AppIcon(R.drawable.ic_user, size = 17.dp, tint = colors.text)
+                val isGroup = conversation.otherUserIds.size > 1
+                AppIcon(if (isGroup) R.drawable.ic_symbol_group else R.drawable.ic_symbol_person, size = 18.dp, tint = colors.text)
             } else if (showChannel) {
                 ChannelIcon(channel)
                 Text(
@@ -613,7 +613,7 @@ fun RecipientHeader(
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (channel?.isArchived == true) ArchivedMark(RecipientBarText.copy(fontWeight = FontWeight.Normal))
-                AppIcon(R.drawable.ic_chevron_right, size = 14.dp, tint = colors.recipientBarChevron)
+                AppIcon(R.drawable.ic_symbol_chevron_right, size = 16.dp, tint = colors.recipientBarChevron)
             }
             val (name, icons) = recipientBarName(conversation, realm)
             Text(

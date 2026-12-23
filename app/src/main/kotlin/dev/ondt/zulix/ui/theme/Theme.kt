@@ -67,8 +67,8 @@ fun ZulixTheme(scheme: ColorScheme = ColorScheme.AUTOMATIC, feedLook: FeedLook =
         surfaceContainerLow = colors.navigation,
         // Dropdown menus: --color-background-popover-menu.
         surfaceContainer = colors.popover,
-        // Dialogs: --color-background-modal.
-        surfaceContainerHigh = colors.modal,
+        // Dialogs, like sheets.
+        surfaceContainerHigh = colors.sheet,
         surfaceContainerHighest = colors.composeArea,
         outline = colors.textMuted,
         outlineVariant = colors.divider,
@@ -84,9 +84,16 @@ fun ZulixTheme(scheme: ColorScheme = ColorScheme.AUTOMATIC, feedLook: FeedLook =
 }
 
 /**
- * Material fills a [Button] with primary, which is a text color here, light on the dark
- * theme. The web app fills its main actions with the send button's color and white text.
+ * Material fills a [Button] with primary, which is a text color here, light on the dark theme. The main
+ * button of a screen has the floating button's violet instead.
  */
+@Composable
+fun mainButtonColors(): ButtonColors = ButtonDefaults.buttonColors(
+    containerColor = ZulixTheme.colors.fab,
+    contentColor = ZulixTheme.colors.onFab,
+)
+
+/** [mainButtonColors] where the design is still the web app's: its send button's color and white text. */
 @Composable
 fun filledButtonColors(): ButtonColors = ButtonDefaults.buttonColors(
     containerColor = ZulixTheme.colors.sendButton,

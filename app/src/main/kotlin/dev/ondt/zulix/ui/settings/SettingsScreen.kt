@@ -13,7 +13,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -64,6 +63,7 @@ import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.home.ChannelTouchSettings
 import dev.ondt.zulix.ui.home.ChannelTouches
 import dev.ondt.zulix.ui.theme.ZulixTheme
+import dev.ondt.zulix.ui.theme.mainButtonColors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -359,8 +359,7 @@ internal fun SettingsPage(
 /** The one thing a page's text asks for. */
 @Composable
 internal fun MainButton(text: String, onClick: () -> Unit, isBusy: Boolean = false) {
-    val colors = ZulixTheme.colors
-    Button(onClick, enabled = !isBusy, colors = ButtonDefaults.buttonColors(containerColor = colors.fab, contentColor = colors.onFab)) {
+    Button(onClick, enabled = !isBusy, colors = mainButtonColors()) {
         BusyLabel(text, isBusy)
     }
 }

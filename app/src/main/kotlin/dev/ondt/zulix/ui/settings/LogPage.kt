@@ -75,7 +75,7 @@ internal fun LogPage(
                 onBack,
                 actions = {
                     if (copy != null) {
-                        AppIconButton(R.drawable.ic_copy, stringResource(R.string.crash_copy), {
+                        AppIconButton(R.drawable.ic_symbol_content_copy, stringResource(R.string.crash_copy), {
                             scope.launch {
                                 val text = withContext(Dispatchers.Default) { "${header(title)}\n\n${copy(resources)}\n" }
                                 clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(title, text)))
@@ -83,12 +83,15 @@ internal fun LogPage(
                                     Toast.makeText(context, copied, Toast.LENGTH_SHORT).show()
                                 }
                             }
-                        })
+                        }, iconSize = 24.dp)
                     }
-                    if (onClear !=
-                        null
-                    ) {
-                        AppIconButton(R.drawable.ic_symbol_delete, stringResource(R.string.log_clear), { isConfirming = true })
+                    if (onClear != null) {
+                        AppIconButton(
+                            R.drawable.ic_symbol_delete,
+                            stringResource(R.string.log_clear),
+                            { isConfirming = true },
+                            iconSize = 24.dp,
+                        )
                     }
                 },
             )

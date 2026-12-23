@@ -2,10 +2,8 @@ package dev.ondt.zulix.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -86,12 +84,7 @@ fun <T> ReorderableRows(
                         tint = ZulixTheme.colors.textMuted,
                         iconSize = 24.dp,
                     )
-                    DropdownMenu(
-                        isOpen,
-                        { isOpen = false },
-                        shape = MaterialTheme.shapes.large,
-                        containerColor = ZulixTheme.colors.sheetButton, // the other menus' color is a row's own
-                    ) {
+                    AppMenu(isOpen, { isOpen = false }) {
                         for (move in moves) {
                             DropdownMenuItem(
                                 { Text(move.label) },

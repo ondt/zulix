@@ -90,7 +90,7 @@ import dev.ondt.zulix.ui.components.foldLabel
 import dev.ondt.zulix.ui.components.foldState
 import dev.ondt.zulix.ui.components.rememberNotYet
 import dev.ondt.zulix.ui.theme.ZulixTheme
-import dev.ondt.zulix.ui.theme.filledButtonColors
+import dev.ondt.zulix.ui.theme.mainButtonColors
 import dev.ondt.zulix.ui.toScreen
 
 // Everything unread, by channel. Its rows are flat and as wide as the screen, unlike the groups of the other lists.
@@ -300,7 +300,7 @@ private fun InboxViewSheet(state: HomeUiState, lists: ChannelListState, viewMode
             val isFolded = lists.folded.containsAll(channels)
             SheetAction(
                 if (isFolded) R.string.inbox_expand_all else R.string.inbox_collapse_all,
-                if (isFolded) R.drawable.ic_expand else R.drawable.ic_collapse,
+                if (isFolded) R.drawable.ic_symbol_unfold_more else R.drawable.ic_symbol_unfold_less,
             ) {
                 lists.onFold(channels, !isFolded)
                 onDismiss()
@@ -317,7 +317,7 @@ private fun SheetAction(@StringRes text: Int, icon: Int, isPage: Boolean = false
 ) {
     AppIcon(icon, size = 24.dp, tint = ZulixTheme.colors.textMuted)
     Text(stringResource(text), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-    if (isPage) AppIcon(R.drawable.ic_chevron_right, size = 24.dp, tint = ZulixTheme.colors.textMuted)
+    if (isPage) AppIcon(R.drawable.ic_symbol_chevron_right, size = 24.dp, tint = ZulixTheme.colors.textMuted)
 }
 
 /**
@@ -330,7 +330,7 @@ private fun InboxEmpty(view: InboxView, isFinding: Boolean, onShowAll: () -> Uni
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
 ) {
-    AppIcon(if (isFinding) R.drawable.ic_filter_alt else R.drawable.ic_inbox, size = 40.dp, tint = ZulixTheme.colors.icon)
+    AppIcon(if (isFinding) R.drawable.ic_filter_alt else R.drawable.ic_symbol_inbox, size = 48.dp, tint = ZulixTheme.colors.brandText)
     Text(
         stringResource(
             when {
@@ -345,7 +345,7 @@ private fun InboxEmpty(view: InboxView, isFinding: Boolean, onShowAll: () -> Uni
         textAlign = TextAlign.Center,
     )
     if (view.isNarrowed) {
-        Button(onShowAll, Modifier.padding(top = 8.dp), colors = filledButtonColors()) { Text(stringResource(R.string.inbox_show_all)) }
+        Button(onShowAll, Modifier.padding(top = 8.dp), colors = mainButtonColors()) { Text(stringResource(R.string.inbox_show_all)) }
     } else if (!isFinding) {
         Text(stringResource(R.string.inbox_empty_text), color = ZulixTheme.colors.textMuted, textAlign = TextAlign.Center)
     }
@@ -448,7 +448,7 @@ private fun FoldArrow(isFolded: Boolean, onFold: (() -> Unit)?, isSpoken: Boolea
     }
     Box(touch.padding(start = 6.dp), contentAlignment = Alignment.CenterStart) {
         AppIcon(
-            R.drawable.ic_chevron_down,
+            R.drawable.ic_symbol_keyboard_arrow_down,
             Modifier.graphicsLayer { rotationZ = turn },
             iconSize,
             ZulixTheme.colors.textMuted,

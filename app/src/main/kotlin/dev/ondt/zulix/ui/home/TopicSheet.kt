@@ -181,7 +181,8 @@ internal fun conversationName(conversation: Conversation, realm: RealmState): An
 internal val TopicVisibility.symbol get() = when (this) {
     TopicVisibility.MUTED -> R.drawable.ic_symbol_notifications_off
     TopicVisibility.UNMUTED -> R.drawable.ic_symbol_notifications
-    TopicVisibility.INHERIT, TopicVisibility.FOLLOWED -> icon
+    TopicVisibility.INHERIT -> R.drawable.ic_inherit
+    TopicVisibility.FOLLOWED -> R.drawable.ic_follow
 }
 
 private val TopicVisibility.label get() = when (this) {

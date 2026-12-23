@@ -92,7 +92,7 @@ fun ConnectionNotice(status: ConnectionStatus, modifier: Modifier = Modifier) {
             ) {
                 if (text == R.string.waiting_for_network) {
                     // Nothing is under way, and it may stay for hours: no spinner to keep the screen drawing.
-                    AppIcon(R.drawable.ic_exclamation_circle, size = 16.dp)
+                    AppIcon(R.drawable.ic_symbol_error, size = 16.dp)
                 } else {
                     CircularProgressIndicator(Modifier.size(14.dp).clearAndSetSemantics {}, strokeWidth = 2.dp)
                 }

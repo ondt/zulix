@@ -308,13 +308,6 @@ private val LeftOut.label
 
 // region Menu
 
-internal val TopicVisibility.icon get() = when (this) {
-    TopicVisibility.MUTED -> R.drawable.ic_mute
-    TopicVisibility.INHERIT -> R.drawable.ic_inherit
-    TopicVisibility.UNMUTED -> R.drawable.ic_unmute
-    TopicVisibility.FOLLOWED -> R.drawable.ic_follow
-}
-
 // endregion
 
 // region Words
@@ -553,13 +546,18 @@ private fun Participants(senders: List<Int>, realm: RealmState, max: Int = MAX_A
         val faded = ZulixTheme.colors.text.copy(alpha = 0.7f)
         if (shown.isEmpty()) {
             Box(Modifier.size(AvatarSize), contentAlignment = Alignment.Center) {
-                AppIcon(R.drawable.ic_users, size = 16.dp, tint = faded)
+                AppIcon(R.drawable.ic_symbol_group, size = 16.dp, tint = faded)
             }
         }
         for (id in shown) {
             if (id in realm.mutedUserIds) {
                 Box(Modifier.size(AvatarSize), contentAlignment = Alignment.Center) {
-                    AppIcon(R.drawable.ic_user, size = 16.dp, tint = faded, contentDescription = stringResource(R.string.recent_muted_user))
+                    AppIcon(
+                        R.drawable.ic_symbol_person,
+                        size = 16.dp,
+                        tint = faded,
+                        contentDescription = stringResource(R.string.recent_muted_user),
+                    )
                 }
             } else {
                 Avatar(realm.users[id]?.avatarUrl?.let { absoluteUrl(it) }, AvatarSize)

@@ -28,7 +28,7 @@ internal fun MuteRow(user: User, isMuted: Boolean, onClick: () -> Unit) {
         user.isBot -> R.string.person_mute_bot
         else -> R.string.person_mute
     }
-    ListRow(if (isMuted) R.drawable.ic_eye else R.drawable.ic_hide, stringResource(label), colors.menuIcon, colors.text, onClick)
+    ListRow(if (isMuted) R.drawable.ic_eye else R.drawable.ic_hide, stringResource(label), colors.oldMenuIcon, colors.text, onClick)
 }
 
 /** Asks before [name] is muted, in the web app's words (confirm_mute_user.hbs). */

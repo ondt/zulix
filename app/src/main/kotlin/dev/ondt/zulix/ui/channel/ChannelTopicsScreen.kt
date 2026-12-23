@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
@@ -72,6 +71,7 @@ import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
+import dev.ondt.zulix.ui.components.AppMenu
 import dev.ondt.zulix.ui.components.ArchivedMark
 import dev.ondt.zulix.ui.components.ChannelBarTitle
 import dev.ondt.zulix.ui.components.ChannelIcon
@@ -444,7 +444,9 @@ private fun ChannelTopicsContent(
                         }
                     }
                 },
-                navigationIcon = { AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack) },
+                navigationIcon = {
+                    AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.back), onBack, iconSize = 24.dp)
+                },
                 actions = {
                     TopicsMenu(channelId, onView, onMarkAllRead, onNavigate, onShowInfo = { showsInfo = true }.takeIf { channel != null })
                 },
@@ -479,7 +481,7 @@ private fun ChannelTopicsContent(
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 val bottom = padding.bottomBehind(bars)
                 if (shown.isGone) {
-                    EmptyState(R.drawable.ic_exclamation_circle, stringResource(R.string.channel_gone))
+                    EmptyState(R.drawable.ic_symbol_error, stringResource(R.string.channel_gone))
                 } else {
                     ChannelTopicsList(
                         state,
@@ -494,7 +496,7 @@ private fun ChannelTopicsContent(
                     )
                 }
                 if (state?.isFetching == true && hasList) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
+                    LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter), trackColor = ZulixTheme.colors.selected)
                 }
                 // Above the switch and the button.
                 ConnectionNotice(
@@ -524,7 +526,7 @@ private fun ChannelTopicsList(
     when {
         state == null || groups == null -> if (error != null) {
             EmptyState(
-                R.drawable.ic_exclamation_circle,
+                R.drawable.ic_symbol_error,
                 errorMessage(error),
                 action = stringResource(R.string.retry),
                 onAction = onRetry,
@@ -534,7 +536,7 @@ private fun ChannelTopicsList(
             LoadingSpinner()
         }
 
-        !state.hasTopics -> EmptyState(R.drawable.ic_topic_list, stringResource(R.string.topics_empty))
+        !state.hasTopics -> EmptyState(R.drawable.ic_symbol_topic, stringResource(R.string.topics_empty))
 
         groups.isEmpty() -> EmptyState(
             R.drawable.ic_filter_alt,
@@ -646,8 +648,8 @@ private fun TopicsMenu(
 ) {
     var isOpen by remember { mutableStateOf(false) }
     Box {
-        AppIconButton(R.drawable.ic_more_vertical, stringResource(R.string.more_options), { isOpen = true })
-        DropdownMenu(isOpen, { isOpen = false }) {
+        AppIconButton(R.drawable.ic_symbol_more_vert, stringResource(R.string.more_options), { isOpen = true }, iconSize = 24.dp)
+        AppMenu(isOpen, { isOpen = false }) {
             val here = Narrow.InChannel(channelId)
             SearchHereItem(here) {
                 isOpen = false
@@ -663,7 +665,7 @@ private fun TopicsMenu(
             )
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.mark_all_read)) },
-                leadingIcon = { AppIcon(R.drawable.ic_mark_as_read, tint = ZulixTheme.colors.menuIcon) },
+                leadingIcon = { AppIcon(R.drawable.ic_symbol_mark_chat_read, tint = ZulixTheme.colors.menuIcon) },
                 onClick = {
                     isOpen = false
                     onMarkAllRead()

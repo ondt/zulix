@@ -256,7 +256,7 @@ private fun Fact(
         Arrangement.spacedBy(16.dp),
         Alignment.CenterVertically,
     ) {
-        if (icon != null) AppIcon(icon, size = 20.dp, tint = ZulixTheme.colors.menuIcon)
+        if (icon != null) AppIcon(icon, size = 20.dp, tint = ZulixTheme.colors.oldMenuIcon)
         Column(Modifier.weight(1f)) {
             if (label != null) Label(label)
             Text(

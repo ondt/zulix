@@ -49,7 +49,7 @@ private val SidePadding = 20.dp
 @Composable
 fun ChannelInfoItem(onClick: () -> Unit) = DropdownMenuItem(
     text = { Text(stringResource(R.string.channel_info)) },
-    leadingIcon = { AppIcon(R.drawable.ic_info, tint = ZulixTheme.colors.menuIcon) },
+    leadingIcon = { AppIcon(R.drawable.ic_symbol_info, tint = ZulixTheme.colors.menuIcon) },
     onClick = onClick,
 )
 

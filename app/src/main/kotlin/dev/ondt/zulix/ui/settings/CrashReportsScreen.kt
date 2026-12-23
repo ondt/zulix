@@ -60,6 +60,7 @@ import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.theme.SourceCode
 import dev.ondt.zulix.ui.theme.ZulixTheme
+import dev.ondt.zulix.ui.theme.mainButtonColors
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -246,7 +247,7 @@ private fun CrashReportPage(title: String, text: String?, onBack: () -> Unit, on
                                     Toast.makeText(context, copied, Toast.LENGTH_SHORT).show()
                                 }
                             }
-                        }) { Text(stringResource(R.string.crash_copy)) }
+                        }, colors = mainButtonColors()) { Text(stringResource(R.string.crash_copy)) }
                     }
                 }
             }
