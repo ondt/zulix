@@ -525,7 +525,7 @@ private fun RecentRow(
     }
 }
 
-/** The topic, or the names, cut short if need be, and right after it the visibility icon, which never is. */
+/** The topic, or the names, cut short if need be, and right after it the visibility or the bot icon, which never is. */
 @Composable
 private fun Title(row: RecentConversation, realm: RealmState, onMenu: () -> Unit, modifier: Modifier, maxLines: Int) =
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
@@ -540,6 +540,10 @@ private fun Title(row: RecentConversation, realm: RealmState, onMenu: () -> Unit
         )
         val isArchived = (row.conversation as? Conversation.Topic)?.let { realm.channels[it.channelId] }?.isArchived == true
         if (!isArchived) VisibilityIcon(row, onMenu)
+        val person = (row.conversation as? Conversation.Direct)?.otherUserIds?.singleOrNull()
+        if (person != null && realm.users[person]?.isBot == true) {
+            AppIcon(R.drawable.ic_symbol_smart_toy, Modifier.padding(start = 6.dp), 16.dp, colors.botIcon, stringResource(R.string.bot))
+        }
     }
 
 /** The channel, or which kind of direct conversation it is. */
