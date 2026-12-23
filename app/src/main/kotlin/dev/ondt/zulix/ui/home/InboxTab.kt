@@ -308,6 +308,7 @@ private fun InboxEmpty(view: InboxView, isFinding: Boolean, onShowAll: () -> Uni
     onAction = onShowAll,
     secondAction = if (isFinding) null else stringResource(R.string.inbox_view_recent),
     onSecondAction = { onOpenView(HomeView.RECENT) },
+    isAtTop = isFinding,
 )
 
 private const val DIRECT_KEY = "direct"

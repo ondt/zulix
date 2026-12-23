@@ -53,8 +53,8 @@ import dev.ondt.zulix.ui.components.FirstDay
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupMargin
-import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
+import dev.ondt.zulix.ui.components.NoMatches
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.topicNameText
@@ -293,9 +293,6 @@ private fun Topics(channel: Channel, realm: RealmState, viewModel: SearchViewMod
         if (shown.isEmpty() && words.isNotEmpty()) item { NoMatches() }
     }
 }
-
-@Composable
-private fun NoMatches() = GroupNote(stringResource(R.string.no_matches))
 
 private class PickerChoice(@param:StringRes val name: Int, @param:DrawableRes val icon: Int, val term: SearchTerm)
 

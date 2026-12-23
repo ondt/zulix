@@ -98,7 +98,7 @@
     <string name="inbox_collapse_all">Collapse all channels</string>
     <string name="inbox_expand_all">Expand all channels</string>
     <string name="inbox_none_found">No unread conversation has that in its name</string>
-    <string name="inbox_empty_title">There are no unread messages in your inbox.</string>
+    <string name="inbox_empty_title">There are no unread messages in your inbox</string>
     <string name="inbox_empty_text">You might be interested in recent conversations.</string>
     <string name="inbox_empty_followed">Nothing unread in topics you follow or direct messages</string>
     <string name="inbox_empty_mentions">No unread mentions of you</string>
@@ -381,13 +381,13 @@
     <string name="search_two_channels">You are searching for messages that belong to more than one channel, which is not possible.</string>
     <string name="search_two_topics">You are searching for messages that belong to more than one topic, which is not possible.</string>
     <string name="search_two_senders">You are searching for messages that are sent by more than one person, which is not possible.</string>
-    <string name="search_nothing_starred">You have no starred messages.</string>
-    <string name="search_nothing_mentioned">Nobody has mentioned you yet.</string>
-    <string name="search_nothing_direct">You have no direct messages yet!</string>
-    <string name="search_nothing_unread">You have no unread messages!</string>
-    <string name="search_nothing_followed">You aren\u2019t following any topics.</string>
-    <string name="search_nothing_muted">You have no messages in muted topics and channels.</string>
-    <string name="search_nothing_resolved">No topics in your history are marked as resolved.</string>
+    <string name="search_nothing_starred">You have no starred messages</string>
+    <string name="search_nothing_mentioned">Nobody has mentioned you yet</string>
+    <string name="search_nothing_direct">You have no direct messages yet</string>
+    <string name="search_nothing_unread">You have no unread messages</string>
+    <string name="search_nothing_followed">You aren\u2019t following any topics</string>
+    <string name="search_nothing_muted">You have no messages in muted topics and channels</string>
+    <string name="search_nothing_resolved">No topics in your history are marked as resolved</string>
     <string name="search_offline">You\u2019re offline</string>
     <string name="search_offline_summary">The search goes on when you\u2019re connected again.</string>
     <string name="search_unreachable">The server can\u2019t be reached</string>
@@ -491,7 +491,7 @@
     <string name="state_expanded">Expanded</string>
     <string name="new_topic">New topic</string>
     <string name="topics_empty">No topics yet</string>
-    <string name="topics_no_match">No topics match your filters.</string>
+    <string name="topics_no_match">No topics match your filters</string>
     <string name="topics_reset_view">Show all topics</string>
     <string name="topics_new">New</string>
     <string name="topics_last_week">Last 7 days</string>
@@ -740,7 +740,7 @@
         <item quantity="other"><xliff:g id="count">%d</xliff:g> drafts</item>
     </plurals>
     <string name="drafts_note">Drafts are kept on this phone only.</string>
-    <string name="drafts_empty">No drafts.</string>
+    <string name="drafts_empty">No drafts</string>
     <string name="drafts_from">Drafts from <xliff:g id="conversation">%s</xliff:g></string>
     <string name="drafts_from_direct">Drafts from conversation with <xliff:g id="names">%s</xliff:g></string>
     <string name="drafts_from_self">Drafts from conversation with yourself</string>

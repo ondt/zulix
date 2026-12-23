@@ -333,7 +333,10 @@ fun ChannelIcon(channel: Channel?, modifier: Modifier = Modifier, size: Dp = 18.
     )
 }
 
-/** A page with nothing on it, and what to do about it. It scrolls, for small screens and large text. */
+/**
+ * A page with nothing on it, and what to do about it. It scrolls, for small screens and large text. It's in the middle, or
+ * [isAtTop] where something above it filters the page, as in a list: there it would be easy to miss above the keyboard.
+ */
 @Composable
 fun EmptyState(
     @DrawableRes icon: Int,
@@ -345,9 +348,10 @@ fun EmptyState(
     secondAction: String? = null,
     onSecondAction: () -> Unit = {},
     bottomPadding: Dp = 0.dp,
+    isAtTop: Boolean = false,
 ) = Column(
     modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = bottomPadding),
-    verticalArrangement = Arrangement.Center,
+    verticalArrangement = if (isAtTop) Arrangement.Top else Arrangement.Center,
 ) {
     EmptyMessage(
         icon,
