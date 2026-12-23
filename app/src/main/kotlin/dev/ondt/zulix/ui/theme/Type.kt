@@ -40,21 +40,22 @@ val SourceCode = FontFamily(
 val Marks = FontFamily(Font(R.font.marks))
 
 /**
- * [Roboto]'s measures in em, from the upright font at weight 400: what's drawn around or beside text by
- * hand needs them.
+ * The measures of the web app's font, Source Sans 3, in em, from the upright font at weight 400: what's drawn
+ * around or beside a message's text by hand has the web app's size and place with them, whatever font the text is in.
+ * They're in ems of the web app's text, so each is times [WEB_EM].
  */
-object RobotoMetrics {
+object WebFont {
     /** How far a line's own height reaches above and below the baseline (the hhea table). */
-    const val ASCENT = 0.928f
-    const val DESCENT = 0.244f
+    const val ASCENT = 1f
+    const val DESCENT = 0.326f
 
     /** The middle of a line, above the baseline: where the web app's align-self: center puts an icon in a line of text. */
     const val MIDDLE = (ASCENT - DESCENT) / 2
-    const val X_HEIGHT = 0.528f
+    const val X_HEIGHT = 0.486f
 
     /** The width of "0", which is CSS's ch. Every digit is as wide. */
-    const val DIGIT_WIDTH = 0.562f
-    const val SPACE_WIDTH = 0.248f
+    const val DIGIT_WIDTH = 0.497f
+    const val SPACE_WIDTH = 0.2f
 }
 
 /**

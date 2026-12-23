@@ -19,6 +19,7 @@ import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import dev.ondt.zulix.core.model.Conversation
@@ -44,10 +45,9 @@ fun RealmState.statusEmojiOf(userId: Int): StatusEmoji? = statusEmoji(userId)?.l
 private const val SIZE_EM = 1.1429f
 private const val GAP_EM = 0.214f
 
-/** Where the web app puts it right after the sender's name (message_body.hbs). */
+/** Where the web app puts it right after the sender's name (message_body.hbs). [fontSize] is the size of a name in the web app's font. */
 @Composable
-fun StatusEmojiView(status: StatusEmoji, modifier: Modifier = Modifier) {
-    val fontSize = LocalTextStyle.current.fontSize
+fun StatusEmojiView(status: StatusEmoji, modifier: Modifier = Modifier, fontSize: TextUnit = LocalTextStyle.current.fontSize) {
     val density = LocalDensity.current
     if (status.asText) {
         // With the plain text emoji set it's the emoji's name, as there.

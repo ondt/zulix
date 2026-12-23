@@ -92,6 +92,7 @@ import dev.ondt.zulix.ui.history.editHistory
 import dev.ondt.zulix.ui.history.editHistoryAction
 import dev.ondt.zulix.ui.home.nameStyle
 import dev.ondt.zulix.ui.home.recipientBarName
+import dev.ondt.zulix.ui.theme.WEB_EM
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.messageTextStyle
 import dev.ondt.zulix.ui.widget.MessageBody
@@ -469,7 +470,11 @@ private fun MessageLayout(
                                 )
                                 if (statusEmoji != null) {
                                     // Beside a sender the web app adds 3px to the emoji's own (.sender_name's column-gap).
-                                    StatusEmojiView(statusEmoji, Modifier.align(Alignment.CenterVertically).padding(start = 3.5.dp))
+                                    StatusEmojiView(
+                                        statusEmoji,
+                                        Modifier.align(Alignment.CenterVertically).padding(start = 3.5.dp),
+                                        fontSize = messageTextStyle.fontSize * WEB_EM,
+                                    )
                                 }
                                 if (isBot) {
                                     AppIcon(

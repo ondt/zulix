@@ -65,9 +65,9 @@ import dev.ondt.zulix.ui.components.quietTap
 import dev.ondt.zulix.ui.components.sharpIconMask
 import dev.ondt.zulix.ui.theme.CodeColors
 import dev.ondt.zulix.ui.theme.Marks
-import dev.ondt.zulix.ui.theme.RobotoMetrics
 import dev.ondt.zulix.ui.theme.SourceCode
 import dev.ondt.zulix.ui.theme.WEB_EM
+import dev.ondt.zulix.ui.theme.WebFont
 import dev.ondt.zulix.ui.theme.ZulixColors
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlin.math.roundToInt
@@ -143,8 +143,8 @@ private val Inline.key get() = when (this) {
 }
 
 /*
- * Sizes from the web app's rendered_markdown.css. Its pixel sizes are for its old 14px base, so here
- * a pixel is 1/14 of the text size: they grow with the text as the web app's em sizes do.
+ * Sizes from the web app's rendered_markdown.css, in em of its text ([WEB_EM]). Its pixel sizes are for
+ * its old 14px base, so here a pixel is 1/14 of that: they grow with the text as the web app's em sizes do.
  */
 private const val WEB_PX = 1f / 14
 
@@ -175,7 +175,7 @@ private enum class Padding(val em: Float) {
         fontFamily = Marks,
         fontWeight = FontWeight.Normal,
         fontStyle = FontStyle.Normal,
-        letterSpacing = (em - NARROW_SPACE_EM).em,
+        letterSpacing = (em * WEB_EM - NARROW_SPACE_EM).em,
     )
 }
 
@@ -196,7 +196,7 @@ private class Written(val text: AnnotatedString, val marks: List<Mark>, val icon
 private class MentionedPerson(val userId: Int, val start: Int, val end: Int)
 
 /**
- * An icon in the text, as the web app draws its icon font there: [size] em of the text square,
+ * An icon in the text, as the web app draws its icon font there: [size] em of the web app's text square,
  * its middle [middle] em above the baseline, with [before] and [after] em of room beside it. It
  * doesn't make the line taller.
  */
@@ -211,7 +211,7 @@ private data class InlineIcon(
     val key = "icon:$id:$size:$middle:${color.value}:$before:$after"
 
     fun content() = InlineTextContent(
-        Placeholder((before + size + after).em, size.em, PlaceholderVerticalAlign.AboveBaseline),
+        Placeholder(((before + size + after) * WEB_EM).em, (size * WEB_EM).em, PlaceholderVerticalAlign.AboveBaseline),
     ) {
         val context = LocalContext.current
         Spacer(
@@ -240,7 +240,7 @@ private class Underline(override val start: Int, override val end: Int, val colo
 /**
  * The rounded background of a mention, time or inline code, with an optional 1px ring around it,
  * or the square one of an alert word or a change ([radius] 0). Its height is the line box the web app gives
- * the element's own font: [font] of the text size. [radius] is in the web app's px.
+ * the element's own font: [font] of the web app's text. [radius] is in the web app's px.
  */
 private class Background(
     override val start: Int,
@@ -252,17 +252,17 @@ private class Background(
 ) : Mark
 
 /**
- * A box font's size in em of the text, and its ascent and descent in em of itself: Roboto's, or Source
- * Code Pro's from its hhea table (984, -273). Mentions and times are 0.95em, code 0.825em of the web
- * app's text ([WEB_EM]) with 0.0714em of its own above and below.
+ * A box font's size in em of the web app's text ([WEB_EM]), and its ascent and descent in em of itself: the web
+ * app's font's ([WebFont]), whatever font the text is in, or Source Code Pro's from its hhea table (984, -273).
+ * Mentions and times are 0.95em, code 0.825em with 0.0714em of its own above and below.
  */
 private enum class BoxFont(val size: Float, val ascent: Float, val descent: Float, val padding: Float = 0f) {
-    TEXT(0.95f, RobotoMetrics.ASCENT, RobotoMetrics.DESCENT),
-    CODE(0.825f * WEB_EM, 0.984f, 0.273f, 0.0714f),
+    TEXT(0.95f, WebFont.ASCENT, WebFont.DESCENT),
+    CODE(0.825f, 0.984f, 0.273f, 0.0714f),
 
     /** The span of an alert word or a change, in the text's own font, or in code's without its padding. */
-    SPAN(1f, RobotoMetrics.ASCENT, RobotoMetrics.DESCENT),
-    SPAN_IN_CODE(0.825f * WEB_EM, 0.984f, 0.273f),
+    SPAN(1f, WebFont.ASCENT, WebFont.DESCENT),
+    SPAN_IN_CODE(0.825f, 0.984f, 0.273f),
 }
 
 private class InlineWriter(
@@ -568,7 +568,7 @@ private class InlineWriter(
                     InlineIcon(
                         R.drawable.ic_bot,
                         size = 0.95f,
-                        middle = 0.95f * RobotoMetrics.X_HEIGHT / 2 + WEB_PX,
+                        middle = 0.95f * WebFont.X_HEIGHT / 2 + WEB_PX,
                         color = color.takeOrElse { textColor },
                         before = 0.3f * 0.95f,
                     ),
@@ -607,7 +607,7 @@ private class InlineWriter(
         pad(Padding.TIME_MARGIN)
         background(BoxFont.TEXT, colors.timeChip, colors.timeRing, Padding.TIME) {
             icon(
-                InlineIcon(R.drawable.ic_clock, size = 1f, middle = RobotoMetrics.MIDDLE, color = textColor, after = 3 * WEB_PX),
+                InlineIcon(R.drawable.ic_clock, size = 1f, middle = WebFont.MIDDLE, color = textColor, after = 3 * WEB_PX),
                 Joined.AFTER,
             )
             val text = Times.dateAndTime(time.instant, environment.use24HourTime)
@@ -656,8 +656,8 @@ private fun Modifier.drawMarks(written: Written, layout: () -> TextLayoutResult?
         val result = layout()?.takeIf { it.layoutInput.text.text == written.text.text }
         if (result != null) {
             val size = result.layoutInput.style.fontSize.takeIf { it.isSpecified } ?: 16.sp
-            val em = size.toPx()
-            val px = em * WEB_PX * WEB_EM
+            val em = size.toPx() * WEB_EM
+            val px = em * WEB_PX
             for (mark in written.marks) {
                 result.forEachPiece(mark.start, mark.end) { line, left, right, isStart, isEnd ->
                     val baseline = result.getLineBaseline(line)

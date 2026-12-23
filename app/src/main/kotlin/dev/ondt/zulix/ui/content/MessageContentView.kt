@@ -95,9 +95,9 @@ import dev.ondt.zulix.data.EmojiImages
 import dev.ondt.zulix.ui.ViewerImage
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.theme.Marks
-import dev.ondt.zulix.ui.theme.RobotoMetrics
 import dev.ondt.zulix.ui.theme.SourceCode
 import dev.ondt.zulix.ui.theme.WEB_EM
+import dev.ondt.zulix.ui.theme.WebFont
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -502,12 +502,12 @@ internal fun Modifier.quoteBar(color: Color, inset: Dp, width: Dp): Modifier = d
     drawRect(color, Offset(x, 0f), Size(barWidth, size.height))
 }
 
-/** [ems] of the text as a length, as lists place their text, so a quote's text lines up with theirs to the pixel. */
+/** [ems] of the web app's text ([WEB_EM]) as a length, as lists place their text, so a quote's text lines up with theirs to the pixel. */
 @Composable
 private fun listTextStart(ems: Float): Dp {
     val style = LocalTextStyle.current
     val em = if (style.fontSize.isSp) style.fontSize.value else 16f
-    return with(LocalDensity.current) { (em * ems).sp.toDp() }
+    return with(LocalDensity.current) { (em * WEB_EM * ems).sp.toDp() }
 }
 
 /** The size of the web app's text beside the current text ([WEB_EM]), as a length. */
@@ -518,12 +518,12 @@ internal fun em(): Dp = webPx() * 14
 private val LocalBulletDepth = compositionLocalOf { 0 }
 
 /** Where a bullet list's text starts, in ems: its markers' 1.1ch and the items' 0.7em. */
-private const val BULLET_TEXT_START_EM = 1.1f * RobotoMetrics.DIGIT_WIDTH + 0.7f
+private const val BULLET_TEXT_START_EM = 1.1f * WebFont.DIGIT_WIDTH + 0.7f
 
 /**
- * Lists as in the web app (rendered_markdown.css ul, ol and .counter-length-N), in ems of the text:
+ * Lists as in the web app (rendered_markdown.css ul, ol and .counter-length-N), in ems of its text ([WEB_EM]):
  * - A bullet list's markers end 1.1ch in and its text starts 0.7em further. The bullet is 1.3
- *   times the text's size and sits on the first line's baseline without making the line taller. It's
+ *   times that text's size and sits on the first line's baseline without making the line taller. It's
  *   in [Marks], as Roboto only has the first of the three.
  * - A numbered list's markers, "N. " at the text's size, end (digits of the last number + 1.1)ch
  *   in, so they line up on their dots, and its text starts 0.2em further.
@@ -540,14 +540,14 @@ private fun ItemList(list: Block.ItemList) {
     val textStartEm: Float
     val markerStyle: TextStyle
     if (start == null) {
-        markerEndEm = 1.1f * RobotoMetrics.DIGIT_WIDTH
+        markerEndEm = 1.1f * WebFont.DIGIT_WIDTH
         textStartEm = BULLET_TEXT_START_EM
-        markerStyle = style.copy(fontFamily = Marks, fontSize = style.fontSize * 1.3f)
+        markerStyle = style.copy(fontFamily = Marks, fontSize = style.fontSize * WEB_EM * 1.3f)
     } else {
         val digits = (start + list.items.lastIndex).toString().length
         // The marker is drawn without its trailing space, so it ends a space short.
-        markerEndEm = (digits + 1.1f) * RobotoMetrics.DIGIT_WIDTH - RobotoMetrics.SPACE_WIDTH
-        textStartEm = (digits + 1.1f) * RobotoMetrics.DIGIT_WIDTH + 0.2f
+        markerEndEm = (digits + 1.1f) * WebFont.DIGIT_WIDTH - WebFont.SPACE_WIDTH
+        textStartEm = (digits + 1.1f) * WebFont.DIGIT_WIDTH + 0.2f
         markerStyle = style
     }
     val markerEnd = listTextStart(markerEndEm)
