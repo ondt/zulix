@@ -11,6 +11,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.google.firebase.messaging.FirebaseMessaging
@@ -29,6 +30,8 @@ import dev.ondt.zulix.data.debug.StartTimes
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -63,6 +66,16 @@ class FirebaseTokenSource @Inject constructor() : PushTokenSource {
     }
 }
 
+/** Where the registration that was asked for last stands. */
+enum class RegistrationProgress {
+    /** It waits for a network, and wasn't tried yet. */
+    WAITING,
+    RUNNING,
+
+    /** Nothing asked for one, or it's over, or it failed and will be tried again later. */
+    NONE,
+}
+
 /**
  * Tells the Zulip server how to reach this phone. The server passes the
  * token, sealed so that it can't read it, on to Zulip's push bouncer.
@@ -91,6 +104,15 @@ class PushRegistrar @Inject constructor(
             enqueueUniquePeriodicWork(WORK_WEEKLY, ExistingPeriodicWorkPolicy.UPDATE, weekly)
         }
     }
+
+    val progress: Flow<RegistrationProgress>
+        get() = WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(WORK_NOW).map { works ->
+            when {
+                works.any { it.state == WorkInfo.State.RUNNING } -> RegistrationProgress.RUNNING
+                works.any { it.state == WorkInfo.State.ENQUEUED && it.runAttemptCount == 0 } -> RegistrationProgress.WAITING
+                else -> RegistrationProgress.NONE
+            }
+        }
 
     /** Does nothing if the server's record is already right. Throws if it couldn't be made right. */
     suspend fun register() {

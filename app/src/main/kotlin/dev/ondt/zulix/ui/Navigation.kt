@@ -71,8 +71,6 @@ sealed interface Screen : NavKey {
     /** Settings kept only on this phone. */
     @Serializable data object AppSettings : Screen
 
-    @Serializable data object NotificationStatus : Screen
-
     @Serializable data object About : Screen
 
     /** The licenses of the parts of the app that others made, from About. */
@@ -104,7 +102,7 @@ sealed interface Screen : NavKey {
     /** What happened to the connection, from Debug. */
     @Serializable data object ConnectionLog : Screen
 
-    /** What became of the last pushes, from Debug. */
+    /** Whether pushes can come, a test, and what became of the last ones, from Debug. */
     @Serializable data object PushLog : Screen
 
     /** How long the last starts took, from Debug. */

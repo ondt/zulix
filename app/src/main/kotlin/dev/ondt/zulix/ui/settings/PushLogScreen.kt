@@ -2,11 +2,13 @@ package dev.ondt.zulix.ui.settings
 
 import android.content.res.Resources
 import android.text.format.DateFormat
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -16,15 +18,23 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.session.Trouble
+import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.data.debug.DebugLogs
 import dev.ondt.zulix.data.debug.PushEntry
 import dev.ondt.zulix.data.debug.PushEntry.What
 import dev.ondt.zulix.push.NotificationReason
 import dev.ondt.zulix.push.PushConditions
 import dev.ondt.zulix.push.PushConditionsReader
+import dev.ondt.zulix.push.PushRegistrar
 import dev.ondt.zulix.ui.Times
+import dev.ondt.zulix.ui.UnseenFailures
+import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupNote
+import dev.ondt.zulix.ui.components.GroupRow
+import dev.ondt.zulix.ui.components.RequestError
+import dev.ondt.zulix.ui.components.ServerRequest
+import dev.ondt.zulix.ui.components.errorMessage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -34,7 +44,13 @@ import java.time.Instant
 import javax.inject.Inject
 
 @HiltViewModel
-class PushLogViewModel @Inject constructor(private val logs: DebugLogs, private val reader: PushConditionsReader) : ViewModel() {
+class PushLogViewModel @Inject constructor(
+    private val logs: DebugLogs,
+    private val reader: PushConditionsReader,
+    private val registrar: PushRegistrar,
+    unseenFailures: UnseenFailures,
+    sessions: SessionManager,
+) : ViewModel() {
     /** Oldest first, or null until read. */
     val entries: StateFlow<List<PushEntry>?> =
         logs.pushes.entries.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -49,9 +65,17 @@ class PushLogViewModel @Inject constructor(private val logs: DebugLogs, private 
     fun refresh() {
         viewModelScope.launch { conditions.value = reader.read() }
     }
+
+    /** The test notification. */
+    val test = unseenFailures.request(viewModelScope, sessions.requireLogin().session, R.string.unseen_test_notification)
+
+    fun sendTest() {
+        test.reset()
+        test.start(registrar::sendTest)
+    }
 }
 
-/** From Debug: what decides whether notifications come, and what became of the last pushes. */
+/** From Debug: what decides whether notifications come, a test, and what became of the last pushes. */
 @Composable
 fun PushLogScreen(onBack: () -> Unit, viewModel: PushLogViewModel = hiltViewModel()) {
     val entries by viewModel.entries.collectAsStateWithLifecycle()
@@ -60,14 +84,21 @@ fun PushLogScreen(onBack: () -> Unit, viewModel: PushLogViewModel = hiltViewMode
         viewModel.refresh() // may have changed in Android's settings
         onPauseOrDispose {}
     }
-    PushLogContent(conditions, entries, onBack, viewModel::clear)
+    PushLogContent(conditions, entries, viewModel.test, onBack, viewModel::clear, viewModel::sendTest)
 }
 
 /** A line about the state things are in. */
 private class Fact(val name: String, val value: String, val note: String? = null)
 
 @Composable
-fun PushLogContent(conditions: PushConditions?, entries: List<PushEntry>?, onBack: () -> Unit, onClear: () -> Unit) {
+fun PushLogContent(
+    conditions: PushConditions?,
+    entries: List<PushEntry>?,
+    test: ServerRequest,
+    onBack: () -> Unit,
+    onClear: () -> Unit,
+    onSendTest: () -> Unit,
+) {
     val resources = LocalResources.current
     val use24Hour = DateFormat.is24HourFormat(LocalContext.current)
     val copy = if (conditions == null || entries == null) {
@@ -90,6 +121,7 @@ fun PushLogContent(conditions: PushConditions?, entries: List<PushEntry>?, onBac
         // Together, so that nothing moves when the other comes.
         if (conditions == null || entries == null) return@LogPage
         val facts = resources.facts(conditions, entries) { Times.dateAndTime(Instant.ofEpochMilli(it), use24Hour) }
+        item { TestRow(test, canSend = conditions.isRegistered && conditions.areAllowed, onSendTest) }
         for (group in facts) {
             item {
                 Group { for (fact in group) SizeRow(fact.name, fact.value, fact.note) }
@@ -106,6 +138,21 @@ fun PushLogContent(conditions: PushConditions?, entries: List<PushEntry>?, onBac
             )
         }
     }
+}
+
+@Composable
+private fun TestRow(test: ServerRequest, canSend: Boolean, onSend: () -> Unit) = Group {
+    val error = test.error
+    GroupRow(
+        onClick = onSend,
+        isEnabled = canSend && !test.isRunning,
+        lead = { AppIcon(R.drawable.ic_symbol_notifications, size = 24.dp) },
+        below = when {
+            error != null -> ({ RequestError(errorMessage(error)) })
+            test.isDone -> ({ Text(stringResource(R.string.settings_test_sent)) })
+            else -> null
+        },
+    ) { Text(stringResource(R.string.settings_send_test)) }
 }
 
 private fun Resources.facts(now: PushConditions, entries: List<PushEntry>, time: (Long) -> String): List<List<Fact>> {

@@ -77,7 +77,6 @@ import dev.ondt.zulix.ui.settings.LicenseTextScreen
 import dev.ondt.zulix.ui.settings.LicensesScreen
 import dev.ondt.zulix.ui.settings.MemoryScreen
 import dev.ondt.zulix.ui.settings.MessageMenuScreen
-import dev.ondt.zulix.ui.settings.NotificationStatusScreen
 import dev.ondt.zulix.ui.settings.PushLogScreen
 import dev.ondt.zulix.ui.settings.SettingsScreen
 import dev.ondt.zulix.ui.settings.StartTimesScreen
@@ -350,7 +349,6 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
                             entry<Screen.Settings> { SettingsScreen(::back, ::navigate) }
                             entry<Screen.AccountSettings> { AccountSettingsScreen(::back) }
                             entry<Screen.AppSettings> { AppSettingsScreen(::back, ::navigate) }
-                            entry<Screen.NotificationStatus> { NotificationStatusScreen(::back) }
                             entry<Screen.About> {
                                 AboutScreen(::back) { navigate(Screen.Licenses) }
                             }

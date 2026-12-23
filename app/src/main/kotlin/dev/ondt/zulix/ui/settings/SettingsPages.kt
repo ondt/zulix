@@ -1,7 +1,5 @@
 package dev.ondt.zulix.ui.settings
 
-import android.content.Intent
-import android.provider.Settings
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -26,7 +24,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -40,10 +37,8 @@ import dev.ondt.zulix.core.model.Emojiset
 import dev.ondt.zulix.core.model.MarkReadOnScroll
 import dev.ondt.zulix.core.model.emojiText
 import dev.ondt.zulix.core.session.RealmState
-import dev.ondt.zulix.data.Account
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.absoluteUrl
-import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.ChannelSquaresViewModel
 import dev.ondt.zulix.ui.components.EmojiImage
 import dev.ondt.zulix.ui.components.Group
@@ -52,8 +47,6 @@ import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.GroupSwitch
-import dev.ondt.zulix.ui.components.RequestError
-import dev.ondt.zulix.ui.components.ServerRequest
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.home.ChannelAction
 import dev.ondt.zulix.ui.home.ChannelTouch
@@ -322,71 +315,6 @@ private val ChannelAction.title
         ChannelAction.FEED -> R.string.channel_feed
         ChannelAction.FOLD -> R.string.channel_touch_fold
     }
-
-// endregion
-
-// region Notifications
-
-/** Whether this phone gets push notifications, what to do if not, and a test. Nothing to set here. */
-@Composable
-fun NotificationStatusScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
-    val account by viewModel.account.collectAsStateWithLifecycle()
-    val areAllowed = rememberNotificationsAllowed()
-    val context = LocalContext.current
-    account?.let {
-        NotificationStatusContent(
-            it,
-            areAllowed,
-            viewModel.test,
-            onBack,
-            viewModel::sendTest,
-            viewModel::retryRegistration,
-            onOpenAndroidSettings = {
-                context.startActivity(
-                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
-                )
-            },
-        )
-    }
-}
-
-@Composable
-fun NotificationStatusContent(
-    account: Account,
-    areNotificationsAllowed: Boolean,
-    test: ServerRequest,
-    onBack: () -> Unit,
-    onSendTest: () -> Unit,
-    onRetry: () -> Unit,
-    onOpenAndroidSettings: () -> Unit,
-) = SettingsPage(stringResource(R.string.settings_notifications), onBack) {
-    val status = pushStatus(account, areNotificationsAllowed)
-    val isBroken = status == PushStatus.BLOCKED || status == PushStatus.FAILED
-    val color = if (isBroken) ZulixTheme.colors.error else ZulixTheme.colors.text
-    Group {
-        GroupRow(lead = { AppIcon(status.icon, size = 24.dp, tint = if (isBroken) color else ZulixTheme.colors.textMuted) }) {
-            Column(Modifier.padding(vertical = 6.dp), Arrangement.spacedBy(12.dp)) {
-                Text(
-                    when (status) {
-                        PushStatus.BLOCKED -> stringResource(R.string.settings_push_blocked)
-                        PushStatus.FAILED -> stringResource(R.string.settings_push_error, account.push?.error.orEmpty())
-                        PushStatus.PENDING -> stringResource(R.string.settings_push_pending)
-                        PushStatus.OK -> stringResource(R.string.settings_push_ok)
-                    },
-                    color = color,
-                )
-                when (status) {
-                    PushStatus.BLOCKED -> MainButton(stringResource(R.string.settings_open_android), onOpenAndroidSettings)
-                    PushStatus.FAILED, PushStatus.PENDING -> MainButton(stringResource(R.string.retry), onRetry)
-                    PushStatus.OK -> MainButton(stringResource(R.string.settings_send_test), onSendTest, isBusy = test.isRunning)
-                }
-                if (test.isDone) Text(stringResource(R.string.settings_test_sent), color = ZulixTheme.colors.textMuted)
-                test.error?.let { RequestError(errorMessage(it)) }
-            }
-        }
-    }
-}
 
 // endregion
 

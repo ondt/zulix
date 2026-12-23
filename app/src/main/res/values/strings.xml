@@ -758,13 +758,8 @@
     <string name="crash_kind_crash">Crash, without details</string>
     <string name="settings_connecting">Connecting to your Zulip server…</string>
     <string name="settings_notifications">Notifications</string>
-    <string name="settings_notifications_summary_ok">This phone gets push notifications</string>
-    <string name="settings_notifications_summary_pending">Registering this phone…</string>
-    <string name="settings_notifications_summary_error">Registration failed</string>
-    <string name="settings_notifications_summary_blocked">Blocked by Android</string>
-    <string name="settings_push_ok">This phone is registered for push notifications.</string>
-    <string name="settings_push_pending">Registering this phone for push notifications…</string>
     <string name="settings_push_error">Push registration failed: <xliff:g id="reason">%s</xliff:g></string>
+    <string name="settings_push_missing">This phone isn\'t registered for push notifications.</string>
     <string name="settings_push_blocked">Android is blocking this app\'s notifications.</string>
     <string name="settings_open_android">Open Android settings</string>
     <string name="settings_send_test">Send a test notification</string>
@@ -911,10 +906,10 @@
     <string name="connection_blocked">Android blocks the network for Zulix, as it does in the background</string>
     <string name="connection_simulating">Network simulation: <xliff:g id="choice">%s</xliff:g></string>
     <string name="push_log">Notifications</string>
-    <string name="push_log_summary">Whether they can reach this phone, and why the last ones were shown or not</string>
+    <string name="push_log_summary">Whether they can reach this phone, a test, and why the last ones were shown or not</string>
     <string name="push_log_note">What came from Google, newest first. Kept on this phone only, and deleted when you log out. It has the IDs of messages and channels, but no text, names or topics.</string>
     <string name="push_registered">Registered with the server</string>
-    <string name="push_registered_failed">The last try failed. Notifications in Settings says why.</string>
+    <string name="push_registered_failed">The last try failed. Settings says why at the top.</string>
     <string name="push_confirmed">Last confirmed <xliff:g id="time">%s</xliff:g></string>
     <string name="push_token">Push address from Google</string>
     <string name="push_token_note">What Google finds this phone by, as the server last confirmed it.</string>

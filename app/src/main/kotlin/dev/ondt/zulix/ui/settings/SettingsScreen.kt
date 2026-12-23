@@ -1,6 +1,7 @@
 package dev.ondt.zulix.ui.settings
 
-import androidx.annotation.DrawableRes
+import android.content.Intent
+import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -51,9 +52,10 @@ import dev.ondt.zulix.data.DraftStore
 import dev.ondt.zulix.data.LocalDebugOptions
 import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.push.PushRegistrar
+import dev.ondt.zulix.push.RegistrationProgress
 import dev.ondt.zulix.ui.Screen
-import dev.ondt.zulix.ui.UnseenFailures
 import dev.ondt.zulix.ui.absoluteUrl
+import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.BusyLabel
 import dev.ondt.zulix.ui.components.Group
@@ -79,7 +81,6 @@ class SettingsViewModel @Inject constructor(
     private val pushRegistrar: PushRegistrar,
     accounts: AccountStore,
     drafts: DraftStore,
-    unseenFailures: UnseenFailures,
     private val channelTouchSettings: ChannelTouchSettings,
     @param:AppScope private val appScope: CoroutineScope,
 ) : ViewModel() {
@@ -98,8 +99,9 @@ class SettingsViewModel @Inject constructor(
         .map { it?.settings?.desktopMarkReadOnScroll }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), realm.value?.settings?.desktopMarkReadOnScroll)
 
-    /** The test notification. */
-    val test = unseenFailures.request(viewModelScope, sessions.requireLogin().session, R.string.unseen_test_notification)
+    /** Null until read. */
+    val registrationProgress: StateFlow<RegistrationProgress?> =
+        pushRegistrar.progress.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** Why the last emoji set change failed, if it did. */
     val emojisetError = MutableStateFlow<Throwable?>(null)
@@ -143,11 +145,6 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun sendTest() {
-        test.reset()
-        test.start(pushRegistrar::sendTest)
-    }
-
     fun retryRegistration() = pushRegistrar.requestRegistration()
 
     // Logging out closes this screen, so it can't run in this screen's scope.
@@ -157,23 +154,32 @@ class SettingsViewModel @Inject constructor(
 }
 
 /**
- * Settings' first page: who you are, then a page for what your Zulip account keeps, one for
- * what only this phone keeps, notifications, about, debug tools, and logging out.
+ * Settings' first page: what keeps notifications from coming, if anything does, who you are, then a page
+ * for what your Zulip account keeps, one for what only this phone keeps, about, debug tools, and logging out.
  */
 @Composable
 fun SettingsScreen(onBack: () -> Unit, onNavigate: (Screen) -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
     val account by viewModel.account.collectAsStateWithLifecycle()
     val realm by viewModel.realm.collectAsStateWithLifecycle()
     val draftCount by viewModel.draftCount.collectAsStateWithLifecycle()
+    val progress by viewModel.registrationProgress.collectAsStateWithLifecycle()
     val areAllowed = rememberNotificationsAllowed()
+    val context = LocalContext.current
     account?.let {
         SettingsContent(
             it,
             realm,
-            pushStatus(it, areAllowed),
             onBack,
             onNavigate,
             viewModel::logOut,
+            pushProblem = pushProblem(it, areAllowed, progress),
+            isRegistering = progress == RegistrationProgress.RUNNING,
+            onRetryPush = viewModel::retryRegistration,
+            onOpenAndroidSettings = {
+                context.startActivity(
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
+                )
+            },
             draftCount = draftCount,
             showsDebug = LocalDebugOptions.current.isOn,
         )
@@ -184,15 +190,19 @@ fun SettingsScreen(onBack: () -> Unit, onNavigate: (Screen) -> Unit, viewModel: 
 fun SettingsContent(
     account: Account,
     realm: RealmState?,
-    push: PushStatus,
     onBack: () -> Unit,
     onNavigate: (Screen) -> Unit,
     onLogOut: () -> Unit,
+    pushProblem: PushProblem? = null,
+    isRegistering: Boolean = false,
+    onRetryPush: () -> Unit = {},
+    onOpenAndroidSettings: () -> Unit = {},
     draftCount: Int = 0,
     showsDebug: Boolean = false,
 ) {
     var isConfirming by remember { mutableStateOf(false) }
     SettingsPage(stringResource(R.string.settings), onBack) {
+        pushProblem?.let { PushProblemCard(it, account.push?.error, isRegistering, onRetryPush, onOpenAndroidSettings) }
         Group {
             val self = realm?.users?.get(account.userId)
             GroupRow(
@@ -222,19 +232,6 @@ fun SettingsContent(
         }
 
         Group {
-            GroupRow(
-                stringResource(R.string.settings_notifications),
-                icon = push.icon,
-                summary = stringResource(
-                    when (push) {
-                        PushStatus.BLOCKED -> R.string.settings_notifications_summary_blocked
-                        PushStatus.FAILED -> R.string.settings_notifications_summary_error
-                        PushStatus.PENDING -> R.string.settings_notifications_summary_pending
-                        PushStatus.OK -> R.string.settings_notifications_summary_ok
-                    },
-                ),
-                onClick = { onNavigate(Screen.NotificationStatus) },
-            )
             GroupRow(
                 stringResource(R.string.settings_about),
                 icon = R.drawable.ic_symbol_info,
@@ -283,26 +280,50 @@ fun SettingsContent(
     }
 }
 
-/** Where push notifications to this phone stand, most pressing first. */
-enum class PushStatus(@param:DrawableRes val icon: Int) {
-    BLOCKED(R.drawable.ic_symbol_notifications_off),
-    FAILED(R.drawable.ic_symbol_notifications_off),
-    PENDING(R.drawable.ic_symbol_notifications),
-    OK(R.drawable.ic_symbol_notifications),
+/** Why push notifications don't reach this phone, most pressing first. */
+enum class PushProblem { BLOCKED, FAILED, MISSING }
+
+/** Null if they come, or may soon: a registration under way is no problem yet. */
+fun pushProblem(account: Account, areNotificationsAllowed: Boolean, progress: RegistrationProgress?) = when {
+    !areNotificationsAllowed -> PushProblem.BLOCKED
+    account.push?.error != null -> PushProblem.FAILED
+    account.push?.confirmedTokenId == null && progress == RegistrationProgress.NONE -> PushProblem.MISSING
+    else -> null
 }
 
-fun pushStatus(account: Account, areNotificationsAllowed: Boolean) = when {
-    !areNotificationsAllowed -> PushStatus.BLOCKED
-    account.push?.error != null -> PushStatus.FAILED
-    account.push?.confirmedTokenId == null -> PushStatus.PENDING
-    else -> PushStatus.OK
+/** Says what's wrong, with the button that fixes it. */
+@Composable
+private fun PushProblemCard(
+    problem: PushProblem,
+    error: String?,
+    isRegistering: Boolean,
+    onRetry: () -> Unit,
+    onOpenAndroidSettings: () -> Unit,
+) = Group {
+    val color = ZulixTheme.colors.error
+    GroupRow(lead = { AppIcon(R.drawable.ic_symbol_notifications_off, size = 24.dp, tint = color) }) {
+        Column(Modifier.padding(vertical = 6.dp), Arrangement.spacedBy(12.dp)) {
+            Text(
+                when (problem) {
+                    PushProblem.BLOCKED -> stringResource(R.string.settings_push_blocked)
+                    PushProblem.FAILED -> stringResource(R.string.settings_push_error, error.orEmpty())
+                    PushProblem.MISSING -> stringResource(R.string.settings_push_missing)
+                },
+                color = color,
+            )
+            when (problem) {
+                PushProblem.BLOCKED -> MainButton(stringResource(R.string.settings_open_android), onOpenAndroidSettings)
+                PushProblem.FAILED, PushProblem.MISSING -> MainButton(stringResource(R.string.retry), onRetry, isBusy = isRegistering)
+            }
+        }
+    }
 }
 
 /** Whether Android lets Zulix show notifications, checked again each time the screen comes back. */
 @Composable
 internal fun rememberNotificationsAllowed(): Boolean {
     val context = LocalContext.current
-    var areAllowed by remember { mutableStateOf(true) }
+    var areAllowed by remember { mutableStateOf(NotificationManagerCompat.from(context).areNotificationsEnabled()) }
     LifecycleResumeEffect(Unit) {
         // may have changed in Android's settings
         areAllowed = NotificationManagerCompat.from(context).areNotificationsEnabled()
