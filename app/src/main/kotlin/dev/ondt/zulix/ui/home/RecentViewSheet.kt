@@ -35,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -44,6 +45,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.ondt.zulix.R
@@ -66,20 +68,24 @@ import dev.ondt.zulix.ui.theme.ZulixTheme
 internal fun RecentViewSheet(ui: RecentUiState, viewModel: RecentViewModel, onDismiss: () -> Unit) {
     val filters = ui.filters
     AppBottomSheet(onDismiss, containerColor = ZulixTheme.colors.sheet) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    stringResource(R.string.recent_view),
-                    Modifier.weight(1f).semantics { heading() },
-                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Normal),
-                )
-                if (filters != RecentFilters() || !ui.sort.isDefault) {
-                    TextButton(viewModel::resetView, contentPadding = PaddingValues(horizontal = 12.dp)) {
-                        Text(stringResource(R.string.recent_reset), style = controlLabel)
-                    }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp).withoutSpaceAbove(TitleLine).heightIn(min = 48.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                stringResource(R.string.recent_view),
+                Modifier.weight(1f).semantics { heading() },
+                style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp, lineHeight = TitleLine, fontWeight = FontWeight.Normal),
+            )
+            if (filters != RecentFilters() || !ui.sort.isDefault) {
+                TextButton(viewModel::resetView, contentPadding = PaddingValues(horizontal = 12.dp)) {
+                    Text(stringResource(R.string.recent_reset), style = controlLabel)
                 }
             }
-
+        }
+        Column(
+            Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+        ) {
             Heading(R.string.recent_topics)
             ChoiceGroup(RecentView.entries.map { it to stringResource(it.shortLabel) }, filters.view, viewModel::setView)
 
@@ -113,6 +119,18 @@ internal fun RecentViewSheet(ui: RecentUiState, viewModel: RecentViewModel, onDi
             )
         }
     }
+}
+
+private val TitleLine = 28.sp
+
+/**
+ * Lays out a row centered on one line of text, [line] high, as if it began at that line. The button beside
+ * the title is taller than it, and the handle already has Material's space below it, as in the other sheets.
+ */
+private fun Modifier.withoutSpaceAbove(line: TextUnit) = layout { measurable, constraints ->
+    val row = measurable.measure(constraints)
+    val above = ((row.height - line.roundToPx()) / 2).coerceAtLeast(0)
+    layout(row.width, row.height - above) { row.place(0, -above) }
 }
 
 private val RecentSortBy.label
