@@ -108,20 +108,18 @@ internal fun InboxTopBar(state: HomeUiState?, onBack: (() -> Unit)?, viewModel: 
                 maxLines = 1,
                 style = MaterialTheme.typography.titleLarge,
             )
-            if (state != null) {
-                val inbox = state.inbox
-                Text(
-                    if (inbox.isEmpty) {
-                        stringResource(R.string.inbox_nothing_unread)
-                    } else {
-                        pluralStringResource(R.plurals.inbox_summary, inbox.size, inbox.unread, inbox.size)
-                    },
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.labelMedium,
-                )
-            }
+            val inbox = state?.inbox
+            Text(
+                when {
+                    inbox == null -> "" // keeps its line, so that the title stays in place
+                    inbox.isEmpty -> stringResource(R.string.inbox_nothing_unread)
+                    else -> pluralStringResource(R.plurals.inbox_summary, inbox.size, inbox.unread, inbox.size)
+                },
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.labelMedium,
+            )
         }
         if (state != null) {
             AppIconButton(
