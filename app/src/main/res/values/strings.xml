@@ -333,7 +333,41 @@
     <string name="search_channel_or_topic">Channel or topic</string>
     <string name="search_has">Has a link, picture or file</string>
     <string name="search_date">Date</string>
-    <string name="search_coming_soon">Message search is coming soon</string>
+    <string name="search_open_result">Open in its conversation</string>
+    <string name="search_filter_people">Find a person</string>
+    <string name="search_person_sent">Messages they sent</string>
+    <string name="search_person_direct">Direct messages with them</string>
+    <string name="search_person_group">Direct and group messages with them</string>
+    <string name="search_person_mentioned">Messages that mention them</string>
+    <string name="search_filter_channels">Find a channel</string>
+    <string name="search_filter_topics">Find a topic</string>
+    <string name="search_whole_channel">The whole channel</string>
+    <string name="search_has_title">Messages with</string>
+    <string name="search_has_link">A link</string>
+    <string name="search_has_image">A picture</string>
+    <string name="search_has_file">A file</string>
+    <string name="search_date_pick">Search</string>
+    <string name="search_nothing">No search results.</string>
+    <string name="search_nothing_in_history">No search results from your message history.</string>
+    <string name="search_public_channels">Search all public channels</string>
+    <string name="search_common_words">Common words were excluded from your search: <xliff:g id="words">%s</xliff:g></string>
+    <string name="search_two_channels">You are searching for messages that belong to more than one channel, which is not possible.</string>
+    <string name="search_two_topics">You are searching for messages that belong to more than one topic, which is not possible.</string>
+    <string name="search_two_senders">You are searching for messages that are sent by more than one person, which is not possible.</string>
+    <string name="search_nothing_starred">You have no starred messages.</string>
+    <string name="search_nothing_mentioned">Nobody has mentioned you yet.</string>
+    <string name="search_nothing_direct">You have no direct messages yet!</string>
+    <string name="search_nothing_unread">You have no unread messages!</string>
+    <string name="search_nothing_followed">You aren\u2019t following any topics.</string>
+    <string name="search_nothing_muted">You have no messages in muted topics and channels.</string>
+    <string name="search_nothing_resolved">No topics in your history are marked as resolved.</string>
+    <string name="search_bad">Zulix can\u2019t search for this</string>
+    <string name="search_bad_unfinished">Type what to look for after \u201c<xliff:g id="operator">%s</xliff:g>\u201d.</string>
+    <string name="search_bad_channel">There is no channel \u201c<xliff:g id="channel">%s</xliff:g>\u201d.</string>
+    <string name="search_bad_person">There is no person \u201c<xliff:g id="name">%s</xliff:g>\u201d, or more than one has that name.</string>
+    <string name="search_bad_date">\u201c<xliff:g id="date">%s</xliff:g>\u201d is not a date. Write it as year-month-day, such as 2026-01-31.</string>
+    <string name="search_bad_message">\u201c<xliff:g id="message">%s</xliff:g>\u201d is not the number of a message.</string>
+    <string name="search_bad_value">\u201c<xliff:g id="term">%1$s</xliff:g>\u201d is not a filter. There are <xliff:g id="choices">%2$s</xliff:g>.</string>
 
     <!-- Channel -->
     <string name="channel_feed">Channel feed</string>

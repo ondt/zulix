@@ -60,13 +60,15 @@ fun feedItems(
     realm: RealmState,
     /** The messages with an edit on its way. */
     saving: Set<Long> = emptySet(),
+    /** For messages that leave out others between them: each says where it's from. */
+    separate: Boolean = false,
 ): List<FeedItem> {
     val items = ArrayList<FeedItem>(messages.size + outgoing.size + 8)
     var previous: Message? = null
     for (message in messages) {
         val day = Times.day(message.sentAt)
         val isNewDay = previous == null || Times.day(previous.sentAt) != day
-        val isNewRecipient = showRecipients && previous?.conversation != message.conversation
+        val isNewRecipient = showRecipients && (separate || previous?.conversation != message.conversation)
         when {
             isNewRecipient -> items += FeedItem.Recipient(message.conversation, day, message.id)
             isNewDay -> items += FeedItem.Date(day, message.id)

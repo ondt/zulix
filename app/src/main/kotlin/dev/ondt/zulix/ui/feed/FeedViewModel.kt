@@ -27,9 +27,9 @@ import dev.ondt.zulix.core.model.Reminder
 import dev.ondt.zulix.core.model.suggestedDays
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.FeedState
+import dev.ondt.zulix.core.session.FeedWindow
 import dev.ondt.zulix.core.session.MessageEdit
 import dev.ondt.zulix.core.session.MessageMove
-import dev.ondt.zulix.core.session.MessageWindow
 import dev.ondt.zulix.core.session.OutgoingMessage
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.canWriteIn
@@ -141,16 +141,17 @@ class FeedViewModel @AssistedInject constructor(
     val narrow: Narrow = screen.narrow
     val status: StateFlow<ConnectionStatus> = session.status
 
-    private class OpenFeed(val feed: MessageWindow, val scope: CoroutineScope, val opening: Int)
+    private class OpenFeed(val feed: FeedWindow, val scope: CoroutineScope, val opening: Int)
 
     private val openFeed = MutableStateFlow(
         // What a person sent opens at the newest, as in the web app (allow_use_first_unread_when_narrowing).
         open(screen.messageId?.let(Anchor::At) ?: if (narrow is Narrow.SentBy) Anchor.Newest else Anchor.FirstUnread),
     )
 
-    /** With the topic's name as its messages have it, since a change of case only keeps you here. */
+    /** With the topic's name as its messages have it, since a change of case only keeps you here. None for what a search found. */
     val conversation: Conversation?
         get() {
+            if (screen.isFound) return null
             val opened = (narrow as? Narrow.InConversation)?.conversation ?: return null
             return openFeed.value.feed.state.value.messages.lastOrNull()?.conversation?.takeIf { it == opened } ?: opened
         }
@@ -179,6 +180,7 @@ class FeedViewModel @AssistedInject constructor(
             showRecipients = conversation == null,
             realm = realm,
             saving = saving,
+            separate = screen.isFound && narrow.isPartial,
         )
         lastItems = reuseUnchanged(lastItems, items)
         return FeedUiState(realm, feed, lastItems, typing, opening)

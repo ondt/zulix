@@ -232,7 +232,7 @@ fun HomeContent(
                         } else if (tab == HomeView.DRAFTS) {
                             drafts()
                         } else if (tab == HomeView.SEARCH) {
-                            Box(Modifier.padding(sides).consumeWindowInsets(sides)) { SearchTab() }
+                            Box(Modifier.padding(sides).consumeWindowInsets(sides)) { SearchTab(onNavigate) }
                         } else {
                             Column(Modifier.fillMaxSize()) {
                                 val moreScroll = if (tab == HomeView.MORE) rememberTabScrollState() else null

@@ -203,7 +203,9 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
             if (isKnown) openPerson(userId)
             isKnown
         }
-        LinkOpener(context, scope, state.session.api, state.account.userId, ::navigate, openLinkedPerson, newTask = bubble != null)
+        LinkOpener(context, scope, state.session.api, state.account.userId, ::navigate, openLinkedPerson, newTask = bubble != null) {
+            state.session.state.value
+        }
     }
     val use24Hour = use24HourTime(realm?.settings)
     val emojiset = realm?.settings?.emojiset ?: Emojiset.GOOGLE
@@ -347,7 +349,10 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
                                 // The move may end just as you go back yourself.
                                 MoveMessagesScreen(screen, onClose = { if (backStack.lastOrNull() == screen) back() })
                             }
-                            entry<Screen.Search> { SearchScreen(it.scope, ::back) }
+                            // By a number, as what's searched for never gets into the key, which errors may name.
+                            entry<Screen.Search>(clazzContentKey = { "Search ${it.hashCode()}" }) {
+                                SearchScreen(it, ::back, ::navigate)
+                            }
                             entry<Screen.Settings> { SettingsScreen(::back, ::navigate) }
                             entry<Screen.AccountSettings> { AccountSettingsScreen(::back) }
                             entry<Screen.AppSettings> { AppSettingsScreen(::back, ::navigate) }

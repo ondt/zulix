@@ -14,6 +14,9 @@ import dev.ondt.zulix.core.content.isSameOrigin
 import dev.ondt.zulix.core.content.parseInternalLink
 import dev.ondt.zulix.core.content.parseUserLink
 import dev.ondt.zulix.core.content.resolveRealmUrl
+import dev.ondt.zulix.core.model.Narrow
+import dev.ondt.zulix.core.search.parseSearchLink
+import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.components.errorMessage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -31,11 +34,17 @@ class LinkOpener(
     private val onOpenPerson: (Int) -> Boolean,
     /** Opens other apps in their own task, rather than inside this one (a bubble). */
     private val newTask: Boolean = false,
+    /** Names in links to searches need it. */
+    private val realm: () -> RealmState? = { null },
 ) {
     private val realmUrl = api.credentials.realmUrl
 
     fun open(link: String) {
         parseInternalLink(link, realmUrl, selfUserId)?.let { return onNavigate(Screen.Feed(it.narrow, it.messageId)) }
+        realm()?.let { parseSearchLink(link, realmUrl, it) }?.let { search ->
+            val narrow = search.toNarrow(selfUserId)
+            return onNavigate(if (narrow is Narrow.Search) Screen.Search(search = search) else Screen.Feed(narrow))
+        }
         parseUserLink(link, realmUrl)?.let {
             if (!onOpenPerson(it)) toast(context.getString(R.string.person_not_found))
             return

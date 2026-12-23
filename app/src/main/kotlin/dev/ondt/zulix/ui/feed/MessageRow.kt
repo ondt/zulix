@@ -148,6 +148,8 @@ fun MessageRow(
     /** What a tap on EDITED or MOVED opens. */
     history: EditHistoryLink? = null,
     onOpenReminder: (Reminder) -> Unit = {},
+    /** For a tap on the message itself, which otherwise does nothing. */
+    onClick: (() -> Unit)? = null,
 ) {
     val message = item.message
     val background = messageBackground(item)
@@ -161,7 +163,7 @@ fun MessageRow(
         MessageRowContent(
             item, sender, background, onLongPress, onReact, onShowReactors, statusEmoji,
             history = history, onOpenReminder = onOpenReminder, length = length, onExpand = onExpand, canReact = canReact,
-            opensPeople = true,
+            opensPeople = true, onClick = onClick,
         )
         // In a layer of its own, so the fade redraws only the strip and not the message.
         Box(
@@ -238,6 +240,7 @@ private fun MessageRowContent(
     canReact: Boolean = true,
     /** Whether a tap on the sender or a mention opens the person's card. */
     opensPeople: Boolean = false,
+    onClick: (() -> Unit)? = null,
 ) {
     val message = withPreviewsAsChosen(item.message)
     val isHidden = item.isHidden()
@@ -254,7 +257,8 @@ private fun MessageRowContent(
             .background(background)
             .rowFocus(LocalMessageInFeed.current?.rowFocus)
             .combinedClickable(
-                onClick = {},
+                onClickLabel = if (onClick != null) stringResource(R.string.search_open_result) else null,
+                onClick = onClick ?: {},
                 onLongClick = longPress,
                 indication = null,
                 interactionSource = null,
@@ -582,6 +586,8 @@ fun RecipientHeader(
     onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     onDateClick: (() -> Unit)? = null,
+    /** Where in the topic's name a search found its words. */
+    matches: List<IntRange> = emptyList(),
 ) {
     val colors = ZulixTheme.colors
     val channel: Channel? = (conversation as? Conversation.Topic)?.let { realm.channel(it.channelId) }
@@ -610,7 +616,7 @@ fun RecipientHeader(
             }
             val (name, icons) = recipientBarName(conversation, realm)
             Text(
-                name,
+                name.withMatches(matches),
                 Modifier.weight(1f, fill = false),
                 style = RecipientBarText,
                 fontStyle = conversation.nameStyle,

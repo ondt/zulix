@@ -173,6 +173,8 @@ fun FeedScreen(
     onReplace: (Screen) -> Unit,
     /** Switches a channel's feed to its topics in place (ChannelScreen). */
     onShowTopics: (() -> Unit)? = null,
+    /** For the results of a search. */
+    found: FoundFeed? = null,
     viewModel: FeedViewModel = hiltViewModel<FeedViewModel, FeedViewModel.Factory>(key = screen.toString()) { it.create(screen) },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -272,7 +274,7 @@ fun FeedScreen(
             },
             onBack = onBack, onNavigate = onNavigate, onShowTopics = onShowTopics,
             onLongPress = { viewModel.pressed = PressedMessage(it, changes.of(it)) },
-            pressed = viewModel.pressed, opened = screen,
+            pressed = viewModel.pressed, opened = screen, found = found,
             composeBox = viewModel.conversation?.let { conversation ->
                 { realm ->
                     val edit by viewModel.edit.collectAsStateWithLifecycle()
@@ -464,6 +466,7 @@ fun FeedContent(
     pressed: PressedMessage? = null,
     /** What opened the feed, for the place of the message it opens at. */
     opened: Screen.Feed? = null,
+    found: FoundFeed? = null,
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
     composeBox: (@Composable (RealmState) -> Unit)? = null,
 ) {
@@ -472,7 +475,7 @@ fun FeedContent(
     val isGone = shown.isGone && state?.items.isNullOrEmpty()
     FeedScaffold(
         narrow, state, status, shown.channel, isGone, changes, actions, onBack, onNavigate, onLongPress, onShowTopics,
-        pressed, opened, snackbar,
+        pressed, opened, found, snackbar,
         // What you wrote is among the drafts.
         composeBox.takeIf { !isGone },
     )
@@ -503,13 +506,15 @@ private fun FeedScaffold(
     onShowTopics: (() -> Unit)?,
     pressed: PressedMessage?,
     opened: Screen.Feed?,
+    found: FoundFeed?,
     snackbar: SnackbarHostState,
     composeBox: (@Composable (RealmState) -> Unit)?,
 ) {
     var showsInfo by rememberSaveable { mutableStateOf(false) }
     if (showsInfo && channel != null && state != null) ChannelInfoSheet(channel, state.realm) { showsInfo = false }
     Scaffold(
-        topBar = {
+        topBar = topBar@{
+            if (found != null) return@topBar
             TopAppBar(
                 title = { FeedTitle(narrow, state?.realm, channel, onNavigate) },
                 navigationIcon = {
@@ -535,7 +540,7 @@ private fun FeedScaffold(
                 var noticeHeight by remember { mutableIntStateOf(0) }
                 val noticeRoom = with(LocalDensity.current) { noticeRoom().roundToPx() }
                 // Below the bar stuck to the top, which names the messages under it.
-                val barHeight = if (narrow is Narrow.InConversation) 0.dp else RecipientBarHeight
+                val barHeight = if (narrow is Narrow.InConversation && found == null) 0.dp else RecipientBarHeight
                 val feed = state?.feed
                 val error = feed?.error
                 if (feed?.isLoaded == true) StartContentShown()
@@ -555,6 +560,8 @@ private fun FeedScaffold(
                         onAction = actions.retry,
                     )
 
+                    state.items.isEmpty() && found != null -> found.empty(state.realm)
+
                     state.items.isEmpty() -> EmptyState(R.drawable.ic_all_messages, stringResource(R.string.feed_empty))
 
                     // Opened again elsewhere, it scrolls from there.
@@ -568,6 +575,7 @@ private fun FeedScaffold(
                             onLongPress,
                             pressed,
                             opened,
+                            found,
                             bottomPadding = if (composeBox == null) padding.bottomBehind(bars) else 0.dp,
                             // At the top end of a list from the bottom up, so nothing moves when it comes.
                             topPadding = noticeRoomOnceShown(status).let { if (it > 0.dp) it + barHeight else it },
@@ -663,6 +671,9 @@ private fun FeedTitle(narrow: Narrow, realm: RealmState?, channel: Channel?, onN
                 }
             }
         }
+
+        // The search screen has it in its field instead.
+        is Narrow.Search -> Unit
     }
 }
 
@@ -717,6 +728,7 @@ private fun MessageList(
     onLongPress: (Message) -> Unit,
     pressed: PressedMessage?,
     opened: Screen.Feed?,
+    found: FoundFeed?,
     bottomPadding: Dp,
     topPadding: Dp,
     /** Of the recipient bar stuck to the top, or 0 in a conversation, which has none. */
@@ -790,33 +802,35 @@ private fun MessageList(
     LaunchedEffect(viewport) { viewport.watchBroughtUp() }
 
     HoldPlace(list, items, rowsBefore, viewport)
-    MarkSeen(list, stuckBar, items, isPaused = pressed != null, actions.onSeen)
+    MarkSeen(list, stuckBar, items, isPaused = pressed != null || found?.isReading == false, actions.onSeen)
     LoadAtEdges(list, actions)
     FollowNewest(list, items, feed.hasNewest, viewport)
     ShowNote(list, noteRows)
 
     // Short conversations sit at the bottom, so the space above should look like part of them.
-    val background = when ((narrow as? Narrow.InConversation)?.conversation) {
+    val background = when ((narrow as? Narrow.InConversation)?.conversation.takeIf { found == null }) {
         is Conversation.Topic -> ZulixTheme.colors.messageBackground
         is Conversation.Direct -> ZulixTheme.colors.directMessageBackground
         null -> ZulixTheme.colors.feedBackground
     }
     // For condensing long messages, read when they're measured and without following it.
     val viewportHeight = remember(list) { { Snapshot.withoutReadObservation { list.layoutInfo.viewportSize.height } } }
+    // The web app goes to an earlier unread message instead, if there is one. Here it
+    // stays unread when skipped, so the message you were looking at opens.
+    val openAt = { conversation: Conversation, messageId: Long? ->
+        found?.onOpened?.invoke()
+        onNavigate(conversation.toScreen().copy(messageId = messageId, place = messageId?.let(list::placeOf)))
+    }
     val feedBar: @Composable (Conversation, LocalDate, () -> Long?, Modifier) -> Unit = { conversation, date, messageBelow, modifier ->
         RecipientHeader(
             conversation,
             date,
             realm,
             showChannel = narrow !is Narrow.InChannel,
-            // The web app goes to an earlier unread message instead, if there is one. Here it
-            // stays unread when skipped, so the message you were looking at opens.
-            onClick = {
-                val messageId = messageBelow()
-                onNavigate(conversation.toScreen().copy(messageId = messageId, place = messageId?.let(list::placeOf)))
-            },
+            onClick = { openAt(conversation, messageBelow()) },
             modifier = modifier,
             onDateClick = { actions.onDate(date) },
+            matches = if (feed.topicMatches.isEmpty()) emptyList() else feed.topicMatches[messageBelow()].orEmpty(),
         )
     }
     // An image opens with the others in the feed, to swipe through.
@@ -881,6 +895,7 @@ private fun MessageList(
                                 statusEmoji = realm.statusEmojiOf(item.message.senderId),
                                 history = editHistoryLink(item.message, realm, onNavigate),
                                 onOpenReminder = actions.onOpenReminder,
+                                onClick = found?.let { { openAt(item.message.conversation, item.message.id) } },
                             )
                         }
                     }

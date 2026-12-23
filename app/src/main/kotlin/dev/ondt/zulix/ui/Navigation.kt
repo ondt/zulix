@@ -7,6 +7,7 @@ import dev.ondt.zulix.data.StoragePart
 import dev.ondt.zulix.ui.compose.QuotedMessage
 import dev.ondt.zulix.ui.home.HomeView
 import kotlinx.serialization.Serializable
+import dev.ondt.zulix.core.model.Search as MessageSearch
 
 /** Where the top and bottom of a message are on screen, in pixels from the top of the feed's list. */
 @Serializable data class MessagePlace(val top: Int, val bottom: Int)
@@ -15,8 +16,13 @@ import kotlinx.serialization.Serializable
 sealed interface Screen : NavKey {
     @Serializable data object Home : Screen
 
-    /** Opens at [messageId] if given, which stays where it was in the feed you came from if [place] says where. */
-    @Serializable data class Feed(val narrow: Narrow, val messageId: Long? = null, val place: MessagePlace? = null) : Screen
+    /**
+     * Opens at [messageId] if given, which stays where it was in the feed you came from if [place] says where.
+     * [isFound] for the results inside the search screen, which this screen never is by itself.
+     */
+    @Serializable
+    data class Feed(val narrow: Narrow, val messageId: Long? = null, val place: MessagePlace? = null, val isFound: Boolean = false) :
+        Screen
 
     /** One of the home screen's lists that aren't feeds, opened from More. */
     @Serializable data class HomeList(val view: HomeView) : Screen
@@ -38,8 +44,11 @@ sealed interface Screen : NavKey {
     /** An uploaded or linked video file, played in the app. */
     @Serializable data class VideoPlayer(val url: String, val title: String) : Screen
 
-    /** Message search, everywhere you can read or only in [scope]: a conversation or a channel. */
-    @Serializable data class Search(val scope: Narrow? = null) : Screen
+    /**
+     * Message search, everywhere you can read or only in [scope]: a conversation or a channel. With
+     * [search], it searches for that at once.
+     */
+    @Serializable data class Search(val scope: Narrow? = null, val search: MessageSearch? = null) : Screen
 
     /**
      * The edits and moves of a message, which was in [conversation] when this was opened, and

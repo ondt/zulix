@@ -320,7 +320,7 @@ private class InlineWriter(
                     Inline.Style.STRIKETHROUGH ->
                         withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) { writeAll(inline.children) }
 
-                    Inline.Style.INSERTED, Inline.Style.DELETED -> changed(inline.style) { writeAll(inline.children) }
+                    Inline.Style.INSERTED, Inline.Style.DELETED, Inline.Style.MATCHED -> changed(inline.style) { writeAll(inline.children) }
                 }
 
                 is Inline.Code -> code(inline.text, inline.changes)
@@ -385,21 +385,21 @@ private class InlineWriter(
      * What an edit put in or took out, as in the web app's history (message_edit_history.css
      * .highlight_text_inserted and .highlight_text_deleted): a square background and the text in its
      * color, struck through if it's gone. In a link, whose color the text would have otherwise, it
-     * has an underline of its own over the link's.
+     * has an underline of its own over the link's. A word a search found looks like an alert word.
      */
     private inline fun changed(change: Inline.Style, content: () -> Unit) {
         val start = out.length
         val index = marks.size
         val outer = changeColor
         val color = colors.changeText(change)
-        changeColor = color
+        if (change != Inline.Style.MATCHED) changeColor = color
         out.withStyle(changeStyle(change, color)) { content() }
         changeColor = outer
         marks.add(
             index,
             Background(start, out.length, if (inCode) BoxFont.SPAN_IN_CODE else BoxFont.SPAN, colors.change(change), radius = 0f),
         )
-        if (inLink) marks += Underline(start, out.length, color)
+        if (inLink && change != Inline.Style.MATCHED) marks += Underline(start, out.length, color)
     }
 
     private fun picture(key: String, text: String) {
@@ -820,8 +820,17 @@ private fun changeStyle(change: Inline.Style, color: Color, background: Color = 
     textDecoration = if (change == Inline.Style.DELETED) TextDecoration.LineThrough else null,
 )
 
-private fun ZulixColors.changeText(change: Inline.Style) = if (change == Inline.Style.DELETED) deletedText else insertedText
-private fun ZulixColors.change(change: Inline.Style) = if (change == Inline.Style.DELETED) deleted else inserted
+private fun ZulixColors.changeText(change: Inline.Style) = when (change) {
+    Inline.Style.DELETED -> deletedText
+    Inline.Style.MATCHED -> alertWordText
+    else -> insertedText
+}
+
+private fun ZulixColors.change(change: Inline.Style) = when (change) {
+    Inline.Style.DELETED -> deleted
+    Inline.Style.MATCHED -> alertWord
+    else -> inserted
+}
 
 /** [text] marked as put in or taken out by an edit, as in a message's history. */
 fun changedText(text: String, change: Inline.Style, colors: ZulixColors, style: SpanStyle = SpanStyle()): AnnotatedString =

@@ -8,28 +8,26 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.ondt.zulix.core.model.Narrow
+import dev.ondt.zulix.core.model.Search
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** The [words] looked for, in every message or only in [scope]: a conversation or a channel. */
+/** What you searched for, in every message or only in [scope]: a conversation or a channel. */
 @Serializable
-data class RecentSearch(val words: String, val scope: Narrow? = null) {
-    /** Keeps the words out of logs. */
+data class RecentSearch(val search: Search, val scope: Narrow? = null) {
+    /** Keeps it out of logs. */
     override fun toString() = "RecentSearch"
 }
 
 /**
  * What you last searched for, for each account, the newest first. Only on this phone, not in its
  * backups (data_extraction_rules.xml), and gone when you log out.
- *
- * TODO: Call [add] when a search has run, once there are results. Until then nothing is kept here.
  */
 @Singleton
 class RecentSearches @Inject constructor(@ApplicationContext context: Context) {
@@ -62,7 +60,7 @@ class RecentSearches @Inject constructor(@ApplicationContext context: Context) {
 
     private fun read(saved: String?): List<RecentSearch> = try {
         saved?.let { Json.decodeFromString<List<RecentSearch>>(it) }.orEmpty()
-    } catch (_: SerializationException) {
+    } catch (_: IllegalArgumentException) {
         emptyList() // from a version that kept them differently
     }
 
