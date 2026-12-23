@@ -1,5 +1,6 @@
 package dev.ondt.zulix.ui.components
 
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -12,6 +13,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.ui.home.loadingSemantics
 
@@ -40,6 +43,10 @@ fun TextAction(
     enabled: Boolean = true,
     color: Color = MaterialTheme.colorScheme.primary,
 ) = TextButton(onClick, ButtonDefaults.shapes(), modifier, enabled, ButtonDefaults.textButtonColors(contentColor = color)) { Text(text) }
+
+/** How far a [TextAction]'s label is from its edge, to move it by where the label should be in line with other text. */
+val TextActionInset: Dp
+    @Composable get() = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight).calculateStartPadding(LocalLayoutDirection.current)
 
 /** A text button that sends a request. While [isBusy], it shows that and can't be pressed again. */
 @Composable
