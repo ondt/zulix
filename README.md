@@ -18,8 +18,8 @@ It needs Android 8 or newer and a server on Zulip 12 or newer.
 - Quote and reply, star, mark as unread, copy text or link
 - Tabs you can choose and reorder, and a choice of when messages count as read
 
-Not yet: search, editing and deleting, uploads, user profiles and status, muting and following
-topics, channel management, several accounts, and starting without a connection.
+Not yet: uploads, scheduled messages, setting your own status, channel management and several
+accounts.
 
 ## Build and install
 
