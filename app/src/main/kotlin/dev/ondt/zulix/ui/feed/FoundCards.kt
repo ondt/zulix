@@ -327,7 +327,7 @@ private fun rememberPages(list: LazyListState, rowCount: Int, feed: FeedState, a
 /** How many rows from an end the next page is loaded. */
 private const val NEAR = 6
 
-private val CardPadding = 14.dp
+private val CardPadding = 16.dp
 private val PictureSize = 24.dp
 private val PictureGap = 10.dp
 
