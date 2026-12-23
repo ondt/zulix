@@ -87,17 +87,16 @@ internal fun TopicSheet(
             )
             if (topic != null) {
                 Row(
-                    Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ChannelIcon(channel, size = 16.dp)
+                    ChannelIcon(channel, size = 22.dp)
                     Text(
                         channel?.name ?: stringResource(R.string.unknown_channel),
-                        color = ZulixTheme.colors.textMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyLarge,
                     )
                 }
             }
@@ -110,7 +109,7 @@ internal fun TopicSheet(
                     TopicVisibility.UNMUTED.takeIf { channel.isMuted || visibility == TopicVisibility.UNMUTED },
                     TopicVisibility.FOLLOWED,
                 )
-                Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
+                Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp)) {
                     ChoiceGroup(
                         choices.map { it to stringResource(it.label) },
                         visibility,
