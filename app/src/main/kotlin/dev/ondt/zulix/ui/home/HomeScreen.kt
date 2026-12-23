@@ -255,7 +255,7 @@ fun HomeContent(
                                             error,
                                             presence,
                                             lists,
-                                            PaddingValues(bottom = noticeRoom()),
+                                            PaddingValues(bottom = noticeRoom(hasButton = true)),
                                             snackbar,
                                             onNavigate,
                                             inboxList,
@@ -327,7 +327,7 @@ fun HomeListContent(
             error,
             presence,
             lists,
-            PaddingValues(bottom = padding.bottomBehind(bars) + noticeRoom()),
+            PaddingValues(bottom = padding.bottomBehind(bars) + noticeRoom(hasButton = true)),
             snackbar,
             onNavigate,
             inboxList,
@@ -525,7 +525,7 @@ private fun MoreTab(
             onClick = { onNavigate(Screen.Settings) },
         )
     }
-    Spacer(Modifier.height(noticeRoom()))
+    Spacer(Modifier.height(noticeRoom(hasButton = true)))
 }
 
 /** Opens your card, as a tap on anyone's picture does. */

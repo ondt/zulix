@@ -81,21 +81,23 @@ fun ConnectionNotice(status: ConnectionStatus, modifier: Modifier = Modifier) {
 }
 
 /**
- * The room to leave under a list's last row for the notice, or the button beside it: as high as
- * the notice gets with its text on [NOTICE_LINES] lines, in the font size you chose.
+ * The room to leave at the end of a list for the notice, and with [hasButton] for the round button
+ * beside it: as high as the notice gets with its text on [NOTICE_LINES] lines, in the font size you
+ * chose.
  */
 @Composable
-fun noticeRoom(): Dp {
+fun noticeRoom(hasButton: Boolean): Dp {
     val line = with(LocalDensity.current) { MaterialTheme.typography.bodySmall.lineHeight.toDp() }
-    return maxOf(BesideButton, line * NOTICE_LINES + FloatingPadding * 2 + NoticeMargin * 2)
+    val notice = line * NOTICE_LINES + FloatingPadding * 2 + NoticeMargin * 2
+    return if (hasButton) maxOf(BesideButton, notice) else notice
 }
 
-/** [noticeRoom] for a list that has no use for it otherwise: none until the notice first shows, then for good. */
+/** [noticeRoom] for a list without a button there, which has no use for it otherwise: none until the notice first shows, then for good. */
 @Composable
 fun noticeRoomOnceShown(status: ConnectionStatus): Dp {
     val shown = remember { OnceShown() }
     if (status.notice != null) shown.value = true
-    return if (shown.value) noticeRoom() else 0.dp
+    return if (shown.value) noticeRoom(hasButton = false) else 0.dp
 }
 
 @Stable

@@ -127,7 +127,6 @@ import dev.ondt.zulix.ui.components.channelClickable
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.hasNotice
 import dev.ondt.zulix.ui.components.noticeRoom
-import dev.ondt.zulix.ui.components.noticeRoomOnceShown
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.components.withTopicCheck
 import dev.ondt.zulix.ui.components.withoutBottom
@@ -544,7 +543,8 @@ private fun FeedScaffold(
             Box(Modifier.weight(1f).padding(top = if (found == null) 0.dp else FoundLineHeight)) {
                 // With its margins, once it has been shown.
                 var noticeHeight by remember { mutableIntStateOf(0) }
-                val noticeRoom = with(LocalDensity.current) { noticeRoom().roundToPx() }
+                val noticeRoom = with(LocalDensity.current) { noticeRoom(hasButton = false).roundToPx() }
+                val roomAbove = with(LocalDensity.current) { noticeHeight.toDp() }
                 // Below the bar stuck to the top, which names the messages under it.
                 val hasBars = if (found == null) narrow !is Narrow.InConversation else found.look == SearchResults.FEED
                 val barHeight = if (hasBars) RecipientBarHeight else 0.dp
@@ -586,7 +586,7 @@ private fun FeedScaffold(
                                 found.onOpened()
                                 onNavigate(conversation.toScreen().copy(messageId = messageId))
                             },
-                            topPadding = noticeRoomOnceShown(status),
+                            topPadding = roomAbove,
                             bottomPadding = padding.bottomBehind(bars),
                         )
                     }
@@ -606,7 +606,7 @@ private fun FeedScaffold(
                             page,
                             bottomPadding = if (composeBox == null) padding.bottomBehind(bars) + (page?.room ?: 0.dp) else 0.dp,
                             // At the top end of a list from the bottom up, so nothing moves when it comes.
-                            topPadding = noticeRoomOnceShown(status).let { if (it > 0.dp) it + barHeight else it },
+                            topPadding = if (noticeHeight > 0) roomAbove + barHeight else 0.dp,
                             barHeight = barHeight,
                             noticeHeight = if (!status.hasNotice) 0 else noticeHeight.takeIf { it > 0 } ?: noticeRoom,
                         )
