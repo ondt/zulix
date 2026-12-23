@@ -271,9 +271,10 @@ private fun PickChannel(realm: RealmState, viewModel: SearchViewModel, onPick: (
                         color = MaterialTheme.colorScheme.outline,
                     )
                     AppIconButton(
-                        R.drawable.ic_chevron_right,
+                        R.drawable.ic_symbol_chevron_right,
                         stringResource(R.string.search_topics_in, choice.name),
                         { openedId = choice.id },
+                        iconSize = 24.dp,
                     )
                 },
             ) { Text(choice.name, Modifier.padding(vertical = 6.dp), maxLines = 1, overflow = TextOverflow.Ellipsis) }

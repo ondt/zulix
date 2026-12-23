@@ -376,8 +376,8 @@ private fun Pill(pill: SearchTerm, realm: RealmState, isMarked: Boolean, onMark:
     Box(Modifier.fillMaxHeight(), Alignment.CenterStart) {
         Box(
             Modifier.matchParentSize().padding(end = PillGap).wrapContentHeight().height(height).fillMaxWidth()
-                .background(colors.inputPill, PillShape)
-                .then(if (isMarked) Modifier.border(1.5.dp, colors.onSelected, PillShape) else Modifier),
+                .background(colors.fab, PillShape)
+                .then(if (isMarked) Modifier.border(1.5.dp, colors.onFab, PillShape) else Modifier),
         )
         Row(
             Modifier.fillMaxHeight()
@@ -438,6 +438,6 @@ private fun PillCross(what: String, onClick: () -> Unit) = Box(
         R.drawable.ic_symbol_close,
         size = 16.dp,
         contentDescription = stringResource(R.string.search_pill_remove, what),
-        tint = MaterialTheme.colorScheme.primary,
+        tint = ZulixTheme.colors.onFab,
     )
 }

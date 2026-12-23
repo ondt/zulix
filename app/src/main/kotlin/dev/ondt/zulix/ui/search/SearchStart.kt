@@ -84,7 +84,7 @@ private fun Recent(
         if (shown.size < recent.size) {
             GroupRow(
                 stringResource(R.string.search_show_more, recent.size - shown.size),
-                icon = R.drawable.ic_chevron_down,
+                icon = R.drawable.ic_symbol_keyboard_arrow_down,
                 color = MaterialTheme.colorScheme.primary,
                 onClick = { showsAll = true },
             )
