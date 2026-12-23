@@ -110,6 +110,9 @@ internal class WaitingChanges(
         /** How many of [failures] in a row were the server's own errors. */
         var serverErrors = 0
 
+        /** What may mean "no" or "already so", until [connected]. */
+        var denial: ZulipException? = null
+
         /** With how many others at most it's sent, since a request for more was refused. */
         var batch = BATCH_SIZE
 
@@ -161,6 +164,7 @@ internal class WaitingChanges(
             change.place = place(key) ?: change.place
             if (change.isExpected) change.isUncertain = true
             change.isResting = false
+            change.denial = null
             change.isShown = false
             // The latest call is the one to tell.
             change.outcome.complete(null)
@@ -266,6 +270,16 @@ internal class WaitingChanges(
 
     /** The event queue answered, and [hear] had its events, so the server can be reached. [isReconnected] if it couldn't before. */
     fun connected(isReconnected: Boolean) {
+        for (change in waiting.values.toList()) {
+            val denial = change.denial ?: continue
+            change.denial = null
+            change.isResting = false
+            change.isUncertain = false
+            if (change.wanted != change.onServer) {
+                refuse(change, change.wanted, denial)
+                save()
+            }
+        }
         settleAgreed()
         // On a connection that's likely gone, it could hold up the others for a minute.
         doubtful?.cancel()
@@ -357,7 +371,8 @@ internal class WaitingChanges(
     }
 
     private suspend fun send(changes: List<Change>) {
-        val value = changes.first().wanted
+        val first = changes.first()
+        val value = first.wanted
         var ignored = emptySet<Int>()
         val error = try {
             ignored = sending(changes) {
@@ -386,6 +401,15 @@ internal class WaitingChanges(
             // Told to wait, which goes for every request.
             error is ZulipException && error.retryAfter != null -> delay(error.retryAfter)
 
+            // The server says "already so" and "no" to muting someone with the same code. If it's already so, it
+            // also says that in an event or register, which may still be on its way: connected() decides.
+            error is ZulipException && error.code == "BAD_REQUEST" && first.key is ChangeKey.User &&
+                (first.isUncertain || !isConnected || first.onServer == value) -> if (first.wanted == value) {
+                first.denial = error
+                first.isUncertain = true
+                first.isResting = true
+            }
+
             error is ZulipException && isRefusal(error, changes) -> refuse(changes, value, error)
 
             else -> retryLater(changes, error)
@@ -408,13 +432,7 @@ internal class WaitingChanges(
 
             is ChangeKey.Topic -> api.setTopicVisibility(key.topic.channelId, key.topic.topic, value.int)
 
-            is ChangeKey.User -> try {
-                api.setUserMuted(key.userId, value.isOn)
-            } catch (e: ZulipException) {
-                // Already so, as with a reaction. The server has no code of its own for that, but all else it
-                // calls a bad request is about people you can't see, and those can't be muted here.
-                if (e.code != "BAD_REQUEST") throw e
-            }
+            is ChangeKey.User -> api.setUserMuted(key.userId, value.isOn)
 
             is ChangeKey.Setting -> api.updateSettings(key.name to value.jsonPrimitive.content)
         }
