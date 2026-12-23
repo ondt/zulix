@@ -102,7 +102,7 @@ fun EditBox(
                         strokeWidth = 2.dp,
                     )
                 } else {
-                    AppIcon(R.drawable.ic_check, contentDescription = stringResource(R.string.edit_save))
+                    AppIcon(R.drawable.ic_check, contentDescription = stringResource(R.string.save))
                 }
             }
         }

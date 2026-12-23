@@ -6,6 +6,7 @@
     <string name="back">Back</string>
     <string name="more_options">More options</string>
     <string name="cancel">Cancel</string>
+    <string name="save">Save</string>
     <string name="dismiss">Dismiss</string>
     <string name="retry">Try again</string>
 
@@ -763,7 +764,6 @@
     <string name="edit_message_field">Edit message</string>
     <string name="edit_loading">Loading the message…</string>
     <string name="edit_empty_hint">Save to delete the content</string>
-    <string name="edit_save">Save</string>
     <string name="edit_saving">Saving</string>
     <string name="edit_cancel">Cancel editing</string>
     <string name="edit_minutes_left"><xliff:g id="minutes">%d</xliff:g> min to edit</string>
@@ -935,7 +935,6 @@
     <string name="settings_app_icon_octopus_dark">Octopus, dark</string>
     <string name="settings_app_icon_octopus_violet">Octopus, violet</string>
     <string name="settings_app_icon_note">The new icon may take a moment to appear. It may also leave your home screen. If it does, add it again from the list of apps.</string>
-    <string name="settings_app_icon_change">Change</string>
     <string name="settings_channel_squares">Squares behind channel icons</string>
     <string name="settings_channel_squares_summary">A faint square in the channel\'s color, in lists and at the top of a channel</string>
     <string name="settings_feed_look">Feed colors</string>

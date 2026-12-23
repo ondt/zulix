@@ -12,14 +12,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -435,21 +434,12 @@ private fun <T> DialogChoiceRow(
     var isChoosing by rememberSaveable { mutableStateOf(false) }
     GroupRow(title, summary = name(selected), onClick = { isChoosing = true })
     if (!isChoosing) return
-    AlertDialog(
-        onDismissRequest = { isChoosing = false },
-        title = { Text(title) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
-                for (choice in choices) {
-                    ChoiceRow(name(choice), choice == selected, summary(choice)) {
-                        onSelect(choice)
-                        isChoosing = false
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton({ isChoosing = false }) { Text(stringResource(R.string.cancel)) } },
-    )
+    var chosen by rememberSaveable { mutableIntStateOf(choices.indexOf(selected)) }
+    ChoiceDialog(title, isChanged = choices[chosen] != selected, { onSelect(choices[chosen]) }, { isChoosing = false }) {
+        Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
+            choices.forEachIndexed { index, choice -> ChoiceRow(name(choice), index == chosen, summary(choice)) { chosen = index } }
+        }
+    }
 }
 
 /** One of the choices in a dialog. */

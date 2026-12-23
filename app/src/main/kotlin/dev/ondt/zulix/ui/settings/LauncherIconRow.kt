@@ -75,31 +75,36 @@ internal fun LauncherIconRow(chosen: LauncherIcon?, onChoose: (LauncherIcon) -> 
     if (isChoosing && chosen != null) LauncherIconDialog(chosen, onChoose, onDismiss = { isChoosing = false })
 }
 
-/** Nothing changes until Change is pressed, as the icon may leave the home screen. */
+/** A choice counts only once it's saved, as the icon may leave the home screen. */
 @Composable
 private fun LauncherIconDialog(chosen: LauncherIcon, onChoose: (LauncherIcon) -> Unit, onDismiss: () -> Unit) {
     var selected by rememberSaveable { mutableStateOf(chosen) }
+    ChoiceDialog(stringResource(R.string.settings_app_icon), isChanged = selected != chosen, { onChoose(selected) }, onDismiss) {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            IconCards(selected) { selected = it }
+            Text(stringResource(R.string.settings_app_icon_note), style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+/** Something to choose in a dialog, which counts only once it's saved. There's nothing to save until it's changed. */
+@Composable
+internal fun ChoiceDialog(title: String, isChanged: Boolean, onSave: () -> Unit, onDismiss: () -> Unit, choices: @Composable () -> Unit) =
     AlertDialog(
         onDismiss,
-        title = { Text(stringResource(R.string.settings_app_icon)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                IconCards(selected) { selected = it }
-                Text(stringResource(R.string.settings_app_icon_note), style = MaterialTheme.typography.bodyMedium)
-            }
-        },
+        title = { Text(title) },
+        text = choices,
         dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } },
         confirmButton = {
             TextButton(
                 {
-                    onChoose(selected)
+                    onSave()
                     onDismiss()
                 },
-                enabled = selected != chosen,
-            ) { Text(stringResource(R.string.settings_app_icon_change)) }
+                enabled = isChanged,
+            ) { Text(stringResource(R.string.save)) }
         },
     )
-}
 
 /** Two cards in a row, or with a large font one below another, where the names have room. */
 @Composable
