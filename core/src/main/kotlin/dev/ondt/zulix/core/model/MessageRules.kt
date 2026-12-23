@@ -87,10 +87,10 @@ data class MessageRules(
     val canMoveBetweenChannels: GroupSetting = GroupSetting.NOBODY,
     /** Who may subscribe others to any channel they can read. */
     val canAddSubscribers: GroupSetting = GroupSetting.NOBODY,
-    /** A direct message needs someone of these in the conversation. */
-    val directMessagePermission: GroupSetting = GroupSetting.NOBODY,
-    /** Who may start direct message conversations. */
-    val directMessageInitiators: GroupSetting = GroupSetting.NOBODY,
+    /** A direct message needs someone of these in the conversation. Null, on servers without the setting, is no limit. */
+    val directMessagePermission: GroupSetting? = null,
+    /** Who may start direct message conversations. Null is no limit here too. */
+    val directMessageInitiators: GroupSetting? = null,
     val editHistory: EditHistoryVisibility = EditHistoryVisibility.NONE,
     val hasReadReceipts: Boolean = false,
     /** Where reports go, or [NO_CHANNEL] when messages can't be reported. */

@@ -337,6 +337,11 @@
     <!-- After an archived channel's name -->
     <string name="archived_mark">(archived)</string>
     <string name="cannot_post">You do not have permission to post in this channel.</string>
+    <string name="direct_disabled">Direct messages are disabled in this organization.</string>
+    <string name="direct_nobody_may">This conversation does not include any users who can authorize it.</string>
+    <string name="direct_may_not_start">You are not allowed to start direct message conversations.</string>
+    <string name="direct_to_deleted">You cannot send messages to deleted users.</string>
+    <string name="direct_to_deactivated">You cannot send messages to deactivated users.</string>
     <string name="cannot_reply">You don\'t have permission to reply to this conversation.</string>
     <string name="today">Today</string>
     <string name="yesterday">Yesterday</string>

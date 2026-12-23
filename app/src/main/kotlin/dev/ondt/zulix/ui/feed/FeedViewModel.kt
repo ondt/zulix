@@ -547,7 +547,7 @@ class FeedViewModel @AssistedInject constructor(
             // It would go into a text that doesn't show, unless you're editing a message.
             val here = conversation
             val goesIntoDraft = quote.isForward || editHere(session.edits.all.value) == null
-            if (here != null && goesIntoDraft && !session.state.filterNotNull().first().canWriteIn(here)) {
+            if (here != null && goesIntoDraft && !session.state.filterNotNull().first().canWriteIn(here, windowNow.isKnownEmpty)) {
                 _effects.send(FeedEffect.CannotReply)
                 return@launch
             }

@@ -97,8 +97,10 @@ import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.Reminder
 import dev.ondt.zulix.core.session.ConnectionStatus
+import dev.ondt.zulix.core.session.DirectProblem
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.canWriteIn
+import dev.ondt.zulix.core.session.directProblem
 import dev.ondt.zulix.data.debug.StartContentShown
 import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.ui.MessagePlace
@@ -278,9 +280,16 @@ fun FeedScreen(
                     val edit by viewModel.edit.collectAsStateWithLifecycle()
                     val current = edit
                     when {
-                        current == null && !realm.canWriteIn(conversation) -> {
+                        current == null && !realm.canWriteIn(conversation, state?.feed?.isKnownEmpty == true) -> {
                             val count by viewModel.draftCount.collectAsStateWithLifecycle()
-                            NoPostingNotice(count, onViewDrafts = { onNavigate(Screen.Drafts(conversation)) })
+                            val problem = (conversation as? Conversation.Direct)?.let {
+                                realm.directProblem(it, state?.feed?.isKnownEmpty == true)
+                            }
+                            NoPostingNotice(
+                                stringResource(problem?.text ?: R.string.cannot_post),
+                                count,
+                                onViewDrafts = { onNavigate(Screen.Drafts(conversation)) },
+                            )
                             LaunchedEffect(composeTakesFocus) { composeTakesFocus = false }
                         }
 
@@ -388,6 +397,16 @@ fun FeedScreen(
         }
     }
 }
+
+/** In the web app's words. */
+private val DirectProblem.text: Int
+    get() = when (this) {
+        DirectProblem.DISABLED -> R.string.direct_disabled
+        DirectProblem.NOBODY_MAY -> R.string.direct_nobody_may
+        DirectProblem.MAY_NOT_START -> R.string.direct_may_not_start
+        DirectProblem.TO_DELETED -> R.string.direct_to_deleted
+        DirectProblem.TO_DEACTIVATED -> R.string.direct_to_deactivated
+    }
 
 /**
  * "Message #design > general chat", with the empty topic's name in italics like everywhere else.

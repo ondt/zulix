@@ -123,21 +123,51 @@ fun RealmState.canPostIn(channel: Channel): Boolean = when {
 
 /**
  * Whether you may write in [conversation], as far as its channel's settings say (compose_closed_ui.ts
- * should_disable_compose_reply_button_for_stream). A channel that isn't known doesn't stop you, as there.
+ * should_disable_compose_reply_button_for_stream), or [directProblem]. A channel that isn't known doesn't stop
+ * you, as there.
  */
-fun RealmState.canWriteIn(conversation: Conversation): Boolean =
-    (conversation as? Conversation.Topic)?.let { channel(it.channelId) }?.let(::canPostIn) != false
+fun RealmState.canWriteIn(conversation: Conversation, isKnownEmpty: Boolean = false): Boolean = when (conversation) {
+    is Conversation.Topic -> channel(conversation.channelId)?.let(::canPostIn) != false
+    is Conversation.Direct -> directProblem(conversation, isKnownEmpty) == null
+}
+
+/** Why you can't write a direct message. */
+enum class DirectProblem {
+    /** Nobody may, in this organization. */
+    DISABLED,
+
+    /** It takes someone in the conversation who may, and nobody in it does. */
+    NOBODY_MAY,
+
+    /** You may only answer. */
+    MAY_NOT_START,
+    TO_DELETED,
+    TO_DEACTIVATED,
+}
 
 /**
- * Whether you may write to [userId] alone (compose_validate.ts user_can_send_direct_message).
- * [hasConversation] says whether the two of you have written before: if not, it counts as
- * starting a conversation.
+ * What keeps you from writing in [conversation], or null if nothing does (compose_validate.ts
+ * validate_private_message). With [isKnownEmpty], it surely has no messages, so you'd be starting it: without,
+ * it may have some the phone doesn't know of, and the server decides.
  */
-fun RealmState.canDirectMessage(userId: Int, hasConversation: Boolean): Boolean {
-    val allowed = messageRules.directMessagePermission
-    val isBot = userId != selfUserId && users[userId]?.isBot == true
-    val mayWrite = isBot || allows(allowed) || includes(allowed, userId)
-    return mayWrite && (hasConversation || isBot || allows(messageRules.directMessageInitiators))
+fun RealmState.directProblem(conversation: Conversation.Direct, isKnownEmpty: Boolean): DirectProblem? {
+    val people = conversation.otherUserIds.filter { users[it]?.isBot != true }
+    val permission = messageRules.directMessagePermission
+    val initiators = messageRules.directMessageInitiators
+    val others = conversation.otherUserIds.mapNotNull(users::get)
+    return when {
+        permission != null && people.isNotEmpty() && !allows(permission) && people.none { includes(permission, it) } ->
+            if (users.keys.none { includes(permission, it) }) DirectProblem.DISABLED else DirectProblem.NOBODY_MAY
+
+        initiators != null && people.isNotEmpty() && isKnownEmpty && conversation !in recentDirect && !allows(initiators) ->
+            DirectProblem.MAY_NOT_START
+
+        others.any { it.isDeleted } -> DirectProblem.TO_DELETED
+
+        others.any { !it.isActive } -> DirectProblem.TO_DEACTIVATED
+
+        else -> null
+    }
 }
 
 /** Whether you may read [channel], subscribed or not (stream_data.ts has_content_access). */

@@ -58,7 +58,10 @@ data class FeedState(
     val error: Throwable? = null,
     /** Whether [error] is about messages newer than what shows, not older ones. */
     val isErrorNewer: Boolean = false,
-)
+) {
+    /** Whether there surely are no messages. */
+    val isKnownEmpty get() = messages.isEmpty() && isLoaded && hasOldest && hasNewest && !isCheckingOlder
+}
 
 /**
  * A scrollable window onto the messages matching [narrow], read from the store and kept

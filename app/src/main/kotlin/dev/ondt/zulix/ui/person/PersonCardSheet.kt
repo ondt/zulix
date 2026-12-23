@@ -38,7 +38,6 @@ import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.session.PresenceStatus
 import dev.ondt.zulix.core.session.RealmState
-import dev.ondt.zulix.core.session.canDirectMessage
 import dev.ondt.zulix.core.session.canWriteIn
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.absoluteUrl
@@ -249,7 +248,8 @@ private fun personActions(
     return buildList {
         fun add(label: Int, short: Int, icon: Int, run: () -> Unit) = add(PersonAction(MessageAction.Look(label, icon, short), run))
         if (user != null) {
-            if (!isYou && user.isActive && realm.canDirectMessage(user.id, hasConversation = direct in realm.recentDirect)) {
+            // Only on screen does an empty conversation surely have no messages.
+            if (!isYou && realm.canWriteIn(direct, isKnownEmpty = here() == direct)) {
                 add(R.string.person_send_dm, R.string.person_send_dm_short, R.drawable.ic_send_dm) {
                     writeIn(direct, "")
                     if (here() != direct) onNavigate(direct.toScreen())
@@ -267,7 +267,7 @@ private fun personActions(
         if (user != null && !isYou) {
             val mention = realm.mention(user.id, isSilent = !user.isActive)
             // In a feed of several conversations, it goes to the one the message is from.
-            val target = (here() ?: card.conversation)?.takeIf(realm::canWriteIn)
+            val target = (here() ?: card.conversation)?.takeIf { realm.canWriteIn(it, isKnownEmpty = here() == it) }
             if (target == null) {
                 add(R.string.person_copy_mention, R.string.person_copy_mention_short, R.drawable.ic_at_sign) { copy(mention) }
             } else {
