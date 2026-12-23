@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,9 +20,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -163,25 +161,17 @@ private fun SharesBar(report: StorageReport?) {
 }
 
 @Composable
-private fun PartRow(usage: PartUsage, total: Long, color: Color, onClick: () -> Unit) = GroupRow(onClick = onClick) {
-    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        val line = with(LocalDensity.current) { LocalTextStyle.current.lineHeight.toDp() }
-        Box(Modifier.height(line), Alignment.Center) {
-            Box(Modifier.size(14.dp).background(color, RoundedCornerShape(3.dp)))
+private fun PartRow(usage: PartUsage, total: Long, color: Color, onClick: () -> Unit) = GroupRow(
+    onClick = onClick,
+    lead = { Box(Modifier.size(16.dp).background(color, MaterialTheme.shapes.extraSmall)) },
+    below = { Text(partSummary(usage)) },
+    end = {
+        Column(horizontalAlignment = Alignment.End) {
+            Value(size(usage.bytes), MaterialTheme.typography.bodyLarge)
+            Muted(share(usage.bytes, total))
         }
-        Column(Modifier.weight(1f)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(partName(usage.part), Modifier.weight(1f))
-                Text(size(usage.bytes))
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                val muted = MaterialTheme.colorScheme.onSurfaceVariant
-                Text(partSummary(usage), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = muted)
-                Text(share(usage.bytes, total), style = MaterialTheme.typography.bodyMedium, color = muted)
-            }
-        }
-    }
-}
+    },
+) { Text(partName(usage.part)) }
 
 @Composable
 private fun AndroidRow(label: String, theirs: Long, ours: Long) =
@@ -274,16 +264,14 @@ private fun MessageFileSections(file: MessageFile) {
 
 /** A name with its size, or another value, at the end of the line, and [note] below. */
 @Composable
-internal fun SizeRow(name: String, value: String, note: String? = null, isPath: Boolean = false) = GroupRow {
-    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
-        val style = if (isPath) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge
-        Column(Modifier.weight(1f)) {
-            Text(name, style = style)
-            note?.let { Muted(it) }
-        }
-        Text(value, style = style)
-    }
+internal fun SizeRow(name: String, value: String, note: String? = null, isPath: Boolean = false) {
+    val style = if (isPath) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge
+    GroupRow(below = note?.let { { Text(it) } }, end = { Value(value, style) }) { Text(name, style = style) }
 }
+
+/** The size in a row is as important as its name, and not a small note as Material's text at the end of a row. */
+@Composable
+private fun Value(text: String, style: TextStyle) = Text(text, color = MaterialTheme.colorScheme.onSurface, style = style)
 
 @Composable
 internal fun Muted(text: String) =

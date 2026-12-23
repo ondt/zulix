@@ -40,7 +40,6 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -53,6 +52,7 @@ import dev.ondt.zulix.core.crash.CrashKind
 import dev.ondt.zulix.data.CrashStore
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.ConfirmDialog
+import dev.ondt.zulix.ui.components.FullScreenDialog
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
@@ -112,7 +112,7 @@ fun CrashPrompt(viewModel: CrashReportsViewModel = hiltViewModel()) {
     shown?.let { names ->
         val files = remember(names) { names.mapNotNull(CrashFile::parse) }
         val text by produceState<String?>(null, files) { value = viewModel.readAll(files) }
-        Dialog(onDismissRequest = { shown = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        FullScreenDialog({ shown = null }) {
             CrashReportPage(
                 title = stringResource(if (files.size == 1) R.string.crash_report else R.string.crash_reports),
                 text = text,
@@ -220,6 +220,7 @@ private fun CrashReportPage(title: String, text: String?, onBack: () -> Unit, on
         topBar = { PageTopBar(title, onBack) },
         bottomBar = {
             if (!text.isNullOrEmpty()) {
+                // Not Material's bottom app bar, which is for icons.
                 Surface {
                     Row(
                         Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
@@ -246,7 +247,12 @@ private fun CrashReportPage(title: String, text: String?, onBack: () -> Unit, on
         },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            GroupNote(stringResource(R.string.crash_report_note))
+            Text(
+                stringResource(R.string.crash_report_note),
+                Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
+            )
             HorizontalDivider()
             when {
                 text == null -> Unit
