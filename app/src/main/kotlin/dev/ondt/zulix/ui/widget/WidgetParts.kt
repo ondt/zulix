@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -63,6 +64,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.content.InterelementSpace
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.messageTextStyle
 
@@ -171,6 +173,18 @@ internal fun barHeight(): Dp = with(LocalDensity.current) { LocalTextStyle.curre
 /** Room between a widget's parts: the web app's 5px gaps, at 16/14 of its old 14px base. */
 internal val WidgetGap = 6.dp
 
+/**
+ * How far in a poll's options and a list's tasks start, as the lists of messages do there:
+ * 0.7em (rendered_markdown.css li).
+ */
+internal val WidgetRowInset = 11.dp
+
+/** Above and below each option and task, half the gap between two. */
+internal val WidgetRowPadding = WidgetGap / 2
+
+/** The web app has s below the question or title; what follows it here has [WidgetRowPadding] of its own. */
+private val HeaderBottom = InterelementSpace - WidgetRowPadding
+
 /** The question or title: 1.1em, semibold (widgets.css .poll-question-header). */
 @Composable
 internal fun headerStyle(): TextStyle {
@@ -203,18 +217,20 @@ internal fun WidgetHeader(
 ) {
     if (isEditing) {
         // The square buttons stretch to the field's height (align-self: stretch).
-        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(WidgetGap)) {
+        Row(Modifier.padding(bottom = HeaderBottom).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(WidgetGap)) {
             WidgetField(draft, onDraft, placeholder, Modifier.weight(1f).focusRequester(focus), ImeAction.Done, onSave)
             SquareButton(R.drawable.ic_close, stringResource(R.string.widget_cancel_edit), onCancel)
             // The web app shows save only once there's something to save.
             if (draft.text.isNotBlank()) SquareButton(R.drawable.ic_check, stringResource(R.string.widget_save), onSave)
         }
     } else if (text.isNotEmpty() || canEdit) {
-        Row(verticalAlignment = Alignment.Top) {
+        Row(Modifier.padding(bottom = HeaderBottom), verticalAlignment = Alignment.Top) {
             // Next to the pencil when it's one line; a longer one keeps the pencil by its first line, as in the web app.
             Text(
                 text,
-                Modifier.weight(1f, fill = false).heightIn(min = 32.dp).wrapContentHeight(Alignment.CenterVertically),
+                Modifier.weight(1f, fill = false)
+                    .heightIn(min = if (canEdit) 32.dp else 0.dp)
+                    .wrapContentHeight(Alignment.CenterVertically),
                 style = headerStyle(),
             )
             if (canEdit) {
@@ -325,12 +341,12 @@ internal fun Modifier.widgetClickable(label: String?, role: Role, onClick: () ->
 @Composable
 internal fun AddButton(text: String, enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = widgetColors
-    // At least as tall as a field; the bar stretches it to the field beside it. Material's 40dp
-    // minimum and 48dp layout don't apply.
+    // As tall as a field; the bar stretches it to the field beside it. Material's own minimum
+    // height, which would stretch the field instead, and its 48dp layout don't apply.
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
         OutlinedButton(
             onClick,
-            modifier.heightIn(min = barHeight()),
+            modifier.height(barHeight()),
             enabled = enabled,
             shape = RoundedCornerShape(4.dp),
             colors = ButtonDefaults.outlinedButtonColors(

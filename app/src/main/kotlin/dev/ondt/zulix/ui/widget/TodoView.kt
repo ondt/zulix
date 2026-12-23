@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
@@ -51,7 +53,7 @@ internal fun TodoView(list: TodoList, send: SendWidgetEvent?) {
     val focus = rememberEditFocus()
     val title = list.title ?: stringResource(R.string.todo_task_list)
 
-    Column(verticalArrangement = Arrangement.spacedBy(WidgetGap)) {
+    Column {
         WidgetHeader(
             text = title, canEdit = send != null && list.isYours, isEditing = send != null && list.isYours && draft.isEditing == true,
             editLabel = stringResource(R.string.todo_edit_title), placeholder = stringResource(R.string.todo_add_title),
@@ -81,8 +83,7 @@ internal fun TodoView(list: TodoList, send: SendWidgetEvent?) {
 private fun TaskRow(task: Task, onToggle: (() -> Unit)?) {
     val colors = widgetColors
     val style = LocalTextStyle.current
-    // The box sits in the middle of the first line, as the web app's lines up with its baseline.
-    val boxTop = with(LocalDensity.current) { ((style.lineHeight.toDp() - CheckboxSize) / 2).coerceAtLeast(0.dp) }
+    val line = with(LocalDensity.current) { style.lineHeight.toDp() }
     Row(
         Modifier
             .fillMaxWidth()
@@ -95,7 +96,7 @@ private fun TaskRow(task: Task, onToggle: (() -> Unit)?) {
                         .semantics { toggleableState = ToggleableState(task.isDone) }
                 },
             )
-            .padding(vertical = 3.dp),
+            .padding(start = WidgetRowInset, top = WidgetRowPadding, bottom = WidgetRowPadding),
         horizontalArrangement = Arrangement.spacedBy(WidgetGap),
         verticalAlignment = Alignment.Top,
     ) {
@@ -104,7 +105,8 @@ private fun TaskRow(task: Task, onToggle: (() -> Unit)?) {
             Checkbox(
                 task.isDone,
                 onCheckedChange = null,
-                Modifier.padding(top = boxTop),
+                // In the middle of the first line, as the web app's lines up with its baseline, without making it taller.
+                Modifier.size(CheckboxWidth, line).wrapContentSize(unbounded = true),
                 enabled = onToggle != null,
                 colors = CheckboxDefaults.colors(
                     checkedColor = colors.checkboxChecked,
@@ -116,15 +118,15 @@ private fun TaskRow(task: Task, onToggle: (() -> Unit)?) {
             )
         }
         val text = buildAnnotatedString {
-            withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = ZulixTheme.colors.textStrong)) { append(task.name) }
+            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = ZulixTheme.colors.textStrong)) { append(task.name) }
             if (task.description.isNotEmpty()) append(": ${task.description}")
         }
         Text(text, Modifier.weight(1f), style = style.copy(textDecoration = if (task.isDone) TextDecoration.LineThrough else null))
     }
 }
 
-/** Material's checkbox without its touch padding: an 18dp box in 2dp. */
-private val CheckboxSize = 20.dp
+/** Material's 18dp box with 1dp at the sides, whatever room Material leaves around it. */
+private val CheckboxWidth = 20.dp
 
 /** The web app's add-task bar: a task, its description, and "Add task", which a task the list has can't be added with. */
 @Composable
@@ -143,7 +145,7 @@ private fun NewTask(list: TodoList, draft: WidgetDraft, send: SendWidgetEvent) {
             nameFocus.requestFocus()
         }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.padding(top = WidgetRowPadding), Arrangement.spacedBy(4.dp)) {
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(WidgetGap),
             verticalArrangement = Arrangement.spacedBy(WidgetGap),

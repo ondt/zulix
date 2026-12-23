@@ -53,7 +53,7 @@ internal fun PollView(poll: Poll, names: (List<Int>) -> String, send: SendWidget
         poll.questionEvent(text)?.let { send?.invoke(it) { draft.giveBackHeading(text) } }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(WidgetGap)) {
+    Column {
         WidgetHeader(
             text = poll.question, canEdit = send != null && poll.isYours, isEditing = isEditing,
             editLabel = stringResource(R.string.poll_edit_question), placeholder = stringResource(R.string.poll_add_question),
@@ -64,7 +64,13 @@ internal fun PollView(poll: Poll, names: (List<Int>) -> String, send: SendWidget
             },
             onCancel = draft::stopEditing, onSave = ::save, focus = focus.requester,
         )
-        if (poll.isWaitingForQuestion) Text(stringResource(R.string.poll_please_wait), color = ZulixTheme.colors.textMuted)
+        if (poll.isWaitingForQuestion) {
+            Text(
+                stringResource(R.string.poll_please_wait),
+                Modifier.padding(vertical = WidgetRowPadding),
+                color = ZulixTheme.colors.textMuted,
+            )
+        }
         if (poll.options.isNotEmpty()) {
             Column {
                 poll.options.forEach { option -> OptionRow(option, names, send?.let { { it(poll.voteEvent(option.key)) {} } }) }
@@ -82,7 +88,7 @@ private fun OptionRow(option: PollOption, names: (List<Int>) -> String, onVote: 
         Modifier
             .fillMaxWidth()
             .then(if (onVote == null) Modifier else Modifier.widgetClickable(label, Role.Button, onVote))
-            .padding(vertical = 3.dp),
+            .padding(start = WidgetRowInset, top = WidgetRowPadding, bottom = WidgetRowPadding),
         horizontalArrangement = Arrangement.spacedBy(WidgetGap),
     ) {
         VoteCount(option.voterIds.size, option.isYourVote, Modifier.alignByBaseline())
@@ -100,8 +106,8 @@ private fun OptionRow(option: PollOption, names: (List<Int>) -> String, onVote: 
 }
 
 /**
- * The count, in a box like the web app's vote button: 25px square at least, its text 13px
- * semibold (widgets.css .poll-vote), so 28.5dp and 0.93 of the message text here.
+ * The count, in a box like the web app's vote button: its text semibold and 0.9285 of the message's,
+ * and the box 1.7857 times that at least (widgets.css .poll-vote), so 26.5dp.
  */
 @Composable
 private fun VoteCount(count: Int, isYours: Boolean, modifier: Modifier) {
@@ -110,7 +116,7 @@ private fun VoteCount(count: Int, isYours: Boolean, modifier: Modifier) {
     val description = pluralStringResource(R.plurals.poll_votes, count, count)
     Box(
         modifier
-            .defaultMinSize(minWidth = 28.5.dp, minHeight = 28.5.dp)
+            .defaultMinSize(minWidth = 26.5.dp, minHeight = 26.5.dp)
             .background(if (isYours) colors.yourVote else colors.button, shape)
             .border(2.dp, colors.voteBorder, shape)
             .padding(horizontal = 6.dp)
@@ -139,7 +145,7 @@ private fun NewOption(poll: Poll, draft: WidgetDraft, send: SendWidgetEvent) {
             send(it) { draft.giveBackEntry(option) }
         }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.padding(top = WidgetRowPadding), Arrangement.spacedBy(4.dp)) {
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(WidgetGap),
             verticalArrangement = Arrangement.spacedBy(WidgetGap),
