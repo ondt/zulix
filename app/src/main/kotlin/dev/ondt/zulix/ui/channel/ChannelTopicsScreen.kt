@@ -138,6 +138,9 @@ data class ChannelTopicsUiState(
 /** How fetching the list goes, and whether you asked for that. */
 private data class Refresh(val isRunning: Boolean, val isAsked: Boolean, val error: Throwable?)
 
+/** The channel's topics, or null while there are none to show, and whether any message is saved that tells how old they are. */
+private data class ListedRows(val realm: RealmState, val rows: List<ConversationRow>?, val isFromHistory: Boolean, val hasTimes: Boolean)
+
 /** Which topics to show, when it is, and for which time the list was opened. */
 private data class Viewed(val view: TopicView, val query: String, val today: LocalDate, val opened: Int)
 
@@ -211,21 +214,22 @@ class ChannelTopicsViewModel @AssistedInject constructor(
             ->
             val rows = shown.takeUnless { it.isFromHistory && it.topics.isEmpty() }
                 ?.let { realm.topicRows(channelId, it.topics, saved.orEmpty(), previews) }
-            Triple(realm, rows, shown.isFromHistory)
+            ListedRows(realm, rows, shown.isFromHistory, hasTimes = !saved.isNullOrEmpty())
         }
 
     // The saved list shows at once, and is fetched again quietly where events may not have kept it current.
-    val uiState: StateFlow<ChannelTopicsUiState?> = combine(topics, viewed, refresh) { (realm, rows, isFromHistory), viewed, refresh ->
+    val uiState: StateFlow<ChannelTopicsUiState?> = combine(topics, viewed, refresh) { topics, viewed, refresh ->
+        val (realm, rows) = topics
         if (seenIn != viewed.opened) seen.clear()
         seenIn = viewed.opened
         rows?.let(seen::update)
         ChannelTopicsUiState(
             realm,
-            groups = rows?.let { realm.topicGroups(it, viewed.view, viewed.query, seen, viewed.today) },
+            groups = rows?.let { realm.topicGroups(it, viewed.view, viewed.query, seen, viewed.today, topics.hasTimes) },
             hasTopics = !rows.isNullOrEmpty(),
             view = viewed.view,
             query = viewed.query,
-            isFetching = refresh.isRunning && (isFromHistory || refresh.isAsked),
+            isFetching = refresh.isRunning && (topics.isFromHistory || refresh.isAsked),
             error = refresh.error,
         )
     }.flowOn(Dispatchers.Default).stateIn(

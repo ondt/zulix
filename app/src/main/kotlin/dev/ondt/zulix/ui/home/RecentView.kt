@@ -76,6 +76,7 @@ import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupRow
+import dev.ondt.zulix.ui.components.LoadingSpinner
 import dev.ondt.zulix.ui.components.Mark
 import dev.ondt.zulix.ui.components.MentionMark
 import dev.ondt.zulix.ui.components.TextAction
@@ -162,6 +163,12 @@ fun RecentList(
         onMarkRead = { viewModel.markRead(row.conversation) },
         onMenu = { menuFor = row.conversation },
     )
+
+    if (ui.isLoading && !ui.hasAny) {
+        // Where the one of the first connection was a moment ago.
+        LoadingSpinner(Modifier.fillMaxSize().padding(32.dp), isSlow = true)
+        return
+    }
 
     // Above the keyboard, so that every match can be scrolled into view.
     LazyColumn(Modifier.fillMaxSize().imePadding(), listState, listPadding) {

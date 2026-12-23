@@ -57,6 +57,8 @@ data class RecentBase(
     val sort: RecentSort,
     /** Whether the server has older messages than the saved history. */
     val hasOlder: Boolean,
+    /** Whether nothing is saved yet: the first messages are on their way. */
+    val isLoading: Boolean,
 )
 
 /**
@@ -243,6 +245,7 @@ class HomeStates @Inject constructor(
             RecentFilters(saved.view, saved.includeDms, saved.unread, saved.participated, FolderFilter.of(saved.folder, realm.folders)),
             saved.sort,
             hasOlder = from != null && from > 0,
+            isLoading = from == null,
         )
     }
 
@@ -275,5 +278,6 @@ fun RecentBase.found(query: String): RecentUiState {
         outside = if (rows.isEmpty() && query.isEmpty()) realm.widenings(conversations, filters) else emptyList(),
         hasAny = conversations.isNotEmpty(),
         hasOlder = hasOlder,
+        isLoading = isLoading,
     )
 }

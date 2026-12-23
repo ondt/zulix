@@ -59,6 +59,8 @@ data class RecentUiState(
     val hasAny: Boolean,
     /** Whether the server has older messages, which none of this counts. */
     val hasOlder: Boolean,
+    /** Whether nothing is saved yet, so that it isn't known whether there is any conversation. */
+    val isLoading: Boolean,
 )
 
 /** The recent conversations view, as a tab or a screen of its own. */

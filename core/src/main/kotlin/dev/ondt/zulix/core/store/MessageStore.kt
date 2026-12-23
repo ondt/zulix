@@ -340,9 +340,10 @@ class MessageStore(
             onError(e)
             return
         }
-        _from.value = meta?.from
         _senders.value = newestByKey.values.associate { (row, _) -> row.conversation to row.senders }
         _newest.value = newestInOrder().associate { (row, message) -> row.conversation to message }
+        // Last: once it's there, no conversations in [newest] means that there are none.
+        _from.value = meta?.from
     }
 
     /**

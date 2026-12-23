@@ -90,7 +90,7 @@ class TopicViewSettings @Inject constructor(@ApplicationContext context: Context
     }
 }
 
-/** In the order of the list. [OTHERS] is everything under [NEW] while the list is sorted by name. */
+/** In the order of the list. [OTHERS] is everything under [NEW] while the list is sorted by name, or when nobody knows yet how old it is. */
 enum class TopicSection { NEW, TODAY, YESTERDAY, LAST_WEEK, OLDER, OTHERS }
 
 data class TopicGroup(val section: TopicSection, val rows: List<ConversationRow>)
@@ -148,7 +148,8 @@ internal fun RealmState.topicRows(
 
 /**
  * [rows], the newest first, as the list shows them: topics with unread messages, then the rest by when
- * they were last written in. Muted ones are always among the rest.
+ * they were last written in. Muted ones are always among the rest. Without [hasTimes] no messages are saved
+ * yet, so when that was isn't known, nor that it's long ago.
  */
 internal fun RealmState.topicGroups(
     rows: List<ConversationRow>,
@@ -156,6 +157,7 @@ internal fun RealmState.topicGroups(
     query: String,
     seen: SeenUnread,
     today: LocalDate,
+    hasTimes: Boolean,
 ): List<TopicGroup> {
     val (new, rest) = rows.filter { shows(it, view, query, seen) }.partition { it in seen && !it.isMuted }
     return buildList {
@@ -171,7 +173,7 @@ internal fun RealmState.topicGroups(
             // What's read has nothing to sort by.
             TopicSort.UNREAD, TopicSort.LAST_MESSAGE -> {
                 group(TopicSection.NEW, if (view.sort == TopicSort.UNREAD) new.sortedByDescending(seen::most) else new)
-                val sections = periods(rest, today)
+                val sections = if (hasTimes) periods(rest, today) else rest.map { TopicSection.OTHERS }
                 rest.indices.groupBy { sections[it] }.toSortedMap().forEach { (section, indices) -> group(section, indices.map(rest::get)) }
             }
         }
