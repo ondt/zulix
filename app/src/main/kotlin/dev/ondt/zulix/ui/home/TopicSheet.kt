@@ -26,7 +26,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
@@ -82,7 +81,7 @@ internal fun TopicSheet(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp).semantics { heading() },
                 maxLines = 4,
                 overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Normal),
+                style = MaterialTheme.typography.titleLarge,
                 fontStyle = conversation.nameStyle,
             )
             if (topic != null) {

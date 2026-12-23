@@ -219,7 +219,10 @@ fun StorageDetailsContent(
     }
     Group {
         GroupRow(below = { Text(partSummary(usage)) }) {
-            Text(stringResource(R.string.storage_size_and_share, size(usage.bytes), share(usage.bytes, report.total)), style = LargeTitle)
+            Text(
+                stringResource(R.string.storage_size_and_share, size(usage.bytes), share(usage.bytes, report.total)),
+                style = MaterialTheme.typography.titleLarge,
+            )
         }
     }
 

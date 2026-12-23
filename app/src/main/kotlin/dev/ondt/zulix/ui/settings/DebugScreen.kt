@@ -15,6 +15,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -237,7 +238,7 @@ private fun MainSwitch(title: String, isOn: Boolean, onChange: (Boolean) -> Unit
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, Modifier.weight(1f), style = LargeTitle, color = if (isOn) colors.onSelected else colors.text)
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, color = if (isOn) colors.onSelected else colors.text)
         Switch(isOn, onCheckedChange = null)
     }
 }

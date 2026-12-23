@@ -84,7 +84,6 @@ import dev.ondt.zulix.ui.components.ChannelSquare
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.UnreadCount
-import dev.ondt.zulix.ui.components.controlLabel
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.groupShapes
 import dev.ondt.zulix.ui.components.topicNameText
@@ -217,7 +216,11 @@ private fun LeftOutHeading(count: Int, modifier: Modifier) = Row(
     verticalAlignment = Alignment.CenterVertically,
 ) {
     AppIcon(R.drawable.ic_symbol_visibility_off, size = 18.dp, tint = ZulixTheme.colors.sectionHeading)
-    Text(stringResource(R.string.recent_left_out, count), color = ZulixTheme.colors.sectionHeading, style = controlLabel)
+    Text(
+        stringResource(R.string.recent_left_out, count),
+        color = ZulixTheme.colors.sectionHeading,
+        style = MaterialTheme.typography.labelLarge,
+    )
 }
 
 /** In place of the rows: what the view leaves out, and a button to include each. Not EmptyState, which scrolls by itself. */
@@ -274,8 +277,8 @@ private fun NothingLeft(ui: RecentUiState, viewModel: RecentViewModel) = Column(
                     UnreadCount(count, colors.listBadge, description = R.plurals.recent_count)
                 }
                 val include = stringResource(R.string.recent_include_what, stringResource(name))
-                TextButton({ viewModel.include(reason) }, contentPadding = PaddingValues(horizontal = 12.dp)) {
-                    Text(stringResource(R.string.recent_include), Modifier.semantics { contentDescription = include }, style = controlLabel)
+                TextButton({ viewModel.include(reason) }) {
+                    Text(stringResource(R.string.recent_include), Modifier.semantics { contentDescription = include })
                 }
             }
         }

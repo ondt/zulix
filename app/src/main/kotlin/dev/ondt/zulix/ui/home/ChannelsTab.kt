@@ -70,7 +70,6 @@ import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.channelPresses
-import dev.ondt.zulix.ui.components.controlLabel
 import dev.ondt.zulix.ui.components.foldLabel
 import dev.ondt.zulix.ui.components.foldState
 import dev.ondt.zulix.ui.components.groupItems
@@ -239,13 +238,14 @@ private fun KindMenu(kind: ChannelKind, onChoose: (ChannelKind) -> Unit) = Box {
         colors = tonalColors(),
         contentPadding = PaddingValues(start = 20.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
     ) {
-        Text(stringResource(kind.label), style = controlLabel)
+        Text(stringResource(kind.label))
         Spacer(Modifier.width(8.dp))
         AppIcon(R.drawable.ic_symbol_keyboard_arrow_down, size = 20.dp, contentDescription = stringResource(R.string.channels_which))
     }
     ChoiceMenu(isOpen, { isOpen = false }, ChannelKind.entries.map { it to stringResource(it.label) }, kind, onChoose)
 }
 
+/** Not Material's violet, which would make the button of every row look chosen. */
 @Composable
 private fun tonalColors() = ButtonDefaults.filledTonalButtonColors(ZulixTheme.colors.sheetButton, ZulixTheme.colors.text)
 
@@ -405,8 +405,8 @@ private fun AvailableRow(
         FilledTonalButton(
             onSubscribe,
             colors = tonalColors(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-        ) { Text(stringResource(R.string.channels_subscribe), style = controlLabel, maxLines = 1) }
+            contentPadding = ButtonDefaults.SmallContentPadding,
+        ) { Text(stringResource(R.string.channels_subscribe), maxLines = 1) }
     }
     val canSubscribe = remember(realm, channel) { realm.canRead(channel) }
     ChannelLine(

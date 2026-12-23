@@ -75,7 +75,7 @@ private fun Recent(
     if (recent.isEmpty()) return
     var showsAll by rememberSaveable { mutableStateOf(false) }
     GroupHeading(stringResource(heading)) {
-        TextButton({ onClear(recent) }) { Text(stringResource(R.string.search_recent_clear), style = MaterialTheme.typography.labelLarge) }
+        TextButton({ onClear(recent) }) { Text(stringResource(R.string.search_recent_clear)) }
     }
     // A row that says there's one more would take as much room as that one.
     val shown = if (showsAll || recent.size <= most + 1) recent else recent.take(most)

@@ -494,7 +494,7 @@ fun AboutContent(featureLevel: Int?, onBack: () -> Unit, onVersionClick: () -> U
                         if (featureLevel != null) Text(stringResource(R.string.settings_server, featureLevel))
                     }
                 },
-            ) { Text(stringResource(R.string.app_name), style = LargeTitle) }
+            ) { Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge) }
         }
         GroupHeading(stringResource(R.string.settings_about_credits))
         Group {
