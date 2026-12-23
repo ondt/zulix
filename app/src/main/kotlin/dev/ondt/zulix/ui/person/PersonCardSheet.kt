@@ -46,6 +46,7 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.WithPresence
+import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.compose.mention
 import dev.ondt.zulix.ui.feed.EmojiView
 import dev.ondt.zulix.ui.feed.MessageAction
@@ -56,7 +57,6 @@ import dev.ondt.zulix.ui.toScreen
 import kotlinx.coroutines.launch
 
 private val PictureSize = 64.dp
-private const val LARGE_FONT = 1.3f
 
 /**
  * The card of the person [viewModel] has open, if any: who they are and what you can do with them, as
@@ -133,7 +133,7 @@ private fun PersonCardSheet(
             if (user != null && !user.isDeleted) Status(user.id, realm)
             if (actions.isNotEmpty()) {
                 // Four beside each other have no room for whole words in large text.
-                val perRow = if (LocalDensity.current.fontScale >= LARGE_FONT) 2 else actions.size
+                val perRow = if (isLargeFont()) 2 else actions.size
                 Column(Modifier.padding(horizontal = SheetMargin).padding(top = 16.dp), Arrangement.spacedBy(8.dp)) {
                     actions.chunked(perRow).forEach { row ->
                         TileRow(row, Modifier) { action, shift ->

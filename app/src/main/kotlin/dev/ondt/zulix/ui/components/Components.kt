@@ -14,8 +14,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -332,8 +334,36 @@ fun ChannelIcon(channel: Channel?, modifier: Modifier = Modifier, size: Dp = 18.
     )
 }
 
+/** A page with nothing on it, and what to do about it. It scrolls, for small screens and large text. */
 @Composable
 fun EmptyState(
+    @DrawableRes icon: Int,
+    title: String,
+    modifier: Modifier = Modifier,
+    text: String? = null,
+    action: String? = null,
+    onAction: () -> Unit = {},
+    secondAction: String? = null,
+    onSecondAction: () -> Unit = {},
+    bottomPadding: Dp = 0.dp,
+) = Column(
+    modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = bottomPadding),
+    verticalArrangement = Arrangement.Center,
+) {
+    EmptyMessage(
+        icon,
+        title,
+        text = text,
+        action = action,
+        onAction = onAction,
+        secondAction = secondAction,
+        onSecondAction = onSecondAction,
+    )
+}
+
+/** The same where something else scrolls, such as a list with a field or chips above it. */
+@Composable
+fun EmptyMessage(
     @DrawableRes icon: Int,
     title: String,
     modifier: Modifier = Modifier,
@@ -343,22 +373,34 @@ fun EmptyState(
     /** A quieter one, below [action]. */
     secondAction: String? = null,
     onSecondAction: () -> Unit = {},
-    bottomPadding: Dp = 0.dp,
+) = Column(
+    modifier.fillMaxWidth().padding(32.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.spacedBy(8.dp),
 ) {
-    Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = bottomPadding).padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
-    ) {
-        AppIcon(icon, size = 48.dp, tint = MaterialTheme.colorScheme.primary)
-        Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-        if (text != null) {
-            Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-        }
-        if (action != null) MainButton(action, onAction, Modifier.padding(top = 8.dp))
-        if (secondAction != null) TextAction(secondAction, onSecondAction)
+    AppIcon(icon, size = 48.dp, tint = MaterialTheme.colorScheme.primary)
+    Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+    if (text != null) {
+        Text(
+            text,
+            // Short lines read better in the middle.
+            Modifier.widthIn(max = 280.dp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+        )
     }
+    if (action != null) MainButton(action, onAction, Modifier.padding(top = 8.dp))
+    if (secondAction != null) TextAction(secondAction, onSecondAction)
 }
+
+/** In a list that a field above it filters. */
+@Composable
+fun NoMatches(modifier: Modifier = Modifier) = EmptyMessage(R.drawable.ic_symbol_filter_alt, stringResource(R.string.no_matches), modifier)
+
+/** Whether text is so large that some rows need another layout. */
+@Composable
+fun isLargeFont() = LocalDensity.current.fontScale > 1.3f
 
 /** An error in words a person can act on. */
 @Composable

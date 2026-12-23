@@ -18,6 +18,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.InputChip
@@ -74,7 +76,9 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.ChannelSquare
+import dev.ondt.zulix.ui.components.FilterField
 import dev.ondt.zulix.ui.components.MainButton
+import dev.ondt.zulix.ui.components.NoMatches
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.TopicCheckTransformation
 import dev.ondt.zulix.ui.components.topicNameText
@@ -371,7 +375,8 @@ private fun RecipientPicker(
     onStart: (Conversation) -> Unit,
     forwarding: Forwarding?,
 ) {
-    var query by rememberSaveable { mutableStateOf("") }
+    val field = rememberTextFieldState()
+    val query = field.text.toString()
     var pickedIds by rememberSaveable { mutableStateOf(emptyList<Int>()) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
@@ -386,19 +391,10 @@ private fun RecipientPicker(
     }
 
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(
-            query,
-            { query = it },
-            Modifier.fillMaxWidth().focusRequester(focus),
-            placeholder = {
-                Text(
-                    stringResource(if (forwarding == null) R.string.new_conversation_filter else R.string.forward_filter),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            },
-            leadingIcon = { AppIcon(R.drawable.ic_symbol_filter_alt) },
-            singleLine = true,
+        FilterField(
+            field,
+            stringResource(if (forwarding == null) R.string.new_conversation_filter else R.string.forward_filter),
+            Modifier.focusRequester(focus),
         )
         if (pickedIds.isNotEmpty()) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
@@ -452,16 +448,14 @@ private fun RecipientPicker(
             items(people, key = { "u${it.id}" }) { user ->
                 PickerRow(user.name, {
                     pickedIds = pickedIds + user.id
-                    query = ""
+                    field.clearText()
                 }, realm.statusEmojiOf(user.id)) {
                     Avatar(user.avatarUrl?.let { absoluteUrl(it) }, 28.dp)
                 }
             }
         }
         if (people.isEmpty() && ((channels.isEmpty() && recent.isEmpty()) || pickedIds.isNotEmpty())) {
-            item(key = "none") {
-                Text(stringResource(R.string.no_matches), Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            item(key = "none") { NoMatches() }
         }
     }
 }

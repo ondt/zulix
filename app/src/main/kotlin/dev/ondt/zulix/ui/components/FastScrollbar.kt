@@ -86,18 +86,7 @@ fun FastScrollbar(state: LazyGridState, label: (firstVisibleIndex: Int) -> Strin
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
                 if (dragging) {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        shadowElevation = 4.dp,
-                    ) {
-                        Text(
-                            label(state.firstVisibleItemIndex),
-                            Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                            style = MaterialTheme.typography.titleSmall,
-                            maxLines = 1,
-                        )
-                    }
+                    FloatingNote { Text(label(state.firstVisibleItemIndex), style = MaterialTheme.typography.titleSmall, maxLines = 1) }
                 }
                 Box(
                     Modifier.size(TOUCH_WIDTH, THUMB_HEIGHT).pointerInput(track) {

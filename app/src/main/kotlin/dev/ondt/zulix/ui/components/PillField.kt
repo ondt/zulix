@@ -1,6 +1,7 @@
 package dev.ondt.zulix.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -24,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -42,9 +44,20 @@ fun FieldTopBar(start: @Composable RowScope.() -> Unit = {}, hasStart: Boolean =
     field()
 }
 
+/** Moves an icon's touch area so that the icon is as far from a field's ends as in Material's search bar. */
+val PillIconInset = 4.dp
+
+/** The color of a [PillField], and of the other fields that look like it. */
+@Composable
+fun pillFieldColor(isActive: Boolean) =
+    if (isActive) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainerHigh
+
 /**
  * Material's search bar: a 56dp pill that searches, or finds something in the list below it. While it
  * [isActive] it's a step lighter. Once it has text, a cross that clears it is at its end, in place of [end].
+ *
+ * Not SearchBarDefaults.InputField: that one always has the keyboard's Search key, and belongs to a bar that
+ * expands over the screen, while this one filters what's under it.
  */
 @Composable
 fun PillField(
@@ -55,8 +68,6 @@ fun PillField(
     modifier: Modifier = Modifier,
     imeAction: ImeAction = ImeAction.Done,
     onKeyboardAction: KeyboardActionHandler? = null,
-    container: Color = if (isActive) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainerHigh,
-    activeContainer: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
     end: (@Composable () -> Unit)? = null,
     start: @Composable () -> Unit,
 ) {
@@ -66,11 +77,18 @@ fun PillField(
         state,
         modifier,
         placeholder = { Text(hint, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge) },
-        leadingIcon = start,
+        leadingIcon = { Box(Modifier.padding(start = PillIconInset)) { start() } },
         trailingIcon = if (state.text.isEmpty()) {
-            end
+            end?.let { { Box(Modifier.padding(end = PillIconInset)) { it() } } }
         } else {
-            { AppIconButton(R.drawable.ic_symbol_close, clearLabel, { state.clearText() }) }
+            {
+                AppIconButton(
+                    R.drawable.ic_symbol_close,
+                    clearLabel,
+                    { state.clearText() },
+                    Modifier.padding(end = PillIconInset),
+                )
+            }
         },
         textStyle = MaterialTheme.typography.bodyLarge,
         lineLimits = TextFieldLineLimits.SingleLine,
@@ -80,8 +98,8 @@ fun PillField(
         // With large text the field grows, and keeps the text off its edges.
         contentPadding = PaddingValues(vertical = 8.dp),
         colors = TextFieldDefaults.colors(
-            focusedContainerColor = activeContainer,
-            unfocusedContainerColor = container,
+            focusedContainerColor = pillFieldColor(true),
+            unfocusedContainerColor = pillFieldColor(isActive),
             focusedIndicatorColor = Color.Transparent,
             unfocusedIndicatorColor = Color.Transparent,
             focusedPlaceholderColor = quiet,
@@ -93,3 +111,15 @@ fun PillField(
         ),
     )
 }
+
+/** A [PillField] that filters the list below it as you type. */
+@Composable
+fun FilterField(state: TextFieldState, hint: String, modifier: Modifier = Modifier, onKeyboardAction: KeyboardActionHandler? = null) =
+    PillField(
+        state,
+        hint,
+        stringResource(R.string.recent_clear_filter),
+        isActive = state.text.isNotEmpty(),
+        modifier.fillMaxWidth(),
+        onKeyboardAction = onKeyboardAction,
+    ) { AppIcon(R.drawable.ic_symbol_filter_alt) }

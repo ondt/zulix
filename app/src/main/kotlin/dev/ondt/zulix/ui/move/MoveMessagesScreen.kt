@@ -31,6 +31,7 @@ import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -95,10 +96,13 @@ import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.ChannelSquare
 import dev.ondt.zulix.ui.components.ConfirmDialog
+import dev.ondt.zulix.ui.components.FilterField
+import dev.ondt.zulix.ui.components.NoMatches
 import dev.ondt.zulix.ui.components.RequestButton
 import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.RequestErrorBanner
 import dev.ondt.zulix.ui.components.ServerRequest
+import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.TopicCheckOutput
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.topicNameText
@@ -230,7 +234,7 @@ private fun Origin(from: Conversation.Topic, realm: RealmState) = Column(Modifie
 @Composable
 private fun ChannelField(channel: Channel?, isEnabled: Boolean, targets: () -> List<Channel>, onPick: (Channel) -> Unit) {
     var isOpen by rememberSaveable { mutableStateOf(false) }
-    val shape = RoundedCornerShape(4.dp)
+    val shape = MaterialTheme.shapes.extraSmall
     val alpha = if (isEnabled) 1f else DISABLED
     val outline = MaterialTheme.colorScheme.outline
     Column(
@@ -262,18 +266,16 @@ private fun ChannelPicker(channels: List<Channel>, onPick: (Channel) -> Unit, on
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     AppBottomSheet(onDismiss, sheet) {
-        var query by rememberSaveable { mutableStateOf("") }
+        val field = rememberTextFieldState()
+        val query = field.text.toString()
         val choices = remember(channels) { channels.map { Choice(it, it.name.folded()) } }
         val shown = remember(choices, query) { filterWords(query).let { words -> choices.filter { it.matches(words) } } }
         // As tall whatever the filter leaves, so that the field stays where it is.
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.9f)) {
-            OutlinedTextField(
-                query,
-                { query = it },
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp),
-                placeholder = { Text(stringResource(R.string.move_channel_filter)) },
-                leadingIcon = { AppIcon(R.drawable.ic_symbol_filter_alt) },
-                singleLine = true,
+            FilterField(
+                field,
+                stringResource(R.string.move_channel_filter),
+                Modifier.padding(horizontal = SheetMargin).padding(bottom = 8.dp),
             )
             LazyColumn(Modifier.fillMaxSize()) {
                 items(shown, key = { it.value.id }) { choice ->
@@ -286,15 +288,7 @@ private fun ChannelPicker(channels: List<Channel>, onPick: (Channel) -> Unit, on
                         }
                     }) { ChannelSquare(channel, 28.dp, plainSize = 20.dp) }
                 }
-                if (shown.isEmpty()) {
-                    item {
-                        Text(
-                            stringResource(R.string.no_matches),
-                            Modifier.padding(16.dp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+                if (shown.isEmpty()) item { NoMatches() }
             }
         }
     }
@@ -369,7 +363,7 @@ private fun TopicField(
             MoveProblem.CHANNEL_TIME_UP, null -> Unit
         }
         if (suggestions.isNotEmpty()) {
-            val shape = RoundedCornerShape(4.dp)
+            val shape = MaterialTheme.shapes.extraSmall
             Column(
                 Modifier.fillMaxWidth().padding(top = 4.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceContainer)
                     .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape).heightIn(max = 220.dp).verticalScroll(
@@ -469,7 +463,7 @@ private fun UnsubscribedWarning(people: Unsubscribed, realm: RealmState, request
 /** Something to know before confirming. */
 @Composable
 private fun Warning(text: String, content: @Composable ColumnScope.() -> Unit = {}) = Row(
-    Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(12.dp),
+    Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(12.dp),
     horizontalArrangement = Arrangement.spacedBy(10.dp),
 ) {
     AppIcon(R.drawable.ic_symbol_error, tint = MaterialTheme.colorScheme.onSurfaceVariant)

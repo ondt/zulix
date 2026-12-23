@@ -33,8 +33,6 @@ data class ZulixColors(
     val tabBadge: Color,
     /** Digits on [tabBadge]. */
     val tabBadgeText: Color,
-    /** Around what floats over messages and lists. A shadow doesn't show on the dark theme, so there it has a line. */
-    val floatingBorder: Color,
     /** The bar above each conversation's messages in a feed. */
     val topicBar: Color,
     /** Behind a feed's messages, so between them and the next [topicBar]. */
@@ -225,7 +223,6 @@ val LightColors = ZulixColors(
     countBadgeText = hsl(0, 0, 0, 90),
     tabBadge = hsl(240, 10, 50), // 4.6:1 with white
     tabBadgeText = Color.White,
-    floatingBorder = Color.Transparent,
     topicBar = LightRoles.surface,
     feedBackground = LightRoles.surface,
     unreadCard = LightRoles.surfaceContainer,
@@ -278,7 +275,6 @@ val DarkColors = ZulixColors(
     countBadgeText = hsl(0, 0, 100, 85),
     tabBadge = Color(0xFF6A6A98), // 3.6:1 on the bar, 5.0:1 with white
     tabBadgeText = Color.White,
-    floatingBorder = hsl(0, 0, 100, 16),
     topicBar = DarkRoles.surface,
     feedBackground = DarkRoles.surface,
     unreadCard = DarkRoles.surfaceContainerHighest,

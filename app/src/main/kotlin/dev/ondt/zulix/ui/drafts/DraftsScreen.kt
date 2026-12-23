@@ -90,6 +90,7 @@ import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.ConfirmDialog
 import dev.ondt.zulix.ui.components.ConnectionNotice
 import dev.ondt.zulix.ui.components.EmptyState
+import dev.ondt.zulix.ui.components.LoadingSpinner
 import dev.ondt.zulix.ui.components.NoticeMargin
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
@@ -216,7 +217,7 @@ fun DraftsContent(
                 drafts.isEmpty() -> EmptyState(R.drawable.ic_symbol_edit_note, stringResource(R.string.drafts_empty), text = note)
 
                 // The conversations' names come with it.
-                realm == null -> Box(Modifier.fillMaxSize().loadingSemantics(), Alignment.Center) { CircularProgressIndicator() }
+                realm == null -> LoadingSpinner()
 
                 else -> {
                     val (here, others) = remember(drafts, from) { drafts.partition { from != null && it.conversation == from } }

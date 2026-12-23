@@ -146,7 +146,7 @@ internal fun TotalRow(label: String, value: String?, below: @Composable () -> Un
  */
 @Composable
 private fun SharesBar(report: StorageReport?) {
-    val shape = RoundedCornerShape(4.dp)
+    val shape = MaterialTheme.shapes.extraSmall
     val modifier = Modifier.fillMaxWidth().height(24.dp).clip(shape)
     if (report == null || report.total == 0L) {
         Box(modifier.background(MaterialTheme.colorScheme.outlineVariant))

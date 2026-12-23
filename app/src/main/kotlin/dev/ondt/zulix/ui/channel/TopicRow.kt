@@ -52,12 +52,12 @@ import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.Mark
 import dev.ondt.zulix.ui.components.MentionMark
 import dev.ondt.zulix.ui.components.UnreadCount
+import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.markSize
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.content.InlineText
 import dev.ondt.zulix.ui.feed.MutedAvatar
 import dev.ondt.zulix.ui.home.ConversationRow
-import dev.ondt.zulix.ui.home.LARGE_FONT
 import dev.ondt.zulix.ui.home.nameStyle
 import dev.ondt.zulix.ui.home.recentTime
 import dev.ondt.zulix.ui.home.symbol
@@ -142,7 +142,7 @@ internal fun TopicRow(
 private fun NewTopic(row: ConversationRow, realm: RealmState, times: TopicTimes, onMarkRead: () -> Unit) {
     val colors = ZulixTheme.colors
     val isUnread = row.unread > 0
-    val isLarge = LocalDensity.current.fontScale > LARGE_FONT
+    val isLarge = isLargeFont()
     val time = @Composable {
         // Before its message is known, so is the time.
         val sentAt = row.lastMessageAt
@@ -240,7 +240,7 @@ private fun LastMessage(message: Message, realm: RealmState, picture: Dp, modifi
 
 @Composable
 private fun ReadTopic(row: ConversationRow, section: TopicSection, realm: RealmState, times: TopicTimes) {
-    val isLarge = LocalDensity.current.fontScale > LARGE_FONT
+    val isLarge = isLargeFont()
     val name = @Composable { modifier: Modifier ->
         val topic = row.conversation as Conversation.Topic
         Text(

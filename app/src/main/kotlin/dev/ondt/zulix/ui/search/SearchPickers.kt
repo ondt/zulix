@@ -57,10 +57,13 @@ import dev.ondt.zulix.core.model.SearchTerm
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppBottomSheet
+import dev.ondt.zulix.ui.components.AppDatePicker
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.ChannelSquare
+import dev.ondt.zulix.ui.components.FilterField
+import dev.ondt.zulix.ui.components.FirstDay
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupMargin
@@ -73,10 +76,8 @@ import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.compose.folded
-import dev.ondt.zulix.ui.feed.CalendarHeight
 import dev.ondt.zulix.ui.feed.StatusEmojiView
 import dev.ondt.zulix.ui.feed.statusEmojiOf
-import dev.ondt.zulix.ui.feed.windowHeight
 import dev.ondt.zulix.ui.home.nameStyle
 import dev.ondt.zulix.ui.home.recentTime
 import dev.ondt.zulix.ui.newconversation.Choice
@@ -145,18 +146,7 @@ private fun Modifier.startingAtIcon() = layout { measurable, constraints ->
     layout(button.width - space, button.height) { button.placeRelative(-space, 0) }
 }
 
-/** Filters the list below it. */
-@Composable
-private fun FilterField(state: TextFieldState, hint: String) {
-    var isFocused by remember { mutableStateOf(false) }
-    PillField(
-        state,
-        hint,
-        stringResource(R.string.recent_clear_filter),
-        isActive = isFocused || state.text.isNotEmpty(),
-        Modifier.fillMaxWidth().padding(horizontal = GroupMargin).padding(bottom = 8.dp).onFocusChanged { isFocused = it.isFocused },
-    ) { AppIcon(R.drawable.ic_symbol_filter_alt) }
-}
+private val FieldPlace = Modifier.padding(horizontal = GroupMargin).padding(bottom = 8.dp)
 
 @Composable
 private fun rememberWords(state: TextFieldState): List<String> {
@@ -200,7 +190,7 @@ private fun PickPerson(realm: RealmState, viewModel: SearchViewModel, onPick: (L
     PickerSheet(onDismiss, back.takeIf { person != null }) {
         if (person == null) {
             PickerTitle(stringResource(R.string.search_person))
-            FilterField(query, stringResource(R.string.search_filter_people))
+            FilterField(query, stringResource(R.string.search_filter_people), FieldPlace)
             val recent = remember { viewModel.recentPeople(realm) }
             ChoiceList(
                 recent,
@@ -264,7 +254,7 @@ private fun PickChannel(realm: RealmState, viewModel: SearchViewModel, onPick: (
             return@PickerSheet
         }
         PickerTitle(stringResource(R.string.search_channel))
-        FilterField(query, stringResource(R.string.search_filter_channels))
+        FilterField(query, stringResource(R.string.search_filter_channels), FieldPlace)
         val recent = remember { viewModel.recentChannels(realm) }
         ChoiceList(
             recent,
@@ -302,7 +292,7 @@ private fun Topics(channel: Channel, realm: RealmState, viewModel: SearchViewMod
     val now = remember { Instant.now() }
     val use24Hour = use24HourTime(realm.settings)
     PickerTitle(channel.name, onBack) { ChannelSquare(channel, 32.dp, plainSize = 24.dp) }
-    FilterField(query, stringResource(R.string.search_filter_topics))
+    FilterField(query, stringResource(R.string.search_filter_topics), FieldPlace)
     LazyColumn(contentPadding = PaddingValues(top = 4.dp)) {
         groupItems(shown, key = { it.name }) { topic, shapes ->
             GroupRow(
@@ -369,39 +359,15 @@ private fun PickMore(onPick: (List<SearchTerm>) -> Unit, onDismiss: () -> Unit) 
     ChoiceSheet(R.string.search_more_title, choices, onPick, onDismiss)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PickDate(onPick: (LocalDate) -> Unit, onDismiss: () -> Unit) {
     val today = remember { LocalDate.now() }
-    val state = rememberDatePickerState(
-        initialSelectedDate = today,
-        yearRange = FIRST_YEAR..today.year,
-        // The calendar doesn't fit on a phone held sideways.
-        initialDisplayMode = if (windowHeight() < CalendarHeight) DisplayMode.Input else DisplayMode.Picker,
-        selectableDates = remember(today) {
-            object : SelectableDates {
-                // Midnight in UTC.
-                override fun isSelectableDate(utcTimeMillis: Long) =
-                    Instant.ofEpochMilli(utcTimeMillis).atOffset(ZoneOffset.UTC).toLocalDate() <= today
-                override fun isSelectableYear(year: Int) = year <= today.year
-            }
-        },
+    AppDatePicker(
+        stringResource(R.string.search_date_title),
+        today,
+        FirstDay..today,
+        stringResource(R.string.search_date_pick),
+        onPick,
+        onDismiss,
     )
-    val day = state.getSelectedDate()
-    DatePickerDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = { TextAction(stringResource(R.string.search_date_pick), { day?.let(onPick) }, enabled = day != null) },
-        dismissButton = { TextAction(stringResource(R.string.cancel), onDismiss) },
-    ) {
-        DatePicker(
-            state,
-            Modifier.verticalScroll(rememberScrollState()),
-            title = {
-                Text(stringResource(R.string.search_date_title), Modifier.padding(start = 24.dp, end = 12.dp, top = 16.dp))
-            },
-        )
-    }
 }
-
-/** Zulip began in 2012, but imported messages can be older. */
-private const val FIRST_YEAR = 2000

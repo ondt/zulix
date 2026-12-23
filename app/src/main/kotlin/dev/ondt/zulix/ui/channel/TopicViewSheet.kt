@@ -29,6 +29,7 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.ChoiceGroup
+import dev.ondt.zulix.ui.components.FilterField
 import dev.ondt.zulix.ui.components.PillField
 import dev.ondt.zulix.ui.components.PlainSwitch
 import dev.ondt.zulix.ui.components.SheetHeading
@@ -44,12 +45,13 @@ internal fun TopicViewSheet(view: TopicView, viewModel: ChannelTopicsViewModel, 
     val sheet = rememberModalBottomSheetState()
     val scope = rememberCoroutineScope()
     ViewSheet(onDismiss, onReset = if (isDefault) null else viewModel::resetView, sheet) {
-        FindField(
+        FilterField(
             viewModel.field,
+            stringResource(R.string.topics_find),
             // Half open, the keyboard would cover the field.
-            onFocus = { scope.launch { sheet.expand() } },
+            Modifier.padding(horizontal = SheetMargin).onFocusChanged { if (it.isFocused) scope.launch { sheet.expand() } },
             // To what it found, which the sheet covers.
-            onDone = {
+            onKeyboardAction = {
                 scope.launch {
                     sheet.hide()
                     onDismiss()
@@ -76,22 +78,6 @@ internal fun TopicViewSheet(view: TopicView, viewModel: ChannelTopicsViewModel, 
             viewModel.changeView { it.copy(sort = chosen) }
         }, Modifier.padding(horizontal = SheetMargin))
     }
-}
-
-@Composable
-private fun FindField(field: TextFieldState, onFocus: () -> Unit, onDone: () -> Unit) {
-    // The other fields' colors would hardly show on a sheet.
-    val container = MaterialTheme.colorScheme.surfaceContainerHighest
-    PillField(
-        field,
-        stringResource(R.string.topics_find),
-        clearLabel = stringResource(R.string.recent_clear_filter),
-        isActive = false,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = SheetMargin).onFocusChanged { if (it.isFocused) onFocus() },
-        onKeyboardAction = { onDone() },
-        container = container,
-        activeContainer = container,
-    ) { AppIcon(R.drawable.ic_symbol_filter_alt) }
 }
 
 private val ResolvedFilter.label

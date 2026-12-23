@@ -228,7 +228,7 @@ private fun MainSwitch(title: String, isOn: Boolean, onChange: (Boolean) -> Unit
     val container by animateColorAsState(if (isOn) colors.secondaryContainer else colors.surfaceContainer, label = "main switch")
     Row(
         Modifier.fillMaxWidth().padding(start = GroupMargin, end = GroupMargin, bottom = GroupMargin)
-            .clip(RoundedCornerShape(28.dp)).background(container)
+            .clip(MaterialTheme.shapes.extraLarge).background(container)
             .toggleable(isOn, role = Role.Switch, onValueChange = onChange)
             .heightIn(min = 72.dp).padding(horizontal = 20.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),

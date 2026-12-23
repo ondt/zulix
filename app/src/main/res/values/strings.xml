@@ -509,6 +509,7 @@
     <string name="topics_sort_name">Name</string>
     <string name="topics_by_name">By name</string>
     <string name="loading_older">Loading older messages…</string>
+    <string name="loading_newer">Loading newer messages…</string>
     <string name="older_failed">Older messages can\'t be loaded now.</string>
     <string name="newer_failed">Newer messages can\'t be loaded now.</string>
 

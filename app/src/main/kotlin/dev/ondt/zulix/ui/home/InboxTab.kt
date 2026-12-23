@@ -74,6 +74,7 @@ import dev.ondt.zulix.ui.components.AppFilterChip
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.ChannelSquare
+import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.FieldTopBar
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.MainButton
@@ -301,36 +302,23 @@ private fun InboxViewSheet(state: HomeUiState, lists: ChannelListState, viewMode
  * (inbox_no_unreads.hbs) has the same ways out as links.
  */
 @Composable
-private fun InboxEmpty(view: InboxView, isFinding: Boolean, onShowAll: () -> Unit, onOpenView: (HomeView) -> Unit) = Column(
-    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp),
-    horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
-) {
-    AppIcon(
-        if (isFinding) R.drawable.ic_symbol_filter_alt else R.drawable.ic_symbol_inbox,
-        size = 48.dp,
-        tint = MaterialTheme.colorScheme.primary,
-    )
-    Text(
-        stringResource(
-            when {
-                isFinding -> R.string.inbox_none_found
-                view.mentions && view.followed -> R.string.inbox_empty_both
-                view.mentions -> R.string.inbox_empty_mentions
-                view.followed -> R.string.inbox_empty_followed
-                else -> R.string.inbox_empty_title
-            },
-        ),
-        style = MaterialTheme.typography.titleMedium,
-        textAlign = TextAlign.Center,
-    )
-    if (view.isNarrowed) {
-        MainButton(stringResource(R.string.inbox_show_all), onShowAll, Modifier.padding(top = 8.dp))
-    } else if (!isFinding) {
-        Text(stringResource(R.string.inbox_empty_text), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-    }
-    if (!isFinding) TextAction(stringResource(R.string.inbox_view_recent), { onOpenView(HomeView.RECENT) })
-}
+private fun InboxEmpty(view: InboxView, isFinding: Boolean, onShowAll: () -> Unit, onOpenView: (HomeView) -> Unit) = EmptyState(
+    if (isFinding) R.drawable.ic_symbol_filter_alt else R.drawable.ic_symbol_inbox,
+    stringResource(
+        when {
+            isFinding -> R.string.inbox_none_found
+            view.mentions && view.followed -> R.string.inbox_empty_both
+            view.mentions -> R.string.inbox_empty_mentions
+            view.followed -> R.string.inbox_empty_followed
+            else -> R.string.inbox_empty_title
+        },
+    ),
+    text = if (view.isNarrowed || isFinding) null else stringResource(R.string.inbox_empty_text),
+    action = if (view.isNarrowed) stringResource(R.string.inbox_show_all) else null,
+    onAction = onShowAll,
+    secondAction = if (isFinding) null else stringResource(R.string.inbox_view_recent),
+    onSecondAction = { onOpenView(HomeView.RECENT) },
+)
 
 private const val DIRECT_KEY = "direct"
 

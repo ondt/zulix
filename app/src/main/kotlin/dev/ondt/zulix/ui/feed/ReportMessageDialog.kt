@@ -168,7 +168,7 @@ private fun Question(text: String) = Text(text, Modifier.semantics { heading() }
 private fun Preview(report: MessageReport, realm: RealmState) {
     val message = report.message
     val item = remember(message) { FeedItem.Posted(message, showSender = true) }
-    val shape = RoundedCornerShape(8.dp)
+    val shape = MaterialTheme.shapes.small
     val time = Times.time(message.sentAt, LocalContentEnvironment.current.use24HourTime)
     val description = if (report.showsMessage) {
         stringResource(R.string.message_in_menu, message.senderName, time, copyText(message, realm))

@@ -65,6 +65,7 @@ import dev.ondt.zulix.ui.components.PlainSwitch
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.ViewSheet
 import dev.ondt.zulix.ui.components.groupItems
+import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.markSize
 import dev.ondt.zulix.ui.content.InlineText
 import dev.ondt.zulix.ui.theme.ZulixTheme
@@ -239,7 +240,7 @@ private fun DirectRow(
     val colors = ZulixTheme.colors
     val conversation = row.conversation as Conversation.Direct
     val isUnread = row.unread > 0
-    val isLarge = LocalDensity.current.fontScale > LARGE_FONT
+    val isLarge = isLargeFont()
     PictureRow(conversation, realm, shapes, presenceOf, isDimmed = row.isMuted, onClick) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

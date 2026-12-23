@@ -61,6 +61,7 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -651,7 +652,12 @@ private fun FeedTitle(narrow: Narrow, realm: RealmState?, channel: Channel?, onN
     fun personTitle(text: String, userId: Int) {
         val open = LocalContentEnvironment.current.onOpenPerson
         val label = stringResource(R.string.person_open_short)
-        title(text, modifier = Modifier.clickable(onClickLabel = label) { open(userId, null) }.heightIn(min = 48.dp).wrapContentHeight())
+        title(
+            text,
+            modifier = Modifier.clip(MaterialTheme.shapes.small).clickable(onClickLabel = label) {
+                open(userId, null)
+            }.heightIn(min = 48.dp).wrapContentHeight(),
+        )
     }
     when (narrow) {
         Narrow.CombinedFeed -> title(stringResource(R.string.combined_feed))
@@ -699,7 +705,10 @@ private fun FeedTitle(narrow: Narrow, realm: RealmState?, channel: Channel?, onN
             is Conversation.Topic -> ChannelBarTitle(channel) { withSymbol ->
                 Column {
                     val generalChatOnly = channel?.isGeneralChatOnly == true
-                    Box(Modifier.channelClickable(conversation.channelId, onNavigate, generalChatOnly = generalChatOnly)) {
+                    Box(
+                        Modifier.clip(MaterialTheme.shapes.extraSmall)
+                            .channelClickable(conversation.channelId, onNavigate, generalChatOnly = generalChatOnly),
+                    ) {
                         ChannelLabel(channel, withSymbol = withSymbol)
                     }
                     Text(
@@ -886,7 +895,7 @@ private fun MessageList(
         ) {
             if (noteRows > 0) item(key = "archived") { ArchivedNote() }
             if (feed.isLoadingNewer) {
-                item(key = NEWER_ROW) { EdgeProgress() }
+                item(key = NEWER_ROW) { LoadingMore(R.string.loading_newer) }
             } else if (newerError != null) {
                 item(key = NEWER_ROW) {
                     PagingFailed(R.string.newer_failed, newerError, actions.loadNewer)
@@ -962,7 +971,7 @@ private fun MessageList(
                     val asTall = with(LocalDensity.current) { height.toDp() }
                     Box(Modifier.onSizeChanged { height = it.height }.heightIn(min = asTall), Alignment.Center) {
                         if (feed.isLoadingOlder || feed.isCheckingOlder || olderError == null) {
-                            LoadingOlder()
+                            LoadingMore(R.string.loading_older)
                         } else {
                             PagingFailed(R.string.older_failed, olderError, actions.loadOlder)
                         }
@@ -1017,10 +1026,10 @@ private fun openWithOthers(image: Image, items: List<FeedItem>, environment: Con
     environment.onOpenInGallery(viewed.second)
 }
 
-/** While the server is asked about what's older than the messages shown. */
+/** While the server is asked about what's older or newer than the messages shown. */
 @Composable
-internal fun LoadingOlder() = Text(
-    stringResource(R.string.loading_older),
+internal fun LoadingMore(@StringRes text: Int) = Text(
+    stringResource(text),
     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
     style = MaterialTheme.typography.bodySmall,
     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1048,11 +1057,6 @@ private fun ArchivedNote() = Text(
     style = MaterialTheme.typography.bodySmall,
     textAlign = TextAlign.Center,
 )
-
-@Composable
-private fun EdgeProgress() = Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-    SmallSpinner()
-}
 
 /**
  * Keeps the rows on screen where they are when others come below them. The list does so itself,

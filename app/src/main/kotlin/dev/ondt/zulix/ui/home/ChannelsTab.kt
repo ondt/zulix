@@ -66,6 +66,7 @@ import dev.ondt.zulix.ui.components.ChannelPresses
 import dev.ondt.zulix.ui.components.ChannelSquare
 import dev.ondt.zulix.ui.components.ChoiceGroup
 import dev.ondt.zulix.ui.components.ChoiceMenu
+import dev.ondt.zulix.ui.components.EmptyMessage
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.Mark
@@ -75,6 +76,7 @@ import dev.ondt.zulix.ui.components.channelPresses
 import dev.ondt.zulix.ui.components.foldLabel
 import dev.ondt.zulix.ui.components.foldState
 import dev.ondt.zulix.ui.components.groupItems
+import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.rememberNotYet
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.flow.StateFlow
@@ -271,7 +273,7 @@ private fun SectionHeading(group: ChannelGroup, isFolded: Boolean, canFold: Bool
     }
     Row(
         modifier.padding(horizontal = GroupMargin).fillMaxWidth().clip(MaterialTheme.shapes.small).then(touch)
-            .heightIn(min = 48.dp).padding(horizontal = 12.dp),
+            .heightIn(min = 48.dp).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
@@ -331,9 +333,6 @@ private fun ChannelName(name: String, isUnread: Boolean, modifier: Modifier = Mo
         style = MaterialTheme.typography.bodyLarge,
     )
 }
-
-@Composable
-private fun isLargeFont() = LocalDensity.current.fontScale > LARGE_FONT
 
 /** Of a muted one only the icon and the name are dimmed: what's unread in it stays as easy to read. */
 @Composable
@@ -441,11 +440,4 @@ private fun ArchivedRow(channel: Channel, touch: ChannelTouch, shapes: ListItemS
 
 /** In place of the rows of a list that has something above them. */
 @Composable
-internal fun NothingHere(icon: Int, text: Int) = Column(
-    Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 32.dp),
-    Arrangement.spacedBy(8.dp),
-    Alignment.CenterHorizontally,
-) {
-    AppIcon(icon, size = 48.dp, tint = MaterialTheme.colorScheme.primary)
-    Text(stringResource(text), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-}
+internal fun NothingHere(icon: Int, text: Int) = EmptyMessage(icon, stringResource(text))

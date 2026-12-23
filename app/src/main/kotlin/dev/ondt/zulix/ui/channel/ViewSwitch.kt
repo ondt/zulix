@@ -54,6 +54,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.components.BesideButton
+import dev.ondt.zulix.ui.components.FloatingElevation
 import kotlin.math.roundToInt
 
 /**
@@ -102,7 +104,7 @@ internal fun BoxScope.ViewSwitch(
             shape = FloatingToolbarDefaults.ContainerShape,
             color = colors.surfaceContainerHighest,
             contentColor = colors.onSurface,
-            shadowElevation = 6.dp,
+            shadowElevation = FloatingElevation,
         ) {
             // As large as the bar has room for. Material lets a bar's text grow less than the rest.
             CompositionLocalProvider(
@@ -277,9 +279,6 @@ private val ShrunkHeight = 48.dp
 /** In a part: at its ends, and between the icon and the name. */
 private val PartPadding = 16.dp
 private val PartGap = 8.dp
-
-/** The floating button in the right corner, with its margin and the least room beside it. */
-private val BesideButton = 80.dp
 
 /** Below the switch: its margin, a gesture bar and its shadow. */
 private val SlideRoom = 72.dp

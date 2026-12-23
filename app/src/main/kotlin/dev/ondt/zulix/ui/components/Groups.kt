@@ -77,20 +77,24 @@ fun groupShapes(index: Int = 1, count: Int = 3): ListItemShapes = ListItemDefaul
     it.copy(selectedShape = it.shape)
 }
 
-/** What the group below it is, with [end] at the end of the line. */
+/** What the group below it is, with an [icon] before it and [end] at the end of the line. */
 @Composable
-fun GroupHeading(text: String, modifier: Modifier = Modifier, end: @Composable RowScope.() -> Unit = {}) = Row(
-    modifier.fillMaxWidth().padding(start = TextMargin, end = GroupMargin).heightIn(min = 36.dp),
-    verticalAlignment = Alignment.CenterVertically,
-) {
-    Text(
-        text,
-        Modifier.weight(1f).padding(vertical = 8.dp).semantics { heading() },
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    end()
-}
+fun GroupHeading(text: String, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null, end: @Composable RowScope.() -> Unit = {}) =
+    Row(
+        modifier.fillMaxWidth().padding(start = TextMargin, end = GroupMargin).heightIn(min = 36.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            AppIcon(icon, Modifier.padding(end = 8.dp), 18.dp, MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text(
+            text,
+            Modifier.weight(1f).padding(vertical = 8.dp).semantics { heading() },
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        end()
+    }
 
 /** Explains the group above it, or the whole page at its top. */
 @Composable

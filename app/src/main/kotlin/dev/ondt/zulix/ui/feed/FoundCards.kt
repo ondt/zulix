@@ -66,8 +66,8 @@ import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.TextAction
+import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.content.InlineText
-import dev.ondt.zulix.ui.home.LARGE_FONT
 import dev.ondt.zulix.ui.home.nameStyle
 import dev.ondt.zulix.ui.home.recipientBarName
 import dev.ondt.zulix.ui.theme.ZulixTheme
@@ -252,7 +252,7 @@ internal fun FoundCards(
         }
         val error = feed.error
         if (feed.isLoadingOlder || feed.isCheckingOlder) {
-            item(key = "older") { LoadingOlder() }
+            item(key = "older") { LoadingMore(R.string.loading_older) }
         } else if (error != null && !feed.isErrorNewer && !feed.hasOldest) {
             item(key = "older") { PagingFailed(R.string.older_failed, error, actions.loadOlder) }
         } else if (pages.waits) {
@@ -355,7 +355,7 @@ private fun CardHeader(conversation: Conversation, realm: RealmState, matches: L
     val colors = ZulixTheme.colors
     val (name, icons) = recipientBarName(conversation, realm)
     val channel = (conversation as? Conversation.Topic)?.let { realm.channel(it.channelId) }
-    val isLarge = LocalDensity.current.fontScale > LARGE_FONT
+    val isLarge = isLargeFont()
     val title = @Composable { modifier: Modifier ->
         Text(
             name.withMatches(matches),
@@ -417,7 +417,7 @@ private fun MatchRow(
 ) {
     val colors = MaterialTheme.colorScheme
     val haptics = LocalHapticFeedback.current
-    val isLarge = LocalDensity.current.fontScale > LARGE_FONT
+    val isLarge = isLargeFont()
     val isMuted = message.senderId in realm.mutedUserIds
     val style = MaterialTheme.typography.bodyMedium.copy(color = colors.onSurface)
     val hidden = stringResource(R.string.muted_message)

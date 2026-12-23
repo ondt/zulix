@@ -52,6 +52,7 @@ import dev.ondt.zulix.data.LauncherIcon
 import dev.ondt.zulix.data.LauncherIcons
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.TextAction
+import dev.ondt.zulix.ui.components.isLargeFont
 import kotlinx.coroutines.flow.StateFlow
 import javax.inject.Inject
 
@@ -110,7 +111,7 @@ internal fun ChoiceDialog(title: String, isChanged: Boolean, onSave: () -> Unit,
 /** Two cards in a row, or with a large font one below another, where the names have room. */
 @Composable
 private fun IconCards(selected: LauncherIcon, onSelect: (LauncherIcon) -> Unit) {
-    val isLarge = LocalDensity.current.fontScale > LARGE_FONT
+    val isLarge = isLargeFont()
     Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (isLarge) {
             for (icon in LauncherIcon.entries) {
@@ -166,9 +167,6 @@ private fun IconCard(isSelected: Boolean, modifier: Modifier, onSelect: () -> Un
 }
 
 private const val IN_ROW = 2
-
-/** The font scale above which two names no longer fit beside each other. */
-private const val LARGE_FONT = 1.3f
 
 /**
  * An app icon in the shape the system gives to icons, with a thin line around it here, as the dark one has the

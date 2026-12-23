@@ -81,6 +81,9 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.ChannelSquare
+import dev.ondt.zulix.ui.components.EmptyMessage
+import dev.ondt.zulix.ui.components.Group
+import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.Mark
@@ -89,6 +92,7 @@ import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.groupShapes
+import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.markSize
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.content.InlineText
@@ -214,39 +218,24 @@ fun RecentList(
 
 /** Between what the view shows of the text in the field and what else has it in its name. */
 @Composable
-private fun LeftOutHeading(count: Int, modifier: Modifier) = Row(
-    modifier.fillMaxWidth().padding(start = 28.dp, end = 28.dp, top = 8.dp, bottom = 8.dp).semantics { heading() },
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
-    verticalAlignment = Alignment.CenterVertically,
-) {
-    AppIcon(R.drawable.ic_symbol_visibility_off, size = 18.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-    Text(
-        stringResource(R.string.recent_left_out, count),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        style = MaterialTheme.typography.labelLarge,
-    )
-}
+private fun LeftOutHeading(count: Int, modifier: Modifier) =
+    GroupHeading(stringResource(R.string.recent_left_out, count), modifier, R.drawable.ic_symbol_visibility_off)
 
-/** In place of the rows: what the view leaves out, and a button to include each. Not EmptyState, which scrolls by itself. */
+/** In place of the rows: what the view leaves out, and a button to include each. */
 @Composable
 private fun NothingLeft(ui: RecentUiState, viewModel: RecentViewModel) = Column(
-    Modifier.fillMaxWidth().padding(horizontal = GroupMargin, vertical = 32.dp),
-    Arrangement.spacedBy(8.dp),
-    Alignment.CenterHorizontally,
+    Modifier.fillMaxWidth(),
+    horizontalAlignment = Alignment.CenterHorizontally,
 ) {
-    val colors = ZulixTheme.colors
     val unread = ui.filters.unread
     val isFinding = viewModel.field.text.isNotEmpty()
-    AppIcon(
+    val outside = if (isFinding) emptyList() else ui.outside
+    EmptyMessage(
         when {
             isFinding -> R.drawable.ic_symbol_filter_alt
             unread -> R.drawable.ic_symbol_done_all
             else -> R.drawable.ic_symbol_schedule
         },
-        size = 48.dp,
-        tint = MaterialTheme.colorScheme.primary,
-    )
-    Text(
         stringResource(
             when {
                 !ui.hasAny -> R.string.recent_empty
@@ -255,40 +244,28 @@ private fun NothingLeft(ui: RecentUiState, viewModel: RecentViewModel) = Column(
                 else -> R.string.recent_nothing
             },
         ),
-        style = MaterialTheme.typography.titleMedium,
-        textAlign = TextAlign.Center,
+        text = if (outside.isEmpty()) null else stringResource(if (unread) R.string.recent_unread_outside else R.string.recent_outside),
     )
-    if (isFinding || ui.outside.isEmpty()) return@Column
-    Text(
-        stringResource(if (unread) R.string.recent_unread_outside else R.string.recent_outside),
-        Modifier.widthIn(max = 280.dp),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        style = MaterialTheme.typography.bodyMedium,
-        textAlign = TextAlign.Center,
-    )
-    Column(Modifier.padding(top = 16.dp).widthIn(max = 480.dp).clip(RoundedCornerShape(16.dp))) {
-        ui.outside.forEachIndexed { index, (reason, count) ->
-            if (index > 0) Spacer(Modifier.height(ListItemDefaults.SegmentedGap))
+    if (outside.isEmpty()) return@Column
+    // Any wider, the buttons would be far from what they include.
+    Group(Modifier.widthIn(max = 480.dp)) {
+        for ((reason, count) in outside) {
             val (icon, name) = reason.outside
-            Row(
-                Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer).heightIn(min = 56.dp).padding(
-                    start = 16.dp,
-                    end = 4.dp,
-                ),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            GroupRow(
+                lead = { AppIcon(icon) },
+                buttons = {
+                    val include = stringResource(R.string.recent_include_what, stringResource(name))
+                    TextAction(
+                        stringResource(R.string.recent_include),
+                        { viewModel.include(reason) },
+                        Modifier.semantics { contentDescription = include },
+                    )
+                },
             ) {
-                AppIcon(icon, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(Modifier.weight(1f), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                    Text(stringResource(name), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(name), Modifier.weight(1f, fill = false))
                     UnreadCount(count, description = R.plurals.recent_count)
                 }
-                val include = stringResource(R.string.recent_include_what, stringResource(name))
-                TextAction(
-                    stringResource(R.string.recent_include),
-                    { viewModel.include(reason) },
-                    Modifier.semantics { contentDescription = include },
-                )
             }
         }
     }
@@ -356,9 +333,6 @@ private const val SHOW_PREVIEW = false
 private val AvatarSize = 20.dp
 private val AvatarGap = 2.dp
 
-/** Above this font size a row's second line is too short for everything on it, and it gets a third. */
-internal const val LARGE_FONT = 1.3f
-
 /**
  * A Material list item: the channel's icon in its color (or the other person's picture), the topic
  * with its visibility icon, the channel under it, and at the end when it was, who wrote in it and
@@ -383,7 +357,7 @@ private fun RecentRow(
     val unread = row.unread > 0
     val haptics = LocalHapticFeedback.current
     val hasMenu = conversation is Conversation.Topic || unread
-    val isLarge = LocalDensity.current.fontScale > LARGE_FONT
+    val isLarge = isLargeFont()
     GroupRow(
         modifier.heightIn(min = 64.dp),
         onClick = onClick,

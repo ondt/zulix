@@ -63,6 +63,7 @@ import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.SuggestedTime
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.AppBottomSheet
+import dev.ondt.zulix.ui.components.AppDatePicker
 import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.ServerRequest
@@ -72,6 +73,7 @@ import dev.ondt.zulix.ui.components.SmallSpinner
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.rememberFullSheetState
+import dev.ondt.zulix.ui.components.windowHeight
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.home.loadingSemantics
 import dev.ondt.zulix.ui.theme.ZulixTheme
@@ -202,31 +204,17 @@ private fun defaultTime(now: Instant) = now.atZone(ZoneId.systemDefault()).plusH
 @Composable
 private fun PickDate(form: ReminderForm, now: Instant) {
     val earliest = (now + SuggestedTime.MINIMUM_DELAY).atZone(ZoneId.systemDefault()).toLocalDate()
-    val state = rememberDatePickerState(
-        initialSelectedDate = form.date ?: defaultTime(now).toLocalDate(),
-        yearRange = earliest.year..earliest.year + 100,
-        // The calendar doesn't fit on a phone held sideways.
-        initialDisplayMode = if (windowHeight() < CalendarHeight) DisplayMode.Input else DisplayMode.Picker,
-        selectableDates = remember(earliest) {
-            object : SelectableDates {
-                // Midnight in UTC.
-                override fun isSelectableDate(utcTimeMillis: Long) =
-                    Instant.ofEpochMilli(utcTimeMillis).atOffset(ZoneOffset.UTC).toLocalDate() >= earliest
-                override fun isSelectableYear(year: Int) = year >= earliest.year
-            }
+    AppDatePicker(
+        title = null,
+        form.date ?: defaultTime(now).toLocalDate(),
+        earliest..earliest.plusYears(100),
+        stringResource(R.string.remind_next),
+        onPick = {
+            form.date = it
+            form.picking = ReminderForm.Picking.TIME
         },
+        onDismiss = { form.picking = null },
     )
-    val date = state.getSelectedDate()
-    DatePickerDialog(
-        onDismissRequest = { form.picking = null },
-        confirmButton = {
-            TextAction(stringResource(R.string.remind_next), {
-                form.date = date
-                form.picking = ReminderForm.Picking.TIME
-            }, enabled = date != null)
-        },
-        dismissButton = { TextAction(stringResource(R.string.cancel), { form.picking = null }) },
-    ) { DatePicker(state, Modifier.verticalScroll(rememberScrollState())) }
 }
 
 /** The time on the date picked before, and then schedules the reminder, as the web app's Confirm. */
@@ -273,12 +261,6 @@ private fun PickTime(form: ReminderForm, now: Instant, onPick: (Instant) -> Unit
         }
     }
 }
-
-/** Material's date picker dialog with its calendar. */
-internal val CalendarHeight = 568.dp
-
-@Composable
-internal fun windowHeight(): Dp = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
 
 /** The time, again at each new minute, so that no suggestion stays once it's too late for it. */
 @Composable

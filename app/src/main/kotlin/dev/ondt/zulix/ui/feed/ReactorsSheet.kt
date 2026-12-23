@@ -63,6 +63,7 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.emojiByReactor
 import dev.ondt.zulix.core.session.reactorsByEmoji
 import dev.ondt.zulix.ui.components.AppBottomSheet
+import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.launch
@@ -74,9 +75,6 @@ private val RowPadding = PersonRowSizes.VerticalPadding
 private val PersonEmojiSize = 24.dp
 private val PersonEmojiGap = 4.dp
 private const val MAX_EMOJI_BESIDE_NAME = 5
-
-/** From this font size on, none fit beside the name, which needs the width. */
-private const val LARGE_FONT = 1.3f
 
 /** The list has room for this many people even with fewer, for those with many emoji on the "All" tab. */
 private const val MIN_PEOPLE = 3
@@ -124,7 +122,7 @@ fun ReactorsSheet(message: Message, held: Emoji, realm: RealmState, onDismiss: (
 
     // Everyone's emoji go below their name if anyone's don't fit beside it. Then they stay there, so
     // that the list doesn't change its look while it's open.
-    val needsBelow = realm.showsEmojiAsText || LocalDensity.current.fontScale >= LARGE_FONT ||
+    val needsBelow = realm.showsEmojiAsText || isLargeFont() ||
         everyone.any { (_, emoji) -> emoji.size > MAX_EMOJI_BESIDE_NAME }
     var wasBelow by remember { mutableStateOf(needsBelow) }
     LaunchedEffect(needsBelow) { if (needsBelow) wasBelow = true }

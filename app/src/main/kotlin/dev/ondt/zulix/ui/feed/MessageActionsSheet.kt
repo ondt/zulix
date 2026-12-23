@@ -804,7 +804,7 @@ private val IconInset = 1.5.dp
 /** Its content is centered by what's seen, from the top of the icon to the label's baseline, and starts [shift] down. */
 @Composable
 internal fun Tile(look: MessageAction.Look, isDestructive: Boolean, shift: () -> Int, onClick: () -> Unit) = Box(
-    Modifier.clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable(
+    Modifier.clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable(
         role = Role.Button,
         onClick = onClick,
     ),

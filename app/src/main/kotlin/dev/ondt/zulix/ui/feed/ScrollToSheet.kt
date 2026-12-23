@@ -31,6 +31,8 @@ import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.AppBottomSheet
+import dev.ondt.zulix.ui.components.AppDatePicker
+import dev.ondt.zulix.ui.components.FirstDay
 import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.ServerRequest
 import dev.ondt.zulix.ui.components.SheetMargin
@@ -109,32 +111,15 @@ fun ScrollToSheet(form: ScrollForm, viewModel: FeedViewModel, onDismiss: () -> U
 @Composable
 private fun PickDay(form: ScrollForm, onPick: (LocalDate) -> Unit) {
     val today = remember { LocalDate.now() }
-    val state = rememberDatePickerState(
-        initialSelectedDate = form.tapped,
-        yearRange = FIRST_YEAR..today.year,
-        // The calendar doesn't fit on a phone held sideways.
-        initialDisplayMode = if (windowHeight() < CalendarHeight) DisplayMode.Input else DisplayMode.Picker,
-        selectableDates = remember(today) {
-            object : SelectableDates {
-                // Midnight in UTC.
-                override fun isSelectableDate(utcTimeMillis: Long) =
-                    Instant.ofEpochMilli(utcTimeMillis).atOffset(ZoneOffset.UTC).toLocalDate() <= today
-                override fun isSelectableYear(year: Int) = year <= today.year
-            }
+    AppDatePicker(
+        title = null,
+        form.tapped,
+        FirstDay..today,
+        stringResource(R.string.scroll_to_go),
+        onPick = {
+            form.isPicking = false
+            onPick(it)
         },
+        onDismiss = { form.isPicking = false },
     )
-    val day = state.getSelectedDate()
-    DatePickerDialog(
-        onDismissRequest = { form.isPicking = false },
-        confirmButton = {
-            TextAction(stringResource(R.string.scroll_to_go), {
-                form.isPicking = false
-                day?.let(onPick)
-            }, enabled = day != null)
-        },
-        dismissButton = { TextAction(stringResource(R.string.cancel), { form.isPicking = false }) },
-    ) { DatePicker(state, Modifier.verticalScroll(rememberScrollState())) }
 }
-
-/** Zulip began in 2012, but imported messages can be older. */
-private const val FIRST_YEAR = 2000

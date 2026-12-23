@@ -598,7 +598,7 @@ internal fun SectionTitle(text: String, modifier: Modifier = Modifier) = Section
 @Composable
 internal fun SectionTitle(text: AnnotatedString, modifier: Modifier = Modifier) = Text(
     text,
-    modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 6.dp).semantics { heading() },
+    modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp).semantics { heading() },
     style = MaterialTheme.typography.titleSmall,
     color = MaterialTheme.colorScheme.onSurfaceVariant,
 )

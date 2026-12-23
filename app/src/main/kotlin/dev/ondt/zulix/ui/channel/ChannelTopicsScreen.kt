@@ -76,6 +76,7 @@ import dev.ondt.zulix.ui.components.ChannelBarTitle
 import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.ConnectionNotice
 import dev.ondt.zulix.ui.components.EmptyState
+import dev.ondt.zulix.ui.components.FloatingButtonSize
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.LoadingSpinner
 import dev.ondt.zulix.ui.components.MenuAction
@@ -454,7 +455,7 @@ private fun ChannelTopicsContent(
                 FloatingActionButton(
                     onClick = { spot.open { onNavigate(Screen.NewConversation(channelId)) } },
                     // The Scaffold leaves the same margin below it as the switch has.
-                    page.slide.padding(bottom = page.below(ButtonSize) - FloatingToolbarDefaults.ScreenOffset).morphSpot(spot),
+                    page.slide.padding(bottom = page.below(FloatingButtonSize) - FloatingToolbarDefaults.ScreenOffset).morphSpot(spot),
                 ) {
                     AppIcon(R.drawable.ic_symbol_edit_square, contentDescription = stringResource(R.string.new_topic))
                 }
@@ -585,9 +586,6 @@ private val TopicSection.title
         TopicSection.OLDER -> R.string.topics_older
         TopicSection.OTHERS -> R.string.topics_others
     }
-
-/** Of the floating button. */
-private val ButtonSize = 56.dp
 
 /** Where a topic is in the list, and what moves it. */
 private data class Place(val index: Int, val section: TopicSection, val newestId: Long?)

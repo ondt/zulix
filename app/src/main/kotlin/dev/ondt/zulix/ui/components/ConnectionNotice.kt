@@ -76,28 +76,15 @@ fun ConnectionNotice(status: ConnectionStatus, modifier: Modifier = Modifier) {
         }
     }
     AnimatedVisibility(isShown, modifier, enter = fadeIn(), exit = fadeOut()) {
-        Surface(
-            // One thing to TalkBack. It says by itself when the connection is lost, but not at each start.
-            Modifier.semantics(mergeDescendants = true) { if (text != R.string.updating) liveRegion = LiveRegionMode.Polite },
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            shadowElevation = 4.dp,
-            border = BorderStroke(1.dp, ZulixTheme.colors.floatingBorder),
-        ) {
-            Row(
-                Modifier.padding(horizontal = 14.dp, vertical = NoticePadding),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (text == R.string.waiting_for_network) {
-                    // Nothing is under way, and it may stay for hours: no spinner to keep the screen drawing.
-                    AppIcon(R.drawable.ic_symbol_error, size = 16.dp)
-                } else {
-                    CircularProgressIndicator(Modifier.size(14.dp).clearAndSetSemantics {}, strokeWidth = 2.dp)
-                }
-                Text(stringResource(text), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodySmall)
+        // One thing to TalkBack. It says by itself when the connection is lost, but not at each start.
+        FloatingNote(Modifier.semantics(mergeDescendants = true) { if (text != R.string.updating) liveRegion = LiveRegionMode.Polite }) {
+            if (text == R.string.waiting_for_network) {
+                // Nothing is under way, and it may stay for hours: no spinner to keep the screen drawing.
+                AppIcon(R.drawable.ic_symbol_error, size = 20.dp)
+            } else {
+                SmallSpinner(Modifier.clearAndSetSemantics {})
             }
+            Text(stringResource(text), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodySmall)
         }
     }
 }
@@ -109,7 +96,7 @@ fun ConnectionNotice(status: ConnectionStatus, modifier: Modifier = Modifier) {
 @Composable
 fun noticeRoom(): Dp {
     val line = with(LocalDensity.current) { MaterialTheme.typography.bodySmall.lineHeight.toDp() }
-    return maxOf(ButtonRoom, line * NOTICE_LINES + NoticePadding * 2 + NoticeMargin * 2)
+    return maxOf(BesideButton, line * NOTICE_LINES + FloatingPadding * 2 + NoticeMargin * 2)
 }
 
 /** [noticeRoom] for a list that has no use for it otherwise: none until the notice first shows, then for good. */
@@ -128,11 +115,5 @@ private class OnceShown {
 /** Between the notice and the edges of the screen. */
 val NoticeMargin = 12.dp
 
-/** At the end of a notice in the bottom corner, for the floating button in the other. */
-val BesideButton = 88.dp
-
-/** The floating button with its margins. */
-private val ButtonRoom = 88.dp
-private val NoticePadding = 9.dp
 private const val NOTICE_LINES = 3
 private val SHORTEST_NOTICE = 800.milliseconds

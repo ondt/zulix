@@ -95,6 +95,8 @@ import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.Avatar
+import dev.ondt.zulix.ui.components.PillIconInset
+import dev.ondt.zulix.ui.components.pillFieldColor
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.flow.drop
@@ -232,12 +234,12 @@ internal fun SearchField(
     }
     val height = maxOf(FieldHeight, with(density) { MaterialTheme.typography.bodyLarge.lineHeight.toDp() } + 24.dp)
     Row(
-        modifier.height(height).clip(CircleShape).background(if (isActive) colors.surfaceContainerHighest else colors.surfaceContainerHigh)
+        modifier.height(height).clip(CircleShape).background(pillFieldColor(isActive))
             // Anywhere in the field you can start typing.
             .pointerInput(focus) { detectTapGestures { focus.requestFocus() } },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(48.dp), Alignment.Center) { start() }
+        Box(Modifier.padding(start = PillIconInset).size(48.dp), Alignment.Center) { start() }
         Row(
             Modifier.weight(1f).fillMaxHeight().padding(end = if (state.isEmpty) 16.dp else 0.dp)
                 .onSizeChanged { viewport = it.width }.fadingEnds(scroll).horizontalScroll(scroll),
@@ -277,7 +279,7 @@ internal fun SearchField(
             )
         }
         if (!state.isEmpty) {
-            AppIconButton(R.drawable.ic_symbol_close, stringResource(R.string.search_clear), onClear)
+            AppIconButton(R.drawable.ic_symbol_close, stringResource(R.string.search_clear), onClear, Modifier.padding(end = PillIconInset))
         }
     }
     val fade = with(density) { FadeWidth.roundToPx() }
@@ -359,8 +361,6 @@ private class BackspaceInterceptor(private val onBackspace: () -> Boolean) : Pla
     )
 }
 
-private val PillShape = RoundedCornerShape(6.dp)
-
 /**
  * A finished operator, as `channel: mobile` in the web app. A tap marks it, and its cross removes it. Several people
  * each have a cross. All of the field's height belongs to the pill, for a finger.
@@ -376,8 +376,8 @@ private fun Pill(pill: SearchTerm, realm: RealmState, isMarked: Boolean, onMark:
     Box(Modifier.fillMaxHeight(), Alignment.CenterStart) {
         Box(
             Modifier.matchParentSize().padding(end = PillGap).wrapContentHeight().height(height).fillMaxWidth()
-                .background(colors.primaryContainer, PillShape)
-                .then(if (isMarked) Modifier.border(1.5.dp, colors.onPrimaryContainer, PillShape) else Modifier),
+                .background(colors.primaryContainer, MaterialTheme.shapes.small)
+                .then(if (isMarked) Modifier.border(1.5.dp, colors.onPrimaryContainer, MaterialTheme.shapes.small) else Modifier),
         )
         Row(
             Modifier.fillMaxHeight()

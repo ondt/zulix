@@ -40,6 +40,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.systemGestureExclusion
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -107,8 +108,12 @@ import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.FastScrollbar
+import dev.ondt.zulix.ui.components.FilterField
+import dev.ondt.zulix.ui.components.FloatingElevation
+import dev.ondt.zulix.ui.components.NoMatches
 import dev.ondt.zulix.ui.components.ServerContent
 import dev.ondt.zulix.ui.components.ServerContentView
+import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.theme.ZulixTheme
@@ -175,27 +180,18 @@ fun EmojiPickerSheet(
 private fun EmojiPicker(realm: RealmState, yours: Set<Emoji>, choices: EmojiChoices, onPick: (Emoji) -> Unit) =
     BoxWithConstraints(Modifier.fillMaxWidth().fillMaxHeight(0.8f)) {
         val columns = columnsFor(maxWidth)
-        var query by rememberSaveable { mutableStateOf("") }
+        val field = rememberTextFieldState()
+        val query = field.text.toString()
         var named by remember { mutableStateOf<Emoji?>(null) }
         LaunchedEffect(choices, columns) { choices.load(columns) }
+        LaunchedEffect(query) { named = null }
         val picker = Picker(realm, yours, onPick, onShowName = { named = it })
         val grid = rememberLazyGridState() // kept here, so clearing a search returns to where you were
         Column(Modifier.fillMaxSize()) {
-            val filterLabel = stringResource(R.string.emoji_filter_label)
-            // Material 3's search bar field: filled, fully rounded, 56 dp, without the bar's expanding.
-            TextField(
-                query,
-                {
-                    query = it
-                    named = null
-                },
-                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)
-                    .heightIn(min = SearchBarDefaults.InputFieldHeight).semantics { contentDescription = filterLabel },
-                placeholder = { Text(filterLabel) },
-                leadingIcon = { AppIcon(R.drawable.ic_symbol_filter_alt) },
-                singleLine = true,
-                shape = SearchBarDefaults.inputFieldShape,
-                colors = filterColors(),
+            FilterField(
+                field,
+                stringResource(R.string.emoji_filter_label),
+                Modifier.padding(horizontal = SheetMargin).padding(bottom = 8.dp),
             )
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 ServerContentView(choices.sections, Modifier.fillMaxSize()) {
@@ -205,22 +201,6 @@ private fun EmojiPicker(realm: RealmState, yours: Set<Emoji>, choices: EmojiChoi
             }
         }
     }
-
-/**
- * The search bar field's colors on the sheet: a neutral fill a step away from the sheet, and no
- * line under it.
- */
-@Composable
-private fun filterColors() = SearchBarDefaults.inputFieldColors(
-    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-    focusedLeadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-    unfocusedLeadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-).copy(
-    focusedIndicatorColor = Color.Transparent,
-    unfocusedIndicatorColor = Color.Transparent,
-    disabledIndicatorColor = Color.Transparent,
-)
 
 @Composable
 private fun EmojiCatalog(all: List<EmojiSection>, grid: LazyGridState, picker: Picker) = BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -474,13 +454,7 @@ private fun SearchResults(sections: List<EmojiSection>, query: String, picker: P
     EmojiGrid(grid, columnsFor(maxWidth)) {
         heading(R.string.emoji_results)
         if (found.isEmpty()) {
-            item(key = "none", span = { GridItemSpan(maxLineSpan) }) {
-                Text(
-                    stringResource(R.string.no_matches),
-                    Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            item(key = "none", span = { GridItemSpan(maxLineSpan) }) { NoMatches() }
         }
         emoji(found, null, picker)
     }
@@ -537,10 +511,10 @@ internal fun EmojiName(emoji: Emoji?, realm: RealmState, modifier: Modifier, onD
     }
     AnimatedVisibility(emoji != null, modifier.fillMaxWidth(), enter = fadeIn(), exit = fadeOut()) {
         val shown = emoji ?: last ?: return@AnimatedVisibility
-        Surface(color = MaterialTheme.colorScheme.surfaceContainerHighest, shadowElevation = 4.dp) {
+        Surface(color = MaterialTheme.colorScheme.surfaceContainerHighest, shadowElevation = FloatingElevation) {
             Row(
-                Modifier.heightIn(min = 56.dp).padding(horizontal = 20.dp, vertical = 10.dp),
-                Arrangement.spacedBy(14.dp),
+                Modifier.heightIn(min = 56.dp).padding(horizontal = SheetMargin, vertical = 8.dp),
+                Arrangement.spacedBy(12.dp),
                 Alignment.CenterVertically,
             ) {
                 EmojiView(shown, realm, EmojiImages.NAME_POPUP_DP.dp)
