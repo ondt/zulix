@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -18,6 +19,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -28,13 +31,15 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,6 +65,7 @@ import dev.ondt.zulix.core.session.reactorsByEmoji
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.theme.ZulixTheme
+import kotlinx.coroutines.launch
 
 private val SheetPadding = PersonRowSizes.SidePadding
 private val RowPadding = PersonRowSizes.VerticalPadding
@@ -82,20 +88,39 @@ private val TabNameMaxWidth = 160.dp
  * Who reacted to [message]: a tab for each reaction, in the order of the pills, and the people of
  * the chosen one, at first [held]. The web app's tooltip gives their order: you first, then the
  * others as they reacted. With more than one reaction there's also a tab with everyone, once each,
- * with all their emoji. Holding a tab shows its emoji's name, as in the emoji picker.
+ * with all their emoji. Swiping sideways goes to the next tab's people. Holding a tab shows its
+ * emoji's name, as in the emoji picker.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReactorsSheet(message: Message, held: Emoji, realm: RealmState, onDismiss: () -> Unit) {
     val groups = remember(message.reactions, realm) { realm.reactorsByEmoji(message.reactions) }
     val everyone = remember(message.reactions, realm) { realm.emojiByReactor(message.reactions) }
-    // Null is everyone.
-    var chosen by rememberSaveable(stateSaver = ChosenSaver) { mutableStateOf<Emoji?>(held) }
-    var named by remember { mutableStateOf<Emoji?>(null) }
     val hasAll = groups.size > 1
-    val group = groups.find { it.first == chosen } ?: groups.first().takeUnless { hasAll }
-    // When the chosen reaction goes, everyone is shown, and stays if it comes back.
-    LaunchedEffect(group?.first) { chosen = group?.first }
+    // Null is everyone.
+    val tabs = if (hasAll) listOf(null) + groups else groups
+    val keys = tabs.map { tabKey(it?.first) }
+    var chosen by rememberSaveable { mutableStateOf(tabKey(held)) }
+    var named by remember { mutableStateOf<Emoji?>(null) }
+    // The pager reads how many pages there are and what they are at different times, so both have to
+    // come from here: with the tabs of an earlier composition, it could ask for one that isn't there.
+    val pages by rememberUpdatedState(tabs)
+    val pager = remember { PagerState(keys.indexOf(chosen).coerceAtLeast(0)) { pages.size } }
+    // The pager stays on the same reaction as others come and go. When the chosen one goes, everyone
+    // is shown, and stays if it comes back.
+    val isGone = chosen !in keys
+    SideEffect { if (isGone) pager.requestScrollToPage(0) }
+    LaunchedEffect(pager, isGone) {
+        // Where a swipe or a tap is going, so the tabs passed on the way there aren't chosen.
+        snapshotFlow { pager.targetPage }.collect { page ->
+            if (page !in pages.indices) return@collect
+            val key = tabKey(pages[page]?.first)
+            if (key != chosen) named = null
+            chosen = key
+        }
+    }
+    val scope = rememberCoroutineScope()
+    val pageSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
 
     // Everyone's emoji go below their name if anyone's don't fit beside it. Then they stay there, so
     // that the list doesn't change its look while it's open.
@@ -115,17 +140,18 @@ fun ReactorsSheet(message: Message, held: Emoji, realm: RealmState, onDismiss: (
 
     // Opens in full, as its height is limited below.
     AppBottomSheet(onDismiss, rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        ReactionTabs(groups, everyone.size.takeIf { hasAll }, group?.first, realm, onShowName = { named = it }) {
-            chosen = it
+        ReactionTabs(tabs, keys, everyone.size, keys.indexOf(chosen).coerceAtLeast(0), realm, onShowName = { named = it }) { page ->
             named = null
+            scope.launch { pager.animateScrollToPage(page, animationSpec = pageSpec) }
         }
         HorizontalDivider(color = ZulixTheme.colors.divider)
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             // The same height on every tab, with room for everyone, so that the sheet doesn't jump between them.
             val most = if (maxHeight < 480.dp) maxHeight else maxHeight * 0.7f
             val height = peopleHeight(everyone.size, isBelow).coerceAtMost(most)
-            key(group?.first) {
-                LazyColumn(Modifier.fillMaxWidth().height(height), contentPadding = PaddingValues(vertical = RowPadding)) {
+            HorizontalPager(pager, Modifier.fillMaxWidth().height(height), key = { tabKey(pages[it]?.first) }) { page ->
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = RowPadding)) {
+                    val group = pages.getOrNull(page)
                     if (group != null) {
                         items(group.second, key = { it.userId }) { PersonRow(it, realm, { open(it) }) }
                     } else {
@@ -149,10 +175,8 @@ fun ReactorsSheet(message: Message, held: Emoji, realm: RealmState, onDismiss: (
     }
 }
 
-private val ChosenSaver = listSaver<Emoji?, String>(
-    save = { if (it == null) emptyList() else listOf(it.type, it.code, it.name) },
-    restore = { if (it.isEmpty()) null else Emoji(it[0], it[1], it[2]) },
-)
+/** A reaction's tab and page. Null is everyone. An emoji may go by several names. */
+private fun tabKey(emoji: Emoji?) = emoji?.let { "${it.type} ${it.code}" } ?: "all"
 
 /**
  * The height of the list with [people] on it, and at least [MIN_PEOPLE], each with their name on one
@@ -171,20 +195,20 @@ private fun peopleHeight(people: Int, isBelow: Boolean): Dp = with(LocalDensity.
 
 @Composable
 private fun ReactionTabs(
-    groups: List<Pair<Emoji, List<Reactor>>>,
-    /** How many people reacted, or null to leave out the tab with everyone. */
-    everyone: Int?,
-    chosen: Emoji?,
+    /** Null is everyone. */
+    tabs: List<Pair<Emoji, List<Reactor>>?>,
+    keys: List<String>,
+    /** How many people reacted. */
+    everyone: Int,
+    index: Int,
     realm: RealmState,
     onShowName: (Emoji) -> Unit,
-    onChoose: (Emoji?) -> Unit,
+    onChoose: (Int) -> Unit,
 ) {
-    val tabs = if (everyone == null) groups.map { it.first } else listOf(null) + groups.map { it.first }
-    val index = tabs.indexOf(chosen).coerceAtLeast(0)
     // The chosen tab goes a little in from the edge, so that the one before it shows too.
     val inset = with(LocalDensity.current) { 72.dp.roundToPx() }
     val list = rememberLazyListState(index, if (index == 0) 0 else -inset)
-    LaunchedEffect(chosen) {
+    LaunchedEffect(keys[index]) {
         if (list.layoutInfo.visibleItemsInfo.isNotEmpty()) list.animateScrollToItem(index, if (index == 0) 0 else -inset)
     }
     LazyRow(
@@ -194,20 +218,21 @@ private fun ReactionTabs(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        itemsIndexed(tabs, key = { _, emoji -> emoji?.let { "${it.type} ${it.code}" } ?: "all" }) { i, emoji ->
-            if (emoji == null) {
+        itemsIndexed(tabs, key = { i, _ -> keys[i] }) { i, group ->
+            if (group == null) {
                 val all = stringResource(R.string.reactors_all)
-                val people = pluralStringResource(R.plurals.reactors_people, everyone ?: 0, everyone ?: 0)
-                ReactionTab(i == index, "$all, $people", { onChoose(null) }, onShowName = null) {
+                val people = pluralStringResource(R.plurals.reactors_people, everyone, everyone)
+                ReactionTab(i == index, "$all, $people", { onChoose(i) }, onShowName = null) {
                     TabText(all, i == index)
                     TabText("$everyone", i == index)
                 }
             } else {
-                val count = groups.first { it.first == emoji }.second.size
+                val (emoji, people) = group
+                val count = people.size
                 val description = pluralStringResource(R.plurals.reaction_count, count, emoji.name, count)
                 // Without a picture, the tab has the name on it already.
                 val hasPicture = !realm.showsEmojiAsText && (emoji.text != null || realm.emojiUrls(emoji).isNotEmpty())
-                ReactionTab(i == index, description, { onChoose(emoji) }, { onShowName(emoji) }.takeIf { hasPicture }) {
+                ReactionTab(i == index, description, { onChoose(i) }, { onShowName(emoji) }.takeIf { hasPicture }) {
                     if (realm.showsEmojiAsText) {
                         TabText(":${emoji.name}:", i == index, Modifier.widthIn(max = TabNameMaxWidth))
                     } else {
