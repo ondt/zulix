@@ -54,8 +54,8 @@ data class ZulixColors(
     /** Digits, text and icons on [sendButton]. */
     val onSendButton: Color,
     /**
-     * Material's primaryContainer, Zulip's violet as a fill: the floating new message and new topic
-     * buttons, and the chosen one in a group of connected buttons.
+     * Material's primaryContainer, Zulip's violet as a fill: the floating buttons,
+     * a screen's main button, and the chosen one in a group of connected buttons.
      */
     val fab: Color,
     /** Icons and labels on [fab]. */
@@ -90,8 +90,6 @@ data class ZulixColors(
     val brandText: Color,
     /** Icons in the menus that aren't redesigned yet, as in the web app's popover menus. */
     val oldMenuIcon: Color,
-    /** The chevron on the jump to newest button. */
-    val scrollButtonIcon: Color,
     /** The border and label of a focused text field: neutral, as in the web app. */
     val inputFocus: Color,
     /** Material's secondaryContainer on the screens that aren't redesigned yet, such as their selected chips. */
@@ -343,7 +341,6 @@ val LightColors = ZulixColors(
     sheetButton = Color(0xFFE2E2E9),
     brandText = hsl(255, 54, 50),
     oldMenuIcon = hsl(240, 35, 60),
-    scrollButtonIcon = hsl(240, 30, 50, 95),
     inputFocus = hsl(229, 22, 10, 80),
     inputPill = hsl(237, 68, 94),
     sheetField = hsl(0, 0, 91),
@@ -429,7 +426,6 @@ val DarkColors = ZulixColors(
     sheetButton = Color(0xFF3A3A3F),
     brandText = hsl(246, 96, 79),
     oldMenuIcon = hsl(240, 35, 60),
-    scrollButtonIcon = hsl(244, 96, 82),
     inputFocus = hsl(0, 0, 100, 50),
     inputPill = hsl(240, 65, 60, 38),
     sheetField = hsl(0, 0, 20),
