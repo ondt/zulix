@@ -1,0 +1,47 @@
+package dev.ondt.zulix.ui.components
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import dev.ondt.zulix.R
+import dev.ondt.zulix.ui.theme.ZulixTheme
+
+/** Material's filter chip. While it's on, a check takes the place of [icon]. [opensMore]: a tap asks what to filter by. */
+@Composable
+fun AppFilterChip(
+    label: String,
+    isOn: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: Int? = null,
+    opensMore: Boolean = false,
+) {
+    // Not Material's onSurfaceVariant, which here is the grey of secondary text: the label would look disabled.
+    val color = ZulixTheme.colors.text
+    val leading = if (isOn) R.drawable.ic_symbol_check else icon
+    FilterChip(
+        isOn,
+        onClick,
+        label = { ChipText(AnnotatedString(label)) },
+        shapes = FilterChipDefaults.shapes(),
+        modifier = modifier,
+        leadingIcon = leading?.let { { AppIcon(it, size = FilterChipDefaults.IconSize) } },
+        trailingIcon = if (opensMore) {
+            { AppIcon(R.drawable.ic_symbol_arrow_drop_down, size = FilterChipDefaults.IconSize) }
+        } else {
+            null
+        },
+        colors = FilterChipDefaults.filterChipColors(labelColor = color, iconColor = color),
+    )
+}
+
+/** A chip's label. It has room above and below for when large text makes the chip taller than Material's 32 dp. */
+@Composable
+fun ChipText(text: AnnotatedString, modifier: Modifier = Modifier) =
+    Text(text, modifier.padding(vertical = 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)

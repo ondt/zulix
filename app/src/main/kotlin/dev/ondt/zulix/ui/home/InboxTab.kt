@@ -4,7 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,13 +25,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -76,6 +72,7 @@ import dev.ondt.zulix.ui.channel.MUTED
 import dev.ondt.zulix.ui.channel.Mark
 import dev.ondt.zulix.ui.channel.description
 import dev.ondt.zulix.ui.channel.iconSize
+import dev.ondt.zulix.ui.components.AppFilterChip
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.ChannelSquare
@@ -85,7 +82,6 @@ import dev.ondt.zulix.ui.components.SwitchRow
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.ViewSheet
 import dev.ondt.zulix.ui.components.channelClickable
-import dev.ondt.zulix.ui.components.controlLabel
 import dev.ondt.zulix.ui.components.foldLabel
 import dev.ondt.zulix.ui.components.foldState
 import dev.ondt.zulix.ui.components.rememberNotYet
@@ -254,31 +250,17 @@ private fun InboxChips(view: InboxView, viewModel: HomeViewModel) = FlowRow(
     Modifier.fillMaxWidth().padding(horizontal = 16.dp),
     horizontalArrangement = Arrangement.spacedBy(8.dp),
 ) {
-    InboxChip(R.string.mentions, R.drawable.ic_symbol_alternate_email, view.mentions) {
-        viewModel.changeInboxView { it.copy(mentions = !it.mentions) }
-    }
-    InboxChip(R.string.recent_followed, R.drawable.ic_follow, view.followed) {
-        viewModel.changeInboxView { it.copy(followed = !it.followed) }
-    }
-}
-
-@Composable
-private fun InboxChip(@StringRes label: Int, icon: Int, isOn: Boolean, onClick: () -> Unit) {
-    val colors = ZulixTheme.colors
-    FilterChip(
-        isOn,
-        onClick,
-        label = { Text(stringResource(label), Modifier.padding(vertical = 4.dp), maxLines = 1, style = controlLabel) },
-        leadingIcon = { AppIcon(if (isOn) R.drawable.ic_symbol_check else icon, size = iconSize) },
-        shape = RoundedCornerShape(8.dp),
-        colors = FilterChipDefaults.filterChipColors(
-            labelColor = colors.text,
-            iconColor = colors.text,
-            selectedContainerColor = colors.selected,
-            selectedLabelColor = colors.onSelected,
-            selectedLeadingIconColor = colors.onSelected,
-        ),
-        border = if (isOn) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+    AppFilterChip(
+        stringResource(R.string.mentions),
+        view.mentions,
+        { viewModel.changeInboxView { it.copy(mentions = !it.mentions) } },
+        icon = R.drawable.ic_symbol_alternate_email,
+    )
+    AppFilterChip(
+        stringResource(R.string.recent_followed),
+        view.followed,
+        { viewModel.changeInboxView { it.copy(followed = !it.followed) } },
+        icon = R.drawable.ic_follow,
     )
 }
 

@@ -1,27 +1,21 @@
 package dev.ondt.zulix.ui.search
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.SuggestionChipDefaults
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,7 +36,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.SearchTerm
@@ -52,9 +45,10 @@ import dev.ondt.zulix.core.search.TypedTerm
 import dev.ondt.zulix.core.search.parseSearch
 import dev.ondt.zulix.core.search.toText
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.ui.components.AppFilterChip
 import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.components.ChipText
 import dev.ondt.zulix.ui.components.GroupMargin
-import dev.ondt.zulix.ui.components.controlLabel
 import dev.ondt.zulix.ui.theme.ZulixTheme
 
 // The row under the search field: the filters, or suggestions while you type.
@@ -105,29 +99,15 @@ private fun Modifier.fadingEnds(before: () -> Int, after: () -> Int) =
         }
     }
 
-private val ChipShape = RoundedCornerShape(8.dp)
-
 /** Longer names end in an ellipsis, so that the next chip shows too. */
 private val MostWidth = 280.dp
 
 /** The ways to narrow the search. */
 @Composable
 internal fun FilterChips(onChoose: (NarrowWay) -> Unit, modifier: Modifier = Modifier) = ChipRow(modifier) {
-    items(NarrowWay.entries, key = { it.name }) { way -> FilterChip(way) { onChoose(way) } }
-}
-
-@Composable
-private fun FilterChip(way: NarrowWay, onClick: () -> Unit) {
-    val colors = ZulixTheme.colors
-    FilterChip(
-        false,
-        onClick,
-        label = { ChipText(AnnotatedString(stringResource(way.label))) },
-        trailingIcon = { AppIcon(R.drawable.ic_symbol_arrow_drop_down, size = FilterChipDefaults.IconSize) },
-        shape = ChipShape,
-        colors = FilterChipDefaults.filterChipColors(labelColor = colors.text, iconColor = colors.text),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-    )
+    items(NarrowWay.entries, key = { it.name }) { way ->
+        AppFilterChip(stringResource(way.label), isOn = false, { onChoose(way) }, opensMore = true)
+    }
 }
 
 private val NarrowWay.label: Int
@@ -138,16 +118,6 @@ private val NarrowWay.label: Int
         NarrowWay.DATE -> R.string.search_date
         NarrowWay.MORE -> R.string.search_more
     }
-
-@Composable
-private fun ChipText(text: AnnotatedString, modifier: Modifier = Modifier, color: Color = Color.Unspecified) = Text(
-    text,
-    modifier.padding(vertical = 4.dp),
-    color = color,
-    maxLines = 1,
-    overflow = TextOverflow.Ellipsis,
-    style = controlLabel,
-)
 
 /** What to go on with, for the text in the field. Null until worked out, which is the last text's meanwhile. */
 @Composable
@@ -301,13 +271,12 @@ private fun TextChip(text: AnnotatedString, onClick: () -> Unit, end: String? = 
         label = {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 ChipText(text, Modifier.weight(1f, fill = false))
-                if (end != null) ChipText(AnnotatedString(end), Modifier.widthIn(max = 100.dp), colors.textMuted)
+                if (end != null) ChipText(AnnotatedString(end, SpanStyle(colors.textMuted)), Modifier.widthIn(max = 100.dp))
             }
         },
         modifier = Modifier.widthIn(max = MostWidth),
         icon = icon,
-        shape = ChipShape,
+        // As AppFilterChip's label.
         colors = SuggestionChipDefaults.suggestionChipColors(labelColor = colors.text, iconContentColor = colors.text),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
     )
 }

@@ -3,14 +3,11 @@ package dev.ondt.zulix.ui.home
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.InputChipDefaults
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -19,7 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import dev.ondt.zulix.R
@@ -29,9 +26,8 @@ import dev.ondt.zulix.core.recent.RecentSortBy
 import dev.ondt.zulix.core.recent.RecentView
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.components.ChipText
 import dev.ondt.zulix.ui.components.GroupMargin
-import dev.ondt.zulix.ui.components.controlLabel
-import dev.ondt.zulix.ui.theme.ZulixTheme
 
 // What's above Recent's rows: the field that finds a conversation by its name, then the filters that are set.
 
@@ -52,9 +48,7 @@ internal fun RecentChips(ui: RecentUiState, viewModel: RecentViewModel) {
     ) {
         for (chip in chips) RemovableChip(chip)
         if (chips.size > 1) {
-            TextButton(viewModel::resetView, contentPadding = PaddingValues(horizontal = 12.dp)) {
-                Text(stringResource(R.string.recent_reset), style = controlLabel)
-            }
+            TextButton(viewModel::resetView) { Text(stringResource(R.string.recent_reset)) }
         }
     }
 }
@@ -88,24 +82,16 @@ private fun setFilters(ui: RecentUiState, viewModel: RecentViewModel): List<SetF
 
 @Composable
 internal fun RemovableChip(chip: SetFilter) {
-    val colors = ZulixTheme.colors
     val remove = stringResource(R.string.recent_remove)
     InputChip(
         selected = true,
         onClick = chip.remove,
-        label = { Text(chip.label, style = controlLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        label = { ChipText(AnnotatedString(chip.label)) },
+        shapes = InputChipDefaults.shapes(),
         // Not "selected" by a tap, but gone.
         modifier = Modifier.semantics { onClick(remove, null) },
-        leadingIcon = { AppIcon(chip.icon, size = 18.dp) },
-        trailingIcon = { AppIcon(R.drawable.ic_symbol_close, size = 18.dp) },
-        shape = CircleShape,
-        colors = InputChipDefaults.inputChipColors(
-            selectedContainerColor = colors.selected,
-            selectedLabelColor = colors.onSelected,
-            selectedLeadingIconColor = colors.onSelected,
-            selectedTrailingIconColor = colors.onSelected,
-        ),
-        border = null,
+        leadingIcon = { AppIcon(chip.icon, size = InputChipDefaults.IconSize) },
+        trailingIcon = { AppIcon(R.drawable.ic_symbol_close, size = InputChipDefaults.IconSize) },
     )
 }
 
