@@ -165,10 +165,10 @@ internal fun IsKind.icon(isNegated: Boolean): Int = when (this) {
     IsKind.DM -> R.drawable.ic_symbol_chat
     IsKind.STARRED -> R.drawable.ic_symbol_star
     IsKind.MENTIONED -> R.drawable.ic_symbol_alternate_email
-    IsKind.FOLLOWED -> R.drawable.ic_symbol_rss_feed
+    IsKind.FOLLOWED -> R.drawable.ic_follow
     IsKind.ALERTED -> R.drawable.ic_symbol_notifications
     IsKind.UNREAD -> R.drawable.ic_symbol_mark_chat_unread
-    IsKind.MUTED -> R.drawable.ic_symbol_notifications_off
+    IsKind.MUTED -> R.drawable.ic_mute
     IsKind.RESOLVED -> if (isNegated) R.drawable.ic_symbol_remove_done else R.drawable.ic_symbol_check
 }
 

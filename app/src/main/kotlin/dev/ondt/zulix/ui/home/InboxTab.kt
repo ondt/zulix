@@ -246,7 +246,7 @@ private fun InboxChips(view: InboxView, viewModel: HomeViewModel) = FlowRow(
         stringResource(R.string.recent_followed),
         view.followed,
         { viewModel.changeInboxView { it.copy(followed = !it.followed) } },
-        icon = R.drawable.ic_symbol_rss_feed,
+        icon = R.drawable.ic_follow,
     )
 }
 

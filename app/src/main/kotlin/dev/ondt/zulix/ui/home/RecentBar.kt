@@ -67,9 +67,9 @@ private fun setFilters(ui: RecentUiState, viewModel: RecentViewModel): List<SetF
             val icon = if (filters.view ==
                 RecentView.FOLLOWED_TOPICS
             ) {
-                R.drawable.ic_symbol_rss_feed
+                R.drawable.ic_follow
             } else {
-                R.drawable.ic_symbol_notifications_off
+                R.drawable.ic_mute
             }
             add(SetFilter(icon, stringResource(filters.view.shortLabel)) { viewModel.setView(RecentView.STANDARD) })
         }

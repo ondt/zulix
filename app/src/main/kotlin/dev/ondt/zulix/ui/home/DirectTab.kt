@@ -292,7 +292,8 @@ private fun Names(
         AppIcon(R.drawable.ic_bot, Modifier.padding(start = 6.dp), markSize, ZulixTheme.colors.botIcon, stringResource(R.string.bot))
     }
     if (isMuted) {
-        Mark(R.drawable.ic_symbol_notifications_off, R.string.muted, Modifier.padding(start = 6.dp))
+        // The web app's icon for muting a person, not the bell of topics.
+        Mark(R.drawable.ic_symbol_visibility_off, R.string.muted, Modifier.padding(start = 6.dp))
     }
 }
 

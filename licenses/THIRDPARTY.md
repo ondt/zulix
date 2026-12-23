@@ -16,10 +16,10 @@ Apache-2.0, copyright Dropbox, Kandra Labs and contributors.
 | From | Files in the app | License |
 | --- | --- | --- |
 | Zulip's own icons, play button and Z logo | 7 drawables, one in 5 sizes | Apache-2.0 |
-| Lucide, through Zulip | 6 drawables, one of them also as a font | ISC (some icons derived from Feather, MIT) |
+| Lucide, through Zulip | 10 drawables, one of them also as a font | ISC (some icons derived from Feather, MIT) |
 | Feather, through Zulip | 5 drawables | MIT (Expat) |
 | Ionicons, through Zulip | 1 drawable | MIT (Expat) |
-| Material Icons and Symbols by Google | 103 drawables | Apache-2.0 |
+| Material Icons and Symbols by Google | 101 drawables | Apache-2.0 |
 | Source Sans 3 and Source Code Pro by Adobe | 3 fonts | OFL-1.1 |
 | Roboto by Google | 2 fonts | OFL-1.1 |
 | KaTeX fonts | 20 fonts | OFL-1.1 |
@@ -123,6 +123,27 @@ License: Apache-2.0 (Apache-2.0.txt)
 Comment: Not listed separately in Zulip's docs/THIRDPARTY, so under its "Files: *" entry. Converted
  to an Android vector drawable.
 
+Files: app/src/main/res/drawable/ic_follow.xml
+Source: Zulip 13.5, web/icons/follow.svg
+Copyright: 2013-2023 Cole Bemis (https://lucide.dev/icons/rss)
+License: ISC (Lucide-ISC.txt)
+Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an Android vector
+ drawable, with room around it, paths unchanged.
+
+Files: app/src/main/res/drawable/ic_inherit.xml
+Source: Zulip 13.5, web/icons/inherit.svg
+Copyright: 2013-2023 Cole Bemis (https://lucide.dev/icons/bell)
+License: ISC (Lucide-ISC.txt)
+Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an Android vector
+ drawable, with room around it, paths unchanged.
+
+Files: app/src/main/res/drawable/ic_mute.xml
+Source: Zulip 13.5, web/icons/mute.svg
+Copyright: 2013-2023 Cole Bemis (https://lucide.dev/icons/bell-off)
+License: ISC (Lucide-ISC.txt)
+Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an Android vector
+ drawable, with room around it, paths unchanged.
+
 Files: app/src/main/res/drawable/ic_pencil.xml
 Source: Zulip 13.5, web/icons/pencil.svg
 Copyright: 2013-2023 Cole Bemis, Lucide Contributors 2025 (https://lucide.dev/icons/pencil)
@@ -135,6 +156,13 @@ Copyright: 2013-2023 Cole Bemis (https://feathericons.com)
 License: Expat (MIT, Feather-MIT.txt)
 Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an Android vector
  drawable.
+
+Files: app/src/main/res/drawable/ic_unmute.xml
+Source: Zulip 13.5, web/icons/unmute.svg
+Copyright: 2013-2023 Cole Bemis (https://lucide.dev/icons/bell-ring)
+License: ISC (Lucide-ISC.txt)
+Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an Android vector
+ drawable, with room around it, paths unchanged.
 
 Files: app/src/main/res/drawable/ic_user.xml
 Source: Zulip 13.5, web/icons/user.svg
@@ -203,10 +231,10 @@ Comment: Paths unchanged. The file is named after the symbol: add_circle, add_re
  error, filter_alt, flag, folder, format_align_left, format_quote, group, history,
  history_toggle_off, image, inbox, info, keyboard_arrow_down, lightbulb, link, logout,
  manage_accounts, mark_chat_read, mark_chat_unread, memory, menu, more_vert, notifications,
- notifications_active, notifications_off, person, public, remove_done, reply, restart_alt,
- restaurant, rss_feed, schedule, search, send, sentiment_satisfied, settings, smartphone,
- sports_soccer, star, swap_vert, sync_alt, tag, task, text_select_start, thumb_up, timer, topic,
- tune, unfold_less, unfold_more, visibility, visibility_off, workspaces.
+ notifications_off, person, public, remove_done, reply, restart_alt, restaurant, schedule,
+ search, send, sentiment_satisfied, settings, smartphone, sports_soccer, star, swap_vert,
+ sync_alt, tag, task, text_select_start, thumb_up, timer, topic, tune, unfold_less, unfold_more,
+ visibility, visibility_off, workspaces.
 
 Files: app/src/main/res/drawable/ic_symbol_*_selected.xml, ic_symbol_send_filled.xml
 Source: Material Symbols Rounded (https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsrounded/<name>/fill1/24px.svg, or wght600 in place of fill1)
