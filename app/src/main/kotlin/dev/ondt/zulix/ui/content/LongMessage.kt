@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.content.longMessageHeight
@@ -496,6 +497,13 @@ private const val LENGTH_MILLIS = 300
 /** Material's emphasized easing as a cubic Bézier (MotionTokens.EasingEmphasizedCubicBezier). */
 private val EmphasizedEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
+/**
+ * Roboto has no small caps, so its capitals stand in for them, as tall and as wide as Source Sans 3's: 0.518em
+ * of the web app's text, against 0.711em.
+ */
+private const val SMALL_CAPS_SIZE = 0.777f
+private const val SMALL_CAPS_SPACING = 0.075f
+
 @Composable
 private fun lengthToggleHeight(): Dp = em() * 1.714f
 
@@ -518,8 +526,12 @@ private fun LengthToggle(isCondensed: Boolean, modifier: Modifier = Modifier, on
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            stringResource(if (isCondensed) R.string.show_more else R.string.show_less),
-            style = style.copy(fontFeatureSettings = "c2sc, smcp", textAlign = TextAlign.Center),
+            stringResource(if (isCondensed) R.string.show_more else R.string.show_less).uppercase(),
+            style = style.copy(
+                fontSize = style.fontSize * SMALL_CAPS_SIZE,
+                letterSpacing = SMALL_CAPS_SPACING.em,
+                textAlign = TextAlign.Center,
+            ),
             color = if (dark) Color.hsl(240f, 0.30f, 0.70f) else Color.hsl(240f, 0.52f, 0.53f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
