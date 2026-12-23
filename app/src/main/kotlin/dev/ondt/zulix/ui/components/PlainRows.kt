@@ -3,6 +3,7 @@ package dev.ondt.zulix.ui.components
 import androidx.annotation.DrawableRes
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -15,7 +16,10 @@ import androidx.compose.ui.semantics.semantics
 
 // The rows of Material's lists on whatever is behind them, for sheets and dialogs. On a page they're in groups: GroupRow.
 
-/** A row that does something, with an [icon] before its name, a line on what it is, and more at its [end]. */
+/**
+ * A row that does something, with an [icon] before its name, a line on what it is, and more at its [end].
+ * [isDestructive]: it deletes something, so it's red.
+ */
 @Composable
 fun PlainRow(
     title: String,
@@ -24,6 +28,7 @@ fun PlainRow(
     @DrawableRes icon: Int? = null,
     summary: String? = null,
     isEnabled: Boolean = true,
+    isDestructive: Boolean = false,
     end: (@Composable () -> Unit)? = null,
 ) = ListItem(
     onClick,
@@ -33,7 +38,10 @@ fun PlainRow(
     trailingContent = end,
     supportingContent = summary?.let { { Text(it) } },
     verticalAlignment = RowAlignment,
-    colors = plainColors(),
+    colors = plainColors().let {
+        val red = MaterialTheme.colorScheme.error
+        if (isDestructive) it.copy(contentColor = red, leadingContentColor = red) else it
+    },
 ) { Text(title) }
 
 /** Turns something on and off. [summary] says what it does, or why it can't be changed at the moment. */

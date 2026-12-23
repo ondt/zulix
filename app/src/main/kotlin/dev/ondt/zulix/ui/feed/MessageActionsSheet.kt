@@ -1,7 +1,6 @@
 package dev.ondt.zulix.ui.feed
 
 import android.view.WindowManager
-import androidx.annotation.DrawableRes
 import androidx.compose.animation.EnterExitState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -37,7 +36,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BottomSheet
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
@@ -118,6 +116,8 @@ import dev.ondt.zulix.ui.ContainerTransform
 import dev.ondt.zulix.ui.LocalContainerTransform
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.components.PlainRow
+import dev.ondt.zulix.ui.components.SheetDivider
 import dev.ondt.zulix.ui.components.SheetTurn
 import dev.ondt.zulix.ui.components.SheetWindow
 import dev.ondt.zulix.ui.components.TurningContent
@@ -686,25 +686,16 @@ private fun MenuContent(
             }
         }
         if (target.canReact || tiles.isNotEmpty()) {
-            HorizontalDivider(Modifier.padding(top = 12.dp, bottom = 4.dp))
+            SheetDivider(Modifier.padding(top = 8.dp))
         }
         groups.forEach { group ->
             group.forEach {
                 val look = it.lookFor(target)
-                val color = if (it.isDestructive) MaterialTheme.colorScheme.error else null
-                ListRow(
-                    look.icon,
-                    stringResource(look.label),
-                    color ?: MaterialTheme.colorScheme.onSurfaceVariant,
-                    color ?: MaterialTheme.colorScheme.onSurface,
-                ) {
-                    onAction(it)
-                }
+                PlainRow(stringResource(look.label), { onAction(it) }, icon = look.icon, isDestructive = it.isDestructive)
             }
-            GroupDivider()
+            SheetDivider()
         }
-        val muted = MaterialTheme.colorScheme.onSurfaceVariant
-        ListRow(R.drawable.ic_symbol_settings, stringResource(R.string.action_customize), muted, muted, onCustomize)
+        PlainRow(stringResource(R.string.action_customize), onCustomize, icon = R.drawable.ic_symbol_settings)
         Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
     }
 }
@@ -832,16 +823,3 @@ internal fun Tile(look: MessageAction.Look, isDestructive: Boolean, shift: () ->
         )
     }
 }
-
-@Composable
-internal fun ListRow(@DrawableRes icon: Int, label: String, iconColor: Color, textColor: Color, onClick: () -> Unit) = Row(
-    Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 20.dp, vertical = 14.dp),
-    Arrangement.spacedBy(16.dp),
-    Alignment.CenterVertically,
-) {
-    AppIcon(icon, tint = iconColor)
-    Text(label, color = textColor, style = MaterialTheme.typography.bodyLarge)
-}
-
-@Composable
-private fun GroupDivider() = HorizontalDivider(Modifier.padding(horizontal = 20.dp, vertical = 4.dp))

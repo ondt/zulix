@@ -1,35 +1,28 @@
 package dev.ondt.zulix.ui.person
 
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.ui.components.ConfirmDialog
-import dev.ondt.zulix.ui.feed.ListRow
+import dev.ondt.zulix.ui.components.PlainRow
+import dev.ondt.zulix.ui.components.SheetDivider
 
 /** The card's last row: mutes [user], or unmutes them. */
 @Composable
 internal fun MuteRow(user: User, isMuted: Boolean, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    HorizontalDivider(Modifier.padding(vertical = 4.dp))
+    SheetDivider()
     val label = when {
         isMuted && user.isBot -> R.string.person_unmute_bot
         isMuted -> R.string.person_unmute
         user.isBot -> R.string.person_mute_bot
         else -> R.string.person_mute
     }
-    ListRow(
-        if (isMuted) R.drawable.ic_symbol_visibility else R.drawable.ic_symbol_visibility_off,
+    PlainRow(
         stringResource(label),
-        colors.onSurfaceVariant,
-        colors.onSurface,
         onClick,
+        icon = if (isMuted) R.drawable.ic_symbol_visibility else R.drawable.ic_symbol_visibility_off,
     )
 }
 

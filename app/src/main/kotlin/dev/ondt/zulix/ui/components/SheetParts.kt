@@ -96,6 +96,10 @@ fun SheetHeading(text: Int) = Text(
     style = MaterialTheme.typography.titleSmall,
 )
 
+/** Between groups of a sheet's rows. */
+@Composable
+fun SheetDivider(modifier: Modifier = Modifier) = HorizontalDivider(modifier.padding(horizontal = SheetMargin, vertical = 4.dp))
+
 /** Under a text to read and copy, which scrolls: they keep their place. [onCopy] is null while there's nothing to copy yet. */
 @Composable
 fun SheetCopyButtons(onClose: () -> Unit, onCopy: (() -> Unit)?, isEnabled: Boolean = true) = Column {

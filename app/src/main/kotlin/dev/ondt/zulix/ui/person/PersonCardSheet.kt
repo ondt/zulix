@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -41,6 +40,7 @@ import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
+import dev.ondt.zulix.ui.components.SheetDivider
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.WithPresence
 import dev.ondt.zulix.ui.components.isLargeFont
@@ -140,7 +140,7 @@ private fun PersonCardSheet(
                 }
             }
             if (user != null) {
-                HorizontalDivider(Modifier.padding(top = 12.dp, bottom = 4.dp))
+                SheetDivider(Modifier.padding(top = 8.dp))
                 PersonFacts(user, realm, card.session, presence?.of(user), copy, onOpen, closeFirst = ::close)
                 if (user.id != realm.selfUserId && !user.isDeleted) {
                     MuteRow(user, showsMuted) { if (isMuted) toggleMuted() else viewModel.asksToMute = true }
