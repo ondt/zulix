@@ -194,7 +194,12 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
 
     // From a bubble, the browser and other apps open full screen.
     val links = remember(state) {
-        LinkOpener(context, scope, state.session.api, state.account.userId, ::navigate, ::openPerson, newTask = bubble != null)
+        val openLinkedPerson = { userId: Int ->
+            val isKnown = state.session.state.value?.users?.containsKey(userId) != false
+            if (isKnown) openPerson(userId)
+            isKnown
+        }
+        LinkOpener(context, scope, state.session.api, state.account.userId, ::navigate, openLinkedPerson, newTask = bubble != null)
     }
     val use24Hour = use24HourTime(realm?.settings)
     val emojiset = realm?.settings?.emojiset ?: Emojiset.GOOGLE

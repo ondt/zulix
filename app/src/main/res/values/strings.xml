@@ -260,6 +260,8 @@
     <string name="person_deactivated">This user has been deactivated.</string>
     <string name="person_bot_deactivated">This bot has been deactivated.</string>
     <string name="person_deleted">This user has been deleted.</string>
+    <!-- For a link to someone, in the web app's words -->
+    <string name="person_not_found">Either this user does not exist, or you do not have access to their profile.</string>
     <string name="person_imported">This user has not activated their imported account.</string>
     <string name="person_bot_owner">Bot owner</string>
     <string name="person_email">Email</string>

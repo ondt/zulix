@@ -27,7 +27,8 @@ class LinkOpener(
     private val api: ZulipApi,
     private val selfUserId: Int,
     private val onNavigate: (Screen) -> Unit,
-    private val onOpenPerson: (Int) -> Unit,
+    /** Returns false if there's nobody with that ID. */
+    private val onOpenPerson: (Int) -> Boolean,
     /** Opens other apps in their own task, rather than inside this one (a bubble). */
     private val newTask: Boolean = false,
 ) {
@@ -35,7 +36,10 @@ class LinkOpener(
 
     fun open(link: String) {
         parseInternalLink(link, realmUrl, selfUserId)?.let { return onNavigate(Screen.Feed(it.narrow, it.messageId)) }
-        parseUserLink(link, realmUrl)?.let { return onOpenPerson(it) }
+        parseUserLink(link, realmUrl)?.let {
+            if (!onOpenPerson(it)) toast(context.getString(R.string.person_not_found))
+            return
+        }
         val url = resolveRealmUrl(realmUrl, link)
         val path = runCatching { URI(url).path }.getOrNull().orEmpty()
         if (isSameOrigin(url, realmUrl) && path.startsWith("/user_uploads/")) openUpload(path) else openInBrowser(url)
