@@ -11,7 +11,6 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -48,6 +47,7 @@ import dev.ondt.zulix.ui.components.AppDatePicker
 import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.ServerRequest
+import dev.ondt.zulix.ui.components.SheetDivider
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.SmallSpinner
@@ -122,14 +122,13 @@ fun RemindSheet(form: ReminderForm, maxNoteLength: Int, viewModel: FeedViewModel
             }
             val suggestions = remember(now) { SuggestedTime.at(now.atZone(ZoneId.systemDefault())) }
             suggestions.groupBy { it.day }.forEach { (day, times) ->
-                HorizontalDivider()
                 times.forEach {
                     Choice(suggestionLabel(day, it.at), canSchedule, isRunning = form.request.isRunning && form.asked == it.at) {
                         form.schedule(it.at, viewModel)
                     }
                 }
+                SheetDivider()
             }
-            HorizontalDivider()
             val isCustomRunning = form.request.isRunning && suggestions.none { it.at == form.asked }
             Choice(stringResource(R.string.remind_custom), canSchedule, isCustomRunning) { form.picking = ReminderForm.Picking.DATE }
         }

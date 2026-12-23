@@ -7,7 +7,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -58,13 +57,12 @@ fun MessageDetailsSheet(
     }
     AppBottomSheet(onDismiss, sheet) {
         SheetTitle(stringResource(R.string.message_details))
-        HorizontalDivider()
         // The buttons keep their place below a long text, which scrolls.
         Column(Modifier.weight(1f, fill = false).fillMaxWidth()) {
             SelectionContainer(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
                     remember(text) { text.withTopicCheck((message.conversation as? Conversation.Topic)?.topic) },
-                    Modifier.fillMaxWidth().padding(horizontal = SheetMargin, vertical = 12.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = SheetMargin).padding(bottom = 12.dp),
                     style = monospaceStyle,
                     color = MaterialTheme.colorScheme.onSurface,
                 )

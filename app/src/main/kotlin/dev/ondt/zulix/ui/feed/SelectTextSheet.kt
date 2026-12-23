@@ -16,7 +16,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.text.selection.SelectionState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -93,7 +92,6 @@ fun SelectTextSheet(message: Message, text: String, onDismiss: () -> Unit) {
             AnnotatedString(stringResource(R.string.action_select_text)),
             below = { Text(stringResource(R.string.select_text_hint)) },
         )
-        HorizontalDivider()
         val context = LocalContext.current
         val share = stringResource(R.string.select_text_share)
         val clipboard = LocalClipboard.current

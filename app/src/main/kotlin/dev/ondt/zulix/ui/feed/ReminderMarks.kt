@@ -107,11 +107,10 @@ fun ReminderSheet(reminder: Reminder, request: ServerRequest, viewModel: FeedVie
     val shown = latest ?: reminder
     AppBottomSheet(::close, sheet) {
         SheetTitle(AnnotatedString(stringResource(R.string.reminder_from)), below = { Text(fullDateTime(shown.at)) })
-        HorizontalDivider()
         // The button keeps its place below a long message, which scrolls.
         Column(
             Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).fillMaxWidth()
-                .padding(horizontal = SheetMargin, vertical = 12.dp),
+                .padding(horizontal = SheetMargin).padding(bottom = 12.dp),
             Arrangement.spacedBy(12.dp),
         ) {
             if (shown.hasFailed) Text(stringResource(R.string.reminder_failed), color = MaterialTheme.colorScheme.error)

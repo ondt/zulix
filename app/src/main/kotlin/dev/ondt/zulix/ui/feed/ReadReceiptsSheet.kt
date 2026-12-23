@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -88,7 +87,6 @@ fun ReadReceiptsSheet(message: Message, realm: RealmState, readers: ServerConten
                     failure = stringResource(R.string.read_receipts_failed),
                     isCompact = true,
                 ) {
-                    HorizontalDivider()
                     val environment = LocalContentEnvironment.current
                     Readers(it, realm) { id ->
                         close()

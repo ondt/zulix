@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -59,10 +58,9 @@ fun ChannelInfoSheet(channel: Channel, realm: RealmState, onDismiss: () -> Unit)
             start = { ChannelSquare(channel, 28.dp, plainSize = 24.dp) },
             end = if (channel.isArchived) ({ ArchivedMark(MaterialTheme.typography.titleLarge) }) else null,
         )
-        HorizontalDivider()
         Column(
             Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).fillMaxWidth()
-                .padding(horizontal = SheetMargin, vertical = 12.dp),
+                .padding(horizontal = SheetMargin).padding(bottom = 12.dp),
             Arrangement.spacedBy(16.dp),
         ) {
             Description(channel, onDismiss)

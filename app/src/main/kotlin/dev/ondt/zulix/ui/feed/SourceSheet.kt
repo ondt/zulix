@@ -9,7 +9,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -53,7 +52,6 @@ fun SourceSheet(source: ServerContent<String>, copy: suspend (String) -> Unit, o
     }
     AppBottomSheet(::dismiss, sheet) {
         SheetTitle(stringResource(R.string.source_title))
-        HorizontalDivider()
         // The buttons keep their place below a long text, which scrolls.
         // The sheet grows smoothly to its height as it comes in.
         Box(Modifier.weight(1f, fill = false).animateContentSize()) {
@@ -61,7 +59,7 @@ fun SourceSheet(source: ServerContent<String>, copy: suspend (String) -> Unit, o
                 SelectionContainer(Modifier.verticalScroll(rememberScrollState())) {
                     Text(
                         text,
-                        Modifier.fillMaxWidth().padding(horizontal = SheetMargin, vertical = 12.dp),
+                        Modifier.fillMaxWidth().padding(horizontal = SheetMargin).padding(bottom = 12.dp),
                         style = messageTextStyle,
                         color = MaterialTheme.colorScheme.onSurface,
                     )

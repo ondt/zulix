@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -24,6 +23,7 @@ import dev.ondt.zulix.ui.components.AppDatePicker
 import dev.ondt.zulix.ui.components.FirstDay
 import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.ServerRequest
+import dev.ondt.zulix.ui.components.SheetDivider
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.errorMessage
@@ -76,7 +76,6 @@ fun ScrollToSheet(form: ScrollForm, viewModel: FeedViewModel, onDismiss: () -> U
             form.request.error?.let {
                 RequestError(errorMessage(it), Modifier.padding(horizontal = SheetMargin).padding(bottom = 8.dp))
             }
-            HorizontalDivider()
             for (day in listOf(null) + form.days) {
                 Choice(
                     day?.let { Times.longDate(it) } ?: stringResource(R.string.scroll_to_oldest),
@@ -84,7 +83,7 @@ fun ScrollToSheet(form: ScrollForm, viewModel: FeedViewModel, onDismiss: () -> U
                     isRunning = form.request.isRunning && form.asked == day,
                 ) { form.go(day, viewModel) }
             }
-            HorizontalDivider()
+            SheetDivider()
             val isOwnRunning = form.request.isRunning && form.asked.let { it != null && it !in form.days }
             Choice(stringResource(R.string.scroll_to_pick), isIdle, isOwnRunning) { form.isPicking = true }
         }
