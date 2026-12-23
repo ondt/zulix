@@ -263,6 +263,7 @@ fun SettingsContent(
     if (isConfirming) {
         AlertDialog(
             onDismissRequest = { isConfirming = false },
+            title = { Text(stringResource(R.string.settings_log_out_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(stringResource(R.string.settings_log_out_confirm, account.serverAddress))

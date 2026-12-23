@@ -974,7 +974,8 @@
     <string name="settings_emojiset_error">Couldn\'t change the emoji theme: <xliff:g id="reason">%s</xliff:g></string>
     <string name="settings_server">Zulip server, feature level <xliff:g id="level">%d</xliff:g></string>
     <string name="settings_log_out">Log out</string>
-    <string name="settings_log_out_confirm">Log out of <xliff:g id="server">%s</xliff:g>? This phone will stop getting notifications.</string>
+    <string name="settings_log_out_title">Log out?</string>
+    <string name="settings_log_out_confirm">You\'ll be logged out of <xliff:g id="server">%s</xliff:g>, and this phone will stop getting notifications.</string>
     <plurals name="settings_log_out_drafts">
         <item quantity="one"><xliff:g id="count">%d</xliff:g> draft on this phone will be deleted.</item>
         <item quantity="other"><xliff:g id="count">%d</xliff:g> drafts on this phone will be deleted.</item>
