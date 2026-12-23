@@ -32,7 +32,7 @@ list fall under its `Files: *` entry: Apache-2.0, copyright Dropbox, Kandra Labs
 | katex.css rules | math layout code | MIT |
 
 All drawables in `app/src/main/res` come from the sources below; none is Zulix's own
-drawing. `app/src/main/res/mipmap-anydpi/ic_launcher.xml` only puts the Z on the button color.
+drawing. `app/src/main/res/mipmap-anydpi/ic_launcher.xml` only puts the Z on the app's accent color.
 
 ## Icons from Zulip
 
@@ -466,8 +466,8 @@ License: Apache-2.0 (Apache-2.0.txt)
 Comment: Zulip's logo mark. Zulip's docs/THIRDPARTY doesn't list the logo files separately, so they
  fall under its "Files: *" entry, Apache-2.0. The launcher icon only scales and centers the
  path. The notification icon is drawn from it by tools/generate-notification-icon.py, with its flat
- edges moved by at most 0.02 dp onto whole pixels. The launcher icon puts the Z on the web app's
- button color, #6363EE. Apache-2.0 grants no trademark rights (section 6), and "Zulip" is a
+ edges moved by at most 0.02 dp onto whole pixels. The launcher icon puts the Z on Zulix's accent
+ color, #5D3BC4. Apache-2.0 grants no trademark rights (section 6), and "Zulip" is a
  trademark of Kandra Labs.
 ```
 
