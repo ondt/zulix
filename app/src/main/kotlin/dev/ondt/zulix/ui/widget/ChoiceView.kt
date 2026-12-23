@@ -27,6 +27,7 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.widget.Choice
 import dev.ondt.zulix.core.widget.ChoiceForm
 import dev.ondt.zulix.ui.theme.ZulixTheme
+import dev.ondt.zulix.ui.theme.messageTextStyle
 import kotlinx.coroutines.delay
 
 /**
@@ -91,7 +92,7 @@ private fun ChoiceButton(text: String, label: String, enabled: Boolean, onLongPr
             Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 32.dp).padding(horizontal = 12.dp, vertical = 4.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(text, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(text, fontFamily = messageTextStyle.fontFamily, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
     }
 }

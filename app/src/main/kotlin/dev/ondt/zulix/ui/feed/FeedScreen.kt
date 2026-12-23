@@ -798,7 +798,7 @@ private fun MessageList(
     )
 
     // For keeping an edge of a message in place as it grows or shrinks.
-    val shape = with(LocalDensity.current) { Triple(constraints, density, fontScale) }
+    val shape = with(LocalDensity.current) { listOf(constraints, density, fontScale, ZulixTheme.messageFont) }
     val newerError = feed.error?.takeIf { feed.isErrorNewer }
     val rowsBefore = (if (feed.isLoadingNewer || newerError != null) 1 else 0) + noteRows
     val stuckBar = rememberStuckBar(list, bar, barGap, items, rowsBefore)

@@ -59,6 +59,7 @@ import dev.ondt.zulix.core.content.longMessageHeight
 import dev.ondt.zulix.ui.EdgeFade
 import dev.ondt.zulix.ui.LocalEdgeFade
 import dev.ondt.zulix.ui.theme.ZulixTheme
+import dev.ondt.zulix.ui.theme.messageFont
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
@@ -515,6 +516,8 @@ private fun lengthToggleHeight(): Dp = em() * 1.714f
 private fun LengthToggle(isCondensed: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val dark = ZulixTheme.colors.isDark
     val style = LocalTextStyle.current
+    val hasSmallCaps = style.messageFont.hasSmallCaps
+    val text = stringResource(if (isCondensed) R.string.show_more else R.string.show_less)
     val shape = RoundedCornerShape(4.dp)
     Box(
         modifier
@@ -526,12 +529,16 @@ private fun LengthToggle(isCondensed: Boolean, modifier: Modifier = Modifier, on
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            stringResource(if (isCondensed) R.string.show_more else R.string.show_less).uppercase(),
-            style = style.copy(
-                fontSize = style.fontSize * SMALL_CAPS_SIZE,
-                letterSpacing = SMALL_CAPS_SPACING.em,
-                textAlign = TextAlign.Center,
-            ),
+            if (hasSmallCaps) text else text.uppercase(),
+            style = if (hasSmallCaps) {
+                style.copy(fontFeatureSettings = "c2sc, smcp", textAlign = TextAlign.Center)
+            } else {
+                style.copy(
+                    fontSize = style.fontSize * SMALL_CAPS_SIZE,
+                    letterSpacing = SMALL_CAPS_SPACING.em,
+                    textAlign = TextAlign.Center,
+                )
+            },
             color = if (dark) Color.hsl(240f, 0.30f, 0.70f) else Color.hsl(240f, 0.52f, 0.53f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

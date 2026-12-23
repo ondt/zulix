@@ -83,6 +83,7 @@ import dev.ondt.zulix.ui.settings.StartTimesScreen
 import dev.ondt.zulix.ui.settings.StorageDetailsScreen
 import dev.ondt.zulix.ui.settings.StorageScreen
 import dev.ondt.zulix.ui.theme.FeedLookViewModel
+import dev.ondt.zulix.ui.theme.MessageFontViewModel
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.video.VideoPlayerScreen
 import kotlinx.coroutines.launch
@@ -154,6 +155,7 @@ fun BubbleApp(state: SessionState.LoggedIn, conversation: Conversation, openInAp
 private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, onRequestHandled: () -> Unit, bubble: Bubble? = null) {
     val debugOptions by hiltViewModel<DebugViewModel>().effective.collectAsStateWithLifecycle()
     val hasChannelSquares by hiltViewModel<ChannelSquaresViewModel>().isOn.collectAsStateWithLifecycle()
+    val messageFont by hiltViewModel<MessageFontViewModel>().chosen.collectAsStateWithLifecycle()
     val feedLook by hiltViewModel<FeedLookViewModel>().chosen.collectAsStateWithLifecycle()
     val realm by state.session.state.collectAsStateWithLifecycle()
     val backStack = rememberNavBackStack(bubble?.conversation?.toScreen() ?: Screen.Home)
@@ -246,7 +248,7 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
         )
     }
 
-    ZulixTheme(realm?.settings?.colorScheme ?: ColorScheme.AUTOMATIC, feedLook) {
+    ZulixTheme(realm?.settings?.colorScheme ?: ColorScheme.AUTOMATIC, feedLook, messageFont) {
         SystemBarIcons(isDarkTheme = ZulixTheme.colors.isDark)
         val startup = remember(state) { StartupInfo(state.session.running, state.account.serverAddress) }
         CompositionLocalProvider(

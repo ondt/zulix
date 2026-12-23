@@ -35,6 +35,7 @@ import dev.ondt.zulix.ui.channel.SwitchLooks
 import dev.ondt.zulix.ui.components.ChannelSquares
 import dev.ondt.zulix.ui.search.SearchLooks
 import dev.ondt.zulix.ui.theme.FeedLooks
+import dev.ondt.zulix.ui.theme.MessageFonts
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -66,6 +67,8 @@ class ZulixApplication :
 
     /** Likewise, so that the first screen has the right look. */
     @Inject lateinit var channelSquares: ChannelSquares
+
+    @Inject lateinit var messageFonts: MessageFonts
 
     @Inject lateinit var feedLooks: FeedLooks
 

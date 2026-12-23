@@ -92,9 +92,9 @@ import dev.ondt.zulix.ui.history.editHistory
 import dev.ondt.zulix.ui.history.editHistoryAction
 import dev.ondt.zulix.ui.home.nameStyle
 import dev.ondt.zulix.ui.home.recipientBarName
-import dev.ondt.zulix.ui.theme.WEB_EM
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.messageTextStyle
+import dev.ondt.zulix.ui.theme.webEm
 import dev.ondt.zulix.ui.widget.MessageBody
 import java.time.LocalDate
 import kotlin.math.min
@@ -395,12 +395,14 @@ private fun EditNotice(@StringRes text: Int, actions: EditNoticeActions?, modifi
     maxLines = 1,
     overflow = TextOverflow.Ellipsis,
     softWrap = false,
-    autoSize = if (fits) TextAutoSize.StepBased(minFontSize = 4.sp, maxFontSize = NoticeStyle.fontSize, stepSize = 0.5.sp) else null,
-    style = NoticeStyle,
+    autoSize = if (fits) {
+        TextAutoSize.StepBased(minFontSize = 4.sp, maxFontSize = ZulixTheme.messageFont.notice.fontSize, stepSize = 0.5.sp)
+    } else {
+        null
+    },
+    style = ZulixTheme.messageFont.notice,
     color = ZulixTheme.colors.textMuted,
 )
-
-private val NoticeStyle @Composable get() = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal)
 
 /**
  * The time is at the right edge of the sender's line, with a star to its left, as in
@@ -474,7 +476,7 @@ private fun MessageLayout(
                                     StatusEmojiView(
                                         statusEmoji,
                                         Modifier.align(Alignment.CenterVertically).padding(start = 3.5.dp),
-                                        fontSize = messageTextStyle.fontSize * WEB_EM,
+                                        fontSize = messageTextStyle.fontSize * messageTextStyle.webEm,
                                     )
                                 }
                                 if (isBot) {
@@ -501,7 +503,7 @@ private fun MessageLayout(
                             time,
                             Modifier.padding(start = 8.dp).alignByBaseline(),
                             maxLines = 1,
-                            style = MessageTimeStyle,
+                            style = ZulixTheme.messageFont.time,
                             color = colors.textMuted,
                         )
                     }
@@ -569,12 +571,12 @@ fun OutgoingRow(
             if (error != null) {
                 Text(
                     stringResource(R.string.send_failed, errorMessage(error)),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = messageTextStyle.fontFamily),
                     color = colors.error,
                 )
                 Row {
-                    TextButton(onRetry) { Text(stringResource(R.string.retry)) }
-                    TextButton(onDiscard) { Text(stringResource(R.string.discard)) }
+                    TextButton(onRetry) { Text(stringResource(R.string.retry), fontFamily = messageTextStyle.fontFamily) }
+                    TextButton(onDiscard) { Text(stringResource(R.string.discard), fontFamily = messageTextStyle.fontFamily) }
                 }
             }
         }
@@ -686,13 +688,3 @@ private fun dayName(date: LocalDate): String {
         else -> Times.shortDate(date, today)
     }
 }
-
-/**
- * The web app's message time, 0.9286em of the base (message_row.css .message-time), so
- * 15sp. It sits on the sender's baseline; its line is shorter than the name's, so it
- * never makes the sender line taller.
- */
-private val MessageTimeStyle @Composable get() = MaterialTheme.typography.bodySmall.copy(
-    fontSize = 14.sp,
-    lineHeight = 19.sp,
-)

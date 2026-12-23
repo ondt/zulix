@@ -9,7 +9,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.ondt.zulix.core.content.Inline
 import dev.ondt.zulix.ui.theme.LightColors
-import dev.ondt.zulix.ui.theme.messageTextStyle
+import dev.ondt.zulix.ui.theme.MessageFont
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -24,7 +24,7 @@ import java.time.Instant
 class InlineBreakTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val measurer = TextMeasurer(createFontFamilyResolver(context), Density(context), LayoutDirection.Ltr)
-    private val style = messageTextStyle
+    private val style = MessageFont.ROBOTO.text
     private val environment = ContentEnvironment(realmUrl = "https://zulip.example.invalid", selfUserId = 99, use24HourTime = true)
 
     @Test fun pillsMoveToTheNextLineWhole() {

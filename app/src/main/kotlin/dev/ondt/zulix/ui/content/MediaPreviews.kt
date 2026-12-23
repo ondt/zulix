@@ -99,8 +99,9 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.morphSpot
 import dev.ondt.zulix.ui.rememberMorphSpot
-import dev.ondt.zulix.ui.theme.WEB_EM
 import dev.ondt.zulix.ui.theme.ZulixTheme
+import dev.ondt.zulix.ui.theme.messageFont
+import dev.ondt.zulix.ui.theme.webEm
 import kotlinx.coroutines.delay
 
 /*
@@ -111,11 +112,11 @@ import kotlinx.coroutines.delay
  */
 private const val WEB_PX = 1f / 14
 
-/** One em of the web app's text beside the current text ([WEB_EM]), in dp. */
+/** One em of the web app's text beside the current text ([webEm]), in dp. */
 @Composable
 private fun emDp(style: TextStyle = LocalTextStyle.current): Dp {
     val size = if (style.fontSize.isSp) style.fontSize else 16.sp
-    return with(LocalDensity.current) { size.toDp() } * WEB_EM
+    return with(LocalDensity.current) { size.toDp() } * style.webEm
 }
 
 /** --color-background-image-thumbnail: shows through the 3px frame around each preview. */
@@ -179,7 +180,7 @@ private fun MissingPicture(@StringRes reason: Int, modifier: Modifier) = Box(mod
         textAlign = TextAlign.Center,
         overflow = TextOverflow.Ellipsis,
         autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 14.sp),
-        style = MaterialTheme.typography.bodySmall.copy(lineHeight = 1.25.em),
+        style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalTextStyle.current.fontFamily, lineHeight = 1.25.em),
     )
 }
 
@@ -546,7 +547,7 @@ internal fun pictureContent(inlines: List<Inline>, style: TextStyle): Map<String
     val environment = LocalContentEnvironment.current
     val em = emDp(style)
     // What a placeholder's em is.
-    val textSize = em / WEB_EM
+    val textSize = em / style.webEm
     val box = em * (10f * environment.mediaPreviewSize / 100f)
     // The web app lets these run past the text; here they stop short of the screen's edge.
     val limit = (LocalConfiguration.current.screenWidthDp * 0.75f).dp
@@ -685,9 +686,7 @@ internal fun AudioPlayer(media: Block.Media) {
     }
     val duration = if (isThis && state.duration > 0) state.duration else headerDuration
     val fraction = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
-    val small = LocalTextStyle.current.copy(
-        fontSize = 12.sp,
-        lineHeight = 18.sp,
+    val small = LocalTextStyle.current.messageFont.small.copy(
         fontFeatureSettings = "tnum",
         color = colors.textMuted,
     )

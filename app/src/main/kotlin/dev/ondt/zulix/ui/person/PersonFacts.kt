@@ -55,8 +55,8 @@ import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.MessageContentView
+import dev.ondt.zulix.ui.theme.MessageFont
 import dev.ondt.zulix.ui.theme.ZulixTheme
-import dev.ondt.zulix.ui.theme.messageTextStyle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.IOException
@@ -282,7 +282,7 @@ private fun FormattedFact(html: String, label: String, closeFirst: (() -> Unit) 
     Label(label)
     val environment = LocalContentEnvironment.current
     CompositionLocalProvider(
-        LocalTextStyle provides messageTextStyle.copy(color = ZulixTheme.colors.text),
+        LocalTextStyle provides MessageFont.ROBOTO.text.copy(color = ZulixTheme.colors.text),
         LocalContentEnvironment provides remember(environment, closeFirst) {
             environment.copy(onOpenLink = { closeFirst { environment.onOpenLink(it) } })
         },

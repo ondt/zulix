@@ -16,16 +16,26 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import dev.ondt.zulix.core.model.ColorScheme
 
 private val LocalZulixColors = staticCompositionLocalOf { LightColors }
+private val LocalMessageFont = staticCompositionLocalOf { MessageFont.ROBOTO }
 
 object ZulixTheme {
     val colors: ZulixColors
         @Composable @ReadOnlyComposable
         get() = LocalZulixColors.current
+
+    val messageFont: MessageFont
+        @Composable @ReadOnlyComposable
+        get() = LocalMessageFont.current
 }
 
 /** Follows the theme chosen in your Zulip settings, or the phone's if that's automatic. */
 @Composable
-fun ZulixTheme(scheme: ColorScheme = ColorScheme.AUTOMATIC, feedLook: FeedLook = FeedLook.MESSAGES, content: @Composable () -> Unit) {
+fun ZulixTheme(
+    scheme: ColorScheme = ColorScheme.AUTOMATIC,
+    feedLook: FeedLook = FeedLook.MESSAGES,
+    messageFont: MessageFont = MessageFont.ROBOTO,
+    content: @Composable () -> Unit,
+) {
     val isDark = when (scheme) {
         ColorScheme.AUTOMATIC -> isSystemInDarkTheme()
         ColorScheme.DARK -> true
@@ -79,7 +89,10 @@ fun ZulixTheme(scheme: ColorScheme = ColorScheme.AUTOMATIC, feedLook: FeedLook =
         errorContainer = colors.errorBackground,
         onErrorContainer = colors.error,
     )
-    CompositionLocalProvider(LocalZulixColors provides remember(colors, feedLook) { feedLook.on(colors) }) {
+    CompositionLocalProvider(
+        LocalZulixColors provides remember(colors, feedLook) { feedLook.on(colors) },
+        LocalMessageFont provides messageFont,
+    ) {
         MaterialTheme(colorScheme = material, typography = ZulixTypography, content = content)
     }
 }

@@ -59,6 +59,8 @@ import dev.ondt.zulix.ui.search.SearchResults
 import dev.ondt.zulix.ui.search.SearchStart
 import dev.ondt.zulix.ui.theme.FeedLook
 import dev.ondt.zulix.ui.theme.FeedLookViewModel
+import dev.ondt.zulix.ui.theme.MessageFont
+import dev.ondt.zulix.ui.theme.MessageFontViewModel
 import dev.ondt.zulix.ui.theme.ZulixTheme
 
 // region Zulip account
@@ -155,6 +157,7 @@ fun AppSettingsScreen(
     onNavigate: (Screen) -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
     channelSquares: ChannelSquaresViewModel = hiltViewModel(),
+    messageFonts: MessageFontViewModel = hiltViewModel(),
     feedLooks: FeedLookViewModel = hiltViewModel(),
     switchLooks: SwitchLookViewModel = hiltViewModel(),
     searchLooks: SearchLookViewModel = hiltViewModel(),
@@ -165,6 +168,7 @@ fun AppSettingsScreen(
     val launcherIcon by launcherIcons.chosen.collectAsStateWithLifecycle()
     val switchLook by switchLooks.look.collectAsStateWithLifecycle()
     val hasChannelSquares by channelSquares.isOn.collectAsStateWithLifecycle()
+    val messageFont by messageFonts.chosen.collectAsStateWithLifecycle()
     val feedLook by feedLooks.chosen.collectAsStateWithLifecycle()
     val markReadOnScroll by viewModel.markReadOnScroll.collectAsStateWithLifecycle()
     val desktopMarkReadOnScroll by viewModel.desktopMarkReadOnScroll.collectAsStateWithLifecycle()
@@ -176,6 +180,8 @@ fun AppSettingsScreen(
         desktopMarkReadOnScroll,
         hasChannelSquares,
         channelSquares::set,
+        messageFont == MessageFont.SOURCE_SANS,
+        messageFonts::setSourceSans,
         feedLook,
         feedLooks::choose,
         switchLook,
@@ -199,6 +205,8 @@ fun AppSettingsContent(
     desktopMarkReadOnScroll: MarkReadOnScroll? = null,
     hasChannelSquares: Boolean = true,
     onSetChannelSquares: (Boolean) -> Unit = {},
+    hasSourceSans: Boolean = false,
+    onSetSourceSans: (Boolean) -> Unit = {},
     feedLook: FeedLook = FeedLook.MESSAGES,
     onChooseFeedLook: (FeedLook) -> Unit = {},
     switchLook: SwitchLook = SwitchLook.NAMES,
@@ -224,6 +232,12 @@ fun AppSettingsContent(
             hasChannelSquares,
             onSetChannelSquares,
             summary = stringResource(R.string.settings_channel_squares_summary),
+        )
+        GroupSwitch(
+            stringResource(R.string.settings_source_sans),
+            hasSourceSans,
+            onSetSourceSans,
+            summary = stringResource(R.string.settings_source_sans_summary),
         )
         FeedLookRow(feedLook, onChooseFeedLook)
         SwitchLookRow(switchLook, onSetSwitchLook)

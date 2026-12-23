@@ -94,11 +94,12 @@ import dev.ondt.zulix.core.model.Emojiset
 import dev.ondt.zulix.data.EmojiImages
 import dev.ondt.zulix.ui.ViewerImage
 import dev.ondt.zulix.ui.components.AppIcon
-import dev.ondt.zulix.ui.theme.Marks
+import dev.ondt.zulix.ui.theme.MessageFont
 import dev.ondt.zulix.ui.theme.SourceCode
-import dev.ondt.zulix.ui.theme.WEB_EM
 import dev.ondt.zulix.ui.theme.WebFont
 import dev.ondt.zulix.ui.theme.ZulixTheme
+import dev.ondt.zulix.ui.theme.messageFont
+import dev.ondt.zulix.ui.theme.webEm
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -176,7 +177,7 @@ fun MessageContentView(content: MessageContent, modifier: Modifier = Modifier) {
     // whole: a quote or list item of only emoji stays as it is. With emoji shown as text there are
     // no emoji to enlarge, as there.
     if (content.isOnlyEmoji && !LocalContentEnvironment.current.showsEmojiAsText) {
-        style = style.copy(fontSize = EmojiImages.EMOJI_ONLY_SP.sp / WEB_EM, lineHeight = 47.sp)
+        style = style.copy(fontSize = EmojiImages.EMOJI_ONLY_SP.sp / style.webEm, lineHeight = 47.sp)
     }
     CompositionLocalProvider(
         LocalLayoutDirection provides if (content.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
@@ -221,12 +222,12 @@ val InterelementSpace = 6.72.dp
 
 /**
  * A pixel of rendered_markdown.css's fixed sizes, written for the web app's old 14px base: 1/14 of
- * the size its text has there ([WEB_EM]), so they grow with the text as the web app's em sizes do.
+ * the size its text has there ([webEm]), so they grow with the text as the web app's em sizes do.
  */
 @Composable
 internal fun webPx(): Dp {
     val size = LocalTextStyle.current.fontSize.takeIf { it.isSp } ?: 16.sp
-    return with(LocalDensity.current) { size.toDp() } * WEB_EM / 14
+    return with(LocalDensity.current) { size.toDp() } * LocalTextStyle.current.webEm / 14
 }
 
 @Composable
@@ -331,7 +332,7 @@ private fun Modifier.codeBlock(part: Block): Modifier {
 @Composable
 private fun codeStyle(): TextStyle {
     val base = LocalTextStyle.current
-    val size = (if (base.fontSize.isSp) base.fontSize else 16.sp) * WEB_EM * 0.825f
+    val size = (if (base.fontSize.isSp) base.fontSize else 16.sp) * 0.825f * base.webEm
     return base.copy(
         fontFamily = SourceCode,
         fontSize = size,
@@ -502,15 +503,15 @@ internal fun Modifier.quoteBar(color: Color, inset: Dp, width: Dp): Modifier = d
     drawRect(color, Offset(x, 0f), Size(barWidth, size.height))
 }
 
-/** [ems] of the web app's text ([WEB_EM]) as a length, as lists place their text, so a quote's text lines up with theirs to the pixel. */
+/** [ems] of the web app's text ([webEm]) as a length, as lists place their text, so a quote's text lines up with theirs to the pixel. */
 @Composable
 private fun listTextStart(ems: Float): Dp {
     val style = LocalTextStyle.current
     val em = if (style.fontSize.isSp) style.fontSize.value else 16f
-    return with(LocalDensity.current) { (em * WEB_EM * ems).sp.toDp() }
+    return with(LocalDensity.current) { (em * style.webEm * ems).sp.toDp() }
 }
 
-/** The size of the web app's text beside the current text ([WEB_EM]), as a length. */
+/** The size of the web app's text beside the current text ([webEm]), as a length. */
 @Composable
 internal fun em(): Dp = webPx() * 14
 
@@ -521,10 +522,10 @@ private val LocalBulletDepth = compositionLocalOf { 0 }
 private const val BULLET_TEXT_START_EM = 1.1f * WebFont.DIGIT_WIDTH + 0.7f
 
 /**
- * Lists as in the web app (rendered_markdown.css ul, ol and .counter-length-N), in ems of its text ([WEB_EM]):
+ * Lists as in the web app (rendered_markdown.css ul, ol and .counter-length-N), in ems of its text ([webEm]):
  * - A bullet list's markers end 1.1ch in and its text starts 0.7em further. The bullet is 1.3
  *   times that text's size and sits on the first line's baseline without making the line taller. It's
- *   in [Marks], as Roboto only has the first of the three.
+ *   in [MessageFont.marks], as Roboto only has the first of the three.
  * - A numbered list's markers, "N. " at the text's size, end (digits of the last number + 1.1)ch
  *   in, so they line up on their dots, and its text starts 0.2em further.
  * - Items of a tight list follow each other with no room between them, and with the usual room
@@ -542,7 +543,7 @@ private fun ItemList(list: Block.ItemList) {
     if (start == null) {
         markerEndEm = 1.1f * WebFont.DIGIT_WIDTH
         textStartEm = BULLET_TEXT_START_EM
-        markerStyle = style.copy(fontFamily = Marks, fontSize = style.fontSize * WEB_EM * 1.3f)
+        markerStyle = style.copy(fontFamily = style.messageFont.marks, fontSize = style.fontSize * style.webEm * 1.3f)
     } else {
         val digits = (start + list.items.lastIndex).toString().length
         // The marker is drawn without its trailing space, so it ends a space short.

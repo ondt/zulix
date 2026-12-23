@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -80,13 +81,6 @@ private val ReactionPadding = PaddingValues(start = 4.5.dp, end = 5.5.dp, top = 
 /** 3px either side of the emoji, the :name: and the count, and 1px above and below the emoji. */
 private val ReactionItemMargin = 3.5.dp
 private val ReactionEmojiMarginVertical = 1.dp
-
-/** 12.6px count on a 13px line: 14.5sp in the web app's font, 13.5sp in Roboto. */
-private val ReactionCountSize = 13.5.sp
-private val ReactionCountLine = 15.sp
-
-/** 0.8em of the 14px text: 11.2px, so 13sp in the web app's font and 12sp in Roboto. */
-private val ReactionNameSize = 12.sp
 
 /** 4px between pills, across and down. */
 private val ReactionGap = 4.5.dp
@@ -160,14 +154,13 @@ private fun ReactionChip(chip: ReactionChip, onToggle: (() -> Unit)?, onShowReac
             },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val text = MaterialTheme.typography.bodySmall
         if (chip.showsName) {
             Text(
                 ":${chip.emoji.name}:",
                 Modifier.padding(horizontal = ReactionItemMargin).widthIn(max = 160.dp),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                style = text.copy(fontSize = ReactionNameSize),
+                style = ZulixTheme.messageFont.small,
                 color = colors.reactionText,
             )
         } else {
@@ -185,9 +178,16 @@ private fun ReactionChip(chip: ReactionChip, onToggle: (() -> Unit)?, onShowReac
             Modifier.padding(horizontal = ReactionItemMargin).clearAndSetSemantics {},
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            style = text.copy(fontSize = ReactionCountSize, lineHeight = ReactionCountLine),
+            style = ZulixTheme.messageFont.reactionCount,
             color = colors.reactionText,
-            fontWeight = if (chip.isYours) FontWeight.SemiBold else FontWeight.Normal,
+            fontWeight = when {
+                !chip.isYours -> FontWeight.Normal
+
+                // The web app's --font-weight-message-reaction. Roboto's nearest is SemiBold.
+                colors.isDark -> FontWeight(550)
+
+                else -> FontWeight.SemiBold
+            },
         )
     }
 }
@@ -204,7 +204,8 @@ fun EmojiView(emoji: Emoji, realm: RealmState, size: Dp, modifier: Modifier = Mo
 fun EmojiView(emoji: Emoji, imageUrls: List<String>, size: Dp, modifier: Modifier = Modifier) {
     val text = emoji.text
     if (imageUrls.isEmpty() && text == null) {
-        Text(":${emoji.name}:", modifier.clearAndSetSemantics {}, maxLines = 1, style = MaterialTheme.typography.bodySmall)
+        val style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalTextStyle.current.fontFamily)
+        Text(":${emoji.name}:", modifier.clearAndSetSemantics {}, maxLines = 1, style = style)
     } else {
         // A custom emoji drawn above 64 px uses the copy made from its upload, once it's been fetched.
         EmojiImage(

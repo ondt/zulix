@@ -64,8 +64,8 @@ import dev.ondt.zulix.core.content.KatexMeasurer
 import dev.ondt.zulix.core.content.MathBox
 import dev.ondt.zulix.core.content.MathOp
 import dev.ondt.zulix.core.content.layoutKatex
-import dev.ondt.zulix.ui.theme.WEB_EM
 import dev.ondt.zulix.ui.theme.ZulixTheme
+import dev.ondt.zulix.ui.theme.webEm
 import java.util.EnumMap
 import kotlin.math.ceil
 import kotlin.math.max
@@ -207,7 +207,8 @@ fun MathBlockView(block: Block.MathBlock, fallback: @Composable () -> Unit) {
     val tag = layout.tag
     val style = LocalTextStyle.current
     val color = style.color.takeOrElse { LocalContentColor.current }
-    val em = with(LocalDensity.current) { (if (style.fontSize.isSpecified) style.fontSize else 16.sp).toPx() } * WEB_EM * KATEX_EM
+    val em =
+        with(LocalDensity.current) { (if (style.fontSize.isSpecified) style.fontSize else 16.sp).toPx() } * style.webEm * KATEX_EM
     val paint = remember { mathPaint() }
     fun DrawScope.draw() {
         val baseline = max(box.height, tag?.height ?: 0f) * em
@@ -327,13 +328,14 @@ internal fun rememberInlineMath(inlines: List<Inline>, style: TextStyle): Inline
     val typeface = resolver.resolve(style.fontFamily, style.fontWeight ?: FontWeight.Normal, style.fontStyle ?: FontStyle.Normal)
         .value as? Typeface
     val lineHeightPx = with(density) { if (style.lineHeight.isSpecified) style.lineHeight.toPx() else fontPx * 1.4f }
-    return remember(found, fonts, fontPx, typeface, textColor, colors.link, lineHeightPx) {
+    val webEm = style.webEm
+    return remember(found, fonts, fontPx, typeface, textColor, colors.link, lineHeightPx, webEm) {
         // The text's ascent and descent as Compose's placeholder span reads them, from the same paint.
         val metrics = Paint().apply {
             this.typeface = typeface
             textSize = fontPx
         }.fontMetricsInt
-        val em = fontPx * WEB_EM * KATEX_EM
+        val em = fontPx * webEm * KATEX_EM
         // How far the text's line reaches below the baseline: its descent and half the leading.
         val lineBelow = metrics.descent + max(0f, lineHeightPx - (metrics.descent - metrics.ascent)) / 2
         val pieces = HashMap<Triple<String, Int, Boolean>, List<String?>>()
@@ -371,7 +373,7 @@ internal fun rememberInlineMath(inlines: List<Inline>, style: TextStyle): Inline
                 if (heightPx > lineHeightPx) tall = true
                 val key = "math:$id:$index"
                 val paint = mathPaint()
-                content[key] = InlineTextContent(Placeholder((box.width * WEB_EM * KATEX_EM).em, ((heightPx - 0.01f) / fontPx).em, align)) {
+                content[key] = InlineTextContent(Placeholder((box.width * webEm * KATEX_EM).em, ((heightPx - 0.01f) / fontPx).em, align)) {
                     Spacer(Modifier.fillMaxSize().drawBehind { drawMath(box, 0f, baseline, em, color, fonts, paint) })
                 }
                 key

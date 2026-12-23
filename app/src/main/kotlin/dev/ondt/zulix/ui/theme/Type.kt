@@ -18,8 +18,8 @@ private fun variable(resource: Int, weight: FontWeight, style: FontStyle = FontS
 )
 
 /**
- * What Zulix writes everything in, except code, math and notifications. Bundled, because a phone's own
- * font isn't always Roboto: Samsung's phones have theirs, and one you can choose.
+ * What Zulix writes everything in, except code, math, notifications and, if chosen, messages ([MessageFont]). Bundled,
+ * because a phone's own font isn't always Roboto: Samsung's phones have theirs, and one you can choose.
  */
 val Roboto = FontFamily(
     variable(R.font.roboto, FontWeight.Normal),
@@ -39,10 +39,25 @@ val SourceCode = FontFamily(
 /** The bullets of lists and the narrow no-break space, which Roboto doesn't have (tools/generate-marks-font.py). */
 val Marks = FontFamily(Font(R.font.marks))
 
+/** Source Sans 3, the web app's font, in the version it uses. Its files are read once some text is in it. */
+val SourceSans = FontFamily(
+    // The web app's own weight for the time of a message.
+    variable(R.font.source_sans, FontWeight(350)),
+    variable(R.font.source_sans, FontWeight.Normal),
+    variable(R.font.source_sans, FontWeight.Medium),
+    // And for the count of a reaction with yours, in dark.
+    variable(R.font.source_sans, FontWeight(550)),
+    variable(R.font.source_sans, FontWeight.SemiBold),
+    variable(R.font.source_sans, FontWeight.Bold),
+    variable(R.font.source_sans_italic, FontWeight.Normal, FontStyle.Italic),
+    variable(R.font.source_sans_italic, FontWeight.SemiBold, FontStyle.Italic),
+    variable(R.font.source_sans_italic, FontWeight.Bold, FontStyle.Italic),
+)
+
 /**
  * The measures of the web app's font, Source Sans 3, in em, from the upright font at weight 400: what's drawn
  * around or beside a message's text by hand has the web app's size and place with them, whatever font the text is in.
- * They're in ems of the web app's text, so each is times [WEB_EM].
+ * They're in ems of the web app's text, so each is times [webEm].
  */
 object WebFont {
     /** How far a line's own height reaches above and below the baseline (the hhea table). */
@@ -61,7 +76,7 @@ object WebFont {
 /**
  * Material's own sizes and weights, on lines of Zulix's own. Where the web app has the same kind of
  * text, the line follows it, relative to its 16px text on a 140% line (WEB_FONT_SIZE_PX_DEFAULT and
- * WEB_LINE_HEIGHT_PERCENT_DEFAULT): bodyLarge is that text's line, and labelMedium a date divider's.
+ * WEB_LINE_HEIGHT_PERCENT_DEFAULT): bodyLarge has that text's line, and labelMedium a date divider's.
  * Zulix doesn't follow your web font size setting; the phone's font size applies on top instead.
  */
 internal val ZulixTypography = Typography().run {
@@ -85,18 +100,5 @@ internal val ZulixTypography = Typography().run {
     )
 }
 
-/**
- * The text of messages, and of whatever else [dev.ondt.zulix.ui.content.MessageContentView] shows.
- * Roboto at 15 is as wide as the web app's Source Sans 3 at 16, and between as tall by its small
- * letters (14.5) and by its capitals (14.9).
- */
-val messageTextStyle = ZulixTypography.bodyLarge.copy(fontSize = 15.sp)
-
 /** The title of a page, in its top bar, and of a View sheet: titleLarge on Material's own line. */
 val pageTitleStyle = ZulixTypography.titleLarge.copy(lineHeight = 28.sp)
-
-/**
- * One em of the web app's 16px text, in ems of [messageTextStyle]. The web app's sizes in em that
- * aren't Roboto's text, such as those of emoji, pictures and code, are times this.
- */
-const val WEB_EM = 16f / 15

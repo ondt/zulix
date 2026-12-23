@@ -74,6 +74,7 @@ import dev.ondt.zulix.ui.content.MessageContentView
 import dev.ondt.zulix.ui.content.changedText
 import dev.ondt.zulix.ui.feed.topicBar
 import dev.ondt.zulix.ui.home.loadingSemantics
+import dev.ondt.zulix.ui.theme.MessageFont
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.messageTextStyle
 import kotlinx.coroutines.Dispatchers
@@ -212,7 +213,7 @@ private fun Version(version: MessageVersion, realm: RealmState) = Column(Modifie
         realm,
         Modifier.topicBar(),
     )
-    CompositionLocalProvider(LocalTextStyle provides messageTextStyle.copy(color = colors.text)) {
+    CompositionLocalProvider(LocalTextStyle provides MessageFont.ROBOTO.text.copy(color = colors.text)) {
         Column(
             Modifier.fillMaxWidth()
                 .background(colors.messageBackground)
@@ -226,7 +227,11 @@ private fun Version(version: MessageVersion, realm: RealmState) = Column(Modifie
             version.topic?.let { move ->
                 Place(R.string.edit_history_topic, move, isItalic = String::isEmpty, topicOf = { it }, name = realm::topicName)
             }
-            version.content?.let { MessageContentView(it.content) }
+            version.content?.let {
+                CompositionLocalProvider(LocalTextStyle provides messageTextStyle.copy(color = colors.text)) {
+                    MessageContentView(it.content)
+                }
+            }
         }
     }
 }

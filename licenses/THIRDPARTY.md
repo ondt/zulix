@@ -20,7 +20,7 @@ list fall under its `Files: *` entry: Apache-2.0, copyright Dropbox, Kandra Labs
 | Ionicons, through Zulip | 1 drawable | MIT (Expat) |
 | Material Icons and Symbols by Google | 79 drawables | Apache-2.0 |
 | Font Awesome 4.7 | 11 drawables | OFL-1.1 |
-| Source Code Pro by Adobe | 1 font | OFL-1.1 |
+| Source Sans 3 and Source Code Pro by Adobe | 3 fonts | OFL-1.1 |
 | Roboto by Google | 2 fonts | OFL-1.1 |
 | KaTeX fonts | 20 fonts | OFL-1.1 |
 | Noto Color Emoji by Google | 1620 pictures | OFL-1.1 |
@@ -511,6 +511,12 @@ License: OFL-1.1 (FontAwesome-OFL.md)
 ## Fonts
 
 ```text
+Files: app/src/main/res/font/source_sans.ttf
+       app/src/main/res/font/source_sans_italic.ttf
+Source: Source Sans 3, version 3.052, variable fonts, https://github.com/adobe-fonts/source-sans
+Copyright: 2010-2024 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'
+License: OFL-1.1 (SourceSans-OFL.md)
+
 Files: app/src/main/res/font/source_code.ttf
 Source: Source Code Pro, variable font (version 1.026 of its upright style),
  https://github.com/adobe-fonts/source-code-pro
