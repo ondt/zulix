@@ -11,6 +11,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import dev.ondt.zulix.core.model.ColorScheme
 
@@ -24,7 +25,7 @@ object ZulixTheme {
 
 /** Follows the theme chosen in your Zulip settings, or the phone's if that's automatic. */
 @Composable
-fun ZulixTheme(scheme: ColorScheme = ColorScheme.AUTOMATIC, content: @Composable () -> Unit) {
+fun ZulixTheme(scheme: ColorScheme = ColorScheme.AUTOMATIC, feedLook: FeedLook = FeedLook.MESSAGES, content: @Composable () -> Unit) {
     val isDark = when (scheme) {
         ColorScheme.AUTOMATIC -> isSystemInDarkTheme()
         ColorScheme.DARK -> true
@@ -77,7 +78,7 @@ fun ZulixTheme(scheme: ColorScheme = ColorScheme.AUTOMATIC, content: @Composable
         errorContainer = colors.errorBackground,
         onErrorContainer = colors.error,
     )
-    CompositionLocalProvider(LocalZulixColors provides colors) {
+    CompositionLocalProvider(LocalZulixColors provides remember(colors, feedLook) { feedLook.on(colors) }) {
         MaterialTheme(colorScheme = material, typography = ZulixTypography, content = content)
     }
 }

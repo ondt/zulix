@@ -51,6 +51,8 @@ import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.home.ChannelAction
 import dev.ondt.zulix.ui.home.ChannelTouch
 import dev.ondt.zulix.ui.home.ChannelTouches
+import dev.ondt.zulix.ui.theme.FeedLook
+import dev.ondt.zulix.ui.theme.FeedLookViewModel
 import dev.ondt.zulix.ui.theme.ZulixTheme
 
 // region Zulip account
@@ -147,8 +149,10 @@ fun AppSettingsScreen(
     onNavigate: (Screen) -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
     channelSquares: ChannelSquaresViewModel = hiltViewModel(),
+    feedLooks: FeedLookViewModel = hiltViewModel(),
 ) {
     val hasChannelSquares by channelSquares.isOn.collectAsStateWithLifecycle()
+    val feedLook by feedLooks.chosen.collectAsStateWithLifecycle()
     val markReadOnScroll by viewModel.markReadOnScroll.collectAsStateWithLifecycle()
     val desktopMarkReadOnScroll by viewModel.desktopMarkReadOnScroll.collectAsStateWithLifecycle()
     AppSettingsContent(
@@ -159,6 +163,8 @@ fun AppSettingsScreen(
         desktopMarkReadOnScroll,
         hasChannelSquares,
         channelSquares::set,
+        feedLook,
+        feedLooks::choose,
     )
 }
 
@@ -172,6 +178,8 @@ fun AppSettingsContent(
     desktopMarkReadOnScroll: MarkReadOnScroll? = null,
     hasChannelSquares: Boolean = true,
     onSetChannelSquares: (Boolean) -> Unit = {},
+    feedLook: FeedLook = FeedLook.MESSAGES,
+    onChooseFeedLook: (FeedLook) -> Unit = {},
 ) = SettingsPage(stringResource(R.string.settings_app), onBack) {
     GroupNote(stringResource(R.string.settings_app_note))
 
@@ -187,6 +195,7 @@ fun AppSettingsContent(
             onSetChannelSquares,
             summary = stringResource(R.string.settings_channel_squares_summary),
         )
+        FeedLookRow(feedLook, onChooseFeedLook)
     }
 
     Group {
@@ -274,18 +283,59 @@ private fun ChannelTouchChoices(
 /** Shows what's chosen, and opens the choices. */
 @Composable
 private fun ChannelActionRow(title: String, selected: ChannelAction, choices: List<ChannelAction>, onSelect: (ChannelAction) -> Unit) {
+    DialogChoiceRow(title, selected, choices, { stringResource(it.title) }, onSelect) { action ->
+        if (action == ChannelAction.FOLD) stringResource(R.string.channel_touch_fold_summary) else null
+    }
+}
+
+/** The same for how feeds look. */
+@Composable
+private fun FeedLookRow(selected: FeedLook, onSelect: (FeedLook) -> Unit) = DialogChoiceRow(
+    stringResource(R.string.settings_feed_look),
+    selected,
+    FeedLook.entries,
+    name = {
+        stringResource(
+            when (it) {
+                FeedLook.MESSAGES -> R.string.settings_feed_look_messages
+                FeedLook.BARS -> R.string.settings_feed_look_bars
+                FeedLook.GAPS -> R.string.settings_feed_look_gaps
+            },
+        )
+    },
+    onSelect,
+    summary = {
+        stringResource(
+            when (it) {
+                FeedLook.MESSAGES -> R.string.settings_feed_look_messages_summary
+                FeedLook.BARS -> R.string.settings_feed_look_bars_summary
+                FeedLook.GAPS -> R.string.settings_feed_look_gaps_summary
+            },
+        )
+    },
+)
+
+/** A row that shows what's [selected] and opens a dialog with the [choices]. */
+@Composable
+private fun <T> DialogChoiceRow(
+    title: String,
+    selected: T,
+    choices: List<T>,
+    name: @Composable (T) -> String,
+    onSelect: (T) -> Unit,
+    summary: @Composable (T) -> String?,
+) {
     var isChoosing by rememberSaveable { mutableStateOf(false) }
-    GroupRow(title, summary = stringResource(selected.title), onClick = { isChoosing = true })
+    GroupRow(title, summary = name(selected), onClick = { isChoosing = true })
     if (!isChoosing) return
     AlertDialog(
         onDismissRequest = { isChoosing = false },
         title = { Text(title) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
-                for (action in choices) {
-                    val summary = if (action == ChannelAction.FOLD) stringResource(R.string.channel_touch_fold_summary) else null
-                    ChoiceRow(stringResource(action.title), action == selected, summary) {
-                        onSelect(action)
+                for (choice in choices) {
+                    ChoiceRow(name(choice), choice == selected, summary(choice)) {
+                        onSelect(choice)
                         isChoosing = false
                     }
                 }

@@ -388,7 +388,7 @@ private fun EditNotice(@StringRes text: Int, actions: EditNoticeActions?, modifi
     overflow = TextOverflow.Ellipsis,
     softWrap = false,
     style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.4.sp),
-    color = ZulixTheme.colors.text.copy(alpha = 0.5f),
+    color = ZulixTheme.colors.textMuted,
 )
 
 /**
@@ -570,10 +570,7 @@ internal val RecipientBarGap = 10.dp
 
 /** How a [RecipientHeader] looks, and the bars like it above other messages. */
 @Composable
-internal fun Modifier.topicBar(): Modifier {
-    val colors = ZulixTheme.colors
-    return background(colors.topicBar).drawBehind { drawRect(colors.topicBarLine, size = Size(size.width, 1.dp.toPx())) }
-}
+internal fun Modifier.topicBar(): Modifier = background(ZulixTheme.colors.topicBar)
 
 /** Names the conversation below it. Only the channel's icon has the channel's color. Tap to open it at the message below. */
 @Composable

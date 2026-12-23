@@ -32,6 +32,7 @@ import dev.ondt.zulix.data.debug.NetworkSimulation
 import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.push.PushConfig
 import dev.ondt.zulix.ui.components.ChannelSquares
+import dev.ondt.zulix.ui.theme.FeedLooks
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -63,6 +64,8 @@ class ZulixApplication :
 
     /** Likewise, so that the first screen has the right look. */
     @Inject lateinit var channelSquares: ChannelSquares
+
+    @Inject lateinit var feedLooks: FeedLooks
 
     @Inject @field:AppScope
     lateinit var appScope: CoroutineScope

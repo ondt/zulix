@@ -520,7 +520,7 @@ private fun LengthToggle(isCondensed: Boolean, modifier: Modifier = Modifier, on
         Text(
             stringResource(if (isCondensed) R.string.show_more else R.string.show_less),
             style = style.copy(fontFeatureSettings = "c2sc, smcp", textAlign = TextAlign.Center),
-            color = if (dark) Color.hsl(240f, 0.30f, 0.65f) else Color.hsl(240f, 0.52f, 0.53f),
+            color = if (dark) Color.hsl(240f, 0.30f, 0.70f) else Color.hsl(240f, 0.52f, 0.53f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
