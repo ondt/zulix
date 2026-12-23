@@ -3,7 +3,6 @@ package dev.ondt.zulix.ui.channel
 import android.view.accessibility.AccessibilityManager
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.WindowInsets
@@ -105,7 +104,6 @@ internal fun BoxScope.ViewSwitch(
             color = colors.floating,
             contentColor = colors.text,
             shadowElevation = 6.dp,
-            border = BorderStroke(1.dp, if (colors.isDark) colors.floatingBorder else colors.divider),
         ) {
             // As large as the bar has room for. Material lets a bar's text grow less than the rest.
             CompositionLocalProvider(
