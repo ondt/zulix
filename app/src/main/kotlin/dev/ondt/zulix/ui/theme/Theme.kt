@@ -45,15 +45,15 @@ fun ZulixTheme(scheme: ColorScheme = ColorScheme.AUTOMATIC, feedLook: FeedLook =
         primaryContainer = colors.fab,
         onPrimaryContainer = colors.onFab,
         inversePrimary = other.brandText,
-        // Nothing uses these yet. The sidebar's icon color and the link color, should something start to.
-        secondary = colors.icon,
+        // The open tab's name.
+        secondary = colors.brandText,
         onSecondary = onColor,
+        // Nothing uses this yet.
         tertiary = colors.link,
         onTertiary = onColor,
-        // Selected chips: --color-background-input-pill. The navigation bar and the redesigned screens
-        // name ZulixColors.selected instead, until the other screens have it too.
-        secondaryContainer = colors.inputPill,
-        onSecondaryContainer = colors.text,
+        // The open tab's pill, selected chips, tonal buttons and the rest of a progress bar.
+        secondaryContainer = colors.selected,
+        onSecondaryContainer = colors.onSelected,
         background = colors.background,
         onBackground = colors.text,
         surface = colors.background,

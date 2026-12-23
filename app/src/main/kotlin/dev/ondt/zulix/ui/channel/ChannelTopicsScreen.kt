@@ -496,7 +496,7 @@ private fun ChannelTopicsContent(
                     )
                 }
                 if (state?.isFetching == true && hasList) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter), trackColor = ZulixTheme.colors.selected)
+                    LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
                 }
                 // Above the switch and the button.
                 ConnectionNotice(

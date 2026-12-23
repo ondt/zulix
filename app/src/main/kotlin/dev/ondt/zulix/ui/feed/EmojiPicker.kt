@@ -307,11 +307,11 @@ private fun EmojiTabs(categories: List<EmojiCategory>, selected: Int, onSelect: 
                         (if (fits) Modifier.height(48.dp) else Modifier.size(SCROLLING_TAB_WIDTH, 48.dp)).semantics {
                             contentDescription = title
                         },
-                        selectedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        selectedContentColor = ZulixTheme.colors.text,
                         unselectedContentColor = ZulixTheme.colors.textMuted,
                         interactionSource = interactions,
                     ) {
-                        val pill = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
+                        val pill = if (isSelected) ZulixTheme.colors.inputPill else Color.Transparent
                         val fading by animateColorAsState(pill, if (isDragging) snap() else spring(), label = "pill")
                         Box(
                             Modifier.size(pillWidth, PILL_HEIGHT).clip(CircleShape)

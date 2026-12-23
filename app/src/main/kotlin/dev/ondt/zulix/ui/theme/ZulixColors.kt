@@ -60,9 +60,8 @@ data class ZulixColors(
     /** Icons and labels on [fab]. */
     val onFab: Color,
     /**
-     * Material's secondaryContainer as the redesigned screens and the navigation bar have it, a
-     * step quieter than [fab]: the selected tab's pill, a filter that's on and selected chips.
-     * The other screens still have [inputPill] there.
+     * Material's secondaryContainer, a step quieter than [fab]: the selected tab's pill, a filter
+     * that's on and selected chips. Screens that aren't redesigned yet name [inputPill] instead.
      */
     val selected: Color,
     /** Icons and labels on [selected]. */
@@ -91,7 +90,7 @@ data class ZulixColors(
     val menuIcon: Color,
     /** The border and label of a focused text field: neutral, as in the web app. */
     val inputFocus: Color,
-    /** Material's secondaryContainer on the screens that aren't redesigned yet, such as their selected chips. */
+    /** What's selected on the screens that aren't redesigned yet, such as their chips: --color-background-input-pill. */
     val inputPill: Color,
     /**
      * A filled field on a sheet, like the emoji picker's filter: neutral, a step darker than the

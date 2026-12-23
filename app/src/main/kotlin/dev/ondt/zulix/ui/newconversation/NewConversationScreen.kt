@@ -21,6 +21,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.InputChip
+import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -416,6 +417,11 @@ private fun RecipientPicker(
                         trailingIcon = {
                             AppIcon(R.drawable.ic_close, size = 14.dp, contentDescription = stringResource(R.string.remove_person, name))
                         },
+                        colors = InputChipDefaults.inputChipColors(
+                            selectedContainerColor = ZulixTheme.colors.inputPill,
+                            selectedLabelColor = ZulixTheme.colors.text,
+                            selectedTrailingIconColor = ZulixTheme.colors.text,
+                        ),
                     )
                 }
                 TextButton({ onStart(Conversation.Direct.of(pickedIds, realm.selfUserId)) }) {
