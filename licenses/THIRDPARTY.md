@@ -461,7 +461,7 @@ Comment: Paths unchanged. The file is named after the symbol: add_circle, add_re
  info, keyboard_arrow_down, link, logout, manage_accounts, mark_chat_read, mark_chat_unread,
  memory, menu, more_vert, notifications, notifications_off, person, public, remove_done,
  restart_alt, schedule, search, settings, smartphone, star, swap_vert, tag, timer, topic,
- tune, unfold_less, unfold_more, view_agenda, visibility_off.
+ tune, unfold_less, unfold_more, view_agenda, visibility, visibility_off.
 
 Files: app/src/main/res/drawable/ic_symbol_*_selected.xml
 Source: Material Symbols Rounded (https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsrounded/<name>/fill1/24px.svg, or wght600 in place of fill1)

@@ -438,7 +438,7 @@ private fun MessageLayout(
     Row {
         if (showSender || meMessage != null) {
             val picture = Modifier.padding(top = AvatarTop).then(opensSender)
-            if (isMuted) MutedAvatar(AvatarSize, picture) else Avatar(avatarUrl?.let { absoluteUrl(it) }, AvatarSize, picture)
+            if (isMuted) MutedSenderPicture(AvatarSize, picture) else Avatar(avatarUrl?.let { absoluteUrl(it) }, AvatarSize, picture)
             Spacer(Modifier.width(AvatarColumn - AvatarSize))
         } else {
             // The web app's "edited" grid area: centered on the first line, with 5.5px to spare at its end.
@@ -464,7 +464,8 @@ private fun MessageLayout(
                                     name,
                                     Modifier.weight(1f, fill = false).alignByBaseline().then(opensSender),
                                     fontWeight = FontWeight.Bold,
-                                    color = colors.textStrong,
+                                    // The web app's .user-name.muted.
+                                    color = if (isMuted) colors.textStrong.copy(alpha = 0.5f) else colors.textStrong,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
