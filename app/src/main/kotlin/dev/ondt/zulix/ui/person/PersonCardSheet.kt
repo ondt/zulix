@@ -121,7 +121,8 @@ private fun PersonCardSheet(
     }
     AppBottomSheet(onDismiss, sheet) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).fillMaxWidth().padding(bottom = 8.dp)) {
-            Header(user, realm) {
+            // Someone you can't see still has a picture, the server's stand-in for it.
+            Header(user, realm.users[card.userId]?.avatarUrl, realm) {
                 when {
                     user == null || user.isDeleted -> null
                     !user.isActive -> PresenceStatus.DEACTIVATED
@@ -159,13 +160,13 @@ private fun PersonCardSheet(
 }
 
 @Composable
-private fun Header(user: User?, realm: RealmState, presence: () -> PresenceStatus?) = Row(
+private fun Header(user: User?, avatarUrl: String?, realm: RealmState, presence: () -> PresenceStatus?) = Row(
     Modifier.fillMaxWidth().padding(horizontal = SidePadding).semantics(mergeDescendants = true) { heading() },
     Arrangement.spacedBy(16.dp),
     Alignment.CenterVertically,
 ) {
     val colors = ZulixTheme.colors
-    WithPresence(presence, colors.navigation) { Avatar(user?.avatarUrl?.let { absoluteUrl(it) }, PictureSize) }
+    WithPresence(presence, colors.navigation) { Avatar(avatarUrl?.let { absoluteUrl(it) }, PictureSize) }
     Column(Modifier.weight(1f)) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
