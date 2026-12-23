@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.InlineTextContent
@@ -413,8 +414,9 @@ private fun CountBadge(count: Int) {
         val density = LocalDensity.current
         val fontScale = density.fontScale.coerceAtMost(MAX_BADGE_FONT_SCALE)
         CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
+            // BadgedBox lets it be no wider than the tab, which cuts "999+" off in large text.
             Badge(
-                Modifier.offset(x = BadgeShift * (fontScale - 1).coerceAtLeast(0f)),
+                Modifier.wrapContentWidth(Alignment.Start, unbounded = true).offset(x = BadgeShift * (fontScale - 1).coerceAtLeast(0f)),
                 containerColor = ZulixTheme.colors.tabBadge,
                 contentColor = ZulixTheme.colors.tabBadgeText,
             ) {

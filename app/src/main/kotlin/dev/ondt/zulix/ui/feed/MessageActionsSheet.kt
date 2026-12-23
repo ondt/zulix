@@ -7,7 +7,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.indication
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -30,12 +29,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BottomSheet
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
@@ -122,6 +122,7 @@ import dev.ondt.zulix.ui.components.SheetTurn
 import dev.ondt.zulix.ui.components.SheetWindow
 import dev.ondt.zulix.ui.components.TurningContent
 import dev.ondt.zulix.ui.components.TurningSheet
+import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.rememberTurningSheet
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.LocalMessageChanges
@@ -681,7 +682,7 @@ private fun MenuContent(
     Column(modifier.verticalScroll(rememberScrollState())) {
         if (target.canReact) QuickReactionRow(message, realm, quickReactions, onReact, onTouchMoreEmoji, onMoreEmoji)
         if (tiles.isNotEmpty()) {
-            TileRow(tiles, Modifier.padding(horizontal = 16.dp)) { tile, shift ->
+            Tiles(tiles, Modifier.padding(horizontal = 16.dp)) { tile, shift ->
                 Tile(tile.lookFor(target), tile.isDestructive, shift) { onAction(tile) }
             }
         }
@@ -724,13 +725,9 @@ private fun QuickReactionRow(
     }
 }
 
-/**
- * A circle smaller than what can be tapped, which [modifier] gives the size of. The ripple stays on
- * the circle. [onTouch] comes as a finger touches it, before it's clear that it's a tap.
- */
+/** In a place that [modifier] gives the size of. [onTouch] comes as a finger touches it, before it's clear that it's a tap. */
 @Composable
 private fun MoreEmojiButton(onTouch: () -> Unit, onClick: () -> Unit, modifier: Modifier) {
-    val interactions = remember { MutableInteractionSource() }
     val touch by rememberUpdatedState(onTouch)
     val touches = Modifier.pointerInput(Unit) {
         awaitEachGesture {
@@ -738,30 +735,30 @@ private fun MoreEmojiButton(onTouch: () -> Unit, onClick: () -> Unit, modifier: 
             touch()
         }
     }
-    Box(
-        modifier.then(touches).clickable(interactions, indication = null, role = Role.Button, onClick = onClick),
-        Alignment.Center,
-    ) {
-        Box(
-            Modifier.size(MoreEmojiCircle).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).indication(
-                interactions,
-                ripple(),
+    Box(modifier, Alignment.Center) {
+        FilledTonalIconButton(
+            onClick,
+            IconButtonDefaults.shapes(),
+            touches,
+            // The same as the tiles below it.
+            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                MaterialTheme.colorScheme.surfaceContainerHigh,
+                MaterialTheme.colorScheme.onSurfaceVariant,
             ),
-            Alignment.Center,
-        ) {
-            AppIcon(
-                R.drawable.ic_symbol_sentiment_satisfied,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                contentDescription = stringResource(R.string.emoji_more),
-            )
-        }
+        ) { AppIcon(R.drawable.ic_symbol_sentiment_satisfied, contentDescription = stringResource(R.string.emoji_more)) }
     }
 }
 
 private val ReactionMargin = EmojiImages.PICKER_MARGIN_DP.dp
 private val MinReactionPlace = 48.dp
 private val MaxReactionPlace = 56.dp
-private val MoreEmojiCircle = 40.dp
+
+/** Up to four [tiles] in a row, or in large text two, since four would have no room for whole words. See [TileRow]. */
+@Composable
+internal fun <T> Tiles(tiles: List<T>, modifier: Modifier, tile: @Composable (T, shift: () -> Int) -> Unit) =
+    Column(modifier, Arrangement.spacedBy(TileGap)) {
+        tiles.chunked(if (isLargeFont()) 2 else tiles.size).forEach { TileRow(it, tile) }
+    }
 
 /**
  * [tiles] beside each other, all as wide and as tall. Their icons are in line, and so are the first
@@ -770,9 +767,9 @@ private val MoreEmojiCircle = 40.dp
  * the tall ones would be, so that neither look far off.
  */
 @Composable
-internal fun <T> TileRow(tiles: List<T>, modifier: Modifier, tile: @Composable (T, shift: () -> Int) -> Unit) {
+private fun <T> TileRow(tiles: List<T>, tile: @Composable (T, shift: () -> Int) -> Unit) {
     var shift by remember { mutableIntStateOf(0) }
-    Layout({ tiles.forEach { tile(it) { shift } } }, modifier.fillMaxWidth()) { measurables, constraints ->
+    Layout({ tiles.forEach { tile(it) { shift } } }, Modifier.fillMaxWidth()) { measurables, constraints ->
         val gap = TileGap.roundToPx()
         val width = ((constraints.maxWidth - gap * (measurables.size - 1)) / measurables.size).coerceAtLeast(0)
         val contents = measurables.map { it.minIntrinsicHeight(width) }

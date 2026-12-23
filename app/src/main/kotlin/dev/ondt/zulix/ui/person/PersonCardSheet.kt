@@ -43,12 +43,11 @@ import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.SheetDivider
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.WithPresence
-import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.compose.mention
 import dev.ondt.zulix.ui.feed.EmojiView
 import dev.ondt.zulix.ui.feed.MessageAction
 import dev.ondt.zulix.ui.feed.Tile
-import dev.ondt.zulix.ui.feed.TileRow
+import dev.ondt.zulix.ui.feed.Tiles
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.toScreen
 import kotlinx.coroutines.launch
@@ -129,14 +128,8 @@ private fun PersonCardSheet(
             }
             if (user != null && !user.isDeleted) Status(user.id, realm)
             if (actions.isNotEmpty()) {
-                // Four beside each other have no room for whole words in large text.
-                val perRow = if (isLargeFont()) 2 else actions.size
-                Column(Modifier.padding(horizontal = SheetMargin).padding(top = 16.dp), Arrangement.spacedBy(8.dp)) {
-                    actions.chunked(perRow).forEach { row ->
-                        TileRow(row, Modifier) { action, shift ->
-                            Tile(action.look, isDestructive = false, shift) { close(action.run) }
-                        }
-                    }
+                Tiles(actions, Modifier.padding(horizontal = SheetMargin).padding(top = 16.dp)) { action, shift ->
+                    Tile(action.look, isDestructive = false, shift) { close(action.run) }
                 }
             }
             if (user != null) {
