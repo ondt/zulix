@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -34,11 +35,10 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarDefaults
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ShortNavigationBar
+import androidx.compose.material3.ShortNavigationBarDefaults
+import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -434,51 +434,43 @@ private fun CountBadge(count: Int) {
 }
 
 /**
- * Material's navigation bar. Its tabs are equally wide until a large font makes some label too wide
+ * Material's short navigation bar. Its tabs are equally wide until a large font makes some label too wide
  * for that. Then each gets the room its label needs, as every label has to show in full.
  */
 @Composable
 private fun HomeNavigation(tabs: List<HomeView>, selected: HomeView, state: HomeUiState?, onSelect: (HomeView) -> Unit) {
-    val colors = ZulixTheme.colors
-    val itemColors = NavigationBarItemDefaults.colors(
-        selectedIconColor = colors.onSelected,
-        selectedTextColor = colors.text,
-        indicatorColor = colors.selected,
-        unselectedIconColor = colors.textMuted,
-        unselectedTextColor = colors.textMuted,
-    )
     val labels = (tabs + HomeView.MORE).map { it to stringResource(it.label) }
     BoxWithConstraints {
-        val insets = NavigationBarDefaults.windowInsets.asPaddingValues()
+        val insets = ShortNavigationBarDefaults.windowInsets.asPaddingValues()
         val direction = LocalLayoutDirection.current
         val sides = insets.calculateStartPadding(direction) + insets.calculateEndPadding(direction)
-        val sizes = tabSizes(labels.map { it.second }, maxWidth - sides - TabGap * (labels.size - 1))
-        NavigationBar(containerColor = colors.navigation) {
-            labels.forEachIndexed { index, (tab, label) ->
-                NavigationBarItem(
-                    selected = tab == selected,
-                    onClick = { onSelect(tab) },
-                    icon = {
-                        BadgedBox(badge = { CountBadge(state.unreadIn(tab)) }) {
-                            AppIcon(if (tab == selected) tab.selectedIcon else tab.icon, size = 24.dp)
-                        }
-                    },
-                    modifier = Modifier.weight(sizes.widths[index].value),
-                    label = {
-                        CompositionLocalProvider(LocalDensity provides sizes.density) { Text(label, maxLines = 1, softWrap = false) }
-                    },
-                    colors = itemColors,
-                )
+        val sizes = tabSizes(labels.map { it.second }, maxWidth - sides)
+        // Not Material's surfaceContainer, which here is the menus' color, lighter than the lists' top bars.
+        ShortNavigationBar(containerColor = ZulixTheme.colors.navigation) {
+            // The bar makes all its items equally wide, so it gets one: this row of all the tabs.
+            Row {
+                labels.forEachIndexed { index, (tab, label) ->
+                    ShortNavigationBarItem(
+                        selected = tab == selected,
+                        onClick = { onSelect(tab) },
+                        icon = {
+                            BadgedBox(badge = { CountBadge(state.unreadIn(tab)) }) {
+                                AppIcon(if (tab == selected) tab.selectedIcon else tab.icon, size = 24.dp)
+                            }
+                        },
+                        label = {
+                            CompositionLocalProvider(LocalDensity provides sizes.density) { Text(label, maxLines = 1, softWrap = false) }
+                        },
+                        modifier = Modifier.weight(sizes.widths[index].value).fillMaxHeight(),
+                    )
+                }
             }
         }
     }
 }
 
-/** Between two tabs, as NavigationBar lays them out. */
-private val TabGap = 8.dp
-
-/** Added to a label's own width, so that the first and the last one stay off the screen's edges. */
-private val LabelRoom = 4.dp
+/** Added to a label's own width, so that it stays off its neighbors and the screen's edges. */
+private val LabelRoom = 8.dp
 
 /** How wide each tab is, and the density their labels are drawn with. */
 private class TabSizes(val widths: List<Dp>, val density: Density)
