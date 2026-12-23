@@ -212,7 +212,7 @@ fun SwitchRow(title: Int, isOn: Boolean, onChange: (Boolean) -> Unit, isEnabled:
                 color = if (isEnabled) colors.text else colors.text.copy(alpha = 0.38f),
                 style = MaterialTheme.typography.bodyLarge,
             )
-            if (summary != null) Text(summary, color = colors.textMuted, style = MaterialTheme.typography.bodySmall)
+            if (summary != null) Text(summary, color = colors.textMuted, style = MaterialTheme.typography.bodyMedium)
         }
         Switch(isOn, onCheckedChange = null, enabled = isEnabled)
     }

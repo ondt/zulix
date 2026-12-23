@@ -430,7 +430,7 @@ private fun AvailableRow(
                     color = ZulixTheme.colors.textMuted,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                 )
             }
             if (canSubscribe && isLarge) subscribe()

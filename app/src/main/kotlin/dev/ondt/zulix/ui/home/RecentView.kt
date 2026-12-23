@@ -466,7 +466,7 @@ private fun Quiet(text: String, modifier: Modifier = Modifier) = Text(
     color = ZulixTheme.colors.textMuted,
     maxLines = 1,
     overflow = TextOverflow.Ellipsis,
-    style = MaterialTheme.typography.bodySmall,
+    style = MaterialTheme.typography.bodyMedium,
 )
 
 @Composable
