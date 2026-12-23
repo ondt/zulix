@@ -18,6 +18,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -51,6 +52,24 @@ val PillIconInset = 4.dp
 fun pillFieldColor(isActive: Boolean) =
     if (isActive) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainerHigh
 
+/** Those of Material's search bar, for a text field: a plain fill, without the line of Material's filled field under it. */
+@Composable
+fun pillFieldColors(isActive: Boolean = false): TextFieldColors {
+    val colors = MaterialTheme.colorScheme
+    return TextFieldDefaults.colors(
+        focusedContainerColor = pillFieldColor(true),
+        unfocusedContainerColor = pillFieldColor(isActive),
+        errorContainerColor = pillFieldColor(true),
+        focusedIndicatorColor = Color.Transparent,
+        unfocusedIndicatorColor = Color.Transparent,
+        errorIndicatorColor = Color.Transparent,
+        focusedPlaceholderColor = colors.onSurfaceVariant,
+        unfocusedPlaceholderColor = colors.onSurfaceVariant,
+        focusedLeadingIconColor = colors.onSurface,
+        unfocusedLeadingIconColor = colors.onSurfaceVariant,
+    )
+}
+
 /**
  * Material's search bar: a 56dp pill that searches, or finds something in the list below it. While it
  * [isActive] it's a step lighter. Once it has text, a cross that clears it is at its end, in place of [end].
@@ -70,8 +89,6 @@ fun PillField(
     end: (@Composable () -> Unit)? = null,
     start: @Composable () -> Unit,
 ) {
-    val colors = MaterialTheme.colorScheme
-    val quiet = colors.onSurfaceVariant
     TextField(
         state,
         modifier,
@@ -96,16 +113,7 @@ fun PillField(
         shape = CircleShape,
         // With large text the field grows, and keeps the text off its edges.
         contentPadding = PaddingValues(vertical = 8.dp),
-        colors = TextFieldDefaults.colors(
-            focusedContainerColor = pillFieldColor(true),
-            unfocusedContainerColor = pillFieldColor(isActive),
-            focusedIndicatorColor = Color.Transparent,
-            unfocusedIndicatorColor = Color.Transparent,
-            focusedPlaceholderColor = quiet,
-            unfocusedPlaceholderColor = quiet,
-            focusedLeadingIconColor = colors.onSurface,
-            unfocusedLeadingIconColor = quiet,
-        ),
+        colors = pillFieldColors(isActive),
     )
 }
 

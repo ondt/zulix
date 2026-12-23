@@ -106,7 +106,7 @@ fun EditBox(
 
 @Composable
 private fun EditBanner(edit: MessageEdit, timeLeft: Duration?, onCancel: () -> Unit, onRetry: () -> Unit) = Row(
-    Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp),
+    Modifier.fillMaxWidth().padding(start = AreaTextStart, end = AreaPadding),
     horizontalArrangement = Arrangement.spacedBy(12.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {

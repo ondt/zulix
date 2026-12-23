@@ -1,6 +1,7 @@
 package dev.ondt.zulix.ui.components
 
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
@@ -9,11 +10,18 @@ import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import dev.ondt.zulix.R
 import dev.ondt.zulix.ui.theme.ZulixTheme
 
-class MenuAction(val label: String, @param:DrawableRes val icon: Int, val isEnabled: Boolean = true, val onClick: () -> Unit)
+class MenuAction(
+    val label: String,
+    @param:DrawableRes val icon: Int,
+    val isEnabled: Boolean = true,
+    val end: (@Composable () -> Unit)? = null,
+    val onClick: () -> Unit,
+)
 
 /** What a button on a screen offers: Material's vertical menu, in one group. It closes when an action is chosen. */
 @Composable
@@ -27,6 +35,7 @@ fun AppMenu(isOpen: Boolean, onDismiss: () -> Unit, actions: List<MenuAction>) =
             text = { Text(action.label) },
             shape = MenuDefaults.itemShape(index, actions.size).shape,
             leadingIcon = { AppIcon(action.icon, size = MenuDefaults.LeadingIconSize) },
+            trailingContent = action.end,
             enabled = action.isEnabled,
         )
     }
@@ -57,6 +66,10 @@ private val menuColor: Color
         if (ZulixTheme.colors.isDark) MaterialTheme.colorScheme.surfaceBright else MenuDefaults.groupStandardContainerColor
 
 @Composable
-private fun MenuGroup(isOpen: Boolean, onDismiss: () -> Unit, items: @Composable () -> Unit) = DropdownMenuPopup(isOpen, onDismiss) {
-    DropdownMenuGroup(MenuDefaults.groupShapes(), containerColor = menuColor) { items() }
-}
+private fun MenuGroup(isOpen: Boolean, onDismiss: () -> Unit, items: @Composable () -> Unit) =
+    DropdownMenuPopup(isOpen, onDismiss) { MenuGroup { items() } }
+
+/** The menu itself, for one that is part of the screen instead of opening over it. */
+@Composable
+fun MenuGroup(modifier: Modifier = Modifier, items: @Composable ColumnScope.() -> Unit) =
+    DropdownMenuGroup(MenuDefaults.groupShapes(), modifier, containerColor = menuColor, content = items)
