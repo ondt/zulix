@@ -2,6 +2,7 @@ package dev.ondt.zulix.ui.content
 
 import android.os.Build
 import android.util.LruCache
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,6 +26,7 @@ import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -96,7 +98,6 @@ import dev.ondt.zulix.data.unsupportedVideos
 import dev.ondt.zulix.ui.LocalContainerTransform
 import dev.ondt.zulix.ui.ViewerImage
 import dev.ondt.zulix.ui.components.AppIcon
-import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.morphSpot
 import dev.ondt.zulix.ui.rememberMorphSpot
 import dev.ondt.zulix.ui.theme.MessageTypography
@@ -707,11 +708,10 @@ internal fun AudioPlayer(media: Block.Media) {
                     CircularProgressIndicator(Modifier.size(18.dp), color = colors.audioPlayer, strokeWidth = 2.dp)
                 } else {
                     val playing = isThis && state.isPlaying
-                    AppIconButton(
+                    AudioButton(
                         if (playing) R.drawable.ic_pause else R.drawable.ic_play,
                         stringResource(if (playing) R.string.audio_pause else R.string.audio_play),
                         onClick = { playback.toggle(url) },
-                        tint = colors.audioPlayer,
                     )
                 }
             }
@@ -746,14 +746,18 @@ internal fun AudioPlayer(media: Block.Media) {
                     },
             )
         }
-        AppIconButton(
+        AudioButton(
             R.drawable.ic_download,
             stringResource(R.string.audio_download),
             onClick = { environment.onOpenLink(media.url) },
-            tint = colors.audioPlayer,
         )
     }
 }
+
+/** With a smaller icon than Material's, on a line of text. */
+@Composable
+private fun AudioButton(@DrawableRes icon: Int, label: String, onClick: () -> Unit) =
+    IconButton(onClick) { AppIcon(icon, size = 20.dp, tint = ZulixTheme.colors.audioPlayer, contentDescription = label) }
 
 private fun time(milliseconds: Int): String {
     val seconds = milliseconds / 1000

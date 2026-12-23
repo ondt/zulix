@@ -163,7 +163,7 @@ private fun SheetAction(text: Int, @DrawableRes icon: Int, onClick: () -> Unit) 
     horizontalArrangement = Arrangement.spacedBy(16.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    AppIcon(icon, size = 24.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    AppIcon(icon, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     Text(stringResource(text), style = MaterialTheme.typography.bodyLarge)
 }
 

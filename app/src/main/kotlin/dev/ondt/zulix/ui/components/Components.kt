@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -86,7 +87,8 @@ import java.io.IOException
 fun AppIcon(
     @DrawableRes id: Int,
     modifier: Modifier = Modifier,
-    size: Dp = 20.dp,
+    /** Material's, for lists and bars. Chips, menus and buttons have a smaller one of their own in the library. */
+    size: Dp = 24.dp,
     tint: Color = LocalContentColor.current,
     contentDescription: String? = null,
 ) {
@@ -102,9 +104,8 @@ fun AppIconButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     tint: Color = LocalContentColor.current,
-    iconSize: Dp = 20.dp,
-) = IconButton(onClick, modifier, enabled) {
-    AppIcon(id, size = iconSize, contentDescription = contentDescription, tint = if (enabled) tint else tint.copy(alpha = 0.38f))
+) = IconButton(onClick, IconButtonDefaults.shapes(), modifier, enabled, IconButtonDefaults.iconButtonColors(contentColor = tint)) {
+    AppIcon(id, contentDescription = contentDescription)
 }
 
 /**

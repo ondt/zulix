@@ -234,17 +234,15 @@ private fun SearchContent(
                         R.drawable.ic_symbol_arrow_back,
                         stringResource(R.string.back),
                         onBack,
-                        iconSize = 24.dp,
                     )
 
                     isActive -> AppIconButton(
                         R.drawable.ic_symbol_arrow_back,
                         stringResource(R.string.search_leave),
                         leave,
-                        iconSize = 24.dp,
                     )
 
-                    else -> AppIcon(R.drawable.ic_symbol_search, size = 24.dp)
+                    else -> AppIcon(R.drawable.ic_symbol_search)
                 }
             }
         }

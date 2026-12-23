@@ -51,7 +51,7 @@ internal fun FindTopBar(finding: Finding, hint: String, onBack: (() -> Unit)?, o
     DisposableEffect(finding) { onDispose { finding.isFieldFocused = false } }
     val hasBack = onBack != null && !isFinding
     FieldTopBar(
-        start = { if (hasBack) AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.back), onBack, iconSize = 24.dp) },
+        start = { if (hasBack) AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.back), onBack) },
         hasStart = hasBack,
     ) {
         PillField(
@@ -69,15 +69,14 @@ internal fun FindTopBar(finding: Finding, hint: String, onBack: (() -> Unit)?, o
                             focusManager.clearFocus()
                             open()
                         },
-                        iconSize = 24.dp,
                     )
                 }
             },
         ) {
             if (isFinding) {
-                AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.recent_stop_finding), leave, iconSize = 24.dp)
+                AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.recent_stop_finding), leave)
             } else {
-                AppIcon(R.drawable.ic_filter_alt, size = 24.dp)
+                AppIcon(R.drawable.ic_filter_alt)
             }
         }
     }

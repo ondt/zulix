@@ -72,7 +72,6 @@ fun <T> ReorderableRows(
                         { onChange(rows - row) },
                         enabled = canBeEmpty || rows.size > 1,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        iconSize = 24.dp,
                     )
                 }
                 Box {
@@ -84,7 +83,6 @@ fun <T> ReorderableRows(
                         Modifier.draggableHandle(),
                         enabled = rows.size > 1,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        iconSize = 24.dp,
                     )
                     AppMenu(
                         isOpen,
@@ -111,5 +109,4 @@ fun AddButton(title: String, onAdd: () -> Unit, isEnabled: Boolean) = AppIconBut
     onAdd,
     enabled = isEnabled,
     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-    iconSize = 24.dp,
 )

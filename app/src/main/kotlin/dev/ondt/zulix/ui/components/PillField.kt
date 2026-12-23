@@ -70,7 +70,7 @@ fun PillField(
         trailingIcon = if (state.text.isEmpty()) {
             end
         } else {
-            { AppIconButton(R.drawable.ic_symbol_close, clearLabel, { state.clearText() }, iconSize = 24.dp) }
+            { AppIconButton(R.drawable.ic_symbol_close, clearLabel, { state.clearText() }) }
         },
         textStyle = MaterialTheme.typography.bodyLarge,
         lineLimits = TextFieldLineLimits.SingleLine,

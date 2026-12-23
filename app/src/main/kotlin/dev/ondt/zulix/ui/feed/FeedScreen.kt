@@ -525,7 +525,7 @@ private fun FeedScaffold(
                 title = { FeedTitle(narrow, state?.realm, channel, onNavigate) },
                 navigationIcon = {
                     if (onBack != null) {
-                        AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.back), onBack, iconSize = 24.dp)
+                        AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.back), onBack)
                     }
                 },
                 actions = {
@@ -721,7 +721,7 @@ private fun FeedMenu(narrow: Narrow, actions: FeedActions, onNavigate: (Screen) 
     if (narrow == Narrow.Starred || narrow == Narrow.Mentions || narrow == Narrow.Reactions || narrow is Narrow.SentBy) return
     var isOpen by remember { mutableStateOf(false) }
     Box {
-        AppIconButton(R.drawable.ic_symbol_more_vert, stringResource(R.string.more_options), { isOpen = true }, iconSize = 24.dp)
+        AppIconButton(R.drawable.ic_symbol_more_vert, stringResource(R.string.more_options), { isOpen = true })
         val topic = (narrow as? Narrow.InConversation)?.conversation as? Conversation.Topic
         AppMenu(
             isOpen,
@@ -987,7 +987,7 @@ private fun MessageList(
     ) {
         FloatingActionButton(
             onClick = { if (feed.hasNewest) scope.launch { list.animateScrollToItem(0) } else actions.jumpToNewest() },
-        ) { AppIcon(R.drawable.ic_symbol_keyboard_arrow_down, size = 24.dp, contentDescription = stringResource(R.string.jump_to_newest)) }
+        ) { AppIcon(R.drawable.ic_symbol_keyboard_arrow_down, contentDescription = stringResource(R.string.jump_to_newest)) }
     }
 }
 

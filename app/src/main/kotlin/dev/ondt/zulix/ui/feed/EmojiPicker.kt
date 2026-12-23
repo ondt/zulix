@@ -192,7 +192,7 @@ private fun EmojiPicker(realm: RealmState, yours: Set<Emoji>, choices: EmojiChoi
                 Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)
                     .heightIn(min = SearchBarDefaults.InputFieldHeight).semantics { contentDescription = filterLabel },
                 placeholder = { Text(filterLabel) },
-                leadingIcon = { AppIcon(R.drawable.ic_filter_alt, size = 24.dp) },
+                leadingIcon = { AppIcon(R.drawable.ic_filter_alt) },
                 singleLine = true,
                 shape = SearchBarDefaults.inputFieldShape,
                 colors = filterColors(),

@@ -162,7 +162,7 @@ fun GroupRow(
     color = color,
     elevation = elevation,
     verticalAlignment = verticalAlignment,
-    lead = lead ?: icon?.let { { AppIcon(it, size = 24.dp, tint = color.takeOrElse { LocalContentColor.current }) } },
+    lead = lead ?: icon?.let { { AppIcon(it, tint = color.takeOrElse { LocalContentColor.current }) } },
     below = summary?.let { { Text(it) } },
     end = end,
     buttons = buttons,

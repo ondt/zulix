@@ -190,7 +190,7 @@ private fun RadioRow(label: String, isChosen: Boolean, @DrawableRes icon: Int?, 
     verticalAlignment = Alignment.CenterVertically,
 ) {
     RadioButton(isChosen, onClick = null)
-    if (icon != null) AppIcon(icon, size = 24.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (icon != null) AppIcon(icon, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     Text(label, Modifier.padding(vertical = 4.dp), style = MaterialTheme.typography.bodyLarge)
 }
 

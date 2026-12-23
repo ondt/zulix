@@ -106,7 +106,7 @@ internal fun InboxTopBar(state: HomeUiState?, onBack: (() -> Unit)?, viewModel: 
             .heightIn(min = TopAppBarDefaults.TopAppBarExpandedHeight).padding(horizontal = 4.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (onBack != null) AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.back), onBack, iconSize = 24.dp)
+        if (onBack != null) AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.back), onBack)
         Column(Modifier.weight(1f).padding(start = if (onBack == null) 12.dp else 4.dp)) {
             Text(
                 stringResource(HomeView.INBOX.title),
@@ -134,7 +134,6 @@ internal fun InboxTopBar(state: HomeUiState?, onBack: (() -> Unit)?, viewModel: 
                 R.drawable.ic_symbol_tune,
                 stringResource(R.string.recent_view),
                 { viewModel.isInboxViewOpen = true },
-                iconSize = 24.dp,
             )
         }
     }
@@ -159,7 +158,7 @@ private fun InboxFindBar(viewModel: HomeViewModel) {
             stringResource(R.string.recent_clear_filter),
             isActive = true,
             Modifier.weight(1f).focusRequester(focus),
-        ) { AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.recent_stop_finding), leave, iconSize = 24.dp) }
+        ) { AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.recent_stop_finding), leave) }
     }
 }
 
@@ -290,9 +289,9 @@ private fun SheetAction(@StringRes text: Int, icon: Int, isPage: Boolean = false
     horizontalArrangement = Arrangement.spacedBy(16.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    AppIcon(icon, size = 24.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    AppIcon(icon, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     Text(stringResource(text), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-    if (isPage) AppIcon(R.drawable.ic_symbol_chevron_right, size = 24.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (isPage) AppIcon(R.drawable.ic_symbol_chevron_right, tint = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 /**
@@ -343,7 +342,7 @@ private fun InboxDirectHeader(
 ) = InboxHeader(
     stringResource(R.string.section_direct),
     modifier.foldState(isFolded).clickable(onClickLabel = foldLabel(isFolded), onClick = onFold),
-    icon = { AppIcon(R.drawable.ic_symbol_chat, size = 24.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+    icon = { AppIcon(R.drawable.ic_symbol_chat, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
     arrow = { FoldArrow(isFolded, onFold = null) },
 ) {
     if (rows.any { it.hasMention }) MentionMark()

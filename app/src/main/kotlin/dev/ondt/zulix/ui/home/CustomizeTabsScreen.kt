@@ -51,7 +51,7 @@ fun CustomizeTabsContent(layout: HomeLayout<HomeView>, onBack: () -> Unit, onCho
             layout.tabs,
             { onChoose(layout.withTabs(it)) },
             name = { stringResource(it.title) },
-            lead = { AppIcon(it.icon, size = 24.dp) },
+            lead = { AppIcon(it.icon) },
             canBeEmpty = false,
         )
     }

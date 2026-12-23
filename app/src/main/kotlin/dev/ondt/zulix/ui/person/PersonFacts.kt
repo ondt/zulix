@@ -89,7 +89,11 @@ internal fun PersonFacts(
     }
     if (user.isActive) {
         if (user.isImportedStub && !user.isBot) Note(stringResource(R.string.person_imported))
-        if (!user.isBot && !user.isImportedStub) lastActive(user, realm, session, presence, now)?.let { Fact(R.drawable.ic_symbol_history, it) }
+        if (!user.isBot &&
+            !user.isImportedStub
+        ) {
+            lastActive(user, realm, session, presence, now)?.let { Fact(R.drawable.ic_symbol_history, it) }
+        }
         localTime(user, now)?.let { Fact(R.drawable.ic_symbol_schedule, it) }
     } else {
         Note(stringResource(if (user.isBot) R.string.person_bot_deactivated else R.string.person_deactivated))
@@ -256,7 +260,7 @@ private fun Fact(
         Arrangement.spacedBy(16.dp),
         Alignment.CenterVertically,
     ) {
-        if (icon != null) AppIcon(icon, size = 20.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (icon != null) AppIcon(icon, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Column(Modifier.weight(1f)) {
             if (label != null) Label(label)
             Text(

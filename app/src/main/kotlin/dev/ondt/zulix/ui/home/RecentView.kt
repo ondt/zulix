@@ -88,6 +88,7 @@ import dev.ondt.zulix.ui.components.MentionMark
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.groupShapes
+import dev.ondt.zulix.ui.components.markSize
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.content.InlineText
 import dev.ondt.zulix.ui.feed.directNamesWithStatus
@@ -276,7 +277,7 @@ private fun NothingLeft(ui: RecentUiState, viewModel: RecentViewModel) = Column(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                AppIcon(icon, size = 24.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                AppIcon(icon, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(Modifier.weight(1f), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                     Text(stringResource(name), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyLarge)
                     UnreadCount(count, description = R.plurals.recent_count)
@@ -455,7 +456,7 @@ private fun Title(row: RecentConversation, realm: RealmState, onMenu: () -> Unit
         if (!isArchived) VisibilityIcon(row, onMenu)
         val person = (row.conversation as? Conversation.Direct)?.otherUserIds?.singleOrNull()
         if (person != null && realm.users[person]?.isBot == true) {
-            AppIcon(R.drawable.ic_bot, Modifier.padding(start = 6.dp), 16.dp, colors.botIcon, stringResource(R.string.bot))
+            AppIcon(R.drawable.ic_bot, Modifier.padding(start = 6.dp), markSize, colors.botIcon, stringResource(R.string.bot))
         }
     }
 

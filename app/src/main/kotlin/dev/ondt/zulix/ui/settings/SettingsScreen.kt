@@ -303,7 +303,7 @@ private fun PushProblemCard(
     val color = MaterialTheme.colorScheme.error
     GroupRow(
         verticalAlignment = IconAlignment,
-        lead = { AppIcon(R.drawable.ic_symbol_notifications_off, size = 24.dp, tint = color) },
+        lead = { AppIcon(R.drawable.ic_symbol_notifications_off, tint = color) },
     ) {
         Column(Modifier.padding(vertical = 6.dp), Arrangement.spacedBy(12.dp)) {
             Text(

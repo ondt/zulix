@@ -148,7 +148,7 @@ private fun TestRow(test: ServerRequest, canSend: Boolean, onSend: () -> Unit) =
         onClick = onSend,
         isEnabled = canSend && !test.isRunning,
         verticalAlignment = IconAlignment,
-        lead = { AppIcon(R.drawable.ic_symbol_notifications, size = 24.dp) },
+        lead = { AppIcon(R.drawable.ic_symbol_notifications) },
         below = when {
             error != null -> ({ RequestError(errorMessage(error)) })
             test.isDone -> ({ Text(stringResource(R.string.settings_test_sent)) })

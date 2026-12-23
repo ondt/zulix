@@ -275,7 +275,9 @@ private fun personActions(
             // In a feed of several conversations, it goes to the one the message is from.
             val target = (here() ?: card.conversation)?.takeIf { realm.canWriteIn(it, isKnownEmpty = here() == it) }
             if (target == null) {
-                add(R.string.person_copy_mention, R.string.person_copy_mention_short, R.drawable.ic_symbol_alternate_email) { copy(mention) }
+                add(R.string.person_copy_mention, R.string.person_copy_mention_short, R.drawable.ic_symbol_alternate_email) {
+                    copy(mention)
+                }
             } else {
                 add(R.string.person_mention, R.string.person_mention, R.drawable.ic_symbol_alternate_email) {
                     writeIn(target, mention)

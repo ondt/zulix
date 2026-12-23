@@ -366,7 +366,7 @@ fun HomeListContent(
 private fun NewMessageButton(onNavigate: (Screen) -> Unit) {
     val spot = rememberMorphSpot("new message", fabLook())
     FloatingActionButton(onClick = { spot.open { onNavigate(Screen.NewConversation()) } }, Modifier.morphSpot(spot)) {
-        AppIcon(R.drawable.ic_symbol_edit_square, size = 24.dp, contentDescription = stringResource(R.string.new_message))
+        AppIcon(R.drawable.ic_symbol_edit_square, contentDescription = stringResource(R.string.new_message))
     }
 }
 
@@ -464,7 +464,7 @@ private fun HomeNavigation(tabs: List<HomeView>, selected: HomeView, state: Home
                         onClick = { onSelect(tab) },
                         icon = {
                             BadgedBox(badge = { CountBadge(state.unreadIn(tab)) }) {
-                                AppIcon(if (tab == selected) tab.selectedIcon else tab.icon, size = 24.dp)
+                                AppIcon(if (tab == selected) tab.selectedIcon else tab.icon)
                             }
                         },
                         label = {

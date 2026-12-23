@@ -221,5 +221,4 @@ fun MessageMenuContent(
 
 /** Zulip's icons fill their squares, so they're drawn smaller than Material's, in as much room. */
 @Composable
-private fun ActionIcon(action: MessageAction) =
-    Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { AppIcon(action.look.icon, size = 20.dp) }
+private fun ActionIcon(action: MessageAction) = Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { AppIcon(action.look.icon) }

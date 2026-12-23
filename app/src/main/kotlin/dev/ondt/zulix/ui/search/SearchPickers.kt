@@ -127,7 +127,7 @@ private fun SheetTitle(text: String, onBack: (() -> Unit)? = null, picture: (@Co
     ),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    if (onBack != null) AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.back), onBack, iconSize = 24.dp)
+    if (onBack != null) AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.back), onBack)
     if (picture != null) Box(Modifier.padding(start = if (onBack == null) 0.dp else 4.dp, end = 12.dp)) { picture() }
     Text(
         text,
@@ -148,7 +148,7 @@ private fun FilterField(state: TextFieldState, hint: String) {
         stringResource(R.string.recent_clear_filter),
         isActive = isFocused || state.text.isNotEmpty(),
         Modifier.fillMaxWidth().padding(horizontal = GroupMargin).padding(bottom = 8.dp).onFocusChanged { isFocused = it.isFocused },
-    ) { AppIcon(R.drawable.ic_filter_alt, size = 24.dp) }
+    ) { AppIcon(R.drawable.ic_filter_alt) }
 }
 
 @Composable
@@ -276,7 +276,6 @@ private fun PickChannel(realm: RealmState, viewModel: SearchViewModel, onPick: (
                         R.drawable.ic_symbol_chevron_right,
                         stringResource(R.string.search_topics_in, choice.name),
                         { openedId = choice.id },
-                        iconSize = 24.dp,
                     )
                 },
             ) { Text(choice.name, Modifier.padding(vertical = 6.dp), maxLines = 1, overflow = TextOverflow.Ellipsis) }

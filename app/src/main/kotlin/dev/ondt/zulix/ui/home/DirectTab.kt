@@ -200,7 +200,7 @@ private fun DirectViewSheet(viewModel: DirectViewModel, onOpenFeed: () -> Unit) 
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(stringResource(R.string.direct_message_feed), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-            AppIcon(R.drawable.ic_symbol_chevron_right, size = 24.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            AppIcon(R.drawable.ic_symbol_chevron_right, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

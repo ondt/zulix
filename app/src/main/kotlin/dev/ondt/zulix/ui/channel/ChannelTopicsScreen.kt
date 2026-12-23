@@ -438,7 +438,7 @@ private fun ChannelTopicsContent(
                     }
                 },
                 navigationIcon = {
-                    AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.back), onBack, iconSize = 24.dp)
+                    AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.back), onBack)
                 },
                 actions = {
                     TopicsMenu(channelId, onView, onMarkAllRead, onNavigate, onShowInfo = { showsInfo = true }.takeIf { channel != null })
@@ -456,7 +456,7 @@ private fun ChannelTopicsContent(
                     // The Scaffold leaves the same margin below it as the switch has.
                     page.slide.padding(bottom = page.below(ButtonSize) - FloatingToolbarDefaults.ScreenOffset).morphSpot(spot),
                 ) {
-                    AppIcon(R.drawable.ic_symbol_edit_square, size = 24.dp, contentDescription = stringResource(R.string.new_topic))
+                    AppIcon(R.drawable.ic_symbol_edit_square, contentDescription = stringResource(R.string.new_topic))
                 }
             }
         },
@@ -640,7 +640,7 @@ private fun TopicsMenu(
 ) {
     var isOpen by remember { mutableStateOf(false) }
     Box {
-        AppIconButton(R.drawable.ic_symbol_more_vert, stringResource(R.string.more_options), { isOpen = true }, iconSize = 24.dp)
+        AppIconButton(R.drawable.ic_symbol_more_vert, stringResource(R.string.more_options), { isOpen = true })
         val here = Narrow.InChannel(channelId)
         AppMenu(
             isOpen,

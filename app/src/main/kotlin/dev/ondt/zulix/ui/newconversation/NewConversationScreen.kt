@@ -412,7 +412,11 @@ private fun RecipientPicker(
                             }
                         },
                         trailingIcon = {
-                            AppIcon(R.drawable.ic_symbol_close, size = 14.dp, contentDescription = stringResource(R.string.remove_person, name))
+                            AppIcon(
+                                R.drawable.ic_symbol_close,
+                                size = InputChipDefaults.IconSize,
+                                contentDescription = stringResource(R.string.remove_person, name),
+                            )
                         },
                         colors = InputChipDefaults.inputChipColors(
                             selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,

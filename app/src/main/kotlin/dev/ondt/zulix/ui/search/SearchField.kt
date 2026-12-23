@@ -277,7 +277,7 @@ internal fun SearchField(
             )
         }
         if (!state.isEmpty) {
-            AppIconButton(R.drawable.ic_symbol_close, stringResource(R.string.search_clear), onClear, iconSize = 24.dp)
+            AppIconButton(R.drawable.ic_symbol_close, stringResource(R.string.search_clear), onClear)
         }
     }
     val fade = with(density) { FadeWidth.roundToPx() }

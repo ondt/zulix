@@ -36,7 +36,7 @@ fun PageTopBar(title: String, onBack: (() -> Unit)?, actions: @Composable RowSco
             )
         },
         navigationIcon = {
-            if (onBack != null) AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.back), onBack, iconSize = 24.dp)
+            if (onBack != null) AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.back), onBack)
         },
         actions = actions,
     )

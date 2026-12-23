@@ -82,14 +82,13 @@ internal fun LogPage(
                                     Toast.makeText(context, copied, Toast.LENGTH_SHORT).show()
                                 }
                             }
-                        }, iconSize = 24.dp)
+                        })
                     }
                     if (onClear != null) {
                         AppIconButton(
                             R.drawable.ic_symbol_delete,
                             stringResource(R.string.log_clear),
                             { isConfirming = true },
-                            iconSize = 24.dp,
                         )
                     }
                 },

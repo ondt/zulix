@@ -366,7 +366,7 @@ private fun InactiveRow(count: Int, shapes: ListItemShapes, onExpand: () -> Unit
 private fun CreateRow(shapes: ListItemShapes, onCreate: () -> Unit) = ChannelLine(
     shapes,
     ChannelPresses(null, onCreate),
-    lead = { AppIcon(R.drawable.ic_symbol_add_circle, size = 24.dp, tint = MaterialTheme.colorScheme.primary) },
+    lead = { AppIcon(R.drawable.ic_symbol_add_circle, tint = MaterialTheme.colorScheme.primary) },
 ) {
     Text(
         stringResource(R.string.channels_create),
