@@ -20,10 +20,9 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
-import dev.ondt.zulix.core.model.Narrow
-import dev.ondt.zulix.core.model.toSearch
+import dev.ondt.zulix.core.model.Search
+import dev.ondt.zulix.core.model.SearchTerm
 import dev.ondt.zulix.core.session.RealmState
-import dev.ondt.zulix.data.RecentSearch
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupHeading
@@ -33,23 +32,30 @@ import dev.ondt.zulix.ui.components.GroupRow
 @Composable
 internal fun StartPage(
     look: SearchStart,
-    recent: List<RecentSearch>,
-    scope: Narrow?,
+    recent: List<Search>,
+    /** Where the search looks already. */
+    scope: List<SearchTerm>,
     realm: RealmState,
-    onSearch: (RecentSearch) -> Unit,
-    onForget: (RecentSearch) -> Unit,
-    onClear: (List<RecentSearch>) -> Unit,
+    onSearch: (Search) -> Unit,
+    onForget: (Search) -> Unit,
+    onClear: (List<Search>) -> Unit,
     onNarrow: (NarrowWay) -> Unit,
     modifier: Modifier = Modifier,
 ) = Column(modifier.verticalScroll(rememberScrollState()).navigationBarsPadding()) {
     val (here, others) = remember(recent, scope) {
-        if (scope == null) emptyList<RecentSearch>() to recent else recent.partition { it.scope == scope }
+        if (scope.isEmpty()) {
+            emptyList<Search>() to recent
+        } else {
+            recent.partition {
+                it.terms.size > scope.size && it.terms.containsAll(scope)
+            }
+        }
     }
     val most = if (look == SearchStart.ROWS) FEW else Int.MAX_VALUE
     // The heading says where the first ones looked.
-    Recent(R.string.search_recent_here, here, showsScope = false, most, realm, onSearch, onForget, onClear)
-    Recent(R.string.search_recent, others, showsScope = true, most, realm, onSearch, onForget, onClear)
-    if (look == SearchStart.ROWS) NarrowBy(scope, onNarrow)
+    Recent(R.string.search_recent_here, here, scope, most, realm, onSearch, onForget, onClear)
+    Recent(R.string.search_recent, others, emptyList(), most, realm, onSearch, onForget, onClear)
+    if (look == SearchStart.ROWS) NarrowBy(onNarrow)
 }
 
 /** How many recent searches show at first above the ways to narrow. */
@@ -58,13 +64,13 @@ private const val FEW = 4
 @Composable
 private fun Recent(
     @StringRes heading: Int,
-    recent: List<RecentSearch>,
-    showsScope: Boolean,
+    recent: List<Search>,
+    scope: List<SearchTerm>,
     most: Int,
     realm: RealmState,
-    onSearch: (RecentSearch) -> Unit,
-    onForget: (RecentSearch) -> Unit,
-    onClear: (List<RecentSearch>) -> Unit,
+    onSearch: (Search) -> Unit,
+    onForget: (Search) -> Unit,
+    onClear: (List<Search>) -> Unit,
 ) {
     if (recent.isEmpty()) return
     var showsAll by rememberSaveable { mutableStateOf(false) }
@@ -74,7 +80,7 @@ private fun Recent(
     // A row that says there's one more would take as much room as that one.
     val shown = if (showsAll || recent.size <= most + 1) recent else recent.take(most)
     Group {
-        for (search in shown) RecentRow(search, showsScope, realm, { onSearch(search) }, { onForget(search) })
+        for (search in shown) RecentRow(search, scope, realm, { onSearch(search) }, { onForget(search) })
         if (shown.size < recent.size) {
             GroupRow(
                 stringResource(R.string.search_show_more, recent.size - shown.size),
@@ -87,12 +93,10 @@ private fun Recent(
 }
 
 @Composable
-private fun RecentRow(search: RecentSearch, showsScope: Boolean, realm: RealmState, onSearch: () -> Unit, onForget: () -> Unit) {
+private fun RecentRow(search: Search, scope: List<SearchTerm>, realm: RealmState, onSearch: () -> Unit, onForget: () -> Unit) {
     val resources = LocalResources.current
-    val words = remember(search, showsScope, realm, resources) {
-        val within = if (showsScope) search.scope?.toSearch(realm.selfUserId)?.terms.orEmpty() else emptyList()
-        (within + search.search.terms).inWords(resources, realm)
-    }
+    // The heading says where those looked.
+    val words = remember(search, scope, realm, resources) { (search.terms - scope.toSet()).inWords(resources, realm) }
     GroupRow(
         words.title,
         Modifier.heightIn(min = 56.dp),
@@ -107,10 +111,10 @@ private fun RecentRow(search: RecentSearch, showsScope: Boolean, realm: RealmSta
 
 /** Ways to narrow a search, as the web app's search suggestions offer. */
 @Composable
-private fun NarrowBy(scope: Narrow?, onChoose: (NarrowWay) -> Unit) {
+private fun NarrowBy(onChoose: (NarrowWay) -> Unit) {
     GroupHeading(stringResource(R.string.search_narrow_by))
     Group {
-        for (way in NarrowWay.within(scope)) {
+        for (way in NarrowWay.entries) {
             val (name, summary, icon) = when (way) {
                 NarrowWay.PERSON -> Triple(R.string.search_person, R.string.search_person_summary, R.drawable.ic_symbol_person)
                 NarrowWay.CHANNEL -> Triple(R.string.search_channel_or_topic, null, R.drawable.ic_symbol_tag)

@@ -1,6 +1,7 @@
 package dev.ondt.zulix.ui.search
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -15,9 +16,6 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.text.input.clearText
-import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -36,15 +34,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -66,9 +61,7 @@ import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.Search
 import dev.ondt.zulix.core.model.SearchTerm
 import dev.ondt.zulix.core.model.toSearch
-import dev.ondt.zulix.core.search.parseSearch
 import dev.ondt.zulix.core.search.toText
-import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
@@ -78,9 +71,7 @@ import dev.ondt.zulix.ui.feed.FoundFeed
 import dev.ondt.zulix.ui.home.LocalTabReselected
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.Json
 import kotlin.time.Duration.Companion.milliseconds
 
 /*
@@ -144,25 +135,26 @@ private fun SearchContent(
     val recent by viewModel.recent.collectAsStateWithLifecycle()
     val startLook by looks.start.collectAsStateWithLifecycle()
     val resultsLook by looks.results.collectAsStateWithLifecycle()
-    val words = rememberTextFieldState(remember(screen) { screen.search?.toText(realm).orEmpty() })
-    // Removing the chip widens the search to every message, and it stays that way.
-    var scope by rememberSaveable(stateSaver = ScopeSaver) { mutableStateOf(screen.scope) }
+    // A search from a conversation or a channel starts with its operators.
+    val scope = remember(screen, realm.selfUserId) { screen.scope?.toSearch(realm.selfUserId)?.terms.orEmpty() }
+    val field = rememberSearchFieldState(remember { screen.search ?: Search(scope) }, realm)
     var way by rememberSaveable { mutableStateOf<NarrowWay?>(null) }
 
     /** What the picker's choice takes the place of, as typed: something that means nothing. */
     var replaced by rememberSaveable { mutableStateOf<String?>(null) }
     var isFocused by remember { mutableStateOf(false) }
     // With a hardware keyboard the field gets the focus right back, so what's searched for says you're done typing.
-    var submitted by remember { mutableStateOf<String?>(null) }
-    val text = words.text.toString()
-    val isTyping = isFocused && text != submitted
-    val hasText = text.isNotBlank()
-    val isActive = isFocused || text.isNotEmpty()
+    var submitted by remember { mutableStateOf<Pair<List<SearchTerm>, String>?>(null) }
+    val (pills, text) = field.pills to field.text
+    val isTyping = isFocused && pills to text != submitted
+    // Where a search looks is no search yet.
+    val hasSearch = text.isNotBlank() || (pills.isNotEmpty() && !(pills == scope && isTyping))
+    val isActive = isFocused || !field.isEmpty
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val leave = {
-        words.clearText()
+        field.clear()
         focusManager.clearFocus()
     }
     BackHandler(onBack == null && isActive, leave)
@@ -175,31 +167,38 @@ private fun SearchContent(
     val reselected = LocalTabReselected.current
     LaunchedEffect(reselected) { reselected?.collect { focus.requestFocus() } }
 
-    LaunchedEffect(viewModel) {
-        val typed = snapshotFlow { words.text.toString().let { Triple(it, scope, isFocused && it != submitted) } }
-        typed.collectLatest { (text, scope, isTyping) ->
-            if (isTyping && text.isNotBlank()) delay(TYPING_PAUSE)
-            viewModel.run(text, scope, isTyping)
-        }
+    LaunchedEffect(viewModel, field) { snapshotFlow { field.text }.collect { field.finish(realm, isDone = false) } }
+    val shown = Shown(pills, text, isTyping).takeIf { hasSearch }
+    LaunchedEffect(viewModel, shown) {
+        if (isTyping && text.isNotBlank()) delay(TYPING_PAUSE)
+        viewModel.run(shown?.pills.orEmpty(), shown?.text.orEmpty(), isTyping)
     }
 
     fun submit() {
+        field.finish(realm, isDone = true)
         focusManager.clearFocus()
         keyboard?.hide()
-        submitted = words.text.toString()
-        if (words.text.isNotBlank()) viewModel.keep(words.text.toString(), scope)
+        submitted = field.pills to field.text
+        viewModel.keep(field.pills, field.text)
     }
 
     /** Searches for this, as asked rather than while typing. */
-    fun search(text: String, within: Narrow?) {
-        words.setTextAndPlaceCursorAtEnd(text)
-        scope = within
+    fun search(search: Search) {
+        field.set(search, realm)
         submit()
     }
 
-    fun narrow(added: List<SearchTerm>, instead: String?) = search(words.text.toString().with(added, instead, realm), scope)
+    /** Adds [terms], in place of what's [instead] in the text, if anything. */
+    fun narrow(terms: List<SearchTerm>, instead: String?) {
+        field.finish(realm, isDone = true)
+        val (words, added) = terms.partition { it.isPlainWords }
+        val word = words.joinToString(" ") { it.toText(realm) }
+        val rest = if (instead == null) field.text else field.text.replaceFirst(instead, word)
+        field.set(field.pills.with(added), rest.trim())
+        submit()
+    }
 
-    val isFeed = hasText && viewModel.problem == null && resultsLook == SearchResults.FEED
+    val isFeed = hasSearch && viewModel.problem == null && resultsLook == SearchResults.FEED
     // The top is one with the bar at the top of the feed.
     val background by animateColorAsState(
         if (isFeed) ZulixTheme.colors.feedTopBar else ZulixTheme.colors.background,
@@ -209,16 +208,39 @@ private fun SearchContent(
     val snackbar = remember { SnackbarHostState() }
     val coroutines = rememberCoroutineScope()
     val resources = LocalResources.current
+
+    fun offerUndo(@StringRes what: Int, undo: () -> Unit) {
+        coroutines.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            val result =
+                snackbar.showSnackbar(resources.getString(what), resources.getString(R.string.undo), duration = SnackbarDuration.Long)
+            if (result == SnackbarResult.ActionPerformed) undo()
+        }
+    }
+    LaunchedEffect(field.isEmpty) {
+        // Undo would replace the search started since.
+        if (!field.isEmpty) snackbar.currentSnackbarData?.dismiss()
+    }
+    val problem = viewModel.problem?.takeIf { hasSearch }
     Column(Modifier.fillMaxSize().background(background)) {
         FieldTopBar(background = background) {
             SearchField(
-                words,
+                field,
+                realm,
+                problem,
                 isActive,
-                onSubmit = ::submit,
-                Modifier.weight(1f).focusRequester(focus).onFocusChanged {
-                    if (it.isFocused && !isFocused) submitted = null
-                    isFocused = it.isFocused
+                focus,
+                onFocusChange = {
+                    if (it && !isFocused) submitted = null
+                    isFocused = it
                 },
+                onSubmit = ::submit,
+                onClear = {
+                    val (oldPills, oldText) = field.pills to field.text
+                    field.clear()
+                    offerUndo(R.string.search_cleared) { field.set(oldPills, oldText) }
+                },
+                Modifier.weight(1f),
             ) {
                 when {
                     onBack != null -> AppIconButton(
@@ -242,58 +264,46 @@ private fun SearchContent(
         // The field already left room for the status bar and a camera hole.
         Box(Modifier.fillMaxSize().consumeWindowInsets(TopAppBarDefaults.windowInsets).imePadding()) {
             Column(Modifier.fillMaxSize()) {
-                val suggestions = rememberSuggestions(text.takeIf { hasText && isTyping }, scope, realm, viewModel)
-                if (!suggestions.isNullOrEmpty() && hasText && isTyping) {
-                    SuggestionChips(suggestions, text, scope, realm, onPick = { suggestion ->
-                        val within = scope?.toSearch(realm.selfUserId)?.terms.orEmpty()
-                        // A larger group takes the place of the conversation the search is in.
-                        val isWithin = suggestion.terms.take(within.size) == within
-                        if (!isWithin) scope = null
-                        val rest = if (isWithin) suggestion.copy(terms = suggestion.terms.drop(within.size)) else suggestion
-                        words.setTextAndPlaceCursorAtEnd(rest.toText(realm) + if (rest.open == null) " " else "")
+                val suggestions = rememberSuggestions(pills, text.takeIf { isTyping }, realm, viewModel)
+                if (problem != null) {
+                    WrongTerm(problem, realm)
+                    RepairChips(problem, realm, { narrow(listOf(it), problem.text) }, {
+                        replaced = problem.text
+                        way = it
                     })
-                } else {
+                } else if (!suggestions.isNullOrEmpty() && text.isNotBlank() && isTyping) {
+                    SuggestionChips(suggestions, pills, text, realm, onPick = { suggestion ->
+                        val (words, newPills) = suggestion.terms.partition { it.isPlainWords }
+                        val open = suggestion.open?.let { "${if (it.isNegated) "-" else ""}${it.operator}:" }
+                        val newText = (words.map { "${it.toText(realm)} " } + listOfNotNull(open)).joinToString("")
+                        field.set(newPills, newText)
+                    })
+                } else if (hasSearch || startLook == SearchStart.CHIPS) {
                     // At the start of ROWS the ways to narrow are among the rows.
-                    val hasFilters = hasText || startLook == SearchStart.CHIPS
-                    if (hasFilters || scope != null) {
-                        FilterChips(scope, realm, hasFilters, onRemoveScope = { scope = null }, onChoose = { way = it })
-                    }
+                    FilterChips(onChoose = { way = it })
                 }
-                if (hasText) {
+                if (hasSearch) {
                     Results(
                         viewModel,
-                        realm,
                         resultsLook,
                         isTyping,
                         onNavigate,
-                        onKeep = { viewModel.keep(words.text.toString(), scope) },
-                        onSearch = { search(it.toText(realm), null) },
-                        onReplace = { wrong, right -> narrow(listOf(right), wrong) },
-                        onChoose = { wrong, chosen ->
-                            replaced = wrong
-                            way = chosen
-                        },
+                        onKeep = { viewModel.keep(field.pills, field.text) },
+                        onSearch = ::search,
                         Modifier.weight(1f),
                     )
                 } else {
                     StartPage(
                         startLook,
                         recent,
-                        scope,
+                        scope = pills,
                         realm,
-                        onSearch = { search(it.search.toText(realm), it.scope) },
+                        onSearch = ::search,
                         onForget = { viewModel.forget(listOf(it)) },
                         onClear = { cleared ->
                             val before = recent
                             viewModel.forget(cleared)
-                            coroutines.launch {
-                                val result = snackbar.showSnackbar(
-                                    resources.getString(R.string.search_recent_cleared),
-                                    resources.getString(R.string.undo),
-                                    duration = SnackbarDuration.Long,
-                                )
-                                if (result == SnackbarResult.ActionPerformed) viewModel.restore(before)
-                            }
+                            offerUndo(R.string.search_recent_cleared) { viewModel.restore(before) }
                         },
                         onNarrow = { way = it },
                         Modifier.weight(1f),
@@ -310,7 +320,6 @@ private fun SearchContent(
         }
         NarrowPicker(
             chosen,
-            scope,
             realm,
             viewModel,
             onPick = {
@@ -322,36 +331,44 @@ private fun SearchContent(
     }
 }
 
+/** What to search for, and whether it's still being typed. */
+private data class Shown(val pills: List<SearchTerm>, val text: String, val isTyping: Boolean) {
+    /** What was searched for stays out of logs and crash reports. */
+    override fun toString() = "Shown"
+}
+
+private val PLACES = setOf("channel", "channels", "topic")
+private val DIRECT = setOf("dm", "dm-including")
+
 /**
- * This text with [added] terms. They take the place of what's [instead], as typed, and of those there's only one of: a
- * message has one channel, topic and sender, and one day to open at.
+ * These terms with [added] ones, which take the place of those that can't be true at the same time: a message has one
+ * channel, topic and sender, a search opens at one day, and direct messages are in no channel.
  */
-private fun String.with(added: List<SearchTerm>, instead: String?, realm: RealmState): String {
+private fun List<SearchTerm>.with(added: List<SearchTerm>): List<SearchTerm> {
     val operators = added.filter { !it.isNegated }.mapTo(HashSet()) { it.operator }
-    if ("channel" in operators) operators += listOf("topic", "channels")
-    operators.retainAll(setOf("channel", "channels", "topic", "sender", "dm", "date"))
-    val kept = parseSearch(this, realm).terms.filter { it.text != instead && !(it.operator in operators && !it.isNegated) }
-    val more = added.filter { term -> kept.none { it.term == term } }
-    return (kept.map { it.text } + more.map { it.toText(realm) }).joinToString(" ")
+    val replaced = buildSet {
+        if ("channel" in operators) addAll(PLACES + DIRECT)
+        if (operators.any { it in DIRECT }) addAll(PLACES + DIRECT)
+        if ("sender" in operators) add("sender")
+        if ("date" in operators) addAll(listOf("date", "near"))
+    }
+    val kinds = added.mapNotNull { (it as? SearchTerm.Is)?.kind }
+    val kept = filter { term -> (term.isNegated || term.operator !in replaced) && (term as? SearchTerm.Is)?.kind !in kinds }
+    return kept + added
 }
 
 /** What the text finds. Each search is a feed of its own, which stays while you're in one of its conversations. */
 @Composable
 private fun Results(
     viewModel: SearchViewModel,
-    realm: RealmState,
     look: SearchResults,
     isTyping: Boolean,
     onNavigate: (Screen) -> Unit,
     onKeep: () -> Unit,
     onSearch: (Search) -> Unit,
-    onReplace: (wrong: String, right: SearchTerm) -> Unit,
-    onChoose: (wrong: String, NarrowWay) -> Unit,
     modifier: Modifier,
 ) = Box(modifier.fillMaxSize()) {
-    viewModel.problem?.let { wrong ->
-        return@Box WrongTerm(wrong, realm, { onReplace(wrong.text, it) }, { onChoose(wrong.text, it) })
-    }
+    if (viewModel.problem != null) return@Box
     val results = viewModel.results ?: return@Box
     val focusManager = LocalFocusManager.current
     // Scrolling the results ends the typing, and makes room for them.
@@ -402,8 +419,3 @@ private fun Search.within(conversation: Conversation, selfUserId: Int): Search {
 private class ResultsOwner(override val viewModelStore: ViewModelStore, parent: HasDefaultViewModelProviderFactory) :
     ViewModelStoreOwner,
     HasDefaultViewModelProviderFactory by parent
-
-private val ScopeSaver = Saver<Narrow?, String>(
-    save = { scope -> scope?.let { Json.encodeToString(it) }.orEmpty() },
-    restore = { saved -> if (saved.isEmpty()) null else Json.decodeFromString<Narrow>(saved) },
-)

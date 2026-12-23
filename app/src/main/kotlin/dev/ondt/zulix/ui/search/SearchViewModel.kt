@@ -10,17 +10,14 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Conversation
-import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.Search
 import dev.ondt.zulix.core.model.SearchTerm
 import dev.ondt.zulix.core.model.User
-import dev.ondt.zulix.core.model.toSearch
 import dev.ondt.zulix.core.search.SearchSuggestion
 import dev.ondt.zulix.core.search.TypedTerm
 import dev.ondt.zulix.core.search.parseSearch
 import dev.ondt.zulix.core.search.searchSuggestions
 import dev.ondt.zulix.core.session.RealmState
-import dev.ondt.zulix.data.RecentSearch
 import dev.ondt.zulix.data.RecentSearches
 import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.ui.Screen
@@ -70,24 +67,20 @@ class SearchViewModel @Inject constructor(
     var problem by mutableStateOf<TypedTerm?>(null)
         private set
 
-    /** The search that [text] and [scope] make, or null. */
-    private suspend fun read(text: String, scope: Narrow?): Search? {
-        val realm = realm.filterNotNull().first()
-        val typed = parseSearch(text, realm).search ?: return null
-        return Search.of(scope?.toSearch(realm.selfUserId)?.terms.orEmpty() + typed.terms)
-    }
-
-    /** Shows what [text] finds within [scope]. The search before stops, and nothing of it stays. */
-    suspend fun run(text: String, scope: Narrow?, isTyping: Boolean) {
-        val terms = parseSearch(text, realm.filterNotNull().first()).terms
-        val wrong = terms.find { it.term == null }
-        if (wrong != null && wrong === terms.last() && isTyping) {
+    /** Shows what [pills] and [text] find together. The search before stops, and nothing of it stays. */
+    suspend fun run(pills: List<SearchTerm>, text: String, isTyping: Boolean) {
+        val typed = parseSearch(text, realm.filterNotNull().first())
+        val wrong = typed.terms.find { it.term == null }
+        if (wrong != null && wrong === typed.terms.last() && isTyping) {
             // Still being typed. What the rest finds stays.
             problem = null
+            val rest = pills + typed.terms.mapNotNull { it.term }
+            if (results == null && rest.isNotEmpty()) show(Search.of(rest))
             return
         }
         problem = wrong
-        show(if (wrong == null) read(text, scope) else null)
+        val terms = pills + typed.search?.terms.orEmpty()
+        show(if (wrong != null || terms.isEmpty()) null else Search.of(terms))
     }
 
     private suspend fun show(search: Search?) {
@@ -103,18 +96,19 @@ class SearchViewModel @Inject constructor(
     }
 
     /** Puts the search among the recent ones: it really ran, rather than being passed through while typing. */
-    fun keep(text: String, scope: Narrow?) {
+    fun keep(pills: List<SearchTerm>, text: String) {
         viewModelScope.launch {
-            val typed = parseSearch(text, realm.filterNotNull().first()).search ?: return@launch
-            recentSearches.add(login.account, RecentSearch(typed, scope))
+            val typed = parseSearch(text, realm.filterNotNull().first())
+            val terms = pills + typed.search?.terms.orEmpty()
+            if (typed.invalid == null && terms.isNotEmpty()) recentSearches.add(login.account, Search.of(terms))
         }
     }
 
-    fun forget(searches: List<RecentSearch>) {
+    fun forget(searches: List<Search>) {
         viewModelScope.launch { recentSearches.remove(login.account, searches) }
     }
 
-    fun restore(searches: List<RecentSearch>) {
+    fun restore(searches: List<Search>) {
         viewModelScope.launch { recentSearches.restore(login.account, searches) }
     }
 
@@ -131,14 +125,13 @@ class SearchViewModel @Inject constructor(
         .mapNotNull { realm.channels[it] }.filter { !it.isArchived }
         .take(RECENT).toList()
 
-    /** What may be meant by [text], again once the topics of the channel in it are known. */
-    fun suggestions(text: String, scope: Narrow?): Flow<List<SearchSuggestion>> = flow {
+    /** What may be meant by [text] after [pills], again once the topics of the channel in them are known. */
+    fun suggestions(pills: List<SearchTerm>, text: String): Flow<List<SearchSuggestion>> = flow {
         val realm = realm.filterNotNull().first()
-        val within = scope?.toSearch(realm.selfUserId)
         val typed = parseSearch(text, realm)
-        fun now() = searchSuggestions(typed, text.last().isWhitespace(), within, realm, session.knownTopics(), MOST_OF_KIND)
+        fun now() = searchSuggestions(typed, text.last().isWhitespace(), Search(pills), realm, session.knownTopics(), MOST_OF_KIND)
         emit(now())
-        val terms = within?.terms.orEmpty() + typed.terms.mapNotNull { it.term }
+        val terms = pills + typed.terms.mapNotNull { it.term }
         val channel = terms.firstNotNullOfOrNull { term -> (term as? SearchTerm.InChannel)?.takeIf { !it.isNegated } } ?: return@flow
         try {
             session.refreshTopicList(channel.channelId, learn = false)

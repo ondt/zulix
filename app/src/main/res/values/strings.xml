@@ -318,11 +318,11 @@
     <string name="search_this_channel">Search in this channel</string>
     <string name="search_this_conversation">Search in this conversation</string>
     <string name="search_clear">Clear</string>
+    <string name="search_cleared">Search cleared</string>
+    <!-- For TalkBack: the cross in an operator, with what it means in words. -->
+    <string name="search_pill_remove">Remove <xliff:g id="filter">%s</xliff:g></string>
     <string name="search_leave">Stop searching</string>
     <!-- On the chip that limits a search to a direct conversation -->
-    <string name="search_with">With <xliff:g id="people">%s</xliff:g></string>
-    <string name="search_with_yourself">With yourself</string>
-    <string name="search_remove_scope">Search all messages instead</string>
     <string name="search_recent">Recent searches</string>
     <string name="search_recent_here">Recent searches here</string>
     <string name="search_recent_remove">Delete recent search <xliff:g id="search">%s</xliff:g></string>
@@ -392,8 +392,8 @@
     <string name="search_unreachable">The server can\u2019t be reached</string>
     <string name="search_bad_unfinished">Something is missing after <xliff:g id="operator">%s</xliff:g></string>
     <string name="search_bad_unfinished_pick">Something is missing after <xliff:g id="operator">%s</xliff:g>. Pick one of these.</string>
-    <string name="search_bad_channel">There is no channel called <xliff:g id="channel">%s</xliff:g>.</string>
-    <string name="search_bad_person">No one is called <xliff:g id="name">%s</xliff:g>.</string>
+    <string name="search_bad_channel">There is no channel called <xliff:g id="channel">%s</xliff:g>, so nothing was searched.</string>
+    <string name="search_bad_person">No one is called <xliff:g id="name">%s</xliff:g>, so nothing was searched.</string>
     <string name="search_bad_people">Several people are called <xliff:g id="name">%s</xliff:g>. Pick one of them.</string>
     <string name="search_bad_date"><xliff:g id="date">%s</xliff:g> is not a date. Write it as year-month-day, such as 2026-01-31.</string>
     <string name="search_bad_message"><xliff:g id="message">%s</xliff:g> is not the number of a message.</string>
@@ -401,7 +401,7 @@
     <string name="search_choose_person">Choose a person</string>
     <string name="search_choose_channel">Choose a channel</string>
     <string name="search_choose_date">Choose a date</string>
-    <string name="search_word_instead">Search for the word <xliff:g id="word">%s</xliff:g></string>
+    <string name="search_word_instead">The word <xliff:g id="word">%s</xliff:g></string>
     <!-- A search in words. After the first of them, the others begin with a small letter: In mobile, from Marta -->
     <string name="search_term_without">Without <xliff:g id="words">%s</xliff:g></string>
     <string name="search_term_in_channel">In <xliff:g id="channel">%s</xliff:g></string>
@@ -460,22 +460,6 @@
     <string name="search_channel_topic"><xliff:g id="channel">%1$s</xliff:g> &gt; <xliff:g id="topic">%2$s</xliff:g></string>
     <string name="search_suggested_topic_channel">in <xliff:g id="channel">%s</xliff:g></string>
     <!-- Suggestions to go on typing with -->
-    <string name="search_open_channel">In a channel\u2026</string>
-    <string name="search_open_not_channel">Not in a channel\u2026</string>
-    <string name="search_open_channels">In channels of a kind\u2026</string>
-    <string name="search_open_not_channels">Not in channels of a kind\u2026</string>
-    <string name="search_open_topic">In a topic\u2026</string>
-    <string name="search_open_not_topic">Not in a topic\u2026</string>
-    <string name="search_open_sender">From\u2026</string>
-    <string name="search_open_not_sender">Not from\u2026</string>
-    <string name="search_open_dm">Direct messages with\u2026</string>
-    <string name="search_open_not_dm">No direct messages with\u2026</string>
-    <string name="search_open_dm_including">Direct and group messages with\u2026</string>
-    <string name="search_open_not_dm_including">No direct or group messages with\u2026</string>
-    <string name="search_open_mentions">Mentions\u2026</string>
-    <string name="search_open_not_mentions">Doesn\u2019t mention\u2026</string>
-    <string name="search_open_date">Around a date\u2026</string>
-    <string name="search_open_near">Around a message\u2026</string>
 
     <!-- Channel -->
     <string name="channel_feed">Channel feed</string>

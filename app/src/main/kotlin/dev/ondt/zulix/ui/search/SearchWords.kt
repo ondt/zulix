@@ -25,7 +25,7 @@ import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.ChannelSquare
 import dev.ondt.zulix.ui.components.GroupSquare
 
-// A search in words instead of operators, for the recent searches, the suggestions and the errors.
+// A search in words instead of operators, for the recent searches and for TalkBack.
 
 /** One or two terms that are one thing, such as a channel and its topic, with what to call it. */
 internal class Phrase(val term: SearchTerm, val text: String)
@@ -139,21 +139,6 @@ private fun SearchTerm.inWords(resources: Resources, realm: RealmState): String 
         is SearchTerm.Date -> resources.getString(R.string.search_term_date, Times.longDate(day))
     }
 }
-
-/** An operator you'd go on typing after, in words. */
-internal val OpenOperator.inWords: Int?
-    @StringRes get() = when (operator) {
-        "channel" -> if (isNegated) R.string.search_open_not_channel else R.string.search_open_channel
-        "channels" -> if (isNegated) R.string.search_open_not_channels else R.string.search_open_channels
-        "topic" -> if (isNegated) R.string.search_open_not_topic else R.string.search_open_topic
-        "sender" -> if (isNegated) R.string.search_open_not_sender else R.string.search_open_sender
-        "dm" -> if (isNegated) R.string.search_open_not_dm else R.string.search_open_dm
-        "dm-including" -> if (isNegated) R.string.search_open_not_dm_including else R.string.search_open_dm_including
-        "mentions" -> if (isNegated) R.string.search_open_not_mentions else R.string.search_open_mentions
-        "date" -> R.string.search_open_date
-        "near" -> R.string.search_open_near
-        else -> null
-    }
 
 internal val OpenOperator.icon: Int
     @DrawableRes get() = when (operator) {

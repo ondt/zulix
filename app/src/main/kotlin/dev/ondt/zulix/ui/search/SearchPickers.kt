@@ -51,7 +51,6 @@ import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.HasKind
 import dev.ondt.zulix.core.model.IsKind
-import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.SearchTerm
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.absoluteUrl
@@ -91,35 +90,22 @@ internal enum class NarrowWay {
     HAS,
     DATE,
     MORE,
-    ;
-
-    companion object {
-        /** Those that make sense in [scope]: a conversation is in one place, and a direct one has its people. */
-        fun within(scope: Narrow?): List<NarrowWay> = entries.filter {
-            when (it) {
-                PERSON -> (scope as? Narrow.InConversation)?.conversation !is Conversation.Direct
-                CHANNEL -> scope == null
-                else -> true
-            }
-        }
-    }
 }
 
 /** Asks for what [way] needs, and gives the terms that say it. */
 @Composable
 internal fun NarrowPicker(
     way: NarrowWay,
-    scope: Narrow?,
     realm: RealmState,
     viewModel: SearchViewModel,
     onPick: (List<SearchTerm>) -> Unit,
     onDismiss: () -> Unit,
 ) = when (way) {
-    NarrowWay.PERSON -> PickPerson(isScoped = scope != null, realm, viewModel, onPick, onDismiss)
+    NarrowWay.PERSON -> PickPerson(realm, viewModel, onPick, onDismiss)
     NarrowWay.CHANNEL -> PickChannel(realm, viewModel, onPick, onDismiss)
     NarrowWay.HAS -> PickHas(onPick, onDismiss)
     NarrowWay.DATE -> PickDate({ onPick(listOf(SearchTerm.Date(it))) }, onDismiss)
-    NarrowWay.MORE -> PickMore(isOneConversation = scope is Narrow.InConversation, onPick, onDismiss)
+    NarrowWay.MORE -> PickMore(onPick, onDismiss)
 }
 
 /** A sheet as high as the screen. Material's back closes the whole of it, except where [onBack] goes a step back instead. */
@@ -194,14 +180,7 @@ private fun <T> ChoiceList(
 
 /** First who, then what about them. */
 @Composable
-private fun PickPerson(
-    /** The search is in one place already, where there are no direct messages. */
-    isScoped: Boolean,
-    realm: RealmState,
-    viewModel: SearchViewModel,
-    onPick: (List<SearchTerm>) -> Unit,
-    onDismiss: () -> Unit,
-) {
+private fun PickPerson(realm: RealmState, viewModel: SearchViewModel, onPick: (List<SearchTerm>) -> Unit, onDismiss: () -> Unit) {
     var pickedId by rememberSaveable { mutableStateOf<Int?>(null) }
     val query = rememberTextFieldState()
     val person = pickedId
@@ -245,9 +224,9 @@ private fun PickPerson(
                         if (isSelf) R.string.search_self_direct else R.string.search_person_direct,
                         R.drawable.ic_symbol_chat,
                         SearchTerm.Dm(listOf(person)),
-                    ).takeIf { !isScoped },
+                    ),
                     PickerChoice(R.string.search_person_group, R.drawable.ic_symbol_group, SearchTerm.DmIncluding(listOf(person)))
-                        .takeIf { !isScoped && !isSelf },
+                        .takeIf { !isSelf },
                     PickerChoice(
                         if (isSelf) R.string.search_self_mentioned else R.string.search_person_mentioned,
                         R.drawable.ic_symbol_alternate_email,
@@ -367,20 +346,18 @@ private fun PickHas(onPick: (List<SearchTerm>) -> Unit, onDismiss: () -> Unit) =
 )
 
 @Composable
-private fun PickMore(isOneConversation: Boolean, onPick: (List<SearchTerm>) -> Unit, onDismiss: () -> Unit) {
+private fun PickMore(onPick: (List<SearchTerm>) -> Unit, onDismiss: () -> Unit) {
     fun choice(@StringRes name: Int, kind: IsKind, isNegated: Boolean = false) =
         PickerChoice(name, kind.icon(isNegated), SearchTerm.Is(kind, isNegated))
-    val ofMessages = listOf(
+    val choices = listOf(
         choice(R.string.search_is_unread, IsKind.UNREAD),
         choice(R.string.search_is_starred, IsKind.STARRED),
         choice(R.string.search_is_mentioned, IsKind.MENTIONED),
-    )
-    val ofTopics = listOf(
         choice(R.string.search_is_followed, IsKind.FOLLOWED),
         choice(R.string.search_is_resolved, IsKind.RESOLVED),
         choice(R.string.search_is_unresolved, IsKind.RESOLVED, isNegated = true),
     )
-    ChoiceSheet(R.string.search_more_title, if (isOneConversation) ofMessages else ofMessages + ofTopics, onPick, onDismiss)
+    ChoiceSheet(R.string.search_more_title, choices, onPick, onDismiss)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

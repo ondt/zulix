@@ -896,7 +896,7 @@ class AppTest {
         waitFor("flaky CI")
         tap("More")
         tap("Search")
-        waitFor("Narrow by")
+        waitFor("Person") // a filter
         shoot("search")
         compose.onNode(hasSetTextAction()).performTextInput("Pizza")
         waitFor("Pizza today?")
@@ -908,11 +908,11 @@ class AppTest {
         waitFor("Found it.")
         press("More options")
         tap("Search in this topic")
-        waitFor("Narrow by")
+        waitFor("Person") // a filter
         shoot("search_topic")
         compose.onNode(hasSetTextAction()).assertIsFocused()
-        press("Search all messages instead") // the chip's cross
-        compose.onNodeWithContentDescription("Search all messages instead").assertDoesNotExist()
+        press("Clear") // the channel's and the topic's pills
+        compose.onNodeWithContentDescription("Clear").assertDoesNotExist()
         press("Back")
         waitFor("Found it.")
     }

@@ -111,6 +111,54 @@ fun parseSearch(text: String, realm: RealmState): TypedSearch {
     return TypedSearch(terms)
 }
 
+/** The terms that are finished in some typed text, and the [text] without them. */
+class FinishedTerms internal constructor(val terms: List<SearchTerm>, val text: String, val cursor: Int) {
+    /** What was searched for stays out of logs and crash reports. */
+    override fun toString() = "FinishedTerms"
+}
+
+/**
+ * Takes out of [text] the operators with an operand that can't go on: a space or another operator follows it, or a
+ * closing quote ends it. With [isDone] nothing more is typed, so all that mean something are. Words and what means
+ * nothing stay. The [cursor] stays where it was among the rest.
+ */
+fun takeFinished(text: String, cursor: Int, realm: RealmState, isDone: Boolean = false): FinishedTerms {
+    val tokens = TOKEN.findAll(text).toList()
+    val pieces = tokens.map { token ->
+        val typed = parseSearch(token.value, realm).terms.singleOrNull()
+        typed?.takeIf { it.operator != TypedTerm.WORDS || it.isNegated }
+    }
+    val terms = ArrayList<SearchTerm>()
+    val rest = StringBuilder(text)
+    var newCursor = cursor
+    for (index in tokens.indices.reversed()) {
+        val typed = pieces[index] ?: continue
+        val term = typed.term ?: continue
+        val range = tokens[index].range
+        val isEnded = typed.text.length > typed.text.indexOf(':') + 2 && typed.text.endsWith('"')
+        val isFollowed = range.last < text.lastIndex
+        val isBeforeOperator = pieces.getOrNull(index + 1) != null
+        if (!isDone && !isEnded && !(isFollowed && (isBeforeOperator || !realm.mayGoOn(typed)))) continue
+        terms += term
+        // With the space after it.
+        val end = if (isFollowed) range.last + 2 else range.last + 1
+        rest.delete(range.first, end)
+        newCursor = if (newCursor >= end) newCursor - (end - range.first) else minOf(newCursor, range.first)
+    }
+    return FinishedTerms(terms.asReversed(), rest.toString(), newCursor)
+}
+
+/** Whether a space may be inside the operand: `sender:Ann` may become `sender:Ann Lee`. */
+private fun RealmState.mayGoOn(typed: TypedTerm): Boolean {
+    val start = typed.operand.substringAfterLast(',').trim() + " "
+    return when (typed.operator) {
+        "channel" -> (channels.values + otherChannels.values).any { it.name.startsWith(start, ignoreCase = true) }
+        in PERSON_OPERATORS -> users.values.any { it.name.startsWith(start, ignoreCase = true) }
+        "topic", TypedTerm.WORDS -> !typed.text.endsWith('"')
+        else -> false
+    }
+}
+
 /** filter.ts decodeOperand. A + is a space, except in a name of a person. */
 private fun decodeTyped(typed: String, isPerson: Boolean): String {
     val text = typed.trim().replace("\"", "").replace(CURLY_QUOTES, "")
