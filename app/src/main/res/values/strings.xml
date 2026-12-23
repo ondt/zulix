@@ -781,6 +781,9 @@
     <string name="settings_mark_read_desktop_now">Follows your Zulip account, now: <xliff:g id="choice">%s</xliff:g></string>
     <string name="settings_mark_read_desktop_unknown">Follows your Zulip account</string>
     <string name="settings_mark_read_note">A conversation view is one topic or one direct message conversation. Channel feeds, the Combined feed, Mentions, Reactions and Starred messages are not.</string>
+    <string name="settings_look">Look</string>
+    <string name="settings_channel_squares">Squares behind channel icons</string>
+    <string name="settings_channel_squares_summary">A faint square in the channel\'s color, in lists and at the top of a channel</string>
     <string name="settings_customize_tabs_summary">The tabs at the bottom of the home screen</string>
     <string name="channel_touch">Tapping a channel</string>
     <string name="channel_touch_summary">What a tap and a long press do in the Channels tab and the Inbox</string>

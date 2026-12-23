@@ -44,6 +44,7 @@ import dev.ondt.zulix.data.Account
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.components.ChannelSquaresViewModel
 import dev.ondt.zulix.ui.components.EmojiImage
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupChoice
@@ -148,10 +149,24 @@ private val PREVIEW = listOf("1f604", "1f44d", "1f680", "1f389")
 
 /** Settings kept only on this phone, which no other Zulip app sees. */
 @Composable
-fun AppSettingsScreen(onBack: () -> Unit, onNavigate: (Screen) -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
+fun AppSettingsScreen(
+    onBack: () -> Unit,
+    onNavigate: (Screen) -> Unit,
+    viewModel: SettingsViewModel = hiltViewModel(),
+    channelSquares: ChannelSquaresViewModel = hiltViewModel(),
+) {
+    val hasChannelSquares by channelSquares.isOn.collectAsStateWithLifecycle()
     val markReadOnScroll by viewModel.markReadOnScroll.collectAsStateWithLifecycle()
     val desktopMarkReadOnScroll by viewModel.desktopMarkReadOnScroll.collectAsStateWithLifecycle()
-    AppSettingsContent(markReadOnScroll, onBack, onNavigate, viewModel::setMarkReadOnScroll, desktopMarkReadOnScroll)
+    AppSettingsContent(
+        markReadOnScroll,
+        onBack,
+        onNavigate,
+        viewModel::setMarkReadOnScroll,
+        desktopMarkReadOnScroll,
+        hasChannelSquares,
+        channelSquares::set,
+    )
 }
 
 /** [desktopMarkReadOnScroll] is the account's own setting, or null before Zulix has heard it. */
@@ -162,12 +177,24 @@ fun AppSettingsContent(
     onNavigate: (Screen) -> Unit,
     onSetMarkReadOnScroll: (MarkReadOnScroll) -> Unit = {},
     desktopMarkReadOnScroll: MarkReadOnScroll? = null,
+    hasChannelSquares: Boolean = true,
+    onSetChannelSquares: (Boolean) -> Unit = {},
 ) = SettingsPage(stringResource(R.string.settings_app), onBack) {
     GroupNote(stringResource(R.string.settings_app_note))
 
     GroupHeading(stringResource(R.string.settings_mark_read))
     MarkReadChoices(markReadOnScroll, desktopMarkReadOnScroll, onSetMarkReadOnScroll)
     GroupNote(stringResource(R.string.settings_mark_read_note))
+
+    GroupHeading(stringResource(R.string.settings_look))
+    Group {
+        GroupSwitch(
+            stringResource(R.string.settings_channel_squares),
+            hasChannelSquares,
+            onSetChannelSquares,
+            summary = stringResource(R.string.settings_channel_squares_summary),
+        )
+    }
 
     Group {
         GroupRow(

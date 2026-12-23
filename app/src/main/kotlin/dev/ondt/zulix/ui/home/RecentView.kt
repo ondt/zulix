@@ -80,6 +80,7 @@ import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.ChannelIcon
+import dev.ondt.zulix.ui.components.ChannelSquare
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.controlLabel
@@ -513,27 +514,9 @@ private fun Counts(row: RecentConversation, onMarkRead: () -> Unit) {
 /** What a row starts with: the channel's symbol in its color, the other person's picture, or a group's icon. */
 @Composable
 private fun Lead(conversation: Conversation, realm: RealmState, presenceOf: (User) -> PresenceStatus?) {
-    val colors = ZulixTheme.colors
     when (conversation) {
-        is Conversation.Topic -> {
-            val channel = realm.channels[conversation.channelId]
-            AppIcon(
-                when {
-                    channel?.isArchived == true -> R.drawable.ic_symbol_inventory_2
-                    channel?.isWebPublic == true -> R.drawable.ic_symbol_public
-                    channel?.isPrivate == true -> R.drawable.ic_symbol_lock
-                    else -> R.drawable.ic_symbol_tag
-                },
-                size = 24.dp,
-                tint = if (channel == null) colors.textMuted else colors.channelIcon(channel.color),
-            )
-        }
-
-        is Conversation.Direct -> if (conversation.otherUserIds.size > 1) {
-            AppIcon(R.drawable.ic_symbol_group, size = 24.dp, tint = colors.textMuted)
-        } else {
-            DirectAvatar(conversation, realm, size = 32, presenceOf, groupIcon = colors.textMuted, background = colors.card)
-        }
+        is Conversation.Topic -> ChannelSquare(realm.channels[conversation.channelId], 32.dp)
+        is Conversation.Direct -> DirectAvatar(conversation, realm, size = 32, presenceOf, background = ZulixTheme.colors.card)
     }
 }
 

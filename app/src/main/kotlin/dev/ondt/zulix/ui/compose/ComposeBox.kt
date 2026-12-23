@@ -58,7 +58,7 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
-import dev.ondt.zulix.ui.components.ChannelIcon
+import dev.ondt.zulix.ui.components.ChannelSquare
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.feed.StatusEmojiView
 import dev.ondt.zulix.ui.feed.statusEmojiOf
@@ -300,7 +300,7 @@ private fun SuggestionRow(suggestion: Suggestion, realm: RealmState, onClick: ()
         }
 
         is Suggestion.InChannel -> {
-            ChannelIcon(suggestion.channel)
+            ChannelSquare(suggestion.channel, 26.dp)
             Text(suggestion.channel.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }

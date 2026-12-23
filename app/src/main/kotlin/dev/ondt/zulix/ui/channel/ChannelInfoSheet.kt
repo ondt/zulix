@@ -34,7 +34,7 @@ import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.ArchivedMark
-import dev.ondt.zulix.ui.components.ChannelIcon
+import dev.ondt.zulix.ui.components.ChannelSquare
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.MessageContentView
 import dev.ondt.zulix.ui.content.closingFirst
@@ -65,11 +65,11 @@ fun ChannelInfoSheet(channel: Channel, realm: RealmState, onDismiss: () -> Unit)
         Row(
             Modifier.fillMaxWidth().padding(horizontal = SidePadding).padding(bottom = 12.dp)
                 .semantics(mergeDescendants = true) { heading() },
-            Arrangement.spacedBy(8.dp),
+            Arrangement.spacedBy(12.dp),
             Alignment.CenterVertically,
         ) {
             val style = MaterialTheme.typography.titleMedium
-            ChannelIcon(channel, size = 20.dp)
+            ChannelSquare(channel, 28.dp, plainSize = 20.dp)
             Text(channel.name, Modifier.weight(1f, fill = false), color = ZulixTheme.colors.textStrong, style = style)
             if (channel.isArchived) ArchivedMark(style)
         }

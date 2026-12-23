@@ -40,6 +40,8 @@ import dev.ondt.zulix.data.CrashRecorder
 import dev.ondt.zulix.data.LocalDebugOptions
 import dev.ondt.zulix.data.SessionState
 import dev.ondt.zulix.ui.channel.ChannelScreen
+import dev.ondt.zulix.ui.components.ChannelSquaresViewModel
+import dev.ondt.zulix.ui.components.LocalChannelSquares
 import dev.ondt.zulix.ui.content.ContentEnvironment
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.rememberContentDirectory
@@ -151,6 +153,7 @@ fun BubbleApp(state: SessionState.LoggedIn, conversation: Conversation, openInAp
 @Composable
 private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, onRequestHandled: () -> Unit, bubble: Bubble? = null) {
     val debugOptions by hiltViewModel<DebugViewModel>().effective.collectAsStateWithLifecycle()
+    val hasChannelSquares by hiltViewModel<ChannelSquaresViewModel>().isOn.collectAsStateWithLifecycle()
     val realm by state.session.state.collectAsStateWithLifecycle()
     val backStack = rememberNavBackStack(bubble?.conversation?.toScreen() ?: Screen.Home)
     val context = LocalContext.current
@@ -248,6 +251,7 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
             LocalContainerTransform provides transforms,
             LocalStartup provides startup,
             LocalDebugOptions provides debugOptions,
+            LocalChannelSquares provides hasChannelSquares,
         ) {
             Surface(Modifier.fillMaxSize(), color = ZulixTheme.colors.background) {
                 val systemBack = rememberScreenBack(backStack) { homeStates.freshen(state) }

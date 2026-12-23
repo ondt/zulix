@@ -72,6 +72,7 @@ import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.ArchivedMark
+import dev.ondt.zulix.ui.components.ChannelBarTitle
 import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.ConnectionNotice
 import dev.ondt.zulix.ui.components.EmptyState
@@ -417,20 +418,27 @@ private fun ChannelTopicsContent(
             )
             TopAppBar(
                 title = {
-                    Column {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            if (channel != null) ChannelIcon(channel)
-                            Text(channel?.name.orEmpty(), Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (channel?.isArchived == true) ArchivedMark(LocalTextStyle.current)
+                    ChannelBarTitle(channel) { withSymbol ->
+                        Column {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                if (withSymbol) ChannelIcon(channel)
+                                Text(
+                                    channel?.name.orEmpty(),
+                                    Modifier.weight(1f, fill = false),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (channel?.isArchived == true) ArchivedMark(LocalTextStyle.current)
+                            }
+                            val changes = state?.let { viewChanges(it.view, it.query) }.orEmpty()
+                            Text(
+                                if (changes.isEmpty()) stringResource(R.string.channel_topics) else changes.joinToString(", "),
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                color = if (changes.isEmpty()) colors.textMuted else colors.brandText,
+                            )
                         }
-                        val changes = state?.let { viewChanges(it.view, it.query) }.orEmpty()
-                        Text(
-                            if (changes.isEmpty()) stringResource(R.string.channel_topics) else changes.joinToString(", "),
-                            style = MaterialTheme.typography.bodySmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            color = if (changes.isEmpty()) colors.textMuted else colors.brandText,
-                        )
                     }
                 },
                 navigationIcon = { AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack) },

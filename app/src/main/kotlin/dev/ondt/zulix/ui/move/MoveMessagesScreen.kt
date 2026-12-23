@@ -93,6 +93,7 @@ import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.ChannelIcon
+import dev.ondt.zulix.ui.components.ChannelSquare
 import dev.ondt.zulix.ui.components.RequestButton
 import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.RequestErrorBanner
@@ -245,7 +246,7 @@ private fun ChannelField(channel: Channel?, isEnabled: Boolean, targets: () -> L
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (channel != null) ChannelIcon(channel)
+            if (channel != null) ChannelSquare(channel, 24.dp)
             Text(
                 channel?.name ?: stringResource(R.string.move_channel_choose),
                 Modifier.weight(1f),
@@ -286,7 +287,7 @@ private fun ChannelPicker(channels: List<Channel>, onPick: (Channel) -> Unit, on
                             sheet.hide()
                             onDismiss()
                         }
-                    }) { ChannelIcon(channel, size = 20.dp) }
+                    }) { ChannelSquare(channel, 28.dp, plainSize = 20.dp) }
                 }
                 if (shown.isEmpty()) {
                     item { Text(stringResource(R.string.no_matches), Modifier.padding(16.dp), color = ZulixTheme.colors.textMuted) }

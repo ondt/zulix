@@ -112,10 +112,12 @@ import dev.ondt.zulix.ui.components.ArchivedMark
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.BesideButton
 import dev.ondt.zulix.ui.components.ChannelIcon
+import dev.ondt.zulix.ui.components.ChannelSquare
 import dev.ondt.zulix.ui.components.ConnectionNotice
 import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupRow
+import dev.ondt.zulix.ui.components.GroupSquare
 import dev.ondt.zulix.ui.components.NoticeMargin
 import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.components.UnreadCount
@@ -782,7 +784,7 @@ private fun InboxChannelHeader(
         .heightIn(min = InboxRowHeight).padding(horizontal = 16.dp, vertical = InboxRowPadding),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    Box(Modifier.width(InboxTextStart - 16.dp)) { ChannelIcon(item.channel) }
+    Box(Modifier.width(InboxTextStart - 16.dp)) { ChannelSquare(item.channel, 28.dp) }
     // The topics' size and line height, as in the web app's Inbox (inbox.css .inbox-header-name-text),
     // so a bar is exactly as tall as a one-line row at any text size.
     Row(Modifier.weight(1f).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -832,12 +834,7 @@ private fun InboxRow(row: ConversationRow, realm: RealmState, modifier: Modifier
 ) {
     Box(Modifier.width(InboxTextStart - 16.dp)) {
         if (row.conversation is Conversation.Direct) {
-            DirectAvatar(
-                row.conversation,
-                realm,
-                28,
-                groupIcon = ZulixTheme.colors.text.copy(alpha = 0.7f),
-            )
+            DirectAvatar(row.conversation, realm, 28)
         }
     }
     val (name, statusEmoji) = conversationNameWithStatus(row.conversation, realm)
@@ -926,7 +923,6 @@ private fun DirectTab(state: HomeUiState, presence: Flow<Presence?>, listPadding
         listPadding,
         onNavigate,
         presenceOf = remember(current) { { current.value?.of(it) } },
-        groupIcon = ZulixTheme.colors.dmPartnersIcon,
     )
 }
 
@@ -938,7 +934,6 @@ private fun ConversationList(
     listPadding: PaddingValues,
     onNavigate: (Screen) -> Unit,
     presenceOf: ((User) -> PresenceStatus?)? = null,
-    groupIcon: Color,
 ) {
     if (rows.isEmpty()) return EmptyState(R.drawable.ic_recent, stringResource(emptyText))
     LazyColumn(Modifier.fillMaxSize(), rememberTabListState(), listPadding) {
@@ -949,7 +944,6 @@ private fun ConversationList(
                 realm,
                 Modifier.animateItem(),
                 presenceOf = presenceOf,
-                groupIcon = groupIcon,
             ) {
                 onNavigate(row.conversation.toScreen())
             }
@@ -964,7 +958,6 @@ private fun DirectListItem(
     realm: RealmState,
     modifier: Modifier = Modifier,
     presenceOf: ((User) -> PresenceStatus?)?,
-    groupIcon: Color,
     onClick: () -> Unit,
 ) {
     val colors = ZulixTheme.colors
@@ -975,7 +968,7 @@ private fun DirectListItem(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            DirectAvatar(conversation, realm, 40, presenceOf, groupIcon)
+            DirectAvatar(conversation, realm, 40, presenceOf)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val (name, statusEmoji) = conversationNameWithStatus(conversation, realm, oneToOneOnly = true)
@@ -1029,12 +1022,12 @@ internal fun ListTime(sentAt: Instant, realm: RealmState) = Text(
 )
 
 @Composable
-internal fun ChannelLabel(channel: Channel?, modifier: Modifier = Modifier) =
+internal fun ChannelLabel(channel: Channel?, modifier: Modifier = Modifier, withSymbol: Boolean = true) =
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        ChannelIcon(channel, size = 14.dp)
+        if (withSymbol) ChannelIcon(channel, Modifier.padding(end = 4.dp), size = 14.dp)
         Text(
             channel?.name ?: stringResource(R.string.unknown_channel),
-            Modifier.weight(1f, fill = false).padding(start = 4.dp),
+            Modifier.weight(1f, fill = false),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.bodySmall,
@@ -1093,20 +1086,11 @@ internal fun DirectAvatar(
     realm: RealmState,
     size: Int,
     presenceOf: ((User) -> PresenceStatus?)? = null,
-    /**
-     * The color of the group icon, as the web app draws it in each list: violet in the left
-     * sidebar's direct messages (--color-left-sidebar-dm-partners-icon, left_sidebar.css),
-     * the row's text at 0.6 opacity in recent conversations (recent_view.css), and at 0.7
-     * in the inbox (inbox.css).
-     */
-    groupIcon: Color,
     /** What the picture is on, drawn around the presence dot. */
     background: Color = ZulixTheme.colors.row,
 ) {
     if (conversation.otherUserIds.size > 1) {
-        Box(Modifier.size(size.dp), contentAlignment = Alignment.Center) {
-            AppIcon(R.drawable.ic_dm_groups_3, size = (size * 0.6f).dp, tint = groupIcon)
-        }
+        GroupSquare(size.dp)
     } else {
         val user = realm.users[conversation.otherUserIds.firstOrNull() ?: realm.selfUserId]
         val picture = @Composable { Avatar(user?.avatarUrl?.let { absoluteUrl(it) }, size.dp) }
@@ -1140,7 +1124,7 @@ private fun ChannelsTab(groups: List<ChannelGroup>, touch: ChannelTouch, listPad
                     Text(
                         pluralStringResource(R.plurals.inactive_channels, group.inactive.size, group.inactive.size),
                         Modifier.fillMaxWidth().clickable { expanded = expanded + index }.padding(
-                            start = 50.dp,
+                            start = 60.dp,
                             top = 12.dp,
                             bottom = 12.dp,
                         ),
@@ -1161,10 +1145,10 @@ private fun ChannelListItem(row: ChannelRow, touch: ChannelTouch, modifier: Modi
         Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ChannelIcon(row.channel, size = 20.dp)
+        ChannelSquare(row.channel, 32.dp, plainSize = 20.dp)
         Text(
             row.channel.name,
-            Modifier.weight(1f).padding(start = 14.dp),
+            Modifier.weight(1f).padding(start = 12.dp),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.bodyLarge,

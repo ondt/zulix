@@ -111,6 +111,7 @@ import dev.ondt.zulix.ui.channel.shownChannel
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.ArchivedMark
+import dev.ondt.zulix.ui.components.ChannelBarTitle
 import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.ConnectionNotice
 import dev.ondt.zulix.ui.components.EmptyState
@@ -634,13 +635,15 @@ private fun FeedTitle(narrow: Narrow, realm: RealmState?, channel: Channel?, onN
             narrow.userId,
         )
 
-        is Narrow.InChannel -> Column {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (channel != null) ChannelIcon(channel)
-                Text(channel?.name.orEmpty(), Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (channel?.isArchived == true) ArchivedMark(LocalTextStyle.current)
+        is Narrow.InChannel -> ChannelBarTitle(channel) { withSymbol ->
+            Column {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (withSymbol) ChannelIcon(channel)
+                    Text(channel?.name.orEmpty(), Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (channel?.isArchived == true) ArchivedMark(LocalTextStyle.current)
+                }
+                Text(stringResource(R.string.channel_feed), style = MaterialTheme.typography.bodySmall, color = ZulixTheme.colors.textMuted)
             }
-            Text(stringResource(R.string.channel_feed), style = MaterialTheme.typography.bodySmall, color = ZulixTheme.colors.textMuted)
         }
 
         is Narrow.InConversation -> when (val conversation = narrow.conversation) {
@@ -650,16 +653,19 @@ private fun FeedTitle(narrow: Narrow, realm: RealmState?, channel: Channel?, onN
                 if (people?.size == 1) personTitle(name, people.single()) else title(name)
             }
 
-            is Conversation.Topic -> Column {
-                Box(Modifier.channelClickable(conversation.channelId, onNavigate, generalChatOnly = channel?.isGeneralChatOnly == true)) {
-                    ChannelLabel(channel)
+            is Conversation.Topic -> ChannelBarTitle(channel) { withSymbol ->
+                Column {
+                    val generalChatOnly = channel?.isGeneralChatOnly == true
+                    Box(Modifier.channelClickable(conversation.channelId, onNavigate, generalChatOnly = generalChatOnly)) {
+                        ChannelLabel(channel, withSymbol = withSymbol)
+                    }
+                    Text(
+                        if (realm != null) topicNameText(conversation.topic, realm) else AnnotatedString(conversation.topic),
+                        fontStyle = conversation.nameStyle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-                Text(
-                    if (realm != null) topicNameText(conversation.topic, realm) else AnnotatedString(conversation.topic),
-                    fontStyle = conversation.nameStyle,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
         }
     }

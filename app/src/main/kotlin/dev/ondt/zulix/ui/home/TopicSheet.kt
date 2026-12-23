@@ -39,7 +39,7 @@ import dev.ondt.zulix.core.session.canMoveOutOf
 import dev.ondt.zulix.core.session.canMoveWithin
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
-import dev.ondt.zulix.ui.components.ChannelIcon
+import dev.ondt.zulix.ui.components.ChannelSquare
 import dev.ondt.zulix.ui.components.ChoiceGroup
 import dev.ondt.zulix.ui.components.rememberNotYet
 import dev.ondt.zulix.ui.components.topicNameText
@@ -91,7 +91,7 @@ internal fun TopicSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ChannelIcon(channel, size = 22.dp)
+                    ChannelSquare(channel, 24.dp)
                     Text(
                         channel?.name ?: stringResource(R.string.unknown_channel),
                         maxLines = 1,

@@ -589,7 +589,7 @@ class MessageNotifications @Inject constructor(
                 )
             }
 
-            // 0.6 of the circle, as DirectAvatar draws it next to people's pictures.
+            // 0.6 of the circle.
             conversation is Conversation.Direct && conversation.otherUserIds.size > 1 ->
                 Symbol(R.drawable.ic_dm_groups_3, colors.dmPartnersIcon, colors.iconShade(colors.dmPartnersIcon), sizePx = ICON_PX * 3 / 5)
 

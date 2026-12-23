@@ -72,7 +72,7 @@ import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.Avatar
-import dev.ondt.zulix.ui.components.ChannelIcon
+import dev.ondt.zulix.ui.components.ChannelSquare
 import dev.ondt.zulix.ui.components.TopicCheckTransformation
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.compose.folded
@@ -433,7 +433,7 @@ private fun RecipientPicker(
         if (channels.isNotEmpty() && pickedIds.isEmpty()) {
             item(key = "channels") { SectionTitle(stringResource(R.string.section_channels)) }
             items(channels, key = { "c${it.id}" }) { channel ->
-                PickerRow(channel.name, { onPickChannel(channel) }) { ChannelIcon(channel, size = 20.dp) }
+                PickerRow(channel.name, { onPickChannel(channel) }) { ChannelSquare(channel, 28.dp, plainSize = 20.dp) }
             }
         }
         if (people.isNotEmpty()) {
@@ -470,8 +470,8 @@ private fun RecentRow(conversation: Conversation, realm: RealmState, onClick: ()
     val channel = (conversation as? Conversation.Topic)?.let { realm.channel(it.channelId) }
     Box(Modifier.width(28.dp), contentAlignment = Alignment.Center) {
         when (conversation) {
-            is Conversation.Topic -> ChannelIcon(channel, size = 20.dp)
-            is Conversation.Direct -> DirectAvatar(conversation, realm, 28, groupIcon = ZulixTheme.colors.icon)
+            is Conversation.Topic -> ChannelSquare(channel, 28.dp, plainSize = 20.dp)
+            is Conversation.Direct -> DirectAvatar(conversation, realm, 28)
         }
     }
     Column {

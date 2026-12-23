@@ -31,6 +31,7 @@ import dev.ondt.zulix.data.VideoFrameKeyer
 import dev.ondt.zulix.data.debug.NetworkSimulation
 import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.push.PushConfig
+import dev.ondt.zulix.ui.components.ChannelSquares
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -59,6 +60,9 @@ class ZulixApplication :
 
     /** Made here so that it's read as early as possible. */
     @Inject lateinit var debugOptions: DebugOptions
+
+    /** Likewise, so that the first screen has the right look. */
+    @Inject lateinit var channelSquares: ChannelSquares
 
     @Inject @field:AppScope
     lateinit var appScope: CoroutineScope
