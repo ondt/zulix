@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -216,8 +217,12 @@ private fun LastMessage(message: Message, realm: RealmState, picture: Dp, modifi
         if (!isMuted) {
             val isYou = message.senderId == realm.selfUserId
             Text(
-                if (isYou) stringResource(R.string.you) else realm.shortName(message),
-                Modifier.widthIn(max = 140.dp),
+                if (isYou) stringResource(R.string.you) else message.senderName,
+                // A long name leaves the message two fifths of the line.
+                Modifier.layout { text, constraints ->
+                    val placed = text.measure(constraints.copy(minWidth = 0, maxWidth = constraints.maxWidth * 3 / 5))
+                    layout(placed.width, placed.height) { placed.placeRelative(0, 0) }
+                },
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -233,10 +238,6 @@ private fun LastMessage(message: Message, realm: RealmState, picture: Dp, modifi
         )
     }
 }
-
-/** A person's first name. A bot's name means something only as a whole. */
-private fun RealmState.shortName(message: Message): String =
-    if (users[message.senderId]?.isBot == true) message.senderName else message.senderName.trim().substringBefore(' ')
 
 @Composable
 private fun ReadTopic(row: ConversationRow, section: TopicSection, realm: RealmState, times: TopicTimes) {
