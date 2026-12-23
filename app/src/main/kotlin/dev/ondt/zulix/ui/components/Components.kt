@@ -399,7 +399,7 @@ fun NoMatches(modifier: Modifier = Modifier) = EmptyMessage(R.drawable.ic_symbol
 
 /** Whether text is so large that some rows need another layout. */
 @Composable
-fun isLargeFont() = LocalDensity.current.fontScale > 1.3f
+fun isLargeFont() = LocalDensity.current.fontScale >= 1.3f
 
 /** An error in words a person can act on. */
 @Composable
