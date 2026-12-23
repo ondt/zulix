@@ -266,10 +266,7 @@ private fun PickChannel(realm: RealmState, viewModel: SearchViewModel, onPick: (
                 shapes = shapes,
                 lead = { ChannelSquare(choice, 28.dp, plainSize = 22.dp) },
                 buttons = {
-                    VerticalDivider(
-                        Modifier.align(Alignment.CenterVertically).height(28.dp),
-                        color = MaterialTheme.colorScheme.outline,
-                    )
+                    VerticalDivider(Modifier.align(Alignment.CenterVertically).height(28.dp))
                     AppIconButton(
                         R.drawable.ic_symbol_chevron_right,
                         stringResource(R.string.search_topics_in, choice.name),
