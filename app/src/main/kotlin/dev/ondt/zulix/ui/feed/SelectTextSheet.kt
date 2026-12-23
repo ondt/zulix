@@ -65,6 +65,7 @@ import dev.ondt.zulix.ui.content.select
 import dev.ondt.zulix.ui.content.selectable
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.filledButtonColors
+import dev.ondt.zulix.ui.theme.messageTextStyle
 import kotlinx.coroutines.launch
 
 /** Whether there's text to select, rather than only pictures. */
@@ -158,7 +159,7 @@ fun SelectTextSheet(message: Message, text: String, onDismiss: () -> Unit) {
                                 LocalContentEnvironment provides textOnly,
                                 LocalMessageContext provides MessageContext.of(message.flags, isMentionTinted = false),
                                 LocalIsSelectable provides true,
-                                LocalTextStyle provides MaterialTheme.typography.bodyLarge.copy(color = ZulixTheme.colors.text),
+                                LocalTextStyle provides messageTextStyle.copy(color = ZulixTheme.colors.text),
                             ) {
                                 val place = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)
                                 if (message.submessages.isEmpty()) {

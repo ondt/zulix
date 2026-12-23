@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.sp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.ColorScheme
 
-private fun variable(resource: Int, weight: FontWeight, style: FontStyle = FontStyle.Normal) = Font(
+internal fun variable(resource: Int, weight: FontWeight, style: FontStyle = FontStyle.Normal) = Font(
     resource,
     weight,
     style,
@@ -58,27 +58,28 @@ val SourceCode = FontFamily(
  * - labelMedium: date dividers, 12/14em on a 17px line (message_row.css .date-divider-content).
  * - labelSmall: the EDITED marker, 0.7143em (message_row.css .message_edit_notice).
  * The rest have nothing quite like them there and keep the size they had next to the
- * old 17sp base, times 16/17.
+ * old 17sp base, times 16/17. Roboto has a scale of
+ * its own on the same lines (AppFont.kt).
  */
-private val AppTypography = Typography().run {
-    fun TextStyle.source(size: Double, line: Double, weight: FontWeight = FontWeight.Normal) =
-        copy(fontFamily = SourceSans, fontSize = size.sp, lineHeight = line.sp, fontWeight = weight, letterSpacing = 0.sp)
+internal fun appTypography(font: FontFamily) = Typography().run {
+    fun TextStyle.sized(size: Double, line: Double, weight: FontWeight = FontWeight.Normal) =
+        copy(fontFamily = font, fontSize = size.sp, lineHeight = line.sp, fontWeight = weight, letterSpacing = 0.sp)
     Typography(
-        displayLarge = displayLarge.copy(fontFamily = SourceSans),
-        displayMedium = displayMedium.copy(fontFamily = SourceSans),
-        displaySmall = displaySmall.copy(fontFamily = SourceSans),
-        headlineLarge = headlineLarge.copy(fontFamily = SourceSans),
-        headlineMedium = headlineMedium.source(26.0, 32.0, FontWeight.SemiBold),
-        headlineSmall = headlineSmall.source(22.5, 28.0, FontWeight.SemiBold),
-        titleLarge = titleLarge.source(20.0, 24.0, FontWeight.SemiBold),
-        titleMedium = titleMedium.source(17.0, 20.5, FontWeight.SemiBold),
-        titleSmall = titleSmall.source(14.0, 19.0, FontWeight.SemiBold),
-        bodyLarge = bodyLarge.source(16.0, 22.5),
-        bodyMedium = bodyMedium.source(15.0, 20.0),
-        bodySmall = bodySmall.source(14.0, 18.0),
-        labelLarge = labelLarge.source(16.0, 20.0, FontWeight.SemiBold),
-        labelMedium = labelMedium.source(13.5, 17.0, FontWeight.Medium),
-        labelSmall = labelSmall.source(11.5, 14.0, FontWeight.Medium),
+        displayLarge = displayLarge.copy(fontFamily = font),
+        displayMedium = displayMedium.copy(fontFamily = font),
+        displaySmall = displaySmall.copy(fontFamily = font),
+        headlineLarge = headlineLarge.copy(fontFamily = font),
+        headlineMedium = headlineMedium.sized(26.0, 32.0, FontWeight.SemiBold),
+        headlineSmall = headlineSmall.sized(22.5, 28.0, FontWeight.SemiBold),
+        titleLarge = titleLarge.sized(20.0, 24.0, FontWeight.SemiBold),
+        titleMedium = titleMedium.sized(17.0, 20.5, FontWeight.SemiBold),
+        titleSmall = titleSmall.sized(14.0, 19.0, FontWeight.SemiBold),
+        bodyLarge = bodyLarge.sized(16.0, 22.5),
+        bodyMedium = bodyMedium.sized(15.0, 20.0),
+        bodySmall = bodySmall.sized(14.0, 18.0),
+        labelLarge = labelLarge.sized(16.0, 20.0, FontWeight.SemiBold),
+        labelMedium = labelMedium.sized(13.5, 17.0, FontWeight.Medium),
+        labelSmall = labelSmall.sized(11.5, 14.0, FontWeight.Medium),
     )
 }
 
@@ -146,7 +147,7 @@ fun ZulixTheme(scheme: ColorScheme = ColorScheme.AUTOMATIC, content: @Composable
         onErrorContainer = colors.error,
     )
     CompositionLocalProvider(LocalZulixColors provides colors) {
-        MaterialTheme(colorScheme = material, typography = AppTypography, content = content)
+        MaterialTheme(colorScheme = material, typography = LocalAppFont.current.typography, content = content)
     }
 }
 

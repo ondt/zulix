@@ -63,7 +63,9 @@ import dev.ondt.zulix.ui.components.EmojiImage
 import dev.ondt.zulix.ui.components.checkStyle
 import dev.ondt.zulix.ui.components.quietTap
 import dev.ondt.zulix.ui.components.sharpIconMask
+import dev.ondt.zulix.ui.theme.AppFont
 import dev.ondt.zulix.ui.theme.CodeColors
+import dev.ondt.zulix.ui.theme.LocalAppFont
 import dev.ondt.zulix.ui.theme.SourceCode
 import dev.ondt.zulix.ui.theme.SourceSans
 import dev.ondt.zulix.ui.theme.ZulixColors
@@ -86,15 +88,17 @@ fun InlineText(
     val message = LocalMessageContext.current
     val textColor = style.color.takeOrElse { LocalContentColor.current }
     val isSelectable = LocalIsSelectable.current
-    val written = remember(inlines, colors, environment, math, message, textColor, isSelectable) {
-        InlineWriter(colors, environment, math, message, textColor, isSelectable).write(inlines)
+    val font = LocalAppFont.current
+    val written = remember(inlines, colors, environment, math, message, textColor, isSelectable, font) {
+        InlineWriter(colors, environment, math, message, textColor, isSelectable, font).write(inlines)
     }
     val inlineContent = remember(written, environment, math) {
+        val emojiSize = EMOJI_SIZE * font.webEm
         val emoji = if (environment.showsEmojiAsText) {
             emptyMap()
         } else {
             inlines.emoji().associate { emoji ->
-                emoji.key to InlineTextContent(Placeholder(EMOJI_SIZE, EMOJI_SIZE, PlaceholderVerticalAlign.TextCenter)) {
+                emoji.key to InlineTextContent(Placeholder(emojiSize, emojiSize, PlaceholderVerticalAlign.TextCenter)) {
                     when (emoji) {
                         is Inline.Emoji -> EmojiImage(environment.emojiUrls(emoji.code), Modifier.fillMaxSize(), fallback = emoji.text)
 
@@ -154,7 +158,8 @@ private const val WEB_PX = 1f / 14
  * comes first. So the padding stays with its text, a line can still break at the space before a
  * pill or after it, and nothing can break off ", " after one: the pill moves to the next line
  * whole, as with the web app's white-space: nowrap. [InlineWriter.background] also puts a word
- * joiner between the text and its padding, for text that ends in a space or a hyphen.
+ * joiner between the text and its padding, for text that ends in a space or a hyphen. It's in Source
+ * Sans whichever font the text has, as Roboto doesn't have this space, and nobody sees it.
  */
 private enum class Padding(val em: Float) {
     /** Inline code's 2px at each end. */
@@ -187,7 +192,13 @@ private const val LEFT_TO_RIGHT_ISOLATE = '\u2066'
 private const val POP_DIRECTIONAL_ISOLATE = '\u2069'
 
 /** The text with what [drawMarks] draws on it, and the icons in it. */
-private class Written(val text: AnnotatedString, val marks: List<Mark>, val icons: Set<InlineIcon>, val people: List<MentionedPerson>)
+private class Written(
+    val text: AnnotatedString,
+    val marks: List<Mark>,
+    val icons: Set<InlineIcon>,
+    val people: List<MentionedPerson>,
+    val font: AppFont,
+)
 
 /** Where a mention of someone is in the text. */
 private class MentionedPerson(val userId: Int, val start: Int, val end: Int)
@@ -249,17 +260,22 @@ private class Background(
 ) : Mark
 
 /**
- * A box font's size in em of the text, and its ascent and descent in em of itself, from the
- * hhea table of the bundled Source Sans 3 (1000, -326) and Source Code Pro (984, -273). Mentions
- * and times are 0.95em, code 0.825em with 0.0714em of its own above and below.
+ * A box font's size in em of the text. Mentions and times are 0.95em, code 0.825em with 0.0714em of
+ * its own above and below.
  */
-private enum class BoxFont(val size: Float, val ascent: Float, val descent: Float, val padding: Float = 0f) {
-    TEXT(0.95f, 1f, 0.326f),
-    CODE(0.825f, 0.984f, 0.273f, 0.0714f),
+private enum class BoxFont(val size: Float, val isCode: Boolean = false, val padding: Float = 0f) {
+    TEXT(0.95f),
+    CODE(0.825f, isCode = true, padding = 0.0714f),
 
     /** The span of an alert word or a change, in the text's own font, or in code's without its padding. */
-    SPAN(1f, 1f, 0.326f),
-    SPAN_IN_CODE(0.825f, 0.984f, 0.273f),
+    SPAN(1f),
+    SPAN_IN_CODE(0.825f, isCode = true),
+    ;
+
+    /** The size in em of text in [font], and the rest in em of the box's own. Source Code Pro's are from its hhea table. */
+    fun size(font: AppFont) = if (isCode) size * font.webEm else size
+    fun ascent(font: AppFont) = if (isCode) 0.984f else font.ascent
+    fun descent(font: AppFont) = if (isCode) 0.273f else font.descent
 }
 
 private class InlineWriter(
@@ -271,6 +287,7 @@ private class InlineWriter(
     private val textColor: Color,
     /** Says how to copy it, and leaves links out (see [LocalIsSelectable]). */
     private val isSelectable: Boolean = false,
+    private val font: AppFont = AppFont.SOURCE_SANS,
 ) {
     private val out = AnnotatedString.Builder()
     private val marks = mutableListOf<Mark>()
@@ -290,7 +307,7 @@ private class InlineWriter(
         writeAll(inlines)
         // An empty table cell, which copying a row still counts.
         if (isSelectable && out.length == 0) glue(WORD_JOINER)
-        return Written(out.toAnnotatedString(), marks, icons, people)
+        return Written(out.toAnnotatedString(), marks, icons, people, font)
     }
 
     /** What [write] writes is copied as [text]. */
@@ -512,7 +529,7 @@ private class InlineWriter(
             out.withStyle(
                 SpanStyle(
                     fontFamily = SourceCode,
-                    fontSize = 0.825.em,
+                    fontSize = 0.825.em * font.webEm,
                     color = if (inLink) Color.Unspecified else changeColor ?: colors.codeText,
                 ),
             ) {
@@ -559,13 +576,13 @@ private class InlineWriter(
             copiedAs(text) { out.withStyle(style) { append(unbroken(text)) } }
             // mention_content_wrapper.hbs, sized and placed as rendered_markdown.css .user-mention
             // i.zulip-icon-bot: the mention's 0.95em, 0.3 of that before it, its middle at half the
-            // x-height (0.478em in Source Sans 3) plus 1px above the baseline.
+            // x-height plus 1px above the baseline.
             if (user != null && user.isBot && !(directory.showsGuests && user.isGuest)) {
                 icon(
                     InlineIcon(
                         R.drawable.ic_bot,
                         size = 0.95f,
-                        middle = 0.95f * 0.478f / 2 + WEB_PX,
+                        middle = 0.95f * font.xHeight / 2 + WEB_PX,
                         color = color.takeOrElse { textColor },
                         before = 0.3f * 0.95f,
                     ),
@@ -603,7 +620,7 @@ private class InlineWriter(
     private fun time(time: Inline.Time) {
         pad(Padding.TIME_MARGIN)
         background(BoxFont.TEXT, colors.timeChip, colors.timeRing, Padding.TIME) {
-            icon(InlineIcon(R.drawable.ic_clock, size = 1f, middle = TEXT_MIDDLE, color = textColor, after = 3 * WEB_PX), Joined.AFTER)
+            icon(InlineIcon(R.drawable.ic_clock, size = 1f, middle = font.middle, color = textColor, after = 3 * WEB_PX), Joined.AFTER)
             val text = Times.dateAndTime(time.instant, environment.use24HourTime)
             copiedAs(text) { out.append(unbroken(text)) }
         }
@@ -611,7 +628,7 @@ private class InlineWriter(
     }
 
     // Behind what's in it, so an alert word in code shows over the code's background.
-    private inline fun background(font: BoxFont, color: Color, ring: Color? = null, padding: Padding, content: () -> Unit) {
+    private inline fun background(box: BoxFont, color: Color, ring: Color? = null, padding: Padding, content: () -> Unit) {
         val start = out.length
         val index = marks.size
         pad(padding)
@@ -619,15 +636,9 @@ private class InlineWriter(
         content()
         glue(WORD_JOINER)
         pad(padding)
-        marks.add(index, Background(start, out.length, font, color, ring))
+        marks.add(index, Background(start, out.length, box, color, ring))
     }
 }
-
-/**
- * The middle of a line of Source Sans 3 (ascent 1em, descent 0.326em), above the baseline: where
- * the web app's align-self: center puts an icon in a line of text.
- */
-private const val TEXT_MIDDLE = (1f - 0.326f) / 2
 
 /**
  * The web app's white-space: nowrap, for mentions and times: no-break spaces, and a word joiner
@@ -657,7 +668,7 @@ private fun Modifier.drawMarks(written: Written, layout: () -> TextLayoutResult?
         if (result != null) {
             val size = result.layoutInput.style.fontSize.takeIf { it.isSpecified } ?: 16.sp
             val em = size.toPx()
-            val px = em * WEB_PX
+            val px = em * WEB_PX * written.font.webEm
             for (mark in written.marks) {
                 result.forEachPiece(mark.start, mark.end) { line, left, right, isStart, isEnd ->
                     val baseline = result.getLineBaseline(line)
@@ -669,12 +680,12 @@ private fun Modifier.drawMarks(written: Written, layout: () -> TextLayoutResult?
                         }
 
                         is Background -> {
-                            val font = mark.font.size * em
+                            val font = mark.font.size(written.font) * em
                             val rect = Rect(
                                 left,
-                                baseline - font * (mark.font.ascent + mark.font.padding),
+                                baseline - font * (mark.font.ascent(written.font) + mark.font.padding),
                                 right,
-                                baseline + font * (mark.font.descent + mark.font.padding),
+                                baseline + font * (mark.font.descent(written.font) + mark.font.padding),
                             )
                             val isLtr = result.getParagraphDirection(mark.start) == ResolvedTextDirection.Ltr
                             val roundLeft = if (isLtr) isStart else isEnd

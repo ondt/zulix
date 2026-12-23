@@ -99,6 +99,7 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.morphSpot
 import dev.ondt.zulix.ui.rememberMorphSpot
+import dev.ondt.zulix.ui.theme.LocalAppFont
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.delay
 
@@ -110,11 +111,11 @@ import kotlinx.coroutines.delay
  */
 private const val WEB_PX = 1f / 14
 
-/** One em of the current text, in dp. */
+/** One em of the current text, in dp, the same in every font ([dev.ondt.zulix.ui.theme.AppFont.webEm]). */
 @Composable
 private fun emDp(style: TextStyle = LocalTextStyle.current): Dp {
     val size = if (style.fontSize.isSp) style.fontSize else 16.sp
-    return with(LocalDensity.current) { size.toDp() }
+    return with(LocalDensity.current) { size.toDp() } * LocalAppFont.current.webEm
 }
 
 /** --color-background-image-thumbnail: shows through the 3px frame around each preview. */
@@ -544,10 +545,12 @@ internal fun pictureContent(inlines: List<Inline>, style: TextStyle): Map<String
     if (found.isEmpty()) return emptyMap()
     val environment = LocalContentEnvironment.current
     val em = emDp(style)
+    // What a placeholder's em is.
+    val textSize = em / LocalAppFont.current.webEm
     val box = em * (10f * environment.mediaPreviewSize / 100f)
     // The web app lets these run past the text; here they stop short of the screen's edge.
     val limit = (LocalConfiguration.current.screenWidthDp * 0.75f).dp
-    return remember(found, environment, em, box, limit) {
+    return remember(found, environment, em, textSize, box, limit) {
         found.associate { picture ->
             val image = picture.image
             val size = naturalSize(image.width ?: 1, image.height ?: 1, box, limit)
@@ -555,8 +558,8 @@ internal fun pictureContent(inlines: List<Inline>, style: TextStyle): Map<String
             val end = em * (2 * WEB_PX)
             val vertical = em * (3 * WEB_PX)
             val placeholder = Placeholder(
-                ((size.width + start + end) / em).em,
-                ((size.height + vertical * 2) / em).em,
+                ((size.width + start + end) / textSize).em,
+                ((size.height + vertical * 2) / textSize).em,
                 PlaceholderVerticalAlign.AboveBaseline,
             )
             picture.key to InlineTextContent(placeholder) {
@@ -683,7 +686,7 @@ internal fun AudioPlayer(media: Block.Media) {
     val duration = if (isThis && state.duration > 0) state.duration else headerDuration
     val fraction = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
     val small = LocalTextStyle.current.copy(
-        fontSize = 13.sp,
+        fontSize = LocalAppFont.current.size(13f),
         lineHeight = 18.sp,
         fontFeatureSettings = "tnum",
         color = colors.textMuted,

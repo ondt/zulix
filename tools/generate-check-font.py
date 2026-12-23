@@ -8,6 +8,7 @@ A resolved topic's name starts with "✔ ". Drawn in this font, that one charact
 text stays the topic's real name: it can be edited and copied, wraps, scales and takes the text's color.
 
 The shape is ic_check.xml's path, in a square of 0.875 em, centered where Source Sans 3 has the middle of its line.
+It suits Roboto as well: that's the middle of its capitals, half of 0.711 em.
 """
 import pathlib
 import re
@@ -23,9 +24,9 @@ EM = 1000
 SIZE = 875
 # Half of Source Sans 3's ascent (984) less its descent (273).
 MIDDLE = 355.5
-# The space after it in the name is 200 wide: with it, the gap is 0.375 em.
+# The space after it in the name is 200 wide, 248 in Roboto: with it, the gap is 0.375 em or a little more.
 ADVANCE = 1050
-# Inside Source Sans 3's, so that this font never makes a line taller.
+# Inside Source Sans 3's and Roboto's, so that this font never makes a line taller.
 ASCENT, DESCENT = 800, -100
 
 icon = (RES / "drawable/ic_check.xml").read_text()

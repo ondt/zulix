@@ -74,6 +74,7 @@ import dev.ondt.zulix.ui.content.MessageContentView
 import dev.ondt.zulix.ui.content.changedText
 import dev.ondt.zulix.ui.home.loadingSemantics
 import dev.ondt.zulix.ui.theme.ZulixTheme
+import dev.ondt.zulix.ui.theme.messageTextStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -213,7 +214,7 @@ private fun Version(version: MessageVersion, realm: RealmState) = Column(Modifie
             if (channelId == null) colors.directMessageHeader else colors.recipientBar(realm.channel(channelId)?.color.orEmpty()),
         ),
     )
-    CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.bodyLarge.copy(color = colors.text)) {
+    CompositionLocalProvider(LocalTextStyle provides messageTextStyle.copy(color = colors.text)) {
         Column(
             Modifier.fillMaxWidth()
                 .background(if (channelId == null) colors.directMessageBackground else colors.messageBackground)

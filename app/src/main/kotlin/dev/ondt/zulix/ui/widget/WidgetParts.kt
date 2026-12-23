@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.theme.ZulixTheme
+import dev.ondt.zulix.ui.theme.messageTextStyle
 
 /**
  * The web app's widget colors (app_variables.css "Poll Widget" and "TODO Widget", widgets.css),
@@ -153,7 +154,7 @@ internal val widgetColors: WidgetColors @Composable get() = if (ZulixTheme.color
 /**
  * The room above and below the text in the fields and the buttons beside them. The web app's
  * widget inputs and add buttons (widgets.css) are a line of text (line-height normal, 1.326em
- * in Source Sans 3) with 4px of padding and a 1px border above and below: 28.6px at its 14px
+ * in Source Sans 3, the web app's font) with 4px of padding and a 1px border above and below: 28.6px at its 14px
  * base, so 32.4dp at Zulix's 16sp. Zulix's line is 22.5sp, so 5dp here gives the same height,
  * and the box grows with the phone's font size instead of cutting the text off.
  */
@@ -342,7 +343,7 @@ internal fun AddButton(text: String, enabled: Boolean, onClick: () -> Unit, modi
             // 14px at the sides (widgets.css button.poll-option), in the message's text, as there.
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = BarPadding),
         ) {
-            Text(text, style = MaterialTheme.typography.bodyLarge)
+            Text(text, style = messageTextStyle)
         }
     }
 }

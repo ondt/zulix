@@ -402,7 +402,8 @@ fun LongMessage(length: MessageLength, background: Color, modifier: Modifier = M
     val fadeHeight = with(LocalDensity.current) { FadeHeight.toPx() }
     val edge = remember(fold, fadeHeight) { EdgeFade(fadeHeight) { if (isCut.value) fold.fade else 0f } }
     val feedHeight = feedHeight()
-    val em = with(LocalDensity.current) { (LocalTextStyle.current.fontSize.takeIf { it.isSp } ?: 16.sp).toPx() }
+    val textSize = em()
+    val em = with(LocalDensity.current) { textSize.toPx() }
     val inFeed = LocalMessageInFeed.current
     val pictureToShow = LocalPictureToShow.current
     val context = LocalContext.current
@@ -496,8 +497,7 @@ private const val LENGTH_MILLIS = 300
 private val EmphasizedEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
 @Composable
-private fun lengthToggleHeight(): Dp =
-    with(LocalDensity.current) { (LocalTextStyle.current.fontSize.takeIf { it.isSp } ?: 16.sp).toDp() } * 1.714f
+private fun lengthToggleHeight(): Dp = em() * 1.714f
 
 /**
  * The web app's "Show more" and "Show less" (message_row.css .message_length_toggle): the width of

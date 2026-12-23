@@ -74,6 +74,7 @@ import dev.ondt.zulix.data.Media3
 import dev.ondt.zulix.data.MediaClient
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
+import dev.ondt.zulix.ui.theme.LocalAppFont
 import kotlinx.coroutines.delay
 import okhttp3.OkHttpClient
 import kotlin.math.roundToInt
@@ -191,7 +192,7 @@ fun VideoPlayerScreen(url: String, title: String, onBack: () -> Unit, onOpenExte
                 ) {
                     val duration = model.duration
                     val shown = dragging?.let { (it * duration).toInt() } ?: position
-                    Text(time(shown), color = Color.White, fontSize = 13.sp)
+                    Text(time(shown), color = Color.White, fontSize = LocalAppFont.current.size(13f))
                     Slider(
                         value = dragging ?: if (duration > 0) shown.toFloat() / duration else 0f,
                         onValueChange = { dragging = it },
@@ -211,7 +212,7 @@ fun VideoPlayerScreen(url: String, title: String, onBack: () -> Unit, onOpenExte
                         ),
                         modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
                     )
-                    Text(if (duration > 0) time(duration) else "-:--", color = Color.White, fontSize = 13.sp)
+                    Text(if (duration > 0) time(duration) else "-:--", color = Color.White, fontSize = LocalAppFont.current.size(13f))
                     AppIconButton(
                         R.drawable.ic_screen_rotation,
                         stringResource(R.string.rotate_video),

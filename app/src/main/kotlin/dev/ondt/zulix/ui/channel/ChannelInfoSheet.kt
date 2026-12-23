@@ -39,6 +39,7 @@ import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.MessageContentView
 import dev.ondt.zulix.ui.content.closingFirst
 import dev.ondt.zulix.ui.theme.ZulixTheme
+import dev.ondt.zulix.ui.theme.messageTextStyle
 import java.text.Collator
 import java.time.Instant
 
@@ -85,7 +86,7 @@ fun ChannelInfoSheet(channel: Channel, realm: RealmState, onDismiss: () -> Unit)
 
 @Composable
 private fun Description(channel: Channel, onDismiss: () -> Unit) {
-    val style = MaterialTheme.typography.bodyLarge
+    val style = messageTextStyle
     val html = channel.renderedDescription
     when {
         channel.description.isBlank() ->

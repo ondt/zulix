@@ -106,6 +106,7 @@ import dev.ondt.zulix.ui.home.recipientBarName
 import dev.ondt.zulix.ui.home.rememberTabListState
 import dev.ondt.zulix.ui.search.SearchMessagesButton
 import dev.ondt.zulix.ui.theme.ZulixTheme
+import dev.ondt.zulix.ui.theme.messageTextStyle
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -440,7 +441,7 @@ private fun DraftItem(
             // Said and touched as one, by the box over them: links and pictures don't open here.
             Column(Modifier.clearAndSetSemantics {}) {
                 DraftHeader(draft.conversation, realm, isSelected)
-                CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.bodyLarge.copy(color = colors.text)) {
+                CompositionLocalProvider(LocalTextStyle provides messageTextStyle.copy(color = colors.text)) {
                     Box(Modifier.padding(start = SidePadding, end = SidePadding, top = 8.dp).fillMaxWidth().fadingOut(background)) {
                         if (content != null) MessageContentView(content) else Text(draft.text.trim())
                     }

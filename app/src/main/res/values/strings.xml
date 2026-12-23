@@ -699,7 +699,7 @@
     <string name="settings_account_note">Saved in your Zulip account, so these also change desktop and your other Zulip apps.</string>
     <string name="settings_account_follows">Zulix also follows your account\'s theme, time format and other display settings. Change those in Zulip on the web or desktop.</string>
     <string name="settings_app">This app</string>
-    <string name="settings_app_summary">Marking as read, tabs, tapping channels and the message menu, only on this phone</string>
+    <string name="settings_app_summary">Marking as read, the font, tabs, tapping channels and the message menu, only on this phone</string>
     <string name="settings_app_note">Kept only on this phone, so these change Zulix here and nothing else.</string>
     <string name="settings_about">About Zulix</string>
     <string name="settings_about_summary">Version <xliff:g id="version">%s</xliff:g>, credits and licenses</string>
@@ -744,6 +744,9 @@
     <string name="settings_pushes_while_online_off">While this is off, notifications may be delayed by a few minutes after you leave Zulix.</string>
     <string name="settings_pushes_while_online_error">Couldn\'t change this setting: <xliff:g id="reason">%s</xliff:g></string>
     <string name="settings_pushes_while_online_hint">“Send mobile notifications even if I\'m online” is off for your account. Zulix now tells Zulip when you\'re using it, so notifications may come a few minutes late after you leave Zulix. You can change this under Zulip account.</string>
+    <string name="settings_font">Font</string>
+    <string name="font_source_sans" translatable="false">Source Sans</string>
+    <string name="font_roboto" translatable="false">Roboto</string>
     <string name="settings_mark_read">Automatically mark messages as read</string>
     <string name="settings_mark_read_always">Always</string>
     <string name="settings_mark_read_conversations">Only in conversation views</string>

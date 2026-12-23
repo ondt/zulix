@@ -52,6 +52,7 @@ import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.content.MessageContentView
 import dev.ondt.zulix.ui.theme.SourceCode
 import dev.ondt.zulix.ui.theme.ZulixTheme
+import dev.ondt.zulix.ui.theme.messageTextStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
@@ -125,7 +126,7 @@ fun LicenseTextScreen(name: String, onBack: () -> Unit) {
     // Source Code Pro's characters are all 0.6 em wide.
     val charWidth = with(LocalDensity.current) { (mono.fontSize * 0.6f).toPx() }
     val margin = with(LocalDensity.current) { Margin.toPx() }
-    val messageStyle = MaterialTheme.typography.bodyLarge.copy(color = ZulixTheme.colors.text)
+    val messageStyle = messageTextStyle.copy(color = ZulixTheme.colors.text)
     val sideways = rememberSideways()
     LicensePage(name, onBack, Modifier.sideways(sideways)) {
         texts?.note?.let { note -> item { Note(note) } }

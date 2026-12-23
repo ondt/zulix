@@ -63,6 +63,7 @@ import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.feed.StatusEmojiView
 import dev.ondt.zulix.ui.feed.statusEmojiOf
 import dev.ondt.zulix.ui.theme.ZulixTheme
+import dev.ondt.zulix.ui.theme.messageTextStyle
 
 @Composable
 fun ComposeBox(
@@ -224,7 +225,7 @@ internal fun ComposeArea(
                 state = state,
                 modifier = Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = label },
                 readOnly = readOnly,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.text),
+                textStyle = messageTextStyle.copy(color = colors.text),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 8),
                 cursorBrush = SolidColor(colors.brandText),
@@ -244,7 +245,7 @@ internal fun ComposeArea(
                                 color = colors.textMuted,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.bodyLarge,
+                                style = messageTextStyle,
                             )
                         }
                         field()

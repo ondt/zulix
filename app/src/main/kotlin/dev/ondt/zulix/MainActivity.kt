@@ -5,6 +5,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -21,6 +22,8 @@ import dev.ondt.zulix.data.debug.StartTimes
 import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.ui.LaunchRequest
 import dev.ondt.zulix.ui.ZulixApp
+import dev.ondt.zulix.ui.theme.FontSetting
+import dev.ondt.zulix.ui.theme.LocalAppFont
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -29,6 +32,8 @@ class MainActivity : ComponentActivity() {
 
     @Inject lateinit var userInput: UserInput
 
+    @Inject lateinit var fonts: FontSetting
+
     private var request by mutableStateOf<LaunchRequest?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -36,12 +41,15 @@ class MainActivity : ComponentActivity() {
         val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        splash.setKeepOnScreenCondition { sessions.state.value == SessionState.Loading }
+        splash.setKeepOnScreenCondition { sessions.state.value == SessionState.Loading || fonts.font.value == null }
         // After a restart the saved screens already include whatever this intent asked for.
         if (savedInstanceState == null) request = read(intent)
         setContent {
             val state by sessions.state.collectAsStateWithLifecycle()
-            ZulixApp(state, request, onRequestHandled = { request = null })
+            val font by fonts.font.collectAsStateWithLifecycle()
+            CompositionLocalProvider(LocalAppFont provides (font ?: return@setContent)) {
+                ZulixApp(state, request, onRequestHandled = { request = null })
+            }
         }
         StartTimes.watchFirstFrame(this)
     }

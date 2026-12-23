@@ -43,6 +43,7 @@ import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.filledButtonColors
+import dev.ondt.zulix.ui.theme.messageTextStyle
 import kotlinx.coroutines.launch
 import java.io.IOException
 
@@ -83,7 +84,7 @@ fun SourceSheet(source: ServerContent<String>, copy: suspend (String) -> Unit, o
                     Text(
                         text,
                         Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
-                        style = MaterialTheme.typography.bodyLarge,
+                        style = messageTextStyle,
                         color = ZulixTheme.colors.text,
                     )
                 }

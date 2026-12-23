@@ -92,7 +92,9 @@ import dev.ondt.zulix.ui.history.editHistory
 import dev.ondt.zulix.ui.history.editHistoryAction
 import dev.ondt.zulix.ui.home.nameStyle
 import dev.ondt.zulix.ui.home.recipientBarName
+import dev.ondt.zulix.ui.theme.LocalAppFont
 import dev.ondt.zulix.ui.theme.ZulixTheme
+import dev.ondt.zulix.ui.theme.messageTextStyle
 import dev.ondt.zulix.ui.widget.MessageBody
 import java.time.LocalDate
 import kotlin.math.min
@@ -431,12 +433,12 @@ private fun MessageLayout(
             Spacer(Modifier.width(10.dp))
         } else {
             // The web app's "edited" grid area: centered on the first line, with 5.5px to spare at its end.
-            val firstLine = with(LocalDensity.current) { MaterialTheme.typography.bodyLarge.lineHeight.toDp() }
+            val firstLine = with(LocalDensity.current) { messageTextStyle.lineHeight.toDp() }
             Box(Modifier.width(AvatarSize + 10.dp).height(firstLine).padding(end = 6.dp), contentAlignment = Alignment.CenterStart) {
                 if (notice != null) EditNotice(notice, noticeActions, Modifier)
             }
         }
-        CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.bodyLarge.copy(color = colors.text)) {
+        CompositionLocalProvider(LocalTextStyle provides messageTextStyle.copy(color = colors.text)) {
             Column(Modifier.weight(1f)) {
                 if (showSender || meMessage != null) {
                     Row(if (meMessage != null) Modifier.padding(top = meMessageTop()).bodyTop() else Modifier) {
@@ -627,7 +629,11 @@ private fun Modifier.dateClickable(onClick: (() -> Unit)?): Modifier =
  * (message_header.css .message-header-contents), so 17sp on 20.5sp.
  */
 internal val RecipientBarText
-    @Composable get() = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 20.5.sp, fontWeight = FontWeight.SemiBold)
+    @Composable get() = MaterialTheme.typography.bodyLarge.copy(
+        fontSize = LocalAppFont.current.size(17f),
+        lineHeight = 20.5.sp,
+        fontWeight = FontWeight.SemiBold,
+    )
 
 @Composable
 fun DateDivider(date: LocalDate, background: Color, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) = Row(
@@ -659,4 +665,7 @@ private fun dayName(date: LocalDate): String {
  * 15sp. It sits on the sender's baseline; its line is shorter than the name's, so it
  * never makes the sender line taller.
  */
-private val MessageTimeStyle @Composable get() = MaterialTheme.typography.bodySmall.copy(fontSize = 15.sp, lineHeight = 19.sp)
+private val MessageTimeStyle @Composable get() = MaterialTheme.typography.bodySmall.copy(
+    fontSize = LocalAppFont.current.size(15f),
+    lineHeight = 19.sp,
+)
