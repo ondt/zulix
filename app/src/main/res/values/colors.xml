@@ -1,9 +1,9 @@
 <resources>
-    <!-- The web app's hsl(240deg 80% 66%): in web/styles/modal.css, the light theme value of
-         color-background-modal-confirm-button, which is also the compose send button. -->
-    <color name="zulip_button">#6363EE</color>
-    <color name="launcher_background">@color/zulip_button</color>
+    <!-- The app icon: the violet of the dark theme's new message button (fab in ZulixColors.kt), a bit
+         stronger so that it stands out among other icons, and the color of what's on that button (onFab). 5.8:1. -->
+    <color name="icon_violet">#534A9A</color>
+    <color name="icon_lavender">#E4DFFF</color>
     <!-- Android draws the small Z on this, as on the launcher icon, rather than its own color. -->
-    <color name="notification_accent">@color/launcher_background</color>
+    <color name="notification_accent">@color/icon_violet</color>
     <color name="splash_background">#F0F0F0</color>
 </resources>
