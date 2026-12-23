@@ -2,7 +2,6 @@ package dev.ondt.zulix.ui.home
 
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -31,13 +30,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
@@ -51,7 +50,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.Typography
@@ -67,12 +65,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -94,10 +90,8 @@ import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.HomeLayout
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.Narrow
-import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.session.ConnectionStatus
-import dev.ondt.zulix.core.session.InboxFilter
 import dev.ondt.zulix.core.session.Presence
 import dev.ondt.zulix.core.session.PresenceStatus
 import dev.ondt.zulix.core.session.RealmState
@@ -126,8 +120,6 @@ import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.components.channelClickable
 import dev.ondt.zulix.ui.components.errorMessage
-import dev.ondt.zulix.ui.components.foldLabel
-import dev.ondt.zulix.ui.components.foldState
 import dev.ondt.zulix.ui.components.noticeRoom
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.content.InlineText
@@ -144,7 +136,6 @@ import dev.ondt.zulix.ui.rememberMorphSpot
 import dev.ondt.zulix.ui.rememberTabSwitch
 import dev.ondt.zulix.ui.search.SearchTab
 import dev.ondt.zulix.ui.theme.ZulixTheme
-import dev.ondt.zulix.ui.theme.filledButtonColors
 import dev.ondt.zulix.ui.toScreen
 import dev.ondt.zulix.ui.use24HourTime
 import kotlinx.coroutines.flow.Flow
@@ -177,9 +168,9 @@ fun HomeScreen(
     }
 }
 
-/** What touching a channel does in the lists, and what's folded in the Inbox: nothing unless touching a channel folds there. */
+/** What touching a channel does in the lists, and what's folded in the Inbox. [onFold] folds or unfolds all it's given. */
 @Immutable
-data class ChannelListState(val touches: ChannelTouches, val folded: Set<String>, val onFold: (String) -> Unit)
+data class ChannelListState(val touches: ChannelTouches, val folded: Set<String>, val onFold: (Set<String>, Boolean) -> Unit)
 
 /** Null for a moment at startup, so that the Inbox never shows rows and then folds them away. */
 @Composable
@@ -187,7 +178,7 @@ private fun rememberChannelListState(viewModel: HomeViewModel): ChannelListState
     val touches = viewModel.touches.collectAsStateWithLifecycle().value ?: return null
     val folded = viewModel.folded.collectAsStateWithLifecycle().value ?: return null
     return remember(touches, folded) {
-        ChannelListState(touches, if (touches.inbox.folds) folded else emptySet(), viewModel::toggleFolded)
+        ChannelListState(touches, folded, viewModel::setFolded)
     }
 }
 
@@ -265,10 +256,13 @@ fun HomeContent(
                         } else {
                             Column(Modifier.fillMaxSize()) {
                                 val moreScroll = if (tab == HomeView.MORE) rememberTabScrollState() else null
+                                val inboxList = if (tab == HomeView.INBOX) rememberTabListState() else null
                                 if (moreScroll != null) {
                                     PageTopBar(stringResource(tab.title), moreScroll.canScrollBackward, onBack = null)
+                                } else if (inboxList != null) {
+                                    InboxTopBar(state, inboxList, onBack = null)
                                 } else {
-                                    HomeTopBar(tab, onBack = null, actions = { ViewActions(tab, state, onNavigate) })
+                                    HomeTopBar(tab, onBack = null, actions = { ViewActions(tab, onNavigate) })
                                 }
                                 Box(Modifier.padding(sides).consumeWindowInsets(sides).fillMaxSize()) {
                                     if (moreScroll != null) {
@@ -285,6 +279,7 @@ fun HomeContent(
                                             PaddingValues(bottom = noticeRoom()),
                                             snackbar,
                                             onNavigate,
+                                            inboxList,
                                             onOpenView = { other -> if (other in tabs) chosen = other else open(other) },
                                         )
                                     }
@@ -337,8 +332,17 @@ fun HomeListContent(
     onBack: () -> Unit,
     onNavigate: (Screen) -> Unit,
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
+    inboxList: LazyListState? = if (view == HomeView.INBOX) rememberLazyListState() else null,
 ) = Scaffold(
-    topBar = { HomeTopBar(view, onBack, actions = { ViewActions(view, state, onNavigate) }) },
+    topBar = {
+        if (inboxList !=
+            null
+        ) {
+            InboxTopBar(state, inboxList, onBack)
+        } else {
+            HomeTopBar(view, onBack, actions = { ViewActions(view, onNavigate) })
+        }
+    },
     floatingActionButton = { if (state != null) NewMessageButton(onNavigate) },
     snackbarHost = { SnackbarHost(snackbar) },
     containerColor = ZulixTheme.colors.background,
@@ -356,6 +360,7 @@ fun HomeListContent(
             PaddingValues(bottom = padding.bottomBehind(bars) + noticeRoom()),
             snackbar,
             onNavigate,
+            inboxList,
         )
         ConnectionNotice(
             status,
@@ -390,6 +395,8 @@ private fun HomeList(
     listPadding: PaddingValues,
     snackbar: SnackbarHostState,
     onNavigate: (Screen) -> Unit,
+    /** The Inbox's, which its top bar follows too. */
+    inboxList: LazyListState?,
     /** Another list, as a tab if it is one. */
     onOpenView: (HomeView) -> Unit = { onNavigate(it.toScreen()) },
 ) {
@@ -397,7 +404,7 @@ private fun HomeList(
         // Past the first connection, or without one, the lists are only being worked out: a moment.
         state == null -> if (status == ConnectionStatus.CONNECTING) FirstConnection(serverAddress, error)
 
-        view == HomeView.INBOX -> InboxTab(state, lists, listPadding, onNavigate, onOpenView)
+        inboxList != null -> InboxTab(state, lists, inboxList, listPadding, onNavigate, onOpenView)
 
         view == HomeView.RECENT -> RecentList(listPadding, snackbar, onNavigate)
 
@@ -410,7 +417,7 @@ private fun HomeList(
 
 /**
  * The top bar of a list, as a tab or as its own screen, with the view's own [actions] at its end.
- * Recent's has a field instead: [RecentTopBar].
+ * Recent's has a field instead: [RecentTopBar]. The Inbox has its own: [InboxTopBar].
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -426,13 +433,9 @@ private fun HomeTopBar(view: HomeView, onBack: (() -> Unit)?, actions: @Composab
         )
     }
 
-/** A list's own actions at the end of its top bar: the Inbox's filter menu, and every direct message in one feed. */
+/** A list's own actions at the end of its top bar: every direct message in one feed. */
 @Composable
-private fun ViewActions(view: HomeView, state: HomeUiState?, onNavigate: (Screen) -> Unit) {
-    if (view == HomeView.INBOX && state != null) {
-        val viewModel: HomeViewModel = hiltViewModel()
-        InboxFilterMenu(state.inboxFilter, viewModel::setInboxFilter)
-    }
+private fun ViewActions(view: HomeView, onNavigate: (Screen) -> Unit) {
     if (view == HomeView.DIRECT) {
         AppIconButton(
             R.drawable.ic_all_messages,
@@ -444,7 +447,7 @@ private fun ViewActions(view: HomeView, state: HomeUiState?, onNavigate: (Screen
 
 private fun HomeUiState?.unreadIn(view: HomeView): Int = when (view) {
     HomeView.INBOX -> this?.inboxUnread
-    HomeView.DIRECT -> this?.inbox?.direct?.sumOf { it.unread }
+    HomeView.DIRECT -> this?.directUnread
     HomeView.MENTIONS -> this?.mentions
     else -> null
 } ?: 0
@@ -626,86 +629,7 @@ private fun FirstConnection(serverAddress: String, error: Throwable?) = Column(
     StartupTasks(fallback = if (error == null) stringResource(R.string.connecting, serverAddress) else null)
 }
 
-// region Inbox
-
-@Composable
-private fun InboxTab(
-    state: HomeUiState,
-    lists: ChannelListState,
-    listPadding: PaddingValues,
-    onNavigate: (Screen) -> Unit,
-    onOpenView: (HomeView) -> Unit,
-) {
-    val inbox = state.inbox
-    if (inbox.isEmpty) return InboxEmpty(state.inboxFilter, onOpenView)
-    LazyColumn(Modifier.fillMaxSize(), rememberTabListState(), listPadding) {
-        if (inbox.direct.isNotEmpty()) {
-            val isFolded = DIRECT_KEY in lists.folded
-            item(key = DIRECT_KEY, contentType = "section") {
-                if (lists.touches.inbox.folds) {
-                    InboxDirectHeader(inbox.direct, isFolded, Modifier.animateItem()) { lists.onFold(DIRECT_KEY) }
-                } else {
-                    SectionTitle(stringResource(R.string.section_direct))
-                }
-            }
-            items(if (isFolded) emptyList() else inbox.direct, key = { "c" + it.conversation.key() }, contentType = { "row" }) { row ->
-                InboxRow(row, state.realm, Modifier.animateItem()) { onNavigate(row.conversation.toScreen()) }
-            }
-        }
-        for ((section, channels) in inbox.sections) {
-            if (inbox.direct.isNotEmpty() || inbox.sections.size > 1) {
-                item(key = "section$section", contentType = "section") { SectionTitle(sectionName(section), Modifier.animateItem()) }
-            }
-            for (channel in channels) {
-                val key = "channel${channel.channel.id}"
-                // One with only the general chat opens it, so there would be no way to unfold it.
-                val isFolded = key in lists.folded && !channel.channel.isGeneralChatOnly
-                val topics = if (isFolded) emptyList() else channel.topics
-                item(key = key, contentType = "channel") {
-                    InboxChannelHeader(channel, lists.touches.inbox, isFolded, { lists.onFold(key) }, Modifier.animateItem(), onNavigate)
-                }
-                items(topics, key = { "c" + it.conversation.key() }, contentType = { "row" }) { row ->
-                    InboxRow(row, state.realm, Modifier.animateItem()) { onNavigate(row.conversation.toScreen()) }
-                }
-            }
-        }
-    }
-}
-
-/**
- * The web app's empty Inbox (inbox_no_unreads.hbs), with its links as buttons. Under "Followed
- * topics" it offers to include the rest, which goes back to the standard view as there.
- */
-@Composable
-private fun InboxEmpty(filter: InboxFilter, onOpenView: (HomeView) -> Unit) {
-    val viewModel: HomeViewModel = hiltViewModel()
-    val followed = filter == InboxFilter.FOLLOWED
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
-    ) {
-        AppIcon(R.drawable.ic_inbox, size = 40.dp, tint = ZulixTheme.colors.icon)
-        Text(
-            stringResource(R.string.inbox_empty_title),
-            style = MaterialTheme.typography.titleMedium,
-            textAlign = TextAlign.Center,
-        )
-        Text(
-            stringResource(if (followed) R.string.inbox_empty_followed_text else R.string.inbox_empty_text),
-            color = ZulixTheme.colors.textMuted,
-            textAlign = TextAlign.Center,
-        )
-        if (followed) {
-            Button(
-                { viewModel.setInboxFilter(InboxFilter.DEFAULT) },
-                Modifier.padding(top = 8.dp),
-                colors = filledButtonColors(),
-            ) { Text(stringResource(R.string.inbox_include_unfollowed)) }
-        }
-        TextButton({ onOpenView(HomeView.RECENT) }) { Text(stringResource(R.string.inbox_view_recent)) }
-    }
-}
+// region Rows and headings
 
 internal fun Conversation.key() = when (this) {
     is Conversation.Topic -> "$channelId:${topic.lowercase()}"
@@ -724,133 +648,10 @@ internal fun SectionTitle(text: AnnotatedString, modifier: Modifier = Modifier) 
 )
 
 @Composable
-private fun sectionName(section: ChannelSection) = when (section) {
+internal fun sectionName(section: ChannelSection) = when (section) {
     ChannelSection.Pinned -> stringResource(R.string.section_pinned)
     is ChannelSection.Folder -> section.name
     is ChannelSection.Rest -> stringResource(if (section.hasOthers) R.string.section_other else R.string.section_channels)
-}
-
-private const val DIRECT_KEY = "direct"
-
-/**
- * The direct conversations' [SectionTitle] while touching a channel folds its topics: a tap folds
- * these too. As in the web app (inbox.css), it has the count and the @ mark only while folded.
- */
-@Composable
-private fun InboxDirectHeader(rows: List<ConversationRow>, isFolded: Boolean, modifier: Modifier, onFold: () -> Unit) = Row(
-    modifier.fillMaxWidth().foldState(isFolded).clickable(onClickLabel = foldLabel(isFolded), onClick = onFold).padding(end = 16.dp),
-    verticalAlignment = Alignment.CenterVertically,
-) {
-    // The title has more room above than below.
-    val centered = Modifier.padding(top = 12.dp)
-    SectionTitle(stringResource(R.string.section_direct))
-    FoldChevron(isFolded, ZulixTheme.colors.sectionHeading, centered.offset(x = -12.dp))
-    Spacer(Modifier.weight(1f))
-    if (isFolded) {
-        if (rows.any { it.hasMention }) Box(centered) { MentionMarker() }
-        UnreadCount(rows.sumOf { it.unread }, ZulixTheme.colors.listBadge, centered)
-    }
-}
-
-/** Points down while folded and up otherwise, and fades while folded, as in the web app (inbox.css). */
-@Composable
-private fun FoldChevron(isFolded: Boolean, tint: Color, modifier: Modifier = Modifier) {
-    val motion = MaterialTheme.motionScheme
-    val turn by animateFloatAsState(if (isFolded) 0f else 180f, motion.fastSpatialSpec(), label = "fold")
-    val alpha by animateFloatAsState(if (isFolded) 0.5f else 1f, motion.fastEffectsSpec(), label = "fold fade")
-    AppIcon(
-        R.drawable.ic_chevron_down,
-        modifier.graphicsLayer {
-            rotationZ = turn
-            this.alpha = alpha
-        },
-        16.dp,
-        tint,
-    )
-}
-
-/** The web app's recipient bar: the channel's color is how you recognize it. */
-@Composable
-private fun InboxChannelHeader(
-    item: InboxChannel,
-    touch: ChannelTouch,
-    isFolded: Boolean,
-    onFold: () -> Unit,
-    modifier: Modifier,
-    onNavigate: (Screen) -> Unit,
-) = Row(
-    modifier.fillMaxWidth().background(ZulixTheme.colors.recipientBar(item.channel.color))
-        .channelClickable(item.channel.id, onNavigate, touch, item.channel.isGeneralChatOnly, isFolded, onFold)
-        .heightIn(min = InboxRowHeight).padding(horizontal = 16.dp, vertical = InboxRowPadding),
-    verticalAlignment = Alignment.CenterVertically,
-) {
-    Box(Modifier.width(InboxTextStart - 16.dp)) { ChannelSquare(item.channel, 28.dp) }
-    // The topics' size and line height, as in the web app's Inbox (inbox.css .inbox-header-name-text),
-    // so a bar is exactly as tall as a one-line row at any text size.
-    Row(Modifier.weight(1f).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            item.channel.name,
-            Modifier.weight(1f, fill = false),
-            style = MaterialTheme.typography.bodyLarge,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (touch.folds && !item.channel.isGeneralChatOnly) {
-            val chevron = @Composable { FoldChevron(isFolded, ZulixTheme.colors.foldChevron, Modifier.padding(start = 4.dp)) }
-            if (touch.tap == ChannelAction.FOLD) {
-                chevron()
-            } else {
-                // Where a long press folds, so does a tap on the chevron, which shows it by turning. TalkBack has the long press.
-                Box(
-                    Modifier.size(48.dp, 28.dp).clearAndSetSemantics {}.clickable(null, indication = null, onClick = onFold),
-                    contentAlignment = Alignment.CenterStart,
-                ) { chevron() }
-            }
-        }
-    }
-    if (item.hasMention) MentionMarker()
-    // The web app marks a muted channel's bar (inbox_stream_header_row.hbs). Under the standard
-    // view only its unmuted and followed topics are listed, under "All topics" every one.
-    // TODO: Make the mark tappable, opening the channel's mute setting as on desktop. Parked until
-    // muting and following are worked on as a feature.
-    if (item.channel.isMuted) {
-        AppIcon(
-            R.drawable.ic_mute,
-            Modifier.padding(horizontal = 4.dp),
-            16.dp,
-            ZulixTheme.colors.visibilityMarker,
-            stringResource(R.string.muted),
-        )
-    }
-    UnreadCount(item.unread, ZulixTheme.colors.inboxBadge(item.channel.color))
-}
-
-@Composable
-private fun InboxRow(row: ConversationRow, realm: RealmState, modifier: Modifier, onClick: () -> Unit) = Row(
-    modifier.fillMaxWidth().background(ZulixTheme.colors.row).clickable(onClick = onClick)
-        .heightIn(min = InboxRowHeight).padding(horizontal = 16.dp, vertical = InboxRowPadding),
-    verticalAlignment = Alignment.CenterVertically,
-) {
-    Box(Modifier.width(InboxTextStart - 16.dp)) {
-        if (row.conversation is Conversation.Direct) {
-            DirectAvatar(row.conversation, realm, 28)
-        }
-    }
-    val (name, statusEmoji) = conversationNameWithStatus(row.conversation, realm)
-    Text(
-        name,
-        Modifier.weight(1f).padding(end = 8.dp),
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
-        style = MaterialTheme.typography.bodyLarge,
-        fontStyle = row.conversation.nameStyle,
-        inlineContent = statusEmoji,
-    )
-    if (row.hasMention) MentionMarker()
-    VisibilityMark(row.visibility)
-    val colors = ZulixTheme.colors
-    UnreadCount(row.unread, row.channelIn(realm)?.let { colors.inboxBadge(it.color) } ?: colors.listBadge)
 }
 
 /** Next to a count that includes a mention of you: the row's text, faded as in the web app. */
@@ -862,51 +663,6 @@ internal fun MentionMarker(onlyMuted: Boolean = false) = AppIcon(
     ZulixTheme.colors.mentionMarker(onlyMuted),
     stringResource(R.string.mentioned),
 )
-
-/** The channel a topic is in, or null for a direct conversation. */
-private fun ConversationRow.channelIn(realm: RealmState) = (conversation as? Conversation.Topic)?.let { realm.channels[it.channelId] }
-
-/**
- * Where the names of channels, topics and people all start: after the 16dp margin,
- * a 28dp column for channel icons and pictures, and an 8dp gap.
- */
-private val InboxTextStart = 52.dp
-
-/**
- * Channel bars, topics and people in the Inbox are all this tall, unless a name wraps:
- * as tall as the recipient bars in a channel's feed. The 28dp pictures set it; a one-line
- * name (22.5sp) and the unread count (21sp) fit with room to spare.
- */
-private val InboxRowHeight = 38.dp
-
-/** Leaves the 28dp pictures of direct conversations 5dp above and below in a 38dp row. */
-private val InboxRowPadding = 5.dp
-
-/**
- * A topic's follow, unmute or mute mark in the Inbox and a channel's topic list, as the web app
- * draws it in its inbox without hover (inbox_row.hbs, inbox.css): black or white at 45%. Its hover-only mark for a topic that follows its channel has no place
- * on a phone.
- *
- * TODO: Make the mark tappable, opening the topic's visibility menu as on desktop. Parked until
- * muting and following are worked on as a feature.
- */
-@Composable
-internal fun VisibilityMark(visibility: TopicVisibility) {
-    if (visibility == TopicVisibility.INHERIT) return
-    AppIcon(
-        visibility.icon,
-        Modifier.padding(horizontal = 4.dp),
-        16.dp,
-        ZulixTheme.colors.visibilityMarker,
-        stringResource(
-            when (visibility) {
-                TopicVisibility.FOLLOWED -> R.string.topic_followed
-                TopicVisibility.UNMUTED -> R.string.topic_unmuted
-                else -> R.string.topic_muted
-            },
-        ),
-    )
-}
 
 // endregion
 

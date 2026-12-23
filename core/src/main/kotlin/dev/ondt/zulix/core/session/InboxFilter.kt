@@ -17,13 +17,40 @@ enum class InboxFilter(val key: String) {
 
     /** "All topics": includes muted channels and topics. */
     ALL("all_topics"),
-    ;
+}
+
+/**
+ * What the Inbox is narrowed down to or shows besides the standard view. Each is a switch of its own, so
+ * any of them can be on together. [mentions] isn't in the web app: only conversations with an unread mention
+ * of you, direct ones too.
+ */
+data class InboxView(val mentions: Boolean = false, val followed: Boolean = false, val showsMuted: Boolean = false) {
+    /** A topic you follow is never muted, so with both on [followed] decides. */
+    val filter: InboxFilter
+        get() = when {
+            followed -> InboxFilter.FOLLOWED
+            showsMuted -> InboxFilter.ALL
+            else -> InboxFilter.STANDARD
+        }
+
+    /** Whether a chip narrows it down. */
+    val isNarrowed get() = mentions || followed
+
+    /** As it's saved: what's on, topics under the web app's names. */
+    val key: String
+        get() = listOfNotNull(
+            MENTIONS.takeIf { mentions },
+            InboxFilter.FOLLOWED.key.takeIf { followed },
+            InboxFilter.ALL.key.takeIf { showsMuted },
+        ).joinToString(",")
 
     companion object {
-        val DEFAULT = STANDARD
+        private const val MENTIONS = "mentions"
 
-        /** Anything unknown or missing is the default, as the web app resets an invalid saved choice. */
-        fun of(key: String?): InboxFilter = entries.find { it.key == key } ?: DEFAULT
+        /** Anything unknown is ignored, as the web app resets an invalid saved choice. Reads a single [InboxFilter.key] too. */
+        fun of(key: String?): InboxView = key.orEmpty().split(",").let {
+            InboxView(MENTIONS in it, InboxFilter.FOLLOWED.key in it, InboxFilter.ALL.key in it)
+        }
     }
 }
 
@@ -58,3 +85,7 @@ fun RealmState.inboxConversations(filter: InboxFilter): List<Conversation> =
             is Conversation.Direct -> !isMuted(it)
         }
     }
+
+/** The same under [view], which may leave only the conversations with a mention of you. */
+fun RealmState.inboxConversations(view: InboxView): List<Conversation> =
+    inboxConversations(view.filter).let { all -> if (view.mentions) all.filter(unreads::hasMention) else all }

@@ -194,19 +194,6 @@ data class ZulixColors(
     fun channelIcon(channelColor: String): Color = readable(channelColor).let { if (isDark) it else darkenedHsl(it, 0.12f) }
 
     /**
-     * An Inbox count, the same on the channel's bar and on its topic rows: a step past
-     * the bar on the bar's scale, toward the channel's icon color ([ChannelShade.COUNT]).
-     * On the dark theme the digits are white at 90%; on the light theme they're the
-     * channel's icon color, darkened until readable.
-     */
-    fun inboxBadge(channelColor: String): BadgeColors = channelBadges.getOrPut(channelColor to isDark) {
-        val icon = channelIcon(channelColor)
-        val fill = channelShade(icon, ChannelShade.COUNT)
-        val preferred = if (isDark) Color.White.copy(alpha = 0.9f).compositeOver(fill) else darkenedUntilReadable(icon, fill)
-        BadgeColors(fill, if (contrast(preferred, fill) >= 4.5f) preferred else digitsOn(fill))
-    }
-
-    /**
      * The @ next to a count when it holds a mention, as in the web app: the row's text
      * at 50% (--opacity-unread-mention-info), or 30% when every mention it stands for
      * is in a muted conversation (--opacity-left-sidebar-muted-mentions).
@@ -214,7 +201,7 @@ data class ZulixColors(
     fun mentionMarker(onlyMuted: Boolean = false): Color = text.copy(alpha = if (onlyMuted) 0.3f else 0.5f)
 
     /**
-     * A topic's or channel's follow, unmute or mute icon in the Inbox, Recent and the Channels
+     * A topic's or channel's follow, unmute or mute icon in Recent and the Channels
      * list: the web app's --color-message-header-icon-interactive, black or white, at 45%, the
      * lowest that keeps 3:1 on both themes (inbox.css, recent_view.css).
      */
@@ -223,9 +210,6 @@ data class ZulixColors(
     /** A row's name: grey for a muted one, which can still be opened, so it stays as readable as other text. */
     fun rowTitle(isMuted: Boolean): Color = if (isMuted) textMuted else text
 
-    /** The chevron in an Inbox channel's bar that says whether its topics are folded: --color-inbox-row-chevron. */
-    val foldChevron: Color get() = if (isDark) Color(0xFFAAADBA) else Color(0xFF535663)
-
     /**
      * The chevron between a channel and a topic in a recipient bar, and in lists drawn like one:
      * the web app's --color-message-header-icon-non-interactive, black or white at 30%
@@ -233,7 +217,7 @@ data class ZulixColors(
      */
     val recipientBarChevron get() = (if (isDark) Color.White else Color.Black).copy(alpha = 0.3f)
 
-    /** Counts in every list but the Inbox's channels and a channel's topics: the web app's grey, over the row. */
+    /** Counts on a row of a list: the web app's grey. */
     val listBadge get() = badgeOn(row)
 
     /** The same grey over another [fill]. */
@@ -243,49 +227,13 @@ data class ZulixColors(
     val mutedBadge get() = BadgeColors(Color.Transparent, quietBadgeText)
 }
 
-/**
- * How much of a channel's color each shade gets, on the dark and light theme, all on
- * the web app's scale. [BAR] is the web app's recipient bar. [COUNT] goes a step
- * further toward the channel's icon color, the color the web app gives the channel's
- * icon on each theme: on dark that is half again the bar's amount, and on light, where
- * the bar is paler, a little under twice it. On a bar the count stands out a bit more
- * than the web app's grey counter does there, enough for pale and grey channels too, and
- * every palette color keeps 4.5:1 digits in the preferred color: white at 90% on dark,
- * the darkened icon color on light. On the rows the same count is the only color, which
- * is how a topic shows its channel.
- */
+/** How much of a channel's color a shade gets, on the dark and light theme, on the web app's scale. [BAR] is its recipient bar. */
 private enum class ChannelShade(val dark: Float, val light: Float) {
     BAR(0.38f, 0.22f),
-    COUNT(0.57f, 0.40f),
 }
 
 @Immutable
 data class BadgeColors(val fill: Color, val text: Color)
-
-/** People pick any color for a channel, so each is worked out once and kept. */
-private val channelBadges = ConcurrentHashMap<Pair<String, Boolean>, BadgeColors>()
-
-/** The color mixed with black in small steps until it reaches 4.5:1 on [fill]. */
-private fun darkenedUntilReadable(color: Color, fill: Color): Color {
-    for (step in 0..20) {
-        val candidate = lerpSrgb(color, Color.Black, step / 20f)
-        if (contrast(candidate, fill) >= 4.5f) return candidate
-    }
-    return Color.Black
-}
-
-/**
- * White where it reaches a contrast of 4.5:1, then a soft black, then pure black.
- * One of white and black always gets there, whatever the fill.
- */
-private fun digitsOn(fill: Color): Color {
-    val softBlack = Color(0xFF1A1A1A)
-    return when {
-        contrast(Color.White, fill) >= 4.5f -> Color.White
-        contrast(softBlack, fill) >= 4.5f -> softBlack
-        else -> Color.Black
-    }
-}
 
 private fun contrast(a: Color, b: Color): Float {
     val (light, dark) = a.luminance().let { la -> b.luminance().let { lb -> if (la > lb) la to lb else lb to la } }
@@ -303,8 +251,6 @@ private fun readable(hex: String): Color {
 }
 
 private fun parseHex(hex: String): Color = hex.removePrefix("#").toLongOrNull(16)?.let { Color(0xFF000000 or it) } ?: Color(0xFFC2C2C2)
-
-private fun lerpSrgb(from: Color, to: Color, amount: Float) = to.copy(alpha = amount).compositeOver(from)
 
 /** Mixes two colors in CIELAB, as the web app's colord does for recipient bars. */
 private fun lerpLab(from: Color, to: Color, amount: Float): Color {

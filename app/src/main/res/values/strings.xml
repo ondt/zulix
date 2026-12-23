@@ -85,18 +85,24 @@
         <item quantity="one">and <xliff:g id="count">%s</xliff:g> more</item>
         <item quantity="other">and <xliff:g id="count">%s</xliff:g> more</item>
     </plurals>
-    <!-- The Inbox's filter and empty states, in the web app's words (inbox_view.hbs, inbox_no_unreads.hbs). -->
-    <string name="inbox_filter">Filter: <xliff:g id="filter">%s</xliff:g></string>
-    <string name="inbox_filter_followed">Followed topics</string>
-    <string name="inbox_filter_followed_text">Only topics you follow</string>
-    <string name="inbox_filter_standard">Standard view</string>
-    <string name="inbox_filter_standard_text">All unmuted topics</string>
-    <string name="inbox_filter_all">All topics</string>
-    <string name="inbox_filter_all_text">Includes muted channels and topics</string>
+    <!-- The Inbox. What it says when it's empty is close to the web app's words (inbox_no_unreads.hbs). -->
+    <plurals name="inbox_summary">
+        <item quantity="one"><xliff:g id="unread">%1$d</xliff:g> unread in <xliff:g id="conversations">%2$d</xliff:g> conversation</item>
+        <item quantity="other"><xliff:g id="unread">%1$d</xliff:g> unread in <xliff:g id="conversations">%2$d</xliff:g> conversations</item>
+    </plurals>
+    <string name="inbox_nothing_unread">Nothing unread</string>
+    <string name="inbox_find">Find in the inbox</string>
+    <string name="inbox_show_muted">Show muted topics</string>
+    <string name="inbox_group_by_folder">Group channels by folder</string>
+    <string name="inbox_collapse_all">Collapse all channels</string>
+    <string name="inbox_expand_all">Expand all channels</string>
+    <string name="inbox_none_found">No unread conversation has that in its name</string>
     <string name="inbox_empty_title">There are no unread messages in your inbox.</string>
     <string name="inbox_empty_text">You might be interested in recent conversations.</string>
-    <string name="inbox_empty_followed_text">You can include topics you don\'t follow or view recent conversations.</string>
-    <string name="inbox_include_unfollowed">Include topics you don\'t follow</string>
+    <string name="inbox_empty_followed">Nothing unread in topics you follow or direct messages</string>
+    <string name="inbox_empty_mentions">No unread mentions of you</string>
+    <string name="inbox_empty_both">No unread mentions of you in topics you follow or direct messages</string>
+    <string name="inbox_show_all">Show all unread</string>
     <string name="inbox_view_recent">View recent conversations</string>
     <string name="recent_empty">No recent conversations</string>
     <string name="direct_empty">No direct messages yet</string>
@@ -795,7 +801,6 @@
     <string name="channel_touch_hold">Long press</string>
     <string name="channel_touch_topics">Topic list</string>
     <string name="channel_touch_fold">Collapse its topics</string>
-    <string name="channel_touch_fold_summary">Tapping the Direct messages heading then collapses those too.</string>
     <string name="settings_emojiset">Emoji theme</string>
     <string name="settings_emojiset_error">Couldn\'t change the emoji theme: <xliff:g id="reason">%s</xliff:g></string>
     <string name="settings_server">Zulip server, feature level <xliff:g id="level">%d</xliff:g></string>

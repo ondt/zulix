@@ -184,8 +184,10 @@ fun RealmState.leftOut(row: RecentConversation, filters: RecentFilters): List<Le
 }
 
 /** Whether the name has [query] from the field in it: the channel's and the topic's, or the people's. */
-fun RealmState.matches(row: RecentConversation, query: String): Boolean = query.isEmpty() ||
-    when (val conversation = row.conversation) {
+fun RealmState.matches(row: RecentConversation, query: String): Boolean = matches(row.conversation, query)
+
+fun RealmState.matches(conversation: Conversation, query: String): Boolean = query.isEmpty() ||
+    when (conversation) {
         is Conversation.Topic -> topicMatches(query, channels[conversation.channelId]?.name.orEmpty(), topicName(conversation.topic))
 
         is Conversation.Direct -> {

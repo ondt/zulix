@@ -283,9 +283,7 @@ private fun ChannelTouchChoices(
 /** Shows what's chosen, and opens the choices. */
 @Composable
 private fun ChannelActionRow(title: String, selected: ChannelAction, choices: List<ChannelAction>, onSelect: (ChannelAction) -> Unit) {
-    DialogChoiceRow(title, selected, choices, { stringResource(it.title) }, onSelect) { action ->
-        if (action == ChannelAction.FOLD) stringResource(R.string.channel_touch_fold_summary) else null
-    }
+    DialogChoiceRow(title, selected, choices, { stringResource(it.title) }, onSelect)
 }
 
 /** The same for how feeds look. */
@@ -323,7 +321,7 @@ private fun <T> DialogChoiceRow(
     choices: List<T>,
     name: @Composable (T) -> String,
     onSelect: (T) -> Unit,
-    summary: @Composable (T) -> String?,
+    summary: @Composable (T) -> String? = { null },
 ) {
     var isChoosing by rememberSaveable { mutableStateOf(false) }
     GroupRow(title, summary = name(selected), onClick = { isChoosing = true })

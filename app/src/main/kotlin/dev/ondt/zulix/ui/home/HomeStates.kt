@@ -17,7 +17,7 @@ import dev.ondt.zulix.core.recent.recentConversations
 import dev.ondt.zulix.core.recent.recentRows
 import dev.ondt.zulix.core.recent.widenings
 import dev.ondt.zulix.core.recent.widest
-import dev.ondt.zulix.core.session.InboxFilter
+import dev.ondt.zulix.core.session.InboxView
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.AppScope
 import dev.ondt.zulix.data.SessionState
@@ -118,7 +118,7 @@ class HomeStates @Inject constructor(
             .stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
 
         init {
-            val homeInputs = combine(session.state.filterNotNull(), session.store.newest, inboxSettings.filter(login.account), ::HomeInputs)
+            val homeInputs = combine(session.state.filterNotNull(), session.store.newest, inboxSettings.view(login.account), ::HomeInputs)
             val recentInputs = combine(
                 session.state.filterNotNull(),
                 session.store.newest,
@@ -213,14 +213,16 @@ class HomeStates @Inject constructor(
         }
     }
 
-    private class HomeInputs(val realm: RealmState, val saved: Map<Conversation, Message>?, val filter: InboxFilter) {
+    private class HomeInputs(val realm: RealmState, val saved: Map<Conversation, Message>?, val view: InboxView) {
         fun build(): HomeUiState {
-            val inbox = realm.inbox(filter)
+            val inbox = realm.inbox(view)
+            val standard = if (view == InboxView()) inbox else realm.inbox()
             return HomeUiState(
                 realm = realm,
                 inbox = inbox,
-                inboxFilter = filter,
-                inboxUnread = if (filter == InboxFilter.DEFAULT) inbox.unread else realm.inbox().unread,
+                inboxView = view,
+                inboxUnread = standard.unread,
+                directUnread = standard.direct.sumOf { it.unread },
                 channels = realm.channelGroups(),
                 direct = realm.directConversations(saved.orEmpty()),
                 mentions = realm.unreads.mentions.size,

@@ -1,5 +1,10 @@
 package dev.ondt.zulix.ui.home
 
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.ViewModel
@@ -8,16 +13,22 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulix.core.model.HomeLayout
 import dev.ondt.zulix.core.session.ConnectionStatus
-import dev.ondt.zulix.core.session.InboxFilter
+import dev.ondt.zulix.core.session.InboxView
 import dev.ondt.zulix.core.session.Presence
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.DraftStore
 import dev.ondt.zulix.data.SessionManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -27,13 +38,18 @@ data class HomeUiState(
     val realm: RealmState,
     val inbox: InboxList,
     /** What [inbox] lists. */
-    val inboxFilter: InboxFilter,
-    /** The Inbox tab's badge: unread in the standard view whatever the filter, as the web app's left sidebar counts. */
+    val inboxView: InboxView,
+    /** The Inbox tab's badge: unread in the standard view whatever [inboxView] is, as the web app's left sidebar counts. */
     val inboxUnread: Int,
+    /** The Direct messages tab's badge, whatever the Inbox shows too. */
+    val directUnread: Int,
     val channels: List<ChannelGroup>,
     val direct: List<ConversationRow>,
     val mentions: Int,
 )
+
+/** What of the Inbox has [query] in its name. */
+data class FoundInbox(val query: String, val inbox: InboxList)
 
 @HiltViewModel
 class HomeViewModel @Inject constructor(
@@ -76,11 +92,37 @@ class HomeViewModel @Inject constructor(
     /** What touching a channel does. Null for a moment at startup, as is [folded]. */
     val touches: StateFlow<ChannelTouches?> = channelTouches.touches
 
-    /** What's folded in the Inbox while touching a channel does that, see [InboxSettings.folded]. */
+    /** What's folded in the Inbox, see [InboxSettings.folded]. */
     val folded: StateFlow<Set<String>?> = inboxSettings.folded(login.account, viewModelScope)
 
-    fun toggleFolded(item: String) = inboxSettings.toggleFolded(login.account, item)
+    fun setFolded(items: Set<String>, isFolded: Boolean) = inboxSettings.setFolded(login.account, items, isFolded)
 
     /** Shows as soon as it's saved, a moment later. */
-    fun setInboxFilter(filter: InboxFilter) = inboxSettings.setFilter(login.account, filter)
+    fun changeInboxView(change: (InboxView) -> InboxView) = inboxSettings.changeView(login.account, change)
+
+    /** Whether the Inbox's View sheet is open. */
+    var isInboxViewOpen by mutableStateOf(false)
+
+    /** The text in "Find in the inbox", which isn't kept, as in the web app. */
+    val inboxField = TextFieldState()
+
+    /** From View > Find in the inbox until it's left: the field is then in place of the title. */
+    var isFindingInInbox by mutableStateOf(false)
+
+    /** What the Inbox shows with the text in its field, or null without any. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val foundInbox: StateFlow<FoundInbox?> = snapshotFlow { inboxField.text.toString().trim() }.flatMapLatest { query ->
+        if (query.isEmpty()) {
+            flowOf(null)
+        } else {
+            uiState.filterNotNull().map { FoundInbox(query, it.realm.inbox(it.inboxView, query)) }.conflate().flowOn(Dispatchers.Default)
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** As the web app's counts do: whole conversations, read. One is, with what this phone doesn't know of yet; several, by what was counted. */
+    fun markRead(rows: List<ConversationRow>) {
+        rows.singleOrNull()?.let { return session.markConversationRead(it.conversation) }
+        val unreads = session.state.value?.unreads ?: return
+        session.markRead(rows.flatMap { unreads.ids(it.conversation) })
+    }
 }

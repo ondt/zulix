@@ -96,7 +96,7 @@ internal fun rememberTopicTimes(realm: RealmState, now: Instant): TopicTimes {
 private val timeStyle: TextStyle @Composable get() = MaterialTheme.typography.bodySmall
 
 /** Of a muted topic: its name, icons and count. */
-private const val MUTED = 0.62f
+internal const val MUTED = 0.62f
 
 /** Of a muted topic's time, which is small and grey already: any less wouldn't be readable. */
 private const val MUTED_TIME = 0.95f
@@ -299,7 +299,7 @@ private fun Marks(row: ConversationRow) = Row(
 }
 
 @Composable
-private fun Mark(@DrawableRes icon: Int, description: Int) =
+internal fun Mark(@DrawableRes icon: Int, description: Int) =
     AppIcon(icon, Modifier, iconSize, ZulixTheme.colors.textMuted, stringResource(description))
 
 /** What the heading doesn't say already: under Yesterday, only the time of day. */
@@ -320,7 +320,7 @@ private fun Time(row: ConversationRow, section: TopicSection, times: TopicTimes,
     )
 }
 
-private val TopicVisibility.description
+internal val TopicVisibility.description
     get() = when (this) {
         TopicVisibility.MUTED -> R.string.muted
         TopicVisibility.UNMUTED -> R.string.topic_unmuted
@@ -331,7 +331,7 @@ private val TopicVisibility.description
 private val nameLine: Dp @Composable get() = with(LocalDensity.current) { MaterialTheme.typography.bodyLarge.lineHeight.toDp() }
 
 /** 18 dp, and larger with large text, but not as much. */
-private val iconSize: Dp @Composable get() = (18.dp * LocalDensity.current.fontScale).coerceIn(18.dp, 28.dp)
+internal val iconSize: Dp @Composable get() = (18.dp * LocalDensity.current.fontScale).coerceIn(18.dp, 28.dp)
 
 /** The last sender's, as big as the pictures in Recent at the usual font size. */
 private val PictureSize = 20.sp

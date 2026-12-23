@@ -172,9 +172,8 @@ private const val CROSSFADE_MS = 200
  * digits at 0.8571em of the base at normal weight, so 14sp there and 13sp in Roboto, on a box
  * of 18.5sp, with 4sp each side and 4sp corners. Like there it has no minimum width: every
  * digit of Roboto is as wide, so one digit is always a 15 by 18.5 pill. Callers
- * choose the colors from [dev.ondt.zulix.ui.theme.ZulixColors]: a channel's shade in the
- * Inbox ([dev.ondt.zulix.ui.theme.ZulixColors.inboxBadge]), the web app's grey elsewhere
- * ([dev.ondt.zulix.ui.theme.ZulixColors.listBadge]), or no fill for muted conversations
+ * choose the colors from [dev.ondt.zulix.ui.theme.ZulixColors]: the web app's grey
+ * ([dev.ondt.zulix.ui.theme.ZulixColors.badgeOn]), or no fill for muted conversations
  * ([dev.ondt.zulix.ui.theme.ZulixColors.mutedBadge]). Every size is in sp, so the box
  * grows with the phone's font size instead of clipping the digits.
  */

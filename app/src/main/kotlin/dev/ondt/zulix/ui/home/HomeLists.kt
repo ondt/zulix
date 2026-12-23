@@ -4,7 +4,8 @@ import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.TopicVisibility
-import dev.ondt.zulix.core.session.InboxFilter
+import dev.ondt.zulix.core.recent.matches
+import dev.ondt.zulix.core.session.InboxView
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.inboxConversations
 import java.time.Instant
@@ -39,7 +40,11 @@ data class InboxChannel(val channel: Channel, val unread: Int, val topics: List<
 
 data class InboxList(val direct: List<ConversationRow>, val sections: List<Pair<ChannelSection, List<InboxChannel>>>) {
     val isEmpty get() = direct.isEmpty() && sections.isEmpty()
-    val unread get() = direct.sumOf { it.unread } + sections.sumOf { (_, channels) -> channels.sumOf { it.unread } }
+    val channels get() = sections.flatMap { (_, channels) -> channels }
+
+    /** How many conversations it lists, folded away or not, and how much is unread in them. */
+    val size = direct.size + channels.sumOf { it.topics.size }
+    val unread = direct.sumOf { it.unread } + channels.sumOf { it.unread }
 }
 
 private fun RealmState.row(conversation: Conversation, lastMessage: Message? = null) = ConversationRow(
@@ -52,11 +57,11 @@ private fun RealmState.row(conversation: Conversation, lastMessage: Message? = n
 )
 
 /**
- * Unread conversations that [filter] lets through. A channel's count is only of the topics
+ * Unread conversations that [view] lets through and, with a [query], have it in their name. A channel's count is only of the topics
  * listed under it, and a channel without any isn't listed, as in the web app.
  */
-fun RealmState.inbox(filter: InboxFilter = InboxFilter.DEFAULT): InboxList {
-    val visible = inboxConversations(filter)
+fun RealmState.inbox(view: InboxView = InboxView(), query: String = ""): InboxList {
+    val visible = inboxConversations(view).filter { matches(it, query) }
     val topics = visible.filterIsInstance<Conversation.Topic>()
         .groupBy({ it.channelId }, { row(it) })
     val inboxChannels = topics.map { (id, rows) ->

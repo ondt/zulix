@@ -6,6 +6,7 @@ import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.model.UserSettings
 import dev.ondt.zulix.core.session.InboxFilter
+import dev.ondt.zulix.core.session.InboxView
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.Unreads
 import dev.ondt.zulix.core.session.inboxConversations
@@ -101,8 +102,8 @@ class InboxFilterTest {
     @Test
     fun `the choice is saved under the web app's names and anything else is the standard view`() {
         assertEquals(listOf("followed_topics", "unmuted_topics", "all_topics"), InboxFilter.entries.map { it.key })
-        assertEquals(InboxFilter.ALL, InboxFilter.of("all_topics"))
-        assertEquals(InboxFilter.STANDARD, InboxFilter.of(null))
-        assertEquals(InboxFilter.STANDARD, InboxFilter.of("unread_topics"))
+        assertEquals(InboxFilter.ALL, InboxView.of("all_topics").filter)
+        assertEquals(InboxFilter.STANDARD, InboxView.of(null).filter)
+        assertEquals(InboxFilter.STANDARD, InboxView.of("unread_topics").filter)
     }
 }

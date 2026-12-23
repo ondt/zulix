@@ -7,7 +7,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
 import dagger.hilt.android.qualifiers.ApplicationContext
-import dev.ondt.zulix.core.session.InboxFilter
+import dev.ondt.zulix.core.session.InboxView
 import dev.ondt.zulix.data.Account
 import dev.ondt.zulix.data.AppScope
 import kotlinx.coroutines.CoroutineScope
@@ -27,7 +27,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * The Inbox's filter and what's folded in it, kept on this phone for each account. The web app keeps
+ * What the Inbox shows and what's folded in it, kept on this phone for each account. The web app keeps
  * them in the browser's local storage ("inbox-filters" and "inbox_collapsed_containers" in
  * inbox_ui.ts), so they aren't Zulip settings and aren't shared with your other devices.
  */
@@ -35,10 +35,10 @@ import javax.inject.Singleton
 class InboxSettings @Inject constructor(@ApplicationContext context: Context, @AppScope private val scope: CoroutineScope) {
     private val store = PreferenceDataStoreFactory.create { context.preferencesDataStoreFile("inbox_view") }
 
-    fun filter(account: Account): Flow<InboxFilter> = store.data.map { InboxFilter.of(it[key(account)]) }.distinctUntilChanged()
+    fun view(account: Account): Flow<InboxView> = store.data.map { InboxView.of(it[key(account)]) }.distinctUntilChanged()
 
-    fun setFilter(account: Account, filter: InboxFilter) {
-        scope.launch { store.edit { it[key(account)] = filter.key } }
+    fun changeView(account: Account, change: (InboxView) -> InboxView) {
+        scope.launch { store.edit { it[key(account)] = change(InboxView.of(it[key(account)])).key } }
     }
 
     /** By the names of their keys, or null for a moment at startup. */
@@ -66,10 +66,10 @@ class InboxSettings @Inject constructor(@ApplicationContext context: Context, @A
     }
 
     /** Shows at once and is saved in the background. */
-    fun toggleFolded(account: Account, item: String) = allFolded.update { all ->
+    fun setFolded(account: Account, items: Set<String>, isFolded: Boolean) = allFolded.update { all ->
         all?.let {
             val folded = it[foldedKey(account)].orEmpty()
-            it + (foldedKey(account) to if (item in folded) folded - item else folded + item)
+            it + (foldedKey(account) to if (isFolded) folded + items else folded - items)
         }
     }
 
