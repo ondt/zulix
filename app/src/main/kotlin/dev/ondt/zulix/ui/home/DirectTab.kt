@@ -60,7 +60,8 @@ import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.Mark
 import dev.ondt.zulix.ui.components.MentionMark
-import dev.ondt.zulix.ui.components.SwitchRow
+import dev.ondt.zulix.ui.components.PlainRow
+import dev.ondt.zulix.ui.components.PlainSwitch
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.ViewSheet
 import dev.ondt.zulix.ui.components.groupItems
@@ -187,21 +188,18 @@ private fun DirectViewSheet(viewModel: DirectViewModel, onOpenFeed: () -> Unit) 
     val scope = rememberCoroutineScope()
     val reset = { viewModel.isOnlyUnread = false }
     ViewSheet({ viewModel.isViewOpen = false }, reset.takeIf { viewModel.isOnlyUnread }, sheet) {
-        SwitchRow(R.string.recent_only_unread, viewModel.isOnlyUnread, { viewModel.isOnlyUnread = it })
-        Row(
-            Modifier.fillMaxWidth().clickable(role = Role.Button) {
+        PlainSwitch(stringResource(R.string.recent_only_unread), viewModel.isOnlyUnread, { viewModel.isOnlyUnread = it })
+        PlainRow(
+            stringResource(R.string.direct_message_feed),
+            {
                 scope.launch {
                     sheet.hide()
                     viewModel.isViewOpen = false
                     onOpenFeed()
                 }
-            }.heightIn(min = 56.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(stringResource(R.string.direct_message_feed), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-            AppIcon(R.drawable.ic_symbol_chevron_right, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+            },
+            end = { AppIcon(R.drawable.ic_symbol_chevron_right) },
+        )
     }
 }
 

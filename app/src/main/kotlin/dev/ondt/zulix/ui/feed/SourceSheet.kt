@@ -40,6 +40,9 @@ import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.MainButton
 import dev.ondt.zulix.ui.components.ServerContent
 import dev.ondt.zulix.ui.components.ServerContentView
+import dev.ondt.zulix.ui.components.SheetCopyButtons
+import dev.ondt.zulix.ui.components.SheetMargin
+import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.rememberFullSheetState
@@ -70,12 +73,7 @@ fun SourceSheet(source: ServerContent<String>, copy: suspend (String) -> Unit, o
         }
     }
     AppBottomSheet(::dismiss, sheet) {
-        Text(
-            stringResource(R.string.source_title),
-            Modifier.padding(horizontal = 20.dp).padding(bottom = 12.dp).semantics { heading() },
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
+        SheetTitle(stringResource(R.string.source_title))
         HorizontalDivider()
         // The buttons keep their place below a long text, which scrolls.
         // The sheet grows smoothly to its height as it comes in.
@@ -84,22 +82,13 @@ fun SourceSheet(source: ServerContent<String>, copy: suspend (String) -> Unit, o
                 SelectionContainer(Modifier.verticalScroll(rememberScrollState())) {
                     Text(
                         text,
-                        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+                        Modifier.fillMaxWidth().padding(horizontal = SheetMargin, vertical = 12.dp),
                         style = messageTextStyle,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                 }
             }
         }
-        HorizontalDivider()
-        FlowRow(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-        ) {
-            TextAction(stringResource(R.string.close), { close() })
-            source.value?.let { text ->
-                MainButton(stringResource(R.string.source_copy), { close { copy(text) } })
-            }
-        }
+        SheetCopyButtons({ close() }, source.value?.let { text -> { close { copy(text) } } })
     }
 }

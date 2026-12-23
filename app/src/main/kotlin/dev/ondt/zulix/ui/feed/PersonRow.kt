@@ -24,10 +24,11 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
+import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.theme.ZulixTheme
 
 internal object PersonRowSizes {
-    val SidePadding = 20.dp
+    val SidePadding = SheetMargin
     val VerticalPadding = 8.dp
     val Avatar = 40.dp
 

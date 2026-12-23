@@ -29,6 +29,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
+import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.model.isResolved
@@ -40,6 +41,9 @@ import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.ChannelSquare
 import dev.ondt.zulix.ui.components.ChoiceGroup
+import dev.ondt.zulix.ui.components.PlainRow
+import dev.ondt.zulix.ui.components.SheetMargin
+import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.rememberNotYet
 import dev.ondt.zulix.ui.components.topicNameText
 import kotlinx.coroutines.launch
@@ -75,29 +79,12 @@ internal fun TopicSheet(
     val isOpen = channel?.isArchived == false
     AppBottomSheet(onDismiss, sheet) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-            Text(
+            SheetTitle(
                 conversationName(conversation, realm),
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp).semantics { heading() },
-                maxLines = 4,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.titleLarge,
                 fontStyle = conversation.nameStyle,
+                maxLines = 4,
+                below = topic?.let { { ChannelName(it.channelId, channel) } },
             )
-            if (topic != null) {
-                Row(
-                    Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ChannelSquare(channel, 24.dp)
-                    Text(
-                        channel?.name ?: stringResource(R.string.unknown_channel),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                }
-            }
             // The web app's switcher; Unmute only where it means something, as there. Since Zulip 7.0.
             if (topic != null && isOpen && topic.channelId in realm.channels && realm.featureLevel >= 170) {
                 val visibility = realm.visibility(topic)
@@ -107,7 +94,7 @@ internal fun TopicSheet(
                     TopicVisibility.UNMUTED.takeIf { channel.isMuted || visibility == TopicVisibility.UNMUTED },
                     TopicVisibility.FOLLOWED,
                 )
-                Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp)) {
+                Column(Modifier.padding(horizontal = SheetMargin)) {
                     ChoiceGroup(
                         choices.map { it to stringResource(it.label) },
                         visibility,
@@ -118,7 +105,11 @@ internal fun TopicSheet(
             }
             Column(Modifier.padding(top = 8.dp, bottom = 8.dp)) {
                 if (realm.unreads.count(conversation) > 0) {
-                    SheetAction(R.string.mark_all_read, R.drawable.ic_symbol_mark_chat_read) { close(then = { onMarkRead() }) }
+                    PlainRow(
+                        stringResource(R.string.mark_all_read),
+                        { close(then = { onMarkRead() }) },
+                        icon = R.drawable.ic_symbol_mark_chat_read,
+                    )
                 }
                 if (topic != null) TopicActions(topic, realm, isOpen, link, notYet) { text -> close { clipboard.setClipEntry(text) } }
             }
@@ -140,13 +131,21 @@ private fun TopicActions(
 ) {
     // The web app offers it for any topic but the general chat, which has no name to put the check on.
     if (isOpen && topic.topic.isNotEmpty()) {
-        SheetAction(if (topic.isResolved) R.string.topic_unresolve else R.string.topic_resolve, R.drawable.ic_symbol_check, notYet)
+        PlainRow(
+            stringResource(if (topic.isResolved) R.string.topic_unresolve else R.string.topic_resolve),
+            notYet,
+            icon = R.drawable.ic_symbol_check,
+        )
     }
     if (link != null) {
-        SheetAction(R.string.copy_link_to_topic, R.drawable.ic_symbol_link) { onCopy(ClipEntry(ClipData.newPlainText(null, link))) }
+        PlainRow(
+            stringResource(R.string.copy_link_to_topic),
+            { onCopy(ClipEntry(ClipData.newPlainText(null, link))) },
+            icon = R.drawable.ic_symbol_link,
+        )
     }
-    SheetAction(R.string.topic_view_links, R.drawable.ic_symbol_dataset_linked, notYet)
-    if (realm.starred.isNotEmpty()) SheetAction(R.string.topic_unstar_all, R.drawable.ic_symbol_star, notYet)
+    PlainRow(stringResource(R.string.topic_view_links), notYet, icon = R.drawable.ic_symbol_dataset_linked)
+    if (realm.starred.isNotEmpty()) PlainRow(stringResource(R.string.topic_unstar_all), notYet, icon = R.drawable.ic_symbol_star)
     val channel = realm.channel(topic.channelId) ?: return
     val move = when {
         realm.canMoveOutOf(channel) -> R.string.topic_move
@@ -154,17 +153,17 @@ private fun TopicActions(
         else -> return
     }
     HorizontalDivider(Modifier.padding(vertical = 8.dp))
-    SheetAction(move, R.drawable.ic_symbol_drive_file_move, notYet)
+    PlainRow(stringResource(move), notYet, icon = R.drawable.ic_symbol_drive_file_move)
 }
 
 @Composable
-private fun SheetAction(text: Int, @DrawableRes icon: Int, onClick: () -> Unit) = Row(
-    Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 8.dp),
-    horizontalArrangement = Arrangement.spacedBy(16.dp),
+private fun ChannelName(channelId: Int, channel: Channel?) = Row(
+    Modifier.padding(top = 4.dp),
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    AppIcon(icon, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-    Text(stringResource(text), style = MaterialTheme.typography.bodyLarge)
+    ChannelSquare(channel, 24.dp)
+    Text(channel?.name ?: stringResource(R.string.unknown_channel), maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 /** The topic, or the names in a direct conversation as the web app sorts them. */

@@ -29,6 +29,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
@@ -46,6 +47,8 @@ import dev.ondt.zulix.core.session.reactor
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.ServerContent
 import dev.ondt.zulix.ui.components.ServerContentView
+import dev.ondt.zulix.ui.components.SheetMargin
+import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
@@ -56,8 +59,6 @@ import java.text.Collator
 
 /** Zulip's own bot, whose messages have no read receipts. */
 private const val NOTIFICATION_BOT = "notification-bot@zulip.com"
-
-private val SidePadding = PersonRowSizes.SidePadding
 
 /** So that the sheet doesn't jump much as the people come in. */
 private val MinHeight = 168.dp
@@ -83,21 +84,15 @@ fun ReadReceiptsSheet(message: Message, realm: RealmState, readers: ServerConten
     // Opens in full, as the list's height is limited below.
     AppBottomSheet(::close, rememberFullSheetState()) {
         val ids = readers.value
-        Column(Modifier.fillMaxWidth().padding(start = SidePadding, end = SidePadding, bottom = 8.dp).animateContentSize()) {
-            Text(
-                stringResource(R.string.read_receipts),
-                Modifier.semantics { heading() },
-                color = MaterialTheme.colorScheme.onSurface,
-                style = MaterialTheme.typography.titleMedium,
-            )
+        SheetTitle(AnnotatedString(stringResource(R.string.read_receipts)), Modifier.animateContentSize(), below = {
             when {
-                note != null -> Info(note)
-                ids?.isEmpty() == true -> Info(stringResource(R.string.read_receipts_nobody))
+                note != null -> Text(note)
+                ids?.isEmpty() == true -> Text(stringResource(R.string.read_receipts_nobody))
                 ids != null -> ReadBy(ids.size)
             }
-        }
+        })
         if (note != null || ids?.isEmpty() == true) {
-            Box(Modifier.padding(bottom = SidePadding))
+            Box(Modifier.padding(bottom = SheetMargin))
         } else {
             // The sheet grows smoothly to the people's height as they come in.
             Box(Modifier.animateContentSize()) {
@@ -119,10 +114,6 @@ fun ReadReceiptsSheet(message: Message, realm: RealmState, readers: ServerConten
     }
 }
 
-@Composable
-private fun Info(text: String) =
-    Text(text, Modifier.padding(top = 4.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
-
 /** "This message has been read by 3 people:", where "read" opens the help page. */
 @Composable
 private fun ReadBy(count: Int) {
@@ -143,9 +134,6 @@ private fun ReadBy(count: Int) {
                 append(text.substring(start + read.length))
             }
         },
-        Modifier.padding(top = 4.dp),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        style = MaterialTheme.typography.bodySmall,
     )
 }
 

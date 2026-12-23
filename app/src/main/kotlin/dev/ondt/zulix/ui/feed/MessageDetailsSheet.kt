@@ -31,6 +31,9 @@ import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.store.StoredMessage
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.MainButton
+import dev.ondt.zulix.ui.components.SheetCopyButtons
+import dev.ondt.zulix.ui.components.SheetMargin
+import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.components.withTopicCheck
@@ -65,32 +68,20 @@ fun MessageDetailsSheet(
         }
     }
     AppBottomSheet(onDismiss, sheet) {
-        Text(
-            stringResource(R.string.message_details),
-            Modifier.padding(horizontal = 20.dp).padding(bottom = 12.dp).semantics { heading() },
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
+        SheetTitle(stringResource(R.string.message_details))
         HorizontalDivider()
         // The buttons keep their place below a long text, which scrolls.
         Column(Modifier.weight(1f, fill = false).fillMaxWidth()) {
             SelectionContainer(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
                     remember(text) { text.withTopicCheck((message.conversation as? Conversation.Topic)?.topic) },
-                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = SheetMargin, vertical = 12.dp),
                     style = monospaceStyle,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }
         }
-        HorizontalDivider()
-        FlowRow(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-        ) {
-            TextAction(stringResource(R.string.close), { close() })
-            MainButton(stringResource(R.string.source_copy), { close { copy(text) } })
-        }
+        SheetCopyButtons({ close() }, { close { copy(text) } })
     }
 }
 

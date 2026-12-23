@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
@@ -44,6 +45,8 @@ import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.RequestButton
 import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.ServerRequest
+import dev.ondt.zulix.ui.components.SheetMargin
+import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.content.InterelementSpace
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
@@ -87,8 +90,6 @@ internal fun ReminderMarks(reminders: List<Reminder>, onOpen: (Reminder) -> Unit
         }
     }
 
-private val SidePadding = 20.dp
-
 /**
  * One reminder as the web app's list of them shows it (reminder_list.hbs): its time, what
  * Notification Bot will send, and deleting it. It closes when the reminder is gone, whether you
@@ -115,25 +116,12 @@ fun ReminderSheet(reminder: Reminder, request: ServerRequest, viewModel: FeedVie
     }
     val shown = latest ?: reminder
     AppBottomSheet(::close, sheet) {
-        FlowRow(
-            Modifier.fillMaxWidth().padding(horizontal = SidePadding).padding(bottom = 12.dp).semantics(mergeDescendants = true) {
-                heading()
-            },
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                stringResource(R.string.reminder_from),
-                Modifier.padding(end = 12.dp),
-                color = MaterialTheme.colorScheme.onSurface,
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Text(fullDateTime(shown.at), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-        }
+        SheetTitle(AnnotatedString(stringResource(R.string.reminder_from)), below = { Text(fullDateTime(shown.at)) })
         HorizontalDivider()
         // The button keeps its place below a long message, which scrolls.
         Column(
             Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).fillMaxWidth()
-                .padding(horizontal = SidePadding, vertical = 12.dp),
+                .padding(horizontal = SheetMargin, vertical = 12.dp),
             Arrangement.spacedBy(12.dp),
         ) {
             if (shown.hasFailed) Text(stringResource(R.string.reminder_failed), color = MaterialTheme.colorScheme.error)

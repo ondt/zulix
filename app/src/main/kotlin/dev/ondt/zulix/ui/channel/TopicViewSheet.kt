@@ -30,8 +30,9 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.ChoiceGroup
 import dev.ondt.zulix.ui.components.PillField
+import dev.ondt.zulix.ui.components.PlainSwitch
 import dev.ondt.zulix.ui.components.SheetHeading
-import dev.ondt.zulix.ui.components.SwitchRow
+import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.ViewSheet
 import kotlinx.coroutines.launch
 
@@ -58,18 +59,22 @@ internal fun TopicViewSheet(view: TopicView, viewModel: ChannelTopicsViewModel, 
         SheetHeading(R.string.topics_state)
         ChoiceGroup(ResolvedFilter.entries.map { it to stringResource(it.label) }, view.resolved, { chosen ->
             viewModel.changeView { it.copy(resolved = chosen) }
-        })
+        }, Modifier.padding(horizontal = SheetMargin))
         SheetHeading(R.string.recent_followed)
         ChoiceGroup(FollowedFilter.entries.map { it to stringResource(it.label) }, view.followed, { chosen ->
             viewModel.changeView { it.copy(followed = chosen) }
-        })
+        }, Modifier.padding(horizontal = SheetMargin))
         Spacer(Modifier.heightIn(min = 12.dp))
-        SwitchRow(R.string.topics_only_unread, view.onlyUnread, { on -> viewModel.changeView { it.copy(onlyUnread = on) } })
-        SwitchRow(R.string.topics_hide_muted, view.hideMuted, { on -> viewModel.changeView { it.copy(hideMuted = on) } })
+        PlainSwitch(
+            stringResource(R.string.topics_only_unread),
+            view.onlyUnread,
+            { on -> viewModel.changeView { it.copy(onlyUnread = on) } },
+        )
+        PlainSwitch(stringResource(R.string.topics_hide_muted), view.hideMuted, { on -> viewModel.changeView { it.copy(hideMuted = on) } })
         SheetHeading(R.string.recent_sort_by)
         ChoiceGroup(TopicSort.entries.map { it to stringResource(it.label) }, view.sort, { chosen ->
             viewModel.changeView { it.copy(sort = chosen) }
-        })
+        }, Modifier.padding(horizontal = SheetMargin))
     }
 }
 
@@ -82,7 +87,7 @@ private fun FindField(field: TextFieldState, onFocus: () -> Unit, onDone: () -> 
         stringResource(R.string.topics_find),
         clearLabel = stringResource(R.string.recent_clear_filter),
         isActive = false,
-        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).onFocusChanged { if (it.isFocused) onFocus() },
+        modifier = Modifier.fillMaxWidth().padding(horizontal = SheetMargin).onFocusChanged { if (it.isFocused) onFocus() },
         onKeyboardAction = { onDone() },
         container = container,
         activeContainer = container,

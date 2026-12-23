@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -58,57 +59,16 @@ fun ViewSheet(
     summary: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) = AppBottomSheet(onDismiss, sheet) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = SheetMargin).withoutSpaceAbove(MaterialTheme.typography.titleLarge.lineHeight).heightIn(
-            min = 48.dp,
-        ),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            stringResource(R.string.recent_view),
-            Modifier.semantics { heading() },
-            style = MaterialTheme.typography.titleLarge,
-        )
-        Text(
-            summary.orEmpty(),
-            Modifier.weight(1f).padding(start = 12.dp),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        if (onReset != null) {
-            TextAction(stringResource(R.string.recent_reset), onReset)
-        }
-    }
+    SheetTitle(
+        AnnotatedString(stringResource(R.string.recent_view)),
+        aside = summary.orEmpty(),
+        end = onReset?.let { { TextAction(stringResource(R.string.recent_reset), it) } },
+    )
     Column(
-        Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(
-            start = SheetMargin,
-            end = SheetMargin,
-            bottom = 24.dp,
-        ),
+        Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
         content = content,
     )
 }
-
-/** Where a sheet's title and controls begin. */
-val SheetMargin = 16.dp
-
-/**
- * Lays out a row centered on one line of text, [line] high, as if it began at that line. The button beside
- * the title is taller than it, and the handle already has Material's space below it, as in the other sheets.
- */
-private fun Modifier.withoutSpaceAbove(line: TextUnit) = layout { measurable, constraints ->
-    val row = measurable.measure(constraints)
-    val above = ((row.height - line.roundToPx()) / 2).coerceAtLeast(0)
-    layout(row.width, row.height - above) { row.place(0, -above) }
-}
-
-@Composable
-fun SheetHeading(text: Int) = Text(
-    stringResource(text),
-    Modifier.padding(top = 16.dp, bottom = 4.dp).semantics { heading() },
-    color = MaterialTheme.colorScheme.onSurfaceVariant,
-    style = MaterialTheme.typography.labelLarge,
-)
 
 /**
  * One of a few: Material's connected buttons, each as wide as its label needs. The chosen one has a
@@ -120,9 +80,10 @@ fun <T> ChoiceGroup(
     choices: List<Pair<T, String>>,
     chosen: T,
     onChoose: (T) -> Unit,
+    modifier: Modifier = Modifier,
     icon: ((T) -> Int)? = null,
     ifTooWide: (@Composable () -> Unit)? = null,
-) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+) = BoxWithConstraints(modifier.fillMaxWidth()) {
     val measurer = rememberTextMeasurer()
     val style = MaterialTheme.typography.labelLarge
     val density = LocalDensity.current
@@ -192,26 +153,4 @@ private fun RadioRow(label: String, isChosen: Boolean, @DrawableRes icon: Int?, 
     RadioButton(isChosen, onClick = null)
     if (icon != null) AppIcon(icon, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     Text(label, Modifier.padding(vertical = 4.dp), style = MaterialTheme.typography.bodyLarge)
-}
-
-/** [notNow]: why it can't be changed at the moment. */
-@Composable
-fun SwitchRow(title: Int, isOn: Boolean, onChange: (Boolean) -> Unit, isEnabled: Boolean = true, summary: String? = null) {
-    val colors = MaterialTheme.colorScheme
-    Row(
-        Modifier.fillMaxWidth().toggleable(isOn, isEnabled, Role.Switch, onValueChange = onChange).heightIn(min = 56.dp)
-            .padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalAlignment = ListItemDefaults.verticalAlignment(),
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                stringResource(title),
-                color = if (isEnabled) colors.onSurface else colors.onSurface.copy(alpha = 0.38f),
-                style = MaterialTheme.typography.bodyLarge,
-            )
-            if (summary != null) Text(summary, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-        }
-        Switch(isOn, onCheckedChange = null, enabled = isEnabled)
-    }
 }

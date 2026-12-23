@@ -40,9 +40,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -66,6 +68,7 @@ import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.PillField
 import dev.ondt.zulix.ui.components.SheetMargin
+import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.topicNameText
@@ -120,23 +123,26 @@ private fun PickerSheet(onDismiss: () -> Unit, onBack: (() -> Unit)? = null, con
     }
 
 @Composable
-private fun SheetTitle(text: String, onBack: (() -> Unit)? = null, picture: (@Composable () -> Unit)? = null) = Row(
-    Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(
-        start = if (onBack == null) SheetMargin else 4.dp,
-        end = SheetMargin,
-        bottom = 4.dp,
-    ),
-    verticalAlignment = Alignment.CenterVertically,
-) {
-    if (onBack != null) AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.back), onBack)
-    if (picture != null) Box(Modifier.padding(start = if (onBack == null) 0.dp else 4.dp, end = 12.dp)) { picture() }
-    Text(
-        text,
-        Modifier.weight(1f).semantics { heading() },
-        style = MaterialTheme.typography.titleLarge,
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
-    )
+private fun PickerTitle(text: String, onBack: (() -> Unit)? = null, picture: (@Composable () -> Unit)? = null) = SheetTitle(
+    AnnotatedString(text),
+    maxLines = 2,
+    start = if (onBack == null && picture == null) {
+        null
+    } else {
+        {
+            if (onBack != null) {
+                // Its icon, not its touch area, begins where titles do.
+                AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.back), onBack, Modifier.startingAtIcon())
+            }
+            picture?.invoke()
+        }
+    },
+)
+
+private fun Modifier.startingAtIcon() = layout { measurable, constraints ->
+    val button = measurable.measure(constraints)
+    val space = 12.dp.roundToPx()
+    layout(button.width - space, button.height) { button.placeRelative(-space, 0) }
 }
 
 /** Filters the list below it. */
@@ -193,7 +199,7 @@ private fun PickPerson(realm: RealmState, viewModel: SearchViewModel, onPick: (L
     val back = { pickedId = null }
     PickerSheet(onDismiss, back.takeIf { person != null }) {
         if (person == null) {
-            SheetTitle(stringResource(R.string.search_person))
+            PickerTitle(stringResource(R.string.search_person))
             FilterField(query, stringResource(R.string.search_filter_people))
             val recent = remember { viewModel.recentPeople(realm) }
             ChoiceList(
@@ -217,7 +223,7 @@ private fun PickPerson(realm: RealmState, viewModel: SearchViewModel, onPick: (L
             return@PickerSheet
         }
         val isSelf = person == realm.selfUserId
-        SheetTitle(realm.userName(person), back) { Avatar(realm.users[person]?.avatarUrl?.let { absoluteUrl(it) }, 32.dp) }
+        PickerTitle(realm.userName(person), back) { Avatar(realm.users[person]?.avatarUrl?.let { absoluteUrl(it) }, 32.dp) }
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Choices(
                 listOfNotNull(
@@ -257,7 +263,7 @@ private fun PickChannel(realm: RealmState, viewModel: SearchViewModel, onPick: (
             Topics(channel, realm, viewModel, back) { onPick(listOf(SearchTerm.InChannel(channel.id), SearchTerm.Topic(it))) }
             return@PickerSheet
         }
-        SheetTitle(stringResource(R.string.search_channel))
+        PickerTitle(stringResource(R.string.search_channel))
         FilterField(query, stringResource(R.string.search_filter_channels))
         val recent = remember { viewModel.recentChannels(realm) }
         ChoiceList(
@@ -295,7 +301,7 @@ private fun Topics(channel: Channel, realm: RealmState, viewModel: SearchViewMod
     }
     val now = remember { Instant.now() }
     val use24Hour = use24HourTime(realm.settings)
-    SheetTitle(channel.name, onBack) { ChannelSquare(channel, 32.dp, plainSize = 24.dp) }
+    PickerTitle(channel.name, onBack) { ChannelSquare(channel, 32.dp, plainSize = 24.dp) }
     FilterField(query, stringResource(R.string.search_filter_topics))
     LazyColumn(contentPadding = PaddingValues(top = 4.dp)) {
         groupItems(shown, key = { it.name }) { topic, shapes ->
@@ -330,7 +336,7 @@ private fun Choices(choices: List<PickerChoice>, onPick: (List<SearchTerm>) -> U
 private fun ChoiceSheet(@StringRes title: Int, choices: List<PickerChoice>, onPick: (List<SearchTerm>) -> Unit, onDismiss: () -> Unit) =
     PickerSheet(onDismiss) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            SheetTitle(stringResource(title))
+            PickerTitle(stringResource(title))
             Choices(choices, onPick)
         }
     }

@@ -22,6 +22,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.content.parseMessageContent
@@ -34,6 +35,8 @@ import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.ArchivedMark
 import dev.ondt.zulix.ui.components.ChannelSquare
 import dev.ondt.zulix.ui.components.MenuAction
+import dev.ondt.zulix.ui.components.SheetMargin
+import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.MessageContentView
 import dev.ondt.zulix.ui.content.closingFirst
@@ -41,8 +44,6 @@ import dev.ondt.zulix.ui.theme.MessageFont
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import java.text.Collator
 import java.time.Instant
-
-private val SidePadding = 20.dp
 
 /** Opens [ChannelInfoSheet] from a channel's menu. */
 @Composable
@@ -57,21 +58,15 @@ fun channelInfoAction(onClick: () -> Unit) = MenuAction(stringResource(R.string.
 @Composable
 fun ChannelInfoSheet(channel: Channel, realm: RealmState, onDismiss: () -> Unit) =
     AppBottomSheet(onDismiss, rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = SidePadding).padding(bottom = 12.dp)
-                .semantics(mergeDescendants = true) { heading() },
-            Arrangement.spacedBy(12.dp),
-            Alignment.CenterVertically,
-        ) {
-            val style = MaterialTheme.typography.titleMedium
-            ChannelSquare(channel, 28.dp, plainSize = 20.dp)
-            Text(channel.name, Modifier.weight(1f, fill = false), color = MaterialTheme.colorScheme.onSurface, style = style)
-            if (channel.isArchived) ArchivedMark(style)
-        }
+        SheetTitle(
+            AnnotatedString(channel.name),
+            start = { ChannelSquare(channel, 28.dp, plainSize = 24.dp) },
+            end = if (channel.isArchived) ({ ArchivedMark(MaterialTheme.typography.titleLarge) }) else null,
+        )
         HorizontalDivider()
         Column(
             Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).fillMaxWidth()
-                .padding(horizontal = SidePadding, vertical = 12.dp),
+                .padding(horizontal = SheetMargin, vertical = 12.dp),
             Arrangement.spacedBy(16.dp),
         ) {
             Description(channel, onDismiss)

@@ -54,6 +54,9 @@ import dev.ondt.zulix.core.content.CodePlaygrounds
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.MainButton
+import dev.ondt.zulix.ui.components.SheetCopyButtons
+import dev.ondt.zulix.ui.components.SheetMargin
+import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
@@ -96,17 +99,9 @@ fun SelectTextSheet(message: Message, text: String, onDismiss: () -> Unit) {
         }
     }
     AppBottomSheet(onDismiss, sheet) {
-        Text(
-            stringResource(R.string.action_select_text),
-            Modifier.padding(horizontal = 20.dp).semantics { heading() },
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Text(
-            stringResource(R.string.select_text_hint),
-            Modifier.padding(horizontal = 20.dp).padding(bottom = 12.dp),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        SheetTitle(
+            AnnotatedString(stringResource(R.string.action_select_text)),
+            below = { Text(stringResource(R.string.select_text_hint)) },
         )
         HorizontalDivider()
         val context = LocalContext.current
@@ -162,7 +157,7 @@ fun SelectTextSheet(message: Message, text: String, onDismiss: () -> Unit) {
                                 LocalIsSelectable provides true,
                                 LocalTextStyle provides messageTextStyle.copy(color = MaterialTheme.colorScheme.onSurface),
                             ) {
-                                val place = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)
+                                val place = Modifier.fillMaxWidth().padding(horizontal = SheetMargin, vertical = 12.dp)
                                 if (message.submessages.isEmpty()) {
                                     MessageContentView(message.content, place)
                                 } else {
@@ -186,18 +181,7 @@ fun SelectTextSheet(message: Message, text: String, onDismiss: () -> Unit) {
                 selectedText = place?.text.orEmpty()
             }
         }
-        HorizontalDivider()
-        FlowRow(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-        ) {
-            TextAction(stringResource(R.string.close), { close() })
-            MainButton(
-                stringResource(R.string.source_copy),
-                { close(::copySelected) },
-                enabled = selection.selectedTexts.isNotEmpty(),
-            )
-        }
+        SheetCopyButtons({ close() }, { close(::copySelected) }, isEnabled = selection.selectedTexts.isNotEmpty())
     }
 }
 

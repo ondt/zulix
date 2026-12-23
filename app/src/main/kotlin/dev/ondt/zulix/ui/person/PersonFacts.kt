@@ -53,6 +53,7 @@ import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.Avatar
+import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.MessageContentView
 import dev.ondt.zulix.ui.theme.MessageFont
@@ -234,7 +235,7 @@ internal fun rememberCopy(): (String) -> Unit {
 @Composable
 private fun Note(text: String) = Text(
     text,
-    Modifier.padding(horizontal = SidePadding, vertical = 8.dp),
+    Modifier.padding(horizontal = SheetMargin, vertical = 8.dp),
     color = MaterialTheme.colorScheme.onSurfaceVariant,
     fontStyle = FontStyle.Italic,
     style = MaterialTheme.typography.bodyLarge,
@@ -255,7 +256,7 @@ private fun Fact(
     val touch = if (tap == null) Modifier else Modifier.clickable(onClickLabel = if (onClick == null) copyLabel else null, onClick = tap)
     Row(
         Modifier.weight(1f).then(touch).heightIn(min = if (tap == null) 40.dp else 48.dp)
-            .padding(start = SidePadding, end = if (onCopy == null) SidePadding else 0.dp, top = 6.dp, bottom = 6.dp)
+            .padding(start = SheetMargin, end = if (onCopy == null) SheetMargin else 0.dp, top = 6.dp, bottom = 6.dp)
             .semantics(mergeDescendants = true) {},
         Arrangement.spacedBy(16.dp),
         Alignment.CenterVertically,
@@ -281,7 +282,7 @@ private fun Label(text: String) = Text(text, color = MaterialTheme.colorScheme.o
 /** A text the server formatted, which may have links. */
 @Composable
 private fun FormattedFact(html: String, label: String, closeFirst: (() -> Unit) -> Unit) = Column(
-    Modifier.fillMaxWidth().padding(horizontal = SidePadding, vertical = 6.dp),
+    Modifier.fillMaxWidth().padding(horizontal = SheetMargin, vertical = 6.dp),
 ) {
     Label(label)
     val environment = LocalContentEnvironment.current
@@ -300,10 +301,10 @@ private fun FormattedFact(html: String, label: String, closeFirst: (() -> Unit) 
 private fun PersonFact(label: String, userIds: List<Int>, realm: RealmState, onOpen: (Int) -> Unit) {
     if (userIds.isEmpty()) return
     Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-        Box(Modifier.padding(horizontal = SidePadding)) { Label(label) }
+        Box(Modifier.padding(horizontal = SheetMargin)) { Label(label) }
         userIds.forEach { id ->
             Row(
-                Modifier.fillMaxWidth().clickable { onOpen(id) }.heightIn(min = 48.dp).padding(horizontal = SidePadding, vertical = 6.dp),
+                Modifier.fillMaxWidth().clickable { onOpen(id) }.heightIn(min = 48.dp).padding(horizontal = SheetMargin, vertical = 6.dp),
                 Arrangement.spacedBy(10.dp),
                 Alignment.CenterVertically,
             ) {

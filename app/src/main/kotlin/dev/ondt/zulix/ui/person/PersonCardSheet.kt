@@ -44,6 +44,7 @@ import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
+import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.WithPresence
 import dev.ondt.zulix.ui.compose.mention
 import dev.ondt.zulix.ui.feed.EmojiView
@@ -54,7 +55,6 @@ import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.toScreen
 import kotlinx.coroutines.launch
 
-internal val SidePadding = 20.dp
 private val PictureSize = 64.dp
 private const val LARGE_FONT = 1.3f
 
@@ -134,7 +134,7 @@ private fun PersonCardSheet(
             if (actions.isNotEmpty()) {
                 // Four beside each other have no room for whole words in large text.
                 val perRow = if (LocalDensity.current.fontScale >= LARGE_FONT) 2 else actions.size
-                Column(Modifier.padding(horizontal = 16.dp).padding(top = 16.dp), Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.padding(horizontal = SheetMargin).padding(top = 16.dp), Arrangement.spacedBy(8.dp)) {
                     actions.chunked(perRow).forEach { row ->
                         TileRow(row, Modifier) { action, shift ->
                             Tile(action.look, isDestructive = false, shift) { close(action.run) }
@@ -161,7 +161,7 @@ private fun PersonCardSheet(
 
 @Composable
 private fun Header(user: User?, avatarUrl: String?, realm: RealmState, presence: () -> PresenceStatus?) = Row(
-    Modifier.fillMaxWidth().padding(horizontal = SidePadding).semantics(mergeDescendants = true) { heading() },
+    Modifier.fillMaxWidth().padding(horizontal = SheetMargin).semantics(mergeDescendants = true) { heading() },
     Arrangement.spacedBy(16.dp),
     Alignment.CenterVertically,
 ) {
@@ -212,7 +212,7 @@ private fun Status(userId: Int, realm: RealmState) {
     val emoji = realm.statusEmoji(userId)
     if (text.isEmpty() && emoji == null) return
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = SidePadding).padding(top = 12.dp).semantics(mergeDescendants = true) {},
+        Modifier.fillMaxWidth().padding(horizontal = SheetMargin).padding(top = 12.dp).semantics(mergeDescendants = true) {},
         Arrangement.spacedBy(8.dp),
     ) {
         val colors = MaterialTheme.colorScheme

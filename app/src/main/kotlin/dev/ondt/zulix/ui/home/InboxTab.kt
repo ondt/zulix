@@ -75,11 +75,13 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.ChannelSquare
 import dev.ondt.zulix.ui.components.FieldTopBar
+import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.MainButton
 import dev.ondt.zulix.ui.components.Mark
 import dev.ondt.zulix.ui.components.MentionMark
 import dev.ondt.zulix.ui.components.PillField
-import dev.ondt.zulix.ui.components.SwitchRow
+import dev.ondt.zulix.ui.components.PlainRow
+import dev.ondt.zulix.ui.components.PlainSwitch
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.ViewSheet
@@ -240,7 +242,7 @@ internal fun InboxTab(
 /** Under the title, scrolling with the list. Both on, only topics you follow with a mention of you are left. */
 @Composable
 private fun InboxChips(view: InboxView, viewModel: HomeViewModel) = FlowRow(
-    Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+    Modifier.fillMaxWidth().padding(horizontal = GroupMargin),
     horizontalArrangement = Arrangement.spacedBy(8.dp),
 ) {
     AppFilterChip(
@@ -263,36 +265,35 @@ private fun InboxChips(view: InboxView, viewModel: HomeViewModel) = FlowRow(
 private fun InboxViewSheet(state: HomeUiState, lists: ChannelListState, viewModel: HomeViewModel, onDismiss: () -> Unit) {
     val notYet = rememberNotYet()
     ViewSheet(onDismiss, onReset = null) {
-        SheetAction(R.string.inbox_find, R.drawable.ic_filter_alt, isPage = true) {
-            onDismiss()
-            viewModel.isFindingInInbox = true
-        }
-        SwitchRow(R.string.inbox_show_muted, state.inboxView.showsMuted, { on -> viewModel.changeInboxView { it.copy(showsMuted = on) } })
+        PlainRow(
+            stringResource(R.string.inbox_find),
+            {
+                onDismiss()
+                viewModel.isFindingInInbox = true
+            },
+            icon = R.drawable.ic_filter_alt,
+            end = { AppIcon(R.drawable.ic_symbol_chevron_right) },
+        )
+        PlainSwitch(
+            stringResource(R.string.inbox_show_muted),
+            state.inboxView.showsMuted,
+            { on -> viewModel.changeInboxView { it.copy(showsMuted = on) } },
+        )
         // TODO: Change web_inbox_show_channel_folders, the Inbox's own setting, once the lists follow it.
-        SwitchRow(R.string.inbox_group_by_folder, state.realm.settings.showChannelFolders, { notYet() })
+        PlainSwitch(stringResource(R.string.inbox_group_by_folder), state.realm.settings.showChannelFolders, { notYet() })
         val channels = state.inbox.channels.map { it.foldKey }.toSet()
         if (channels.isNotEmpty()) {
             val isFolded = lists.folded.containsAll(channels)
-            SheetAction(
-                if (isFolded) R.string.inbox_expand_all else R.string.inbox_collapse_all,
-                if (isFolded) R.drawable.ic_symbol_unfold_more else R.drawable.ic_symbol_unfold_less,
-            ) {
-                lists.onFold(channels, !isFolded)
-                onDismiss()
-            }
+            PlainRow(
+                stringResource(if (isFolded) R.string.inbox_expand_all else R.string.inbox_collapse_all),
+                {
+                    lists.onFold(channels, !isFolded)
+                    onDismiss()
+                },
+                icon = if (isFolded) R.drawable.ic_symbol_unfold_more else R.drawable.ic_symbol_unfold_less,
+            )
         }
     }
-}
-
-@Composable
-private fun SheetAction(@StringRes text: Int, icon: Int, isPage: Boolean = false, onClick: () -> Unit) = Row(
-    Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 56.dp),
-    horizontalArrangement = Arrangement.spacedBy(16.dp),
-    verticalAlignment = Alignment.CenterVertically,
-) {
-    AppIcon(icon, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-    Text(stringResource(text), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-    if (isPage) AppIcon(R.drawable.ic_symbol_chevron_right, tint = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 /**

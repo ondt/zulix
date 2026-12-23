@@ -33,6 +33,8 @@ import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.ServerRequest
+import dev.ondt.zulix.ui.components.SheetMargin
+import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.theme.ZulixTheme
@@ -83,14 +85,9 @@ fun ScrollToSheet(form: ScrollForm, viewModel: FeedViewModel, onDismiss: () -> U
     val isIdle = !form.request.isRunning && !form.request.isDone
     AppBottomSheet(::close, sheet) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            Text(
-                stringResource(R.string.scroll_to),
-                Modifier.padding(horizontal = SidePadding).padding(bottom = 8.dp).semantics { heading() },
-                color = MaterialTheme.colorScheme.onSurface,
-                style = MaterialTheme.typography.titleMedium,
-            )
+            SheetTitle(stringResource(R.string.scroll_to))
             form.request.error?.let {
-                RequestError(errorMessage(it), Modifier.padding(horizontal = SidePadding).padding(bottom = 8.dp))
+                RequestError(errorMessage(it), Modifier.padding(horizontal = SheetMargin).padding(bottom = 8.dp))
             }
             HorizontalDivider()
             for (day in listOf(null) + form.days) {
@@ -141,5 +138,3 @@ private fun PickDay(form: ScrollForm, onPick: (LocalDate) -> Unit) {
 
 /** Zulip began in 2012, but imported messages can be older. */
 private const val FIRST_YEAR = 2000
-
-private val SidePadding = 20.dp

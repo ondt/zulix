@@ -63,8 +63,11 @@ import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.SuggestedTime
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.AppBottomSheet
+import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.ServerRequest
+import dev.ondt.zulix.ui.components.SheetMargin
+import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.SmallSpinner
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.errorMessage
@@ -102,8 +105,6 @@ class ReminderForm(val message: Message, val request: ServerRequest) {
     }
 }
 
-private val SidePadding = 20.dp
-
 /**
  * Asks when to be reminded of a message, with a note, as the web app's popover
  * (compose_send_menu_popover.ts open_schedule_message_menu, schedule_message_popover.hbs). It
@@ -130,17 +131,12 @@ fun RemindSheet(form: ReminderForm, maxNoteLength: Int, viewModel: FeedViewModel
         val noteLength = form.note.text.trim().let { Character.codePointCount(it, 0, it.length) }
         val canSchedule = noteLength <= maxNoteLength && !form.request.isRunning && !form.request.isDone
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            Text(
-                stringResource(R.string.remind_title),
-                Modifier.padding(horizontal = SidePadding).padding(bottom = 8.dp).semantics { heading() },
-                color = MaterialTheme.colorScheme.onSurface,
-                style = MaterialTheme.typography.titleMedium,
-            )
+            SheetTitle(stringResource(R.string.remind_title))
             Note(form, tooLongBy = noteLength - maxNoteLength)
             form.request.error?.let {
                 RequestError(
                     stringResource(R.string.remind_failed, errorMessage(it)),
-                    Modifier.padding(horizontal = SidePadding).padding(bottom = 8.dp),
+                    Modifier.padding(horizontal = SheetMargin).padding(bottom = 8.dp),
                 )
             }
             val suggestions = remember(now) { SuggestedTime.at(now.atZone(ZoneId.systemDefault())) }
@@ -167,7 +163,7 @@ fun RemindSheet(form: ReminderForm, maxNoteLength: Int, viewModel: FeedViewModel
 @Composable
 private fun Note(form: ReminderForm, tooLongBy: Int) = OutlinedTextField(
     form.note,
-    Modifier.fillMaxWidth().padding(horizontal = SidePadding).padding(bottom = 12.dp),
+    Modifier.fillMaxWidth().padding(horizontal = SheetMargin).padding(bottom = 12.dp),
     readOnly = form.request.isRunning,
     label = { Text(stringResource(R.string.remind_note)) },
     isError = tooLongBy > 0,
@@ -190,22 +186,14 @@ private fun suggestionLabel(day: SuggestedTime.Day, at: Instant): String {
     return stringResource(label, Times.time(at, LocalContentEnvironment.current.use24HourTime))
 }
 
+/** A time or a day to choose. While [isRunning] the server is asked for it. */
 @Composable
-internal fun Choice(label: String, isEnabled: Boolean, isRunning: Boolean, onClick: () -> Unit) = Row(
-    Modifier.fillMaxWidth().clickable(isEnabled, role = Role.Button, onClick = onClick).heightIn(min = 48.dp)
-        .padding(horizontal = SidePadding, vertical = 12.dp),
-    Arrangement.spacedBy(16.dp),
-    Alignment.CenterVertically,
-) {
-    val color = MaterialTheme.colorScheme.onSurface
-    Text(
-        label,
-        Modifier.weight(1f),
-        color = if (isEnabled || isRunning) color else color.copy(alpha = 0.38f),
-        style = MaterialTheme.typography.bodyLarge,
-    )
-    if (isRunning) SmallSpinner(Modifier.loadingSemantics())
-}
+internal fun Choice(label: String, isEnabled: Boolean, isRunning: Boolean, onClick: () -> Unit) = PlainRow(
+    label,
+    onClick,
+    isEnabled = isEnabled,
+    end = if (isRunning) ({ SmallSpinner(Modifier.loadingSemantics()) }) else null,
+)
 
 /** As the web app, starts at an hour from now. */
 private fun defaultTime(now: Instant) = now.atZone(ZoneId.systemDefault()).plusHours(1)
