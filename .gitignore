@@ -5,6 +5,8 @@ local.properties
 .idea/
 *.iml
 .direnv/
+.claude/
+.worktrees/
 /result
 /out/
 *.apk
