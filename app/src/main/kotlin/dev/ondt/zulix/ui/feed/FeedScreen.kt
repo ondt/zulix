@@ -31,10 +31,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -958,15 +958,15 @@ private fun MessageList(
     val isAwayFromNewest by remember(feed.hasNewest) { derivedStateOf { !feed.hasNewest || list.firstVisibleItemIndex > 3 } }
     AnimatedVisibility(
         isAwayFromNewest,
-        // It takes up 48 dp, 4 dp on each side more than it shows. Beside the switch, that's level with it.
+        // Beside the switch, it's level with it, and where the topics have their button.
         Modifier.align(Alignment.BottomEnd).padding(
-            end = if (page == null) 12.dp else 8.dp,
-            bottom = bottomPadding + if (page == null) 12.dp else page.below(48.dp) - page.room,
+            end = 16.dp,
+            bottom = bottomPadding + if (page == null) 16.dp else page.below(56.dp) - page.room,
         ),
         enter = fadeIn(),
         exit = fadeOut(),
     ) {
-        SmallFloatingActionButton(
+        FloatingActionButton(
             onClick = { if (feed.hasNewest) scope.launch { list.animateScrollToItem(0) } else actions.jumpToNewest() },
         ) { AppIcon(R.drawable.ic_symbol_keyboard_arrow_down, size = 24.dp, contentDescription = stringResource(R.string.jump_to_newest)) }
     }
