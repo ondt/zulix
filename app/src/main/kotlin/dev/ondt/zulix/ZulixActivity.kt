@@ -1,12 +1,12 @@
 package dev.ondt.zulix
 
 import android.content.Intent
+import android.content.res.Resources
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.annotation.RequiresApi
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -14,7 +14,6 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.LocusIdCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
 import dev.ondt.zulix.data.LauncherIcons
 import dev.ondt.zulix.data.LoginRepository
@@ -25,8 +24,6 @@ import dev.ondt.zulix.data.debug.StartTimes
 import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.ui.LaunchRequest
 import dev.ondt.zulix.ui.ZulixApp
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -52,14 +49,10 @@ class ZulixActivity : ComponentActivity() {
             ZulixApp(state, request, onRequestHandled = { request = null })
         }
         StartTimes.watchFirstFrame(this)
-        if (Build.VERSION.SDK_INT >= 31) lifecycleScope.launch { followIcon() }
+        // 0.66.0 set a splash screen theme for each app icon, which Android remembers by name until it's cleared. It
+        // ignores the names of removed themes, so this only tidies up and can go once nobody updates from 0.66.0.
+        if (Build.VERSION.SDK_INT >= 31) splashScreen.setSplashScreenTheme(Resources.ID_NULL)
         if (savedInstanceState == null) nameTask()
-    }
-
-    /** The app's next starts, from a notification too, show the chosen app icon on the splash screen. Android remembers it. */
-    @RequiresApi(31)
-    private suspend fun followIcon() = launcherIcons.chosen.filterNotNull().collect {
-        splashScreen.setSplashScreenTheme(it.splashTheme)
     }
 
     /** Notifications, shortcuts and links open the activity itself, for which the recent apps show the default icon. */

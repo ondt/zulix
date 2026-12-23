@@ -1,27 +1,9 @@
 <resources>
     <style name="Theme.App" parent="android:Theme.Material.Light.NoActionBar" />
 
-    <style name="Theme.App.Starting" parent="Theme.SplashScreen.IconBackground">
+    <style name="Theme.App.Starting" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/splash_background</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
-        <item name="windowSplashScreenIconBackgroundColor">@color/icon_violet</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_z</item>
         <item name="postSplashScreenTheme">@style/Theme.App</item>
-    </style>
-
-    <!-- While an octopus is the app icon (LauncherIcon.kt). -->
-    <style name="Theme.App.Starting.Octopus">
-        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_octopus_foreground</item>
-    </style>
-
-    <style name="Theme.App.Starting.Octopus.Peach">
-        <item name="windowSplashScreenIconBackgroundColor">@color/icon_octopus_peach</item>
-    </style>
-
-    <style name="Theme.App.Starting.Octopus.Dark">
-        <item name="windowSplashScreenIconBackgroundColor">@color/icon_octopus_dark</item>
-    </style>
-
-    <style name="Theme.App.Starting.Octopus.Violet">
-        <item name="windowSplashScreenIconBackgroundColor">@color/icon_octopus_violet</item>
     </style>
 </resources>

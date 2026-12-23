@@ -12,7 +12,6 @@ import android.content.pm.ShortcutManager
 import android.util.Log
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.annotation.StyleRes
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.content.pm.ShortcutManagerCompat.FLAG_MATCH_CACHED
 import androidx.core.content.pm.ShortcutManagerCompat.FLAG_MATCH_DYNAMIC
@@ -35,30 +34,22 @@ import javax.inject.Singleton
  * The app icons to choose from. Each is an activity alias in the manifest, [alias], and the first is the one
  * enabled there. The names of the aliases must never change, as launchers remember them.
  */
-enum class LauncherIcon(
-    val alias: String,
-    @param:StringRes val title: Int,
-    @param:DrawableRes val picture: Int,
-    @param:StyleRes val splashTheme: Int,
-) {
-    ZULIX("dev.ondt.zulix.MainActivity", R.string.app_name, R.mipmap.ic_launcher, R.style.Theme_App_Starting),
+enum class LauncherIcon(val alias: String, @param:StringRes val title: Int, @param:DrawableRes val picture: Int) {
+    ZULIX("dev.ondt.zulix.MainActivity", R.string.app_name, R.mipmap.ic_launcher),
     OCTOPUS_PEACH(
         "dev.ondt.zulix.OctopusPeachIcon",
         R.string.settings_app_icon_octopus_peach,
         R.mipmap.ic_launcher_octopus_peach,
-        R.style.Theme_App_Starting_Octopus_Peach,
     ),
     OCTOPUS_DARK(
         "dev.ondt.zulix.OctopusDarkIcon",
         R.string.settings_app_icon_octopus_dark,
         R.mipmap.ic_launcher_octopus_dark,
-        R.style.Theme_App_Starting_Octopus_Dark,
     ),
     OCTOPUS_VIOLET(
         "dev.ondt.zulix.OctopusVioletIcon",
         R.string.settings_app_icon_octopus_violet,
         R.mipmap.ic_launcher_octopus_violet,
-        R.style.Theme_App_Starting_Octopus_Violet,
     ),
 }
 

@@ -11,4 +11,6 @@
     <!-- Android draws the small Z on this, as on the launcher icon, rather than its own color. -->
     <color name="notification_accent">@color/icon_violet</color>
     <color name="splash_background">#F0F0F0</color>
+    <!-- 6.5:1 on that background, and 13.2:1 in the dark theme. -->
+    <color name="splash_z">@color/icon_violet</color>
 </resources>

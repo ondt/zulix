@@ -398,13 +398,15 @@ Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an
  drawable.
 
 Files: app/src/main/res/drawable/ic_launcher_foreground.xml
+       app/src/main/res/drawable/splash_z.xml
        app/src/main/res/drawable-*/ic_notification.webp
 Source: Zulip 13.5, static/images/logo/zulip-icon-square.svg (the white Z)
 Copyright: 2012-2015 Dropbox, Inc., 2015-2023 Kandra Labs, Inc., and contributors
 License: Apache-2.0 (Apache-2.0.txt)
 Comment: Zulip's logo mark. Zulip's docs/THIRDPARTY doesn't list the logo files separately, so they
  fall under its "Files: *" entry, Apache-2.0. The launcher icon only scales and centers the
- path, and draws it in #E4DFFF on #534A9A. The notification icon is drawn from it by
+ path, and draws it in #E4DFFF on #534A9A. The splash screen does the same with nothing behind
+ it, in #534A9A or #E4DFFF. The notification icon is drawn from it by
  tools/generate-notification-icon.py, with its flat edges moved by at most 0.02 dp onto whole
  pixels. Apache-2.0 grants no trademark rights (section 6), and "Zulip" is a trademark of Kandra
  Labs.
