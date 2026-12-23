@@ -48,15 +48,12 @@ import dev.ondt.zulix.data.Account
 import dev.ondt.zulix.data.AccountStore
 import dev.ondt.zulix.data.AppScope
 import dev.ondt.zulix.data.DraftStore
-import dev.ondt.zulix.data.Hints
 import dev.ondt.zulix.data.LocalDebugOptions
 import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.push.PushRegistrar
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.UnseenFailures
 import dev.ondt.zulix.ui.absoluteUrl
-import dev.ondt.zulix.ui.components.AppIcon
-import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.BusyLabel
 import dev.ondt.zulix.ui.components.Group
@@ -69,7 +66,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -81,7 +77,6 @@ import javax.inject.Inject
 class SettingsViewModel @Inject constructor(
     private val sessions: SessionManager,
     private val pushRegistrar: PushRegistrar,
-    private val hints: Hints,
     accounts: AccountStore,
     drafts: DraftStore,
     unseenFailures: UnseenFailures,
@@ -112,12 +107,6 @@ class SettingsViewModel @Inject constructor(
     /** Why the last change to notifications while online failed, if it did. */
     val pushesWhileOnlineError = MutableStateFlow<Throwable?>(null)
 
-    /** Whether to explain, once, what "Send mobile notifications even if I'm online" being off means now. */
-    val showsPushesWhileOnlineHint: StateFlow<Boolean> =
-        combine(realm, hints.isPushesWhileOnlineDismissed) { realm, isDismissed ->
-            realm?.settings?.pushesWhileOnline == false && !isDismissed
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
-
     /** Shows at once; the session takes it back if the server refuses. */
     fun setPushesWhileOnline(enabled: Boolean) {
         pushesWhileOnlineError.value = null
@@ -139,10 +128,6 @@ class SettingsViewModel @Inject constructor(
     val channelTouches: StateFlow<ChannelTouches?> = channelTouchSettings.touches
 
     fun changeChannelTouches(change: (ChannelTouches) -> ChannelTouches) = channelTouchSettings.change(change)
-
-    fun dismissPushesWhileOnlineHint() {
-        appScope.launch { hints.dismissPushesWhileOnline() }
-    }
 
     /** Shows at once; the session takes it back if the server refuses. */
     fun setEmojiset(key: String) {
@@ -180,7 +165,6 @@ fun SettingsScreen(onBack: () -> Unit, onNavigate: (Screen) -> Unit, viewModel: 
     val account by viewModel.account.collectAsStateWithLifecycle()
     val realm by viewModel.realm.collectAsStateWithLifecycle()
     val draftCount by viewModel.draftCount.collectAsStateWithLifecycle()
-    val showsHint by viewModel.showsPushesWhileOnlineHint.collectAsStateWithLifecycle()
     val areAllowed = rememberNotificationsAllowed()
     account?.let {
         SettingsContent(
@@ -190,8 +174,6 @@ fun SettingsScreen(onBack: () -> Unit, onNavigate: (Screen) -> Unit, viewModel: 
             onBack,
             onNavigate,
             viewModel::logOut,
-            showsPushesWhileOnlineHint = showsHint,
-            onDismissPushesWhileOnlineHint = viewModel::dismissPushesWhileOnlineHint,
             draftCount = draftCount,
             showsDebug = LocalDebugOptions.current.isOn,
         )
@@ -206,14 +188,11 @@ fun SettingsContent(
     onBack: () -> Unit,
     onNavigate: (Screen) -> Unit,
     onLogOut: () -> Unit,
-    showsPushesWhileOnlineHint: Boolean = false,
-    onDismissPushesWhileOnlineHint: () -> Unit = {},
     draftCount: Int = 0,
     showsDebug: Boolean = false,
 ) {
     var isConfirming by remember { mutableStateOf(false) }
     SettingsPage(stringResource(R.string.settings), onBack) {
-        if (showsPushesWhileOnlineHint) Hint(stringResource(R.string.settings_pushes_while_online_hint), onDismissPushesWhileOnlineHint)
         Group {
             val self = realm?.users?.get(account.userId)
             GroupRow(
@@ -363,21 +342,4 @@ internal fun MainButton(text: String, onClick: () -> Unit, isBusy: Boolean = fal
     Button(onClick, enabled = !isBusy, colors = ButtonDefaults.buttonColors(containerColor = colors.fab, contentColor = colors.onFab)) {
         BusyLabel(text, isBusy)
     }
-}
-
-/** A one-time note, gone for good once dismissed. */
-@Composable
-private fun Hint(text: String, onDismiss: () -> Unit) = Group {
-    GroupRow(
-        lead = { AppIcon(R.drawable.ic_symbol_info, size = 24.dp) },
-        buttons = {
-            AppIconButton(
-                R.drawable.ic_symbol_close,
-                stringResource(R.string.dismiss),
-                onDismiss,
-                tint = ZulixTheme.colors.textMuted,
-                iconSize = 24.dp,
-            )
-        },
-    ) { Text(text, Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.bodyMedium) }
 }

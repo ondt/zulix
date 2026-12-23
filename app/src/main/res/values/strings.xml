@@ -772,7 +772,6 @@
     <string name="settings_pushes_while_online">Send mobile notifications even if I\'m online</string>
     <string name="settings_pushes_while_online_off">While this is off, notifications may be delayed by a few minutes after you leave Zulix.</string>
     <string name="settings_pushes_while_online_error">Couldn\'t change this setting: <xliff:g id="reason">%s</xliff:g></string>
-    <string name="settings_pushes_while_online_hint">“Send mobile notifications even if I\'m online” is off for your account. Zulix now tells Zulip when you\'re using it, so notifications may come a few minutes late after you leave Zulix. You can change this under Zulip account.</string>
     <string name="settings_mark_read">Automatically mark messages as read</string>
     <string name="settings_mark_read_always">Always</string>
     <string name="settings_mark_read_conversations">Only in conversation views</string>
