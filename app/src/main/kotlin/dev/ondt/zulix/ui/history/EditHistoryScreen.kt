@@ -207,7 +207,6 @@ private val SidePadding = 12.dp
 @Composable
 private fun Version(version: MessageVersion, realm: RealmState) = Column(Modifier.fillMaxWidth()) {
     val colors = ZulixTheme.colors
-    val channelId = version.channelId
     VersionHeader(
         version,
         realm,
@@ -216,7 +215,7 @@ private fun Version(version: MessageVersion, realm: RealmState) = Column(Modifie
     CompositionLocalProvider(LocalTextStyle provides messageTextStyle.copy(color = colors.text)) {
         Column(
             Modifier.fillMaxWidth()
-                .background(if (channelId == null) colors.directMessageBackground else colors.messageBackground)
+                .background(colors.messageBackground)
                 .padding(horizontal = SidePadding, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(InterelementSpace),
         ) {

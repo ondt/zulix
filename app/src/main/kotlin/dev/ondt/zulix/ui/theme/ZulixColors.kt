@@ -19,7 +19,6 @@ data class ZulixColors(
     val background: Color,
     val navigation: Color,
     val messageBackground: Color,
-    val directMessageBackground: Color,
     val row: Color,
     val text: Color,
     val textStrong: Color,
@@ -307,7 +306,6 @@ val LightColors = ZulixColors(
     background = hsl(0, 0, 94),
     navigation = hsl(0, 0, 97),
     messageBackground = Color.White,
-    directMessageBackground = hsl(45, 20, 96),
     row = Color.White,
     text = hsl(0, 0, 15),
     textStrong = Color.Black,
@@ -392,7 +390,6 @@ val DarkColors = ZulixColors(
     background = hsl(0, 0, 11),
     navigation = hsl(0, 0, 13),
     messageBackground = hsl(0, 0, 13.5),
-    directMessageBackground = hsl(46, 7, 13.5), // 16 in the web app, as light as the bars in feeds
     row = hsl(0, 0, 14),
     text = hsl(0, 0, 87),
     textStrong = Color.White,

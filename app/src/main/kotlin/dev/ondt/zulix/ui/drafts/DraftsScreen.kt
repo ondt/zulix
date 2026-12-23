@@ -422,11 +422,7 @@ private fun DraftItem(
     modifier: Modifier,
 ) {
     val colors = ZulixTheme.colors
-    val background = when {
-        isSelected == true -> colors.inputPill
-        draft.conversation is Conversation.Topic -> colors.messageBackground
-        else -> colors.directMessageBackground
-    }
+    val background = if (isSelected == true) colors.inputPill else colors.messageBackground
     Column(modifier.fillMaxWidth().background(background)) {
         Box {
             // Said and touched as one, by the box over them: links and pictures don't open here.

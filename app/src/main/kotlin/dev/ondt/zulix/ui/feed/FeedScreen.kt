@@ -844,11 +844,8 @@ private fun MessageList(
     page?.WholeAtEnd { !list.canScrollBackward }
 
     // Short conversations sit at the bottom, so the space above should look like part of them.
-    val background = when ((narrow as? Narrow.InConversation)?.conversation.takeIf { found == null }) {
-        is Conversation.Topic -> ZulixTheme.colors.messageBackground
-        is Conversation.Direct -> ZulixTheme.colors.directMessageBackground
-        null -> ZulixTheme.colors.feedBackground
-    }
+    val isConversation = narrow is Narrow.InConversation && found == null
+    val background = if (isConversation) ZulixTheme.colors.messageBackground else ZulixTheme.colors.feedBackground
     // For condensing long messages, read when they're measured and without following it.
     val viewportHeight = remember(list) { { Snapshot.withoutReadObservation { list.layoutInfo.viewportSize.height } } }
     // The web app goes to an earlier unread message instead, if there is one. Here it

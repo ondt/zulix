@@ -178,12 +178,8 @@ fun MessageRow(
 @Composable
 internal fun messageBackground(item: FeedItem.Posted): Color = when (item.tint.takeUnless { item.isHidden() }) {
     MentionTint.GROUP -> ZulixTheme.colors.groupMentionBackground
-
     MentionTint.YOU -> ZulixTheme.colors.directMentionBackground
-
-    null -> with(ZulixTheme.colors) {
-        if (item.message.conversation is Conversation.Direct) directMessageBackground else messageBackground
-    }
+    null -> ZulixTheme.colors.messageBackground
 }
 
 /**
@@ -539,9 +535,8 @@ fun OutgoingRow(
     val message: OutgoingMessage = item.message
     val colors = ZulixTheme.colors
     val error = message.error
-    val isDirect = message.conversation is Conversation.Direct
     Row(
-        modifier.fillMaxWidth().background(if (isDirect) colors.directMessageBackground else colors.messageBackground)
+        modifier.fillMaxWidth().background(colors.messageBackground)
             .padding(messagePadding(item.showSender, item.isBottomEdge)),
     ) {
         val alpha = if (error == null) 0.55f else 1f

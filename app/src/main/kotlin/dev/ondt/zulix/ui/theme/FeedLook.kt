@@ -32,7 +32,6 @@ enum class FeedLook(private val dark: Backgrounds, private val light: Background
     MESSAGES(
         dark = Backgrounds(
             message = Color(0xFF232327),
-            direct = Color(0xFF27231E),
             mention = Color(0xFF2A2A3D),
             groupMention = Color(0xFF233030),
             bar = Color(0xFF131316),
@@ -41,7 +40,6 @@ enum class FeedLook(private val dark: Backgrounds, private val light: Background
         ),
         light = Backgrounds(
             message = Color(0xFFF1F0F6),
-            direct = Color(0xFFF8EFE7),
             mention = Color(0xFFE8E6FF),
             groupMention = Color(0xFFDCEDEC),
             bar = Color.White,
@@ -54,7 +52,6 @@ enum class FeedLook(private val dark: Backgrounds, private val light: Background
     BARS(
         dark = Backgrounds(
             message = Color(0xFF1B1B1F),
-            direct = Color(0xFF1B1B1F),
             mention = Color(0xFF242437),
             groupMention = Color(0xFF1F2828),
             bar = Color(0xFF2A2A2D),
@@ -63,7 +60,6 @@ enum class FeedLook(private val dark: Backgrounds, private val light: Background
         ),
         light = Backgrounds(
             message = Color.White,
-            direct = Color.White,
             mention = Color(0xFFEEECFF),
             groupMention = Color(0xFFEAF6F6),
             bar = Color(0xFFEEEDF3),
@@ -76,7 +72,6 @@ enum class FeedLook(private val dark: Backgrounds, private val light: Background
     GAPS(
         dark = Backgrounds(
             message = Color(0xFF222222),
-            direct = Color(0xFF252420),
             mention = Color(0xFF23232E),
             groupMention = Color(0xFF1F2828),
             bar = Color(0xFF2B2B2D),
@@ -85,7 +80,6 @@ enum class FeedLook(private val dark: Backgrounds, private val light: Background
         ),
         light = Backgrounds(
             message = Color.White,
-            direct = Color(0xFFF7F6F3),
             mention = Color(0xFFECECF9),
             groupMention = Color(0xFFEAF6F6),
             bar = Color(0xFFF1F0F6),
@@ -98,7 +92,6 @@ enum class FeedLook(private val dark: Backgrounds, private val light: Background
     fun on(colors: ZulixColors): ZulixColors = with(if (colors.isDark) dark else light) {
         colors.copy(
             messageBackground = message,
-            directMessageBackground = direct,
             directMentionBackground = mention,
             groupMentionBackground = groupMention,
             topicBar = bar,
@@ -109,7 +102,6 @@ enum class FeedLook(private val dark: Backgrounds, private val light: Background
 
     private class Backgrounds(
         val message: Color,
-        val direct: Color,
         val mention: Color,
         val groupMention: Color,
         val bar: Color,
