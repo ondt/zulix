@@ -258,7 +258,7 @@ private fun Fact(
         Modifier.weight(1f).then(touch).heightIn(min = if (tap == null) 40.dp else 48.dp)
             .padding(start = SheetMargin, end = if (onCopy == null) SheetMargin else 0.dp, top = 6.dp, bottom = 6.dp)
             .semantics(mergeDescendants = true) {},
-        Arrangement.spacedBy(16.dp),
+        Arrangement.spacedBy(12.dp), // as Material's rows below them
         Alignment.CenterVertically,
     ) {
         if (icon != null) AppIcon(icon, tint = MaterialTheme.colorScheme.onSurfaceVariant)
