@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -106,7 +107,12 @@ private val AvatarColumn = 52.5.dp
 /** The picture starts 1.4s from the message's top there (message_row.css .message-avatar), and [MessagePadding] is s of it. */
 private val AvatarTop = InterelementSpace * 0.4f
 private val Gutter = 12.dp
-private val StarSize = 13.dp
+
+/** The web app's star and bot icon, 1em. They grow with the text, as there. */
+private val IconSize @Composable get() = with(LocalDensity.current) { 16.sp.toDp() }
+
+/** To the middle of the first line. */
+private val StarTop @Composable get() = with(LocalDensity.current) { 3.sp.toDp() }
 
 /** Before the star of a message without a sender line. */
 private val StarGap = 6.dp
@@ -367,10 +373,11 @@ private class EditNoticeActions(val history: EditHistoryLink, val onLongPress: (
  * "EDITED", "MOVED", or "SAVING" while an edit is on its way, as the web app's .message_edit_notice (message_row.css): small, the text's
  * color at half opacity, on one line, cut short with an ellipsis where there's no room. It takes
  * no more room than its text, but taps around it count too: Compose gives anything clickable a
- * touch area of 48dp where nothing else is.
+ * touch area of 48dp where nothing else is. With [fits], for the avatar's column, large text gets
+ * smaller instead of being cut short.
  */
 @Composable
-private fun EditNotice(@StringRes text: Int, actions: EditNoticeActions?, modifier: Modifier) = Text(
+private fun EditNotice(@StringRes text: Int, actions: EditNoticeActions?, modifier: Modifier, fits: Boolean = false) = Text(
     stringResource(text),
     if (actions == null) {
         modifier
@@ -387,9 +394,12 @@ private fun EditNotice(@StringRes text: Int, actions: EditNoticeActions?, modifi
     maxLines = 1,
     overflow = TextOverflow.Ellipsis,
     softWrap = false,
-    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.4.sp),
+    autoSize = if (fits) TextAutoSize.StepBased(minFontSize = 4.sp, maxFontSize = NoticeStyle.fontSize, stepSize = 0.5.sp) else null,
+    style = NoticeStyle,
     color = ZulixTheme.colors.textMuted,
 )
+
+private val NoticeStyle @Composable get() = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal)
 
 /**
  * The time is at the right edge of the sender's line, with a star to its left, as in
@@ -433,7 +443,7 @@ private fun MessageLayout(
             // The web app's "edited" grid area: centered on the first line, with 5.5px to spare at its end.
             val firstLine = with(LocalDensity.current) { messageTextStyle.lineHeight.toDp() }
             Box(Modifier.width(AvatarColumn).height(firstLine).padding(end = 6.dp), contentAlignment = Alignment.CenterStart) {
-                if (notice != null) EditNotice(notice, noticeActions, Modifier)
+                if (notice != null) EditNotice(notice, noticeActions, Modifier, fits = true)
             }
         }
         CompositionLocalProvider(LocalTextStyle provides messageTextStyle.copy(color = colors.text)) {
@@ -445,35 +455,38 @@ private fun MessageLayout(
                                 Box(Modifier.weight(1f, fill = false).alignByBaseline().alpha(meAlpha)) {
                                     MessageContentView(meMessage.withoutMeCommand(name))
                                 }
-                                if (notice != null) EditNotice(notice, noticeActions, Modifier.padding(start = 4.dp).alignByBaseline())
+                                if (notice != null) EditNotice(notice, noticeActions, Modifier.padding(start = 4.5.dp).alignByBaseline())
                             }
                         } else {
                             Row(Modifier.weight(1f).alignByBaseline()) {
                                 Text(
                                     name,
                                     Modifier.weight(1f, fill = false).alignByBaseline().then(opensSender),
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Bold,
                                     color = colors.textStrong,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                if (statusEmoji != null) StatusEmojiView(statusEmoji, Modifier.align(Alignment.CenterVertically))
+                                if (statusEmoji != null) {
+                                    // Beside a sender the web app adds 3px to the emoji's own (.sender_name's column-gap).
+                                    StatusEmojiView(statusEmoji, Modifier.align(Alignment.CenterVertically).padding(start = 3.5.dp))
+                                }
                                 if (isBot) {
                                     AppIcon(
                                         R.drawable.ic_bot,
-                                        Modifier.align(Alignment.CenterVertically).padding(start = 4.dp),
-                                        15.dp,
+                                        Modifier.align(Alignment.CenterVertically).padding(start = 5.5.dp),
+                                        IconSize,
                                         colors.botIcon,
                                     )
                                 }
-                                if (notice != null) EditNotice(notice, noticeActions, Modifier.padding(start = 6.dp).alignByBaseline())
+                                if (notice != null) EditNotice(notice, noticeActions, Modifier.padding(start = 4.5.dp).alignByBaseline())
                             }
                         }
                         if (isStarred) {
                             AppIcon(
                                 R.drawable.ic_star_filled,
-                                Modifier.padding(start = 8.dp, top = 5.dp),
-                                StarSize,
+                                Modifier.padding(start = 8.dp, top = StarTop),
+                                IconSize,
                                 colors.star,
                                 stringResource(R.string.starred),
                             )
@@ -488,7 +501,7 @@ private fun MessageLayout(
                     }
                 }
                 if (hasRoomForStar && isStarred) {
-                    Column(Modifier.padding(end = StarSize + StarGap)) { content() }
+                    Column(Modifier.padding(end = IconSize + StarGap)) { content() }
                 } else {
                     content()
                 }
@@ -497,7 +510,7 @@ private fun MessageLayout(
         if (!showSender && meMessage == null &&
             isStarred
         ) {
-            AppIcon(R.drawable.ic_star_filled, Modifier.padding(start = StarGap, top = 4.dp), StarSize, colors.star)
+            AppIcon(R.drawable.ic_star_filled, Modifier.padding(start = StarGap, top = StarTop), IconSize, colors.star)
         }
     }
 }
