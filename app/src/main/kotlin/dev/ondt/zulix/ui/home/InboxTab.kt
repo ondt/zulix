@@ -87,6 +87,7 @@ import dev.ondt.zulix.ui.components.foldState
 import dev.ondt.zulix.ui.components.rememberNotYet
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.mainButtonColors
+import dev.ondt.zulix.ui.theme.pageTitleStyle
 import dev.ondt.zulix.ui.toScreen
 
 // Everything unread, by channel. Its rows are flat and as wide as the screen, unlike the groups of the other lists.
@@ -117,9 +118,8 @@ internal fun InboxTopBar(state: HomeUiState?, listState: LazyListState, onBack: 
             Text(
                 stringResource(HomeView.INBOX.title),
                 Modifier.semantics { heading() },
-                fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
-                style = MaterialTheme.typography.titleMedium,
+                style = pageTitleStyle,
             )
             if (state != null) {
                 val inbox = state.inbox
