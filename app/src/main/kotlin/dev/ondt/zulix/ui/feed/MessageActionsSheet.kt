@@ -173,9 +173,12 @@ class PressedMessage(val message: Message, internal val changes: MessageChanges)
 /** Where a row is, on the screen, and between which heights the feed shows it, where it cuts it off. */
 internal data class PressedRow(val position: Offset, val size: IntSize, val cutAbove: Float?, val cutBelow: Float?)
 
-/** The row of the message whose menu is open: the menu draws it instead, starting where the row is. */
+/**
+ * The row of the message whose menu is open: the menu draws it instead, starting where the row is.
+ * [feedTop] is from where on the feed shows its rows, in the window.
+ */
 @Composable
-internal fun Modifier.pressedRow(pressed: PressedMessage): Modifier {
+internal fun Modifier.pressedRow(pressed: PressedMessage, feedTop: () -> Float): Modifier {
     val picture = rememberGraphicsLayer()
     DisposableEffect(pressed, picture) {
         pressed.picture = picture
@@ -188,7 +191,7 @@ internal fun Modifier.pressedRow(pressed: PressedMessage): Modifier {
         val position = it.positionOnScreen()
         val top = it.positionInWindow().y
         val bottom = top + it.size.height
-        val shown = it.boundsInWindow()
+        val shown = it.boundsInWindow().let { shown -> shown.copy(top = max(shown.top, feedTop())) }
         pressed.row = PressedRow(
             position,
             it.size,

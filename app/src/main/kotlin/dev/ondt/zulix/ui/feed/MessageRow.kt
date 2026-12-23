@@ -12,9 +12,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -563,6 +563,13 @@ fun OutgoingRow(
     }
 }
 
+/** The height of a [RecipientHeader], which grows with the text. */
+internal val RecipientBarHeight: Dp
+    @Composable get() = with(LocalDensity.current) { maxOf(38.dp, RecipientBarText.lineHeight.toDp()) }
+
+/** Above a [RecipientHeader] in a feed. */
+internal val RecipientBarGap = 10.dp
+
 /** Names the conversation below it, in the channel's color. Tap to open it at the message below. */
 @Composable
 fun RecipientHeader(
@@ -582,7 +589,7 @@ fun RecipientHeader(
     }
     Row(
         modifier.fillMaxWidth().background(background).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .heightIn(min = 38.dp).padding(start = Gutter),
+            .height(RecipientBarHeight).padding(start = Gutter),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -614,7 +621,7 @@ fun RecipientHeader(
             )
         }
         // As high as the bar and up to its end, to be easy to hit.
-        Box(Modifier.dateClickable(onDateClick).heightIn(min = 38.dp).padding(end = Gutter), Alignment.Center) {
+        Box(Modifier.dateClickable(onDateClick).fillMaxHeight().padding(end = Gutter), Alignment.Center) {
             Text(dayName(date), style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
         }
     }

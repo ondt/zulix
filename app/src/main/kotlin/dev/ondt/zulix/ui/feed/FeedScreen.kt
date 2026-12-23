@@ -538,6 +538,8 @@ private fun FeedScaffold(
                 // With its margins, once it has been shown.
                 var noticeHeight by remember { mutableIntStateOf(0) }
                 val noticeRoom = with(LocalDensity.current) { noticeRoom().roundToPx() }
+                // Below the bar stuck to the top, which names the messages under it.
+                val barHeight = if (narrow is Narrow.InConversation) 0.dp else RecipientBarHeight
                 val feed = state?.feed
                 val error = feed?.error
                 if (feed?.isLoaded == true) StartContentShown()
@@ -572,7 +574,8 @@ private fun FeedScaffold(
                             opened,
                             bottomPadding = if (composeBox == null) padding.bottomBehind(bars) else 0.dp,
                             // At the top end of a list from the bottom up, so nothing moves when it comes.
-                            topPadding = noticeRoomOnceShown(status),
+                            topPadding = noticeRoomOnceShown(status).let { if (it > 0.dp) it + barHeight else it },
+                            barHeight = barHeight,
                             noticeHeight = if (!status.hasNotice) 0 else noticeHeight.takeIf { it > 0 } ?: noticeRoom,
                         )
                     }
@@ -580,7 +583,9 @@ private fun FeedScaffold(
                 // At the top, as the bottom is where you read and write.
                 ConnectionNotice(
                     status,
-                    Modifier.align(Alignment.TopCenter).onSizeChanged { noticeHeight = it.height }.padding(NoticeMargin),
+                    Modifier.align(Alignment.TopCenter).padding(top = barHeight).onSizeChanged { noticeHeight = it.height }.padding(
+                        NoticeMargin,
+                    ),
                 )
                 // Above the text box and the keyboard, rather than on or behind them.
                 if (composeBox != null) TopicSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
@@ -717,7 +722,9 @@ private fun MessageList(
     opened: Screen.Feed?,
     bottomPadding: Dp,
     topPadding: Dp,
-    /** How much of the feed's top the notice covers now, in pixels. */
+    /** Of the recipient bar stuck to the top, or 0 in a conversation, which has none. */
+    barHeight: Dp,
+    /** How much of the feed the notice covers now, below that bar, in pixels. */
     noticeHeight: Int,
 ) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val items = state.items
@@ -740,9 +747,22 @@ private fun MessageList(
     val dateBottom = with(LocalDensity.current) { constraints.maxHeight - (topPadding + bottomPadding + DateRoom).roundToPx() }
     val dateIndex = anchorIndex?.takeIf { state.opening > 0 }?.plus(1)
         ?.takeIf { items.getOrNull(it) is FeedItem.Date || items.getOrNull(it) is FeedItem.Recipient }
+    val bar = with(LocalDensity.current) { barHeight.roundToPx() }
+    val barGap = with(LocalDensity.current) { RecipientBarGap.roundToPx() }
+    val height = constraints.maxHeight
+    val end = with(LocalDensity.current) { height - (FeedPadding + bottomPadding).roundToPx() }
+    // With bars, exactly where the stuck one is, or right below it for a day further on in a conversation.
+    val dateTop = when {
+        bar == 0 || dateIndex == null -> null
+        noticeHeight > 0 -> bar + noticeHeight
+        items[dateIndex] is FeedItem.Recipient -> -barGap
+        else -> bar
+    }
     val list = rememberLazyListState(
-        initialFirstVisibleItemIndex = (dateIndex ?: anchorIndex)?.plus(noteRows) ?: 0,
+        // By the row above, as the date's isn't measured yet. If there is none, the feed starts there.
+        initialFirstVisibleItemIndex = (dateIndex?.plus(if (dateTop != null) 1 else 0) ?: anchorIndex)?.plus(noteRows) ?: 0,
         initialFirstVisibleItemScrollOffset = when {
+            dateTop != null -> dateTop - end
             dateIndex != null -> -dateBottom
             anchorIndex != null -> placedBottom ?: -(constraints.maxHeight * 3 / 4)
             else -> 0
@@ -751,15 +771,14 @@ private fun MessageList(
 
     // For keeping an edge of a message in place as it grows or shrinks.
     val shape = with(LocalDensity.current) { Triple(constraints, density, fontScale) }
-    val covered by rememberUpdatedState(noticeHeight)
-    val viewport = remember(list) { FeedViewport(list, scope, feedChanges, shape) { covered } }
+    val newerError = feed.error?.takeIf { feed.isErrorNewer }
+    val rowsBefore = (if (feed.isLoadingNewer || newerError != null) 1 else 0) + noteRows
+    val stuckBar = rememberStuckBar(list, bar, barGap, items, rowsBefore)
+    val covered by rememberUpdatedState(bar + noticeHeight)
+    val viewport = remember(list, stuckBar) { FeedViewport(list, scope, feedChanges, shape, bar, { covered }, stuckBar?.interactions) }
 
     // Back from the image viewer: at the message of the image it showed last, its end a third of
     // the way up, or further along where the image wouldn't be in view then.
-    val height = constraints.maxHeight
-    val end = with(LocalDensity.current) { height - (FeedPadding + bottomPadding).roundToPx() }
-    val newerError = feed.error?.takeIf { feed.isErrorNewer }
-    val rowsBefore = (if (feed.isLoadingNewer || newerError != null) 1 else 0) + noteRows
     // Before the first layout, so the list never shows where it was first.
     val focus = remember(list) {
         actions.takeFocus().also { focus ->
@@ -774,7 +793,7 @@ private fun MessageList(
     LaunchedEffect(viewport) { viewport.watchBroughtUp() }
 
     HoldPlace(list, items, rowsBefore, viewport)
-    MarkSeen(list, items, isPaused = pressed != null, actions.onSeen)
+    MarkSeen(list, stuckBar, items, isPaused = pressed != null, actions.onSeen)
     LoadAtEdges(list, actions)
     FollowNewest(list, items, feed.hasNewest, viewport)
     ShowNote(list, noteRows)
@@ -787,6 +806,22 @@ private fun MessageList(
     }
     // For condensing long messages, read when they're measured and without following it.
     val viewportHeight = remember(list) { { Snapshot.withoutReadObservation { list.layoutInfo.viewportSize.height } } }
+    val feedBar: @Composable (Conversation, LocalDate, () -> Long?, Modifier) -> Unit = { conversation, date, messageBelow, modifier ->
+        RecipientHeader(
+            conversation,
+            date,
+            realm,
+            showChannel = narrow !is Narrow.InChannel,
+            // The web app goes to an earlier unread message instead, if there is one. Here it
+            // stays unread when skipped, so the message you were looking at opens.
+            onClick = {
+                val messageId = messageBelow()
+                onNavigate(conversation.toScreen().copy(messageId = messageId, place = messageId?.let(list::placeOf)))
+            },
+            modifier = modifier,
+            onDateClick = { actions.onDate(date) },
+        )
+    }
     // An image opens with the others in the feed, to swipe through.
     val environment = LocalContentEnvironment.current
     val shownItems by rememberUpdatedState(items)
@@ -840,7 +875,9 @@ private fun MessageList(
                                 onShowReactors = { actions.onShowReactors(item.message, it) },
                                 onExpand = { actions.expand(item.message) },
                                 modifier = if (pressed?.message?.id == item.message.id) {
-                                    Modifier.pressedRow(pressed)
+                                    Modifier.pressedRow(pressed) {
+                                        viewport.top + (stuckBar?.bottom ?: 0)
+                                    }
                                 } else {
                                     Modifier
                                 },
@@ -861,24 +898,8 @@ private fun MessageList(
 
                     is FeedItem.Date -> DateDivider(item.date, background, onClick = { actions.onDate(item.date) })
 
-                    is FeedItem.Recipient -> RecipientHeader(
-                        item.conversation,
-                        item.date,
-                        realm,
-                        showChannel = narrow !is Narrow.InChannel,
-                        // The web app goes to an earlier unread message instead, if there is one. Here it
-                        // stays unread when skipped, so the message you were looking at opens.
-                        onClick = {
-                            onNavigate(
-                                item.conversation.toScreen().copy(
-                                    messageId = item.firstMessageId,
-                                    place = list.placeOf(item.firstMessageId),
-                                ),
-                            )
-                        },
-                        modifier = Modifier.padding(top = 10.dp),
-                        onDateClick = { actions.onDate(item.date) },
-                    )
+                    is FeedItem.Recipient ->
+                        feedBar(item.conversation, item.date, { item.firstMessageId }, Modifier.padding(top = RecipientBarGap))
                 }
             }
             val error = feed.error
@@ -899,6 +920,10 @@ private fun MessageList(
                 }
             }
         }
+    }
+
+    if (stuckBar != null) {
+        StuckBarView(stuckBar, list) { bar -> feedBar(bar.conversation, bar.date, stuckBar::messageId, Modifier) }
     }
 
     val isAwayFromNewest by remember(feed.hasNewest) { derivedStateOf { !feed.hasNewest || list.firstVisibleItemIndex > 3 } }
@@ -1036,6 +1061,7 @@ private val SeenHeight = 24.dp
 @Composable
 private fun MarkSeen(
     list: LazyListState,
+    stuckBar: StuckBar?,
     items: List<FeedItem>,
     /** While a message's menu covers the feed: hiding the keyboard for it brings more messages into the list. */
     isPaused: Boolean,
@@ -1049,14 +1075,16 @@ private fun MarkSeen(
     val paused by rememberUpdatedState(isPaused)
     val owner = LocalLifecycleOwner.current
     val enough = with(LocalDensity.current) { SeenHeight.roundToPx() }
-    LaunchedEffect(list, owner, enough) {
+    LaunchedEffect(list, stuckBar, owner, enough) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             snapshotFlow {
                 val byKey = if (paused) emptyMap() else latestMessages
                 val layout = list.layoutInfo
+                // What the stuck bar covers isn't seen.
+                val top = layout.viewportEndOffset - (stuckBar?.bottom ?: 0)
                 layout.visibleItemsInfo.mapNotNull { row ->
                     // One that came below the newest you were reading peeks out by a few pixels.
-                    val shown = minOf(row.offset + row.size, layout.viewportEndOffset) - maxOf(row.offset, layout.viewportStartOffset)
+                    val shown = minOf(row.offset + row.size, top) - maxOf(row.offset, layout.viewportStartOffset)
                     byKey[row.key]?.takeIf { !it.isRead && shown >= minOf(row.size, enough) }?.id
                 }
             }.distinctUntilChanged().filter { it.isNotEmpty() }.collect(onSeen)

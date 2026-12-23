@@ -1,11 +1,13 @@
 package dev.ondt.zulix.ui.feed
 
 import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.util.lerp
 import dev.ondt.zulix.core.content.PinnedEdge
 import dev.ondt.zulix.core.content.pinnedPosition
@@ -17,6 +19,7 @@ import dev.ondt.zulix.ui.content.RowFocus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlin.math.max
 import kotlin.math.min
@@ -32,8 +35,12 @@ internal class FeedViewport(
     private val changes: FeedChanges,
     /** The size of the feed and of its text. */
     private val shape: Any,
-    /** How much of the feed's top is covered, in pixels. */
+    /** The height of the bar stuck to the feed's top, 0 if the feed has none, in pixels. */
+    private val barHeight: Int,
+    /** How much of the feed's top is covered, by that bar and the notice, in pixels. */
     private val covered: () -> Int,
+    /** Drags of the list that start on the bar. */
+    private val barInteractions: InteractionSource?,
 ) {
     private var holding: Job? = null
     private var held: Held? = null
@@ -43,6 +50,9 @@ internal class FeedViewport(
 
     /** The list itself, for places in it. */
     var coordinates: LayoutCoordinates? = null
+
+    /** Where the list starts in the window. */
+    val top: Float get() = coordinates?.takeIf { it.isAttached }?.positionInWindow()?.y ?: 0f
 
     /**
      * Scrolls the [picture] in the row with [key] to the middle of the feed, unless all of it is
@@ -54,8 +64,8 @@ internal class FeedViewport(
         val row = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key } ?: return
         val place = feed.localBoundingBoxOf(picture, clipBounds = false)
         val height = feed.size.height
-        if (place.top >= 0f && place.bottom <= height) return
-        val down = ((height - place.height) / 2).coerceAtLeast(0f) - place.top
+        if (place.top >= barHeight && place.bottom <= height) return
+        val down = barHeight + ((height - barHeight - place.height) / 2).coerceAtLeast(0f) - place.top
         // scrollToItem lays the list out before it returns, unlike requestScrollToItem. The feed is
         // reversed, so a larger offset moves the row down.
         scope.launch(start = CoroutineStart.UNDISPATCHED) { list.scrollToItem(row.index, down.roundToInt() - row.offset) }
@@ -109,7 +119,7 @@ internal class FeedViewport(
 
     private fun visibleEdge(key: Any, preferred: PinnedEdge): PinnedEdge? {
         val row = row(key) ?: return null
-        return visibleEdge(preferred, row.offset, row.size, list.layoutInfo.viewportEndOffset)
+        return visibleEdge(preferred, row.offset, row.size, list.layoutInfo.viewportEndOffset - barHeight)
     }
 
     /**
@@ -224,7 +234,9 @@ internal class FeedViewport(
         holding = scope.launch {
             var dragged = false
             val watch = launch {
-                list.interactionSource.interactions.collect { if (it is DragInteraction.Start) dragged = true }
+                listOfNotNull(list.interactionSource, barInteractions).map {
+                    it.interactions
+                }.merge().collect { if (it is DragInteraction.Start) dragged = true }
             }
             var size = row.size
             var unchangedFrames = 0
