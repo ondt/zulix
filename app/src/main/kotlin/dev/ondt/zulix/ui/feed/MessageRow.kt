@@ -159,7 +159,8 @@ fun MessageRow(
         tween(durationMillis = 800),
         label = "unread",
     )
-    Box(modifier.fillMaxWidth()) {
+    val line = if (item.hasLineAbove) Modifier.background(ZulixTheme.colors.topicBar).padding(top = 2.dp) else Modifier
+    Box(modifier.fillMaxWidth().then(line)) {
         MessageRowContent(
             item, sender, background, onLongPress, onReact, onShowReactors, statusEmoji,
             history = history, onOpenReminder = onOpenReminder, length = length, onExpand = onExpand, canReact = canReact,

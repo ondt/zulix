@@ -30,11 +30,16 @@ import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.ui.theme.ZulixTheme
 
-/** A top bar that is a [PillField], with the screen's own color. */
+/** A top bar that is a [PillField], with the screen's own color as its [background] unless told otherwise. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FieldTopBar(start: @Composable RowScope.() -> Unit = {}, hasStart: Boolean = false, field: @Composable RowScope.() -> Unit) = Row(
-    Modifier.fillMaxWidth().background(ZulixTheme.colors.background).windowInsetsPadding(TopAppBarDefaults.windowInsets)
+fun FieldTopBar(
+    start: @Composable RowScope.() -> Unit = {},
+    hasStart: Boolean = false,
+    background: Color = ZulixTheme.colors.background,
+    field: @Composable RowScope.() -> Unit,
+) = Row(
+    Modifier.fillMaxWidth().background(background).windowInsetsPadding(TopAppBarDefaults.windowInsets)
         .heightIn(min = TopAppBarDefaults.TopAppBarExpandedHeight)
         .padding(start = if (hasStart) 4.dp else GroupMargin, end = GroupMargin, top = 4.dp, bottom = 4.dp),
     verticalAlignment = Alignment.CenterVertically,

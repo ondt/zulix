@@ -53,6 +53,9 @@ import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.home.ChannelAction
 import dev.ondt.zulix.ui.home.ChannelTouch
 import dev.ondt.zulix.ui.home.ChannelTouches
+import dev.ondt.zulix.ui.search.SearchLookViewModel
+import dev.ondt.zulix.ui.search.SearchResults
+import dev.ondt.zulix.ui.search.SearchStart
 import dev.ondt.zulix.ui.theme.FeedLook
 import dev.ondt.zulix.ui.theme.FeedLookViewModel
 import dev.ondt.zulix.ui.theme.ZulixTheme
@@ -153,7 +156,10 @@ fun AppSettingsScreen(
     channelSquares: ChannelSquaresViewModel = hiltViewModel(),
     feedLooks: FeedLookViewModel = hiltViewModel(),
     switchLooks: SwitchLookViewModel = hiltViewModel(),
+    searchLooks: SearchLookViewModel = hiltViewModel(),
 ) {
+    val searchStart by searchLooks.start.collectAsStateWithLifecycle()
+    val searchResults by searchLooks.results.collectAsStateWithLifecycle()
     val switchLook by switchLooks.look.collectAsStateWithLifecycle()
     val hasChannelSquares by channelSquares.isOn.collectAsStateWithLifecycle()
     val feedLook by feedLooks.chosen.collectAsStateWithLifecycle()
@@ -171,6 +177,10 @@ fun AppSettingsScreen(
         feedLooks::choose,
         switchLook,
         switchLooks::set,
+        searchStart,
+        searchLooks::choose,
+        searchResults,
+        searchLooks::choose,
     )
 }
 
@@ -188,6 +198,10 @@ fun AppSettingsContent(
     onChooseFeedLook: (FeedLook) -> Unit = {},
     switchLook: SwitchLook = SwitchLook.NAMES,
     onSetSwitchLook: (SwitchLook) -> Unit = {},
+    searchStart: SearchStart = SearchStart.CHIPS,
+    onChooseSearchStart: (SearchStart) -> Unit = {},
+    searchResults: SearchResults = SearchResults.CARDS,
+    onChooseSearchResults: (SearchResults) -> Unit = {},
 ) = SettingsPage(stringResource(R.string.settings_app), onBack) {
     GroupNote(stringResource(R.string.settings_app_note))
 
@@ -205,6 +219,8 @@ fun AppSettingsContent(
         )
         FeedLookRow(feedLook, onChooseFeedLook)
         SwitchLookRow(switchLook, onSetSwitchLook)
+        SearchStartRow(searchStart, onChooseSearchStart)
+        SearchResultsRow(searchResults, onChooseSearchResults)
     }
 
     Group {
@@ -342,6 +358,56 @@ private fun SwitchLookRow(selected: SwitchLook, onSelect: (SwitchLook) -> Unit) 
             when (it) {
                 SwitchLook.NAMES -> R.string.settings_channel_switch_names_summary
                 SwitchLook.ICONS -> R.string.settings_channel_switch_icons_summary
+            },
+        )
+    },
+)
+
+/** The same for what search opens with. */
+@Composable
+private fun SearchStartRow(selected: SearchStart, onSelect: (SearchStart) -> Unit) = DialogChoiceRow(
+    stringResource(R.string.settings_search_start),
+    selected,
+    SearchStart.entries,
+    name = {
+        stringResource(
+            when (it) {
+                SearchStart.ROWS -> R.string.settings_search_start_rows
+                SearchStart.CHIPS -> R.string.settings_search_start_chips
+            },
+        )
+    },
+    onSelect,
+    summary = {
+        stringResource(
+            when (it) {
+                SearchStart.ROWS -> R.string.settings_search_start_rows_summary
+                SearchStart.CHIPS -> R.string.settings_search_start_chips_summary
+            },
+        )
+    },
+)
+
+/** The same for what search finds. */
+@Composable
+private fun SearchResultsRow(selected: SearchResults, onSelect: (SearchResults) -> Unit) = DialogChoiceRow(
+    stringResource(R.string.settings_search_results),
+    selected,
+    SearchResults.entries,
+    name = {
+        stringResource(
+            when (it) {
+                SearchResults.FEED -> R.string.settings_search_results_feed
+                SearchResults.CARDS -> R.string.settings_search_results_cards
+            },
+        )
+    },
+    onSelect,
+    summary = {
+        stringResource(
+            when (it) {
+                SearchResults.FEED -> R.string.settings_search_results_feed_summary
+                SearchResults.CARDS -> R.string.settings_search_results_cards_summary
             },
         )
     },

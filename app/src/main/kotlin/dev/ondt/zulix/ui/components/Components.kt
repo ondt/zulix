@@ -25,6 +25,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -308,6 +309,9 @@ fun EmptyState(
     text: String? = null,
     action: String? = null,
     onAction: () -> Unit = {},
+    /** A quieter one, below [action]. */
+    secondAction: String? = null,
+    onSecondAction: () -> Unit = {},
     bottomPadding: Dp = 0.dp,
 ) {
     Column(
@@ -321,6 +325,7 @@ fun EmptyState(
             Text(text, color = ZulixTheme.colors.textMuted, textAlign = TextAlign.Center)
         }
         if (action != null) Button(onAction, Modifier.padding(top = 8.dp), colors = filledButtonColors()) { Text(action) }
+        if (secondAction != null) TextButton(onSecondAction) { Text(secondAction) }
     }
 }
 

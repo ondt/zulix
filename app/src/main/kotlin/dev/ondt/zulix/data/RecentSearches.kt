@@ -42,7 +42,10 @@ class RecentSearches @Inject constructor(@ApplicationContext context: Context) {
     /** Puts [search] first, once, and forgets the oldest past [MAX]. */
     suspend fun add(account: Account, search: RecentSearch) = change(account) { (listOf(search) + (it - search)).take(MAX) }
 
-    suspend fun remove(account: Account, search: RecentSearch) = change(account) { it - search }
+    suspend fun remove(account: Account, searches: List<RecentSearch>) = change(account) { it - searches.toSet() }
+
+    /** Puts back [searches], as they were before [remove], below those made since. */
+    suspend fun restore(account: Account, searches: List<RecentSearch>) = change(account) { (it - searches.toSet() + searches).take(MAX) }
 
     suspend fun clear(account: Account) = change(account) { emptyList() }
 

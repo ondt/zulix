@@ -8,14 +8,18 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulix.core.api.ZulipException
+import dev.ondt.zulix.core.model.Channel
+import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.Search
 import dev.ondt.zulix.core.model.SearchTerm
+import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.model.toSearch
 import dev.ondt.zulix.core.search.SearchSuggestion
 import dev.ondt.zulix.core.search.TypedTerm
 import dev.ondt.zulix.core.search.parseSearch
 import dev.ondt.zulix.core.search.searchSuggestions
+import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.RecentSearch
 import dev.ondt.zulix.data.RecentSearches
 import dev.ondt.zulix.data.SessionManager
@@ -24,6 +28,7 @@ import dev.ondt.zulix.ui.home.HomeStates
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -32,11 +37,16 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.IOException
+import java.time.Instant
 import javax.inject.Inject
 
 @HiltViewModel
-class SearchViewModel @Inject constructor(sessions: SessionManager, private val recentSearches: RecentSearches, states: HomeStates) :
-    ViewModel() {
+class SearchViewModel @Inject constructor(
+    sessions: SessionManager,
+    private val recentSearches: RecentSearches,
+    private val looks: SearchLooks,
+    states: HomeStates,
+) : ViewModel() {
     private val login = sessions.requireLogin()
     private val session = login.session
     val realm = session.state
@@ -84,7 +94,10 @@ class SearchViewModel @Inject constructor(sessions: SessionManager, private val 
         val old = results
         if (search == old?.search) return
         results = search?.let {
-            Results(it, Screen.Feed(it.toNarrow(realm.filterNotNull().first().selfUserId), isFound = true))
+            // The cards have the newest on top, but a day or a message searched around is where they open.
+            val opensAtNewest = looks.results.value == SearchResults.CARDS && it.day == null && it.near == null
+            val narrow = it.toNarrow(realm.filterNotNull().first().selfUserId)
+            Results(it, Screen.Feed(narrow, isFound = true, opensAtNewest = opensAtNewest))
         }
         old?.store?.clear()
     }
@@ -97,16 +110,33 @@ class SearchViewModel @Inject constructor(sessions: SessionManager, private val 
         }
     }
 
-    fun forget(search: RecentSearch) {
-        viewModelScope.launch { recentSearches.remove(login.account, search) }
+    fun forget(searches: List<RecentSearch>) {
+        viewModelScope.launch { recentSearches.remove(login.account, searches) }
     }
+
+    fun restore(searches: List<RecentSearch>) {
+        viewModelScope.launch { recentSearches.restore(login.account, searches) }
+    }
+
+    /** Whom you wrote with last. */
+    fun recentPeople(realm: RealmState): List<User> = realm.recentDirect.entries.sortedByDescending { it.value }.asSequence()
+        .mapNotNull { (conversation, _) -> conversation.otherUserIds.singleOrNull()?.let { realm.users[it] } }
+        .filter { it.isActive && it.id !in realm.mutedUserIds }
+        .take(RECENT).toList()
+
+    /** The channels last written in. */
+    fun recentChannels(realm: RealmState): List<Channel> = session.store.newest.value.orEmpty().entries.asSequence()
+        .mapNotNull { (conversation, message) -> (conversation as? Conversation.Topic)?.let { it.channelId to message.id } }
+        .sortedByDescending { it.second }.map { it.first }.distinct()
+        .mapNotNull { realm.channels[it] }.filter { !it.isArchived }
+        .take(RECENT).toList()
 
     /** What may be meant by [text], again once the topics of the channel in it are known. */
     fun suggestions(text: String, scope: Narrow?): Flow<List<SearchSuggestion>> = flow {
         val realm = realm.filterNotNull().first()
         val within = scope?.toSearch(realm.selfUserId)
         val typed = parseSearch(text, realm)
-        fun now() = searchSuggestions(typed, isLastComplete = text.last().isWhitespace(), within, realm, session.knownTopics())
+        fun now() = searchSuggestions(typed, text.last().isWhitespace(), within, realm, session.knownTopics(), MOST_OF_KIND)
         emit(now())
         val terms = within?.terms.orEmpty() + typed.terms.mapNotNull { it.term }
         val channel = terms.firstNotNullOfOrNull { term -> (term as? SearchTerm.InChannel)?.takeIf { !it.isNegated } } ?: return@flow
@@ -120,8 +150,16 @@ class SearchViewModel @Inject constructor(sessions: SessionManager, private val 
         }
     }.flowOn(Dispatchers.Default)
 
-    /** The names of the channel's topics, newest first. */
-    fun topics(channelId: Int): Flow<List<String>> = session.shownTopics(channelId).map { shown -> shown.topics.map { it.name } }
+    /** A topic with the time of its newest message, if that's saved. */
+    class TopicChoice(val name: String, val lastAt: Instant?)
+
+    /** The channel's topics, newest first. */
+    fun topics(channelId: Int): Flow<List<TopicChoice>> = combine(session.shownTopics(channelId), session.store.newest) { shown, newest ->
+        shown.topics.map { topic ->
+            val last = newest?.get(Conversation.Topic(channelId, topic.name))?.takeIf { it.id >= topic.maxId }
+            TopicChoice(topic.name, last?.sentAt)
+        }
+    }
 
     suspend fun refreshTopics(channelId: Int) = try {
         session.refreshTopicList(channelId, learn = false)
@@ -133,5 +171,13 @@ class SearchViewModel @Inject constructor(sessions: SessionManager, private val 
 
     override fun onCleared() {
         results?.store?.clear()
+    }
+
+    private companion object {
+        /** How many recent people or channels are offered first. */
+        const val RECENT = 3
+
+        /** Enough to tell which letter to type next, with room for every kind among the most there can be. */
+        const val MOST_OF_KIND = 6
     }
 }

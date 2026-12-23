@@ -37,6 +37,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.printToString
@@ -808,7 +809,8 @@ class AppTest {
         tap("More")
         tap("Settings")
         tap("This app")
-        tap("Customize tabs")
+        waitFor("Customize tabs")
+        compose.onNodeWithText("Customize tabs").performScrollTo().performClick()
         waitFor("Only under More")
     }
 

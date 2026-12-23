@@ -21,8 +21,14 @@ sealed interface Screen : NavKey {
      * [isFound] for the results inside the search screen, which this screen never is by itself.
      */
     @Serializable
-    data class Feed(val narrow: Narrow, val messageId: Long? = null, val place: MessagePlace? = null, val isFound: Boolean = false) :
-        Screen
+    data class Feed(
+        val narrow: Narrow,
+        val messageId: Long? = null,
+        val place: MessagePlace? = null,
+        val isFound: Boolean = false,
+        /** Whether it opens at the newest message rather than the first unread one. */
+        val opensAtNewest: Boolean = false,
+    ) : Screen
 
     /** One of the home screen's lists that aren't feeds, opened from More. */
     @Serializable data class HomeList(val view: HomeView) : Screen

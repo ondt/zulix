@@ -145,7 +145,9 @@ class FeedViewModel @AssistedInject constructor(
 
     private val openFeed = MutableStateFlow(
         // What a person sent opens at the newest, as in the web app (allow_use_first_unread_when_narrowing).
-        open(screen.messageId?.let(Anchor::At) ?: if (narrow is Narrow.SentBy) Anchor.Newest else Anchor.FirstUnread),
+        open(
+            screen.messageId?.let(Anchor::At) ?: if (narrow is Narrow.SentBy || screen.opensAtNewest) Anchor.Newest else Anchor.FirstUnread,
+        ),
     )
 
     /** With the topic's name as its messages have it, since a change of case only keeps you here. None for what a search found. */

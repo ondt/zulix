@@ -18,7 +18,7 @@ list fall under its `Files: *` entry: Apache-2.0, copyright Dropbox, Kandra Labs
 | Lucide, through Zulip | 29 drawables, one of them also as a font | ISC (some icons derived from Feather, MIT) |
 | Feather, through Zulip | 18 drawables | MIT (Expat) |
 | Ionicons, through Zulip | 2 drawables | MIT (Expat) |
-| Material Icons and Symbols by Google | 69 drawables | Apache-2.0 |
+| Material Icons and Symbols by Google | 73 drawables | Apache-2.0 |
 | Font Awesome 4.7 | 11 drawables | OFL-1.1 |
 | Source Code Pro by Adobe | 1 font | OFL-1.1 |
 | Roboto by Google | 2 fonts | OFL-1.1 |
@@ -513,12 +513,12 @@ Source: Material Symbols Rounded (https://fonts.gstatic.com/s/i/short-term/relea
 Copyright: Google LLC
 License: Apache-2.0 (Apache-2.0.txt)
 Comment: Paths unchanged. The file is named after the symbol: add_circle, add_reaction,
- alternate_email, arrow_back, arrow_downward, arrow_upward, attach_file, bug_report,
- calendar_today, chat, check, close, database, dataset_linked, delete, do_not_disturb_on,
- done_all, drag_indicator, drive_file_move, edit, edit_note, edit_square, error, folder, group,
- history, inbox, info, link, logout, manage_accounts, mark_chat_read,
- mark_chat_unread, memory, menu, notifications, notifications_off, person, public, restart_alt,
- schedule, search, settings, smartphone, star, swap_vert, tag, timer, topic, tune,
+ alternate_email, arrow_back, arrow_downward, arrow_drop_down, arrow_upward, attach_file,
+ bug_report, calendar_today, chat, check, close, cloud_off, database, dataset_linked, delete,
+ do_not_disturb_on, done_all, drag_indicator, drive_file_move, edit, edit_note, edit_square, error,
+ folder, group, history, image, inbox, info, link, logout, manage_accounts, mark_chat_read,
+ mark_chat_unread, memory, menu, notifications, notifications_off, person, public, remove_done,
+ restart_alt, schedule, search, settings, smartphone, star, swap_vert, tag, timer, topic, tune,
  view_agenda, visibility_off.
 
 Files: app/src/main/res/drawable/ic_symbol_*_selected.xml

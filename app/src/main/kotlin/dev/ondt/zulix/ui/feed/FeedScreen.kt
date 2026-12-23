@@ -154,6 +154,7 @@ import dev.ondt.zulix.ui.home.conversationTitle
 import dev.ondt.zulix.ui.home.nameStyle
 import dev.ondt.zulix.ui.move.TellMoves
 import dev.ondt.zulix.ui.search.SearchHereItem
+import dev.ondt.zulix.ui.search.SearchResults
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.toScreen
 import dev.ondt.zulix.ui.widget.LocalWidgetHost
@@ -533,29 +534,34 @@ private fun FeedScaffold(
         snackbarHost = {
             if (composeBox == null) TopicSnackbarHost(snackbar, page?.run { slide.padding(bottom = switchTop) } ?: Modifier)
         },
-        // The topics show beside the feed during a swipe.
-        containerColor = if (page == null) ZulixTheme.colors.background else Color.Transparent,
+        // The topics show beside the feed during a swipe, and the search has a background of its own.
+        containerColor = if (page == null && found == null) ZulixTheme.colors.background else Color.Transparent,
     ) { padding ->
         // With a text box, the bottom is the box's to fill, in its own color.
         val bars = if (composeBox != null) padding.withoutBottom() else padding.behindGestureBar()
         Column((page?.slide ?: Modifier).padding(bars).consumeWindowInsets(bars).fillMaxSize().imePadding()) {
-            Box(Modifier.weight(1f)) {
+            Box(Modifier.weight(1f).padding(top = if (found == null) 0.dp else FoundLineHeight)) {
                 // With its margins, once it has been shown.
                 var noticeHeight by remember { mutableIntStateOf(0) }
                 val noticeRoom = with(LocalDensity.current) { noticeRoom().roundToPx() }
                 // Below the bar stuck to the top, which names the messages under it.
-                val barHeight = if (narrow is Narrow.InConversation && found == null) 0.dp else RecipientBarHeight
+                val hasBars = if (found == null) narrow !is Narrow.InConversation else found.look == SearchResults.FEED
+                val barHeight = if (hasBars) RecipientBarHeight else 0.dp
                 val feed = state?.feed
                 val error = feed?.error
                 if (feed?.isLoaded == true) StartContentShown()
                 when {
                     isGone -> EmptyState(R.drawable.ic_exclamation_circle, stringResource(R.string.channel_gone))
 
+                    found != null && (state == null || feed == null || (!feed.isLoaded && error == null)) -> FoundLoading()
+
                     // A tab may be the first screen after a start, which tells what it waits for.
                     state == null || feed == null || (!feed.isLoaded && error == null) ->
                         LoadingSpinner(Modifier.fillMaxSize().padding(32.dp), isSlow = status == ConnectionStatus.CONNECTING) {
                             if (onBack == null) StartupTasks()
                         }
+
+                    !feed.isLoaded && error != null && found != null -> FoundFailed(error, status, actions.retry)
 
                     !feed.isLoaded && error != null -> EmptyState(
                         R.drawable.ic_exclamation_circle,
@@ -567,6 +573,22 @@ private fun FeedScaffold(
                     state.items.isEmpty() && found != null -> found.empty(state.realm)
 
                     state.items.isEmpty() -> EmptyState(R.drawable.ic_all_messages, stringResource(R.string.feed_empty))
+
+                    found != null && found.look == SearchResults.CARDS -> key(state.opening) {
+                        FoundCards(
+                            narrow,
+                            state,
+                            found,
+                            actions,
+                            onLongPress,
+                            onOpen = { conversation, messageId ->
+                                found.onOpened()
+                                onNavigate(conversation.toScreen().copy(messageId = messageId))
+                            },
+                            topPadding = noticeRoomOnceShown(status),
+                            bottomPadding = padding.bottomBehind(bars),
+                        )
+                    }
 
                     // Opened again elsewhere, it scrolls from there.
                     else -> key(state.opening) {
@@ -590,12 +612,15 @@ private fun FeedScaffold(
                     }
                 }
                 // At the top, as the bottom is where you read and write.
-                ConnectionNotice(
-                    status,
-                    Modifier.align(Alignment.TopCenter).padding(top = barHeight).onSizeChanged { noticeHeight = it.height }.padding(
-                        NoticeMargin,
-                    ),
-                )
+                // A search that couldn't start says it itself.
+                if (found == null || feed?.isLoaded == true) {
+                    ConnectionNotice(
+                        status,
+                        Modifier.align(Alignment.TopCenter).padding(top = barHeight).onSizeChanged { noticeHeight = it.height }.padding(
+                            NoticeMargin,
+                        ),
+                    )
+                }
                 // Above the text box and the keyboard, rather than on or behind them.
                 if (composeBox != null) TopicSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
             }
@@ -992,7 +1017,7 @@ private fun openWithOthers(image: Image, items: List<FeedItem>, environment: Con
 
 /** While the server is asked about what's older than the messages shown. */
 @Composable
-private fun LoadingOlder() = Text(
+internal fun LoadingOlder() = Text(
     stringResource(R.string.loading_older),
     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
     style = MaterialTheme.typography.bodySmall,
@@ -1002,7 +1027,7 @@ private fun LoadingOlder() = Text(
 
 /** At an end of the feed that isn't the end of the history. It goes on by itself once the connection is back. */
 @Composable
-private fun PagingFailed(@StringRes text: Int, error: Throwable, onRetry: () -> Unit) = Column(
+internal fun PagingFailed(@StringRes text: Int, error: Throwable, onRetry: () -> Unit) = Column(
     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
 ) {

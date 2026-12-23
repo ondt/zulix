@@ -63,7 +63,9 @@ fun searchSuggestions(
     within: Search?,
     realm: RealmState,
     topics: Map<Int, List<String>>,
-): List<SearchSuggestion> = Suggester(realm, topics).suggest(typed, isLastComplete, within?.terms.orEmpty())
+    /** How many of each kind to offer for words, where every kind may fit, so that none leaves no room for the others. */
+    mostOfKind: Int = MOST,
+): List<SearchSuggestion> = Suggester(realm, topics, mostOfKind).suggest(typed, isLastComplete, within?.terms.orEmpty())
 
 /** What's being typed now: the last piece of the text, or [NONE] before one is begun. */
 private class Last(
@@ -123,7 +125,7 @@ private fun List<SearchTerm>.allow(what: String): Boolean {
     return none { !it.isNegated && (it.operator in patterns || it.type in patterns) }
 }
 
-private class Suggester(private val realm: RealmState, private val topics: Map<Int, List<String>>) {
+private class Suggester(private val realm: RealmState, private val topics: Map<Int, List<String>>, private val mostOfKind: Int) {
     /** Terms to add to those before, or an operator to complete. */
     private class Addition(val terms: List<SearchTerm>, val open: OpenOperator? = null)
 
@@ -200,7 +202,8 @@ private class Suggester(private val realm: RealmState, private val topics: Map<I
             { hasFilters(last, base) },
             { dates(last, base) },
         )
-        for (kind in kinds) if (found.size < MOST) attach(base, kind())
+        val most = if (last.isWords) mostOfKind else MOST
+        for (kind in kinds) if (found.size < MOST) attach(base, kind().take(most))
     }
 
     /**

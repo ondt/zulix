@@ -41,6 +41,8 @@ sealed interface FeedItem {
         val reminders: List<Reminder> = emptyList(),
         /** You muted who sent it, so it's hidden until you reveal it: see [isHidden]. */
         val isFromMuted: Boolean = false,
+        /** A line parts it from the message above, which isn't the one it followed in the conversation. */
+        val hasLineAbove: Boolean = false,
     ) : FeedItem {
         override val key get() = message.id
     }
@@ -60,7 +62,7 @@ fun feedItems(
     realm: RealmState,
     /** The messages with an edit on its way. */
     saving: Set<Long> = emptySet(),
-    /** For messages that leave out others between them: each says where it's from. */
+    /** For messages that leave out others between them: each says who sent it. */
     separate: Boolean = false,
 ): List<FeedItem> {
     val items = ArrayList<FeedItem>(messages.size + outgoing.size + 8)
@@ -68,12 +70,12 @@ fun feedItems(
     for (message in messages) {
         val day = Times.day(message.sentAt)
         val isNewDay = previous == null || Times.day(previous.sentAt) != day
-        val isNewRecipient = showRecipients && (separate || previous?.conversation != message.conversation)
+        val isNewRecipient = showRecipients && previous?.conversation != message.conversation
         when {
             isNewRecipient -> items += FeedItem.Recipient(message.conversation, day, message.id)
             isNewDay -> items += FeedItem.Date(day, message.id)
         }
-        val showSender = isNewDay || isNewRecipient || previous?.senderId != message.senderId || previous.isMeMessage
+        val showSender = separate || isNewDay || isNewRecipient || previous?.senderId != message.senderId || previous.isMeMessage
         items += FeedItem.Posted(
             message,
             showSender,
@@ -82,6 +84,7 @@ fun feedItems(
             isSaving = message.id in saving,
             reminders = realm.remindersFor(message.id),
             isFromMuted = message.senderId in realm.mutedUserIds,
+            hasLineAbove = separate && !isNewDay && !isNewRecipient,
         )
         previous = message
     }
