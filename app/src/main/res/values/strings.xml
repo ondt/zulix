@@ -372,9 +372,10 @@
     <!-- Channel -->
     <string name="channel_feed">Channel feed</string>
     <string name="open_channel_feed">Open channel feed</string>
-    <string name="show_channel_feed">Show channel feed</string>
     <!-- Under a channel's name, above the list of its topics -->
     <string name="channel_topics">Topics</string>
+    <!-- Beside "Topics", on the switch between the two views of a channel -->
+    <string name="channel_feed_short">Feed</string>
     <string name="channel_info">Channel info</string>
     <string name="channel_no_description">No description.</string>
     <string name="channel_public">Public</string>
@@ -392,7 +393,6 @@
     </plurals>
     <string name="channel_created">Created on <xliff:g id="date">%s</xliff:g>.</string>
     <string name="channel_created_by">Created by <xliff:g id="name">%1$s</xliff:g> on <xliff:g id="date">%2$s</xliff:g>.</string>
-    <string name="show_topics">Show topics</string>
     <string name="open_topic_list">Open topics</string>
     <string name="state_collapsed">Collapsed</string>
     <string name="state_expanded">Expanded</string>
@@ -847,6 +847,11 @@
     <string name="settings_feed_look_bars_summary">Shaded bars, plain messages</string>
     <string name="settings_feed_look_gaps">Bars with a gap above</string>
     <string name="settings_feed_look_gaps_summary">Shaded bars and a strip between conversations</string>
+    <string name="settings_channel_switch">Switch between topics and feed</string>
+    <string name="settings_channel_switch_names">Both names</string>
+    <string name="settings_channel_switch_names_summary">Slides away while you scroll down</string>
+    <string name="settings_channel_switch_icons">Icons</string>
+    <string name="settings_channel_switch_icons_summary">Only the open view has its name, which goes while you scroll down</string>
     <string name="settings_customize_tabs_summary">The tabs at the bottom of the home screen</string>
     <string name="channel_touch">Tapping a channel</string>
     <string name="channel_touch_summary">What a tap and a long press do in the Channels tab and the Inbox</string>

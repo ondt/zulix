@@ -1,10 +1,12 @@
 package dev.ondt.zulix.ui.content
 
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -12,6 +14,7 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
 import dev.ondt.zulix.core.content.Block
 import dev.ondt.zulix.core.content.MessageContent
 import dev.ondt.zulix.core.content.MessageParts
@@ -151,3 +154,12 @@ internal fun rememberSpoilerOpen(part: Block): MutableState<Boolean> =
 /** For a [part] of a message that scrolls sideways. */
 @Composable
 internal fun rememberPartScroll(part: Block): ScrollState = LocalPartChanges.current?.scroll(part) ?: rememberScrollState()
+
+/** Scrolls a [part] of a message sideways, if it's too wide. One that fits leaves the swipe to the screen it's on. */
+@Composable
+internal fun Modifier.partScroll(part: Block): Modifier {
+    val scroll = rememberPartScroll(part)
+    // Int.MAX_VALUE until it's measured.
+    val isTooWide by remember(scroll) { derivedStateOf { scroll.maxValue in 1..<Int.MAX_VALUE } }
+    return horizontalScroll(scroll, enabled = isTooWide)
+}

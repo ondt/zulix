@@ -22,7 +22,6 @@ import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -160,16 +159,19 @@ class AppTest {
         assertEquals(8f, (screen.bottom - keyboard - bounds(hasSetTextAction()).bottom).value, 1f)
     }
 
+    /** Not the two views of a channel, which scroll sideways. */
+    private val isList = SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+
     @Test fun feedsEndAboveTheNavigationBar() {
         start()
         tap("Channels")
         tap("engineering")
-        waitFor("Builds, bugs and code review")
+        waitFor(hasContentDescription("Feed"))
         shoot("topics")
-        compose.onNodeWithContentDescription("Show channel feed").performClick()
+        compose.onNodeWithContentDescription("Feed").performClick()
         waitFor("Found it.")
         shoot("channel_feed")
-        val lowest = compose.onAllNodes(hasAnyAncestor(hasScrollAction())).let { nodes ->
+        val lowest = compose.onAllNodes(hasAnyAncestor(isList)).let { nodes ->
             nodes.fetchSemanticsNodes().indices.maxOf { nodes[it].getUnclippedBoundsInRoot().bottom }
         }
         assertTrue("ends at $lowest of ${screen.bottom}", lowest <= screen.bottom - navigationBar)
@@ -180,11 +182,11 @@ class AppTest {
         start()
         tap("Channels")
         tap("engineering")
-        waitFor("Builds, bugs and code review")
-        compose.onNodeWithContentDescription("Show channel feed").performClick()
+        waitFor(hasContentDescription("Feed"))
+        compose.onNodeWithContentDescription("Feed").performClick()
         waitFor("Found it.")
         assumeTrue(covered(Type.tappableElement()).bottom > 0)
-        assertEquals((screen.bottom - navigationBar).value, bounds(hasScrollAction()).bottom.value, 1f)
+        assertEquals((screen.bottom - navigationBar).value, bounds(isList).bottom.value, 1f)
     }
 
     @Test fun theRecipientListReachesTheKeyboard() {
@@ -371,9 +373,9 @@ class AppTest {
         waitFor("flaky CI")
         tap("Channels")
         tap("engineering")
-        waitFor("Builds, bugs and code review")
+        waitFor(hasContentDescription("Feed"))
         shoot("topics")
-        compose.onNodeWithContentDescription("Show channel feed").performClick()
+        compose.onNodeWithContentDescription("Feed").performClick()
         waitFor("Found it.")
         shoot("channel_feed")
     }

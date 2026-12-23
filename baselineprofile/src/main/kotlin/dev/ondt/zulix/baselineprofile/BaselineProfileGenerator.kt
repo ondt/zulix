@@ -72,7 +72,7 @@ class BaselineProfileGenerator {
         device.find(By.desc("Send"))
         repeat(4) { scrollList(Direction.UP) }
         scrollList()
-        backTo(By.desc("Show channel feed"))
+        backTo(CHANNEL_SWITCH)
         backTo(By.text("general"))
 
         // The topic with every kind of message: math, tables, quotes, spoilers, images, reactions.
@@ -93,18 +93,18 @@ class BaselineProfileGenerator {
         device.find(By.clazz(EDIT_TEXT)).text = "Profile run"
         device.find(By.desc("Send")).click()
         device.waitForIdle()
-        backTo(By.desc("Show channel feed"))
+        backTo(CHANNEL_SWITCH)
 
         // A poll.
         device.find(By.text("lunch on friday")).click()
         device.find(By.desc("Send"))
         device.findObject(By.desc("Jump to the newest message"))?.click()
         device.wait(Until.hasObject(By.textStartsWith("Where do we go for lunch")), TIMEOUT_MS)
-        backTo(By.desc("Show channel feed"))
+        backTo(CHANNEL_SWITCH)
 
         // A whole channel as one feed, switched to in place: back leaves the channel.
-        device.find(By.desc("Show channel feed")).click()
-        device.find(By.desc("Show topics"))
+        device.find(CHANNEL_SWITCH).click()
+        device.find(By.text("Channel feed"))
         device.waitForIdle()
         repeat(2) { scrollList(Direction.UP) }
         backTo(By.text("random"))
@@ -133,7 +133,12 @@ class BaselineProfileGenerator {
 
     /** Flings the largest scrollable list on screen, towards older content for [Direction.UP]. */
     private fun MacrobenchmarkScope.scrollList(direction: Direction = Direction.DOWN) {
-        val list = device.findObjects(By.scrollable(true)).maxByOrNull { it.visibleBounds.height() } ?: return
+        val list = device.findObjects(By.scrollable(true))
+            // The pager around a channel's topics and feed scrolls too, but sideways, and is taller than the list in it.
+            .filterNot { outer ->
+                outer.findObjects(By.scrollable(true)).any { it != outer && it.visibleBounds.height() > outer.visibleBounds.height() / 2 }
+            }
+            .maxByOrNull { it.visibleBounds.height() } ?: return
         list.setGestureMargin(device.displayWidth / 10)
         list.fling(direction)
         device.waitForIdle()
@@ -172,6 +177,9 @@ class BaselineProfileGenerator {
 
         // A tab label: only there once logged in and past the loading screen.
         val INBOX_LOADED: BySelector = By.text("Recent")
+
+        /** The feed's part of the floating switch in a channel. */
+        val CHANNEL_SWITCH: BySelector = By.desc("Feed")
         const val TIMEOUT_MS = 10_000L
         const val LOGIN_TIMEOUT_MS = 60_000L
     }

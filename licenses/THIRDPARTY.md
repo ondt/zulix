@@ -50,6 +50,13 @@ License: Expat (MIT, Feather-MIT.txt)
 Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an Android vector
  drawable.
 
+Files: app/src/main/res/drawable/ic_all_messages_selected.xml
+Source: Zulip 13.5, web/icons/all-messages.svg
+Copyright: 2013-2023 Cole Bemis (https://feathericons.com)
+License: Expat (MIT, Feather-MIT.txt)
+Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an Android vector
+ drawable, and modified by Zulix: the lines are heavier.
+
 Files: app/src/main/res/drawable/ic_archive.xml
 Source: Zulip 13.5, web/icons/archive.svg
 Copyright: 2013-2023 Cole Bemis, Lucide Contributors 2025 (https://lucide.dev/icons/archive)
@@ -511,14 +518,15 @@ Comment: Paths unchanged. The file is named after the symbol: add_circle, add_re
  done_all, drag_indicator, drive_file_move, edit, edit_note, edit_square, error, folder, group,
  history, inbox, info, link, logout, manage_accounts, mark_chat_read,
  mark_chat_unread, memory, menu, notifications, notifications_off, person, public, restart_alt,
- schedule, search, settings, smartphone, star, swap_vert, tag, timer, tune, view_agenda,
- visibility_off.
+ schedule, search, settings, smartphone, star, swap_vert, tag, timer, topic, tune,
+ view_agenda, visibility_off.
 
 Files: app/src/main/res/drawable/ic_symbol_*_selected.xml
 Source: Material Symbols Rounded (https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsrounded/<name>/fill1/24px.svg, or wght600 in place of fill1)
 Copyright: Google LLC
 License: Apache-2.0 (Apache-2.0.txt)
-Comment: Paths unchanged. Filled: add_reaction, group, inbox, schedule, star, view_agenda.
+Comment: Paths unchanged. Filled: add_reaction, group, inbox, schedule, star, topic,
+  view_agenda.
   Weight 600: alternate_email, edit_note, menu, search, tag.
 
 Files: app/src/main/res/drawable/ic_text_select.xml

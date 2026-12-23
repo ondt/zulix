@@ -39,6 +39,8 @@ import dev.ondt.zulix.core.model.emojiText
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.absoluteUrl
+import dev.ondt.zulix.ui.channel.SwitchLook
+import dev.ondt.zulix.ui.channel.SwitchLookViewModel
 import dev.ondt.zulix.ui.components.ChannelSquaresViewModel
 import dev.ondt.zulix.ui.components.EmojiImage
 import dev.ondt.zulix.ui.components.Group
@@ -150,7 +152,9 @@ fun AppSettingsScreen(
     viewModel: SettingsViewModel = hiltViewModel(),
     channelSquares: ChannelSquaresViewModel = hiltViewModel(),
     feedLooks: FeedLookViewModel = hiltViewModel(),
+    switchLooks: SwitchLookViewModel = hiltViewModel(),
 ) {
+    val switchLook by switchLooks.look.collectAsStateWithLifecycle()
     val hasChannelSquares by channelSquares.isOn.collectAsStateWithLifecycle()
     val feedLook by feedLooks.chosen.collectAsStateWithLifecycle()
     val markReadOnScroll by viewModel.markReadOnScroll.collectAsStateWithLifecycle()
@@ -165,6 +169,8 @@ fun AppSettingsScreen(
         channelSquares::set,
         feedLook,
         feedLooks::choose,
+        switchLook,
+        switchLooks::set,
     )
 }
 
@@ -180,6 +186,8 @@ fun AppSettingsContent(
     onSetChannelSquares: (Boolean) -> Unit = {},
     feedLook: FeedLook = FeedLook.MESSAGES,
     onChooseFeedLook: (FeedLook) -> Unit = {},
+    switchLook: SwitchLook = SwitchLook.NAMES,
+    onSetSwitchLook: (SwitchLook) -> Unit = {},
 ) = SettingsPage(stringResource(R.string.settings_app), onBack) {
     GroupNote(stringResource(R.string.settings_app_note))
 
@@ -196,6 +204,7 @@ fun AppSettingsContent(
             summary = stringResource(R.string.settings_channel_squares_summary),
         )
         FeedLookRow(feedLook, onChooseFeedLook)
+        SwitchLookRow(switchLook, onSetSwitchLook)
     }
 
     Group {
@@ -308,6 +317,31 @@ private fun FeedLookRow(selected: FeedLook, onSelect: (FeedLook) -> Unit) = Dial
                 FeedLook.MESSAGES -> R.string.settings_feed_look_messages_summary
                 FeedLook.BARS -> R.string.settings_feed_look_bars_summary
                 FeedLook.GAPS -> R.string.settings_feed_look_gaps_summary
+            },
+        )
+    },
+)
+
+/** The same for the switch between a channel's topics and its feed. */
+@Composable
+private fun SwitchLookRow(selected: SwitchLook, onSelect: (SwitchLook) -> Unit) = DialogChoiceRow(
+    stringResource(R.string.settings_channel_switch),
+    selected,
+    SwitchLook.entries,
+    name = {
+        stringResource(
+            when (it) {
+                SwitchLook.NAMES -> R.string.settings_channel_switch_names
+                SwitchLook.ICONS -> R.string.settings_channel_switch_icons
+            },
+        )
+    },
+    onSelect,
+    summary = {
+        stringResource(
+            when (it) {
+                SwitchLook.NAMES -> R.string.settings_channel_switch_names_summary
+                SwitchLook.ICONS -> R.string.settings_channel_switch_icons_summary
             },
         )
     },

@@ -14,7 +14,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -321,7 +320,7 @@ private fun Modifier.codeBlock(part: Block): Modifier {
         .fillMaxWidth()
         .clip(RoundedCornerShape(px * 4))
         .background(ZulixTheme.colors.codeBlock)
-        .horizontalScroll(rememberPartScroll(part))
+        .partScroll(part)
         .padding(start = px * 8, end = px * 8, top = px * 6, bottom = px * 4)
 }
 
@@ -728,7 +727,7 @@ private fun TableView(table: Block.Table) {
     BoxWithConstraints(Modifier.padding(start = px * 5)) {
         // Its margin of 5px at the end and padding of 10px.
         val available = (maxWidth - px * 15).coerceAtLeast(0.dp)
-        Box(Modifier.horizontalScroll(rememberPartScroll(table))) {
+        Box(Modifier.partScroll(table)) {
             TableLayout(columns, available, Modifier.padding(end = px * 10)) {
                 rows.forEachIndexed { index, row ->
                     repeat(columns) { column ->
