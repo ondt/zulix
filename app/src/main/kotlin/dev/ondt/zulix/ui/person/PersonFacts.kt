@@ -89,8 +89,8 @@ internal fun PersonFacts(
     }
     if (user.isActive) {
         if (user.isImportedStub && !user.isBot) Note(stringResource(R.string.person_imported))
-        if (!user.isBot && !user.isImportedStub) lastActive(user, realm, session, presence, now)?.let { Fact(R.drawable.ic_past_time, it) }
-        localTime(user, now)?.let { Fact(R.drawable.ic_clock, it) }
+        if (!user.isBot && !user.isImportedStub) lastActive(user, realm, session, presence, now)?.let { Fact(R.drawable.ic_symbol_history, it) }
+        localTime(user, now)?.let { Fact(R.drawable.ic_symbol_schedule, it) }
     } else {
         Note(stringResource(if (user.isBot) R.string.person_bot_deactivated else R.string.person_deactivated))
     }
@@ -268,7 +268,7 @@ private fun Fact(
             )
         }
     }
-    if (onCopy != null) Box(Modifier.padding(end = 8.dp)) { AppIconButton(R.drawable.ic_copy, copyLabel.orEmpty(), onCopy) }
+    if (onCopy != null) Box(Modifier.padding(end = 8.dp)) { AppIconButton(R.drawable.ic_symbol_content_copy, copyLabel.orEmpty(), onCopy) }
 }
 
 @Composable

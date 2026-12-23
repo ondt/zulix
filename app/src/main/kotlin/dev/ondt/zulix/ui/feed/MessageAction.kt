@@ -60,7 +60,7 @@ enum class MessageAction(
     QUOTE(
         "quote",
         Group.REPLY,
-        Look(R.string.action_quote, R.drawable.ic_quote_message, R.string.action_quote_short),
+        Look(R.string.action_quote, R.drawable.ic_symbol_format_quote, R.string.action_quote_short),
         run = {
             if (viewModel.conversation == message.conversation) {
                 viewModel.quote(message)
@@ -74,14 +74,14 @@ enum class MessageAction(
     FORWARD(
         "forward",
         Group.REPLY,
-        Look(R.string.action_forward, R.drawable.ic_forward_message, R.string.action_forward_short),
+        Look(R.string.action_forward, R.drawable.ic_symbol_forward, R.string.action_forward_short),
         run = { open(Screen.NewConversation(forward = QuotedMessage(message))) },
     ),
 
     EDIT(
         "edit",
         Group.CHANGE,
-        Look(R.string.action_edit, R.drawable.ic_edit, R.string.action_edit_short),
+        Look(R.string.action_edit, R.drawable.ic_symbol_edit, R.string.action_edit_short),
         isShown = { realm.canEditContent(message, now) },
         run = {
             // The menu may have been open for a while. The web app allows 5 seconds, then shows the source.
@@ -99,7 +99,7 @@ enum class MessageAction(
     MOVE(
         "move",
         Group.CHANGE,
-        Look(R.string.action_move, R.drawable.ic_move_alt, R.string.action_move_short),
+        Look(R.string.action_move, R.drawable.ic_symbol_drive_file_move, R.string.action_move_short),
         isShown = { realm.canMove(message, now) },
         run = { message.moveMessages(viewModel.narrow)?.let { open(it) } },
     ),
@@ -107,7 +107,7 @@ enum class MessageAction(
     DELETE(
         "delete",
         Group.CHANGE,
-        Look(R.string.action_delete, R.drawable.ic_trash, R.string.delete),
+        Look(R.string.action_delete, R.drawable.ic_symbol_delete, R.string.delete),
         isDestructive = true,
         isShown = { realm.canDelete(message, now) },
         run = {
@@ -120,7 +120,7 @@ enum class MessageAction(
     REPORT(
         "report",
         Group.CHANGE,
-        Look(R.string.action_report, R.drawable.ic_flag, R.string.action_report_short),
+        Look(R.string.action_report, R.drawable.ic_symbol_flag, R.string.action_report_short),
         isShown = { realm.canReport },
         run = {
             val viewModel = viewModel
@@ -132,15 +132,15 @@ enum class MessageAction(
     STAR(
         "star",
         Group.STAR,
-        Look(R.string.action_star, R.drawable.ic_star),
-        lookFor = { if (message.isStarred) Look(R.string.action_unstar, R.drawable.ic_star_filled) else STAR.look },
+        Look(R.string.action_star, R.drawable.ic_symbol_star),
+        lookFor = { if (message.isStarred) Look(R.string.action_unstar, R.drawable.ic_symbol_star_selected) else STAR.look },
         run = { viewModel.setStarred(message, !message.isStarred) },
     ),
 
     MARK_UNREAD(
         "mark_unread",
         Group.LATER,
-        Look(R.string.action_mark_unread, R.drawable.ic_mark_as_unread, R.string.action_mark_unread_short),
+        Look(R.string.action_mark_unread, R.drawable.ic_symbol_mark_chat_unread, R.string.action_mark_unread_short),
         // The server keeps no unread messages in channels you aren't subscribed to.
         isShown = {
             val conversation = message.conversation
@@ -152,7 +152,7 @@ enum class MessageAction(
     REMIND(
         "remind",
         Group.LATER,
-        Look(R.string.action_remind, R.drawable.ic_alarm_clock, R.string.action_remind_short),
+        Look(R.string.action_remind, R.drawable.ic_symbol_alarm, R.string.action_remind_short),
         run = {
             val viewModel = viewModel
             val form = ReminderForm(message, viewModel.dialogRequest(R.string.unseen_remind))
@@ -164,10 +164,10 @@ enum class MessageAction(
     LINK_PREVIEWS(
         "link_previews",
         Group.LATER,
-        Look(R.string.action_hide_previews, R.drawable.ic_hide, R.string.action_hide_previews_short),
+        Look(R.string.action_hide_previews, R.drawable.ic_symbol_visibility_off, R.string.action_hide_previews_short),
         lookFor = {
             if (message.hidesLinkPreviews) {
-                Look(R.string.action_show_previews, R.drawable.ic_eye, R.string.action_show_previews_short)
+                Look(R.string.action_show_previews, R.drawable.ic_symbol_visibility, R.string.action_show_previews_short)
             } else {
                 LINK_PREVIEWS.look
             }
@@ -185,10 +185,10 @@ enum class MessageAction(
     COLLAPSE(
         "collapse",
         Group.LATER,
-        Look(R.string.action_collapse, R.drawable.ic_collapse, R.string.action_collapse_short),
+        Look(R.string.action_collapse, R.drawable.ic_symbol_unfold_less, R.string.action_collapse_short),
         lookFor = {
             if (message.isCollapsed || isCutShort) {
-                Look(R.string.action_expand, R.drawable.ic_expand, R.string.action_expand_short)
+                Look(R.string.action_expand, R.drawable.ic_symbol_unfold_more, R.string.action_expand_short)
             } else {
                 COLLAPSE.look
             }
@@ -207,7 +207,7 @@ enum class MessageAction(
     VIEW_SOURCE(
         "view_source",
         Group.DETAILS,
-        Look(R.string.action_view_source, R.drawable.ic_view_source, R.string.action_view_source_short),
+        Look(R.string.action_view_source, R.drawable.ic_symbol_code, R.string.action_view_source_short),
         isShown = { !realm.canEditContent(message, now) },
         run = {
             val source = viewModel.source(message)
@@ -218,7 +218,7 @@ enum class MessageAction(
     READ_RECEIPTS(
         "read_receipts",
         Group.DETAILS,
-        Look(R.string.action_read_receipts, R.drawable.ic_readreceipts, R.string.read_receipts),
+        Look(R.string.action_read_receipts, R.drawable.ic_symbol_done_all, R.string.read_receipts),
         isShown = { realm.canViewReadReceipts },
         run = {
             val readers = viewModel.readReceipts(message)
@@ -229,8 +229,8 @@ enum class MessageAction(
     EDIT_HISTORY(
         "edit_history",
         Group.DETAILS,
-        Look(R.string.action_edit_history, R.drawable.ic_past_time, R.string.action_edit_history_short),
-        lookFor = { Look(editHistoryAction(message, realm), R.drawable.ic_past_time, R.string.action_edit_history_short) },
+        Look(R.string.action_edit_history, R.drawable.ic_symbol_history, R.string.action_edit_history_short),
+        lookFor = { Look(editHistoryAction(message, realm), R.drawable.ic_symbol_history, R.string.action_edit_history_short) },
         isShown = { realm.canViewEditHistory(message) },
         run = { open(message.editHistory()) },
     ),
@@ -238,14 +238,14 @@ enum class MessageAction(
     COPY_LINK(
         "copy_link",
         Group.DETAILS,
-        Look(R.string.action_copy_link, R.drawable.ic_link_alt, R.string.action_copy_link_short),
+        Look(R.string.action_copy_link, R.drawable.ic_symbol_link, R.string.action_copy_link_short),
         run = { copy(viewModel.link(message)) },
     ),
 
     COPY_TEXT(
         "copy_text",
         Group.TEXT,
-        Look(R.string.action_copy, R.drawable.ic_copy),
+        Look(R.string.action_copy, R.drawable.ic_symbol_content_copy),
         isShown = { !isHidden },
         run = { copy(text) },
     ),
@@ -254,7 +254,7 @@ enum class MessageAction(
     SELECT_TEXT(
         "select_text",
         Group.TEXT,
-        Look(R.string.action_select_text, R.drawable.ic_text_select),
+        Look(R.string.action_select_text, R.drawable.ic_symbol_text_select_start),
         isShown = { !isHidden && message.hasSelectableText },
         run = {
             val message = message
@@ -266,7 +266,7 @@ enum class MessageAction(
     MESSAGE_DETAILS(
         "message_details",
         Group.DEBUG,
-        Look(R.string.action_message_details, R.drawable.ic_info),
+        Look(R.string.action_message_details, R.drawable.ic_symbol_info),
         isShown = { DebugOption.MESSAGE_DETAILS in debugOptions },
         run = {
             val (message, viewModel) = message to viewModel
@@ -277,7 +277,7 @@ enum class MessageAction(
     TEST_NOTIFICATION(
         "test_notification",
         Group.DEBUG,
-        Look(R.string.action_test_notification, R.drawable.ic_bug_report),
+        Look(R.string.action_test_notification, R.drawable.ic_symbol_bug_report),
         isShown = { DebugOption.TEST_NOTIFICATION in debugOptions },
         run = { viewModel.showTestNotification(message) },
     ),

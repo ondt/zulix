@@ -102,7 +102,7 @@ fun EditBox(
                         strokeWidth = 2.dp,
                     )
                 } else {
-                    AppIcon(R.drawable.ic_check, contentDescription = stringResource(R.string.save))
+                    AppIcon(R.drawable.ic_symbol_check, contentDescription = stringResource(R.string.save))
                 }
             }
         }
@@ -116,7 +116,7 @@ private fun EditBanner(edit: MessageEdit, timeLeft: Duration?, onCancel: () -> U
     verticalAlignment = Alignment.CenterVertically,
 ) {
     val small = MaterialTheme.typography.bodySmall
-    AppIcon(R.drawable.ic_edit, size = 18.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    AppIcon(R.drawable.ic_symbol_edit, size = 18.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
         Text(
             stringResource(R.string.edit_banner),
@@ -154,7 +154,7 @@ private fun EditBanner(edit: MessageEdit, timeLeft: Duration?, onCancel: () -> U
     }
     if (edit.source == null && edit.error != null) TextButton(onRetry) { Text(stringResource(R.string.retry)) }
     // As in the web app, not while saving.
-    AppIconButton(R.drawable.ic_close, stringResource(R.string.edit_cancel), onCancel, enabled = !edit.isSaving)
+    AppIconButton(R.drawable.ic_symbol_close, stringResource(R.string.edit_cancel), onCancel, enabled = !edit.isSaving)
 }
 
 /** What's left of the time to edit, second by second, or null without a limit. */

@@ -189,7 +189,7 @@ private fun MoveScaffold(
     topBar = {
         TopAppBar(
             title = { Text(stringResource(R.string.move_title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            navigationIcon = { AppIconButton(R.drawable.ic_close, stringResource(R.string.cancel), onClose) },
+            navigationIcon = { AppIconButton(R.drawable.ic_symbol_close, stringResource(R.string.cancel), onClose) },
             actions = {
                 // In the bar, so that the keyboard never covers it.
                 RequestButton(stringResource(R.string.move_confirm), isBusy, onConfirm, enabled = canConfirm)
@@ -249,7 +249,7 @@ private fun ChannelField(channel: Channel?, isEnabled: Boolean, targets: () -> L
                 Modifier.weight(1f),
                 color = MaterialTheme.colorScheme.onSurface.let { it.copy(alpha = it.alpha * alpha) },
             )
-            if (isEnabled) AppIcon(R.drawable.ic_chevron_down, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (isEnabled) AppIcon(R.drawable.ic_symbol_keyboard_arrow_down, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
     if (isOpen && isEnabled) ChannelPicker(targets(), onPick) { isOpen = false }
@@ -346,7 +346,7 @@ private fun TopicField(
             },
             trailingIcon = if (canType && text.isNotEmpty()) {
                 {
-                    AppIconButton(R.drawable.ic_close, stringResource(R.string.move_topic_clear), {
+                    AppIconButton(R.drawable.ic_symbol_close, stringResource(R.string.move_topic_clear), {
                         typed.clearText()
                         focus.requestFocus()
                     })
@@ -471,7 +471,7 @@ private fun Warning(text: String, content: @Composable ColumnScope.() -> Unit = 
     Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(12.dp),
     horizontalArrangement = Arrangement.spacedBy(10.dp),
 ) {
-    AppIcon(R.drawable.ic_exclamation_circle, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    AppIcon(R.drawable.ic_symbol_error, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
         Text(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         content()

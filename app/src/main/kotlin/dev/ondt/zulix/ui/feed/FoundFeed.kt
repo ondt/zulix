@@ -94,7 +94,7 @@ internal fun FoundFailed(error: Throwable, status: ConnectionStatus, onRetry: ()
         )
 
         else -> EmptyState(
-            R.drawable.ic_exclamation_circle,
+            R.drawable.ic_symbol_error,
             errorMessage(error),
             action = stringResource(R.string.retry),
             onAction = onRetry,

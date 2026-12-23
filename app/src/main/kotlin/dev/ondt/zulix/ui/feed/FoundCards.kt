@@ -393,7 +393,7 @@ private fun CardHeader(conversation: Conversation, realm: RealmState, matches: L
                     place(Modifier.weight(1f, fill = false))
                 } else {
                     place(Modifier.widthIn(max = 130.dp))
-                    AppIcon(R.drawable.ic_chevron_right, size = 14.dp, tint = colors.recipientBarChevron)
+                    AppIcon(R.drawable.ic_symbol_chevron_right, size = 14.dp, tint = colors.recipientBarChevron)
                     title(Modifier.weight(1f, fill = false))
                 }
             }

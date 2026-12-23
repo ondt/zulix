@@ -29,7 +29,7 @@ internal fun MuteRow(user: User, isMuted: Boolean, onClick: () -> Unit) {
         else -> R.string.person_mute
     }
     ListRow(
-        if (isMuted) R.drawable.ic_eye else R.drawable.ic_hide,
+        if (isMuted) R.drawable.ic_symbol_visibility else R.drawable.ic_symbol_visibility_off,
         stringResource(label),
         colors.onSurfaceVariant,
         colors.onSurface,

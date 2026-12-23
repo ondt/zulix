@@ -63,7 +63,7 @@ enum class HomeView(
     ),
     STARRED(R.string.starred, R.string.tab_starred, R.drawable.ic_symbol_star, R.drawable.ic_symbol_star_selected, Narrow.Starred),
     DRAFTS(R.string.drafts, R.string.drafts, R.drawable.ic_symbol_edit_note, R.drawable.ic_symbol_edit_note_selected),
-    DIRECT(R.string.section_direct, R.string.tab_direct, R.drawable.ic_symbol_group, R.drawable.ic_symbol_group_selected),
+    DIRECT(R.string.section_direct, R.string.tab_direct, R.drawable.ic_symbol_chat, R.drawable.ic_symbol_chat_selected),
     CHANNELS(R.string.tab_channels, R.string.tab_channels, R.drawable.ic_symbol_tag, R.drawable.ic_symbol_tag_selected),
 
     /** Always the last tab, so that nothing can become unreachable. */

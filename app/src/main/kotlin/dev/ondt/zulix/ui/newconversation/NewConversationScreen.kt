@@ -263,7 +263,7 @@ fun NewConversationContent(
                 },
                 navigationIcon = {
                     AppIconButton(
-                        R.drawable.ic_arrow_left,
+                        R.drawable.ic_symbol_arrow_back,
                         stringResource(R.string.back),
                         { if (channelId != null && initialChannelId == null) channelId = null else onBack() },
                     )
@@ -412,7 +412,7 @@ private fun RecipientPicker(
                             }
                         },
                         trailingIcon = {
-                            AppIcon(R.drawable.ic_close, size = 14.dp, contentDescription = stringResource(R.string.remove_person, name))
+                            AppIcon(R.drawable.ic_symbol_close, size = 14.dp, contentDescription = stringResource(R.string.remove_person, name))
                         },
                         colors = InputChipDefaults.inputChipColors(
                             selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,

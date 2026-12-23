@@ -704,7 +704,7 @@ private fun MenuContent(
             GroupDivider()
         }
         val muted = MaterialTheme.colorScheme.onSurfaceVariant
-        ListRow(R.drawable.ic_gear, stringResource(R.string.action_customize), muted, muted, onCustomize)
+        ListRow(R.drawable.ic_symbol_settings, stringResource(R.string.action_customize), muted, muted, onCustomize)
         Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
     }
 }
@@ -759,7 +759,7 @@ private fun MoreEmojiButton(onTouch: () -> Unit, onClick: () -> Unit, modifier: 
             Alignment.Center,
         ) {
             AppIcon(
-                R.drawable.ic_smile,
+                R.drawable.ic_symbol_add_reaction,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 contentDescription = stringResource(R.string.emoji_more),
             )

@@ -484,7 +484,7 @@ class MessageNotifications @Inject constructor(
             replyIntent(conversation, NotificationReplyReceiver.ACTION_REPLY),
             PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        return NotificationCompat.Action.Builder(R.drawable.ic_reply, context.getString(R.string.notification_reply), intent)
+        return NotificationCompat.Action.Builder(R.drawable.ic_symbol_reply, context.getString(R.string.notification_reply), intent)
             .addRemoteInput(input)
             .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
             .setShowsUserInterface(false)
@@ -501,7 +501,7 @@ class MessageNotifications @Inject constructor(
             replyIntent(conversation, NotificationReplyReceiver.ACTION_RETRY).putExtra(NotificationReplyReceiver.EXTRA_TEXT, text),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        return NotificationCompat.Action.Builder(R.drawable.ic_send, context.getString(R.string.notification_reply_retry), intent)
+        return NotificationCompat.Action.Builder(R.drawable.ic_symbol_send, context.getString(R.string.notification_reply_retry), intent)
             .setShowsUserInterface(false)
             .build()
     }

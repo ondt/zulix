@@ -256,7 +256,7 @@ private fun personActions(
         if (user != null) {
             // Only on screen does an empty conversation surely have no messages.
             if (!isYou && realm.canWriteIn(direct, isKnownEmpty = here() == direct)) {
-                add(R.string.person_send_dm, R.string.person_send_dm_short, R.drawable.ic_send_dm) {
+                add(R.string.person_send_dm, R.string.person_send_dm_short, R.drawable.ic_symbol_chat) {
                     writeIn(direct, "")
                     if (here() != direct) onNavigate(direct.toScreen())
                 }
@@ -264,10 +264,10 @@ private fun personActions(
             add(
                 if (isYou) R.string.person_view_own_dms else R.string.person_view_dms,
                 if (isYou) R.string.messages_with_yourself else R.string.person_view_dms_short,
-                R.drawable.ic_user,
+                R.drawable.ic_symbol_person,
             ) { if (here() != direct) onNavigate(direct.toScreen()) }
         }
-        add(R.string.person_messages_sent, R.string.person_messages_sent_short, R.drawable.ic_message_square) {
+        add(R.string.person_messages_sent, R.string.person_messages_sent_short, R.drawable.ic_symbol_view_agenda) {
             onNavigate(Screen.Feed(Narrow.SentBy(card.userId)))
         }
         if (user != null && !isYou) {
@@ -275,9 +275,9 @@ private fun personActions(
             // In a feed of several conversations, it goes to the one the message is from.
             val target = (here() ?: card.conversation)?.takeIf { realm.canWriteIn(it, isKnownEmpty = here() == it) }
             if (target == null) {
-                add(R.string.person_copy_mention, R.string.person_copy_mention_short, R.drawable.ic_at_sign) { copy(mention) }
+                add(R.string.person_copy_mention, R.string.person_copy_mention_short, R.drawable.ic_symbol_alternate_email) { copy(mention) }
             } else {
-                add(R.string.person_mention, R.string.person_mention, R.drawable.ic_at_sign) {
+                add(R.string.person_mention, R.string.person_mention, R.drawable.ic_symbol_alternate_email) {
                     writeIn(target, mention)
                     if (here() != target) onNavigate(target.toScreen())
                 }

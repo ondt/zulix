@@ -157,7 +157,7 @@ fun EditHistoryScreen(
             }
             TopAppBar(
                 title = { Text(stringResource(title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = { AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack) },
+                navigationIcon = { AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.back), onBack) },
             )
         },
         containerColor = ZulixTheme.colors.feedBackground,

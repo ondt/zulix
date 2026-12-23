@@ -212,7 +212,7 @@ fun DraftsContent(
         Box(Modifier.padding(bars).fillMaxSize()) {
             val note = stringResource(R.string.drafts_note)
             when {
-                drafts.isEmpty() -> EmptyState(R.drawable.ic_drafts, stringResource(R.string.drafts_empty), text = note)
+                drafts.isEmpty() -> EmptyState(R.drawable.ic_symbol_edit_note, stringResource(R.string.drafts_empty), text = note)
 
                 // The conversations' names come with it.
                 realm == null -> Box(Modifier.fillMaxSize().loadingSemantics(), Alignment.Center) { CircularProgressIndicator() }
@@ -351,16 +351,16 @@ private fun draftsFrom(conversation: Conversation, realm: RealmState): Annotated
 @Composable
 private fun DraftsTopBar(onBack: (() -> Unit)?, hasDrafts: Boolean, onSelectAll: () -> Unit, onDeleteAll: () -> Unit) = TopAppBar(
     title = { Text(stringResource(R.string.drafts), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-    navigationIcon = { if (onBack != null) AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack) },
+    navigationIcon = { if (onBack != null) AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.back), onBack) },
     actions = {
         if (hasDrafts) {
             var isOpen by remember { mutableStateOf(false) }
             Box {
-                AppIconButton(R.drawable.ic_more_vertical, stringResource(R.string.more_options), { isOpen = true })
+                AppIconButton(R.drawable.ic_symbol_more_vert, stringResource(R.string.more_options), { isOpen = true })
                 DropdownMenu(isOpen, { isOpen = false }) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.drafts_select_all)) },
-                        leadingIcon = { AppIcon(R.drawable.ic_check, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                        leadingIcon = { AppIcon(R.drawable.ic_symbol_check, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                         onClick = {
                             isOpen = false
                             onSelectAll()
@@ -368,7 +368,7 @@ private fun DraftsTopBar(onBack: (() -> Unit)?, hasDrafts: Boolean, onSelectAll:
                     )
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.drafts_delete_all)) },
-                        leadingIcon = { AppIcon(R.drawable.ic_trash, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                        leadingIcon = { AppIcon(R.drawable.ic_symbol_delete, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                         onClick = {
                             isOpen = false
                             onDeleteAll()
@@ -384,10 +384,10 @@ private fun DraftsTopBar(onBack: (() -> Unit)?, hasDrafts: Boolean, onSelectAll:
 @Composable
 private fun SelectionTopBar(count: Int, onCancel: () -> Unit, onSelectAll: (() -> Unit)?, onDelete: () -> Unit) = TopAppBar(
     title = { Text(stringResource(R.string.drafts_selected, count), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-    navigationIcon = { AppIconButton(R.drawable.ic_close, stringResource(R.string.drafts_cancel_selection), onCancel) },
+    navigationIcon = { AppIconButton(R.drawable.ic_symbol_close, stringResource(R.string.drafts_cancel_selection), onCancel) },
     actions = {
-        if (onSelectAll != null) AppIconButton(R.drawable.ic_check, stringResource(R.string.drafts_select_all), onSelectAll)
-        AppIconButton(R.drawable.ic_trash, stringResource(R.string.delete), onDelete)
+        if (onSelectAll != null) AppIconButton(R.drawable.ic_symbol_check, stringResource(R.string.drafts_select_all), onSelectAll)
+        AppIconButton(R.drawable.ic_symbol_delete, stringResource(R.string.delete), onDelete)
     },
     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
 )
@@ -462,7 +462,7 @@ private fun DraftItem(
                 val clipboard = LocalClipboard.current
                 val scope = rememberCoroutineScope()
                 AppIconButton(
-                    R.drawable.ic_copy,
+                    R.drawable.ic_symbol_content_copy,
                     stringResource(R.string.draft_copy),
                     {
                         scope.launch {
@@ -474,7 +474,7 @@ private fun DraftItem(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 AppIconButton(
-                    R.drawable.ic_trash,
+                    R.drawable.ic_symbol_delete,
                     stringResource(R.string.delete),
                     onDelete,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -506,10 +506,10 @@ private fun DraftHeader(conversation: Conversation, realm: RealmState, isSelecte
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                AppIcon(R.drawable.ic_chevron_right, size = 14.dp, tint = colors.recipientBarChevron)
+                AppIcon(R.drawable.ic_symbol_chevron_right, size = 14.dp, tint = colors.recipientBarChevron)
             }
 
-            is Conversation.Direct -> AppIcon(R.drawable.ic_user, size = 17.dp, tint = MaterialTheme.colorScheme.onSurface)
+            is Conversation.Direct -> AppIcon(R.drawable.ic_symbol_person, size = 17.dp, tint = MaterialTheme.colorScheme.onSurface)
         }
         val (name, icons) = recipientBarName(conversation, realm)
         Text(

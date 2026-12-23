@@ -132,7 +132,7 @@ private fun ReportForm(report: MessageReport, realm: RealmState, onSubmit: () ->
     topBar = {
         TopAppBar(
             title = { Text(stringResource(R.string.report_title)) },
-            navigationIcon = { AppIconButton(R.drawable.ic_close, stringResource(R.string.cancel), onClose) },
+            navigationIcon = { AppIconButton(R.drawable.ic_symbol_close, stringResource(R.string.cancel), onClose) },
             actions = {
                 RequestButton(stringResource(R.string.report_submit), report.request.isRunning, onSubmit, enabled = report.canSubmit)
             },

@@ -197,7 +197,6 @@ internal fun SearchIcon(term: SearchTerm?, realm: RealmState, size: Dp, iconSize
                     is SearchTerm.Date -> R.drawable.ic_symbol_calendar_today
                     is SearchTerm.Topic -> R.drawable.ic_symbol_topic
                     is SearchTerm.Channels -> R.drawable.ic_symbol_tag
-                    is SearchTerm.Near, is SearchTerm.With, is SearchTerm.Id -> R.drawable.ic_symbol_chat
                     else -> words
                 },
                 size = iconSize,

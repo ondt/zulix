@@ -5,20 +5,21 @@ copyright and its license, in the format of Zulip's `docs/THIRDPARTY` (the Debia
 https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/). The license texts are in this
 folder, and each `License` field names its file.
 
-Most icons come from the Zulip web app, `web/icons/` in zulip/zulip at tag 13.5. Zulip itself took
-many of them from Lucide, Feather and Ionicons, so their copyright and license are the ones Zulip
-13.5's `docs/THIRDPARTY` gives for the original file, copied as written there. Zulip files it doesn't
-list fall under its `Files: *` entry: Apache-2.0, copyright Dropbox, Kandra Labs and contributors.
+Most icons are Google's. Those in messages and those of channels come from the Zulip web app,
+`web/icons/` in zulip/zulip at tag 13.5. Zulip itself took many of them from Lucide, Feather and
+Ionicons, so their copyright and license are the ones Zulip 13.5's `docs/THIRDPARTY` gives for the
+original file, copied as written there. Zulip files it doesn't list fall under its `Files: *` entry:
+Apache-2.0, copyright Dropbox, Kandra Labs and contributors.
 
 ## Summary
 
 | From | Files in the app | License |
 | --- | --- | --- |
-| Zulip's own icons (one of them Remix Icon's), play button and Z logo | 10 drawables, one in 5 sizes | Apache-2.0 |
-| Lucide, through Zulip | 23 drawables, one of them also as a font | ISC (some icons derived from Feather, MIT) |
-| Feather, through Zulip | 17 drawables | MIT (Expat) |
+| Zulip's own icons, play button and Z logo | 8 drawables, one in 5 sizes | Apache-2.0 |
+| Lucide, through Zulip | 8 drawables, one of them also as a font | ISC (some icons derived from Feather, MIT) |
+| Feather, through Zulip | 5 drawables | MIT (Expat) |
 | Ionicons, through Zulip | 1 drawable | MIT (Expat) |
-| Material Icons and Symbols by Google | 79 drawables | Apache-2.0 |
+| Material Icons and Symbols by Google | 88 drawables | Apache-2.0 |
 | Font Awesome 4.7 | 11 drawables | OFL-1.1 |
 | Source Sans 3 and Source Code Pro by Adobe | 3 fonts | OFL-1.1 |
 | Roboto by Google | 2 fonts | OFL-1.1 |
@@ -38,26 +39,6 @@ and `ic_launcher_octopus_*.xml` the octopus on a plain color.
 ## Icons from Zulip
 
 ```text
-Files: app/src/main/res/drawable/ic_alarm_clock.xml
-Source: Zulip 13.5, web/icons/alarm-clock.svg
-Copyright: 2013-2023 Cole Bemis, Lucide Contributors 2025 (https://lucide.dev/icons/alarm-clock)
-License: ISC (Lucide-ISC.txt)
-Comment: Converted to an Android vector drawable.
-
-Files: app/src/main/res/drawable/ic_all_messages.xml
-Source: Zulip 13.5, web/icons/all-messages.svg
-Copyright: 2013-2023 Cole Bemis (https://feathericons.com)
-License: Expat (MIT, Feather-MIT.txt)
-Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an Android vector
- drawable.
-
-Files: app/src/main/res/drawable/ic_all_messages_selected.xml
-Source: Zulip 13.5, web/icons/all-messages.svg
-Copyright: 2013-2023 Cole Bemis (https://feathericons.com)
-License: Expat (MIT, Feather-MIT.txt)
-Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an Android vector
- drawable, and modified by Zulix: the lines are heavier.
-
 Files: app/src/main/res/drawable/ic_archive.xml
 Source: Zulip 13.5, web/icons/archive.svg
 Copyright: 2013-2023 Cole Bemis, Lucide Contributors 2025 (https://lucide.dev/icons/archive)
@@ -69,13 +50,6 @@ Source: Zulip 13.5, web/icons/arrow-left.svg
 Copyright: 2013-2023 Cole Bemis, Lucide Contributors 2025 (https://lucide.dev/icons/arrow-left)
 License: ISC (Lucide-ISC.txt)
 Comment: Converted to an Android vector drawable.
-
-Files: app/src/main/res/drawable/ic_at_sign.xml
-Source: Zulip 13.5, web/icons/at-sign.svg
-Copyright: 2013-2023 Cole Bemis (https://feathericons.com)
-License: Expat (MIT, Feather-MIT.txt)
-Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an Android vector
- drawable.
 
 Files: app/src/main/res/drawable/ic_bot.xml
 Source: Zulip 13.5, web/icons/bot.svg
@@ -96,19 +70,6 @@ Copyright: 2013-2023 Cole Bemis, Lucide Contributors 2025 (https://lucide.dev/ic
 License: ISC (Lucide-ISC.txt)
 Comment: Converted to a font with this one character, U+2714 (tools/generate-check-font.py).
 
-Files: app/src/main/res/drawable/ic_chevron_down.xml
-Source: Zulip 13.5, web/icons/chevron-down.svg
-Copyright: 2013-2023 Cole Bemis, Lucide Contributors 2025 (https://lucide.dev/icons/chevron-down)
-License: ISC (Lucide-ISC.txt)
-Comment: Converted to an Android vector drawable.
-
-Files: app/src/main/res/drawable/ic_chevron_right.xml
-Source: Zulip 13.5, web/icons/chevron-right.svg
-Copyright: 2013-2023 Cole Bemis, Lucide Contributors 2025 (https://lucide.dev/icons/chevron-right)
-License: ISC (Lucide-ISC.txt)
-Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Zulip lists this file twice, with
- and without that note. Converted to an Android vector drawable.
-
 Files: app/src/main/res/drawable/ic_clock.xml
 Source: Zulip 13.5, web/icons/clock.svg
 Copyright: 2013-2023 Cole Bemis (https://feathericons.com)
@@ -120,12 +81,6 @@ Files: app/src/main/res/drawable/ic_close.xml
 Source: Zulip 13.5, web/icons/close.svg
 Copyright: 2013-2017 Cole Bemis (https://feathericons.com)
 License: Expat (MIT, Feather-MIT.txt)
-Comment: Converted to an Android vector drawable.
-
-Files: app/src/main/res/drawable/ic_collapse.xml
-Source: Zulip 13.5, web/icons/collapse.svg
-Copyright: 2013-2023 Cole Bemis, Lucide Contributors 2025 (https://lucide.dev/icons/chevrons-down-up)
-License: ISC (Lucide-ISC.txt)
 Comment: Converted to an Android vector drawable.
 
 Files: app/src/main/res/drawable/ic_copy.xml
@@ -148,57 +103,9 @@ Copyright: 2013-2023 Cole Bemis (https://feathericons.com)
 License: Expat (MIT, Feather-MIT.txt)
 Comment: Converted to an Android vector drawable.
 
-Files: app/src/main/res/drawable/ic_drafts.xml
-Source: Zulip 13.5, web/icons/drafts.svg
-Copyright: 2013-2023 Cole Bemis (https://feathericons.com)
-License: Expat (MIT, Feather-MIT.txt)
-Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an Android vector
- drawable.
-
-Files: app/src/main/res/drawable/ic_edit.xml
-Source: Zulip 13.5, web/icons/edit.svg
-Copyright: 2013-2023 Cole Bemis (https://feathericons.com)
-License: Expat (MIT, Feather-MIT.txt)
-Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an Android vector
- drawable.
-
-Files: app/src/main/res/drawable/ic_exclamation_circle.xml
-Source: Zulip 13.5, web/icons/exclamation-circle.svg
-Copyright: 2012-2015 Dropbox, Inc., 2015-2023 Kandra Labs, Inc., and contributors
-License: Apache-2.0 (Apache-2.0.txt)
-Comment: Not listed separately in Zulip's docs/THIRDPARTY, so under its "Files: *" entry. Its path
- is the same as Remix Icon's error-warning-line (https://remixicon.com, Remix Design, then under
- Apache-2.0), which Zulip added in May 2023 without naming it. Converted to an Android vector
- drawable.
-
-Files: app/src/main/res/drawable/ic_expand.xml
-Source: Zulip 13.5, web/icons/expand.svg
-Copyright: 2013-2023 Cole Bemis, Lucide Contributors 2025 (https://lucide.dev/icons/expand)
-License: ISC (Lucide-ISC.txt)
-Comment: Converted to an Android vector drawable.
-
 Files: app/src/main/res/drawable/ic_external_link.xml
 Source: Zulip 13.5, web/icons/external-link.svg
 Copyright: 2013-2023 Cole Bemis, Lucide Contributors 2025 (https://lucide.dev/icons/external-link)
-License: ISC (Lucide-ISC.txt)
-Comment: Converted to an Android vector drawable.
-
-Files: app/src/main/res/drawable/ic_eye.xml
-Source: Zulip 13.5, web/icons/eye.svg
-Copyright: 2013-2023 Cole Bemis, Lucide Contributors 2025 (https://lucide.dev/icons/eye)
-License: ISC (Lucide-ISC.txt)
-Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an Android vector
- drawable.
-
-Files: app/src/main/res/drawable/ic_file_check.xml
-Source: Zulip 13.5, web/icons/file-check.svg
-Copyright: 2013-2023 Cole Bemis, Lucide Contributors 2025 (https://lucide.dev/icons/file-check)
-License: ISC (Lucide-ISC.txt)
-Comment: Converted to an Android vector drawable.
-
-Files: app/src/main/res/drawable/ic_flag.xml
-Source: Zulip 13.5, web/icons/flag.svg
-Copyright: 2013-2023 Cole Bemis (https://lucide.dev/icons/flag)
 License: ISC (Lucide-ISC.txt)
 Comment: Converted to an Android vector drawable.
 
@@ -208,19 +115,6 @@ Copyright: 2013-2023 Cole Bemis (https://lucide.dev/icons/rss)
 License: ISC (Lucide-ISC.txt)
 Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an Android vector
  drawable.
-
-Files: app/src/main/res/drawable/ic_forward_message.xml
-Source: Zulip 13.5, web/icons/forward-message.svg
-Copyright: 2013-2023 Cole Bemis, Lucide Contributors 2025 (https://lucide.dev/icons/message-square-share)
-License: ISC (Lucide-ISC.txt)
-Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an Android vector
- drawable.
-
-Files: app/src/main/res/drawable/ic_gear.xml
-Source: Zulip 13.5, web/icons/gear.svg
-Copyright: 2013-2023 Cole Bemis (https://feathericons.com)
-License: Expat (MIT, Feather-MIT.txt)
-Comment: Converted to an Android vector drawable.
 
 Files: app/src/main/res/drawable/ic_globe.xml
 Source: Zulip 13.5, web/icons/globe.svg
@@ -237,31 +131,12 @@ License: Apache-2.0 (Apache-2.0.txt)
 Comment: Not listed separately in Zulip's docs/THIRDPARTY, so under its "Files: *" entry. Converted
  to an Android vector drawable.
 
-Files: app/src/main/res/drawable/ic_hide.xml
-Source: Zulip 13.5, web/icons/hide.svg
-Copyright: 2013-2023 Cole Bemis, Lucide Contributors 2025 (https://lucide.dev/icons/eye-off)
-License: ISC (Lucide-ISC.txt)
-Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an Android vector
- drawable.
-
-Files: app/src/main/res/drawable/ic_info.xml
-Source: Zulip 13.5, web/icons/info.svg
-Copyright: 2013-2023 Cole Bemis (https://feathericons.com)
-License: Expat (MIT, Feather-MIT.txt)
-Comment: Converted to an Android vector drawable.
-
 Files: app/src/main/res/drawable/ic_inherit.xml
 Source: Zulip 13.5, web/icons/inherit.svg
 Copyright: 2013-2023 Cole Bemis (https://lucide.dev/icons/bell)
 License: ISC (Lucide-ISC.txt)
 Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an Android vector
  drawable.
-
-Files: app/src/main/res/drawable/ic_link_alt.xml
-Source: Zulip 13.5, web/icons/link-alt.svg
-Copyright: 2013-2023 Cole Bemis, Lucide Contributors 2025 (https://lucide.dev/icons/link)
-License: ISC (Lucide-ISC.txt)
-Comment: Converted to an Android vector drawable.
 
 Files: app/src/main/res/drawable/ic_lock.xml
 Source: Zulip 13.5, web/icons/lock.svg
@@ -270,106 +145,14 @@ License: Apache-2.0 (Apache-2.0.txt)
 Comment: Not listed separately in Zulip's docs/THIRDPARTY, so under its "Files: *" entry. Converted
  to an Android vector drawable.
 
-Files: app/src/main/res/drawable/ic_mark_as_unread.xml
-Source: Zulip 13.5, web/icons/mark-as-unread.svg
-Copyright: 2013-2023 Cole Bemis, Lucide Contributors 2025
- (https://lucide.dev/icons/message-square-dot)
-License: ISC (Lucide-ISC.txt)
-Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an Android vector
- drawable.
-
-Files: app/src/main/res/drawable/ic_more_vertical.xml
-Source: Zulip 13.5, web/icons/more-vertical.svg
-Copyright: 2013-2023 Cole Bemis (https://feathericons.com)
-License: Expat (MIT, Feather-MIT.txt)
-Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an Android vector
- drawable.
-
-Files: app/src/main/res/drawable/ic_move_alt.xml
-Source: Zulip 13.5, web/icons/move-alt.svg
-Copyright: 2013-2023 Cole Bemis (https://feathericons.com)
-License: Expat (MIT, Feather-MIT.txt)
-Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an Android vector
- drawable.
-
-Files: app/src/main/res/drawable/ic_past_time.xml
-Source: Zulip 13.5, web/icons/past-time.svg
-Copyright: 2013-2023 Cole Bemis (https://feathericons.com)
-License: Expat (MIT, Feather-MIT.txt)
-Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an Android vector
- drawable.
-
 Files: app/src/main/res/drawable/ic_pencil.xml
 Source: Zulip 13.5, web/icons/pencil.svg
 Copyright: 2013-2023 Cole Bemis, Lucide Contributors 2025 (https://lucide.dev/icons/pencil)
 License: ISC (Lucide-ISC.txt)
 Comment: Converted to an Android vector drawable.
 
-Files: app/src/main/res/drawable/ic_quote_message.xml
-Source: Zulip 13.5, web/icons/quote-message.svg
-Copyright: 2012-2015 Dropbox, Inc., 2015-2023 Kandra Labs, Inc., and contributors
-License: Apache-2.0 (Apache-2.0.txt)
-Comment: Not listed separately in Zulip's docs/THIRDPARTY, so under its "Files: *" entry. Converted
- to an Android vector drawable.
-
-Files: app/src/main/res/drawable/ic_readreceipts.xml
-Source: Zulip 13.5, web/icons/readreceipts.svg
-Copyright: 2013-2023 Cole Bemis, Lucide Contributors 2025 (https://lucide.dev/icons/check-check)
-License: ISC (Lucide-ISC.txt)
-Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an Android vector
- drawable.
-
-Files: app/src/main/res/drawable/ic_reply.xml
-Source: Zulip 13.5, web/icons/reply.svg
-Copyright: 2013-2023 Cole Bemis, Lucide Contributors 2025 (https://lucide.dev/icons/corner-up-left)
-License: ISC (Lucide-ISC.txt)
-Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an Android vector
- drawable.
-
-Files: app/src/main/res/drawable/ic_send.xml
-Source: Zulip 13.5, web/icons/send.svg
-Copyright: 2012-2015 Dropbox, Inc., 2015-2023 Kandra Labs, Inc., and contributors
-License: Apache-2.0 (Apache-2.0.txt)
-Comment: Not listed separately in Zulip's docs/THIRDPARTY, so under its "Files: *" entry. Converted
- to an Android vector drawable.
-
-Files: app/src/main/res/drawable/ic_message_square.xml
-Source: Zulip 13.5, web/icons/message-square.svg
-Copyright: 2013-2023 Cole Bemis (https://feathericons.com)
-License: Expat (MIT, Feather-MIT.txt)
-Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an Android vector
- drawable.
-
-Files: app/src/main/res/drawable/ic_send_dm.xml
-Source: Zulip 13.5, web/icons/send-dm.svg
-Copyright: 2013-2024 Cole Bemis (https://feathericons.com)
-License: Expat (MIT, Feather-MIT.txt)
-Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an Android vector
- drawable.
-
-Files: app/src/main/res/drawable/ic_smile.xml
-Source: Zulip 13.5, web/icons/smile.svg
-Copyright: 2013-2023 Cole Bemis (https://feathericons.com)
-License: Expat (MIT, Feather-MIT.txt)
-Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an Android vector
- drawable.
-
-Files: app/src/main/res/drawable/ic_star.xml
-Source: Zulip 13.5, web/icons/star.svg
-Copyright: 2013-2023 Cole Bemis (https://feathericons.com)
-License: Expat (MIT, Feather-MIT.txt)
-Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an Android vector
- drawable.
-
 Files: app/src/main/res/drawable/ic_star_filled.xml
 Source: Zulip 13.5, web/icons/star-filled.svg
-Copyright: 2013-2023 Cole Bemis (https://feathericons.com)
-License: Expat (MIT, Feather-MIT.txt)
-Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an Android vector
- drawable.
-
-Files: app/src/main/res/drawable/ic_trash.xml
-Source: Zulip 13.5, web/icons/trash.svg
 Copyright: 2013-2023 Cole Bemis (https://feathericons.com)
 License: Expat (MIT, Feather-MIT.txt)
 Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an Android vector
@@ -389,13 +172,6 @@ Copyright: 2012-2015 Dropbox, Inc., 2015-2023 Kandra Labs, Inc., and contributor
 License: Apache-2.0 (Apache-2.0.txt)
 Comment: Not listed separately in Zulip's docs/THIRDPARTY, so under its "Files: *" entry. Converted
  to an Android vector drawable; the circle is written as two arcs.
-
-Files: app/src/main/res/drawable/ic_view_source.xml
-Source: Zulip 13.5, web/icons/source.svg
-Copyright: 2013-2023 Cole Bemis, Lucide Contributors 2025 (https://lucide.dev/icons/scroll-text)
-License: ISC (Lucide-ISC.txt)
-Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an Android vector
- drawable.
 
 Files: app/src/main/res/drawable/ic_launcher_foreground.xml
        app/src/main/res/drawable/splash_z.xml
@@ -418,12 +194,6 @@ Google's Material Icons, https://github.com/google/material-design-icons, under 
 (the same text as Zulip's, in Apache-2.0.txt).
 
 ```text
-Files: app/src/main/res/drawable/ic_bug_report.xml
-Source: Material Icons Outlined, bug_report (src/action/bug_report/materialiconsoutlined/24px.svg)
-Copyright: Google LLC
-License: Apache-2.0 (Apache-2.0.txt)
-Comment: Path unchanged.
-
 Files: app/src/main/res/drawable/ic_filter_alt.xml
 Source: Material Icons Outlined, filter_alt (src/action/filter_alt/materialiconsoutlined/24px.svg)
 Copyright: Google LLC
@@ -453,30 +223,24 @@ Files: app/src/main/res/drawable/ic_symbol_*.xml, without _selected
 Source: Material Symbols Rounded (https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsrounded/<name>/default/24px.svg)
 Copyright: Google LLC
 License: Apache-2.0 (Apache-2.0.txt)
-Comment: Paths unchanged. The file is named after the symbol: add_circle, add_reaction,
+Comment: Paths unchanged. The file is named after the symbol: add_circle, add_reaction, alarm,
  alternate_email, arrow_back, arrow_downward, arrow_drop_down, arrow_upward, attach_file,
- bug_report, calendar_today, chat, check, chevron_right, close, cloud_off, content_copy,
- database, dataset_linked, delete, do_not_disturb_on, done_all, drag_indicator,
- drive_file_move, edit, edit_note, edit_square, error, folder, group, history, image, inbox,
- info, keyboard_arrow_down, link, logout, manage_accounts, mark_chat_read, mark_chat_unread,
- memory, menu, more_vert, notifications, notifications_off, person, public, remove_done,
- restart_alt, schedule, search, settings, smartphone, star, swap_vert, tag, timer, topic,
- tune, unfold_less, unfold_more, view_agenda, visibility, visibility_off.
+ bug_report, calendar_today, chat, check, chevron_right, close, cloud_off, code, content_copy,
+ database, dataset_linked, delete, do_not_disturb_on, done_all, drag_indicator, drive_file_move,
+ edit, edit_note, edit_square, error, flag, folder, format_quote, forward, group, history, image,
+ inbox, info, keyboard_arrow_down, link, logout, manage_accounts, mark_chat_read,
+ mark_chat_unread, memory, menu, more_vert, notifications, notifications_off, person, public,
+ remove_done, reply, restart_alt, schedule, search, send, settings, smartphone, star, swap_vert,
+ tag, text_select_start, timer, topic, tune, unfold_less, unfold_more, view_agenda, visibility,
+ visibility_off.
 
 Files: app/src/main/res/drawable/ic_symbol_*_selected.xml
 Source: Material Symbols Rounded (https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsrounded/<name>/fill1/24px.svg, or wght600 in place of fill1)
 Copyright: Google LLC
 License: Apache-2.0 (Apache-2.0.txt)
-Comment: Paths unchanged. Filled: add_reaction, group, inbox, schedule, star, topic,
+Comment: Paths unchanged. Filled: add_reaction, chat, inbox, schedule, star, topic,
   view_agenda.
   Weight 600: alternate_email, edit_note, menu, search, tag.
-
-Files: app/src/main/res/drawable/ic_text_select.xml
-Source: Material Symbols Outlined, text_select_start
- (symbols/android/text_select_start/materialsymbolsoutlined/text_select_start_24px.xml)
-Copyright: Google LLC
-License: Apache-2.0 (Apache-2.0.txt)
-Comment: Path unchanged.
 
 Files: app/src/main/res/drawable/ic_zoom_in_map.xml
 Source: Material Icons Outlined, zoom_in_map (src/maps/zoom_in_map/materialiconsoutlined/24px.svg)
