@@ -19,7 +19,7 @@ Apache-2.0, copyright Dropbox, Kandra Labs and contributors.
 | Lucide, through Zulip | 6 drawables, one of them also as a font | ISC (some icons derived from Feather, MIT) |
 | Feather, through Zulip | 5 drawables | MIT (Expat) |
 | Ionicons, through Zulip | 1 drawable | MIT (Expat) |
-| Material Icons and Symbols by Google | 105 drawables | Apache-2.0 |
+| Material Icons and Symbols by Google | 103 drawables | Apache-2.0 |
 | Source Sans 3 and Source Code Pro by Adobe | 3 fonts | OFL-1.1 |
 | Roboto by Google | 2 fonts | OFL-1.1 |
 | KaTeX fonts | 20 fonts | OFL-1.1 |
@@ -206,14 +206,13 @@ Comment: Paths unchanged. The file is named after the symbol: add_circle, add_re
  notifications_active, notifications_off, person, public, remove_done, reply, restart_alt,
  restaurant, rss_feed, schedule, search, send, sentiment_satisfied, settings, smartphone,
  sports_soccer, star, swap_vert, sync_alt, tag, task, text_select_start, thumb_up, timer, topic,
- tune, unfold_less, unfold_more, view_agenda, visibility, visibility_off, workspaces.
+ tune, unfold_less, unfold_more, visibility, visibility_off, workspaces.
 
 Files: app/src/main/res/drawable/ic_symbol_*_selected.xml, ic_symbol_send_filled.xml
 Source: Material Symbols Rounded (https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsrounded/<name>/fill1/24px.svg, or wght600 in place of fill1)
 Copyright: Google LLC
 License: Apache-2.0 (Apache-2.0.txt)
-Comment: Paths unchanged. Filled: add_reaction, chat, inbox, schedule, send, star, topic,
-  view_agenda.
+Comment: Paths unchanged. Filled: add_reaction, chat, inbox, schedule, send, star, topic.
   Weight 600: alternate_email, edit_note, format_align_left, menu, search, tag.
 
 Files: app/src/main/res/drawable/ic_zoom_in_map.xml

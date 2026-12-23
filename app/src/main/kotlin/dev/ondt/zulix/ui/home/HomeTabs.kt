@@ -43,8 +43,8 @@ enum class HomeView(
     COMBINED_FEED(
         R.string.combined_feed,
         R.string.tab_combined,
-        R.drawable.ic_symbol_view_agenda,
-        R.drawable.ic_symbol_view_agenda_selected,
+        R.drawable.ic_symbol_format_align_left,
+        R.drawable.ic_symbol_format_align_left_selected,
         Narrow.CombinedFeed,
     ),
     MENTIONS(
