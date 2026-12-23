@@ -568,7 +568,7 @@ internal val RecipientBarHeight: Dp
 /** Above a [RecipientHeader] in a feed. */
 internal val RecipientBarGap = 10.dp
 
-/** Names the conversation below it, in the channel's color. Tap to open it at the message below. */
+/** Names the conversation below it. Only the channel's icon has the channel's color. Tap to open it at the message below. */
 @Composable
 fun RecipientHeader(
     conversation: Conversation,
@@ -581,12 +581,10 @@ fun RecipientHeader(
 ) {
     val colors = ZulixTheme.colors
     val channel: Channel? = (conversation as? Conversation.Topic)?.let { realm.channel(it.channelId) }
-    val background = when {
-        conversation is Conversation.Direct -> colors.directMessageHeader
-        else -> colors.recipientBar(channel?.color.orEmpty())
-    }
     Row(
-        modifier.fillMaxWidth().background(background).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+        modifier.fillMaxWidth().background(colors.topicBar)
+            .drawBehind { drawRect(colors.topicBarLine, size = Size(size.width, 1.dp.toPx())) }
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .height(RecipientBarHeight).padding(start = Gutter),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,

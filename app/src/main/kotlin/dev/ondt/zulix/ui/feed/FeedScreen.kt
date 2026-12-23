@@ -111,6 +111,7 @@ import dev.ondt.zulix.ui.channel.shownChannel
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.ArchivedMark
+import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.ConnectionNotice
 import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.LoadingSpinner
@@ -519,7 +520,7 @@ private fun FeedScaffold(
                     }
                     FeedMenu(narrow, actions, onNavigate, onShowInfo = { showsInfo = true }.takeIf { channel != null })
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = barColor(narrow, channel)),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = barColor(narrow)),
             )
         },
         snackbarHost = { if (composeBox == null) TopicSnackbarHost(snackbar) },
@@ -596,12 +597,8 @@ private fun FeedScaffold(
 }
 
 @Composable
-private fun barColor(narrow: Narrow, channel: Channel?) = with(ZulixTheme.colors) {
-    when {
-        narrow.channelId != null -> recipientBar(channel?.color.orEmpty())
-        narrow is Narrow.InConversation -> directMessageHeader
-        else -> navigation
-    }
+private fun barColor(narrow: Narrow) = with(ZulixTheme.colors) {
+    if ((narrow as? Narrow.InConversation)?.conversation is Conversation.Direct) directMessageHeader else navigation
 }
 
 @Composable
@@ -638,7 +635,8 @@ private fun FeedTitle(narrow: Narrow, realm: RealmState?, channel: Channel?, onN
         )
 
         is Narrow.InChannel -> Column {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (channel != null) ChannelIcon(channel)
                 Text(channel?.name.orEmpty(), Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (channel?.isArchived == true) ArchivedMark(LocalTextStyle.current)
             }
