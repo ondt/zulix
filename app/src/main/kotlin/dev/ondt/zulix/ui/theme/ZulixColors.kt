@@ -75,8 +75,17 @@ data class ZulixColors(
     val searchField: Color,
     /** [searchField] while it has the focus or text. */
     val searchFieldActive: Color,
-    /** The thin line on the top edge of a [topicBar]. */
+    /**
+     * The bar above each conversation's messages in a feed. On dark it's Material's surfaceContainerHigh,
+     * as [searchField]. On light that's too heavy among white messages, so it's a much lighter one.
+     */
+    val topicBar: Color,
+    /** The thin line on the top edge of a [topicBar], which only the dark one needs. */
     val topicBarLine: Color,
+    /** Behind a feed's messages, so between them and the next [topicBar]. */
+    val feedBackground: Color,
+    /** The top bar over messages. On light it's the [topicBar]'s, so the bar stuck below it is a part of it. */
+    val feedTopBar: Color,
     /** The rows of a group on the screen's background (Groups.kt), a step lighter than it. */
     val card: Color,
     /** A [card] with something new in it, among others without: a step lighter still on dark. */
@@ -223,9 +232,6 @@ data class ZulixColors(
     /** The chevron in an Inbox channel's bar that says whether its topics are folded: --color-inbox-row-chevron. */
     val foldChevron: Color get() = if (isDark) Color(0xFFAAADBA) else Color(0xFF535663)
 
-    /** The bar above each conversation's messages in a feed: Material's surfaceContainerHigh, as [searchField]. */
-    val topicBar: Color get() = searchField
-
     /**
      * The chevron between a channel and a topic in a recipient bar, and in lists drawn like one:
      * the web app's --color-message-header-icon-non-interactive, black or white at 30%
@@ -368,7 +374,10 @@ val LightColors = ZulixColors(
     onSelected = Color(0xFF35358A),
     searchField = Color(0xFFE2E2E8),
     searchFieldActive = Color(0xFFDCDCE4),
-    topicBarLine = Color(0xFFD8D8DE),
+    topicBar = Color(0xFFEEEDF3),
+    topicBarLine = Color.Transparent,
+    feedBackground = Color.White,
+    feedTopBar = Color(0xFFEEEDF3),
     card = Color.White,
     unreadCard = Color.White,
     sheet = Color(0xFFF4F4F8),
@@ -455,7 +464,10 @@ val DarkColors = ZulixColors(
     onSelected = Color(0xFFD5CFFF), // 8:1
     searchField = Color(0xFF2B2B2D),
     searchFieldActive = Color(0xFF333336),
+    topicBar = Color(0xFF2B2B2D),
     topicBarLine = Color(0xFF3B3B3F),
+    feedBackground = hsl(0, 0, 11),
+    feedTopBar = hsl(0, 0, 13),
     card = Color(0xFF303034),
     unreadCard = Color(0xFF3B3B42),
     sheet = Color(0xFF2A2A2D),

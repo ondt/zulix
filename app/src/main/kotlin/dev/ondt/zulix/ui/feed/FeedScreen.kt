@@ -599,7 +599,7 @@ private fun FeedScaffold(
 
 @Composable
 private fun barColor(narrow: Narrow) = with(ZulixTheme.colors) {
-    if ((narrow as? Narrow.InConversation)?.conversation is Conversation.Direct) directMessageHeader else navigation
+    if ((narrow as? Narrow.InConversation)?.conversation is Conversation.Direct) directMessageHeader else feedTopBar
 }
 
 @Composable
@@ -804,7 +804,7 @@ private fun MessageList(
     val background = when ((narrow as? Narrow.InConversation)?.conversation) {
         is Conversation.Topic -> ZulixTheme.colors.messageBackground
         is Conversation.Direct -> ZulixTheme.colors.directMessageBackground
-        null -> ZulixTheme.colors.background
+        null -> ZulixTheme.colors.feedBackground
     }
     // For condensing long messages, read when they're measured and without following it.
     val viewportHeight = remember(list) { { Snapshot.withoutReadObservation { list.layoutInfo.viewportSize.height } } }
