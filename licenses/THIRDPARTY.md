@@ -217,17 +217,17 @@ Comment: Paths unchanged. The file is named after the symbol: add_circle, add_re
  edit_square, error, filter_alt, flag, folder, format_align_left, format_quote, group, history,
  history_toggle_off, image, inbox, info, keyboard_arrow_down, lightbulb, link, logout,
  manage_accounts, mark_chat_read, mark_chat_unread, memory, menu, more_vert, notifications,
- notifications_off, open_in_new, pause, person, play_arrow, public, remove_done, reply,
+ notifications_off, open_in_new, person, public, remove_done, reply,
  restart_alt, restaurant, schedule, screen_rotation, search, send, sentiment_satisfied,
  settings, smartphone, sports_soccer, star, swap_vert, sync_alt, tag, task, text_select_start,
  thumb_up, timer, topic, tune, unfold_less, unfold_more, visibility, visibility_off, workspaces,
  zoom_in_map.
 
-Files: app/src/main/res/drawable/ic_symbol_*_selected.xml, ic_symbol_send_filled.xml
+Files: app/src/main/res/drawable/ic_symbol_*_selected.xml, ic_symbol_*_filled.xml
 Source: Material Symbols Rounded (https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsrounded/<name>/fill1/24px.svg, or wght600 in place of fill1)
 Copyright: Google LLC
 License: Apache-2.0 (Apache-2.0.txt)
-Comment: Paths unchanged. Filled: add_reaction, chat, inbox, schedule, send, star, topic.
+Comment: Paths unchanged. Filled: add_reaction, chat, inbox, pause, play_arrow, schedule, send, star, topic.
   Weight 600: alternate_email, edit_note, format_align_left, menu, search, tag.
 ```
 

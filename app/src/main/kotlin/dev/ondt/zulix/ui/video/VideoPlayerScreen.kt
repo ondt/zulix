@@ -174,7 +174,7 @@ fun VideoPlayerScreen(url: String, title: String, onBack: () -> Unit, onOpenExte
                         Modifier.align(Alignment.Center).size(64.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.5f)),
                     ) {
                         AppIcon(
-                            if (model.isPlaying) R.drawable.ic_symbol_pause else R.drawable.ic_symbol_play_arrow,
+                            if (model.isPlaying) R.drawable.ic_symbol_pause_filled else R.drawable.ic_symbol_play_arrow_filled,
                             size = 36.dp,
                             tint = Color.White,
                             contentDescription = stringResource(if (model.isPlaying) R.string.audio_pause else R.string.audio_play),
