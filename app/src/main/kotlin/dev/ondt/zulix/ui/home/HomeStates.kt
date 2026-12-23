@@ -11,8 +11,12 @@ import dev.ondt.zulix.core.recent.FolderFilter
 import dev.ondt.zulix.core.recent.RecentConversation
 import dev.ondt.zulix.core.recent.RecentFilters
 import dev.ondt.zulix.core.recent.RecentSort
+import dev.ondt.zulix.core.recent.countShown
+import dev.ondt.zulix.core.recent.leftOutRows
 import dev.ondt.zulix.core.recent.recentConversations
 import dev.ondt.zulix.core.recent.recentRows
+import dev.ondt.zulix.core.recent.widenings
+import dev.ondt.zulix.core.recent.widest
 import dev.ondt.zulix.core.session.InboxFilter
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.AppScope
@@ -45,8 +49,15 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
-/** Every conversation of the saved history as Recent lists them, before the filter field and the sort. */
-data class RecentBase(val realm: RealmState, val conversations: List<RecentConversation>, val filters: RecentFilters)
+/** Every conversation of the saved history as Recent lists them, before the filters, the sort and the text in its field. */
+data class RecentBase(
+    val realm: RealmState,
+    val conversations: List<RecentConversation>,
+    val filters: RecentFilters,
+    val sort: RecentSort,
+    /** Whether the server has older messages than the saved history. */
+    val hasOlder: Boolean,
+)
 
 /**
  * The home screen's lists, worked out once for the login, off the main thread, for every screen
@@ -125,7 +136,7 @@ class HomeStates @Inject constructor(
                             recentInputs.publishPaced {
                                 val base = it.build()
                                 recentBase.value = base
-                                recent.value = base.rows("", RecentSort())
+                                recent.value = base.found("")
                             }
                         }
                     }
@@ -172,10 +183,10 @@ class HomeStates @Inject constructor(
     /** Null until there's a state to show, saved or the server's. */
     fun home(login: SessionState.LoggedIn): StateFlow<HomeUiState?> = lists(login).home
 
-    /** Recent's conversations and its saved filters. Null until there's a state to show, saved or the server's. */
+    /** Recent's conversations, its saved filters and its sort. Null until there's a state to show, saved or the server's. */
     fun recentBase(login: SessionState.LoggedIn): StateFlow<RecentBase?> = lists(login).recentBase
 
-    /** Recent as it opens: the filter field empty and newest first. Null until there's a state to show, saved or the server's. */
+    /** Recent as it opens, with nothing in its field. Null until there's a state to show, saved or the server's. */
     fun recent(login: SessionState.LoggedIn): StateFlow<RecentUiState?> = lists(login).recent
 
     /** Everyone and every channel New conversation lists, in its order. Null until there's a state to show, saved or the server's. */
@@ -228,6 +239,8 @@ class HomeStates @Inject constructor(
             realm,
             realm.recentConversations(newest.orEmpty().values, senders, from ?: 0),
             RecentFilters(saved.view, saved.includeDms, saved.unread, saved.participated, FolderFilter.of(saved.folder, realm.folders)),
+            saved.sort,
+            hasOlder = from != null && from > 0,
         )
     }
 
@@ -246,6 +259,19 @@ class HomeStates @Inject constructor(
     }
 }
 
-/** The rows for the filter field's [query] and [sort]. */
-fun RecentBase.rows(query: String, sort: RecentSort) =
-    RecentUiState(realm, realm.recentRows(conversations, filters, query, sort), filters, conversations.isNotEmpty())
+/** What Recent shows with [query] in its field. */
+fun RecentBase.found(query: String): RecentUiState {
+    val rows = realm.recentRows(conversations, filters, query, sort)
+    return RecentUiState(
+        realm = realm,
+        rows = rows,
+        leftOut = if (query.isEmpty()) emptyList() else realm.leftOutRows(conversations, filters, query),
+        filters = filters,
+        sort = sort,
+        total = realm.countShown(conversations, filters.widest),
+        unread = realm.countShown(conversations, filters.copy(unread = true)),
+        outside = if (rows.isEmpty() && query.isEmpty()) realm.widenings(conversations, filters) else emptyList(),
+        hasAny = conversations.isNotEmpty(),
+        hasOlder = hasOlder,
+    )
+}

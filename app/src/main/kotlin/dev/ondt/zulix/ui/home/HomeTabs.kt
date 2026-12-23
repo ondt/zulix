@@ -30,22 +30,43 @@ enum class HomeView(
     @param:StringRes val title: Int,
     /** Short enough for a fifth of a phone's width. */
     @param:StringRes val label: Int,
+    /** One of Material's symbols. */
     @param:DrawableRes val icon: Int,
+    /** While it's the selected tab: filled, or heavier where there's nothing to fill. */
+    @param:DrawableRes val selectedIcon: Int,
     /** For the views that are a feed of messages. */
     val narrow: Narrow? = null,
 ) {
-    INBOX(R.string.tab_inbox, R.string.tab_inbox, R.drawable.ic_inbox),
-    RECENT(R.string.recent_conversations, R.string.tab_recent, R.drawable.ic_recent),
-    COMBINED_FEED(R.string.combined_feed, R.string.tab_combined, R.drawable.ic_all_messages, Narrow.CombinedFeed),
-    MENTIONS(R.string.mentions, R.string.mentions, R.drawable.ic_at_sign, Narrow.Mentions),
-    REACTIONS(R.string.reactions, R.string.reactions, R.drawable.ic_smile, Narrow.Reactions),
-    STARRED(R.string.starred, R.string.tab_starred, R.drawable.ic_star, Narrow.Starred),
-    DRAFTS(R.string.drafts, R.string.drafts, R.drawable.ic_drafts),
-    DIRECT(R.string.section_direct, R.string.tab_direct, R.drawable.ic_users),
-    CHANNELS(R.string.tab_channels, R.string.tab_channels, R.drawable.ic_hash),
+    INBOX(R.string.tab_inbox, R.string.tab_inbox, R.drawable.ic_symbol_inbox, R.drawable.ic_symbol_inbox_selected),
+    RECENT(R.string.recent_conversations, R.string.tab_recent, R.drawable.ic_symbol_schedule, R.drawable.ic_symbol_schedule_selected),
+    COMBINED_FEED(
+        R.string.combined_feed,
+        R.string.tab_combined,
+        R.drawable.ic_symbol_view_agenda,
+        R.drawable.ic_symbol_view_agenda_selected,
+        Narrow.CombinedFeed,
+    ),
+    MENTIONS(
+        R.string.mentions,
+        R.string.mentions,
+        R.drawable.ic_symbol_alternate_email,
+        R.drawable.ic_symbol_alternate_email_selected,
+        Narrow.Mentions,
+    ),
+    REACTIONS(
+        R.string.reactions,
+        R.string.reactions,
+        R.drawable.ic_symbol_add_reaction,
+        R.drawable.ic_symbol_add_reaction_selected,
+        Narrow.Reactions,
+    ),
+    STARRED(R.string.starred, R.string.tab_starred, R.drawable.ic_symbol_star, R.drawable.ic_symbol_star_selected, Narrow.Starred),
+    DRAFTS(R.string.drafts, R.string.drafts, R.drawable.ic_symbol_edit_note, R.drawable.ic_symbol_edit_note_selected),
+    DIRECT(R.string.section_direct, R.string.tab_direct, R.drawable.ic_symbol_group, R.drawable.ic_symbol_group_selected),
+    CHANNELS(R.string.tab_channels, R.string.tab_channels, R.drawable.ic_symbol_tag, R.drawable.ic_symbol_tag_selected),
 
     /** Always the last tab, so that nothing can become unreachable. */
-    MORE(R.string.tab_more, R.string.tab_more, R.drawable.ic_mobile_menu),
+    MORE(R.string.tab_more, R.string.tab_more, R.drawable.ic_symbol_menu, R.drawable.ic_symbol_menu_selected),
     ;
 
     companion object {

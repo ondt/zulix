@@ -288,20 +288,20 @@ class RecentTest {
             sort,
         ).map { it.lastId }
         assertEquals(listOf(5L, 4, 3, 2, 1), sorted(RecentSort()))
-        val oldest = RecentSort().choose(RecentSortBy.TIME)
+        val oldest = RecentSort().reversed(true)
         assertEquals(listOf(1L, 2, 3, 4, 5), sorted(oldest))
         // Channel: direct messages first, then channels by name; newest first within one either way.
-        val channel = RecentSort().choose(RecentSortBy.CHANNEL)
+        val channel = RecentSort(RecentSortBy.CHANNEL)
         assertEquals(listOf(2L, 1, 4, 5, 3), sorted(channel))
-        assertEquals(listOf(5L, 3, 4, 1, 2), sorted(channel.choose(RecentSortBy.CHANNEL)))
+        assertEquals(listOf(5L, 3, 4, 1, 2), sorted(channel.reversed(true)))
         // Conversation: channel, then topic.
-        assertEquals(listOf(2L, 1, 4, 3, 5), sorted(RecentSort().choose(RecentSortBy.CONVERSATION)))
+        assertEquals(listOf(2L, 1, 4, 3, 5), sorted(RecentSort(RecentSortBy.CONVERSATION)))
         // Unread: conversations with unread messages first either way.
-        val unread = RecentSort().choose(RecentSortBy.UNREAD)
-        assertEquals(listOf(2L, 5, 3, 1, 4), sorted(unread))
-        assertEquals(listOf(3L, 5, 2, 4, 1), sorted(unread.choose(RecentSortBy.UNREAD)))
+        val unread = RecentSort(RecentSortBy.UNREAD)
+        assertEquals(listOf(3L, 5, 2, 4, 1), sorted(unread))
+        assertEquals(listOf(2L, 5, 3, 1, 4), sorted(unread.reversed(true)))
         // Each column keeps its direction, as the web app's headers do.
-        assertEquals(listOf(1L, 2, 3, 4, 5), sorted(oldest.choose(RecentSortBy.CHANNEL).choose(RecentSortBy.TIME)))
+        assertEquals(listOf(1L, 2, 3, 4, 5), sorted(oldest.copy(by = RecentSortBy.CHANNEL).copy(by = RecentSortBy.TIME)))
     }
 
     // endregion

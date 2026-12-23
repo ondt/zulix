@@ -14,11 +14,11 @@ list fall under its `Files: *` entry: Apache-2.0, copyright Dropbox, Kandra Labs
 
 | From | Files in the app | License |
 | --- | --- | --- |
-| Zulip's own icons (one of them Remix Icon's), play button and Z logo | 12 drawables, one in 5 sizes | Apache-2.0 |
-| Lucide, through Zulip | 33 drawables, one of them also as a font | ISC (some icons derived from Feather, MIT) |
-| Feather, through Zulip | 20 drawables | MIT (Expat) |
+| Zulip's own icons (one of them Remix Icon's), play button and Z logo | 11 drawables, one in 5 sizes | Apache-2.0 |
+| Lucide, through Zulip | 32 drawables, one of them also as a font | ISC (some icons derived from Feather, MIT) |
+| Feather, through Zulip | 19 drawables | MIT (Expat) |
 | Ionicons, through Zulip | 2 drawables | MIT (Expat) |
-| Material Icons and Symbols by Google | 9 drawables | Apache-2.0 |
+| Material Icons and Symbols by Google | 47 drawables | Apache-2.0 |
 | Font Awesome 4.7 | 14 drawables | OFL-1.1 |
 | Source Sans 3 and Source Code Pro by Adobe | 3 fonts | OFL-1.1 |
 | KaTeX fonts | 20 fonts | OFL-1.1 |
@@ -193,13 +193,6 @@ Copyright: 2013-2023 Cole Bemis (https://lucide.dev/icons/flag)
 License: ISC (Lucide-ISC.txt)
 Comment: Converted to an Android vector drawable.
 
-Files: app/src/main/res/drawable/ic_folder_chevron.xml
-Source: Zulip 13.5, web/icons/folder-chevron.svg
-Copyright: 2013-2023 Cole Bemis (https://lucide.dev/icons/folder-cog)
-License: ISC (Lucide-ISC.txt)
-Comment: Zulip's note: "Icon has been modified by Karl Stolley". Converted to an Android vector
- drawable.
-
 Files: app/src/main/res/drawable/ic_follow.xml
 Source: Zulip 13.5, web/icons/follow.svg
 Copyright: 2013-2023 Cole Bemis (https://lucide.dev/icons/rss)
@@ -307,12 +300,6 @@ Files: app/src/main/res/drawable/ic_minus.xml
 Source: Zulip 13.5, web/icons/minus.svg
 Copyright: 2013-2023 Cole Bemis, Lucide Contributors 2025 (https://lucide.dev/icons/minus)
 License: ISC (Lucide-ISC.txt)
-Comment: Converted to an Android vector drawable.
-
-Files: app/src/main/res/drawable/ic_mobile_menu.xml
-Source: Zulip 13.5, web/icons/mobile-menu.svg
-Copyright: 2013-2023 Cole Bemis (https://feathericons.com)
-License: Expat (MIT, Feather-MIT.txt)
 Comment: Converted to an Android vector drawable.
 
 Files: app/src/main/res/drawable/ic_more_vertical.xml
@@ -424,13 +411,6 @@ Copyright: 2013-2023 Cole Bemis (https://feathericons.com)
 License: Expat (MIT, Feather-MIT.txt)
 Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an Android vector
  drawable.
-
-Files: app/src/main/res/drawable/ic_sort_arrow_down.xml
-Source: Zulip 13.5, web/icons/sort-arrow-down.svg
-Copyright: 2012-2015 Dropbox, Inc., 2015-2023 Kandra Labs, Inc., and contributors
-License: Apache-2.0 (Apache-2.0.txt)
-Comment: Not listed separately in Zulip's docs/THIRDPARTY, so under its "Files: *" entry. Converted
- to an Android vector drawable.
 
 Files: app/src/main/res/drawable/ic_star.xml
 Source: Zulip 13.5, web/icons/star.svg
@@ -557,6 +537,22 @@ Source: Material Icons, screen_rotation (src/device/screen_rotation/materialicon
 Copyright: Google LLC
 License: Apache-2.0 (Apache-2.0.txt)
 Comment: Path unchanged.
+
+Files: app/src/main/res/drawable/ic_symbol_*.xml, without _selected
+Source: Material Symbols Rounded (https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsrounded/<name>/default/24px.svg)
+Copyright: Google LLC
+License: Apache-2.0 (Apache-2.0.txt)
+Comment: Paths unchanged. The file is named after the symbol: add_reaction, alternate_email,
+ arrow_back, chat, check, close, done_all, edit_note, edit_square, folder, group, inbox,
+ inventory_2, lock, mark_chat_unread, menu, notifications, notifications_off, person, public,
+ schedule, search, star, swap_vert, tag, tune, view_agenda, visibility_off.
+
+Files: app/src/main/res/drawable/ic_symbol_*_selected.xml
+Source: Material Symbols Rounded (https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsrounded/<name>/fill1/24px.svg, or wght600 in place of fill1)
+Copyright: Google LLC
+License: Apache-2.0 (Apache-2.0.txt)
+Comment: Paths unchanged. Filled: add_reaction, group, inbox, schedule, star, view_agenda.
+  Weight 600: alternate_email, edit_note, menu, tag.
 
 Files: app/src/main/res/drawable/ic_text_select.xml
 Source: Material Symbols Outlined, text_select_start

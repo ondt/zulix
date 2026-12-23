@@ -84,9 +84,14 @@
         <item quantity="one">and <xliff:g id="count">%s</xliff:g> more</item>
         <item quantity="other">and <xliff:g id="count">%s</xliff:g> more</item>
     </plurals>
-    <!-- The Inbox's filter and empty states, in the web app's words (inbox_view.hbs, inbox_no_unreads.hbs).
-         Its menu shares Recent's recent_view_* labels, as the web app's two menus do. -->
+    <!-- The Inbox's filter and empty states, in the web app's words (inbox_view.hbs, inbox_no_unreads.hbs). -->
     <string name="inbox_filter">Filter: <xliff:g id="filter">%s</xliff:g></string>
+    <string name="inbox_filter_followed">Followed topics</string>
+    <string name="inbox_filter_followed_text">Only topics you follow</string>
+    <string name="inbox_filter_standard">Standard view</string>
+    <string name="inbox_filter_standard_text">All unmuted topics</string>
+    <string name="inbox_filter_all">All topics</string>
+    <string name="inbox_filter_all_text">Includes muted channels and topics</string>
     <string name="inbox_empty_title">There are no unread messages in your inbox.</string>
     <string name="inbox_empty_text">You might be interested in recent conversations.</string>
     <string name="inbox_empty_followed_text">You can include topics you don\'t follow or view recent conversations.</string>
@@ -95,38 +100,77 @@
     <string name="recent_empty">No recent conversations</string>
     <string name="direct_empty">No direct messages yet</string>
 
-    <!-- Recent conversations, in the web app's words -->
-    <string name="recent_filters">Filters</string>
-    <string name="recent_filters_set">Filters: <xliff:g id="filters">%s</xliff:g></string>
-    <string name="recent_reset_filters">Reset filters</string>
-    <string name="recent_no_matches">No conversations match your filters.</string>
-    <string name="recent_view_followed">Followed topics</string>
-    <string name="recent_view_followed_text">Only topics you follow</string>
-    <string name="recent_view_standard">Standard view</string>
-    <string name="recent_view_standard_text">All unmuted topics</string>
-    <string name="recent_view_all">All topics</string>
-    <string name="recent_view_all_text">Includes muted channels and topics</string>
-    <string name="recent_include_dms">Include DMs</string>
-    <string name="recent_unread">Unread</string>
-    <string name="recent_participated">Participated</string>
-    <string name="recent_filter_topics">Filter topics</string>
+    <!-- Recent conversations -->
+    <string name="recent_find">Find a conversation</string>
+    <string name="recent_stop_finding">Stop finding</string>
     <string name="recent_clear_filter">Clear</string>
-    <string name="recent_folder_any">Any folder</string>
+    <plurals name="recent_count">
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> conversation</item>
+        <item quantity="other"><xliff:g id="count">%d</xliff:g> conversations</item>
+    </plurals>
+    <!-- How many conversations show, of how many there are -->
+    <string name="recent_count_of"><xliff:g id="shown">%1$d</xliff:g> of <xliff:g id="total">%2$d</xliff:g></string>
+    <string name="recent_unread">Unread</string>
+    <string name="recent_unread_count">Unread <xliff:g id="count">%d</xliff:g></string>
+    <string name="recent_view">View</string>
+    <string name="recent_reset">Reset</string>
+    <string name="recent_remove">Remove</string>
+    <string name="recent_topics">Topics</string>
+    <string name="recent_followed">Followed</string>
+    <string name="recent_not_muted">Not muted</string>
+    <string name="recent_with_muted">With muted</string>
+    <string name="recent_with_dms">With DMs</string>
+    <string name="recent_took_part">I took part</string>
+    <string name="recent_only_took_part">Only where I took part</string>
+    <!-- Why direct messages can't be turned on while a folder is chosen -->
+    <string name="recent_folders_hold_channels">Folders only hold channels</string>
+    <string name="recent_folder">Folder</string>
+    <string name="recent_folder_any">Any</string>
     <string name="recent_folder_uncategorized">Uncategorized</string>
-    <string name="recent_filter_by_folder">Filter by folder</string>
     <string name="recent_sort_by">Sort by</string>
     <string name="recent_sort_time">Time</string>
     <string name="recent_sort_channel">Channel</string>
-    <string name="recent_sort_conversation">Conversation</string>
-    <string name="recent_sort_unread">Unread message count</string>
-    <string name="recent_sort_ascending">ascending</string>
-    <string name="recent_sort_descending">descending</string>
-    <string name="recent_dm">DM</string>
+    <string name="recent_sort_topic">Topic</string>
+    <string name="recent_newest_first">Newest first</string>
+    <string name="recent_oldest_first">Oldest first</string>
+    <string name="recent_a_to_z">A to Z</string>
+    <string name="recent_z_to_a">Z to A</string>
+    <string name="recent_most_first">Most first</string>
+    <string name="recent_fewest_first">Fewest first</string>
+    <string name="recent_channel_a_to_z">Channel A to Z</string>
+    <string name="recent_channel_z_to_a">Channel Z to A</string>
+    <string name="recent_topic_a_to_z">Topic A to Z</string>
+    <string name="recent_topic_z_to_a">Topic Z to A</string>
+    <string name="recent_most_unread">Most unread</string>
+    <string name="recent_fewest_unread">Fewest unread</string>
+    <!-- Over the conversations that match the text in the field but not the filters -->
+    <string name="recent_left_out">Left out by your view · <xliff:g id="count">%d</xliff:g></string>
+    <string name="recent_not_in_folder">Not in folder</string>
+    <string name="recent_not_included">Not included</string>
+    <string name="recent_not_followed">Not followed</string>
+    <string name="recent_not_participated">I took no part</string>
+    <string name="recent_read">Read</string>
+    <string name="recent_none_found">No conversation has that in its name</string>
+    <string name="recent_nothing">No conversations here</string>
+    <string name="recent_nothing_unread">Nothing unread here</string>
+    <string name="recent_outside">Some conversations are outside what this list shows.</string>
+    <string name="recent_unread_outside">Some unread conversations are outside what this list shows.</string>
+    <string name="recent_topics_not_followed">Topics I don\'t follow</string>
+    <string name="recent_topics_muted">Muted topics</string>
+    <string name="recent_other_folders">Other folders</string>
+    <string name="recent_took_no_part">Where I took no part</string>
+    <string name="recent_include">Include</string>
+    <string name="recent_include_what">Include: <xliff:g id="what">%s</xliff:g></string>
+    <string name="recent_saved_only">Covers the messages saved on this phone</string>
+    <string name="recent_direct">Direct message</string>
+    <string name="recent_group">Group message</string>
     <string name="recent_mark_read">Mark as read</string>
     <string name="recent_topic_menu">Topic actions menu</string>
     <string name="recent_muted_user">Muted user</string>
     <string name="recent_more_participants">+<xliff:g id="count">%d</xliff:g></string>
     <string name="recent_just_now">Just now</string>
+    <string name="recent_now">Now</string>
+    <string name="recent_minutes"><xliff:g id="minutes">%d</xliff:g> min</string>
     <string name="recent_minutes_ago"><xliff:g id="minutes">%d</xliff:g> min ago</string>
     <string name="recent_an_hour_ago">An hour ago</string>
     <string name="recent_hours_ago"><xliff:g id="hours">%d</xliff:g> hours ago</string>

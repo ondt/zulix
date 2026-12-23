@@ -63,21 +63,37 @@ data class RecentFilters(
     val folder: FolderFilter = FolderFilter.Any,
 )
 
-enum class RecentSortBy { TIME, CHANNEL, CONVERSATION, UNREAD }
+enum class RecentSortBy(val key: String) {
+    TIME("time"),
+    CHANNEL("channel"),
+    CONVERSATION("topic"),
+    UNREAD("unread"),
+    ;
+
+    companion object {
+        fun of(key: String?) = entries.find { it.key == key } ?: TIME
+    }
+}
 
 /**
- * Which column the list is sorted by. Like the web app's table headers, each column keeps its
- * own direction: choosing another column sorts by it in the direction it last had, and choosing
- * the current one again reverses it. Time starts newest first, the others ascending.
+ * What the list is sorted by. As with the web app's table headers, each choice keeps its own
+ * direction, also while another is chosen. Time starts newest first and the unread count with the
+ * most, the others from A to Z. (The web app starts the unread count with the fewest.)
  */
-data class RecentSort(val by: RecentSortBy = RecentSortBy.TIME, val descending: Set<RecentSortBy> = setOf(RecentSortBy.TIME)) {
+data class RecentSort(
+    val by: RecentSortBy = RecentSortBy.TIME,
+    val descending: Set<RecentSortBy> = setOf(RecentSortBy.TIME, RecentSortBy.UNREAD),
+) {
     val isDescending get() = by in descending
 
-    fun choose(column: RecentSortBy): RecentSort = if (column != by) {
-        copy(by = column)
-    } else {
-        copy(descending = if (column in descending) descending - column else descending + column)
-    }
+    /** Whether it's the other way round than [by] starts. */
+    val isReversed get() = isDescending != (by in RecentSort().descending)
+
+    fun reversed(reversed: Boolean) =
+        copy(descending = if (reversed == (by in RecentSort().descending)) descending - by else descending + by)
+
+    /** Newest first, whichever way the others would go. */
+    val isDefault get() = by == RecentSortBy.TIME && !isReversed
 }
 
 /** A row of the list, before filtering. */
@@ -121,44 +137,62 @@ fun RealmState.recentConversations(
     )
 }
 
-/** The web app's filters_should_hide_row, the other way round, with [query] from the filter field. */
-fun RealmState.shows(row: RecentConversation, filters: RecentFilters, query: String): Boolean {
+/** Why the filters leave a conversation out. */
+enum class LeftOut { NOT_IN_FOLDER, DIRECT, MUTED, NOT_FOLLOWED, NOT_PARTICIPATED, READ }
+
+/**
+ * Every reason for which [filters] leave [row] out, the most telling first, and none for one they
+ * show: the web app's filters_should_hide_row, without the text. Null for one that no filters show:
+ * a channel you aren't subscribed to, or direct messages with only muted people.
+ */
+fun RealmState.leftOut(row: RecentConversation, filters: RecentFilters): List<LeftOut>? {
     val conversation = row.conversation
-    val channel = (conversation as? Conversation.Topic)?.let { channels[it.channelId] }
-    // Never channels you aren't subscribed to.
-    if (conversation is Conversation.Topic && channel == null) return false
-    when (val folder = filters.folder) {
-        FolderFilter.Any -> Unit
+    val channel = (conversation as? Conversation.Topic)?.let { channels[it.channelId] ?: return null }
+    if (conversation is Conversation.Direct && isMuted(conversation)) return null
+    val inFolder = when (val folder = filters.folder) {
+        FolderFilter.Any -> true
 
         // A folder filter hides every direct message.
-        FolderFilter.Uncategorized -> if (channel == null || channel.folderId != null) return false
+        FolderFilter.Uncategorized -> channel != null && channel.folderId == null
 
-        is FolderFilter.Folder -> if (channel == null || channel.folderId != folder.id) return false
+        is FolderFilter.Folder -> channel != null && channel.folderId == folder.id
     }
-    if (filters.unread && row.unread == 0) return false
-    if (filters.participated && !row.participated) return false
-    when (conversation) {
-        is Conversation.Topic -> {
-            val visibility = row.visibility
-            val unmutedOrFollowed = visibility == TopicVisibility.UNMUTED || visibility == TopicVisibility.FOLLOWED
-            if (filters.view == RecentView.STANDARD &&
-                (visibility == TopicVisibility.MUTED || (channel!!.isMuted && !unmutedOrFollowed))
-            ) {
-                return false
-            }
-            if (filters.view == RecentView.FOLLOWED_TOPICS && visibility != TopicVisibility.FOLLOWED) return false
-            return topicMatches(query, channel!!.name, topicName(conversation.topic))
-        }
-
-        is Conversation.Direct -> {
-            if (!filters.includeDms) return false
-            // Hidden when everyone else in it is muted.
-            if (isMuted(conversation)) return false
-            val people = conversation.recipientIds(selfUserId).let { if (selfUserId in it) it else it + selfUserId }
-            return directMatches(query, people.mapNotNull(users::get))
-        }
+    val isMuted = channel != null && when (row.visibility) {
+        TopicVisibility.MUTED -> true
+        TopicVisibility.UNMUTED, TopicVisibility.FOLLOWED -> false
+        TopicVisibility.INHERIT -> channel.isMuted
+    }
+    val topicReason = when {
+        channel == null || filters.view == RecentView.ALL_TOPICS -> null
+        filters.view == RecentView.FOLLOWED_TOPICS && row.visibility == TopicVisibility.FOLLOWED -> null
+        isMuted -> LeftOut.MUTED
+        filters.view == RecentView.FOLLOWED_TOPICS -> LeftOut.NOT_FOLLOWED
+        else -> null
+    }
+    // Nearly every row has none, and this runs for each of thousands: no list is made for those.
+    val isDirectLeftOut = channel == null && !filters.includeDms
+    val isNotParticipated = filters.participated && !row.participated
+    val isRead = filters.unread && row.unread == 0
+    if (inFolder && topicReason == null && !isDirectLeftOut && !isNotParticipated && !isRead) return emptyList()
+    return buildList {
+        if (!inFolder) add(LeftOut.NOT_IN_FOLDER)
+        if (isDirectLeftOut) add(LeftOut.DIRECT)
+        topicReason?.let(::add)
+        if (isNotParticipated) add(LeftOut.NOT_PARTICIPATED)
+        if (isRead) add(LeftOut.READ)
     }
 }
+
+/** Whether the name has [query] from the field in it: the channel's and the topic's, or the people's. */
+fun RealmState.matches(row: RecentConversation, query: String): Boolean = query.isEmpty() ||
+    when (val conversation = row.conversation) {
+        is Conversation.Topic -> topicMatches(query, channels[conversation.channelId]?.name.orEmpty(), topicName(conversation.topic))
+
+        is Conversation.Direct -> {
+            val people = conversation.recipientIds(selfUserId).let { if (selfUserId in it) it else it + selfUserId }
+            directMatches(query, people.mapNotNull(users::get))
+        }
+    }
 
 /** The rows to show, in order. */
 fun RealmState.recentRows(
@@ -166,7 +200,40 @@ fun RealmState.recentRows(
     filters: RecentFilters,
     query: String,
     sort: RecentSort,
-): List<RecentConversation> = all.filter { shows(it, filters, query) }.sortedWith(recentComparator(sort))
+): List<RecentConversation> =
+    all.filter { leftOut(it, filters)?.isEmpty() == true && matches(it, query) }.sortedWith(recentComparator(sort))
+
+/** A conversation the filters leave out, and the first reason why. */
+data class LeftOutConversation(val row: RecentConversation, val reason: LeftOut)
+
+/** The conversations with [query] in their name that [filters] leave out, in the order of [all]. */
+fun RealmState.leftOutRows(all: List<RecentConversation>, filters: RecentFilters, query: String): List<LeftOutConversation> =
+    all.mapNotNull { row ->
+        leftOut(row, filters)?.firstOrNull()?.takeIf { matches(row, query) }?.let { LeftOutConversation(row, it) }
+    }
+
+/** How many of [all] the filters show. */
+fun RealmState.countShown(all: List<RecentConversation>, filters: RecentFilters): Int =
+    all.count { leftOut(it, filters)?.isEmpty() == true }
+
+/** What to count the shown conversations against: with the same muted topics and direct messages, but nothing narrowed down. */
+val RecentFilters.widest: RecentFilters
+    get() = RecentFilters(
+        view = if (view == RecentView.ALL_TOPICS) RecentView.ALL_TOPICS else RecentView.STANDARD,
+        includeDms = includeDms && folder == FolderFilter.Any,
+    )
+
+/** Taking [reason] out of the filters would show [count] conversations more, for a list that has none. */
+data class Widening(val reason: LeftOut, val count: Int)
+
+/** Each single change that would show something, other than showing what's read. */
+fun RealmState.widenings(all: List<RecentConversation>, filters: RecentFilters): List<Widening> = buildList {
+    if (filters.view == RecentView.FOLLOWED_TOPICS) add(LeftOut.NOT_FOLLOWED to filters.copy(view = RecentView.STANDARD))
+    if (filters.view == RecentView.STANDARD) add(LeftOut.MUTED to filters.copy(view = RecentView.ALL_TOPICS))
+    if (!filters.includeDms && filters.folder == FolderFilter.Any) add(LeftOut.DIRECT to filters.copy(includeDms = true))
+    if (filters.folder != FolderFilter.Any) add(LeftOut.NOT_IN_FOLDER to filters.copy(folder = FolderFilter.Any))
+    if (filters.participated) add(LeftOut.NOT_PARTICIPATED to filters.copy(participated = false))
+}.map { (reason, wider) -> Widening(reason, countShown(all, wider)) }.filter { it.count > 0 }
 
 // region Sorting
 

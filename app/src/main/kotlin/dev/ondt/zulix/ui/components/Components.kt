@@ -101,8 +101,9 @@ fun AppIconButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     tint: Color = LocalContentColor.current,
+    iconSize: Dp = 20.dp,
 ) = IconButton(onClick, modifier, enabled) {
-    AppIcon(id, contentDescription = contentDescription, tint = if (enabled) tint else tint.copy(alpha = 0.38f))
+    AppIcon(id, size = iconSize, contentDescription = contentDescription, tint = if (enabled) tint else tint.copy(alpha = 0.38f))
 }
 
 /**

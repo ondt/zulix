@@ -36,8 +36,8 @@ data class ZulixColors(
     /** Muted conversations: just the number, in a quieter color. */
     val quietBadgeText: Color,
     /**
-     * The round counts on the tabs and the @ button, in their original colors: the web
-     * app's counter grey, hsl(240 10% 50%), drawn solid, a little darker in the dark theme.
+     * The round counts on the tabs: the web app's counter grey, hsl(240 10% 50%), drawn solid, and
+     * bluer on dark.
      */
     val tabBadge: Color,
     /** Digits on [tabBadge]. */
@@ -58,18 +58,28 @@ data class ZulixColors(
     /** Digits, text and icons on [sendButton]. */
     val onSendButton: Color,
     /**
-     * The floating new message and new topic buttons: the selected tab's pill, Material's
-     * secondary FAB. On dark it's [inputPill] drawn over [background], made opaque so the
-     * button's shadow doesn't show through. On light it's a little stronger than the web
-     * app's pill, hsl(237 68% 94%), on purpose: that has the light background's lightness
-     * and would all but vanish.
+     * Material's primaryContainer, Zulip's violet as a fill: the floating new message and new topic
+     * buttons, and the chosen one in a group of connected buttons.
      */
     val fab: Color,
-    /**
-     * The icon and label on [fab]: the text color on dark (the sidebar's violet only
-     * reaches 4:1 there), the sidebar's icon violet on light.
-     */
+    /** Icons and labels on [fab]. */
     val onFab: Color,
+    /**
+     * Material's secondaryContainer as the redesigned screens and the navigation bar have it, a
+     * step quieter than [fab]: the selected tab's pill, a filter that's on and selected chips.
+     * The other screens still have [inputPill] there.
+     */
+    val selected: Color,
+    /** Icons and labels on [selected]. */
+    val onSelected: Color,
+    /** Material's surfaceContainerHigh: a pill-shaped field on the screen's background. */
+    val searchField: Color,
+    /** [searchField] while it has the focus or text. */
+    val searchFieldActive: Color,
+    /** Behind a sheet with controls. */
+    val sheet: Color,
+    /** The buttons of a connected group on [sheet] that aren't chosen. */
+    val sheetButton: Color,
     /** The web app's text-only brand buttons; Material's primary, so text buttons, progress and toggles. */
     val brandText: Color,
     /** Icons in menus, as in the web app's popover menus. */
@@ -78,20 +88,13 @@ data class ZulixColors(
     val scrollButtonIcon: Color,
     /** The border and label of a focused text field: neutral, as in the web app. */
     val inputFocus: Color,
-    /** Material's secondaryContainer: the pill behind the selected tab, and selected chips but Recent's filters. */
+    /** Material's secondaryContainer on the screens that aren't redesigned yet, such as their selected chips. */
     val inputPill: Color,
     /**
      * A filled field on a sheet, like the emoji picker's filter: neutral, a step darker than the
      * light sheet and lighter than the dark one, as other apps' search fields on sheets.
      */
     val sheetField: Color,
-    /**
-     * A selected filter in Recent: the web app's subtle brand button
-     * (--color-text-brand-subtle-action-button and its background, recent_view.css
-     * .button-recent-selected), the brand violet at 12% behind brand text.
-     */
-    val brandSubtle: Color,
-    val brandSubtleText: Color,
     /** Dialogs. */
     val modal: Color,
     /** Dropdown menus. */
@@ -207,10 +210,12 @@ data class ZulixColors(
     /**
      * A topic's or channel's follow, unmute or mute icon in the Inbox, Recent and the Channels
      * list: the web app's --color-message-header-icon-interactive, black or white, at 45%, the
-     * lowest that keeps 3:1 on both themes (inbox.css, recent_view.css). In a row drawn at
-     * [rowAlpha], it's stronger by as much, so it still comes out at 45%.
+     * lowest that keeps 3:1 on both themes (inbox.css, recent_view.css).
      */
-    fun visibilityMarker(rowAlpha: Float = 1f): Color = (if (isDark) Color.White else Color.Black).copy(alpha = 0.45f / rowAlpha)
+    val visibilityMarker get() = (if (isDark) Color.White else Color.Black).copy(alpha = 0.45f)
+
+    /** A row's name: grey for a muted one, which can still be opened, so it stays as readable as other text. */
+    fun rowTitle(isMuted: Boolean): Color = if (isMuted) textMuted else text
 
     /** The chevron in an Inbox channel's bar that says whether its topics are folded: --color-inbox-row-chevron. */
     val foldChevron: Color get() = if (isDark) Color(0xFFAAADBA) else Color(0xFF535663)
@@ -221,9 +226,6 @@ data class ZulixColors(
      * (message_header.css .stream_topic_separator).
      */
     val recipientBarChevron get() = (if (isDark) Color.White else Color.Black).copy(alpha = 0.3f)
-
-    /** The chevron in a Recent row: hsl(0 0% 60%) on both themes (recent_view.css .recent_topic_name). */
-    val recentChevron get() = Color(0xFF999999)
 
     /** Counts in every list but the Inbox's channels and a channel's topics: the web app's grey, over the row. */
     val listBadge get() = BadgeColors(countBadge.compositeOver(row), countBadgeText)
@@ -335,8 +337,8 @@ val LightColors = ZulixColors(
     row = Color.White,
     text = hsl(0, 0, 15),
     textStrong = Color.Black,
-    textMuted = hsl(0, 0, 42),
-    sectionHeading = hsl(0, 0, 42),
+    textMuted = Color(0xFF606064), // 4.8:1 on a find field
+    sectionHeading = Color(0xFF606064),
     icon = hsl(240, 30, 40),
     divider = hsl(0, 0, 0, 10),
     unreadMarker = hsl(217, 64, 59),
@@ -352,16 +354,20 @@ val LightColors = ZulixColors(
     composeBorder = hsl(0, 0, 0, 10),
     sendButton = hsl(240, 80, 66), // 4.6:1 with white
     onSendButton = Color.White,
-    fab = hsl(237, 68, 90),
-    onFab = hsl(240, 30, 40), // the icon violet, 5.9:1
+    fab = Color(0xFFD0D1F7),
+    onFab = Color(0xFF33337D),
+    selected = Color(0xFFDCDCF9),
+    onSelected = Color(0xFF35358A),
+    searchField = Color(0xFFE2E2E8),
+    searchFieldActive = Color(0xFFDCDCE4),
+    sheet = Color(0xFFF4F4F8),
+    sheetButton = Color(0xFFE2E2E9),
     brandText = hsl(255, 54, 50),
     menuIcon = hsl(240, 35, 60),
     scrollButtonIcon = hsl(240, 30, 50, 95),
     inputFocus = hsl(229, 22, 10, 80),
     inputPill = hsl(237, 68, 94),
     sheetField = hsl(0, 0, 91),
-    brandSubtle = hsl(254, 99, 68, 12),
-    brandSubtleText = hsl(264, 95, 34),
     modal = hsl(0, 0, 93),
     popover = Color.White,
     errorBackground = hsl(0, 35, 92),
@@ -425,7 +431,7 @@ val DarkColors = ZulixColors(
     countBadge = hsl(240, 10, 50, 35),
     countBadgeText = hsl(0, 0, 100, 85),
     quietBadgeText = hsl(240, 15, 65),
-    tabBadge = hsl(240, 18, 45), // 6.1:1 with white
+    tabBadge = Color(0xFF6A6A98), // 3.2:1 on the bar, 5.0:1 with white
     tabBadgeText = Color.White,
     composeArea = hsl(228, 11, 17),
     floating = hsl(228, 11, 25),
@@ -434,16 +440,20 @@ val DarkColors = ZulixColors(
     composeBorder = hsl(0, 0, 0, 80),
     sendButton = hsl(245, 55, 50), // 7.9:1 with white
     onSendButton = Color.White,
-    fab = hsl(240, 65, 60, 38).compositeOver(hsl(0, 0, 11)), // inputPill over background: #323265
-    onFab = hsl(0, 0, 87), // 8.7:1
+    fab = Color(0xFF4A4480),
+    onFab = Color(0xFFE4DFFF), // 6.7:1
+    selected = Color(0xFF35315C),
+    onSelected = Color(0xFFD5CFFF), // 8:1
+    searchField = Color(0xFF2B2B2D),
+    searchFieldActive = Color(0xFF333336),
+    sheet = Color(0xFF2A2A2D),
+    sheetButton = Color(0xFF3A3A3F),
     brandText = hsl(246, 96, 79),
     menuIcon = hsl(240, 35, 60),
     scrollButtonIcon = hsl(244, 96, 82),
     inputFocus = hsl(0, 0, 100, 50),
     inputPill = hsl(240, 65, 60, 38),
     sheetField = hsl(0, 0, 20),
-    brandSubtle = hsl(246, 96, 79, 12),
-    brandSubtleText = hsl(244, 96, 82),
     modal = hsl(0, 0, 14),
     popover = hsl(0, 0, 17),
     errorBackground = hsl(0, 52, 18),

@@ -64,16 +64,16 @@ internal fun InboxFilterMenu(current: InboxFilter, onChoose: (InboxFilter) -> Un
 
 @get:StringRes
 internal val InboxFilter.label get() = when (this) {
-    InboxFilter.FOLLOWED -> R.string.recent_view_followed
-    InboxFilter.STANDARD -> R.string.recent_view_standard
-    InboxFilter.ALL -> R.string.recent_view_all
+    InboxFilter.FOLLOWED -> R.string.inbox_filter_followed
+    InboxFilter.STANDARD -> R.string.inbox_filter_standard
+    InboxFilter.ALL -> R.string.inbox_filter_all
 }
 
 @get:StringRes
 private val InboxFilter.description get() = when (this) {
-    InboxFilter.FOLLOWED -> R.string.recent_view_followed_text
-    InboxFilter.STANDARD -> R.string.recent_view_standard_text
-    InboxFilter.ALL -> R.string.recent_view_all_text
+    InboxFilter.FOLLOWED -> R.string.inbox_filter_followed_text
+    InboxFilter.STANDARD -> R.string.inbox_filter_standard_text
+    InboxFilter.ALL -> R.string.inbox_filter_all_text
 }
 
 /**

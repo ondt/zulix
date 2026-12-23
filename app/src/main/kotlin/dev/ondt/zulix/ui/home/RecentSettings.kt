@@ -7,9 +7,12 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.ondt.zulix.core.recent.FolderFilter
+import dev.ondt.zulix.core.recent.RecentSort
+import dev.ondt.zulix.core.recent.RecentSortBy
 import dev.ondt.zulix.core.recent.RecentView
 import dev.ondt.zulix.data.AppScope
 import kotlinx.coroutines.CoroutineScope
@@ -35,6 +38,8 @@ data class SavedRecentFilters(
     val unread: Boolean = false,
     val participated: Boolean = false,
     val folder: Int = FolderFilter.Any.value,
+    /** The web app forgets it; here it is set in the same place as the rest. */
+    val sort: RecentSort = RecentSort(),
 )
 
 /** Kept on this phone, whichever account you use, as the web app keeps them in the browser. */
@@ -57,6 +62,8 @@ class RecentSettings @Inject constructor(@ApplicationContext context: Context, @
                     it[UNREAD] = filters.unread
                     it[PARTICIPATED] = filters.participated
                     it[FOLDER] = filters.folder
+                    it[SORT] = filters.sort.by.key
+                    it[DESCENDING] = filters.sort.descending.mapTo(HashSet(), RecentSortBy::key)
                 }
             }
         }
@@ -72,6 +79,11 @@ class RecentSettings @Inject constructor(@ApplicationContext context: Context, @
         unread = saved[UNREAD] ?: false,
         participated = saved[PARTICIPATED] ?: false,
         folder = saved[FOLDER] ?: FolderFilter.Any.value,
+        sort = RecentSort(
+            by = RecentSortBy.of(saved[SORT]),
+            descending =
+            saved[DESCENDING]?.let { keys -> RecentSortBy.entries.filterTo(HashSet()) { it.key in keys } } ?: RecentSort().descending,
+        ),
     )
 
     private companion object {
@@ -80,5 +92,7 @@ class RecentSettings @Inject constructor(@ApplicationContext context: Context, @
         val UNREAD = booleanPreferencesKey("unread")
         val PARTICIPATED = booleanPreferencesKey("participated")
         val FOLDER = intPreferencesKey("folder")
+        val SORT = stringPreferencesKey("sort")
+        val DESCENDING = stringSetPreferencesKey("descending")
     }
 }

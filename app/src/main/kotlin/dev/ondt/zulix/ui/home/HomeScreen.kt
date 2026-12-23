@@ -11,11 +11,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -41,7 +43,9 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -61,9 +65,9 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -74,8 +78,11 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -323,7 +330,7 @@ fun HomeListContent(
     containerColor = ZulixTheme.colors.background,
 ) { padding ->
     val bars = padding.behindGestureBar()
-    Box(Modifier.padding(bars).fillMaxSize()) {
+    Box(Modifier.padding(bars).consumeWindowInsets(bars).fillMaxSize()) {
         HomeList(
             view,
             serverAddress,
@@ -345,14 +352,14 @@ fun HomeListContent(
 }
 
 /**
- * The selected tab's pill color, from Material's primaryContainer (ZulixColors.fab). The new
- * conversation grows out of it (a container transform).
+ * In Material's primaryContainer (ZulixColors.fab). The new conversation grows out of it (a
+ * container transform).
  */
 @Composable
 private fun NewMessageButton(onNavigate: (Screen) -> Unit) {
     val spot = rememberMorphSpot("new message", fabLook())
     FloatingActionButton(onClick = { spot.open { onNavigate(Screen.NewConversation()) } }, Modifier.morphSpot(spot)) {
-        AppIcon(R.drawable.ic_edit, size = 22.dp, contentDescription = stringResource(R.string.new_message))
+        AppIcon(R.drawable.ic_symbol_edit_square, size = 24.dp, contentDescription = stringResource(R.string.new_message))
     }
 }
 
@@ -390,31 +397,31 @@ private fun HomeList(
 /**
  * The top bar of a list, as a tab or as its own screen. Its end has message search first, in the
  * same place on every tab (a feed tab's top bar has it there too), then [actions] of the view's
- * own, as a feed's top bar has its menu.
+ * own, as a feed's top bar has its menu. Recent's has a field instead: [RecentTopBar].
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HomeTopBar(view: HomeView, onBack: (() -> Unit)?, onSearch: () -> Unit, actions: @Composable RowScope.() -> Unit = {}) =
-    TopAppBar(
-        title = { Text(stringResource(view.title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        navigationIcon = { if (onBack != null) AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack) },
-        actions = {
-            SearchMessagesButton(onSearch)
-            actions()
-        },
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulixTheme.colors.navigation),
-    )
+    if (view == HomeView.RECENT) {
+        RecentTopBar(onBack, onSearch)
+    } else {
+        TopAppBar(
+            title = { Text(stringResource(view.title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            navigationIcon = { if (onBack != null) AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack) },
+            actions = {
+                SearchMessagesButton(onSearch)
+                actions()
+            },
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulixTheme.colors.navigation),
+        )
+    }
 
-/** A list's own actions at the end of its top bar: the Inbox's filter menu, Recent's filters and sort menu, and every direct message in one feed. */
+/** A list's own actions at the end of its top bar: the Inbox's filter menu, and every direct message in one feed. */
 @Composable
 private fun ViewActions(view: HomeView, state: HomeUiState?, onNavigate: (Screen) -> Unit) {
     if (view == HomeView.INBOX && state != null) {
         val viewModel: HomeViewModel = hiltViewModel()
         InboxFilterMenu(state.inboxFilter, viewModel::setInboxFilter)
-    }
-    if (view == HomeView.RECENT && state != null) {
-        RecentFiltersButton()
-        RecentSortMenu()
     }
     if (view == HomeView.DIRECT) {
         AppIconButton(
@@ -439,26 +446,101 @@ private fun HomeUiState?.unreadIn(view: HomeView): Int = when (view) {
  */
 private val MaterialBadgeLabel = Typography().labelSmall
 
+private const val MAX_BADGE_FONT_SCALE = 1.3f
+
+/** How far out a badge moves when the text is twice as large. */
+private val BadgeShift = 16.dp
+
 @Composable
 private fun CountBadge(count: Int) {
     if (count > 0) {
-        Badge(containerColor = ZulixTheme.colors.tabBadge, contentColor = ZulixTheme.colors.tabBadgeText) {
-            Text(if (count > 999) "999+" else "$count", style = MaterialBadgeLabel)
+        // With large text it grows less than that and moves out, so that its icon can still be seen.
+        val density = LocalDensity.current
+        val fontScale = density.fontScale.coerceAtMost(MAX_BADGE_FONT_SCALE)
+        CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
+            Badge(
+                Modifier.offset(x = BadgeShift * (fontScale - 1).coerceAtLeast(0f)),
+                containerColor = ZulixTheme.colors.tabBadge,
+                contentColor = ZulixTheme.colors.tabBadgeText,
+            ) {
+                Text(if (count > 999) "999+" else "$count", maxLines = 1, softWrap = false, style = MaterialBadgeLabel)
+            }
         }
     }
 }
 
+/**
+ * Material's navigation bar. Its tabs are equally wide until a large font makes some label too wide
+ * for that. Then each gets the room its label needs, as every label has to show in full.
+ */
 @Composable
 private fun HomeNavigation(tabs: List<HomeView>, selected: HomeView, state: HomeUiState?, onSelect: (HomeView) -> Unit) {
-    NavigationBar(containerColor = ZulixTheme.colors.navigation) {
-        (tabs + HomeView.MORE).forEach { tab ->
-            NavigationBarItem(
-                selected = tab == selected,
-                onClick = { onSelect(tab) },
-                icon = { BadgedBox(badge = { CountBadge(state.unreadIn(tab)) }) { AppIcon(tab.icon, size = 22.dp) } },
-                label = { Text(stringResource(tab.label), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            )
+    val colors = ZulixTheme.colors
+    val itemColors = NavigationBarItemDefaults.colors(
+        selectedIconColor = colors.onSelected,
+        selectedTextColor = colors.text,
+        indicatorColor = colors.selected,
+        unselectedIconColor = colors.textMuted,
+        unselectedTextColor = colors.textMuted,
+    )
+    val labels = (tabs + HomeView.MORE).map { it to stringResource(it.label) }
+    BoxWithConstraints {
+        val insets = NavigationBarDefaults.windowInsets.asPaddingValues()
+        val direction = LocalLayoutDirection.current
+        val sides = insets.calculateStartPadding(direction) + insets.calculateEndPadding(direction)
+        val sizes = tabSizes(labels.map { it.second }, maxWidth - sides - TabGap * (labels.size - 1))
+        NavigationBar(containerColor = colors.navigation) {
+            labels.forEachIndexed { index, (tab, label) ->
+                NavigationBarItem(
+                    selected = tab == selected,
+                    onClick = { onSelect(tab) },
+                    icon = {
+                        BadgedBox(badge = { CountBadge(state.unreadIn(tab)) }) {
+                            AppIcon(if (tab == selected) tab.selectedIcon else tab.icon, size = 24.dp)
+                        }
+                    },
+                    modifier = Modifier.weight(sizes.widths[index].value),
+                    label = {
+                        CompositionLocalProvider(LocalDensity provides sizes.density) { Text(label, maxLines = 1, softWrap = false) }
+                    },
+                    colors = itemColors,
+                )
+            }
         }
+    }
+}
+
+/** Between two tabs, as NavigationBar lays them out. */
+private val TabGap = 8.dp
+
+/** Added to a label's own width, so that the first and the last one stay off the screen's edges. */
+private val LabelRoom = 4.dp
+
+/** How wide each tab is, and the density their labels are drawn with. */
+private class TabSizes(val widths: List<Dp>, val density: Density)
+
+/** Shares [room] between tabs with [labels]. Only if they can't all fit is their text made smaller. */
+@Composable
+private fun tabSizes(labels: List<String>, room: Dp): TabSizes {
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.labelMedium
+    val density = LocalDensity.current
+    return remember(labels, room, measurer, style, density) {
+        var fontScale = density.fontScale
+        while (true) {
+            val scaled = Density(density.density, fontScale)
+            val widths = labels.map { label ->
+                val width = measurer.measure(label, style, maxLines = 1, density = scaled).size.width
+                maxOf(with(density) { width.toDp() } + LabelRoom, 48.dp)
+            }
+            if (widths.max() <= room / labels.size) return@remember TabSizes(widths.map { 1.dp }, scaled)
+            val needed = widths.fold(0.dp) { sum, width -> sum + width }
+            if (needed <= room) return@remember TabSizes(widths.map { it + (room - needed) / labels.size }, scaled)
+            if (fontScale <= 1f) return@remember TabSizes(widths, scaled)
+            fontScale -= 0.05f
+        }
+        @Suppress("UNREACHABLE_CODE")
+        error("never")
     }
 }
 
@@ -692,7 +774,7 @@ private fun InboxChannelHeader(
             R.drawable.ic_mute,
             Modifier.padding(horizontal = 4.dp),
             16.dp,
-            ZulixTheme.colors.visibilityMarker(),
+            ZulixTheme.colors.visibilityMarker,
             stringResource(R.string.muted),
         )
     }
@@ -762,21 +844,20 @@ private val InboxRowPadding = 5.dp
 
 /**
  * A topic's follow, unmute or mute mark in the Inbox and a channel's topic list, as the web app
- * draws it in its inbox without hover (inbox_row.hbs, inbox.css): black or white at 45%, also in
- * a row drawn at [rowAlpha]. Its hover-only mark for a topic that follows its channel has no place
+ * draws it in its inbox without hover (inbox_row.hbs, inbox.css): black or white at 45%. Its hover-only mark for a topic that follows its channel has no place
  * on a phone.
  *
  * TODO: Make the mark tappable, opening the topic's visibility menu as on desktop. Parked until
  * muting and following are worked on as a feature.
  */
 @Composable
-internal fun VisibilityMark(visibility: TopicVisibility, rowAlpha: Float = 1f) {
+internal fun VisibilityMark(visibility: TopicVisibility) {
     if (visibility == TopicVisibility.INHERIT) return
     AppIcon(
         visibility.icon,
         Modifier.padding(horizontal = 4.dp),
         16.dp,
-        ZulixTheme.colors.visibilityMarker(rowAlpha),
+        ZulixTheme.colors.visibilityMarker,
         stringResource(
             when (visibility) {
                 TopicVisibility.FOLLOWED -> R.string.topic_followed
@@ -847,7 +928,7 @@ private fun DirectListItem(
     Column(modifier.background(colors.row).clickable(onClick = onClick)) {
         // Two lines, 44.5dp, next to the 40dp avatar: centered, as Material centers a two-line item's leading content.
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).alpha(if (row.isMuted) 0.6f else 1f),
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -861,6 +942,7 @@ private fun DirectListItem(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodyLarge,
+                        color = colors.rowTitle(row.isMuted),
                         fontWeight = if (row.unread > 0) FontWeight.SemiBold else FontWeight.Normal,
                         inlineContent = statusEmoji,
                     )
@@ -1031,7 +1113,7 @@ private fun ChannelListItem(row: ChannelRow, touch: ChannelTouch, modifier: Modi
         .channelClickable(row.channel.id, onNavigate, touch, generalChatOnly = row.channel.isGeneralChatOnly),
 ) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(horizontal = 16.dp).alpha(if (row.channel.isMuted) 0.6f else 1f),
+        Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ChannelIcon(row.channel, size = 20.dp)
@@ -1041,17 +1123,17 @@ private fun ChannelListItem(row: ChannelRow, touch: ChannelTouch, modifier: Modi
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.bodyLarge,
+            color = ZulixTheme.colors.rowTitle(row.channel.isMuted),
             fontWeight = if (row.unread > 0 && !row.channel.isMuted) FontWeight.SemiBold else FontWeight.Normal,
         )
-        // A muted channel's row is drawn at 60%, so its marker's 50% comes out at the web app's 30%.
         if (row.hasMention) MentionMarker(onlyMuted = row.mentionsOnlyMuted)
-        // The web app's mark for a muted channel in the Inbox: 45% in the end, inside this row's 60%.
+        // The web app's mark for a muted channel in the Inbox.
         if (row.channel.isMuted) {
             AppIcon(
                 R.drawable.ic_mute,
                 Modifier.padding(horizontal = 4.dp),
                 16.dp,
-                ZulixTheme.colors.visibilityMarker(rowAlpha = 0.6f),
+                ZulixTheme.colors.visibilityMarker,
                 stringResource(R.string.muted),
             )
         }

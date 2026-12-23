@@ -108,7 +108,7 @@ fun ZulixTheme(scheme: ColorScheme = ColorScheme.AUTOMATIC, content: @Composable
         // Text buttons, progress, toggles, tab indicators, the cursor: --color-text-brand-text-action-button.
         primary = colors.brandText,
         onPrimary = onColor,
-        // Floating action buttons, and nothing else here: the selected tab's pill (ZulixColors.fab).
+        // Floating action buttons and the chosen one of connected buttons (ZulixColors.fab).
         primaryContainer = colors.fab,
         onPrimaryContainer = colors.onFab,
         inversePrimary = other.brandText,
@@ -117,7 +117,8 @@ fun ZulixTheme(scheme: ColorScheme = ColorScheme.AUTOMATIC, content: @Composable
         onSecondary = onColor,
         tertiary = colors.link,
         onTertiary = onColor,
-        // Selected chips and the selected tab's pill: --color-background-input-pill.
+        // Selected chips: --color-background-input-pill. The navigation bar and the redesigned screens
+        // name ZulixColors.selected instead, until the other screens have it too.
         secondaryContainer = colors.inputPill,
         onSecondaryContainer = colors.text,
         background = colors.background,

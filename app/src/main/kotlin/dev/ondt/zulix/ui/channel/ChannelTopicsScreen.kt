@@ -42,7 +42,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -372,7 +371,7 @@ fun ChannelTopicsContent(
                 val spot = rememberMorphSpot("new topic $channelId", fabLook(extended = true))
                 ExtendedFloatingActionButton(
                     text = { Text(stringResource(R.string.new_topic)) },
-                    icon = { AppIcon(R.drawable.ic_edit) },
+                    icon = { AppIcon(R.drawable.ic_symbol_edit_square, size = 24.dp) },
                     onClick = { spot.open { onNavigate(Screen.NewConversation(channelId)) } },
                     modifier = Modifier.morphSpot(spot),
                 )
@@ -459,10 +458,9 @@ private fun ChannelTopicsList(
 private fun TopicRow(row: ConversationRow, realm: RealmState, modifier: Modifier, onClick: () -> Unit) {
     val colors = ZulixTheme.colors
     val topic = row.conversation as Conversation.Topic
-    val rowAlpha = if (row.isMuted) 0.6f else 1f
     Column(modifier.background(colors.row).clickable(onClick = onClick)) {
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).alpha(rowAlpha),
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Row {
@@ -474,6 +472,7 @@ private fun TopicRow(row: ConversationRow, realm: RealmState, modifier: Modifier
                     overflow = TextOverflow.Ellipsis,
                     style = style,
                     fontStyle = topic.nameStyle,
+                    color = colors.rowTitle(row.isMuted),
                     fontWeight = if (row.unread > 0) FontWeight.SemiBold else FontWeight.Normal,
                 )
                 // On the name's first line.
@@ -482,7 +481,7 @@ private fun TopicRow(row: ConversationRow, realm: RealmState, modifier: Modifier
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (row.hasMention) MentionMarker()
-                    VisibilityMark(row.visibility, rowAlpha)
+                    VisibilityMark(row.visibility)
                     val badge = realm.channels[topic.channelId]?.let { colors.inboxBadge(it.color) } ?: colors.listBadge
                     UnreadCount(row.unread, if (row.isMuted) colors.mutedBadge else badge)
                 }

@@ -77,7 +77,7 @@ import javax.inject.Inject
  * funnel (ic_filter_alt) means "narrow the list you're on". So every home tab's top bar has
  * the same magnifier in the same place, first before the tab's own actions, and a conversation's
  * or channel's top bar has it too, opening the same search with the conversation or channel as a
- * removable chip. Fields that only narrow the list on screen (Recent's "Filter topics", the
+ * removable chip. Fields that only narrow the list on screen (Recent's "Find a conversation", the
  * recipient picker, the emoji picker) use the funnel instead.
  */
 

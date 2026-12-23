@@ -28,8 +28,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.recent.RelativeTime
+import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
-import dev.ondt.zulix.ui.home.relativeTime
 import kotlinx.coroutines.delay
 import java.time.Duration
 import java.time.Instant
@@ -122,4 +122,16 @@ private fun sentAgo(sentAt: Instant): String {
         else -> return relativeTime(ago)
     }
     return stringResource(R.string.date_at_time, date, format(if (LocalContentEnvironment.current.use24HourTime) "HH:mm" else "h:mm a"))
+}
+
+/** In the words of the web app. */
+@Composable
+private fun relativeTime(time: RelativeTime): String = when (time) {
+    RelativeTime.JustNow -> stringResource(R.string.recent_just_now)
+    is RelativeTime.Minutes -> stringResource(R.string.recent_minutes_ago, time.minutes)
+    RelativeTime.AnHour -> stringResource(R.string.recent_an_hour_ago)
+    is RelativeTime.Hours -> stringResource(R.string.recent_hours_ago, time.hours)
+    RelativeTime.Yesterday -> stringResource(R.string.recent_yesterday)
+    is RelativeTime.Days -> stringResource(R.string.recent_days_ago, time.days)
+    is RelativeTime.Date -> Times.recentDate(time.date, time.withYear)
 }
