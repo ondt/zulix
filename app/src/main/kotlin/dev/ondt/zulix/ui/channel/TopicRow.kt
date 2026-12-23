@@ -286,7 +286,7 @@ private fun Marks(row: ConversationRow) = Row(
     if (row.hasMention) MentionMark(onlyMuted = true)
     UnreadCount(row.unread)
     Row(Modifier.widthIn(min = markSize), Arrangement.spacedBy(4.dp, Alignment.End)) {
-        if ((row.conversation as Conversation.Topic).isResolved) Mark(R.drawable.ic_symbol_check, R.string.topics_resolved)
+        if ((row.conversation as Conversation.Topic).isResolved) Mark(R.drawable.ic_check, R.string.topics_resolved)
         if (row.visibility != TopicVisibility.INHERIT) Mark(row.visibility.symbol, row.visibility.description)
     }
 }

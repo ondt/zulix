@@ -169,7 +169,7 @@ internal fun IsKind.icon(isNegated: Boolean): Int = when (this) {
     IsKind.ALERTED -> R.drawable.ic_symbol_notifications
     IsKind.UNREAD -> R.drawable.ic_symbol_mark_chat_unread
     IsKind.MUTED -> R.drawable.ic_mute
-    IsKind.RESOLVED -> if (isNegated) R.drawable.ic_symbol_remove_done else R.drawable.ic_symbol_check
+    IsKind.RESOLVED -> if (isNegated) R.drawable.ic_symbol_remove_done else R.drawable.ic_check
 }
 
 /** The person's picture or the channel's symbol where the [term] has one, and an icon otherwise. [words] is the one for words. */
