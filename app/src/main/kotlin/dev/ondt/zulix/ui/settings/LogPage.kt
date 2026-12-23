@@ -36,6 +36,8 @@ import dev.ondt.zulix.ui.components.ConfirmDialog
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.PageTopBar
+import dev.ondt.zulix.ui.components.behindGestureBar
+import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.components.groupItems
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -92,7 +94,13 @@ internal fun LogPage(
             )
         },
     ) { padding ->
-        LazyColumn(Modifier.fillMaxSize(), list, padding + PaddingValues(vertical = 4.dp), content = content)
+        val bars = padding.behindGestureBar()
+        LazyColumn(
+            Modifier.padding(bars).fillMaxSize(),
+            list,
+            PaddingValues(top = 4.dp, bottom = padding.bottomBehind(bars) + 4.dp),
+            content = content,
+        )
     }
     if (isConfirming && onClear != null) {
         ConfirmDialog(

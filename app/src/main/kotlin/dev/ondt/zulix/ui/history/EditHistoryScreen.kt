@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -26,7 +24,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -58,6 +55,8 @@ import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.components.ServerContent
 import dev.ondt.zulix.ui.components.ServerContentView
+import dev.ondt.zulix.ui.components.behindGestureBar
+import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.components.withTopicCheck
 import dev.ondt.zulix.ui.content.InterelementSpace
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
@@ -158,22 +157,16 @@ fun EditHistoryScreen(
         containerColor = ZulixTheme.colors.feedBackground,
     ) { padding ->
         val history = viewModel.versions
-        // Beside the navigation bar on a phone on its side.
-        val sides = PaddingValues(
-            start = padding.calculateStartPadding(LocalLayoutDirection.current),
-            top = padding.calculateTopPadding(),
-            end = padding.calculateEndPadding(LocalLayoutDirection.current),
-        )
+        val bars = padding.behindGestureBar()
         ServerContentView(
             history,
-            // The list goes behind the bar at the bottom.
-            Modifier.padding(if (history.value == null) padding else sides).fillMaxSize(),
+            Modifier.padding(if (history.value == null) padding else bars).fillMaxSize(),
             failure = stringResource(R.string.edit_history_failed),
         ) { versions ->
             if (realm == null) return@ServerContentView
             LazyColumn(
                 Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = VersionGap, bottom = padding.calculateBottomPadding() + VersionGap),
+                contentPadding = PaddingValues(top = VersionGap, bottom = padding.bottomBehind(bars) + VersionGap),
                 verticalArrangement = Arrangement.spacedBy(VersionGap),
             ) {
                 // From the oldest, so that what's on screen stays as newer ones come in above it.

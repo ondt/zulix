@@ -55,6 +55,8 @@ import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.MainButton
 import dev.ondt.zulix.ui.components.PageTopBar
+import dev.ondt.zulix.ui.components.behindGestureBar
+import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.home.ChannelTouchSettings
 import dev.ondt.zulix.ui.home.ChannelTouches
 import kotlinx.coroutines.CoroutineScope
@@ -339,6 +341,11 @@ internal fun SettingsPage(
         topBar = { PageTopBar(title, onBack, actions = actions) },
         snackbarHost = { snackbar?.let { SnackbarHost(it) } },
     ) { padding ->
-        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(padding).padding(vertical = 4.dp), content = content)
+        val bars = padding.behindGestureBar()
+        Column(
+            Modifier.padding(bars).fillMaxSize().verticalScroll(scroll)
+                .padding(top = 4.dp, bottom = padding.bottomBehind(bars) + 4.dp),
+            content = content,
+        )
     }
 }

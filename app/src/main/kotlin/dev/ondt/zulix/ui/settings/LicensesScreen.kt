@@ -46,6 +46,8 @@ import dev.ondt.zulix.core.licenses.licenseAsset
 import dev.ondt.zulix.core.licenses.parseLicenseIndex
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.PageTopBar
+import dev.ondt.zulix.ui.components.behindGestureBar
+import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.content.MessageContentView
 import dev.ondt.zulix.ui.theme.messageTextStyle
@@ -206,6 +208,12 @@ private fun LicensePage(title: String, onBack: () -> Unit, modifier: Modifier = 
     Scaffold(
         topBar = { PageTopBar(title, onBack) },
     ) { padding ->
-        LazyColumn(modifier.fillMaxSize(), list, padding + PaddingValues(vertical = 4.dp), content = content)
+        val bars = padding.behindGestureBar()
+        LazyColumn(
+            modifier.padding(bars).fillMaxSize(),
+            list,
+            PaddingValues(top = 4.dp, bottom = padding.bottomBehind(bars) + 4.dp),
+            content = content,
+        )
     }
 }
