@@ -37,12 +37,13 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.ui.components.AppBottomSheet
+import dev.ondt.zulix.ui.components.MainButton
 import dev.ondt.zulix.ui.components.ServerContent
 import dev.ondt.zulix.ui.components.ServerContentView
+import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.theme.ZulixTheme
-import dev.ondt.zulix.ui.theme.mainButtonColors
 import dev.ondt.zulix.ui.theme.messageTextStyle
 import kotlinx.coroutines.launch
 import java.io.IOException
@@ -95,9 +96,9 @@ fun SourceSheet(source: ServerContent<String>, copy: suspend (String) -> Unit, o
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
         ) {
-            TextButton({ close() }) { Text(stringResource(R.string.close)) }
+            TextAction(stringResource(R.string.close), { close() })
             source.value?.let { text ->
-                Button({ close { copy(text) } }, colors = mainButtonColors()) { Text(stringResource(R.string.source_copy)) }
+                MainButton(stringResource(R.string.source_copy), { close { copy(text) } })
             }
         }
     }

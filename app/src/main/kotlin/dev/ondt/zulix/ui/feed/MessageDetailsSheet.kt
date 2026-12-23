@@ -30,11 +30,12 @@ import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.store.StoredMessage
 import dev.ondt.zulix.ui.components.AppBottomSheet
+import dev.ondt.zulix.ui.components.MainButton
+import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.components.withTopicCheck
 import dev.ondt.zulix.ui.theme.SourceCode
 import dev.ondt.zulix.ui.theme.ZulixTheme
-import dev.ondt.zulix.ui.theme.mainButtonColors
 import dev.ondt.zulix.ui.theme.monospaceStyle
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -87,8 +88,8 @@ fun MessageDetailsSheet(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
         ) {
-            TextButton({ close() }) { Text(stringResource(R.string.close)) }
-            Button({ close { copy(text) } }, colors = mainButtonColors()) { Text(stringResource(R.string.source_copy)) }
+            TextAction(stringResource(R.string.close), { close() })
+            MainButton(stringResource(R.string.source_copy), { close { copy(text) } })
         }
     }
 }

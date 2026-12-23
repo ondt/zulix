@@ -1,8 +1,6 @@
 package dev.ondt.zulix.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.ButtonColors
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -45,13 +43,3 @@ fun ZulixTheme(
         MaterialTheme(colorScheme = if (isDark) DarkRoles else LightRoles, typography = ZulixTypography, content = content)
     }
 }
-
-/**
- * Material fills a [Button] with primary, which is a text color here, light on the dark theme. The main
- * button of a screen has the floating button's violet instead.
- */
-@Composable
-fun mainButtonColors(): ButtonColors = ButtonDefaults.buttonColors(
-    containerColor = MaterialTheme.colorScheme.primaryContainer,
-    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-)

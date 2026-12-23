@@ -33,6 +33,7 @@ import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.ServerRequest
+import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import java.time.Instant
@@ -129,12 +130,12 @@ private fun PickDay(form: ScrollForm, onPick: (LocalDate) -> Unit) {
     DatePickerDialog(
         onDismissRequest = { form.isPicking = false },
         confirmButton = {
-            TextButton({
+            TextAction(stringResource(R.string.scroll_to_go), {
                 form.isPicking = false
                 day?.let(onPick)
-            }, enabled = day != null) { Text(stringResource(R.string.scroll_to_go)) }
+            }, enabled = day != null)
         },
-        dismissButton = { TextButton({ form.isPicking = false }) { Text(stringResource(R.string.cancel)) } },
+        dismissButton = { TextAction(stringResource(R.string.cancel), { form.isPicking = false }) },
     ) { DatePicker(state, Modifier.verticalScroll(rememberScrollState())) }
 }
 

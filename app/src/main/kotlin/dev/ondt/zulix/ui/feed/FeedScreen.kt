@@ -121,6 +121,8 @@ import dev.ondt.zulix.ui.components.LoadingSpinner
 import dev.ondt.zulix.ui.components.MenuAction
 import dev.ondt.zulix.ui.components.NoticeMargin
 import dev.ondt.zulix.ui.components.RequestError
+import dev.ondt.zulix.ui.components.SmallSpinner
+import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.TopicSnackbarHost
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
@@ -1034,7 +1036,7 @@ internal fun PagingFailed(@StringRes text: Int, error: Throwable, onRetry: () ->
     // The notice about the connection says why, but not why the server refused.
     val reason = (error as? ZulipException)?.message?.let { " $it" }.orEmpty()
     RequestError(stringResource(text) + reason, style = MaterialTheme.typography.bodySmall.copy(textAlign = TextAlign.Center))
-    TextButton(onRetry) { Text(stringResource(R.string.retry)) }
+    TextAction(stringResource(R.string.retry), onRetry)
 }
 
 /** Below the newest message, where the web app has it too (bookend.hbs). */
@@ -1049,7 +1051,7 @@ private fun ArchivedNote() = Text(
 
 @Composable
 private fun EdgeProgress() = Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+    SmallSpinner()
 }
 
 /**

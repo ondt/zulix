@@ -76,7 +76,7 @@ fun ViewSheet(
             style = MaterialTheme.typography.bodyMedium,
         )
         if (onReset != null) {
-            TextButton(onReset) { Text(stringResource(R.string.recent_reset)) }
+            TextAction(stringResource(R.string.recent_reset), onReset)
         }
     }
     Column(

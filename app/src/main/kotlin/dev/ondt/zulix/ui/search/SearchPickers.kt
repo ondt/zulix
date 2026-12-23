@@ -66,6 +66,7 @@ import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.PillField
 import dev.ondt.zulix.ui.components.SheetMargin
+import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.compose.folded
@@ -383,8 +384,8 @@ private fun PickDate(onPick: (LocalDate) -> Unit, onDismiss: () -> Unit) {
     val day = state.getSelectedDate()
     DatePickerDialog(
         onDismissRequest = onDismiss,
-        confirmButton = { TextButton({ day?.let(onPick) }, enabled = day != null) { Text(stringResource(R.string.search_date_pick)) } },
-        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } },
+        confirmButton = { TextAction(stringResource(R.string.search_date_pick), { day?.let(onPick) }, enabled = day != null) },
+        dismissButton = { TextAction(stringResource(R.string.cancel), onDismiss) },
     ) {
         DatePicker(
             state,

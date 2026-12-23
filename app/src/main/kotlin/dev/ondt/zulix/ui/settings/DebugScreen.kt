@@ -49,6 +49,7 @@ import dev.ondt.zulix.data.DebugSettings
 import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.data.debug.Simulation
 import dev.ondt.zulix.ui.Screen
+import dev.ondt.zulix.ui.components.ConfirmDialog
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupMargin
@@ -203,24 +204,20 @@ fun DebugContent(
         }
     }
     if (isConfirming) {
-        AlertDialog(
-            onDismissRequest = { isConfirming = false },
-            title = { Text(stringResource(R.string.debug_reset_title)) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) {
-                    Text(stringResource(R.string.debug_reset_goes))
-                    Text(stringResource(R.string.debug_reset_stays))
-                    Text(stringResource(R.string.debug_reset_offline))
-                }
+        ConfirmDialog(
+            stringResource(R.string.debug_reset_title),
+            stringResource(R.string.debug_reset_confirm),
+            {
+                isConfirming = false
+                onReset()
             },
-            confirmButton = {
-                TextButton({
-                    isConfirming = false
-                    onReset()
-                }) { Text(stringResource(R.string.debug_reset_confirm)) }
-            },
-            dismissButton = { TextButton({ isConfirming = false }) { Text(stringResource(R.string.cancel)) } },
-        )
+            { isConfirming = false },
+            isDestructive = true,
+        ) {
+            Text(stringResource(R.string.debug_reset_goes))
+            Text(stringResource(R.string.debug_reset_stays))
+            Text(stringResource(R.string.debug_reset_offline))
+        }
     }
 }
 

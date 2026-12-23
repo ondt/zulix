@@ -28,6 +28,7 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.ChipText
 import dev.ondt.zulix.ui.components.GroupMargin
+import dev.ondt.zulix.ui.components.TextAction
 
 // What's above Recent's rows: the field that finds a conversation by its name, then the filters that are set.
 
@@ -48,7 +49,7 @@ internal fun RecentChips(ui: RecentUiState, viewModel: RecentViewModel) {
     ) {
         for (chip in chips) RemovableChip(chip)
         if (chips.size > 1) {
-            TextButton(viewModel::resetView) { Text(stringResource(R.string.recent_reset)) }
+            TextAction(stringResource(R.string.recent_reset), viewModel::resetView)
         }
     }
 }

@@ -67,6 +67,7 @@ import dev.ondt.zulix.ui.components.FullScreenDialog
 import dev.ondt.zulix.ui.components.RequestButton
 import dev.ondt.zulix.ui.components.RequestErrorBanner
 import dev.ondt.zulix.ui.components.ServerRequest
+import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.home.loadingSemantics
@@ -195,9 +196,11 @@ private fun Preview(report: MessageReport, realm: RealmState) {
             // Takes the taps.
             Box(Modifier.matchParentSize().pointerInput(Unit) {})
         }
-        TextButton({ report.showsMessage = !report.showsMessage }, Modifier.align(Alignment.CenterHorizontally)) {
-            Text(stringResource(if (report.showsMessage) R.string.report_hide_message else R.string.report_show_message))
-        }
+        TextAction(
+            stringResource(if (report.showsMessage) R.string.report_hide_message else R.string.report_show_message),
+            { report.showsMessage = !report.showsMessage },
+            Modifier.align(Alignment.CenterHorizontally),
+        )
     }
 }
 

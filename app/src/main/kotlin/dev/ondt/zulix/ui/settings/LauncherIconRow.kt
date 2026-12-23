@@ -51,6 +51,7 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.data.LauncherIcon
 import dev.ondt.zulix.data.LauncherIcons
 import dev.ondt.zulix.ui.components.GroupRow
+import dev.ondt.zulix.ui.components.TextAction
 import kotlinx.coroutines.flow.StateFlow
 import javax.inject.Inject
 
@@ -93,15 +94,16 @@ internal fun ChoiceDialog(title: String, isChanged: Boolean, onSave: () -> Unit,
         onDismiss,
         title = { Text(title) },
         text = choices,
-        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } },
+        dismissButton = { TextAction(stringResource(R.string.cancel), onDismiss) },
         confirmButton = {
-            TextButton(
+            TextAction(
+                stringResource(R.string.save),
                 {
                     onSave()
                     onDismiss()
                 },
                 enabled = isChanged,
-            ) { Text(stringResource(R.string.save)) }
+            )
         },
     )
 

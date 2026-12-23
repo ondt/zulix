@@ -24,6 +24,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalContentColor
@@ -69,10 +70,11 @@ import dev.ondt.zulix.data.LoginException
 import dev.ondt.zulix.data.LoginRepository
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.BusyLabel
+import dev.ondt.zulix.ui.components.MainButton
 import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.ServerRequest
+import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.errorMessage
-import dev.ondt.zulix.ui.theme.mainButtonColors
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -222,14 +224,13 @@ private fun ServerStep(state: LoginUiState, wasRevoked: Boolean, onFindServer: (
         keyboardActions = KeyboardActions(onGo = { submit() }),
     )
     Problem(state)
-    Button(
+    MainButton(
+        stringResource(R.string.login_continue),
         ::submit,
-        Modifier.fillMaxWidth().heightIn(min = 48.dp),
-        enabled = address.isNotBlank() && !state.isBusy,
-        colors = mainButtonColors(),
-    ) {
-        BusyLabel(stringResource(R.string.login_continue), state.isBusy, LocalContentColor.current)
-    }
+        Modifier.fillMaxWidth(),
+        enabled = address.isNotBlank(),
+        isBusy = state.isBusy,
+    )
 }
 
 @Composable
@@ -257,7 +258,7 @@ private fun MethodStep(
         key("api key") {
             CredentialsForm(state, R.string.login_email, R.string.login_api_key, onApiKey)
         }
-        TextButton({ usesApiKey = false }) { Text(stringResource(R.string.login_other_method)) }
+        TextAction(stringResource(R.string.login_other_method), { usesApiKey = false })
         return
     }
     if (server.externalMethods.isNotEmpty()) BrowserMethods(state, server.externalMethods, canBrowsePrivately, onBrowser)
@@ -277,8 +278,8 @@ private fun MethodStep(
         )
     }
     Column {
-        TextButton({ usesApiKey = true }) { Text(stringResource(R.string.login_with_api_key)) }
-        TextButton(onChangeServer) { Text(stringResource(R.string.login_other_server)) }
+        TextAction(stringResource(R.string.login_with_api_key), { usesApiKey = true })
+        TextAction(stringResource(R.string.login_other_server), onChangeServer)
     }
 }
 
@@ -295,14 +296,12 @@ private fun BrowserMethods(
 ) {
     var isPrivate by rememberSaveable { mutableStateOf(false) }
     methods.forEach { method ->
-        Button(
+        MainButton(
+            stringResource(R.string.login_with, method.displayName),
             { onBrowser(method, isPrivate) },
-            Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            Modifier.fillMaxWidth(),
             enabled = !state.isBusy,
-            colors = mainButtonColors(),
-        ) {
-            Text(stringResource(R.string.login_with, method.displayName))
-        }
+        )
     }
     if (canBrowsePrivately) {
         Row(
@@ -350,7 +349,7 @@ private fun CredentialsForm(
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
         onKeyboardAction = { submit() },
     )
-    OutlinedButton(::submit, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !state.isBusy) {
+    OutlinedButton(::submit, ButtonDefaults.shapes(), Modifier.fillMaxWidth(), enabled = !state.isBusy) {
         BusyLabel(stringResource(R.string.login_submit), state.isBusy)
     }
 }

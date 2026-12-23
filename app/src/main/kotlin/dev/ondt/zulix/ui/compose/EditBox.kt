@@ -37,6 +37,8 @@ import dev.ondt.zulix.core.session.MessageEdit
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
+import dev.ondt.zulix.ui.components.SmallSpinner
+import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.delay
@@ -96,11 +98,7 @@ fun EditBox(
                 enabled = isLoaded && !isTooLong && !edit.isSaving && !edit.isDeleted && timeLeft != Duration.ZERO,
             ) {
                 if (edit.isSaving) {
-                    CircularProgressIndicator(
-                        Modifier.size(20.dp).semantics { contentDescription = saving },
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        strokeWidth = 2.dp,
-                    )
+                    SmallSpinner(Modifier.semantics { contentDescription = saving }, MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
                     AppIcon(R.drawable.ic_symbol_check, contentDescription = stringResource(R.string.save))
                 }
@@ -152,7 +150,7 @@ private fun EditBanner(edit: MessageEdit, timeLeft: Duration?, onCancel: () -> U
             Text(timerText(timeLeft), color = MaterialTheme.colorScheme.onSurfaceVariant, style = small)
         }
     }
-    if (edit.source == null && edit.error != null) TextButton(onRetry) { Text(stringResource(R.string.retry)) }
+    if (edit.source == null && edit.error != null) TextAction(stringResource(R.string.retry), onRetry)
     // As in the web app, not while saving.
     AppIconButton(R.drawable.ic_symbol_close, stringResource(R.string.edit_cancel), onCancel, enabled = !edit.isSaving)
 }

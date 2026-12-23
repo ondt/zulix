@@ -53,6 +53,8 @@ import dev.ondt.zulix.core.content.Block
 import dev.ondt.zulix.core.content.CodePlaygrounds
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.ui.components.AppBottomSheet
+import dev.ondt.zulix.ui.components.MainButton
+import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.LocalIsSelectable
@@ -64,7 +66,6 @@ import dev.ondt.zulix.ui.content.copiedText
 import dev.ondt.zulix.ui.content.select
 import dev.ondt.zulix.ui.content.selectable
 import dev.ondt.zulix.ui.theme.ZulixTheme
-import dev.ondt.zulix.ui.theme.mainButtonColors
 import dev.ondt.zulix.ui.theme.messageTextStyle
 import kotlinx.coroutines.launch
 
@@ -190,12 +191,12 @@ fun SelectTextSheet(message: Message, text: String, onDismiss: () -> Unit) {
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
         ) {
-            TextButton({ close() }) { Text(stringResource(R.string.close)) }
-            Button(
+            TextAction(stringResource(R.string.close), { close() })
+            MainButton(
+                stringResource(R.string.source_copy),
                 { close(::copySelected) },
                 enabled = selection.selectedTexts.isNotEmpty(),
-                colors = mainButtonColors(),
-            ) { Text(stringResource(R.string.source_copy)) }
+            )
         }
     }
 }

@@ -26,6 +26,7 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.model.EditHistoryVisibility
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.ui.components.ConfirmDialog
 import dev.ondt.zulix.ui.components.RequestButton
 import dev.ondt.zulix.ui.components.RequestError
 import kotlinx.coroutines.launch
@@ -41,26 +42,17 @@ fun DetachedFilesDialog(viewModel: FeedViewModel, realm: RealmState) {
     if (files.isEmpty()) return
     val request = viewModel.detachedFilesRequest
     val hasHistory = realm.messageRules.editHistory != EditHistoryVisibility.NONE
-    AlertDialog(
-        onDismissRequest = { if (!request.isRunning) viewModel.keepDetachedFiles() },
-        title = { Text(stringResource(R.string.detached_title)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(if (hasHistory) R.string.detached_text_history else R.string.detached_text))
-                files.forEach { Text("• ${it.name}") }
-                if (request.error != null) RequestError(stringResource(R.string.detached_failed))
-            }
-        },
-        confirmButton = {
-            RequestButton(
-                stringResource(R.string.detached_delete),
-                request.isRunning,
-                viewModel::deleteDetachedFiles,
-                color = MaterialTheme.colorScheme.error,
-            )
-        },
-        dismissButton = {
-            TextButton(viewModel::keepDetachedFiles, enabled = !request.isRunning) { Text(stringResource(R.string.detached_keep)) }
-        },
-    )
+    ConfirmDialog(
+        stringResource(R.string.detached_title),
+        stringResource(R.string.detached_delete),
+        viewModel::deleteDetachedFiles,
+        onDismiss = { if (!request.isRunning) viewModel.keepDetachedFiles() },
+        isDestructive = true,
+        isBusy = request.isRunning,
+        dismiss = stringResource(R.string.detached_keep),
+    ) {
+        Text(stringResource(if (hasHistory) R.string.detached_text_history else R.string.detached_text))
+        files.forEach { Text("• ${it.name}") }
+        if (request.error != null) RequestError(stringResource(R.string.detached_failed))
+    }
 }

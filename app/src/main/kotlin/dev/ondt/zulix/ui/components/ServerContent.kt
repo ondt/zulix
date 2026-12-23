@@ -142,7 +142,7 @@ fun <T : Any> ServerContentView(
                 Modifier.padding(top = 4.dp),
                 color = if (failure == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            TextButton(from::load, Modifier.padding(vertical = 8.dp).align(Alignment.End)) { Text(stringResource(R.string.retry)) }
+            TextAction(stringResource(R.string.retry), from::load, Modifier.padding(vertical = 8.dp).align(Alignment.End))
         }
 
         else -> EmptyState(

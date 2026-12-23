@@ -94,6 +94,7 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.ChannelSquare
+import dev.ondt.zulix.ui.components.ConfirmDialog
 import dev.ondt.zulix.ui.components.RequestButton
 import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.RequestErrorBanner
@@ -486,21 +487,18 @@ private fun Problem(text: String, modifier: Modifier = Modifier) = RequestError(
 @Composable
 private fun PartlyDialog(partly: MovePartlyAllowedException, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     val left = partly.total - partly.allowed
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.move_partly_title)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(R.string.move_partly_text))
-                Text(
-                    pluralStringResource(R.plurals.move_partly_allowed, partly.allowed, partly.allowed) + " " +
-                        pluralStringResource(R.plurals.move_partly_left, left, left),
-                )
-            }
-        },
-        confirmButton = { TextButton(onConfirm) { Text(stringResource(R.string.move_confirm)) } },
-        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } },
-    )
+    ConfirmDialog(
+        stringResource(R.string.move_partly_title),
+        stringResource(R.string.move_confirm),
+        onConfirm,
+        onDismiss,
+    ) {
+        Text(stringResource(R.string.move_partly_text))
+        Text(
+            pluralStringResource(R.plurals.move_partly_allowed, partly.allowed, partly.allowed) + " " +
+                pluralStringResource(R.plurals.move_partly_left, left, left),
+        )
+    }
 }
 
 /** The web app names up to this many people who aren't subscribed. */

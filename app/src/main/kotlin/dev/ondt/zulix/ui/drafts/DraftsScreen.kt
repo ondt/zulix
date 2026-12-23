@@ -87,6 +87,7 @@ import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.ChannelIcon
+import dev.ondt.zulix.ui.components.ConfirmDialog
 import dev.ondt.zulix.ui.components.ConnectionNotice
 import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.NoticeMargin
@@ -393,17 +394,13 @@ private fun SelectionTopBar(count: Int, onCancel: () -> Unit, onSelectAll: (() -
 )
 
 @Composable
-private fun DeleteAllDialog(onDismiss: () -> Unit, onDelete: () -> Unit) = AlertDialog(
-    onDismissRequest = onDismiss,
-    title = { Text(stringResource(R.string.drafts_delete_all)) },
-    text = { Text(stringResource(R.string.drafts_delete_all_text)) },
-    confirmButton = {
-        TextButton(onDelete, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
-            Text(stringResource(R.string.delete))
-        }
-    },
-    dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } },
-)
+private fun DeleteAllDialog(onDismiss: () -> Unit, onDelete: () -> Unit) = ConfirmDialog(
+    stringResource(R.string.drafts_delete_all),
+    stringResource(R.string.delete),
+    onDelete,
+    onDismiss,
+    isDestructive = true,
+) { Text(stringResource(R.string.drafts_delete_all_text)) }
 
 /** A bar as over a conversation's messages, the text as the message would look, and what to do with it. */
 @Composable

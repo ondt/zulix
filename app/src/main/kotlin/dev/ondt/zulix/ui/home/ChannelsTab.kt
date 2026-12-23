@@ -237,12 +237,17 @@ private fun KindMenu(kind: ChannelKind, onChoose: (ChannelKind) -> Unit) = Box {
     var isOpen by remember { mutableStateOf(false) }
     FilledTonalButton(
         { isOpen = true },
+        ButtonDefaults.shapes(),
         colors = tonalColors(),
-        contentPadding = PaddingValues(start = 20.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+        contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight, hasEndIcon = true),
     ) {
         Text(stringResource(kind.label))
-        Spacer(Modifier.width(8.dp))
-        AppIcon(R.drawable.ic_symbol_keyboard_arrow_down, size = 20.dp, contentDescription = stringResource(R.string.channels_which))
+        Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+        AppIcon(
+            R.drawable.ic_symbol_keyboard_arrow_down,
+            size = ButtonDefaults.SmallIconSize,
+            contentDescription = stringResource(R.string.channels_which),
+        )
     }
     ChoiceMenu(isOpen, { isOpen = false }, ChannelKind.entries.map { it to stringResource(it.label) }, kind, onChoose)
 }
@@ -390,8 +395,8 @@ private fun AvailableRow(
     val subscribe = @Composable {
         FilledTonalButton(
             onSubscribe,
+            ButtonDefaults.shapes(),
             colors = tonalColors(),
-            contentPadding = ButtonDefaults.SmallContentPadding,
         ) { Text(stringResource(R.string.channels_subscribe), maxLines = 1) }
     }
     val canSubscribe = remember(realm, channel) { realm.canRead(channel) }

@@ -95,29 +95,6 @@ class ServerRequest(private val scope: CoroutineScope, private val onFailedUnsee
     }
 }
 
-/** A text button that sends a request. While [isBusy], it shows that and can't be pressed again. */
-@Composable
-fun RequestButton(
-    text: String,
-    isBusy: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    color: Color = MaterialTheme.colorScheme.primary,
-) = TextButton(onClick, modifier, enabled && !isBusy, colors = ButtonDefaults.textButtonColors(contentColor = color)) {
-    BusyLabel(text, isBusy, color)
-}
-
-/** What any other kind of button that sends a request has on it. The button has to be disabled while [isBusy]. */
-@Composable
-fun BusyLabel(text: String, isBusy: Boolean, color: Color = MaterialTheme.colorScheme.primary) {
-    if (isBusy) {
-        CircularProgressIndicator(Modifier.size(20.dp).loadingSemantics(), color, strokeWidth = 2.dp)
-    } else {
-        Text(text)
-    }
-}
-
 /** Why a request failed, near its button. TalkBack reads it as it comes. */
 @Composable
 fun RequestError(text: String, modifier: Modifier = Modifier, style: TextStyle = LocalTextStyle.current) =

@@ -75,10 +75,12 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.ChannelSquare
 import dev.ondt.zulix.ui.components.FieldTopBar
+import dev.ondt.zulix.ui.components.MainButton
 import dev.ondt.zulix.ui.components.Mark
 import dev.ondt.zulix.ui.components.MentionMark
 import dev.ondt.zulix.ui.components.PillField
 import dev.ondt.zulix.ui.components.SwitchRow
+import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.ViewSheet
 import dev.ondt.zulix.ui.components.channelClickable
@@ -87,7 +89,6 @@ import dev.ondt.zulix.ui.components.foldState
 import dev.ondt.zulix.ui.components.markSize
 import dev.ondt.zulix.ui.components.rememberNotYet
 import dev.ondt.zulix.ui.theme.ZulixTheme
-import dev.ondt.zulix.ui.theme.mainButtonColors
 import dev.ondt.zulix.ui.toScreen
 
 // Everything unread, by channel. Its rows are flat and as wide as the screen, unlike the groups of the other lists.
@@ -319,11 +320,11 @@ private fun InboxEmpty(view: InboxView, isFinding: Boolean, onShowAll: () -> Uni
         textAlign = TextAlign.Center,
     )
     if (view.isNarrowed) {
-        Button(onShowAll, Modifier.padding(top = 8.dp), colors = mainButtonColors()) { Text(stringResource(R.string.inbox_show_all)) }
+        MainButton(stringResource(R.string.inbox_show_all), onShowAll, Modifier.padding(top = 8.dp))
     } else if (!isFinding) {
         Text(stringResource(R.string.inbox_empty_text), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
     }
-    if (!isFinding) TextButton({ onOpenView(HomeView.RECENT) }) { Text(stringResource(R.string.inbox_view_recent)) }
+    if (!isFinding) TextAction(stringResource(R.string.inbox_view_recent), { onOpenView(HomeView.RECENT) })
 }
 
 private const val DIRECT_KEY = "direct"

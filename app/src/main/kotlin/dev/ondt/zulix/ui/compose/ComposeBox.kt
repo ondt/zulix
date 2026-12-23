@@ -60,6 +60,7 @@ import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.ChannelSquare
+import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.feed.StatusEmojiView
 import dev.ondt.zulix.ui.feed.statusEmojiOf
@@ -114,7 +115,7 @@ fun NoPostingNotice(reason: String, draftCount: Int, onViewDrafts: () -> Unit) =
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyMedium,
             )
-            if (draftCount > 0) TextButton(onViewDrafts) { Text(stringResource(R.string.view_drafts)) }
+            if (draftCount > 0) TextAction(stringResource(R.string.view_drafts), onViewDrafts)
         }
     }
 

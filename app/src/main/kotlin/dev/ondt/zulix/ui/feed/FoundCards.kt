@@ -65,6 +65,7 @@ import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupMargin
+import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.content.InlineText
 import dev.ondt.zulix.ui.home.LARGE_FONT
 import dev.ondt.zulix.ui.home.nameStyle
@@ -257,7 +258,7 @@ internal fun FoundCards(
         } else if (pages.waits) {
             item(key = "older") {
                 Box(Modifier.fillMaxWidth(), Alignment.Center) {
-                    TextButton(pages::goOn) { Text(stringResource(R.string.search_load_older)) }
+                    TextAction(stringResource(R.string.search_load_older), pages::goOn)
                 }
             }
         }

@@ -85,6 +85,7 @@ import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.Mark
 import dev.ondt.zulix.ui.components.MentionMark
+import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.groupShapes
@@ -283,9 +284,11 @@ private fun NothingLeft(ui: RecentUiState, viewModel: RecentViewModel) = Column(
                     UnreadCount(count, description = R.plurals.recent_count)
                 }
                 val include = stringResource(R.string.recent_include_what, stringResource(name))
-                TextButton({ viewModel.include(reason) }) {
-                    Text(stringResource(R.string.recent_include), Modifier.semantics { contentDescription = include })
-                }
+                TextAction(
+                    stringResource(R.string.recent_include),
+                    { viewModel.include(reason) },
+                    Modifier.semantics { contentDescription = include },
+                )
             }
         }
     }

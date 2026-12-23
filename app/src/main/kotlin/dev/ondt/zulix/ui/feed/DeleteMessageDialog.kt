@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Message
+import dev.ondt.zulix.ui.components.ConfirmDialog
 import dev.ondt.zulix.ui.components.RequestButton
 import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.ServerRequest
@@ -41,23 +42,15 @@ fun DeleteMessageDialog(message: Message, request: ServerRequest, viewModel: Fee
 
     LaunchedEffect(request.isDone) { if (request.isDone) close() }
 
-    AlertDialog(
-        onDismissRequest = ::close,
-        title = { Text(stringResource(R.string.delete_message_title)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(R.string.delete_message_text))
-                request.error?.let { RequestError(stringResource(R.string.delete_message_failed, errorMessage(it))) }
-            }
-        },
-        confirmButton = {
-            RequestButton(
-                stringResource(R.string.delete),
-                request.isRunning,
-                { request.start { viewModel.delete(message) } },
-                color = MaterialTheme.colorScheme.error,
-            )
-        },
-        dismissButton = { TextButton(::close, enabled = !request.isRunning) { Text(stringResource(R.string.cancel)) } },
-    )
+    ConfirmDialog(
+        stringResource(R.string.delete_message_title),
+        stringResource(R.string.delete),
+        { request.start { viewModel.delete(message) } },
+        ::close,
+        isDestructive = true,
+        isBusy = request.isRunning,
+    ) {
+        Text(stringResource(R.string.delete_message_text))
+        request.error?.let { RequestError(stringResource(R.string.delete_message_failed, errorMessage(it))) }
+    }
 }

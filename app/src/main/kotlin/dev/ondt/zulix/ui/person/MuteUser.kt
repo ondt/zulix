@@ -15,6 +15,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.User
+import dev.ondt.zulix.ui.components.ConfirmDialog
 import dev.ondt.zulix.ui.feed.ListRow
 
 /** The card's last row: mutes [user], or unmutes them. */
@@ -39,12 +40,9 @@ internal fun MuteRow(user: User, isMuted: Boolean, onClick: () -> Unit) {
 
 /** Asks before [name] is muted, in the web app's words (confirm_mute_user.hbs). */
 @Composable
-internal fun MuteUserDialog(name: String, onConfirm: () -> Unit, onDismiss: () -> Unit) = AlertDialog(
-    onDismissRequest = onDismiss,
-    title = { Text(stringResource(R.string.mute_user_title)) },
-    text = {
-        Column(Modifier.verticalScroll(rememberScrollState())) { Text(stringResource(R.string.mute_user_text, name)) }
-    },
-    confirmButton = { TextButton(onConfirm) { Text(stringResource(R.string.mute)) } },
-    dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } },
-)
+internal fun MuteUserDialog(name: String, onConfirm: () -> Unit, onDismiss: () -> Unit) = ConfirmDialog(
+    stringResource(R.string.mute_user_title),
+    stringResource(R.string.mute),
+    onConfirm,
+    onDismiss,
+) { Text(stringResource(R.string.mute_user_text, name)) }

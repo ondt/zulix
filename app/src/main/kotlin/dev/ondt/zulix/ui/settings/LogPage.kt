@@ -36,6 +36,7 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.session.Trouble
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.AppIconButton
+import dev.ondt.zulix.ui.components.ConfirmDialog
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.PageTopBar
@@ -98,16 +99,15 @@ internal fun LogPage(
         LazyColumn(Modifier.fillMaxSize(), list, padding + PaddingValues(vertical = 4.dp), content = content)
     }
     if (isConfirming && onClear != null) {
-        AlertDialog(
-            onDismissRequest = { isConfirming = false },
-            title = { Text(stringResource(R.string.log_clear_title)) },
-            confirmButton = {
-                TextButton({
-                    isConfirming = false
-                    onClear()
-                }) { Text(stringResource(R.string.log_clear)) }
+        ConfirmDialog(
+            stringResource(R.string.log_clear_title),
+            stringResource(R.string.log_clear),
+            {
+                isConfirming = false
+                onClear()
             },
-            dismissButton = { TextButton({ isConfirming = false }) { Text(stringResource(R.string.cancel)) } },
+            { isConfirming = false },
+            isDestructive = true,
         )
     }
 }

@@ -1,0 +1,44 @@
+package dev.ondt.zulix.ui.components
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import dev.ondt.zulix.R
+
+/**
+ * Asks before something is done. [isDestructive]: it deletes something or logs you out, so its button is red.
+ * [text] scrolls, which Material's dialog doesn't do by itself, so with a large font it isn't cut off.
+ */
+@Composable
+fun ConfirmDialog(
+    title: String,
+    action: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    isDestructive: Boolean = false,
+    /** While the server does it. */
+    isBusy: Boolean = false,
+    dismiss: String = stringResource(R.string.cancel),
+    properties: DialogProperties = DialogProperties(),
+    text: (@Composable ColumnScope.() -> Unit)? = null,
+) = AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(title) },
+    text = text?.let { { Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp), content = it) } },
+    confirmButton = {
+        val color = if (isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+        RequestButton(action, isBusy, onConfirm, color = color)
+    },
+    dismissButton = { TextAction(dismiss, onDismiss, enabled = !isBusy) },
+    properties = properties,
+)

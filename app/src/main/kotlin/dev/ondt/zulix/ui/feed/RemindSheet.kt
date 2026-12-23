@@ -65,6 +65,8 @@ import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.ServerRequest
+import dev.ondt.zulix.ui.components.SmallSpinner
+import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
@@ -202,7 +204,7 @@ internal fun Choice(label: String, isEnabled: Boolean, isRunning: Boolean, onCli
         color = if (isEnabled || isRunning) color else color.copy(alpha = 0.38f),
         style = MaterialTheme.typography.bodyLarge,
     )
-    if (isRunning) CircularProgressIndicator(Modifier.size(20.dp).loadingSemantics(), strokeWidth = 2.dp)
+    if (isRunning) SmallSpinner(Modifier.loadingSemantics())
 }
 
 /** As the web app, starts at an hour from now. */
@@ -230,12 +232,12 @@ private fun PickDate(form: ReminderForm, now: Instant) {
     DatePickerDialog(
         onDismissRequest = { form.picking = null },
         confirmButton = {
-            TextButton({
+            TextAction(stringResource(R.string.remind_next), {
                 form.date = date
                 form.picking = ReminderForm.Picking.TIME
-            }, enabled = date != null) { Text(stringResource(R.string.remind_next)) }
+            }, enabled = date != null)
         },
-        dismissButton = { TextButton({ form.picking = null }) { Text(stringResource(R.string.cancel)) } },
+        dismissButton = { TextAction(stringResource(R.string.cancel), { form.picking = null }) },
     ) { DatePicker(state, Modifier.verticalScroll(rememberScrollState())) }
 }
 
@@ -254,10 +256,10 @@ private fun PickTime(form: ReminderForm, now: Instant, onPick: (Instant) -> Unit
     TimePickerDialog(
         onDismissRequest = { form.picking = null },
         confirmButton = {
-            TextButton({
+            TextAction(stringResource(R.string.remind_ok), {
                 form.picking = null
                 onPick(at)
-            }, enabled = !isTooSoon) { Text(stringResource(R.string.remind_ok)) }
+            }, enabled = !isTooSoon)
         },
         title = { TimePickerDialogDefaults.Title(mode) },
         modeToggleButton = if (hasRoomForClock) {
@@ -266,10 +268,10 @@ private fun PickTime(form: ReminderForm, now: Instant, onPick: (Instant) -> Unit
             null
         },
         dismissButton = {
-            TextButton({
+            TextAction(stringResource(R.string.back), {
                 form.time = LocalTime.of(state.hour, state.minute)
                 form.picking = ReminderForm.Picking.DATE
-            }) { Text(stringResource(R.string.back)) }
+            })
         },
     ) {
         if (mode == TimePickerDisplayMode.Picker) TimePicker(state) else TimeInput(state)

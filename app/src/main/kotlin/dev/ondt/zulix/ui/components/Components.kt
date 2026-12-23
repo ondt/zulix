@@ -78,7 +78,6 @@ import dev.ondt.zulix.ui.home.ChannelAction
 import dev.ondt.zulix.ui.home.ChannelTouch
 import dev.ondt.zulix.ui.theme.Roboto
 import dev.ondt.zulix.ui.theme.ZulixTheme
-import dev.ondt.zulix.ui.theme.mainButtonColors
 import dev.ondt.zulix.ui.toScreen
 import kotlinx.coroutines.flow.collectLatest
 import java.io.IOException
@@ -356,8 +355,8 @@ fun EmptyState(
         if (text != null) {
             Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         }
-        if (action != null) Button(onAction, Modifier.padding(top = 8.dp), colors = mainButtonColors()) { Text(action) }
-        if (secondAction != null) TextButton(onSecondAction) { Text(secondAction) }
+        if (action != null) MainButton(action, onAction, Modifier.padding(top = 8.dp))
+        if (secondAction != null) TextAction(secondAction, onSecondAction)
     }
 }
 

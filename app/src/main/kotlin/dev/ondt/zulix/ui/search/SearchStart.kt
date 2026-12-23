@@ -27,6 +27,7 @@ import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupRow
+import dev.ondt.zulix.ui.components.TextAction
 
 /** What's below the field while nothing is typed: what you last searched for, and in [SearchStart.ROWS] ways to narrow the search. */
 @Composable
@@ -75,7 +76,7 @@ private fun Recent(
     if (recent.isEmpty()) return
     var showsAll by rememberSaveable { mutableStateOf(false) }
     GroupHeading(stringResource(heading)) {
-        TextButton({ onClear(recent) }) { Text(stringResource(R.string.search_recent_clear)) }
+        TextAction(stringResource(R.string.search_recent_clear), { onClear(recent) })
     }
     // A row that says there's one more would take as much room as that one.
     val shown = if (showsAll || recent.size <= most + 1) recent else recent.take(most)

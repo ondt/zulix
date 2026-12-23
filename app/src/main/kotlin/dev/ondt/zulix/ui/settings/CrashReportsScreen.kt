@@ -20,6 +20,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -35,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
@@ -54,12 +56,14 @@ import dev.ondt.zulix.core.crash.CrashFile
 import dev.ondt.zulix.core.crash.CrashKind
 import dev.ondt.zulix.data.CrashStore
 import dev.ondt.zulix.ui.Times
+import dev.ondt.zulix.ui.components.ConfirmDialog
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
+import dev.ondt.zulix.ui.components.MainButton
 import dev.ondt.zulix.ui.components.PageTopBar
+import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.theme.SourceCode
-import dev.ondt.zulix.ui.theme.mainButtonColors
 import dev.ondt.zulix.ui.theme.monospaceStyle
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -93,28 +97,22 @@ fun CrashPrompt(viewModel: CrashReportsViewModel = hiltViewModel()) {
     val unseen by viewModel.unseen.collectAsStateWithLifecycle()
     var shown by rememberSaveable { mutableStateOf<List<String>?>(null) }
     if (unseen.isNotEmpty() && shown == null) {
-        AlertDialog(
-            onDismissRequest = viewModel::markSeen,
+        ConfirmDialog(
+            title = if (unseen.size == 1) {
+                stringResource(R.string.crash_prompt_title)
+            } else {
+                stringResource(R.string.crash_prompt_title_several, unseen.size)
+            },
+            action = stringResource(R.string.crash_show_details),
+            onConfirm = {
+                shown = unseen.map { it.name }
+                viewModel.markSeen()
+            },
+            onDismiss = viewModel::markSeen,
+            dismiss = stringResource(R.string.dismiss),
             // It's the only way to the report while the debug page is hidden, so no stray tap may close it.
             properties = DialogProperties(dismissOnClickOutside = false),
-            title = {
-                Text(
-                    if (unseen.size == 1) {
-                        stringResource(R.string.crash_prompt_title)
-                    } else {
-                        stringResource(R.string.crash_prompt_title_several, unseen.size)
-                    },
-                )
-            },
-            text = { Text(stringResource(R.string.crash_prompt_text)) },
-            confirmButton = {
-                TextButton({
-                    shown = unseen.map { it.name }
-                    viewModel.markSeen()
-                }) { Text(stringResource(R.string.crash_show_details)) }
-            },
-            dismissButton = { TextButton(viewModel::markSeen) { Text(stringResource(R.string.dismiss)) } },
-        )
+        ) { Text(stringResource(R.string.crash_prompt_text)) }
     }
     shown?.let { names ->
         val files = remember(names) { names.mapNotNull(CrashFile::parse) }
@@ -160,16 +158,15 @@ fun CrashReportsScreen(onBack: () -> Unit, onOpen: (String) -> Unit, viewModel: 
         }
     }
     if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text(stringResource(R.string.crash_reports_delete_all_title)) },
-            confirmButton = {
-                TextButton({
-                    confirmDelete = false
-                    viewModel.deleteAll()
-                }) { Text(stringResource(R.string.crash_reports_delete)) }
+        ConfirmDialog(
+            stringResource(R.string.crash_reports_delete_all_title),
+            stringResource(R.string.crash_reports_delete),
+            {
+                confirmDelete = false
+                viewModel.deleteAll()
             },
-            dismissButton = { TextButton({ confirmDelete = false }) { Text(stringResource(R.string.cancel)) } },
+            { confirmDelete = false },
+            isDestructive = true,
         )
     }
 }
@@ -189,17 +186,16 @@ fun CrashReportScreen(name: String, onBack: () -> Unit, viewModel: CrashReportsV
         onDelete = if (file != null) ({ confirmDelete = true }) else null,
     )
     if (confirmDelete && file != null) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text(stringResource(R.string.crash_report_delete_title)) },
-            confirmButton = {
-                TextButton({
-                    confirmDelete = false
-                    viewModel.delete(file)
-                    onBack()
-                }) { Text(stringResource(R.string.crash_reports_delete)) }
+        ConfirmDialog(
+            stringResource(R.string.crash_report_delete_title),
+            stringResource(R.string.crash_reports_delete),
+            {
+                confirmDelete = false
+                viewModel.delete(file)
+                onBack()
             },
-            dismissButton = { TextButton({ confirmDelete = false }) { Text(stringResource(R.string.cancel)) } },
+            { confirmDelete = false },
+            isDestructive = true,
         )
     }
 }
@@ -232,21 +228,23 @@ private fun CrashReportPage(title: String, text: String?, onBack: () -> Unit, on
                 Surface {
                     Row(
                         Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp, androidx.compose.ui.Alignment.End),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
                     ) {
                         if (onDelete != null) {
-                            TextButton(onDelete) { Text(stringResource(R.string.crash_reports_delete)) }
+                            TextAction(stringResource(R.string.crash_reports_delete), onDelete, color = MaterialTheme.colorScheme.error)
                             Spacer(Modifier.weight(1f))
                         }
-                        OutlinedButton({ share(context, text, label) }) { Text(stringResource(R.string.crash_share)) }
-                        Button({
+                        OutlinedButton({ share(context, text, label) }, ButtonDefaults.shapes()) {
+                            Text(stringResource(R.string.crash_share))
+                        }
+                        MainButton(stringResource(R.string.crash_copy), {
                             scope.launch {
                                 clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(label, text)))
                                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
                                     Toast.makeText(context, copied, Toast.LENGTH_SHORT).show()
                                 }
                             }
-                        }, colors = mainButtonColors()) { Text(stringResource(R.string.crash_copy)) }
+                        })
                     }
                 }
             }

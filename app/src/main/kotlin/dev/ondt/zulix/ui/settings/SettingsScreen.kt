@@ -55,14 +55,15 @@ import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.BusyLabel
+import dev.ondt.zulix.ui.components.ConfirmDialog
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.IconAlignment
 import dev.ondt.zulix.ui.components.LocalCentersIcons
+import dev.ondt.zulix.ui.components.MainButton
 import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.home.ChannelTouchSettings
 import dev.ondt.zulix.ui.home.ChannelTouches
-import dev.ondt.zulix.ui.theme.mainButtonColors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -260,23 +261,19 @@ fun SettingsContent(
         }
     }
     if (isConfirming) {
-        AlertDialog(
-            onDismissRequest = { isConfirming = false },
-            title = { Text(stringResource(R.string.settings_log_out_title)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(stringResource(R.string.settings_log_out_confirm, account.serverAddress))
-                    if (draftCount > 0) Text(pluralStringResource(R.plurals.settings_log_out_drafts, draftCount, draftCount))
-                }
+        ConfirmDialog(
+            stringResource(R.string.settings_log_out_title),
+            stringResource(R.string.settings_log_out),
+            {
+                isConfirming = false
+                onLogOut()
             },
-            confirmButton = {
-                TextButton({
-                    isConfirming = false
-                    onLogOut()
-                }) { Text(stringResource(R.string.settings_log_out)) }
-            },
-            dismissButton = { TextButton({ isConfirming = false }) { Text(stringResource(R.string.cancel)) } },
-        )
+            { isConfirming = false },
+            isDestructive = true,
+        ) {
+            Text(stringResource(R.string.settings_log_out_confirm, account.serverAddress))
+            if (draftCount > 0) Text(pluralStringResource(R.plurals.settings_log_out_drafts, draftCount, draftCount))
+        }
     }
 }
 
@@ -352,13 +349,5 @@ internal fun SettingsPage(
         CompositionLocalProvider(LocalCentersIcons provides true) {
             Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(padding).padding(vertical = 4.dp), content = content)
         }
-    }
-}
-
-/** The one thing a page's text asks for. */
-@Composable
-internal fun MainButton(text: String, onClick: () -> Unit, isBusy: Boolean = false) {
-    Button(onClick, enabled = !isBusy, colors = mainButtonColors()) {
-        BusyLabel(text, isBusy)
     }
 }

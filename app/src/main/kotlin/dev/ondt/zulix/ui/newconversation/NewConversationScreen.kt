@@ -74,6 +74,8 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.ChannelSquare
+import dev.ondt.zulix.ui.components.MainButton
+import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.TopicCheckTransformation
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.compose.folded
@@ -86,7 +88,6 @@ import dev.ondt.zulix.ui.home.RecentBase
 import dev.ondt.zulix.ui.home.SectionTitle
 import dev.ondt.zulix.ui.home.conversationNameText
 import dev.ondt.zulix.ui.home.nameStyle
-import dev.ondt.zulix.ui.theme.mainButtonColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
@@ -330,9 +331,11 @@ private fun TopicForm(channel: Channel, realm: RealmState, onStart: (Conversatio
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
-                Button(::start, enabled = canStart, colors = mainButtonColors()) {
-                    Text(stringResource(if (forwarding == null) R.string.new_conversation_start else R.string.forward_continue))
-                }
+                MainButton(
+                    stringResource(if (forwarding == null) R.string.new_conversation_start else R.string.forward_continue),
+                    ::start,
+                    enabled = canStart,
+                )
             }
         }
         if (topics.isNotEmpty()) item(key = "topics") { SectionTitle(stringResource(R.string.forward_topics)) }
@@ -425,9 +428,10 @@ private fun RecipientPicker(
                         ),
                     )
                 }
-                TextButton({ onStart(Conversation.Direct.of(pickedIds, realm.selfUserId)) }) {
-                    Text(stringResource(if (forwarding == null) R.string.new_conversation_start else R.string.forward_continue))
-                }
+                TextAction(
+                    stringResource(if (forwarding == null) R.string.new_conversation_start else R.string.forward_continue),
+                    { onStart(Conversation.Direct.of(pickedIds, realm.selfUserId)) },
+                )
             }
         }
     }

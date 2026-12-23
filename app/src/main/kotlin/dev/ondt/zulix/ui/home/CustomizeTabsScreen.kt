@@ -19,6 +19,7 @@ import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.ReorderableRows
+import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.settings.SettingsPage
 import javax.inject.Inject
 
@@ -40,9 +41,7 @@ fun CustomizeTabsContent(layout: HomeLayout<HomeView>, onBack: () -> Unit, onCho
     stringResource(R.string.customize_tabs),
     onBack,
     actions = {
-        TextButton({ onChoose(HomeView.defaultLayout) }, enabled = layout != HomeView.defaultLayout) {
-            Text(stringResource(R.string.reset))
-        }
+        TextAction(stringResource(R.string.reset), { onChoose(HomeView.defaultLayout) }, enabled = layout != HomeView.defaultLayout)
     },
 ) {
     GroupHeading(stringResource(R.string.customize_tabs_bar))
