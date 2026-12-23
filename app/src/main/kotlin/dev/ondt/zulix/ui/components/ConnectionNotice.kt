@@ -80,8 +80,8 @@ fun ConnectionNotice(status: ConnectionStatus, modifier: Modifier = Modifier) {
             // One thing to TalkBack. It says by itself when the connection is lost, but not at each start.
             Modifier.semantics(mergeDescendants = true) { if (text != R.string.updating) liveRegion = LiveRegionMode.Polite },
             shape = RoundedCornerShape(20.dp),
-            color = ZulixTheme.colors.floating,
-            contentColor = ZulixTheme.colors.text,
+            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            contentColor = MaterialTheme.colorScheme.onSurface,
             shadowElevation = 4.dp,
             border = BorderStroke(1.dp, ZulixTheme.colors.floatingBorder),
         ) {

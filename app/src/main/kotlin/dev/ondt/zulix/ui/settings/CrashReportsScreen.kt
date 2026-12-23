@@ -59,7 +59,6 @@ import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.theme.SourceCode
-import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.mainButtonColors
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -154,7 +153,7 @@ fun CrashReportsScreen(onBack: () -> Unit, onOpen: (String) -> Unit, viewModel: 
             GroupRow(
                 stringResource(R.string.crash_reports_delete_all),
                 icon = R.drawable.ic_symbol_delete,
-                color = ZulixTheme.colors.error,
+                color = MaterialTheme.colorScheme.error,
                 onClick = { confirmDelete = true },
             )
         }
@@ -226,11 +225,10 @@ private fun CrashReportPage(title: String, text: String?, onBack: () -> Unit, on
     val copied = stringResource(R.string.copied)
     val label = stringResource(R.string.crash_report)
     Scaffold(
-        // The note under it stays where it is.
-        topBar = { PageTopBar(title, isScrolled = false, onBack) },
+        topBar = { PageTopBar(title, onBack) },
         bottomBar = {
             if (!text.isNullOrEmpty()) {
-                Surface(color = ZulixTheme.colors.navigation) {
+                Surface {
                     Row(
                         Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp, androidx.compose.ui.Alignment.End),
@@ -252,11 +250,10 @@ private fun CrashReportPage(title: String, text: String?, onBack: () -> Unit, on
                 }
             }
         },
-        containerColor = ZulixTheme.colors.background,
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
             GroupNote(stringResource(R.string.crash_report_note))
-            HorizontalDivider(color = ZulixTheme.colors.divider)
+            HorizontalDivider()
             when {
                 text == null -> Unit
 

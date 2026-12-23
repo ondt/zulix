@@ -345,7 +345,7 @@ private fun CardPart(isFirst: Boolean, isLast: Boolean, content: @Composable () 
     }
     Box(
         Modifier.padding(start = GroupMargin, end = GroupMargin, bottom = if (isLast) GroupMargin else 0.dp)
-            .fillMaxWidth().clip(shape).background(ZulixTheme.colors.card),
+            .fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surfaceContainer),
     ) { content() }
 }
 
@@ -385,7 +385,7 @@ private fun CardHeader(conversation: Conversation, realm: RealmState, matches: L
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (conversation is Conversation.Direct) {
-                AppIcon(R.drawable.ic_symbol_group, size = 20.dp, tint = colors.text)
+                AppIcon(R.drawable.ic_symbol_group, size = 20.dp, tint = MaterialTheme.colorScheme.onSurface)
                 title(Modifier.weight(1f, fill = false))
             } else {
                 ChannelIcon(channel)
@@ -414,11 +414,11 @@ private fun MatchRow(
     onLongPress: () -> Unit,
     onClick: () -> Unit,
 ) {
-    val colors = ZulixTheme.colors
+    val colors = MaterialTheme.colorScheme
     val haptics = LocalHapticFeedback.current
     val isLarge = LocalDensity.current.fontScale > LARGE_FONT
     val isMuted = message.senderId in realm.mutedUserIds
-    val style = MaterialTheme.typography.bodyMedium.copy(color = colors.text)
+    val style = MaterialTheme.typography.bodyMedium.copy(color = colors.onSurface)
     val hidden = stringResource(R.string.muted_message)
     val text = remember(message, isMuted, hidden) {
         if (isMuted) {
@@ -431,7 +431,7 @@ private fun MatchRow(
     val time = @Composable {
         Text(
             matchTime(message.sentAt, now, use24Hour),
-            color = colors.textMuted,
+            color = colors.onSurfaceVariant,
             maxLines = 1,
             style = MaterialTheme.typography.bodySmall.copy(lineHeight = style.lineHeight),
         )
@@ -447,7 +447,7 @@ private fun MatchRow(
             onClick = onClick,
         ).padding(horizontal = CardPadding),
     ) {
-        if (!isFirst) HorizontalDivider(color = colors.divider)
+        if (!isFirst) HorizontalDivider()
         Row(
             Modifier.heightIn(min = 48.dp).wrapContentHeight().padding(vertical = 7.dp),
             horizontalArrangement = Arrangement.spacedBy(PictureGap),
@@ -476,7 +476,7 @@ private fun matchTime(sentAt: Instant, now: Instant, use24Hour: Boolean): String
 private fun CardButton(text: String, onClick: () -> Unit) = Column(
     Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = CardPadding),
 ) {
-    HorizontalDivider(color = ZulixTheme.colors.divider)
+    HorizontalDivider()
     Text(
         text,
         Modifier.heightIn(min = 47.dp).wrapContentHeight().padding(start = PictureSize + PictureGap),

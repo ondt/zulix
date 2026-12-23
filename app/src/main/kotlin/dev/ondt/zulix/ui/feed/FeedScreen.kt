@@ -531,14 +531,13 @@ private fun FeedScaffold(
                 actions = {
                     FeedMenu(narrow, actions, onNavigate, onShowInfo = { showsInfo = true }.takeIf { channel != null })
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulixTheme.colors.feedTopBar),
             )
         },
         snackbarHost = {
             if (composeBox == null) TopicSnackbarHost(snackbar, page?.run { slide.padding(bottom = switchTop) } ?: Modifier)
         },
         // The topics show beside the feed during a swipe, and the search has a background of its own.
-        containerColor = if (page == null && found == null) ZulixTheme.colors.background else Color.Transparent,
+        containerColor = if (page == null && found == null) MaterialTheme.colorScheme.surface else Color.Transparent,
     ) { padding ->
         // With a text box, the bottom is the box's to fill, in its own color.
         val bars = if (composeBox != null) padding.withoutBottom() else padding.behindGestureBar()
@@ -631,7 +630,9 @@ private fun FeedScaffold(
                 TypingNotice(state)
                 composeBox(state.realm)
                 Spacer(
-                    Modifier.fillMaxWidth().background(ZulixTheme.colors.composeArea).windowInsetsBottomHeight(WindowInsets.navigationBars),
+                    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).windowInsetsBottomHeight(
+                        WindowInsets.navigationBars,
+                    ),
                 )
             }
         }
@@ -678,7 +679,11 @@ private fun FeedTitle(narrow: Narrow, realm: RealmState?, channel: Channel?, onN
                     Text(channel?.name.orEmpty(), Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (channel?.isArchived == true) ArchivedMark(LocalTextStyle.current)
                 }
-                Text(stringResource(R.string.channel_feed), style = MaterialTheme.typography.bodySmall, color = ZulixTheme.colors.textMuted)
+                Text(
+                    stringResource(R.string.channel_feed),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
 
@@ -1016,7 +1021,7 @@ internal fun LoadingOlder() = Text(
     stringResource(R.string.loading_older),
     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
     style = MaterialTheme.typography.bodySmall,
-    color = ZulixTheme.colors.textMuted,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
     textAlign = TextAlign.Center,
 )
 
@@ -1037,7 +1042,7 @@ internal fun PagingFailed(@StringRes text: Int, error: Throwable, onRetry: () ->
 private fun ArchivedNote() = Text(
     stringResource(R.string.channel_archived),
     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-    color = ZulixTheme.colors.textMuted,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
     style = MaterialTheme.typography.bodySmall,
     textAlign = TextAlign.Center,
 )
@@ -1187,9 +1192,9 @@ private fun TypingNotice(state: FeedUiState) {
         } else {
             pluralStringResource(R.plurals.typing, names.size, names.joinToString(", "))
         },
-        Modifier.fillMaxWidth().background(ZulixTheme.colors.composeArea).padding(start = 16.dp, end = 16.dp, top = 6.dp),
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(start = 16.dp, end = 16.dp, top = 6.dp),
         style = MaterialTheme.typography.bodySmall,
-        color = ZulixTheme.colors.textMuted,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
     )

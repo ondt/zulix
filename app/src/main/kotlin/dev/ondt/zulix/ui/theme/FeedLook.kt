@@ -28,23 +28,21 @@ import javax.inject.Singleton
  * parameter of [ZulixTheme] and the row in the settings go.
  */
 enum class FeedLook(private val dark: Backgrounds, private val light: Backgrounds) {
-    /** The bars, the gaps above them and the top bar are one background, and the messages are blocks on it. */
+    /** The bars and the gaps above them have the background of the top bar, and the messages are blocks on it. */
     MESSAGES(
         dark = Backgrounds(
             message = Color(0xFF232327),
             mention = Color(0xFF2A2A3D),
-            groupMention = Color(0xFF233030),
+            groupMention = Color(0xFF1F3232),
             bar = Color(0xFF131316),
             gap = Color(0xFF131316),
-            topBar = Color(0xFF131316),
         ),
         light = Backgrounds(
             message = Color(0xFFF1F0F6),
             mention = Color(0xFFE8E6FF),
-            groupMention = Color(0xFFDCEDEC),
+            groupMention = Color(0xFFD6EDEB),
             bar = Color.White,
             gap = Color.White,
-            topBar = Color.White,
         ),
     ),
 
@@ -56,7 +54,6 @@ enum class FeedLook(private val dark: Backgrounds, private val light: Background
             groupMention = Color(0xFF1F2828),
             bar = Color(0xFF2A2A2D),
             gap = Color(0xFF1B1B1F),
-            topBar = Color(0xFF2A2A2D),
         ),
         light = Backgrounds(
             message = Color.White,
@@ -64,7 +61,6 @@ enum class FeedLook(private val dark: Backgrounds, private val light: Background
             groupMention = Color(0xFFEAF6F6),
             bar = Color(0xFFEEEDF3),
             gap = Color.White,
-            topBar = Color(0xFFEEEDF3),
         ),
     ),
 
@@ -75,8 +71,7 @@ enum class FeedLook(private val dark: Backgrounds, private val light: Background
             mention = Color(0xFF23232E),
             groupMention = Color(0xFF1F2828),
             bar = Color(0xFF2B2B2D),
-            gap = Color(0xFF1C1C1C),
-            topBar = Color(0xFF212121),
+            gap = Color(0xFF131316),
         ),
         light = Backgrounds(
             message = Color.White,
@@ -84,7 +79,6 @@ enum class FeedLook(private val dark: Backgrounds, private val light: Background
             groupMention = Color(0xFFEAF6F6),
             bar = Color(0xFFF1F0F6),
             gap = Color(0xFFE4E3E9),
-            topBar = Color(0xFFF7F7F7),
         ),
     ),
     ;
@@ -96,18 +90,10 @@ enum class FeedLook(private val dark: Backgrounds, private val light: Background
             groupMentionBackground = groupMention,
             topicBar = bar,
             feedBackground = gap,
-            feedTopBar = topBar,
         )
     }
 
-    private class Backgrounds(
-        val message: Color,
-        val mention: Color,
-        val groupMention: Color,
-        val bar: Color,
-        val gap: Color,
-        val topBar: Color,
-    )
+    private class Backgrounds(val message: Color, val mention: Color, val groupMention: Color, val bar: Color, val gap: Color)
 }
 
 /** The chosen [FeedLook], kept on this phone. */

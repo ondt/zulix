@@ -45,7 +45,6 @@ import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
-import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -209,7 +208,7 @@ private fun Start(entry: StartEntry, scale: Long, columns: PartColumns) {
                     clock(entry.at),
                     Modifier.alignByBaseline(),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = ZulixTheme.colors.textMuted,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             val summary = (resources.points(entry) + resources.simulated(entry)).joinToString(", ")
@@ -230,7 +229,12 @@ private fun Start(entry: StartEntry, scale: Long, columns: PartColumns) {
 @Composable
 private fun PartLine(part: StartPart, begin: Long, time: Long, scale: Long, columns: PartColumns?) {
     val name = @Composable { modifier: Modifier ->
-        Text(stringResource(part.title), modifier, style = MaterialTheme.typography.bodyMedium, color = ZulixTheme.colors.textMuted)
+        Text(
+            stringResource(part.title),
+            modifier,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
     val duration = @Composable { modifier: Modifier ->
         Text(

@@ -49,7 +49,6 @@ import dev.ondt.zulix.ui.components.AppFilterChip
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.ChipText
 import dev.ondt.zulix.ui.components.GroupMargin
-import dev.ondt.zulix.ui.theme.ZulixTheme
 
 // The row under the search field: the filters, or suggestions while you type.
 
@@ -265,18 +264,18 @@ private val OPERATOR = Regex("^-?[a-z-]+:")
 
 @Composable
 private fun TextChip(text: AnnotatedString, onClick: () -> Unit, end: String? = null, icon: @Composable () -> Unit) {
-    val colors = ZulixTheme.colors
+    val colors = MaterialTheme.colorScheme
     SuggestionChip(
         onClick,
         label = {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 ChipText(text, Modifier.weight(1f, fill = false))
-                if (end != null) ChipText(AnnotatedString(end, SpanStyle(colors.textMuted)), Modifier.widthIn(max = 100.dp))
+                if (end != null) ChipText(AnnotatedString(end, SpanStyle(colors.onSurfaceVariant)), Modifier.widthIn(max = 100.dp))
             }
         },
         modifier = Modifier.widthIn(max = MostWidth),
         icon = icon,
         // As AppFilterChip's label.
-        colors = SuggestionChipDefaults.suggestionChipColors(labelColor = colors.text, iconContentColor = colors.text),
+        colors = SuggestionChipDefaults.suggestionChipColors(labelColor = colors.onSurface, iconContentColor = colors.onSurface),
     )
 }

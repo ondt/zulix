@@ -212,10 +212,10 @@ private fun EmojiPicker(realm: RealmState, yours: Set<Emoji>, choices: EmojiChoi
  */
 @Composable
 private fun filterColors() = SearchBarDefaults.inputFieldColors(
-    focusedContainerColor = ZulixTheme.colors.sheetField,
-    unfocusedContainerColor = ZulixTheme.colors.sheetField,
-    focusedLeadingIconColor = ZulixTheme.colors.textMuted,
-    unfocusedLeadingIconColor = ZulixTheme.colors.textMuted,
+    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+    focusedLeadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    unfocusedLeadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
 ).copy(
     focusedIndicatorColor = Color.Transparent,
     unfocusedIndicatorColor = Color.Transparent,
@@ -293,7 +293,7 @@ private fun EmojiTabs(categories: List<EmojiCategory>, selected: Int, onSelect: 
         var isDragging by remember { mutableStateOf(false) }
         val dragged =
             Modifier.dragAcrossTabs(categories.size, selected, scroll.takeIf { !fits }, onSelect, onDragging = { isDragging = it })
-        val divider = @Composable { HorizontalDivider(color = ZulixTheme.colors.divider) }
+        val divider = @Composable { HorizontalDivider() }
         val tabs = @Composable {
             // The ripple goes on the pill instead of the whole tab.
             CompositionLocalProvider(LocalRippleConfiguration provides null) {
@@ -307,11 +307,11 @@ private fun EmojiTabs(categories: List<EmojiCategory>, selected: Int, onSelect: 
                         (if (fits) Modifier.height(48.dp) else Modifier.size(SCROLLING_TAB_WIDTH, 48.dp)).semantics {
                             contentDescription = title
                         },
-                        selectedContentColor = ZulixTheme.colors.text,
-                        unselectedContentColor = ZulixTheme.colors.textMuted,
+                        selectedContentColor = MaterialTheme.colorScheme.onSurface,
+                        unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         interactionSource = interactions,
                     ) {
-                        val pill = if (isSelected) ZulixTheme.colors.inputPill else Color.Transparent
+                        val pill = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
                         val fading by animateColorAsState(pill, if (isDragging) snap() else spring(), label = "pill")
                         Box(
                             Modifier.size(pillWidth, PILL_HEIGHT).clip(CircleShape)
@@ -329,7 +329,7 @@ private fun EmojiTabs(categories: List<EmojiCategory>, selected: Int, onSelect: 
                 selected,
                 dragged,
                 containerColor = Color.Transparent,
-                contentColor = ZulixTheme.colors.text,
+                contentColor = MaterialTheme.colorScheme.onSurface,
                 indicator = {},
                 divider = divider,
                 tabs = tabs,
@@ -340,7 +340,7 @@ private fun EmojiTabs(categories: List<EmojiCategory>, selected: Int, onSelect: 
                 dragged,
                 scroll,
                 containerColor = Color.Transparent,
-                contentColor = ZulixTheme.colors.text,
+                contentColor = MaterialTheme.colorScheme.onSurface,
                 edgePadding = SCROLLING_TABS_PADDING,
                 indicator = {},
                 minTabWidth = SCROLLING_TAB_WIDTH,
@@ -478,7 +478,7 @@ private fun SearchResults(sections: List<EmojiSection>, query: String, picker: P
                 Text(
                     stringResource(R.string.no_matches),
                     Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-                    color = ZulixTheme.colors.textMuted,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
@@ -507,7 +507,7 @@ private fun LazyGridScope.heading(@StringRes title: Int) =
             stringResource(title),
             Modifier.padding(start = 10.dp, end = 10.dp, top = 12.dp, bottom = 4.dp).semantics { heading() },
             style = MaterialTheme.typography.titleSmall,
-            color = ZulixTheme.colors.textMuted,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 
@@ -537,7 +537,7 @@ internal fun EmojiName(emoji: Emoji?, realm: RealmState, modifier: Modifier, onD
     }
     AnimatedVisibility(emoji != null, modifier.fillMaxWidth(), enter = fadeIn(), exit = fadeOut()) {
         val shown = emoji ?: last ?: return@AnimatedVisibility
-        Surface(color = ZulixTheme.colors.composeArea, shadowElevation = 4.dp) {
+        Surface(color = MaterialTheme.colorScheme.surfaceContainerHighest, shadowElevation = 4.dp) {
             Row(
                 Modifier.heightIn(min = 56.dp).padding(horizontal = 20.dp, vertical = 10.dp),
                 Arrangement.spacedBy(14.dp),
@@ -583,7 +583,7 @@ fun EmojiButton(
     // Beside the emoji rather than around it, so the circle doesn't cut the corners off a square one.
     Box(
         Modifier.matchParentSize().clip(CircleShape)
-            .background(if (isYours) ZulixTheme.colors.countBadge else Color.Transparent)
+            .background(if (isYours) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
             .emojiClickable(Role.Button, onClick, onShowName = onLongClick)
             .semantics {
                 contentDescription = emoji.name

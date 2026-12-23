@@ -62,7 +62,6 @@ import dev.ondt.zulix.ui.components.LocalCentersIcons
 import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.home.ChannelTouchSettings
 import dev.ondt.zulix.ui.home.ChannelTouches
-import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.mainButtonColors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -255,7 +254,7 @@ fun SettingsContent(
             GroupRow(
                 stringResource(R.string.settings_log_out),
                 icon = R.drawable.ic_symbol_logout,
-                color = ZulixTheme.colors.error,
+                color = MaterialTheme.colorScheme.error,
                 onClick = { isConfirming = true },
             )
         }
@@ -301,7 +300,7 @@ private fun PushProblemCard(
     onRetry: () -> Unit,
     onOpenAndroidSettings: () -> Unit,
 ) = Group {
-    val color = ZulixTheme.colors.error
+    val color = MaterialTheme.colorScheme.error
     GroupRow(
         verticalAlignment = IconAlignment,
         lead = { AppIcon(R.drawable.ic_symbol_notifications_off, size = 24.dp, tint = color) },
@@ -347,9 +346,8 @@ internal fun SettingsPage(
 ) {
     val scroll = rememberScrollState()
     Scaffold(
-        topBar = { PageTopBar(title, scroll.canScrollBackward, onBack, actions) },
+        topBar = { PageTopBar(title, onBack, actions) },
         snackbarHost = { snackbar?.let { SnackbarHost(it) } },
-        containerColor = ZulixTheme.colors.background,
     ) { padding ->
         CompositionLocalProvider(LocalCentersIcons provides true) {
             Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(padding).padding(vertical = 4.dp), content = content)

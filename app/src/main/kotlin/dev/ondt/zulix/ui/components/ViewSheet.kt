@@ -44,7 +44,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
-import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.pageTitleStyle
 
 // A list's View sheet: what the list shows and in which order, all in one place. Each choice counts at
@@ -59,7 +58,7 @@ fun ViewSheet(
     sheet: SheetState = rememberModalBottomSheetState(),
     summary: String? = null,
     content: @Composable ColumnScope.() -> Unit,
-) = AppBottomSheet(onDismiss, sheet, ZulixTheme.colors.sheet) {
+) = AppBottomSheet(onDismiss, sheet) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = SheetMargin).withoutSpaceAbove(pageTitleStyle.lineHeight).heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -72,7 +71,7 @@ fun ViewSheet(
         Text(
             summary.orEmpty(),
             Modifier.weight(1f).padding(start = 12.dp),
-            color = ZulixTheme.colors.textMuted,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyMedium,
         )
         if (onReset != null) {
@@ -106,7 +105,7 @@ private fun Modifier.withoutSpaceAbove(line: TextUnit) = layout { measurable, co
 fun SheetHeading(text: Int) = Text(
     stringResource(text),
     Modifier.padding(top = 16.dp, bottom = 4.dp).semantics { heading() },
-    color = ZulixTheme.colors.sectionHeading,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
     style = MaterialTheme.typography.labelLarge,
 )
 
@@ -147,7 +146,7 @@ fun <T> ChoiceGroup(
         return@BoxWithConstraints
     }
     val widths = if (hasIcons) withIcons else bare
-    val colors = ZulixTheme.colors
+    val colors = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().selectableGroup(), Arrangement.spacedBy(gap), Alignment.CenterVertically) {
         choices.forEachIndexed { index, (choice, label) ->
             val isChosen = choice == chosen
@@ -161,10 +160,10 @@ fun <T> ChoiceGroup(
                     else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                 },
                 colors = ToggleButtonDefaults.colors(
-                    containerColor = colors.sheetButton,
-                    contentColor = colors.text,
-                    checkedContainerColor = colors.fab,
-                    checkedContentColor = colors.onFab,
+                    containerColor = colors.surfaceContainerHighest,
+                    contentColor = colors.onSurface,
+                    checkedContainerColor = colors.primaryContainer,
+                    checkedContentColor = colors.onPrimaryContainer,
                 ),
                 // The width is worked out above, to the pixel or so.
                 contentPadding = PaddingValues(horizontal = ButtonPadding - 1.dp),
@@ -190,14 +189,14 @@ private fun RadioRow(label: String, isChosen: Boolean, @DrawableRes icon: Int?, 
     verticalAlignment = Alignment.CenterVertically,
 ) {
     RadioButton(isChosen, onClick = null)
-    if (icon != null) AppIcon(icon, size = 24.dp, tint = ZulixTheme.colors.textMuted)
+    if (icon != null) AppIcon(icon, size = 24.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     Text(label, Modifier.padding(vertical = 4.dp), style = MaterialTheme.typography.bodyLarge)
 }
 
 /** [notNow]: why it can't be changed at the moment. */
 @Composable
 fun SwitchRow(title: Int, isOn: Boolean, onChange: (Boolean) -> Unit, isEnabled: Boolean = true, summary: String? = null) {
-    val colors = ZulixTheme.colors
+    val colors = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().toggleable(isOn, isEnabled, Role.Switch, onValueChange = onChange).heightIn(min = 56.dp)
             .padding(vertical = 4.dp),
@@ -207,10 +206,10 @@ fun SwitchRow(title: Int, isOn: Boolean, onChange: (Boolean) -> Unit, isEnabled:
         Column(Modifier.weight(1f)) {
             Text(
                 stringResource(title),
-                color = if (isEnabled) colors.text else colors.text.copy(alpha = 0.38f),
+                color = if (isEnabled) colors.onSurface else colors.onSurface.copy(alpha = 0.38f),
                 style = MaterialTheme.typography.bodyLarge,
             )
-            if (summary != null) Text(summary, color = colors.textMuted, style = MaterialTheme.typography.bodyMedium)
+            if (summary != null) Text(summary, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         }
         Switch(isOn, onCheckedChange = null, enabled = isEnabled)
     }

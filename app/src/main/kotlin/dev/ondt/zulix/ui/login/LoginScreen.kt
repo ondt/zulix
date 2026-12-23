@@ -72,9 +72,7 @@ import dev.ondt.zulix.ui.components.BusyLabel
 import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.ServerRequest
 import dev.ondt.zulix.ui.components.errorMessage
-import dev.ondt.zulix.ui.theme.ZulixTheme
-import dev.ondt.zulix.ui.theme.filledButtonColors
-import dev.ondt.zulix.ui.theme.textFieldColors
+import dev.ondt.zulix.ui.theme.mainButtonColors
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -187,7 +185,7 @@ fun LoginContent(
     onPassword: (String, String) -> Unit,
     onApiKey: (String, String) -> Unit,
     onChangeServer: () -> Unit,
-) = Surface(color = ZulixTheme.colors.background) {
+) = Surface {
     Column(
         Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -219,7 +217,7 @@ private fun ServerStep(state: LoginUiState, wasRevoked: Boolean, onFindServer: (
     OutlinedTextField(
         address, { address = it }, Modifier.fillMaxWidth(),
         label = { Text(stringResource(R.string.login_server)) }, placeholder = { Text(stringResource(R.string.login_server_hint)) },
-        singleLine = true, isError = state.error != null, colors = textFieldColors(),
+        singleLine = true, isError = state.error != null,
         keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, KeyboardType.Uri, ImeAction.Go),
         keyboardActions = KeyboardActions(onGo = { submit() }),
     )
@@ -228,7 +226,7 @@ private fun ServerStep(state: LoginUiState, wasRevoked: Boolean, onFindServer: (
         ::submit,
         Modifier.fillMaxWidth().heightIn(min = 48.dp),
         enabled = address.isNotBlank() && !state.isBusy,
-        colors = filledButtonColors(),
+        colors = mainButtonColors(),
     ) {
         BusyLabel(stringResource(R.string.login_continue), state.isBusy, LocalContentColor.current)
     }
@@ -250,12 +248,12 @@ private fun MethodStep(
         Avatar(server.realmIcon?.let { resolveRealmUrl(server.realmUrl, it) }, 52.dp)
         Column {
             if (server.realmName.isVisible()) Text(server.realmName, style = MaterialTheme.typography.headlineSmall)
-            Text(server.realmUrl.removePrefix("https://"), color = ZulixTheme.colors.textMuted)
+            Text(server.realmUrl.removePrefix("https://"), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
     Problem(state)
     if (usesApiKey) {
-        Text(stringResource(R.string.login_api_key_help), color = ZulixTheme.colors.textMuted)
+        Text(stringResource(R.string.login_api_key_help), color = MaterialTheme.colorScheme.onSurfaceVariant)
         key("api key") {
             CredentialsForm(state, R.string.login_email, R.string.login_api_key, onApiKey)
         }
@@ -267,7 +265,7 @@ private fun MethodStep(
         if (server.externalMethods.isNotEmpty()) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 HorizontalDivider(Modifier.weight(1f))
-                Text(stringResource(R.string.login_or), color = ZulixTheme.colors.textMuted)
+                Text(stringResource(R.string.login_or), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 HorizontalDivider(Modifier.weight(1f))
             }
         }
@@ -301,7 +299,7 @@ private fun BrowserMethods(
             { onBrowser(method, isPrivate) },
             Modifier.fillMaxWidth().heightIn(min = 48.dp),
             enabled = !state.isBusy,
-            colors = filledButtonColors(),
+            colors = mainButtonColors(),
         ) {
             Text(stringResource(R.string.login_with, method.displayName))
         }
@@ -317,7 +315,7 @@ private fun BrowserMethods(
                 Text(
                     stringResource(R.string.login_private_help),
                     style = MaterialTheme.typography.bodySmall,
-                    color = ZulixTheme.colors.textMuted,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             Switch(isPrivate, onCheckedChange = null)
@@ -343,14 +341,12 @@ private fun CredentialsForm(
         Modifier.fillMaxWidth().semantics { contentType = ContentType.Username + ContentType.EmailAddress },
         label = { Text(stringResource(nameLabel)) },
         singleLine = true,
-        colors = textFieldColors(),
         keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, KeyboardType.Email, ImeAction.Next),
     )
     OutlinedSecureTextField(
         secret,
         Modifier.fillMaxWidth().semantics { contentType = ContentType.Password },
         label = { Text(stringResource(secretLabel)) },
-        colors = textFieldColors(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
         onKeyboardAction = { submit() },
     )

@@ -27,7 +27,6 @@ import dev.ondt.zulix.core.search.closestPeople
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.GroupMargin
-import dev.ondt.zulix.ui.theme.ZulixTheme
 
 /** The operators with people for operands. */
 internal val PEOPLE = setOf("sender", "dm", "dm-including", "mentions")
@@ -41,8 +40,8 @@ internal fun WrongTerm(term: TypedTerm, realm: RealmState, modifier: Modifier = 
     Alignment.CenterVertically,
 ) {
     val meant = remember(term, realm) { term.meant(realm) }
-    AppIcon(R.drawable.ic_symbol_error, tint = ZulixTheme.colors.error)
-    Text(term.problem(meant, realm), color = ZulixTheme.colors.error, style = MaterialTheme.typography.bodyMedium)
+    AppIcon(R.drawable.ic_symbol_error, tint = MaterialTheme.colorScheme.error)
+    Text(term.problem(meant, realm), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
 }
 
 /** How many close names to offer. */

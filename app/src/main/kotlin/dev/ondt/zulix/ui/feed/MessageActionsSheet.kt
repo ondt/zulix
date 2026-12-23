@@ -365,7 +365,6 @@ fun MessageActionsSheet(
                 }
             },
             contentWindowInsets = { topInset },
-            containerColor = ZulixTheme.colors.navigation,
         ) {
             val maxHeight = with(density) { (height - top - cardMin - gap).toDp() } - HandleHeight
             val prepareEmoji = { if (turn.next == null) turn.prepare(R.string.emoji_more, newEmojiPicker()) }
@@ -399,7 +398,7 @@ fun MessageActionsSheet(
                 .widthIn(max = BottomSheetDefaults.SheetMaxWidth).fillMaxWidth()
                 .windowInsetsBottomHeight(WindowInsets.tappableElement)
                 .graphicsLayer { alpha = place.lift }
-                .background(ZulixTheme.colors.navigation.copy(alpha = 0.9f)),
+                .background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.9f)),
         )
         val showsCard by remember { derivedStateOf { sheet.fadeOut > 0f } }
         if (showsCard) {
@@ -687,19 +686,24 @@ private fun MenuContent(
             }
         }
         if (target.canReact || tiles.isNotEmpty()) {
-            HorizontalDivider(Modifier.padding(top = 12.dp, bottom = 4.dp), color = ZulixTheme.colors.divider)
+            HorizontalDivider(Modifier.padding(top = 12.dp, bottom = 4.dp))
         }
         groups.forEach { group ->
             group.forEach {
                 val look = it.lookFor(target)
-                val color = if (it.isDestructive) ZulixTheme.colors.error else null
-                ListRow(look.icon, stringResource(look.label), color ?: ZulixTheme.colors.menuIcon, color ?: ZulixTheme.colors.text) {
+                val color = if (it.isDestructive) MaterialTheme.colorScheme.error else null
+                ListRow(
+                    look.icon,
+                    stringResource(look.label),
+                    color ?: MaterialTheme.colorScheme.onSurfaceVariant,
+                    color ?: MaterialTheme.colorScheme.onSurface,
+                ) {
                     onAction(it)
                 }
             }
             GroupDivider()
         }
-        val muted = ZulixTheme.colors.textMuted
+        val muted = MaterialTheme.colorScheme.onSurfaceVariant
         ListRow(R.drawable.ic_gear, stringResource(R.string.action_customize), muted, muted, onCustomize)
         Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
     }
@@ -748,9 +752,18 @@ private fun MoreEmojiButton(onTouch: () -> Unit, onClick: () -> Unit, modifier: 
         Alignment.Center,
     ) {
         Box(
-            Modifier.size(MoreEmojiCircle).clip(CircleShape).background(ZulixTheme.colors.sheetField).indication(interactions, ripple()),
+            Modifier.size(MoreEmojiCircle).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).indication(
+                interactions,
+                ripple(),
+            ),
             Alignment.Center,
-        ) { AppIcon(R.drawable.ic_smile, tint = ZulixTheme.colors.menuIcon, contentDescription = stringResource(R.string.emoji_more)) }
+        ) {
+            AppIcon(
+                R.drawable.ic_smile,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                contentDescription = stringResource(R.string.emoji_more),
+            )
+        }
     }
 }
 
@@ -791,9 +804,12 @@ private val IconInset = 1.5.dp
 /** Its content is centered by what's seen, from the top of the icon to the label's baseline, and starts [shift] down. */
 @Composable
 internal fun Tile(look: MessageAction.Look, isDestructive: Boolean, shift: () -> Int, onClick: () -> Unit) = Box(
-    Modifier.clip(RoundedCornerShape(16.dp)).background(ZulixTheme.colors.sheetField).clickable(role = Role.Button, onClick = onClick),
+    Modifier.clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable(
+        role = Role.Button,
+        onClick = onClick,
+    ),
 ) {
-    val colors = ZulixTheme.colors
+    val colors = MaterialTheme.colorScheme
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 4.dp).layout { measurable, constraints ->
             val content = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
@@ -805,10 +821,10 @@ internal fun Tile(look: MessageAction.Look, isDestructive: Boolean, shift: () ->
         Arrangement.spacedBy(6.dp),
         Alignment.CenterHorizontally,
     ) {
-        AppIcon(look.icon, tint = if (isDestructive) colors.error else colors.menuIcon)
+        AppIcon(look.icon, tint = if (isDestructive) colors.error else colors.onSurfaceVariant)
         Text(
             stringResource(look.short),
-            color = if (isDestructive) colors.error else colors.text,
+            color = if (isDestructive) colors.error else colors.onSurface,
             textAlign = TextAlign.Center,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -828,4 +844,4 @@ internal fun ListRow(@DrawableRes icon: Int, label: String, iconColor: Color, te
 }
 
 @Composable
-private fun GroupDivider() = HorizontalDivider(Modifier.padding(horizontal = 20.dp, vertical = 4.dp), color = ZulixTheme.colors.divider)
+private fun GroupDivider() = HorizontalDivider(Modifier.padding(horizontal = 20.dp, vertical = 4.dp))

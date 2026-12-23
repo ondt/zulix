@@ -37,7 +37,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -87,7 +86,11 @@ fun FastScrollbar(state: LazyGridState, label: (firstVisibleIndex: Int) -> Strin
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
                 if (dragging) {
-                    Surface(shape = RoundedCornerShape(16.dp), color = ZulixTheme.colors.composeArea, shadowElevation = 4.dp) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        shadowElevation = 4.dp,
+                    ) {
                         Text(
                             label(state.firstVisibleItemIndex),
                             Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
@@ -119,7 +122,9 @@ fun FastScrollbar(state: LazyGridState, label: (firstVisibleIndex: Int) -> Strin
                 ) {
                     Box(
                         Modifier.padding(end = 3.dp).size(THUMB_WIDTH, THUMB_HEIGHT).clip(CircleShape)
-                            .background(if (dragging) ZulixTheme.colors.icon else ZulixTheme.colors.textMuted),
+                            .background(
+                                if (dragging) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                            ),
                     )
                 }
             }

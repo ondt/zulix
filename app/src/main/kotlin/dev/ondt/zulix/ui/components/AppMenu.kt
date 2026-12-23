@@ -4,6 +4,7 @@ import androidx.annotation.DrawableRes
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.Text
@@ -35,7 +36,6 @@ fun AppMenu(isOpen: Boolean, onDismiss: () -> Unit, actions: List<MenuAction>) =
 @Composable
 fun <T> ChoiceMenu(isOpen: Boolean, onDismiss: () -> Unit, options: List<Pair<T, String>>, chosen: T, onChoose: (T) -> Unit) =
     MenuGroup(isOpen, onDismiss) {
-        val colors = ZulixTheme.colors
         options.forEachIndexed { index, (option, label) ->
             SelectableDropdownMenuItem(
                 selected = option == chosen,
@@ -46,20 +46,15 @@ fun <T> ChoiceMenu(isOpen: Boolean, onDismiss: () -> Unit, options: List<Pair<T,
                 text = { Text(label) },
                 shapes = MenuDefaults.itemShape(index, options.size),
                 selectedLeadingIcon = { AppIcon(R.drawable.ic_symbol_check, size = MenuDefaults.LeadingIconSize) },
-                // Material's are the tertiary container's, which the theme doesn't have.
-                colors = MenuDefaults.selectableItemColors(
-                    containerColor = menuColor,
-                    selectedContainerColor = colors.selected,
-                    selectedTextColor = colors.onSelected,
-                    selectedLeadingIconColor = colors.onSelected,
-                ),
+                colors = MenuDefaults.selectableItemColors(containerColor = menuColor),
             )
         }
     }
 
 /** On dark, Material's is darker than the rows under the menu, which would look like a hole in the list. */
 private val menuColor: Color
-    @Composable get() = with(ZulixTheme.colors) { if (isDark) sheetButton else MenuDefaults.groupStandardContainerColor }
+    @Composable get() =
+        if (ZulixTheme.colors.isDark) MaterialTheme.colorScheme.surfaceBright else MenuDefaults.groupStandardContainerColor
 
 @Composable
 private fun MenuGroup(isOpen: Boolean, onDismiss: () -> Unit, items: @Composable () -> Unit) = DropdownMenuPopup(isOpen, onDismiss) {

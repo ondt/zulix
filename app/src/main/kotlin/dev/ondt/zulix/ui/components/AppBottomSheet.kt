@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -57,7 +58,6 @@ import kotlinx.coroutines.launch
 fun AppBottomSheet(
     onDismissRequest: () -> Unit,
     sheetState: SheetState = rememberModalBottomSheetState(),
-    containerColor: Color = ZulixTheme.colors.navigation,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (inTurningSheet(onDismissRequest, content)) return
@@ -65,7 +65,7 @@ fun AppBottomSheet(
     // Before the sheet, so that it's disposed after the sheet's own handler has left it.
     DisposableEffect(back) { onDispose { back.dispose() } }
     CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides back) {
-        ModalBottomSheet(onDismissRequest, sheetState = sheetState, containerColor = containerColor) {
+        ModalBottomSheet(onDismissRequest, sheetState = sheetState) {
             // In the sheet's own window.
             val view = LocalView.current
             DisposableEffect(view, back) {

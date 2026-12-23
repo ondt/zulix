@@ -86,9 +86,7 @@ import dev.ondt.zulix.ui.home.RecentBase
 import dev.ondt.zulix.ui.home.SectionTitle
 import dev.ondt.zulix.ui.home.conversationNameText
 import dev.ondt.zulix.ui.home.nameStyle
-import dev.ondt.zulix.ui.theme.ZulixTheme
-import dev.ondt.zulix.ui.theme.filledButtonColors
-import dev.ondt.zulix.ui.theme.textFieldColors
+import dev.ondt.zulix.ui.theme.mainButtonColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
@@ -270,12 +268,8 @@ fun NewConversationContent(
                         { if (channelId != null && initialChannelId == null) channelId = null else onBack() },
                     )
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = ZulixTheme.colors.navigation,
-                ),
             )
         },
-        containerColor = ZulixTheme.colors.background,
     ) { padding ->
         Column(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize().imePadding()) {
             if (channel != null) {
@@ -325,14 +319,18 @@ private fun TopicForm(channel: Channel, realm: RealmState, onStart: (Conversatio
                     Modifier.fillMaxWidth().focusRequester(focus),
                     label = { Text(stringResource(R.string.new_conversation_topic)) },
                     placeholder = { if (!realm.mandatoryTopics) Text(realm.emptyTopicName, fontStyle = FontStyle.Italic) },
-                    singleLine = true, colors = textFieldColors(), visualTransformation = TopicCheckTransformation,
+                    singleLine = true, visualTransformation = TopicCheckTransformation,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Go),
                     keyboardActions = KeyboardActions(onGo = { start() }),
                 )
                 if (!canPost) {
-                    Text(stringResource(R.string.cannot_post), color = ZulixTheme.colors.error, style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        stringResource(R.string.cannot_post),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
                 }
-                Button(::start, enabled = canStart, colors = filledButtonColors()) {
+                Button(::start, enabled = canStart, colors = mainButtonColors()) {
                     Text(stringResource(if (forwarding == null) R.string.new_conversation_start else R.string.forward_continue))
                 }
             }
@@ -398,7 +396,6 @@ private fun RecipientPicker(
             },
             leadingIcon = { AppIcon(R.drawable.ic_filter_alt) },
             singleLine = true,
-            colors = textFieldColors(),
         )
         if (pickedIds.isNotEmpty()) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
@@ -418,9 +415,9 @@ private fun RecipientPicker(
                             AppIcon(R.drawable.ic_close, size = 14.dp, contentDescription = stringResource(R.string.remove_person, name))
                         },
                         colors = InputChipDefaults.inputChipColors(
-                            selectedContainerColor = ZulixTheme.colors.inputPill,
-                            selectedLabelColor = ZulixTheme.colors.text,
-                            selectedTrailingIconColor = ZulixTheme.colors.text,
+                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onSurface,
+                            selectedTrailingIconColor = MaterialTheme.colorScheme.onSurface,
                         ),
                     )
                 }
@@ -454,7 +451,9 @@ private fun RecipientPicker(
             }
         }
         if (people.isEmpty() && ((channels.isEmpty() && recent.isEmpty()) || pickedIds.isNotEmpty())) {
-            item(key = "none") { Text(stringResource(R.string.no_matches), Modifier.padding(16.dp), color = ZulixTheme.colors.textMuted) }
+            item(key = "none") {
+                Text(stringResource(R.string.no_matches), Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }
@@ -492,7 +491,7 @@ private fun RecentRow(conversation: Conversation, realm: RealmState, onClick: ()
             Text(
                 channel?.name.orEmpty(),
                 style = MaterialTheme.typography.bodySmall,
-                color = ZulixTheme.colors.textMuted,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

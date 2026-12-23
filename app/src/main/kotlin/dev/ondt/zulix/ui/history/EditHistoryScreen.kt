@@ -3,7 +3,6 @@ package dev.ondt.zulix.ui.history
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,14 +14,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -50,8 +47,6 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulix.R
-import dev.ondt.zulix.core.api.UnreadableAnswerException
-import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.content.Inline
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.EditHistoryVisibility
@@ -63,30 +58,23 @@ import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.AppIconButton
-import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.ServerContent
 import dev.ondt.zulix.ui.components.ServerContentView
-import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.withTopicCheck
 import dev.ondt.zulix.ui.content.InterelementSpace
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.MessageContentView
 import dev.ondt.zulix.ui.content.changedText
 import dev.ondt.zulix.ui.feed.topicBar
-import dev.ondt.zulix.ui.home.loadingSemantics
 import dev.ondt.zulix.ui.theme.MessageFont
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.messageTextStyle
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.IOException
 
 fun Message.editHistory() = Screen.EditHistory(id, conversation, isEdited, isMoved)
 
@@ -170,7 +158,6 @@ fun EditHistoryScreen(
             TopAppBar(
                 title = { Text(stringResource(title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack) },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulixTheme.colors.feedTopBar),
             )
         },
         containerColor = ZulixTheme.colors.feedBackground,
@@ -213,7 +200,7 @@ private fun Version(version: MessageVersion, realm: RealmState) = Column(Modifie
         realm,
         Modifier.topicBar(),
     )
-    CompositionLocalProvider(LocalTextStyle provides MessageFont.ROBOTO.text.copy(color = colors.text)) {
+    CompositionLocalProvider(LocalTextStyle provides MessageFont.ROBOTO.text.copy(color = MaterialTheme.colorScheme.onSurface)) {
         Column(
             Modifier.fillMaxWidth()
                 .background(colors.messageBackground)
@@ -228,7 +215,7 @@ private fun Version(version: MessageVersion, realm: RealmState) = Column(Modifie
                 Place(R.string.edit_history_topic, move, isItalic = String::isEmpty, topicOf = { it }, name = realm::topicName)
             }
             version.content?.let {
-                CompositionLocalProvider(LocalTextStyle provides messageTextStyle.copy(color = colors.text)) {
+                CompositionLocalProvider(LocalTextStyle provides messageTextStyle.copy(color = MaterialTheme.colorScheme.onSurface)) {
                     MessageContentView(it.content)
                 }
             }
@@ -268,7 +255,7 @@ private fun VersionHeader(version: MessageVersion, realm: RealmState, modifier: 
             fontWeight = FontWeight.SemiBold,
             style = MaterialTheme.typography.bodyLarge,
         )
-        Text(time, color = ZulixTheme.colors.textMuted, style = MaterialTheme.typography.bodySmall)
+        Text(time, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
     }
 }
 

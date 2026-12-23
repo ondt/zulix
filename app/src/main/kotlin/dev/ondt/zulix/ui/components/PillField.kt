@@ -28,18 +28,12 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
-import dev.ondt.zulix.ui.theme.ZulixTheme
 
-/** A top bar that is a [PillField], with the screen's own color as its [background] unless told otherwise. */
+/** A top bar that is a [PillField]. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FieldTopBar(
-    start: @Composable RowScope.() -> Unit = {},
-    hasStart: Boolean = false,
-    background: Color = ZulixTheme.colors.background,
-    field: @Composable RowScope.() -> Unit,
-) = Row(
-    Modifier.fillMaxWidth().background(background).windowInsetsPadding(TopAppBarDefaults.windowInsets)
+fun FieldTopBar(start: @Composable RowScope.() -> Unit = {}, hasStart: Boolean = false, field: @Composable RowScope.() -> Unit) = Row(
+    Modifier.fillMaxWidth().windowInsetsPadding(TopAppBarDefaults.windowInsets)
         .heightIn(min = TopAppBarDefaults.TopAppBarExpandedHeight)
         .padding(start = if (hasStart) 4.dp else GroupMargin, end = GroupMargin, top = 4.dp, bottom = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
@@ -61,13 +55,13 @@ fun PillField(
     modifier: Modifier = Modifier,
     imeAction: ImeAction = ImeAction.Done,
     onKeyboardAction: KeyboardActionHandler? = null,
-    container: Color = if (isActive) ZulixTheme.colors.searchFieldActive else ZulixTheme.colors.searchField,
-    activeContainer: Color = ZulixTheme.colors.searchFieldActive,
+    container: Color = if (isActive) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainerHigh,
+    activeContainer: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
     end: (@Composable () -> Unit)? = null,
     start: @Composable () -> Unit,
 ) {
-    val colors = ZulixTheme.colors
-    val quiet = colors.text.copy(alpha = 0.7f)
+    val colors = MaterialTheme.colorScheme
+    val quiet = colors.onSurfaceVariant
     TextField(
         state,
         modifier,
@@ -92,10 +86,10 @@ fun PillField(
             unfocusedIndicatorColor = Color.Transparent,
             focusedPlaceholderColor = quiet,
             unfocusedPlaceholderColor = quiet,
-            focusedLeadingIconColor = colors.text,
+            focusedLeadingIconColor = colors.onSurface,
             unfocusedLeadingIconColor = quiet,
-            focusedTrailingIconColor = colors.text,
-            unfocusedTrailingIconColor = colors.text,
+            focusedTrailingIconColor = colors.onSurface,
+            unfocusedTrailingIconColor = colors.onSurface,
         ),
     )
 }

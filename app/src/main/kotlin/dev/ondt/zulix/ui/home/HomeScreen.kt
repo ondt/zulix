@@ -234,13 +234,12 @@ fun HomeContent(
             }
         },
         snackbarHost = { SnackbarHost(snackbar) },
-        containerColor = ZulixTheme.colors.background,
     ) { padding ->
         // Each tab brings its own top bar, so only the tabs below it are taken care of here.
         val below = PaddingValues(bottom = padding.calculateBottomPadding())
         val direction = LocalLayoutDirection.current
         val sides = PaddingValues(start = padding.calculateStartPadding(direction), end = padding.calculateEndPadding(direction))
-        TabCrossfade(tabSwitch, ZulixTheme.colors.background, Modifier.padding(below).consumeWindowInsets(below)) { tab ->
+        TabCrossfade(tabSwitch, MaterialTheme.colorScheme.surface, Modifier.padding(below).consumeWindowInsets(below)) { tab ->
             val tabReselected = remember(tab) { reselected.filter { it == tab }.map { } }
             Box(Modifier.fillMaxSize()) {
                 CompositionLocalProvider(LocalTabReselected provides tabReselected) {
@@ -256,9 +255,9 @@ fun HomeContent(
                                 val moreScroll = if (tab == HomeView.MORE) rememberTabScrollState() else null
                                 val inboxList = if (tab == HomeView.INBOX) rememberTabListState() else null
                                 if (moreScroll != null) {
-                                    PageTopBar(stringResource(tab.title), moreScroll.canScrollBackward, onBack = null)
+                                    PageTopBar(stringResource(tab.title), onBack = null)
                                 } else if (inboxList != null) {
-                                    InboxTopBar(state, inboxList, onBack = null)
+                                    InboxTopBar(state, onBack = null)
                                 } else {
                                     HomeTopBar(tab, onBack = null)
                                 }
@@ -332,10 +331,9 @@ fun HomeListContent(
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
     inboxList: LazyListState? = if (view == HomeView.INBOX) rememberLazyListState() else null,
 ) = Scaffold(
-    topBar = { if (inboxList != null) InboxTopBar(state, inboxList, onBack) else HomeTopBar(view, onBack) },
+    topBar = { if (inboxList != null) InboxTopBar(state, onBack) else HomeTopBar(view, onBack) },
     floatingActionButton = { if (state != null) NewMessageButton(onNavigate) },
     snackbarHost = { SnackbarHost(snackbar) },
-    containerColor = ZulixTheme.colors.background,
 ) { padding ->
     val bars = padding.behindGestureBar()
     Box(Modifier.padding(bars).consumeWindowInsets(bars).fillMaxSize()) {
@@ -361,7 +359,7 @@ fun HomeListContent(
 }
 
 /**
- * In Material's primaryContainer (ZulixColors.fab). The new conversation grows out of it (a
+ * In Material's primaryContainer. The new conversation grows out of it (a
  * container transform).
  */
 @Composable
@@ -463,8 +461,8 @@ private fun HomeNavigation(tabs: List<HomeView>, selected: HomeView, state: Home
         val direction = LocalLayoutDirection.current
         val sides = insets.calculateStartPadding(direction) + insets.calculateEndPadding(direction)
         val sizes = tabSizes(labels.map { it.second }, maxWidth - sides)
-        // Not Material's surfaceContainer, which here is the menus' color, lighter than the lists' top bars.
-        ShortNavigationBar(containerColor = ZulixTheme.colors.navigation) {
+        // Not Material's surfaceContainer: messages and groups have it, and would run into the bar.
+        ShortNavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
             // The bar makes all its items equally wide, so it gets one: this row of all the tabs.
             Row {
                 labels.forEachIndexed { index, (tab, label) ->
@@ -537,9 +535,9 @@ private fun MoreTab(
                 onClick = { onOpen(view) },
                 end = {
                     if (view == HomeView.DRAFTS) {
-                        UnreadCount(draftCount, ZulixTheme.colors.listBadge, description = R.plurals.draft_count)
+                        UnreadCount(draftCount, description = R.plurals.draft_count)
                     } else {
-                        UnreadCount(state.unreadIn(view), ZulixTheme.colors.listBadge)
+                        UnreadCount(state.unreadIn(view))
                     }
                 },
             )
@@ -566,7 +564,11 @@ private fun YourRow(realm: RealmState) {
     Group {
         GroupRow(
             onClick = { openPerson(self.id, null) },
-            lead = { WithPresence({ presence }, ZulixTheme.colors.card) { Avatar(self.avatarUrl?.let { absoluteUrl(it) }, 40.dp) } },
+            lead = {
+                WithPresence({ presence }, MaterialTheme.colorScheme.surfaceContainer) {
+                    Avatar(self.avatarUrl?.let { absoluteUrl(it) }, 40.dp)
+                }
+            },
             below = if (statusText.isEmpty()) null else ({ Text(statusText, maxLines = 2, overflow = TextOverflow.Ellipsis) }),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -585,7 +587,7 @@ private fun FirstConnection(serverAddress: String, error: Throwable?) = Column(
 ) {
     // TalkBack says "Loading" for it and the lines, which it doesn't read; the error it does.
     CircularProgressIndicator(Modifier.loadingSemantics())
-    if (error != null) Text(errorMessage(error), color = ZulixTheme.colors.textMuted, textAlign = TextAlign.Center)
+    if (error != null) Text(errorMessage(error), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
     // The steps, if they're on, stay through an error: the next try is the same step.
     StartupTasks(fallback = if (error == null) stringResource(R.string.connecting, serverAddress) else null)
 }
@@ -605,7 +607,7 @@ internal fun SectionTitle(text: AnnotatedString, modifier: Modifier = Modifier) 
     text,
     modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 6.dp).semantics { heading() },
     style = MaterialTheme.typography.titleSmall,
-    color = ZulixTheme.colors.sectionHeading,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
 )
 
 @Composable
@@ -639,7 +641,7 @@ internal fun ChannelLabel(channel: Channel?, modifier: Modifier = Modifier, with
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.bodySmall,
-            color = ZulixTheme.colors.textMuted,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (channel?.isArchived == true) {
             Spacer(Modifier.width(4.dp))
@@ -695,7 +697,7 @@ internal fun DirectAvatar(
     size: Int,
     presenceOf: ((User) -> PresenceStatus?)? = null,
     /** What the picture is on, drawn around the presence dot. */
-    background: Color = ZulixTheme.colors.row,
+    background: Color = MaterialTheme.colorScheme.surfaceContainer,
 ) {
     if (conversation.otherUserIds.size > 1) {
         GroupSquare(size.dp)

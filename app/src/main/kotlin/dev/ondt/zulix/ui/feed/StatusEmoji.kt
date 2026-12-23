@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -24,7 +25,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.session.RealmState
-import dev.ondt.zulix.ui.theme.ZulixTheme
 import java.text.Collator
 
 /** The emoji of someone's status, ready to draw after their name. */
@@ -51,7 +51,7 @@ fun StatusEmojiView(status: StatusEmoji, modifier: Modifier = Modifier, fontSize
     val density = LocalDensity.current
     if (status.asText) {
         // With the plain text emoji set it's the emoji's name, as there.
-        Text(":${status.emoji.name}:", modifier.padding(start = 3.dp), maxLines = 1, color = ZulixTheme.colors.textMuted)
+        Text(":${status.emoji.name}:", modifier.padding(start = 3.dp), maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant)
     } else {
         val size = with(density) { (fontSize * SIZE_EM).toDp() }
         val gap = with(density) { (fontSize * GAP_EM).toDp() }

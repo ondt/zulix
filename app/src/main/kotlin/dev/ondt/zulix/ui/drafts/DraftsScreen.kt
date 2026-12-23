@@ -249,7 +249,7 @@ fun DraftsContent(
                             Text(
                                 note,
                                 Modifier.padding(start = SidePadding, end = SidePadding, top = 12.dp),
-                                color = ZulixTheme.colors.textMuted,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         }
@@ -338,7 +338,7 @@ private fun draftsFrom(conversation: Conversation, realm: RealmState): Annotated
     conversation is Conversation.Topic ->
         stringResource(R.string.drafts_from, composeTarget(conversation, realm)).withTopicCheck(
             conversation.topic,
-            ZulixTheme.colors.textMuted,
+            MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
     conversation is Conversation.Direct && conversation.otherUserIds.isNotEmpty() ->
@@ -360,7 +360,7 @@ private fun DraftsTopBar(onBack: (() -> Unit)?, hasDrafts: Boolean, onSelectAll:
                 DropdownMenu(isOpen, { isOpen = false }) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.drafts_select_all)) },
-                        leadingIcon = { AppIcon(R.drawable.ic_check, tint = ZulixTheme.colors.menuIcon) },
+                        leadingIcon = { AppIcon(R.drawable.ic_check, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                         onClick = {
                             isOpen = false
                             onSelectAll()
@@ -368,7 +368,7 @@ private fun DraftsTopBar(onBack: (() -> Unit)?, hasDrafts: Boolean, onSelectAll:
                     )
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.drafts_delete_all)) },
-                        leadingIcon = { AppIcon(R.drawable.ic_trash, tint = ZulixTheme.colors.menuIcon) },
+                        leadingIcon = { AppIcon(R.drawable.ic_trash, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                         onClick = {
                             isOpen = false
                             onDeleteAll()
@@ -378,7 +378,6 @@ private fun DraftsTopBar(onBack: (() -> Unit)?, hasDrafts: Boolean, onSelectAll:
             }
         }
     },
-    colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulixTheme.colors.feedTopBar),
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -390,7 +389,7 @@ private fun SelectionTopBar(count: Int, onCancel: () -> Unit, onSelectAll: (() -
         if (onSelectAll != null) AppIconButton(R.drawable.ic_check, stringResource(R.string.drafts_select_all), onSelectAll)
         AppIconButton(R.drawable.ic_trash, stringResource(R.string.delete), onDelete)
     },
-    colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulixTheme.colors.composeArea),
+    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
 )
 
 @Composable
@@ -399,7 +398,7 @@ private fun DeleteAllDialog(onDismiss: () -> Unit, onDelete: () -> Unit) = Alert
     title = { Text(stringResource(R.string.drafts_delete_all)) },
     text = { Text(stringResource(R.string.drafts_delete_all_text)) },
     confirmButton = {
-        TextButton(onDelete, colors = ButtonDefaults.textButtonColors(contentColor = ZulixTheme.colors.error)) {
+        TextButton(onDelete, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
             Text(stringResource(R.string.delete))
         }
     },
@@ -422,13 +421,13 @@ private fun DraftItem(
     modifier: Modifier,
 ) {
     val colors = ZulixTheme.colors
-    val background = if (isSelected == true) colors.inputPill else colors.messageBackground
+    val background = if (isSelected == true) MaterialTheme.colorScheme.secondaryContainer else colors.messageBackground
     Column(modifier.fillMaxWidth().background(background)) {
         Box {
             // Said and touched as one, by the box over them: links and pictures don't open here.
             Column(Modifier.clearAndSetSemantics {}) {
                 DraftHeader(draft.conversation, realm, isSelected)
-                CompositionLocalProvider(LocalTextStyle provides messageTextStyle.copy(color = colors.text)) {
+                CompositionLocalProvider(LocalTextStyle provides messageTextStyle.copy(color = MaterialTheme.colorScheme.onSurface)) {
                     Box(Modifier.padding(start = SidePadding, end = SidePadding, top = 8.dp).fillMaxWidth().fadingOut(background)) {
                         if (content != null) MessageContentView(content) else Text(draft.text.trim())
                     }
@@ -456,7 +455,7 @@ private fun DraftItem(
             Text(
                 Times.listStamp(draft.updatedAt, LocalContentEnvironment.current.use24HourTime),
                 Modifier.weight(1f),
-                color = colors.textMuted,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,
             )
             if (isSelected == null) {
@@ -472,9 +471,14 @@ private fun DraftItem(
                             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) onCopied()
                         }
                     },
-                    tint = colors.icon,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                AppIconButton(R.drawable.ic_trash, stringResource(R.string.delete), onDelete, tint = colors.icon)
+                AppIconButton(
+                    R.drawable.ic_trash,
+                    stringResource(R.string.delete),
+                    onDelete,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
@@ -505,7 +509,7 @@ private fun DraftHeader(conversation: Conversation, realm: RealmState, isSelecte
                 AppIcon(R.drawable.ic_chevron_right, size = 14.dp, tint = colors.recipientBarChevron)
             }
 
-            is Conversation.Direct -> AppIcon(R.drawable.ic_user, size = 17.dp, tint = colors.text)
+            is Conversation.Direct -> AppIcon(R.drawable.ic_user, size = 17.dp, tint = MaterialTheme.colorScheme.onSurface)
         }
         val (name, icons) = recipientBarName(conversation, realm)
         Text(

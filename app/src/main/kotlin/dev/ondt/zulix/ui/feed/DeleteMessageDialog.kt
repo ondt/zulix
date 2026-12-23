@@ -8,6 +8,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -25,7 +26,6 @@ import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.ServerRequest
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.home.loadingSemantics
-import dev.ondt.zulix.ui.theme.ZulixTheme
 
 /**
  * Asks before [message] is deleted, in the web app's words (message_delete.ts delete_message), and
@@ -55,7 +55,7 @@ fun DeleteMessageDialog(message: Message, request: ServerRequest, viewModel: Fee
                 stringResource(R.string.delete),
                 request.isRunning,
                 { request.start { viewModel.delete(message) } },
-                color = ZulixTheme.colors.error,
+                color = MaterialTheme.colorScheme.error,
             )
         },
         dismissButton = { TextButton(::close, enabled = !request.isRunning) { Text(stringResource(R.string.cancel)) } },

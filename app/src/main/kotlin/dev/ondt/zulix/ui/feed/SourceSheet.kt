@@ -42,7 +42,7 @@ import dev.ondt.zulix.ui.components.ServerContentView
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.theme.ZulixTheme
-import dev.ondt.zulix.ui.theme.filledButtonColors
+import dev.ondt.zulix.ui.theme.mainButtonColors
 import dev.ondt.zulix.ui.theme.messageTextStyle
 import kotlinx.coroutines.launch
 import java.io.IOException
@@ -73,9 +73,9 @@ fun SourceSheet(source: ServerContent<String>, copy: suspend (String) -> Unit, o
             stringResource(R.string.source_title),
             Modifier.padding(horizontal = 20.dp).padding(bottom = 12.dp).semantics { heading() },
             style = MaterialTheme.typography.titleMedium,
-            color = ZulixTheme.colors.textStrong,
+            color = MaterialTheme.colorScheme.onSurface,
         )
-        HorizontalDivider(color = ZulixTheme.colors.divider)
+        HorizontalDivider()
         // The buttons keep their place below a long text, which scrolls.
         // The sheet grows smoothly to its height as it comes in.
         Box(Modifier.weight(1f, fill = false).animateContentSize()) {
@@ -85,19 +85,19 @@ fun SourceSheet(source: ServerContent<String>, copy: suspend (String) -> Unit, o
                         text,
                         Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
                         style = messageTextStyle,
-                        color = ZulixTheme.colors.text,
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                 }
             }
         }
-        HorizontalDivider(color = ZulixTheme.colors.divider)
+        HorizontalDivider()
         FlowRow(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
         ) {
             TextButton({ close() }) { Text(stringResource(R.string.close)) }
             source.value?.let { text ->
-                Button({ close { copy(text) } }, colors = filledButtonColors()) { Text(stringResource(R.string.source_copy)) }
+                Button({ close { copy(text) } }, colors = mainButtonColors()) { Text(stringResource(R.string.source_copy)) }
             }
         }
     }

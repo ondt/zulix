@@ -71,7 +71,6 @@ import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.home.loadingSemantics
 import dev.ondt.zulix.ui.theme.ZulixTheme
-import dev.ondt.zulix.ui.theme.textFieldColors
 import dev.ondt.zulix.ui.widget.LocalWidgetHost
 import dev.ondt.zulix.ui.widget.copyText
 
@@ -137,10 +136,8 @@ private fun ReportForm(report: MessageReport, realm: RealmState, onSubmit: () ->
             actions = {
                 RequestButton(stringResource(R.string.report_submit), report.request.isRunning, onSubmit, enabled = report.canSubmit)
             },
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulixTheme.colors.navigation),
         )
     },
-    containerColor = ZulixTheme.colors.background,
 ) { padding ->
     Column(
         Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize().imePadding(),
@@ -178,7 +175,11 @@ private fun Preview(report: MessageReport, realm: RealmState) {
         "${message.senderName}, $time"
     }
     Column(
-        Modifier.fillMaxWidth().clip(shape).background(messageBackground(item)).border(1.dp, ZulixTheme.colors.divider, shape),
+        Modifier.fillMaxWidth().clip(shape).background(messageBackground(item)).border(
+            1.dp,
+            MaterialTheme.colorScheme.outlineVariant,
+            shape,
+        ),
     ) {
         RecipientHeader(message.conversation, Times.day(message.sentAt), realm, showChannel = true, onClick = null)
         Box(Modifier.clearAndSetSemantics { contentDescription = description }) {
@@ -233,6 +234,5 @@ private fun Explanation(report: MessageReport) = Column(verticalArrangement = Ar
         },
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
         lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 4, maxHeightInLines = 8),
-        colors = textFieldColors(),
     )
 }

@@ -26,7 +26,6 @@ import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.data.LoginException
 import dev.ondt.zulix.ui.home.loadingSemantics
-import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.isActive
@@ -126,12 +125,14 @@ fun RequestError(text: String, modifier: Modifier = Modifier, style: TextStyle =
 
 @Composable
 private fun RequestError(text: AnnotatedString, modifier: Modifier, style: TextStyle = LocalTextStyle.current) =
-    Text(text, modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = ZulixTheme.colors.error, style = style)
+    Text(text, modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error, style = style)
 
 /** [RequestError] for a form with its button in the top bar. It goes above what scrolls, so it's in view wherever you are. */
 @Composable
 fun RequestErrorBanner(text: String) = RequestErrorBanner(AnnotatedString(text))
 
 @Composable
-fun RequestErrorBanner(text: AnnotatedString) =
-    RequestError(text, Modifier.fillMaxWidth().background(ZulixTheme.colors.errorBackground).padding(horizontal = 16.dp, vertical = 12.dp))
+fun RequestErrorBanner(text: AnnotatedString) = RequestError(
+    text,
+    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.errorContainer).padding(horizontal = 16.dp, vertical = 12.dp),
+)

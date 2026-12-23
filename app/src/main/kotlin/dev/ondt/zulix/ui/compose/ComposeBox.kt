@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -99,8 +100,8 @@ fun ComposeBox(
  */
 @Composable
 fun NoPostingNotice(reason: String, draftCount: Int, onViewDrafts: () -> Unit) =
-    Column(Modifier.fillMaxWidth().background(ZulixTheme.colors.composeArea)) {
-        HorizontalDivider(color = ZulixTheme.colors.divider)
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
+        HorizontalDivider()
         Row(
             // As tall as the compose box with a line of text.
             Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 16.dp),
@@ -110,7 +111,7 @@ fun NoPostingNotice(reason: String, draftCount: Int, onViewDrafts: () -> Unit) =
             Text(
                 reason,
                 Modifier.weight(1f).padding(vertical = 8.dp),
-                color = ZulixTheme.colors.textMuted,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyMedium,
             )
             if (draftCount > 0) TextButton(onViewDrafts) { Text(stringResource(R.string.view_drafts)) }
@@ -124,7 +125,6 @@ fun NoPostingNotice(reason: String, draftCount: Int, onViewDrafts: () -> Unit) =
 @Composable
 fun SendOptions(draftCount: Int, canStartNew: () -> Boolean, onViewDrafts: () -> Unit, onStartNew: () -> Unit) {
     var isOpen by remember { mutableStateOf(false) }
-    val colors = ZulixTheme.colors
     Box {
         val label = stringResource(R.string.send_options)
         Box(
@@ -134,12 +134,12 @@ fun SendOptions(draftCount: Int, canStartNew: () -> Boolean, onViewDrafts: () ->
                 .clickable(onClickLabel = null, role = Role.Button) { isOpen = true }
                 .semantics { contentDescription = label },
             contentAlignment = Alignment.Center,
-        ) { AppIcon(R.drawable.ic_more_vertical, tint = colors.icon) }
+        ) { AppIcon(R.drawable.ic_more_vertical, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
         DropdownMenu(isOpen, { isOpen = false }) {
             if (canStartNew()) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.draft_save_and_start_new)) },
-                    leadingIcon = { AppIcon(R.drawable.ic_file_check, tint = colors.menuIcon) },
+                    leadingIcon = { AppIcon(R.drawable.ic_file_check, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                     onClick = {
                         isOpen = false
                         onStartNew()
@@ -148,8 +148,8 @@ fun SendOptions(draftCount: Int, canStartNew: () -> Boolean, onViewDrafts: () ->
             }
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.view_drafts)) },
-                leadingIcon = { AppIcon(R.drawable.ic_drafts, tint = colors.menuIcon) },
-                trailingIcon = { UnreadCount(draftCount, colors.listBadge, description = R.plurals.drafts_for_conversation) },
+                leadingIcon = { AppIcon(R.drawable.ic_drafts, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                trailingIcon = { UnreadCount(draftCount, description = R.plurals.drafts_for_conversation) },
                 onClick = {
                     isOpen = false
                     onViewDrafts()
@@ -163,7 +163,7 @@ fun SendOptions(draftCount: Int, canStartNew: () -> Boolean, onViewDrafts: () ->
 private fun QuotingNotice() = Text(
     stringResource(R.string.quoting),
     Modifier.padding(start = 16.dp, top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
-    color = ZulixTheme.colors.textMuted,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
     style = MaterialTheme.typography.bodySmall,
 )
 
@@ -175,8 +175,8 @@ internal fun ComposeButton(onClick: () -> Unit, enabled: Boolean, content: @Comp
     enabled = enabled,
     shape = RoundedCornerShape(6.dp),
     colors = IconButtonDefaults.filledIconButtonColors(
-        containerColor = ZulixTheme.colors.sendButton,
-        contentColor = ZulixTheme.colors.onSendButton,
+        containerColor = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
     ),
     content = content,
 )
@@ -195,28 +195,27 @@ internal fun ComposeArea(
     header: @Composable () -> Unit = {},
     button: @Composable (isTooLong: Boolean) -> Unit,
 ) {
-    val colors = ZulixTheme.colors
     val latestRealm by rememberUpdatedState(realm)
     val query by remember { derivedStateOf { state.selection.takeIf { it.collapsed }?.let { findQuery(state.text, it.start) } } }
     val suggestions by remember { derivedStateOf { query?.let(latestRealm::suggest).orEmpty() } }
     val excess = state.text.codePointCount() - realm.maxMessageLength
 
-    Column(modifier.fillMaxWidth().background(colors.composeArea)) {
+    Column(modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
         AnimatedVisibility(suggestions.isNotEmpty() && !readOnly) {
             Column(Modifier.fillMaxWidth().heightIn(max = 220.dp).verticalScroll(rememberScrollState())) {
-                HorizontalDivider(color = colors.divider)
+                HorizontalDivider()
                 suggestions.forEach { suggestion ->
                     SuggestionRow(suggestion, realm) { query?.let { state.complete(it, suggestion) } }
                 }
             }
         }
-        HorizontalDivider(color = colors.divider)
+        HorizontalDivider()
         header()
         if (excess > 0) {
             Text(
                 pluralStringResource(R.plurals.message_too_long, excess, excess),
                 Modifier.padding(start = 16.dp, top = 8.dp),
-                color = colors.error,
+                color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodySmall,
             )
         }
@@ -225,24 +224,24 @@ internal fun ComposeArea(
                 state = state,
                 modifier = Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = label },
                 readOnly = readOnly,
-                textStyle = MessageFont.ROBOTO.text.copy(color = colors.text),
+                textStyle = MessageFont.ROBOTO.text.copy(color = MaterialTheme.colorScheme.onSurface),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 8),
-                cursorBrush = SolidColor(colors.brandText),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 decorator = { field ->
                     Box(
                         Modifier
                             .heightIn(min = 44.dp)
                             .clip(RoundedCornerShape(6.dp))
-                            .background(colors.composeField)
-                            .border(1.dp, if (excess > 0) colors.error else colors.composeBorder, RoundedCornerShape(6.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                            .border(1.dp, if (excess > 0) MaterialTheme.colorScheme.error else Color.Transparent, RoundedCornerShape(6.dp))
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         contentAlignment = Alignment.CenterStart,
                     ) {
                         if (state.text.isEmpty()) {
                             Text(
                                 placeholder,
-                                color = colors.textMuted,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 style = MessageFont.ROBOTO.text,

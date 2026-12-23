@@ -42,7 +42,6 @@ import dev.ondt.zulix.ui.components.ChannelSquare
 import dev.ondt.zulix.ui.components.ChoiceGroup
 import dev.ondt.zulix.ui.components.rememberNotYet
 import dev.ondt.zulix.ui.components.topicNameText
-import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.launch
 
 /**
@@ -74,7 +73,7 @@ internal fun TopicSheet(
     val topic = conversation as? Conversation.Topic
     val channel = topic?.let { realm.channel(it.channelId) }
     val isOpen = channel?.isArchived == false
-    AppBottomSheet(onDismiss, sheet, ZulixTheme.colors.sheet) {
+    AppBottomSheet(onDismiss, sheet) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
             Text(
                 conversationName(conversation, realm),
@@ -154,7 +153,7 @@ private fun TopicActions(
         realm.canMoveWithin(channel) -> R.string.topic_rename
         else -> return
     }
-    HorizontalDivider(Modifier.padding(vertical = 8.dp), color = ZulixTheme.colors.divider)
+    HorizontalDivider(Modifier.padding(vertical = 8.dp))
     SheetAction(move, R.drawable.ic_symbol_drive_file_move, notYet)
 }
 
@@ -164,7 +163,7 @@ private fun SheetAction(text: Int, @DrawableRes icon: Int, onClick: () -> Unit) 
     horizontalArrangement = Arrangement.spacedBy(16.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    AppIcon(icon, size = 24.dp, tint = ZulixTheme.colors.textMuted)
+    AppIcon(icon, size = 24.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     Text(stringResource(text), style = MaterialTheme.typography.bodyLarge)
 }
 

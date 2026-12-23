@@ -98,7 +98,7 @@ fun EditBox(
                 if (edit.isSaving) {
                     CircularProgressIndicator(
                         Modifier.size(20.dp).semantics { contentDescription = saving },
-                        color = ZulixTheme.colors.textMuted,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         strokeWidth = 2.dp,
                     )
                 } else {
@@ -115,15 +115,13 @@ private fun EditBanner(edit: MessageEdit, timeLeft: Duration?, onCancel: () -> U
     horizontalArrangement = Arrangement.spacedBy(12.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    val colors = ZulixTheme.colors
     val small = MaterialTheme.typography.bodySmall
-    AppIcon(R.drawable.ic_edit, size = 18.dp, tint = colors.icon)
+    AppIcon(R.drawable.ic_edit, size = 18.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
         Text(
             stringResource(R.string.edit_banner),
             Modifier.semantics { heading() },
             style = MaterialTheme.typography.labelLarge,
-            color = colors.textStrong,
         )
         val error = edit.error
         val problem = when {
@@ -141,17 +139,17 @@ private fun EditBanner(edit: MessageEdit, timeLeft: Duration?, onCancel: () -> U
             else -> stringResource(R.string.edit_failed, errorMessage(error))
         }
         if (problem != null) {
-            Text(problem, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, colors.error, style = small)
+            Text(problem, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, MaterialTheme.colorScheme.error, style = small)
         }
         if (timeLeft == Duration.ZERO) {
             Text(
                 stringResource(R.string.edit_time_up),
                 Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                colors.error,
+                MaterialTheme.colorScheme.error,
                 style = small,
             )
         } else if (timeLeft != null && !edit.isDeleted) {
-            Text(timerText(timeLeft), color = colors.textMuted, style = small)
+            Text(timerText(timeLeft), color = MaterialTheme.colorScheme.onSurfaceVariant, style = small)
         }
     }
     if (edit.source == null && edit.error != null) TextButton(onRetry) { Text(stringResource(R.string.retry)) }

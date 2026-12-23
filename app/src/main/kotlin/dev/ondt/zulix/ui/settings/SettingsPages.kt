@@ -61,7 +61,6 @@ import dev.ondt.zulix.ui.theme.FeedLook
 import dev.ondt.zulix.ui.theme.FeedLookViewModel
 import dev.ondt.zulix.ui.theme.MessageFont
 import dev.ondt.zulix.ui.theme.MessageFontViewModel
-import dev.ondt.zulix.ui.theme.ZulixTheme
 
 // region Zulip account
 
@@ -110,7 +109,7 @@ fun AccountSettingsContent(
 }
 
 @Composable
-private fun ErrorNote(text: String) = GroupNote(text, color = ZulixTheme.colors.error)
+private fun ErrorNote(text: String) = GroupNote(text, color = MaterialTheme.colorScheme.error)
 
 /** The web app's "Emoji theme" setting: each set the server offers, with a few emoji drawn in it. */
 @Composable
@@ -466,8 +465,8 @@ private fun ChoiceRow(title: String, isSelected: Boolean, summary: String?, onSe
 ) {
     RadioButton(isSelected, onClick = null)
     Column(Modifier.weight(1f)) {
-        Text(title, style = MaterialTheme.typography.bodyLarge, color = ZulixTheme.colors.text)
-        summary?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = ZulixTheme.colors.textMuted) }
+        Text(title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+        summary?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
 

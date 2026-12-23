@@ -3,6 +3,7 @@ package dev.ondt.zulix.ui.components
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -12,12 +13,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick as onClickAction
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
-import dev.ondt.zulix.ui.theme.ZulixTheme
 import sh.calvin.reorderable.ReorderableColumn
-import androidx.compose.ui.semantics.onClick as onClickAction
 
 /**
  * Rows of a [Group] to reorder, and to remove unless [canRemove] is false. Drag a handle, or tap it for the same moves in a menu. A
@@ -71,7 +71,7 @@ fun <T> ReorderableRows(
                         stringResource(R.string.remove_tab, title),
                         { onChange(rows - row) },
                         enabled = canBeEmpty || rows.size > 1,
-                        tint = ZulixTheme.colors.textMuted,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         iconSize = 24.dp,
                     )
                 }
@@ -83,7 +83,7 @@ fun <T> ReorderableRows(
                         { isOpen = true },
                         Modifier.draggableHandle(),
                         enabled = rows.size > 1,
-                        tint = ZulixTheme.colors.textMuted,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         iconSize = 24.dp,
                     )
                     AppMenu(
@@ -110,6 +110,6 @@ fun AddButton(title: String, onAdd: () -> Unit, isEnabled: Boolean) = AppIconBut
     stringResource(R.string.add_tab, title),
     onAdd,
     enabled = isEnabled,
-    tint = ZulixTheme.colors.textMuted,
+    tint = MaterialTheme.colorScheme.onSurfaceVariant,
     iconSize = 24.dp,
 )

@@ -64,7 +64,7 @@ import dev.ondt.zulix.ui.content.copiedText
 import dev.ondt.zulix.ui.content.select
 import dev.ondt.zulix.ui.content.selectable
 import dev.ondt.zulix.ui.theme.ZulixTheme
-import dev.ondt.zulix.ui.theme.filledButtonColors
+import dev.ondt.zulix.ui.theme.mainButtonColors
 import dev.ondt.zulix.ui.theme.messageTextStyle
 import kotlinx.coroutines.launch
 
@@ -99,15 +99,15 @@ fun SelectTextSheet(message: Message, text: String, onDismiss: () -> Unit) {
             stringResource(R.string.action_select_text),
             Modifier.padding(horizontal = 20.dp).semantics { heading() },
             style = MaterialTheme.typography.titleMedium,
-            color = ZulixTheme.colors.textStrong,
+            color = MaterialTheme.colorScheme.onSurface,
         )
         Text(
             stringResource(R.string.select_text_hint),
             Modifier.padding(horizontal = 20.dp).padding(bottom = 12.dp),
             style = MaterialTheme.typography.bodySmall,
-            color = ZulixTheme.colors.textMuted,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        HorizontalDivider(color = ZulixTheme.colors.divider)
+        HorizontalDivider()
         val context = LocalContext.current
         val share = stringResource(R.string.select_text_share)
         val clipboard = LocalClipboard.current
@@ -159,7 +159,7 @@ fun SelectTextSheet(message: Message, text: String, onDismiss: () -> Unit) {
                                 LocalContentEnvironment provides textOnly,
                                 LocalMessageContext provides MessageContext.of(message.flags, isMentionTinted = false),
                                 LocalIsSelectable provides true,
-                                LocalTextStyle provides messageTextStyle.copy(color = ZulixTheme.colors.text),
+                                LocalTextStyle provides messageTextStyle.copy(color = MaterialTheme.colorScheme.onSurface),
                             ) {
                                 val place = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)
                                 if (message.submessages.isEmpty()) {
@@ -185,7 +185,7 @@ fun SelectTextSheet(message: Message, text: String, onDismiss: () -> Unit) {
                 selectedText = place?.text.orEmpty()
             }
         }
-        HorizontalDivider(color = ZulixTheme.colors.divider)
+        HorizontalDivider()
         FlowRow(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
@@ -194,7 +194,7 @@ fun SelectTextSheet(message: Message, text: String, onDismiss: () -> Unit) {
             Button(
                 { close(::copySelected) },
                 enabled = selection.selectedTexts.isNotEmpty(),
-                colors = filledButtonColors(),
+                colors = mainButtonColors(),
             ) { Text(stringResource(R.string.source_copy)) }
         }
     }

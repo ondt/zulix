@@ -6,6 +6,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -15,20 +16,25 @@ import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.ui.feed.ListRow
-import dev.ondt.zulix.ui.theme.ZulixTheme
 
 /** The card's last row: mutes [user], or unmutes them. */
 @Composable
 internal fun MuteRow(user: User, isMuted: Boolean, onClick: () -> Unit) {
-    val colors = ZulixTheme.colors
-    HorizontalDivider(Modifier.padding(vertical = 4.dp), color = colors.divider)
+    val colors = MaterialTheme.colorScheme
+    HorizontalDivider(Modifier.padding(vertical = 4.dp))
     val label = when {
         isMuted && user.isBot -> R.string.person_unmute_bot
         isMuted -> R.string.person_unmute
         user.isBot -> R.string.person_mute_bot
         else -> R.string.person_mute
     }
-    ListRow(if (isMuted) R.drawable.ic_eye else R.drawable.ic_hide, stringResource(label), colors.menuIcon, colors.text, onClick)
+    ListRow(
+        if (isMuted) R.drawable.ic_eye else R.drawable.ic_hide,
+        stringResource(label),
+        colors.onSurfaceVariant,
+        colors.onSurface,
+        onClick,
+    )
 }
 
 /** Asks before [name] is muted, in the web app's words (confirm_mute_user.hbs). */

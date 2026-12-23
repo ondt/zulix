@@ -34,7 +34,7 @@ import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.components.withTopicCheck
 import dev.ondt.zulix.ui.theme.SourceCode
 import dev.ondt.zulix.ui.theme.ZulixTheme
-import dev.ondt.zulix.ui.theme.filledButtonColors
+import dev.ondt.zulix.ui.theme.mainButtonColors
 import kotlinx.coroutines.launch
 import java.time.Instant
 
@@ -67,9 +67,9 @@ fun MessageDetailsSheet(
             stringResource(R.string.message_details),
             Modifier.padding(horizontal = 20.dp).padding(bottom = 12.dp).semantics { heading() },
             style = MaterialTheme.typography.titleMedium,
-            color = ZulixTheme.colors.textStrong,
+            color = MaterialTheme.colorScheme.onSurface,
         )
-        HorizontalDivider(color = ZulixTheme.colors.divider)
+        HorizontalDivider()
         // The buttons keep their place below a long text, which scrolls.
         Column(Modifier.weight(1f, fill = false).fillMaxWidth()) {
             SelectionContainer(Modifier.verticalScroll(rememberScrollState())) {
@@ -77,17 +77,17 @@ fun MessageDetailsSheet(
                     remember(text) { text.withTopicCheck((message.conversation as? Conversation.Topic)?.topic) },
                     Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
                     style = MaterialTheme.typography.bodyMedium.copy(fontFamily = SourceCode),
-                    color = ZulixTheme.colors.text,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
             }
         }
-        HorizontalDivider(color = ZulixTheme.colors.divider)
+        HorizontalDivider()
         FlowRow(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
         ) {
             TextButton({ close() }) { Text(stringResource(R.string.close)) }
-            Button({ close { copy(text) } }, colors = filledButtonColors()) { Text(stringResource(R.string.source_copy)) }
+            Button({ close { copy(text) } }, colors = mainButtonColors()) { Text(stringResource(R.string.source_copy)) }
         }
     }
 }

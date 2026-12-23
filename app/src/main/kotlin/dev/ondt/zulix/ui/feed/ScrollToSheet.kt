@@ -85,13 +85,13 @@ fun ScrollToSheet(form: ScrollForm, viewModel: FeedViewModel, onDismiss: () -> U
             Text(
                 stringResource(R.string.scroll_to),
                 Modifier.padding(horizontal = SidePadding).padding(bottom = 8.dp).semantics { heading() },
-                color = ZulixTheme.colors.textStrong,
+                color = MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.titleMedium,
             )
             form.request.error?.let {
                 RequestError(errorMessage(it), Modifier.padding(horizontal = SidePadding).padding(bottom = 8.dp))
             }
-            HorizontalDivider(color = ZulixTheme.colors.divider)
+            HorizontalDivider()
             for (day in listOf(null) + form.days) {
                 Choice(
                     day?.let { Times.longDate(it) } ?: stringResource(R.string.scroll_to_oldest),
@@ -99,7 +99,7 @@ fun ScrollToSheet(form: ScrollForm, viewModel: FeedViewModel, onDismiss: () -> U
                     isRunning = form.request.isRunning && form.asked == day,
                 ) { form.go(day, viewModel) }
             }
-            HorizontalDivider(color = ZulixTheme.colors.divider)
+            HorizontalDivider()
             val isOwnRunning = form.request.isRunning && form.asked.let { it != null && it !in form.days }
             Choice(stringResource(R.string.scroll_to_pick), isIdle, isOwnRunning) { form.isPicking = true }
         }

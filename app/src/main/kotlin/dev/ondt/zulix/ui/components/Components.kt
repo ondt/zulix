@@ -7,6 +7,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,6 +45,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -73,7 +75,6 @@ import dev.ondt.zulix.data.LoginException
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.home.ChannelAction
 import dev.ondt.zulix.ui.home.ChannelTouch
-import dev.ondt.zulix.ui.theme.BadgeColors
 import dev.ondt.zulix.ui.theme.Roboto
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.mainButtonColors
@@ -171,34 +172,42 @@ private const val CROSSFADE_MS = 200
  * The unread count in every list, sized as the web app's (app_components.css .unread_count):
  * digits at 0.8571em of the base at normal weight, so 14sp there and 13sp in Roboto, on a box
  * of 18.5sp, with 4sp each side and 4sp corners. Like there it has no minimum width: every
- * digit of Roboto is as wide, so one digit is always a 15 by 18.5 pill. Callers
- * choose the colors from [dev.ondt.zulix.ui.theme.ZulixColors]: the web app's grey
- * ([dev.ondt.zulix.ui.theme.ZulixColors.badgeOn]). Every size is in sp, so the box
- * grows with the phone's font size instead of clipping the digits.
+ * digit of Roboto is as wide, so one digit is always a 15 by 18.5 pill. Every size is in
+ * sp, so the box grows with the phone's font size instead of clipping the digits.
  */
 @Composable
 fun UnreadCount(
     count: Int,
-    colors: BadgeColors,
     modifier: Modifier = Modifier,
+    /** What it's drawn on. */
+    background: Color = MaterialTheme.colorScheme.surfaceContainer,
     /** What it counts, for TalkBack. */
     @PluralsRes description: Int = R.plurals.unread_count,
+    /** Marks what it counts as read, on a tap. Compose widens its touch target to 48dp. */
+    onMarkRead: (() -> Unit)? = null,
 ) {
     if (count == 0) return
     val spoken = pluralStringResource(description, count, count)
     val (height, padding, corner) = with(LocalDensity.current) {
         listOf(18.5.sp.toDp(), 4.sp.toDp(), 4.sp.toDp())
     }
+    val colors = ZulixTheme.colors
+    val touch = if (onMarkRead == null) {
+        Modifier
+    } else {
+        Modifier.clickable(onClickLabel = stringResource(R.string.recent_mark_read), role = Role.Button, onClick = onMarkRead)
+    }
     Box(
         modifier
             .clip(RoundedCornerShape(corner))
-            .background(colors.fill)
+            .then(touch)
+            .background(colors.countBadgeOn(background))
             .defaultMinSize(minHeight = height)
             .padding(horizontal = padding)
             .clearAndSetSemantics { contentDescription = spoken },
         contentAlignment = Alignment.Center,
     ) {
-        Text(if (count > 999) "999+" else "$count", color = colors.text, style = UnreadCountStyle)
+        Text(if (count > 999) "999+" else "$count", color = colors.countBadgeText, style = UnreadCountStyle)
     }
 }
 
@@ -301,7 +310,7 @@ fun channelSymbol(isPrivate: Boolean, isWebPublic: Boolean): Int = when {
 @Composable
 fun ArchivedMark(style: TextStyle) = Text(
     stringResource(R.string.archived_mark),
-    color = ZulixTheme.colors.textMuted,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
     fontStyle = FontStyle.Italic,
     maxLines = 1,
     style = style,
@@ -319,7 +328,7 @@ fun ChannelIcon(channel: Channel?, modifier: Modifier = Modifier, size: Dp = 18.
         },
         modifier = modifier,
         size = size,
-        tint = if (channel == null) colors.textMuted else colors.channelIcon(channel.color),
+        tint = if (channel == null) MaterialTheme.colorScheme.onSurfaceVariant else colors.channelIcon(channel.color),
     )
 }
 
@@ -341,10 +350,10 @@ fun EmptyState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
     ) {
-        AppIcon(icon, size = 48.dp, tint = ZulixTheme.colors.brandText)
+        AppIcon(icon, size = 48.dp, tint = MaterialTheme.colorScheme.primary)
         Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
         if (text != null) {
-            Text(text, color = ZulixTheme.colors.textMuted, textAlign = TextAlign.Center)
+            Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         }
         if (action != null) Button(onAction, Modifier.padding(top = 8.dp), colors = mainButtonColors()) { Text(action) }
         if (secondAction != null) TextButton(onSecondAction) { Text(secondAction) }

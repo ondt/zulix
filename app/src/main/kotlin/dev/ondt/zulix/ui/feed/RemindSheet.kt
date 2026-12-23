@@ -70,7 +70,6 @@ import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.home.loadingSemantics
 import dev.ondt.zulix.ui.theme.ZulixTheme
-import dev.ondt.zulix.ui.theme.textFieldColors
 import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.LocalDate
@@ -132,7 +131,7 @@ fun RemindSheet(form: ReminderForm, maxNoteLength: Int, viewModel: FeedViewModel
             Text(
                 stringResource(R.string.remind_title),
                 Modifier.padding(horizontal = SidePadding).padding(bottom = 8.dp).semantics { heading() },
-                color = ZulixTheme.colors.textStrong,
+                color = MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.titleMedium,
             )
             Note(form, tooLongBy = noteLength - maxNoteLength)
@@ -144,14 +143,14 @@ fun RemindSheet(form: ReminderForm, maxNoteLength: Int, viewModel: FeedViewModel
             }
             val suggestions = remember(now) { SuggestedTime.at(now.atZone(ZoneId.systemDefault())) }
             suggestions.groupBy { it.day }.forEach { (day, times) ->
-                HorizontalDivider(color = ZulixTheme.colors.divider)
+                HorizontalDivider()
                 times.forEach {
                     Choice(suggestionLabel(day, it.at), canSchedule, isRunning = form.request.isRunning && form.asked == it.at) {
                         form.schedule(it.at, viewModel)
                     }
                 }
             }
-            HorizontalDivider(color = ZulixTheme.colors.divider)
+            HorizontalDivider()
             val isCustomRunning = form.request.isRunning && suggestions.none { it.at == form.asked }
             Choice(stringResource(R.string.remind_custom), canSchedule, isCustomRunning) { form.picking = ReminderForm.Picking.DATE }
         }
@@ -177,7 +176,6 @@ private fun Note(form: ReminderForm, tooLongBy: Int) = OutlinedTextField(
     },
     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
     lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 5),
-    colors = textFieldColors(),
 )
 
 @Composable
@@ -197,7 +195,7 @@ internal fun Choice(label: String, isEnabled: Boolean, isRunning: Boolean, onCli
     Arrangement.spacedBy(16.dp),
     Alignment.CenterVertically,
 ) {
-    val color = ZulixTheme.colors.text
+    val color = MaterialTheme.colorScheme.onSurface
     Text(
         label,
         Modifier.weight(1f),
@@ -279,7 +277,7 @@ private fun PickTime(form: ReminderForm, now: Instant, onPick: (Instant) -> Unit
             Text(
                 stringResource(R.string.remind_too_soon, SuggestedTime.MINIMUM_DELAY.toMinutes()),
                 Modifier.widthIn(max = 256.dp).padding(bottom = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                color = ZulixTheme.colors.error,
+                color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodySmall,
             )
         }

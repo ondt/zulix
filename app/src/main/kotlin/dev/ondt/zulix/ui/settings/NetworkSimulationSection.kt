@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -18,7 +19,6 @@ import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.GroupSwitch
-import dev.ondt.zulix.ui.theme.ZulixTheme
 
 @get:StringRes
 internal val Simulation.title: Int
@@ -34,7 +34,7 @@ internal val Simulation.title: Int
 /** On top of the debug page while the network isn't the real one, or it would look like a bug. */
 @Composable
 internal fun NetworkSimulationMark(mode: Simulation, onEnd: () -> Unit) = Group {
-    GroupRow(container = ZulixTheme.colors.errorBackground) {
+    GroupRow(container = MaterialTheme.colorScheme.errorContainer) {
         Column(Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.simulation_on, stringResource(mode.title)))
             TextButton(onEnd, Modifier.align(Alignment.End)) { Text(stringResource(R.string.simulation_end)) }

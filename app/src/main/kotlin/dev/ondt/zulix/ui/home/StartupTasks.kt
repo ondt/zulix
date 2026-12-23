@@ -22,7 +22,6 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.session.Task
 import dev.ondt.zulix.data.DebugOption
 import dev.ondt.zulix.data.LocalDebugOptions
-import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.flow.StateFlow
 import java.text.NumberFormat
 
@@ -58,7 +57,7 @@ fun StartupTasks(fallback: String? = null, modifier: Modifier = Modifier) {
         for (line in lines) {
             Text(
                 line,
-                color = ZulixTheme.colors.textMuted,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyMedium,
                 textAlign = TextAlign.Center,
                 maxLines = 1,

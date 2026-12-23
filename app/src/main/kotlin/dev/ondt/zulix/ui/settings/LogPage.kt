@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ListItemShapes
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -39,7 +40,6 @@ import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.components.groupItems
-import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -71,7 +71,6 @@ internal fun LogPage(
         topBar = {
             PageTopBar(
                 title,
-                list.canScrollBackward,
                 onBack,
                 actions = {
                     if (copy != null) {
@@ -96,7 +95,6 @@ internal fun LogPage(
                 },
             )
         },
-        containerColor = ZulixTheme.colors.background,
     ) { padding ->
         LazyColumn(Modifier.fillMaxSize(), list, padding + PaddingValues(vertical = 4.dp), content = content)
     }

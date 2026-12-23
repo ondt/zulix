@@ -51,7 +51,6 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.data.LauncherIcon
 import dev.ondt.zulix.data.LauncherIcons
 import dev.ondt.zulix.ui.components.GroupRow
-import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.flow.StateFlow
 import javax.inject.Inject
 
@@ -150,15 +149,15 @@ private fun IconCards(selected: LauncherIcon, onSelect: (LauncherIcon) -> Unit) 
 
 @Composable
 private fun IconCard(isSelected: Boolean, modifier: Modifier, onSelect: () -> Unit, content: @Composable () -> Unit) {
-    val colors = ZulixTheme.colors
+    val colors = MaterialTheme.colorScheme
     val scheme = MaterialTheme.colorScheme
     Surface(
         isSelected,
         onSelect,
         modifier.semantics { role = Role.RadioButton },
         shape = MaterialTheme.shapes.large,
-        color = if (isSelected) colors.selected else Color.Transparent,
-        contentColor = if (isSelected) colors.onSelected else colors.text,
+        color = if (isSelected) colors.secondaryContainer else Color.Transparent,
+        contentColor = if (isSelected) colors.onSecondaryContainer else colors.onSurface,
         border = BorderStroke(if (isSelected) 2.dp else 1.dp, if (isSelected) scheme.primary else scheme.outline),
         content = content,
     )

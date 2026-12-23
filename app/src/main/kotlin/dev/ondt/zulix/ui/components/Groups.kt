@@ -37,7 +37,6 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import dev.ondt.zulix.ui.theme.ZulixTheme
 
 // Material's segmented lists: rows in rounded groups, on the screen's background.
 
@@ -88,14 +87,14 @@ fun GroupHeading(text: String, modifier: Modifier = Modifier, end: @Composable R
         text,
         Modifier.weight(1f).padding(vertical = 8.dp).semantics { heading() },
         style = MaterialTheme.typography.titleSmall,
-        color = ZulixTheme.colors.sectionHeading,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     end()
 }
 
 /** Explains the group above it, or the whole page at its top. */
 @Composable
-fun GroupNote(text: String, modifier: Modifier = Modifier, color: Color = ZulixTheme.colors.textMuted) = Text(
+fun GroupNote(text: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) = Text(
     text,
     modifier.fillMaxWidth().padding(start = TextMargin, end = TextMargin, bottom = GroupMargin),
     style = MaterialTheme.typography.bodyMedium,
@@ -103,8 +102,11 @@ fun GroupNote(text: String, modifier: Modifier = Modifier, color: Color = ZulixT
 )
 
 @Composable
-private fun groupColors(container: Color = ZulixTheme.colors.card, content: Color = ZulixTheme.colors.text): ListItemColors {
-    val muted = ZulixTheme.colors.textMuted
+private fun groupColors(
+    container: Color = MaterialTheme.colorScheme.surfaceContainer,
+    content: Color = MaterialTheme.colorScheme.onSurface,
+): ListItemColors {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
     return ListItemDefaults.segmentedColors(
         containerColor = container,
         contentColor = content,
@@ -176,7 +178,7 @@ fun GroupRow(
     onLongClickLabel: String? = null,
     isEnabled: Boolean = true,
     shapes: ListItemShapes = groupShapes(),
-    container: Color = ZulixTheme.colors.card,
+    container: Color = MaterialTheme.colorScheme.surfaceContainer,
     color: Color = Color.Unspecified,
     elevation: Dp = 0.dp,
     contentPadding: PaddingValues? = null,
@@ -187,7 +189,7 @@ fun GroupRow(
     buttons: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    val colors = groupColors(container, color.takeOrElse { ZulixTheme.colors.text })
+    val colors = groupColors(container, color.takeOrElse { MaterialTheme.colorScheme.onSurface })
     val padding = contentPadding ?: if (buttons == null) ListItemDefaults.ContentPadding else ButtonsPadding
     val leading = if (buttons == null || lead == null) lead else ({ Box(Modifier.padding(ButtonsContentPadding)) { lead() } })
     val trailing = if (buttons == null) end else ({ Row(content = buttons) })

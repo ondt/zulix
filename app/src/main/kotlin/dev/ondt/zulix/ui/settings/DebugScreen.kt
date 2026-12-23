@@ -54,7 +54,6 @@ import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.GroupSwitch
-import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -228,8 +227,8 @@ fun DebugContent(
 /** Material's main switch: a filled bar across the top of a page whose rest depends on it. */
 @Composable
 private fun MainSwitch(title: String, isOn: Boolean, onChange: (Boolean) -> Unit) {
-    val colors = ZulixTheme.colors
-    val container by animateColorAsState(if (isOn) colors.selected else colors.card, label = "main switch")
+    val colors = MaterialTheme.colorScheme
+    val container by animateColorAsState(if (isOn) colors.secondaryContainer else colors.surfaceContainer, label = "main switch")
     Row(
         Modifier.fillMaxWidth().padding(start = GroupMargin, end = GroupMargin, bottom = GroupMargin)
             .clip(RoundedCornerShape(28.dp)).background(container)
@@ -238,7 +237,12 @@ private fun MainSwitch(title: String, isOn: Boolean, onChange: (Boolean) -> Unit
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, color = if (isOn) colors.onSelected else colors.text)
+        Text(
+            title,
+            Modifier.weight(1f),
+            style = MaterialTheme.typography.titleLarge,
+            color = if (isOn) colors.onSecondaryContainer else colors.onSurface,
+        )
         Switch(isOn, onCheckedChange = null)
     }
 }

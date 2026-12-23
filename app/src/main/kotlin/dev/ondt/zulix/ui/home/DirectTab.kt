@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -57,10 +58,13 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupRow
+import dev.ondt.zulix.ui.components.Mark
+import dev.ondt.zulix.ui.components.MentionMark
 import dev.ondt.zulix.ui.components.SwitchRow
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.ViewSheet
 import dev.ondt.zulix.ui.components.groupItems
+import dev.ondt.zulix.ui.components.markSize
 import dev.ondt.zulix.ui.content.InlineText
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.toScreen
@@ -196,7 +200,7 @@ private fun DirectViewSheet(viewModel: DirectViewModel, onOpenFeed: () -> Unit) 
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(stringResource(R.string.direct_message_feed), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-            AppIcon(R.drawable.ic_symbol_chevron_right, size = 24.dp, tint = ZulixTheme.colors.textMuted)
+            AppIcon(R.drawable.ic_symbol_chevron_right, size = 24.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -219,7 +223,9 @@ private fun PictureRow(
         shapes = shapes,
         // More than Material's 10 above and below, for the height of its two-line rows with a picture this large.
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        lead = { Box(dimmed) { DirectAvatar(conversation, realm, 40, presenceOf, background = ZulixTheme.colors.card) } },
+        lead = {
+            Box(dimmed) { DirectAvatar(conversation, realm, 40, presenceOf, background = MaterialTheme.colorScheme.surfaceContainer) }
+        },
     ) { Box(dimmed) { content() } }
 }
 
@@ -250,19 +256,13 @@ private fun DirectRow(
                     Modifier.weight(1f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodyMedium.copy(color = colors.textMuted),
+                    style = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurfaceVariant),
                 )
                 if (row.hasMention) {
-                    AppIcon(
-                        R.drawable.ic_symbol_alternate_email,
-                        Modifier.padding(start = 8.dp),
-                        18.dp,
-                        colors.mentionMarker(),
-                        stringResource(R.string.mentioned),
-                    )
+                    MentionMark(Modifier.padding(start = 8.dp), onlyMuted = row.isMuted)
                 }
                 // 18.5sp, inside the preview's 20sp line, so it doesn't make the row taller.
-                if (isUnread) UnreadCount(row.unread, colors.listBadge, Modifier.padding(start = 8.dp))
+                if (isUnread) UnreadCount(row.unread, Modifier.padding(start = 8.dp))
             }
         }
     }
@@ -283,7 +283,6 @@ private fun Names(
     Text(
         name,
         Modifier.weight(1f, fill = false),
-        color = if (isUnread) colors.text else colors.text.copy(alpha = 0.85f),
         fontWeight = if (isUnread) FontWeight.Bold else FontWeight.Normal,
         inlineContent = statusEmoji,
         maxLines = maxLines,
@@ -293,16 +292,10 @@ private fun Names(
     val others = conversation.otherUserIds
     if (others.size > 1) GroupSize(others.size + 1)
     if (others.size == 1 && realm.users[others.single()]?.isBot == true) {
-        AppIcon(R.drawable.ic_bot, Modifier.padding(start = 6.dp), noteIconSize, colors.botIcon, stringResource(R.string.bot))
+        AppIcon(R.drawable.ic_bot, Modifier.padding(start = 6.dp), markSize, ZulixTheme.colors.botIcon, stringResource(R.string.bot))
     }
     if (isMuted) {
-        AppIcon(
-            R.drawable.ic_symbol_notifications_off,
-            Modifier.padding(start = 6.dp),
-            noteIconSize,
-            colors.textMuted,
-            stringResource(R.string.muted),
-        )
+        Mark(R.drawable.ic_symbol_notifications_off, R.string.muted, Modifier.padding(start = 6.dp))
     }
 }
 
@@ -314,8 +307,12 @@ private fun GroupSize(people: Int) {
         Arrangement.spacedBy(2.dp),
         Alignment.CenterVertically,
     ) {
-        AppIcon(R.drawable.ic_symbol_person, size = noteIconSize, tint = ZulixTheme.colors.textMuted)
-        Text("$people", color = ZulixTheme.colors.textMuted, maxLines = 1, style = MaterialTheme.typography.bodySmall)
+        AppIcon(
+            R.drawable.ic_symbol_person,
+            size = with(LocalDensity.current) { 16.sp.toDp() },
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text("$people", color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, style = MaterialTheme.typography.bodySmall)
     }
 }
 

@@ -65,10 +65,10 @@ fun ChannelInfoSheet(channel: Channel, realm: RealmState, onDismiss: () -> Unit)
         ) {
             val style = MaterialTheme.typography.titleMedium
             ChannelSquare(channel, 28.dp, plainSize = 20.dp)
-            Text(channel.name, Modifier.weight(1f, fill = false), color = ZulixTheme.colors.textStrong, style = style)
+            Text(channel.name, Modifier.weight(1f, fill = false), color = MaterialTheme.colorScheme.onSurface, style = style)
             if (channel.isArchived) ArchivedMark(style)
         }
-        HorizontalDivider(color = ZulixTheme.colors.divider)
+        HorizontalDivider()
         Column(
             Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).fillMaxWidth()
                 .padding(horizontal = SidePadding, vertical = 12.dp),
@@ -85,12 +85,12 @@ private fun Description(channel: Channel, onDismiss: () -> Unit) {
     val html = channel.renderedDescription
     when {
         channel.description.isBlank() ->
-            Text(stringResource(R.string.channel_no_description), color = ZulixTheme.colors.textMuted, style = style)
+            Text(stringResource(R.string.channel_no_description), color = MaterialTheme.colorScheme.onSurfaceVariant, style = style)
 
-        html.isNullOrBlank() -> Text(channel.description, color = ZulixTheme.colors.text, style = style)
+        html.isNullOrBlank() -> Text(channel.description, color = MaterialTheme.colorScheme.onSurface, style = style)
 
         else -> CompositionLocalProvider(
-            LocalTextStyle provides style.copy(color = ZulixTheme.colors.text),
+            LocalTextStyle provides style.copy(color = MaterialTheme.colorScheme.onSurface),
             LocalContentEnvironment provides LocalContentEnvironment.current.closingFirst(onDismiss),
             // Its pictures have no place on the screen below.
             LocalContainerTransform provides remember { ContainerTransform() },
@@ -147,9 +147,9 @@ private fun posters(channel: Channel, realm: RealmState): String? {
 
 @Composable
 private fun Fact(label: String, text: String) = Column(Modifier.semantics(mergeDescendants = true) {}) {
-    Text(label, color = ZulixTheme.colors.text, style = MaterialTheme.typography.bodyMedium)
+    Text(label, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyMedium)
     Note(text)
 }
 
 @Composable
-private fun Note(text: String) = Text(text, color = ZulixTheme.colors.textMuted, style = MaterialTheme.typography.bodyMedium)
+private fun Note(text: String) = Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)

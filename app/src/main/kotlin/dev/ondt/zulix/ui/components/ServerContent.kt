@@ -25,7 +25,6 @@ import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.untilAnswered
 import dev.ondt.zulix.ui.home.loadingSemantics
-import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -137,11 +136,11 @@ fun <T : Any> ServerContentView(
         error == null -> LoadingSpinner(modifier, isSlow = from.hasFailed)
 
         isCompact -> Column(modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
-            if (failure != null) Text(failure, color = ZulixTheme.colors.error)
+            if (failure != null) Text(failure, color = MaterialTheme.colorScheme.error)
             Text(
                 errorMessage(error),
                 Modifier.padding(top = 4.dp),
-                color = if (failure == null) ZulixTheme.colors.error else ZulixTheme.colors.textMuted,
+                color = if (failure == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             TextButton(from::load, Modifier.padding(vertical = 8.dp).align(Alignment.End)) { Text(stringResource(R.string.retry)) }
         }
@@ -192,7 +191,7 @@ fun RefreshFailed(error: Throwable, onRetry: () -> Unit, isRetrying: Boolean = f
         errorMessage(error),
         Modifier.weight(1f),
         style = MaterialTheme.typography.bodySmall,
-        color = ZulixTheme.colors.textMuted,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     RequestButton(stringResource(R.string.retry), isRetrying, onRetry)
 }

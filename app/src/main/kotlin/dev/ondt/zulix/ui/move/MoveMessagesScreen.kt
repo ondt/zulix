@@ -112,7 +112,6 @@ import dev.ondt.zulix.ui.newconversation.PickerRow
 import dev.ondt.zulix.ui.newconversation.filterWords
 import dev.ondt.zulix.ui.newconversation.matches
 import dev.ondt.zulix.ui.theme.ZulixTheme
-import dev.ondt.zulix.ui.theme.textFieldColors
 import kotlinx.coroutines.launch
 
 /**
@@ -195,10 +194,8 @@ private fun MoveScaffold(
                 // In the bar, so that the keyboard never covers it.
                 RequestButton(stringResource(R.string.move_confirm), isBusy, onConfirm, enabled = canConfirm)
             },
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulixTheme.colors.navigation),
         )
     },
-    containerColor = ZulixTheme.colors.background,
 ) { padding ->
     Column(
         Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize().imePadding(),
@@ -214,7 +211,7 @@ private fun MoveScaffold(
 
 @Composable
 private fun Label(text: String, modifier: Modifier = Modifier) =
-    Text(text, modifier, color = ZulixTheme.colors.textMuted, style = MaterialTheme.typography.bodySmall)
+    Text(text, modifier, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
 
 /** Where the messages are now. */
 @Composable
@@ -225,7 +222,7 @@ private fun Origin(from: Conversation.Topic, realm: RealmState) = Column(Modifie
         ChannelIcon(channel)
         Text(channel?.name ?: stringResource(R.string.unknown_channel))
     }
-    Text(topicNameText(from.topic, realm), color = ZulixTheme.colors.textStrong, fontStyle = from.nameStyle)
+    Text(topicNameText(from.topic, realm), color = MaterialTheme.colorScheme.onSurface, fontStyle = from.nameStyle)
 }
 
 /** Shows the channel, and opens the list of the others on a tap. */
@@ -250,9 +247,9 @@ private fun ChannelField(channel: Channel?, isEnabled: Boolean, targets: () -> L
             Text(
                 channel?.name ?: stringResource(R.string.move_channel_choose),
                 Modifier.weight(1f),
-                color = ZulixTheme.colors.text.let { it.copy(alpha = it.alpha * alpha) },
+                color = MaterialTheme.colorScheme.onSurface.let { it.copy(alpha = it.alpha * alpha) },
             )
-            if (isEnabled) AppIcon(R.drawable.ic_chevron_down, tint = ZulixTheme.colors.icon)
+            if (isEnabled) AppIcon(R.drawable.ic_chevron_down, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
     if (isOpen && isEnabled) ChannelPicker(targets(), onPick) { isOpen = false }
@@ -276,7 +273,6 @@ private fun ChannelPicker(channels: List<Channel>, onPick: (Channel) -> Unit, on
                 placeholder = { Text(stringResource(R.string.move_channel_filter)) },
                 leadingIcon = { AppIcon(R.drawable.ic_filter_alt) },
                 singleLine = true,
-                colors = textFieldColors(),
             )
             LazyColumn(Modifier.fillMaxSize()) {
                 items(shown, key = { it.value.id }) { choice ->
@@ -290,7 +286,13 @@ private fun ChannelPicker(channels: List<Channel>, onPick: (Channel) -> Unit, on
                     }) { ChannelSquare(channel, 28.dp, plainSize = 20.dp) }
                 }
                 if (shown.isEmpty()) {
-                    item { Text(stringResource(R.string.no_matches), Modifier.padding(16.dp), color = ZulixTheme.colors.textMuted) }
+                    item {
+                        Text(
+                            stringResource(R.string.no_matches),
+                            Modifier.padding(16.dp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }
@@ -358,7 +360,6 @@ private fun TopicField(
             },
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
             lineLimits = TextFieldLineLimits.SingleLine,
-            colors = textFieldColors(),
             outputTransformation = TopicCheckOutput,
         )
         when (check.problem) {
@@ -369,11 +370,13 @@ private fun TopicField(
         if (suggestions.isNotEmpty()) {
             val shape = RoundedCornerShape(4.dp)
             Column(
-                Modifier.fillMaxWidth().padding(top = 4.dp).clip(shape).background(ZulixTheme.colors.popover)
-                    .border(1.dp, ZulixTheme.colors.divider, shape).heightIn(max = 220.dp).verticalScroll(rememberScrollState()),
+                Modifier.fillMaxWidth().padding(top = 4.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceContainer)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape).heightIn(max = 220.dp).verticalScroll(
+                        rememberScrollState(),
+                    ),
             ) {
                 suggestions.forEachIndexed { index, topic ->
-                    if (index > 0) HorizontalDivider(color = ZulixTheme.colors.divider)
+                    if (index > 0) HorizontalDivider()
                     Text(
                         topicNameText(topic, realm),
                         Modifier.fillMaxWidth().clickable(role = Role.Button) {
@@ -435,7 +438,7 @@ private fun MessageCount(mode: PropagateMode?, place: TopicPlace?) {
             pluralStringResource(if (place.isExact(mode)) R.plurals.move_count else R.plurals.move_count_at_least, it, it)
         }
     }
-    Text(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = ZulixTheme.colors.textMuted)
+    Text(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
@@ -465,10 +468,10 @@ private fun UnsubscribedWarning(people: Unsubscribed, realm: RealmState, request
 /** Something to know before confirming. */
 @Composable
 private fun Warning(text: String, content: @Composable ColumnScope.() -> Unit = {}) = Row(
-    Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(ZulixTheme.colors.composeArea).padding(12.dp),
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(12.dp),
     horizontalArrangement = Arrangement.spacedBy(10.dp),
 ) {
-    AppIcon(R.drawable.ic_exclamation_circle, tint = ZulixTheme.colors.icon)
+    AppIcon(R.drawable.ic_exclamation_circle, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
         Text(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         content()

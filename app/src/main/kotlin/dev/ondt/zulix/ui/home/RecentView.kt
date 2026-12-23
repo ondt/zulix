@@ -83,6 +83,8 @@ import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.ChannelSquare
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupRow
+import dev.ondt.zulix.ui.components.Mark
+import dev.ondt.zulix.ui.components.MentionMark
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.groupShapes
@@ -186,7 +188,7 @@ fun RecentList(
                 Text(
                     stringResource(R.string.recent_saved_only),
                     Modifier.animateItem().fillMaxWidth().padding(16.dp),
-                    color = ZulixTheme.colors.textMuted,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall,
                     textAlign = TextAlign.Center,
                 )
@@ -215,10 +217,10 @@ private fun LeftOutHeading(count: Int, modifier: Modifier) = Row(
     horizontalArrangement = Arrangement.spacedBy(8.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    AppIcon(R.drawable.ic_symbol_visibility_off, size = 18.dp, tint = ZulixTheme.colors.sectionHeading)
+    AppIcon(R.drawable.ic_symbol_visibility_off, size = 18.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     Text(
         stringResource(R.string.recent_left_out, count),
-        color = ZulixTheme.colors.sectionHeading,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
         style = MaterialTheme.typography.labelLarge,
     )
 }
@@ -240,7 +242,7 @@ private fun NothingLeft(ui: RecentUiState, viewModel: RecentViewModel) = Column(
             else -> R.drawable.ic_symbol_schedule
         },
         size = 48.dp,
-        tint = colors.brandText,
+        tint = MaterialTheme.colorScheme.primary,
     )
     Text(
         stringResource(
@@ -258,7 +260,7 @@ private fun NothingLeft(ui: RecentUiState, viewModel: RecentViewModel) = Column(
     Text(
         stringResource(if (unread) R.string.recent_unread_outside else R.string.recent_outside),
         Modifier.widthIn(max = 280.dp),
-        color = colors.textMuted,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
         style = MaterialTheme.typography.bodyMedium,
         textAlign = TextAlign.Center,
     )
@@ -267,14 +269,17 @@ private fun NothingLeft(ui: RecentUiState, viewModel: RecentViewModel) = Column(
             if (index > 0) Spacer(Modifier.height(ListItemDefaults.SegmentedGap))
             val (icon, name) = reason.outside
             Row(
-                Modifier.fillMaxWidth().background(colors.card).heightIn(min = 56.dp).padding(start = 16.dp, end = 4.dp),
+                Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer).heightIn(min = 56.dp).padding(
+                    start = 16.dp,
+                    end = 4.dp,
+                ),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                AppIcon(icon, size = 24.dp, tint = colors.textMuted)
+                AppIcon(icon, size = 24.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(Modifier.weight(1f), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                     Text(stringResource(name), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyLarge)
-                    UnreadCount(count, colors.listBadge, description = R.plurals.recent_count)
+                    UnreadCount(count, description = R.plurals.recent_count)
                 }
                 val include = stringResource(R.string.recent_include_what, stringResource(name))
                 TextButton({ viewModel.include(reason) }) {
@@ -437,10 +442,14 @@ private fun Title(row: RecentConversation, realm: RealmState, onMenu: () -> Unit
         val unread = row.unread > 0
         val (name, statusEmoji) = recentNameWithStatus(row, realm)
         Text(
-            name, Modifier.weight(1f, fill = false), maxLines = maxLines, overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.bodyLarge, fontStyle = row.conversation.nameStyle,
+            name,
+            Modifier.weight(1f, fill = false),
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.bodyLarge,
+            fontStyle = row.conversation.nameStyle,
             fontWeight = if (unread) FontWeight.Bold else FontWeight.Normal,
-            color = if (unread) colors.text else colors.text.copy(alpha = 0.85f), inlineContent = statusEmoji,
+            inlineContent = statusEmoji,
         )
         val isArchived = (row.conversation as? Conversation.Topic)?.let { realm.channels[it.channelId] }?.isArchived == true
         if (!isArchived) VisibilityIcon(row, onMenu)
@@ -464,7 +473,7 @@ private fun Place(conversation: Conversation, realm: RealmState, modifier: Modif
 private fun Quiet(text: String, modifier: Modifier = Modifier) = Text(
     text,
     modifier,
-    color = ZulixTheme.colors.textMuted,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
     maxLines = 1,
     overflow = TextOverflow.Ellipsis,
     style = MaterialTheme.typography.bodyMedium,
@@ -474,7 +483,7 @@ private fun Quiet(text: String, modifier: Modifier = Modifier) = Text(
 internal fun TimeText(time: String, unread: Boolean, modifier: Modifier = Modifier.padding(start = 8.dp)) = Text(
     time,
     modifier,
-    color = if (unread) ZulixTheme.colors.brandText else ZulixTheme.colors.textMuted,
+    color = if (unread) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
     maxLines = 1,
     style = MaterialTheme.typography.bodySmall,
 )
@@ -484,24 +493,10 @@ internal fun TimeText(time: String, unread: Boolean, modifier: Modifier = Modifi
 private fun Counts(row: RecentConversation, onMarkRead: () -> Unit) {
     val colors = ZulixTheme.colors
     if (row.hasMention) {
-        AppIcon(
-            R.drawable.ic_symbol_alternate_email,
-            Modifier.padding(start = 8.dp),
-            18.dp,
-            colors.mentionMarker(),
-            stringResource(R.string.mentioned),
-        )
+        MentionMark(Modifier.padding(start = 8.dp), onlyMuted = row.visibility == TopicVisibility.MUTED)
     }
     if (row.unread > 0) {
-        UnreadCount(
-            row.unread,
-            colors.listBadge,
-            Modifier.padding(start = if (row.hasMention) 4.dp else 8.dp).clickable(
-                onClickLabel = stringResource(R.string.recent_mark_read),
-                role = Role.Button,
-                onClick = onMarkRead,
-            ),
-        )
+        UnreadCount(row.unread, Modifier.padding(start = if (row.hasMention) 4.dp else 8.dp), onMarkRead = onMarkRead)
     }
 }
 
@@ -510,7 +505,14 @@ private fun Counts(row: RecentConversation, onMarkRead: () -> Unit) {
 private fun Lead(conversation: Conversation, realm: RealmState, presenceOf: (User) -> PresenceStatus?) {
     when (conversation) {
         is Conversation.Topic -> ChannelSquare(realm.channels[conversation.channelId], 32.dp)
-        is Conversation.Direct -> DirectAvatar(conversation, realm, size = 32, presenceOf, background = ZulixTheme.colors.card)
+
+        is Conversation.Direct -> DirectAvatar(
+            conversation,
+            realm,
+            size = 32,
+            presenceOf,
+            background = MaterialTheme.colorScheme.surfaceContainer,
+        )
     }
 }
 
@@ -518,21 +520,17 @@ private fun Lead(conversation: Conversation, realm: RealmState, presenceOf: (Use
 @Composable
 private fun VisibilityIcon(row: RecentConversation, onMenu: () -> Unit) {
     if (row.conversation !is Conversation.Topic || row.visibility == TopicVisibility.INHERIT) return
-    val description = stringResource(
-        when (row.visibility) {
-            TopicVisibility.FOLLOWED -> R.string.topic_followed
-            TopicVisibility.UNMUTED -> R.string.topic_unmuted
-            else -> R.string.topic_muted
-        },
-    )
-    // 0.45, as desktop: the lowest that still has 3:1 contrast on both themes. Compose widens its touch target to 48dp.
-    AppIcon(
+    val description = when (row.visibility) {
+        TopicVisibility.FOLLOWED -> R.string.topic_followed
+        TopicVisibility.UNMUTED -> R.string.topic_unmuted
+        else -> R.string.topic_muted
+    }
+    // Compose widens its touch target to 48dp.
+    Mark(
         row.visibility.symbol,
-        Modifier.padding(start = 6.dp)
-            .clickable(onClickLabel = stringResource(R.string.recent_topic_menu), role = Role.Button, onClick = onMenu)
-            .semantics { contentDescription = description },
-        16.dp,
-        ZulixTheme.colors.visibilityMarker,
+        description,
+        Modifier.padding(start = 6.dp).clip(MaterialTheme.shapes.extraSmall)
+            .clickable(onClickLabel = stringResource(R.string.recent_topic_menu), role = Role.Button, onClick = onMenu),
     )
 }
 
@@ -544,7 +542,7 @@ private fun VisibilityIcon(row: RecentConversation, onMenu: () -> Unit) {
 private fun Participants(senders: List<Int>, realm: RealmState, max: Int = MAX_AVATARS) =
     Row(horizontalArrangement = Arrangement.spacedBy(AvatarGap), verticalAlignment = Alignment.CenterVertically) {
         val (shown, more) = participants(senders, max)
-        val faded = ZulixTheme.colors.text.copy(alpha = 0.7f)
+        val faded = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
         if (shown.isEmpty()) {
             Box(Modifier.size(AvatarSize), contentAlignment = Alignment.Center) {
                 AppIcon(R.drawable.ic_symbol_group, size = 16.dp, tint = faded)
@@ -571,7 +569,7 @@ private fun Participants(senders: List<Int>, realm: RealmState, max: Int = MAX_A
                 maxLines = 1,
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.SemiBold,
-                color = ZulixTheme.colors.textMuted,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
@@ -584,7 +582,7 @@ private fun Preview(row: RecentConversation, realm: RealmState) {
         Modifier.padding(top = 2.dp),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
-        style = MaterialTheme.typography.bodyMedium.copy(color = ZulixTheme.colors.textMuted),
+        style = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurfaceVariant),
     )
 }
 

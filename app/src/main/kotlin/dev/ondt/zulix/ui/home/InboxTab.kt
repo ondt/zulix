@@ -69,14 +69,14 @@ import dev.ondt.zulix.core.session.InboxView
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.channel.MUTED
-import dev.ondt.zulix.ui.channel.Mark
 import dev.ondt.zulix.ui.channel.description
-import dev.ondt.zulix.ui.channel.iconSize
 import dev.ondt.zulix.ui.components.AppFilterChip
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.ChannelSquare
 import dev.ondt.zulix.ui.components.FieldTopBar
+import dev.ondt.zulix.ui.components.Mark
+import dev.ondt.zulix.ui.components.MentionMark
 import dev.ondt.zulix.ui.components.PillField
 import dev.ondt.zulix.ui.components.SwitchRow
 import dev.ondt.zulix.ui.components.UnreadCount
@@ -84,6 +84,7 @@ import dev.ondt.zulix.ui.components.ViewSheet
 import dev.ondt.zulix.ui.components.channelClickable
 import dev.ondt.zulix.ui.components.foldLabel
 import dev.ondt.zulix.ui.components.foldState
+import dev.ondt.zulix.ui.components.markSize
 import dev.ondt.zulix.ui.components.rememberNotYet
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.mainButtonColors
@@ -98,18 +99,11 @@ import dev.ondt.zulix.ui.toScreen
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun InboxTopBar(state: HomeUiState?, listState: LazyListState, onBack: (() -> Unit)?, viewModel: HomeViewModel = hiltViewModel()) {
+internal fun InboxTopBar(state: HomeUiState?, onBack: (() -> Unit)?, viewModel: HomeViewModel = hiltViewModel()) {
     if (viewModel.isFindingInInbox) return InboxFindBar(viewModel)
-    val colors = ZulixTheme.colors
-    val isScrolled by remember(listState) { derivedStateOf { listState.canScrollBackward } }
-    val container by animateColorAsState(
-        if (isScrolled) colors.navigation else colors.background,
-        MaterialTheme.motionScheme.defaultEffectsSpec(),
-        label = "top bar",
-    )
     Row(
         // Material's bar, but it grows with large text, which has two lines here.
-        Modifier.fillMaxWidth().drawBehind { drawRect(container) }.windowInsetsPadding(TopAppBarDefaults.windowInsets)
+        Modifier.fillMaxWidth().windowInsetsPadding(TopAppBarDefaults.windowInsets)
             .heightIn(min = TopAppBarDefaults.TopAppBarExpandedHeight).padding(horizontal = 4.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -129,7 +123,7 @@ internal fun InboxTopBar(state: HomeUiState?, listState: LazyListState, onBack: 
                     } else {
                         pluralStringResource(R.plurals.inbox_summary, inbox.size, inbox.unread, inbox.size)
                     },
-                    color = colors.textMuted,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodyMedium,
@@ -297,9 +291,9 @@ private fun SheetAction(@StringRes text: Int, icon: Int, isPage: Boolean = false
     horizontalArrangement = Arrangement.spacedBy(16.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    AppIcon(icon, size = 24.dp, tint = ZulixTheme.colors.textMuted)
+    AppIcon(icon, size = 24.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     Text(stringResource(text), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-    if (isPage) AppIcon(R.drawable.ic_symbol_chevron_right, size = 24.dp, tint = ZulixTheme.colors.textMuted)
+    if (isPage) AppIcon(R.drawable.ic_symbol_chevron_right, size = 24.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 /**
@@ -312,7 +306,7 @@ private fun InboxEmpty(view: InboxView, isFinding: Boolean, onShowAll: () -> Uni
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
 ) {
-    AppIcon(if (isFinding) R.drawable.ic_filter_alt else R.drawable.ic_symbol_inbox, size = 48.dp, tint = ZulixTheme.colors.brandText)
+    AppIcon(if (isFinding) R.drawable.ic_filter_alt else R.drawable.ic_symbol_inbox, size = 48.dp, tint = MaterialTheme.colorScheme.primary)
     Text(
         stringResource(
             when {
@@ -329,7 +323,7 @@ private fun InboxEmpty(view: InboxView, isFinding: Boolean, onShowAll: () -> Uni
     if (view.isNarrowed) {
         Button(onShowAll, Modifier.padding(top = 8.dp), colors = mainButtonColors()) { Text(stringResource(R.string.inbox_show_all)) }
     } else if (!isFinding) {
-        Text(stringResource(R.string.inbox_empty_text), color = ZulixTheme.colors.textMuted, textAlign = TextAlign.Center)
+        Text(stringResource(R.string.inbox_empty_text), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
     }
     if (!isFinding) TextButton({ onOpenView(HomeView.RECENT) }) { Text(stringResource(R.string.inbox_view_recent)) }
 }
@@ -350,11 +344,11 @@ private fun InboxDirectHeader(
 ) = InboxHeader(
     stringResource(R.string.section_direct),
     modifier.foldState(isFolded).clickable(onClickLabel = foldLabel(isFolded), onClick = onFold),
-    icon = { AppIcon(R.drawable.ic_symbol_group, size = 24.dp, tint = ZulixTheme.colors.textMuted) },
+    icon = { AppIcon(R.drawable.ic_symbol_group, size = 24.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
     arrow = { FoldArrow(isFolded, onFold = null) },
 ) {
-    if (rows.any { it.hasMention }) Mark(R.drawable.ic_symbol_alternate_email, R.string.mentioned)
-    InboxCount(rows.sumOf { it.unread }, ZulixTheme.colors.background, onMarkRead)
+    if (rows.any { it.hasMention }) MentionMark()
+    UnreadCount(rows.sumOf { it.unread }, background = MaterialTheme.colorScheme.surface, onMarkRead = onMarkRead)
 }
 
 @Composable
@@ -380,8 +374,8 @@ private fun InboxChannelHeader(
     // TODO: Make the mark tappable, opening the channel's mute setting as on desktop. Parked until
     // muting and following are worked on as a feature.
     if (item.channel.isMuted) Mark(TopicVisibility.MUTED.symbol, TopicVisibility.MUTED.description)
-    if (item.hasMention) Mark(R.drawable.ic_symbol_alternate_email, R.string.mentioned)
-    InboxCount(item.unread, ZulixTheme.colors.background, onMarkRead)
+    if (item.hasMention) MentionMark(onlyMuted = item.channel.isMuted)
+    UnreadCount(item.unread, background = MaterialTheme.colorScheme.surface, onMarkRead = onMarkRead)
 }
 
 /** The arrow is right after the name; the end is for the count and what goes with it. */
@@ -403,7 +397,7 @@ private fun InboxHeader(
         Text(
             name,
             dimmed.weight(1f, fill = false).padding(vertical = InboxRowPadding).semantics { heading() },
-            color = ZulixTheme.colors.textStrong,
+            color = MaterialTheme.colorScheme.onSurface,
             fontWeight = FontWeight.SemiBold,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -432,8 +426,8 @@ private fun FoldArrow(isFolded: Boolean, onFold: (() -> Unit)?, isSpoken: Boolea
         AppIcon(
             R.drawable.ic_symbol_keyboard_arrow_down,
             Modifier.graphicsLayer { rotationZ = turn },
-            iconSize,
-            ZulixTheme.colors.textMuted,
+            markSize,
+            MaterialTheme.colorScheme.onSurfaceVariant,
             label.takeIf { isSpoken },
         )
     }
@@ -441,9 +435,9 @@ private fun FoldArrow(isFolded: Boolean, onFold: (() -> Unit)?, isSpoken: Boolea
 
 @Composable
 private fun InboxRow(row: ConversationRow, realm: RealmState, modifier: Modifier, onMarkRead: () -> Unit, onClick: () -> Unit) {
-    val colors = ZulixTheme.colors
+    val colors = MaterialTheme.colorScheme
     Row(
-        modifier.fillMaxWidth().background(colors.row).lineBelow(colors.background).clickable(onClick = onClick)
+        modifier.fillMaxWidth().background(colors.surfaceContainer).lineBelow(colors.surface).clickable(onClick = onClick)
             .then(if (row.isMuted) Modifier.alpha(MUTED) else Modifier)
             .heightIn(min = InboxRowHeight).padding(horizontal = 16.dp, vertical = InboxRowPadding),
         verticalAlignment = Alignment.CenterVertically,
@@ -468,8 +462,8 @@ private fun InboxRow(row: ConversationRow, realm: RealmState, modifier: Modifier
             // muting and following are worked on as a feature.
             val visibility = if (row.isMuted) TopicVisibility.MUTED else row.visibility
             if (visibility != TopicVisibility.INHERIT) Mark(visibility.symbol, visibility.description)
-            if (row.hasMention) Mark(R.drawable.ic_symbol_alternate_email, R.string.mentioned)
-            InboxCount(row.unread, colors.row, onMarkRead)
+            if (row.hasMention) MentionMark(onlyMuted = row.isMuted)
+            UnreadCount(row.unread, onMarkRead = onMarkRead)
         }
     }
 }
@@ -477,14 +471,6 @@ private fun InboxRow(row: ConversationRow, realm: RealmState, modifier: Modifier
 @Composable
 private fun InboxEnd(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) =
     Row(modifier.padding(start = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically, content)
-
-/** On [background]. A tap marks what it counts as read, as in the web app. */
-@Composable
-private fun InboxCount(count: Int, background: Color, onMarkRead: () -> Unit) = UnreadCount(
-    count,
-    ZulixTheme.colors.badgeOn(background),
-    Modifier.clickable(onClickLabel = stringResource(R.string.recent_mark_read), role = Role.Button, onClick = onMarkRead),
-)
 
 private fun Modifier.lineBelow(color: Color) = drawBehind {
     val height = 1.dp.toPx()

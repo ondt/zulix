@@ -50,7 +50,6 @@ import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.content.MessageContentView
 import dev.ondt.zulix.ui.theme.SourceCode
-import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.messageTextStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -119,7 +118,7 @@ fun LicenseTextScreen(name: String, onBack: () -> Unit) {
     // Source Code Pro's characters are all 0.6 em wide.
     val charWidth = with(LocalDensity.current) { (mono.fontSize * 0.6f).toPx() }
     val margin = with(LocalDensity.current) { Margin.toPx() }
-    val messageStyle = messageTextStyle.copy(color = ZulixTheme.colors.text)
+    val messageStyle = messageTextStyle.copy(color = MaterialTheme.colorScheme.onSurface)
     val sideways = rememberSideways()
     LicensePage(name, onBack, Modifier.sideways(sideways)) {
         texts?.note?.let { note -> item { Note(note) } }
@@ -206,8 +205,7 @@ private fun LazyListScope.verbatim(file: LicenseFile.Verbatim, width: Float, sty
 private fun LicensePage(title: String, onBack: () -> Unit, modifier: Modifier = Modifier, content: LazyListScope.() -> Unit) {
     val list = rememberLazyListState()
     Scaffold(
-        topBar = { PageTopBar(title, list.canScrollBackward, onBack) },
-        containerColor = ZulixTheme.colors.background,
+        topBar = { PageTopBar(title, onBack) },
     ) { padding ->
         LazyColumn(modifier.fillMaxSize(), list, padding + PaddingValues(vertical = 4.dp), content = content)
     }

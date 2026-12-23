@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
@@ -89,7 +90,7 @@ val LocalChannelSquares = compositionLocalOf { true }
 @Composable
 fun ChannelSquare(channel: Channel?, size: Dp, modifier: Modifier = Modifier, plainSize: Dp = 18.dp) {
     val colors = ZulixTheme.colors
-    val tint = if (channel == null) colors.textMuted else colors.channelIcon(channel.color)
+    val tint = if (channel == null) MaterialTheme.colorScheme.onSurfaceVariant else colors.channelIcon(channel.color)
     val hasSquare = LocalChannelSquares.current
     val (icon, scale) = when {
         channel?.isArchived == true -> R.drawable.ic_archive to 1.08f
@@ -113,8 +114,8 @@ fun ChannelSquare(channel: Channel?, size: Dp, modifier: Modifier = Modifier, pl
 
 /** What stands for a conversation of several people instead of a picture, on gray, as large as one person's picture. */
 @Composable
-fun GroupSquare(size: Dp, modifier: Modifier = Modifier) = with(ZulixTheme.colors) {
-    IconSquare(R.drawable.ic_symbol_group, size * 0.65f, size, text.copy(alpha = 0.85f), sheetButton, modifier)
+fun GroupSquare(size: Dp, modifier: Modifier = Modifier) = with(MaterialTheme.colorScheme) {
+    IconSquare(R.drawable.ic_symbol_group, size * 0.65f, size, onSurface.copy(alpha = 0.85f), surfaceContainerHighest, modifier)
 }
 
 /** Rounded like [Avatar]. */

@@ -219,7 +219,7 @@ internal fun SearchField(
     modifier: Modifier = Modifier,
     start: @Composable () -> Unit,
 ) {
-    val colors = ZulixTheme.colors
+    val colors = MaterialTheme.colorScheme
     var isFocused by remember { mutableStateOf(false) }
     val scroll = rememberScrollState()
     val density = LocalDensity.current
@@ -232,7 +232,7 @@ internal fun SearchField(
     }
     val height = maxOf(FieldHeight, with(density) { MaterialTheme.typography.bodyLarge.lineHeight.toDp() } + 24.dp)
     Row(
-        modifier.height(height).clip(CircleShape).background(if (isActive) colors.searchFieldActive else colors.searchField)
+        modifier.height(height).clip(CircleShape).background(if (isActive) colors.surfaceContainerHighest else colors.surfaceContainerHigh)
             // Anywhere in the field you can start typing.
             .pointerInput(focus) { detectTapGestures { focus.requestFocus() } },
         verticalAlignment = Alignment.CenterVertically,
@@ -294,12 +294,12 @@ internal fun SearchField(
 }
 
 private val wordsStyle
-    @Composable get() = MaterialTheme.typography.bodyLarge.copy(color = ZulixTheme.colors.textStrong, fontWeight = FontWeight.Medium)
+    @Composable get() = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun Words(state: SearchFieldState, wrong: TypedTerm?, hint: String?, onSubmit: () -> Unit, modifier: Modifier) {
-    val colors = ZulixTheme.colors
+    val colors = MaterialTheme.colorScheme
     val markWrong = remember(wrong, colors.error) {
         wrong?.let {
             OutputTransformation {
@@ -323,7 +323,7 @@ private fun Words(state: SearchFieldState, wrong: TypedTerm?, hint: String?, onS
             decorator = { field ->
                 Box(Modifier.padding(horizontal = 4.dp), Alignment.CenterStart) {
                     if (hint != null) {
-                        val quiet = colors.text.copy(alpha = 0.7f)
+                        val quiet = colors.onSurfaceVariant
                         Text(
                             hint,
                             color = quiet,
@@ -367,7 +367,7 @@ private val PillShape = RoundedCornerShape(6.dp)
  */
 @Composable
 private fun Pill(pill: SearchTerm, realm: RealmState, isMarked: Boolean, onMark: () -> Unit, onRemove: (person: Int?) -> Unit) {
-    val colors = ZulixTheme.colors
+    val colors = MaterialTheme.colorScheme
     val resources = LocalResources.current
     val inWords = remember(pill, realm, resources) { listOf(pill).inWords(resources, realm).title }
     val style = MaterialTheme.typography.bodyLarge
@@ -376,8 +376,8 @@ private fun Pill(pill: SearchTerm, realm: RealmState, isMarked: Boolean, onMark:
     Box(Modifier.fillMaxHeight(), Alignment.CenterStart) {
         Box(
             Modifier.matchParentSize().padding(end = PillGap).wrapContentHeight().height(height).fillMaxWidth()
-                .background(colors.fab, PillShape)
-                .then(if (isMarked) Modifier.border(1.5.dp, colors.onFab, PillShape) else Modifier),
+                .background(colors.primaryContainer, PillShape)
+                .then(if (isMarked) Modifier.border(1.5.dp, colors.onPrimaryContainer, PillShape) else Modifier),
         )
         Row(
             Modifier.fillMaxHeight()
@@ -393,7 +393,7 @@ private fun Pill(pill: SearchTerm, realm: RealmState, isMarked: Boolean, onMark:
             Text(
                 "${if (pill.isNegated) "-" else ""}${pill.operator}: ",
                 Modifier.padding(start = 8.dp).clearAndSetSemantics {},
-                color = colors.text,
+                color = colors.onSurface,
                 maxLines = 1,
                 style = style,
             )
@@ -421,7 +421,7 @@ private fun Pill(pill: SearchTerm, realm: RealmState, isMarked: Boolean, onMark:
 private fun PillText(text: AnnotatedString, modifier: Modifier = Modifier) = Text(
     text,
     modifier.widthIn(max = (180.dp * LocalDensity.current.fontScale).coerceAtMost(240.dp)).clearAndSetSemantics {},
-    color = ZulixTheme.colors.text,
+    color = MaterialTheme.colorScheme.onSurface,
     maxLines = 1,
     overflow = TextOverflow.Ellipsis,
     style = MaterialTheme.typography.bodyLarge,
@@ -438,6 +438,6 @@ private fun PillCross(what: String, onClick: () -> Unit) = Box(
         R.drawable.ic_symbol_close,
         size = 16.dp,
         contentDescription = stringResource(R.string.search_pill_remove, what),
-        tint = ZulixTheme.colors.onFab,
+        tint = MaterialTheme.colorScheme.onPrimaryContainer,
     )
 }

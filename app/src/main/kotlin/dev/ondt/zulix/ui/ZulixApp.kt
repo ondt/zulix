@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -144,7 +145,7 @@ fun BubbleApp(state: SessionState.LoggedIn, conversation: Conversation, openInAp
         }
         val ready = bubble
         if (ready == null) {
-            ZulixTheme { Surface(Modifier.fillMaxSize(), color = ZulixTheme.colors.background) {} }
+            ZulixTheme { Surface(Modifier.fillMaxSize()) {} }
         } else {
             LoggedInApp(state, request = null, onRequestHandled = {}, bubble = ready)
         }
@@ -258,7 +259,7 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
             LocalDebugOptions provides debugOptions,
             LocalChannelSquares provides hasChannelSquares,
         ) {
-            Surface(Modifier.fillMaxSize(), color = ZulixTheme.colors.background) {
+            Surface(Modifier.fillMaxSize()) {
                 val systemBack = rememberScreenBack(backStack) { homeStates.freshen(state) }
                 val gestures = remember(systemBack) { systemBack.decorator<NavKey>() }
                 val morphs = remember(transforms, systemBack) { transforms.decorator<NavKey>(systemBack) }

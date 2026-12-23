@@ -41,7 +41,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.rememberLifecycleOwner
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.feed.FeedScreen
-import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -78,7 +77,7 @@ fun ChannelScreen(
         snapshotFlow { pager.currentPage }.first { it != start }
         hasBoth = true
     }
-    Box(Modifier.fillMaxSize().background(ZulixTheme.colors.background)) {
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         HorizontalPager(
             pager,
             Modifier.fillMaxSize().floatingToolbarVerticalNestedScroll(

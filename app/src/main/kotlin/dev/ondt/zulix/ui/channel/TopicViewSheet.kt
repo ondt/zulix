@@ -33,7 +33,6 @@ import dev.ondt.zulix.ui.components.PillField
 import dev.ondt.zulix.ui.components.SheetHeading
 import dev.ondt.zulix.ui.components.SwitchRow
 import dev.ondt.zulix.ui.components.ViewSheet
-import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.launch
 
 /** Which of a channel's topics show, and in which order. */
@@ -77,7 +76,7 @@ internal fun TopicViewSheet(view: TopicView, viewModel: ChannelTopicsViewModel, 
 @Composable
 private fun FindField(field: TextFieldState, onFocus: () -> Unit, onDone: () -> Unit) {
     // The other fields' colors would hardly show on a sheet.
-    val container = ZulixTheme.colors.sheetButton
+    val container = MaterialTheme.colorScheme.surfaceContainerHighest
     PillField(
         field,
         stringResource(R.string.topics_find),

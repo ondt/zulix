@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -68,7 +69,7 @@ internal fun PollView(poll: Poll, names: (List<Int>) -> String, send: SendWidget
             Text(
                 stringResource(R.string.poll_please_wait),
                 Modifier.padding(vertical = WidgetRowPadding),
-                color = ZulixTheme.colors.textMuted,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         if (poll.options.isNotEmpty()) {

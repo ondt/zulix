@@ -3,8 +3,8 @@ package dev.ondt.zulix.ui.settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
-import dev.ondt.zulix.ui.theme.DarkColors
-import dev.ondt.zulix.ui.theme.LightColors
+import dev.ondt.zulix.ui.theme.DarkRoles
+import dev.ondt.zulix.ui.theme.LightRoles
 import dev.ondt.zulix.ui.theme.ZulixTheme
 
 /** Colors for the bars on the debug pages. [parts] are soft ones that go together, starting with Zulix's violet. */
@@ -28,13 +28,13 @@ internal class BarColors(
         private val Dark = BarColors(
             listOf(Color(0xFF8F83E0), Color(0xFF71B3E1), Color(0xFF57A8A3), Color(0xFFDBB879), Color(0xFFD07C87)),
             rest = Color(0xFF696969),
-            work = DarkColors.brandText,
+            work = DarkRoles.primary,
             waiting = Color(0xFF8A93A6),
         )
         private val Light = BarColors(
             listOf(Color(0xFF6D5BC2), Color(0xFF4F99D4), Color(0xFF3D908B), Color(0xFFE0AE57), Color(0xFFCB6574)),
             rest = Color(0xFFA4A4A4),
-            work = LightColors.brandText,
+            work = LightRoles.primary,
             waiting = Color(0xFF707A8F),
         )
     }

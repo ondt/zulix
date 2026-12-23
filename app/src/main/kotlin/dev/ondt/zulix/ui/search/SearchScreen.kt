@@ -68,7 +68,6 @@ import dev.ondt.zulix.ui.components.MenuAction
 import dev.ondt.zulix.ui.feed.FeedScreen
 import dev.ondt.zulix.ui.feed.FoundFeed
 import dev.ondt.zulix.ui.home.LocalTabReselected
-import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
@@ -98,7 +97,7 @@ fun searchHereAction(here: Narrow, onClick: () -> Unit): MenuAction? {
 /** Search as a screen of its own: from More, a link, or a conversation's or channel's menu, which look only there. */
 @Composable
 fun SearchScreen(screen: Screen.Search, onBack: () -> Unit, onNavigate: (Screen) -> Unit, viewModel: SearchViewModel = hiltViewModel()) =
-    Box(Modifier.fillMaxSize().background(ZulixTheme.colors.background).windowInsetsPadding(SideInsets)) {
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).windowInsetsPadding(SideInsets)) {
         SearchContent(screen, viewModel, onNavigate, onBack)
     }
 
@@ -193,13 +192,6 @@ private fun SearchContent(
         submit()
     }
 
-    val isFeed = hasSearch && viewModel.problem == null && resultsLook == SearchResults.FEED
-    // The top is one with the bar at the top of the feed.
-    val background by animateColorAsState(
-        if (isFeed) ZulixTheme.colors.feedTopBar else ZulixTheme.colors.background,
-        MaterialTheme.motionScheme.defaultEffectsSpec(),
-        label = "search background",
-    )
     val snackbar = remember { SnackbarHostState() }
     val coroutines = rememberCoroutineScope()
     val resources = LocalResources.current
@@ -217,8 +209,8 @@ private fun SearchContent(
         if (!field.isEmpty) snackbar.currentSnackbarData?.dismiss()
     }
     val problem = viewModel.problem?.takeIf { hasSearch }
-    Column(Modifier.fillMaxSize().background(background)) {
-        FieldTopBar(background = background) {
+    Column(Modifier.fillMaxSize()) {
+        FieldTopBar {
             SearchField(
                 field,
                 realm,

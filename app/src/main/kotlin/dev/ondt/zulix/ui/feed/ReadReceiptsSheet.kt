@@ -87,7 +87,7 @@ fun ReadReceiptsSheet(message: Message, realm: RealmState, readers: ServerConten
             Text(
                 stringResource(R.string.read_receipts),
                 Modifier.semantics { heading() },
-                color = ZulixTheme.colors.textStrong,
+                color = MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.titleMedium,
             )
             when {
@@ -107,7 +107,7 @@ fun ReadReceiptsSheet(message: Message, realm: RealmState, readers: ServerConten
                     failure = stringResource(R.string.read_receipts_failed),
                     isCompact = true,
                 ) {
-                    HorizontalDivider(color = ZulixTheme.colors.divider)
+                    HorizontalDivider()
                     val environment = LocalContentEnvironment.current
                     Readers(it, realm) { id ->
                         close()
@@ -121,7 +121,7 @@ fun ReadReceiptsSheet(message: Message, realm: RealmState, readers: ServerConten
 
 @Composable
 private fun Info(text: String) =
-    Text(text, Modifier.padding(top = 4.dp), color = ZulixTheme.colors.textMuted, style = MaterialTheme.typography.bodyLarge)
+    Text(text, Modifier.padding(top = 4.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
 
 /** "This message has been read by 3 people:", where "read" opens the help page. */
 @Composable
@@ -144,7 +144,7 @@ private fun ReadBy(count: Int) {
             }
         },
         Modifier.padding(top = 4.dp),
-        color = ZulixTheme.colors.textMuted,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
         style = MaterialTheme.typography.bodySmall,
     )
 }

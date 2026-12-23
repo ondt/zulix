@@ -94,7 +94,6 @@ import dev.ondt.zulix.ui.home.key
 import dev.ondt.zulix.ui.morphSpot
 import dev.ondt.zulix.ui.rememberMorphSpot
 import dev.ondt.zulix.ui.search.searchHereAction
-import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.toScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -404,20 +403,14 @@ private fun ChannelTopicsContent(
     snackbar: SnackbarHostState,
     status: ConnectionStatus,
 ) {
-    val colors = ZulixTheme.colors
+    val colors = MaterialTheme.colorScheme
     val shown = shownChannel(channelId, state?.realm, status)
     val channel = shown.channel
     var showsInfo by rememberSaveable { mutableStateOf(false) }
     if (showsInfo && channel != null && state != null) ChannelInfoSheet(channel, state.realm) { showsInfo = false }
     val canPost = state?.realm?.let { realm -> realm.channels[channelId]?.let(realm::canPostIn) } == true
-    val isScrolled by remember(listState) { derivedStateOf { listState.canScrollBackward } }
     Scaffold(
         topBar = {
-            val container by animateColorAsState(
-                if (isScrolled) colors.navigation else colors.background,
-                MaterialTheme.motionScheme.defaultEffectsSpec(),
-                label = "top bar",
-            )
             TopAppBar(
                 modifier = page.topBar,
                 title = {
@@ -439,7 +432,7 @@ private fun ChannelTopicsContent(
                                 style = MaterialTheme.typography.bodySmall,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                color = if (changes.isEmpty()) colors.textMuted else colors.brandText,
+                                color = if (changes.isEmpty()) colors.onSurfaceVariant else colors.primary,
                             )
                         }
                     }
@@ -450,7 +443,6 @@ private fun ChannelTopicsContent(
                 actions = {
                     TopicsMenu(channelId, onView, onMarkAllRead, onNavigate, onShowInfo = { showsInfo = true }.takeIf { channel != null })
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = container, scrolledContainerColor = container),
             )
         },
         // Above the button, or above the switch where there's none.

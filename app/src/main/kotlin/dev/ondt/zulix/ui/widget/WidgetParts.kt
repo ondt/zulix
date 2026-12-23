@@ -254,7 +254,7 @@ private fun SquareButton(@DrawableRes icon: Int, label: String, onClick: () -> U
             border = BorderStroke(1.dp, widgetColors.squareBorder),
             colors = IconButtonDefaults.outlinedIconButtonColors(widgetColors.button),
         ) {
-            AppIcon(icon, size = 16.dp, tint = ZulixTheme.colors.text, contentDescription = label)
+            AppIcon(icon, size = 16.dp, tint = MaterialTheme.colorScheme.onSurface, contentDescription = label)
         }
     }
 
@@ -278,9 +278,9 @@ internal fun WidgetField(
         focusedBorderColor = widget.fieldFocus,
         unfocusedContainerColor = widget.field,
         focusedContainerColor = widget.field,
-        cursorColor = ZulixTheme.colors.text,
+        cursorColor = MaterialTheme.colorScheme.onSurface,
     )
-    val style = LocalTextStyle.current.copy(color = ZulixTheme.colors.text)
+    val style = LocalTextStyle.current.copy(color = MaterialTheme.colorScheme.onSurface)
     val longPress = LocalWidgetLongPress.current
     val currentLongPress by rememberUpdatedState(longPress)
     val requester = remember { FocusRequester() }
@@ -297,7 +297,7 @@ internal fun WidgetField(
                 .semantics { hintText = placeholder },
             textStyle = style,
             singleLine = true,
-            cursorBrush = SolidColor(ZulixTheme.colors.text),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = imeAction),
             keyboardActions = KeyboardActions { onAction() },
             interactionSource = interaction,
@@ -305,7 +305,7 @@ internal fun WidgetField(
             OutlinedTextFieldDefaults.DecorationBox(
                 value = value.text, innerTextField = inner, enabled = true, singleLine = true,
                 visualTransformation = VisualTransformation.None, interactionSource = interaction,
-                placeholder = { Text(placeholder, style = style, color = ZulixTheme.colors.textMuted) },
+                placeholder = { Text(placeholder, style = style, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                 colors = colors,
                 // 6px at the sides, as --input-horizontal-padding.
                 contentPadding = PaddingValues(horizontal = 7.dp, vertical = BarPadding),
@@ -369,5 +369,5 @@ internal fun AddButton(text: String, enabled: Boolean, onClick: () -> Unit, modi
 internal fun Hint(text: String) = Text(
     text,
     style = LocalTextStyle.current.copy(fontSize = LocalTextStyle.current.fontSize * 0.857f),
-    color = ZulixTheme.colors.textMuted,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
 )

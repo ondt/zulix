@@ -149,7 +149,7 @@ private fun SharesBar(report: StorageReport?) {
     val shape = RoundedCornerShape(4.dp)
     val modifier = Modifier.fillMaxWidth().height(24.dp).clip(shape)
     if (report == null || report.total == 0L) {
-        Box(modifier.background(ZulixTheme.colors.divider))
+        Box(modifier.background(MaterialTheme.colorScheme.outlineVariant))
         return
     }
     val colors = report.colors()
@@ -176,7 +176,7 @@ private fun PartRow(usage: PartUsage, total: Long, color: Color, onClick: () -> 
                 Text(size(usage.bytes))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                val muted = ZulixTheme.colors.textMuted
+                val muted = MaterialTheme.colorScheme.onSurfaceVariant
                 Text(partSummary(usage), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = muted)
                 Text(share(usage.bytes, total), style = MaterialTheme.typography.bodyMedium, color = muted)
             }
@@ -287,7 +287,8 @@ internal fun SizeRow(name: String, value: String, note: String? = null, isPath: 
 }
 
 @Composable
-internal fun Muted(text: String) = Text(text, style = MaterialTheme.typography.bodyMedium, color = ZulixTheme.colors.textMuted)
+internal fun Muted(text: String) =
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
 @Composable
 private fun partName(part: StoragePart) = stringResource(

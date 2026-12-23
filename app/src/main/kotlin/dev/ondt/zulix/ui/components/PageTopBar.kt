@@ -15,22 +15,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.ondt.zulix.R
-import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.pageTitleStyle
 
 /**
- * The top bar of a page of groups (Groups.kt). It has the page's own color, as Material's has, and
- * another once something is under it ([isScrolled]).
+ * The top bar of a page of groups (Groups.kt). It stays in the page's own color when something scrolls under it: Material's
+ * other color is the one of the groups, which would run into the bar.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PageTopBar(title: String, isScrolled: Boolean, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}) {
-    val colors = ZulixTheme.colors
-    val container by animateColorAsState(
-        if (isScrolled) colors.navigation else colors.background,
-        MaterialTheme.motionScheme.defaultEffectsSpec(),
-        label = "top bar",
-    )
+fun PageTopBar(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}) {
     TopAppBar(
         title = {
             // With a large system font a long title shrinks before it's cut off.
@@ -47,6 +40,5 @@ fun PageTopBar(title: String, isScrolled: Boolean, onBack: (() -> Unit)?, action
             if (onBack != null) AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.back), onBack, iconSize = 24.dp)
         },
         actions = actions,
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = container, scrolledContainerColor = container),
     )
 }

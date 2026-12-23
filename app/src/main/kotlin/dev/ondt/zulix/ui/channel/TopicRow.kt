@@ -49,7 +49,10 @@ import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.GroupRow
+import dev.ondt.zulix.ui.components.Mark
+import dev.ondt.zulix.ui.components.MentionMark
 import dev.ondt.zulix.ui.components.UnreadCount
+import dev.ondt.zulix.ui.components.markSize
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.content.InlineText
 import dev.ondt.zulix.ui.feed.MutedAvatar
@@ -129,7 +132,7 @@ internal fun TopicRow(
         },
         onLongClickLabel = stringResource(R.string.recent_topic_menu),
         shapes = shapes,
-        container = if (isNew) ZulixTheme.colors.unreadCard else ZulixTheme.colors.card,
+        container = if (isNew) ZulixTheme.colors.unreadCard else MaterialTheme.colorScheme.surfaceContainer,
     ) {
         if (isNew) NewTopic(row, realm, times, onMarkRead) else ReadTopic(row, section, realm, times)
     }
@@ -146,7 +149,7 @@ private fun NewTopic(row: ConversationRow, realm: RealmState, times: TopicTimes,
         Text(
             if (sentAt == null) "" else recentTime(sentAt, times.now, times.use24Hour),
             Modifier.heightIn(min = nameLine),
-            color = if (isUnread) colors.brandText else colors.textMuted,
+            color = if (isUnread) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             style = timeStyle.copy(lineHeight = MaterialTheme.typography.bodyLarge.lineHeight),
         )
@@ -162,14 +165,10 @@ private fun NewTopic(row: ConversationRow, realm: RealmState, times: TopicTimes,
             val message = row.lastMessage
             if (message == null) Spacer(Modifier.weight(1f)) else LastMessage(message, realm, picture, Modifier.weight(1f))
             if (row.hasMention) {
-                AppIcon(R.drawable.ic_symbol_alternate_email, Modifier, iconSize, colors.brandText, stringResource(R.string.mentioned))
+                MentionMark()
             }
             if (isUnread) {
-                UnreadCount(
-                    row.unread,
-                    colors.badgeOn(colors.unreadCard),
-                    Modifier.clickable(onClickLabel = stringResource(R.string.recent_mark_read), role = Role.Button, onClick = onMarkRead),
-                )
+                UnreadCount(row.unread, background = colors.unreadCard, onMarkRead = onMarkRead)
             }
         }
     }
@@ -191,12 +190,12 @@ private fun NewName(row: ConversationRow, realm: RealmState, modifier: Modifier)
         }
     }
     val icon = InlineTextContent(Placeholder(20.sp, 16.sp, PlaceholderVerticalAlign.TextCenter)) {
-        AppIcon(row.visibility.symbol, Modifier.padding(start = 2.dp), iconSize, colors.textMuted)
+        AppIcon(row.visibility.symbol, Modifier.padding(start = 2.dp), markSize, MaterialTheme.colorScheme.onSurfaceVariant)
     }
     Text(
         text,
         modifier,
-        color = if (row.unread > 0) colors.textStrong else colors.text,
+        color = MaterialTheme.colorScheme.onSurface,
         fontStyle = topic.nameStyle,
         fontWeight = if (row.unread > 0) FontWeight.Bold else FontWeight.Normal,
         inlineContent = mapOf(VISIBILITY to icon),
@@ -209,7 +208,7 @@ private const val VISIBILITY = "visibility"
 /** Whose it is and how it starts, as in the other lists. Nothing of someone you muted. */
 @Composable
 private fun LastMessage(message: Message, realm: RealmState, picture: Dp, modifier: Modifier) {
-    val colors = ZulixTheme.colors
+    val colors = MaterialTheme.colorScheme
     val style = MaterialTheme.typography.bodyMedium
     val isMuted = message.senderId in realm.mutedUserIds
     if (isMuted) MutedAvatar(picture) else Avatar(message.senderAvatarUrl?.let { absoluteUrl(it) }, picture)
@@ -234,7 +233,7 @@ private fun LastMessage(message: Message, realm: RealmState, picture: Dp, modifi
             Modifier.weight(1f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            style = style.copy(color = colors.textMuted),
+            style = style.copy(color = colors.onSurfaceVariant),
         )
     }
 }
@@ -247,7 +246,7 @@ private fun ReadTopic(row: ConversationRow, section: TopicSection, realm: RealmS
         Text(
             realm.nameWithoutCheck(topic),
             modifier.dimmed(row, MUTED),
-            color = ZulixTheme.colors.text,
+            color = MaterialTheme.colorScheme.onSurface,
             fontStyle = topic.nameStyle,
             style = MaterialTheme.typography.bodyLarge,
         )
@@ -287,20 +286,13 @@ private fun Marks(row: ConversationRow) = Row(
     horizontalArrangement = Arrangement.spacedBy(8.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    val colors = ZulixTheme.colors
-    if (row.hasMention) {
-        AppIcon(R.drawable.ic_symbol_alternate_email, Modifier, iconSize, colors.textMuted, stringResource(R.string.mentioned))
-    }
-    UnreadCount(row.unread, colors.badgeOn(colors.card))
-    Row(Modifier.widthIn(min = iconSize), Arrangement.spacedBy(4.dp, Alignment.End)) {
+    if (row.hasMention) MentionMark(onlyMuted = true)
+    UnreadCount(row.unread)
+    Row(Modifier.widthIn(min = markSize), Arrangement.spacedBy(4.dp, Alignment.End)) {
         if ((row.conversation as Conversation.Topic).isResolved) Mark(R.drawable.ic_symbol_check, R.string.topics_resolved)
         if (row.visibility != TopicVisibility.INHERIT) Mark(row.visibility.symbol, row.visibility.description)
     }
 }
-
-@Composable
-internal fun Mark(@DrawableRes icon: Int, description: Int) =
-    AppIcon(icon, Modifier, iconSize, ZulixTheme.colors.textMuted, stringResource(description))
 
 /** What the heading doesn't say already: under Yesterday, only the time of day. */
 @Composable
@@ -313,7 +305,7 @@ private fun Time(row: ConversationRow, section: TopicSection, times: TopicTimes,
             else -> recentTime(sentAt, times.now, times.use24Hour)
         },
         modifier.dimmed(row, MUTED_TIME),
-        color = ZulixTheme.colors.textMuted,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 1,
         style = timeStyle,
         textAlign = align,
@@ -329,9 +321,6 @@ internal val TopicVisibility.description
 
 /** The height of the name's first line, for what's beside it. */
 private val nameLine: Dp @Composable get() = with(LocalDensity.current) { MaterialTheme.typography.bodyLarge.lineHeight.toDp() }
-
-/** 18 dp, and larger with large text, but not as much. */
-internal val iconSize: Dp @Composable get() = (18.dp * LocalDensity.current.fontScale).coerceIn(18.dp, 28.dp)
 
 /** The last sender's, as big as the pictures in Recent at the usual font size. */
 private val PictureSize = 20.sp

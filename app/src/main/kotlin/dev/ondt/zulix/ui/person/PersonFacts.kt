@@ -57,8 +57,6 @@ import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.MessageContentView
 import dev.ondt.zulix.ui.theme.MessageFont
 import dev.ondt.zulix.ui.theme.ZulixTheme
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import java.io.IOException
 import java.time.DateTimeException
 import java.time.Duration
@@ -66,6 +64,8 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import kotlin.math.abs
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** The rest of what a card says about [user], in the web app's order. */
 @Composable
@@ -231,7 +231,7 @@ internal fun rememberCopy(): (String) -> Unit {
 private fun Note(text: String) = Text(
     text,
     Modifier.padding(horizontal = SidePadding, vertical = 8.dp),
-    color = ZulixTheme.colors.textMuted,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
     fontStyle = FontStyle.Italic,
     style = MaterialTheme.typography.bodyLarge,
 )
@@ -256,12 +256,12 @@ private fun Fact(
         Arrangement.spacedBy(16.dp),
         Alignment.CenterVertically,
     ) {
-        if (icon != null) AppIcon(icon, size = 20.dp, tint = ZulixTheme.colors.menuIcon)
+        if (icon != null) AppIcon(icon, size = 20.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Column(Modifier.weight(1f)) {
             if (label != null) Label(label)
             Text(
                 text,
-                color = if (onClick == null) ZulixTheme.colors.text else ZulixTheme.colors.link,
+                color = if (onClick == null) MaterialTheme.colorScheme.onSurface else ZulixTheme.colors.link,
                 maxLines = maxLines,
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodyLarge,
@@ -272,7 +272,7 @@ private fun Fact(
 }
 
 @Composable
-private fun Label(text: String) = Text(text, color = ZulixTheme.colors.textMuted, style = MaterialTheme.typography.bodySmall)
+private fun Label(text: String) = Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
 
 /** A text the server formatted, which may have links. */
 @Composable
@@ -282,7 +282,7 @@ private fun FormattedFact(html: String, label: String, closeFirst: (() -> Unit) 
     Label(label)
     val environment = LocalContentEnvironment.current
     CompositionLocalProvider(
-        LocalTextStyle provides MessageFont.ROBOTO.text.copy(color = ZulixTheme.colors.text),
+        LocalTextStyle provides MessageFont.ROBOTO.text.copy(color = MaterialTheme.colorScheme.onSurface),
         LocalContentEnvironment provides remember(environment, closeFirst) {
             environment.copy(onOpenLink = { closeFirst { environment.onOpenLink(it) } })
         },
@@ -304,7 +304,7 @@ private fun PersonFact(label: String, userIds: List<Int>, realm: RealmState, onO
                 Alignment.CenterVertically,
             ) {
                 Avatar(realm.users[id]?.avatarUrl?.let { absoluteUrl(it) }, 28.dp)
-                Text(realm.userName(id), color = ZulixTheme.colors.text, style = MaterialTheme.typography.bodyLarge)
+                Text(realm.userName(id), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge)
             }
         }
     }

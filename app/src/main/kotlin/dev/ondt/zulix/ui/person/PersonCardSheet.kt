@@ -143,7 +143,7 @@ private fun PersonCardSheet(
                 }
             }
             if (user != null) {
-                HorizontalDivider(Modifier.padding(top = 12.dp, bottom = 4.dp), color = ZulixTheme.colors.divider)
+                HorizontalDivider(Modifier.padding(top = 12.dp, bottom = 4.dp))
                 PersonFacts(user, realm, card.session, presence?.of(user), copy, onOpen, closeFirst = ::close)
                 if (user.id != realm.selfUserId && !user.isDeleted) {
                     MuteRow(user, showsMuted) { if (isMuted) toggleMuted() else viewModel.asksToMute = true }
@@ -166,13 +166,13 @@ private fun Header(user: User?, avatarUrl: String?, realm: RealmState, presence:
     Alignment.CenterVertically,
 ) {
     val colors = ZulixTheme.colors
-    WithPresence(presence, colors.navigation) { Avatar(avatarUrl?.let { absoluteUrl(it) }, PictureSize) }
+    WithPresence(presence, MaterialTheme.colorScheme.surfaceContainerLow) { Avatar(avatarUrl?.let { absoluteUrl(it) }, PictureSize) }
     Column(Modifier.weight(1f)) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 user?.name ?: stringResource(R.string.widget_unknown_user),
                 Modifier.weight(1f, fill = false),
-                color = colors.textStrong,
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.titleLarge,
@@ -180,7 +180,7 @@ private fun Header(user: User?, avatarUrl: String?, realm: RealmState, presence:
             if (user?.isBot == true) AppIcon(R.drawable.ic_bot, size = 20.dp, tint = colors.botIcon)
         }
         if (user != null && !user.isDeleted) {
-            Text(role(user), color = colors.textMuted, style = MaterialTheme.typography.bodyMedium)
+            Text(role(user), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         }
     }
 }
@@ -215,19 +215,24 @@ private fun Status(userId: Int, realm: RealmState) {
         Modifier.fillMaxWidth().padding(horizontal = SidePadding).padding(top = 12.dp).semantics(mergeDescendants = true) {},
         Arrangement.spacedBy(8.dp),
     ) {
-        val colors = ZulixTheme.colors
+        val colors = MaterialTheme.colorScheme
         val style = MaterialTheme.typography.bodyLarge
         if (emoji != null) {
             if (realm.showsEmojiAsText) {
-                Text(":${emoji.name}:", color = colors.textMuted, style = style)
+                Text(":${emoji.name}:", color = colors.onSurfaceVariant, style = style)
             } else {
                 EmojiView(emoji, realm, 22.dp)
             }
         }
         if (text.isEmpty()) {
-            Text(stringResource(R.string.person_no_status_text), color = colors.textMuted, fontStyle = FontStyle.Italic, style = style)
+            Text(
+                stringResource(R.string.person_no_status_text),
+                color = colors.onSurfaceVariant,
+                fontStyle = FontStyle.Italic,
+                style = style,
+            )
         } else {
-            Text(text, color = colors.text, style = style)
+            Text(text, color = colors.onSurface, style = style)
         }
     }
 }

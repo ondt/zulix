@@ -403,7 +403,7 @@ private fun EditNotice(@StringRes text: Int, actions: EditNoticeActions?, modifi
         null
     },
     style = ZulixTheme.messageFont.notice,
-    color = ZulixTheme.colors.textMuted,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
 )
 
 /**
@@ -451,7 +451,7 @@ private fun MessageLayout(
                 if (notice != null) EditNotice(notice, noticeActions, Modifier, fits = true)
             }
         }
-        CompositionLocalProvider(LocalTextStyle provides messageTextStyle.copy(color = colors.text)) {
+        CompositionLocalProvider(LocalTextStyle provides messageTextStyle.copy(color = MaterialTheme.colorScheme.onSurface)) {
             Column(Modifier.weight(1f)) {
                 if (showSender || meMessage != null) {
                     val meNameWidth = if (meMessage != null) boldWidth(name) else 0
@@ -493,7 +493,14 @@ private fun MessageLayout(
                                 )
                             }
                         },
-                        time = { Text(time, maxLines = 1, style = ZulixTheme.messageFont.time, color = colors.textMuted) },
+                        time = {
+                            Text(
+                                time,
+                                maxLines = 1,
+                                style = ZulixTheme.messageFont.time,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        },
                         nameWidth = { if (meMessage != null) meNameWidth else it.maxIntrinsicWidth(Constraints.Infinity) },
                     )
                 }
@@ -569,7 +576,7 @@ fun OutgoingRow(
                 Text(
                     stringResource(R.string.send_failed, errorMessage(error)),
                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = messageTextStyle.fontFamily),
-                    color = colors.error,
+                    color = MaterialTheme.colorScheme.error,
                 )
                 Row {
                     TextButton(onRetry) { Text(stringResource(R.string.retry), fontFamily = messageTextStyle.fontFamily) }
@@ -616,7 +623,7 @@ fun RecipientHeader(
         Row(Modifier.weight(1f), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             if (conversation is Conversation.Direct) {
                 val isGroup = conversation.otherUserIds.size > 1
-                AppIcon(if (isGroup) R.drawable.ic_symbol_group else R.drawable.ic_symbol_person, size = 18.dp, tint = colors.text)
+                AppIcon(if (isGroup) R.drawable.ic_symbol_group else R.drawable.ic_symbol_person, size = 18.dp)
             } else if (showChannel) {
                 ChannelIcon(channel)
                 Text(
@@ -642,7 +649,7 @@ fun RecipientHeader(
         }
         // As high as the bar and up to its end, to be easy to hit.
         Box(Modifier.dateClickable(onDateClick).fillMaxHeight().padding(end = Gutter), Alignment.Center) {
-            Text(dayName(date), style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
+            Text(dayName(date), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -666,14 +673,14 @@ fun DateDivider(date: LocalDate, background: Color, modifier: Modifier = Modifie
     modifier.fillMaxWidth().background(background).padding(horizontal = Gutter),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    HorizontalDivider(Modifier.weight(1f), color = ZulixTheme.colors.divider)
+    HorizontalDivider(Modifier.weight(1f))
     Text(
         dayName(date),
         Modifier.dateClickable(onClick).padding(horizontal = 10.dp, vertical = 10.dp),
         style = MaterialTheme.typography.labelMedium,
-        color = ZulixTheme.colors.textMuted,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    HorizontalDivider(Modifier.weight(1f), color = ZulixTheme.colors.divider)
+    HorizontalDivider(Modifier.weight(1f))
 }
 
 @Composable

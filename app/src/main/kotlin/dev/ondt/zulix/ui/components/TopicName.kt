@@ -3,6 +3,7 @@ package dev.ondt.zulix.ui.components
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDefaults
 import androidx.compose.material3.SnackbarDuration
@@ -29,7 +30,6 @@ import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.RESOLVED_TOPIC_PREFIX
 import dev.ondt.zulix.core.session.RealmState
-import dev.ondt.zulix.ui.theme.ZulixTheme
 
 /**
  * A resolved topic's name starts with "✔ ". Wherever Zulix draws a topic's name, that character has a
@@ -57,7 +57,7 @@ fun String.withTopicCheck(topic: String?, color: Color = Color.Unspecified) = An
 /** A topic's name on its own, such as in a list or a title, with the check quieter than the name. */
 @Composable
 fun topicNameText(topic: String, realm: RealmState): AnnotatedString {
-    val color = ZulixTheme.colors.textMuted
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
     return remember(topic, realm.emptyTopicName, color) { realm.topicName(topic).withTopicCheck(topic, color) }
 }
 

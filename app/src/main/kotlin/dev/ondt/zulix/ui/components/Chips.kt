@@ -3,6 +3,7 @@ package dev.ondt.zulix.ui.components
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -10,7 +11,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
-import dev.ondt.zulix.ui.theme.ZulixTheme
 
 /** Material's filter chip. While it's on, a check takes the place of [icon]. [opensMore]: a tap asks what to filter by. */
 @Composable
@@ -23,7 +23,7 @@ fun AppFilterChip(
     opensMore: Boolean = false,
 ) {
     // Not Material's onSurfaceVariant, which here is the grey of secondary text: the label would look disabled.
-    val color = ZulixTheme.colors.text
+    val color = MaterialTheme.colorScheme.onSurface
     val leading = if (isOn) R.drawable.ic_symbol_check else icon
     FilterChip(
         isOn,

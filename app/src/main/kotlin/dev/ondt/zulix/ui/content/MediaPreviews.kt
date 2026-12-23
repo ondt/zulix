@@ -176,7 +176,7 @@ private fun missingReason(result: ErrorResult, url: String, environment: Content
 private fun MissingPicture(@StringRes reason: Int, modifier: Modifier) = Box(modifier.padding(4.dp), Alignment.Center) {
     Text(
         stringResource(reason),
-        color = ZulixTheme.colors.textMuted,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = TextAlign.Center,
         overflow = TextOverflow.Ellipsis,
         autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 14.sp),
@@ -269,7 +269,7 @@ private fun MediaPreview(image: Image, limit: Dp, em: Dp) {
             when {
                 image.isLoading -> CircularProgressIndicator(
                     Modifier.size(em * 1.5f),
-                    color = ZulixTheme.colors.textMuted,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     strokeWidth = 2.dp,
                 )
 
@@ -688,7 +688,7 @@ internal fun AudioPlayer(media: Block.Media) {
     val fraction = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
     val small = LocalTextStyle.current.messageFont.small.copy(
         fontFeatureSettings = "tnum",
-        color = colors.textMuted,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     Row(verticalAlignment = Alignment.CenterVertically) {
         Row(
@@ -703,14 +703,14 @@ internal fun AudioPlayer(media: Block.Media) {
         ) {
             Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
                 if (isThis && state.isPreparing) {
-                    CircularProgressIndicator(Modifier.size(18.dp), color = colors.icon, strokeWidth = 2.dp)
+                    CircularProgressIndicator(Modifier.size(18.dp), color = colors.audioPlayer, strokeWidth = 2.dp)
                 } else {
                     val playing = isThis && state.isPlaying
                     AppIconButton(
                         if (playing) R.drawable.ic_pause else R.drawable.ic_play,
                         stringResource(if (playing) R.string.audio_pause else R.string.audio_play),
                         onClick = { playback.toggle(url) },
-                        tint = colors.icon,
+                        tint = colors.audioPlayer,
                     )
                 }
             }
@@ -738,10 +738,10 @@ internal fun AudioPlayer(media: Block.Media) {
                     .drawBehind {
                         val height = 4.dp.toPx()
                         val top = (size.height - height) / 2
-                        drawRect(colors.textMuted.copy(alpha = 0.3f), Offset(0f, top), Size(size.width, height))
+                        drawRect(small.color.copy(alpha = 0.3f), Offset(0f, top), Size(size.width, height))
                         val filled = size.width * fraction
                         val x = if (layoutDirection == LayoutDirection.Ltr) 0f else size.width - filled
-                        drawRect(colors.icon, Offset(x, top), Size(filled, height))
+                        drawRect(colors.audioPlayer, Offset(x, top), Size(filled, height))
                     },
             )
         }
@@ -749,7 +749,7 @@ internal fun AudioPlayer(media: Block.Media) {
             R.drawable.ic_download,
             stringResource(R.string.audio_download),
             onClick = { environment.onOpenLink(media.url) },
-            tint = colors.icon,
+            tint = colors.audioPlayer,
         )
     }
 }

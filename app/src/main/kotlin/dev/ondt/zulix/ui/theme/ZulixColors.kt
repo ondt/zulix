@@ -12,27 +12,18 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 
-/** Colors with a meaning Material has no name for. Values are the web app's, from app_variables.css. */
+/**
+ * Colors with a meaning Material's roles (ColorRoles.kt) have no name for. Most are the web app's, from
+ * app_variables.css, and most are for messages.
+ */
 @Immutable
 data class ZulixColors(
     val isDark: Boolean,
-    val background: Color,
-    val navigation: Color,
+    /** It and the other backgrounds in a feed are a [FeedLook]'s. */
     val messageBackground: Color,
-    val row: Color,
-    val text: Color,
+    /** In messages, for names and titles: a bit stronger than their text. */
     val textStrong: Color,
-    val textMuted: Color,
-    /** List and section headers (Inbox, Channels, Settings and the like): neutral, the muted text color. */
-    val sectionHeading: Color,
-    val icon: Color,
-    val divider: Color,
-    /**
-     * Material's outlineVariant: the outlines of its chips and outlined buttons, and its own dividers. As far
-     * from [background] as Material's is from its surface, 2.0:1 on dark and 1.6:1 on light. [divider] is fainter.
-     */
-    val outlineVariant: Color,
-    /** The web app's grey unread counter. */
+    /** The web app's grey unread counter, see-through: [countBadgeOn]. */
     val countBadge: Color,
     val countBadgeText: Color,
     /**
@@ -42,70 +33,14 @@ data class ZulixColors(
     val tabBadge: Color,
     /** Digits on [tabBadge]. */
     val tabBadgeText: Color,
-    val composeArea: Color,
-
-    /** What floats over messages and lists: the notice that they may be out of date. */
-    val floating: Color,
-    /** Its outline. A shadow doesn't show on the dark theme, so there it's lighter than all it covers, with a line around it. */
+    /** Around what floats over messages and lists. A shadow doesn't show on the dark theme, so there it has a line. */
     val floatingBorder: Color,
-    val composeField: Color,
-    val composeBorder: Color,
-    /**
-     * The web app's send and confirm buttons. Every filled action here: send and
-     * filled buttons.
-     */
-    val sendButton: Color,
-    /** Digits, text and icons on [sendButton]. */
-    val onSendButton: Color,
-    /**
-     * Material's primaryContainer, Zulip's violet as a fill: the floating buttons,
-     * a screen's main button, and the chosen one in a group of connected buttons.
-     */
-    val fab: Color,
-    /** Icons and labels on [fab]. */
-    val onFab: Color,
-    /**
-     * Material's secondaryContainer, a step quieter than [fab]: the selected tab's pill, a filter
-     * that's on and selected chips. Screens that aren't redesigned yet name [inputPill] instead.
-     */
-    val selected: Color,
-    /** Icons and labels on [selected]. */
-    val onSelected: Color,
-    /** Material's surfaceContainerHigh: a pill-shaped field on the screen's background. */
-    val searchField: Color,
-    /** [searchField] while it has the focus or text. */
-    val searchFieldActive: Color,
-    /** The bar above each conversation's messages in a feed. It and the other backgrounds there are a [FeedLook]'s. */
+    /** The bar above each conversation's messages in a feed. */
     val topicBar: Color,
     /** Behind a feed's messages, so between them and the next [topicBar]. */
     val feedBackground: Color,
-    /** The top bar over messages. */
-    val feedTopBar: Color,
-    /** The rows of a group on the screen's background (Groups.kt), a step lighter than it. */
-    val card: Color,
-    /** A [card] with something new in it, among others without: a step lighter still on dark. */
+    /** A row with something new in it, among others without: lighter than them on dark, and the same on light. */
     val unreadCard: Color,
-    /** Behind a sheet with controls, and dialogs. */
-    val sheet: Color,
-    /** The buttons of a connected group on [sheet] that aren't chosen. */
-    val sheetButton: Color,
-    /** The web app's text-only brand buttons; Material's primary, so text buttons, progress and toggles. */
-    val brandText: Color,
-    /** Icons in the menus that aren't redesigned yet, as in the web app's popover menus. */
-    val menuIcon: Color,
-    /** The border and label of a focused text field: neutral, as in the web app. */
-    val inputFocus: Color,
-    /** What's selected on the screens that aren't redesigned yet, such as their chips: --color-background-input-pill. */
-    val inputPill: Color,
-    /**
-     * A filled field on a sheet, like the emoji picker's filter: neutral, a step darker than the
-     * light sheet and lighter than the dark one, as other apps' search fields on sheets.
-     */
-    val sheetField: Color,
-    /** Dropdown menus. */
-    val popover: Color,
-    /** Behind error banners. */
-    val errorBackground: Color,
     /** Links in messages (--color-markdown-link); their underline is this at 30%. */
     val link: Color,
     /** A link's text while it's pressed (--color-markdown-link-active). */
@@ -134,6 +69,8 @@ data class ZulixColors(
     val codeText: Color,
     val codeBlock: Color,
     val quoteBar: Color,
+    /** The buttons of a message's audio player, and how much of it has played. */
+    val audioPlayer: Color,
     val tableHeader: Color,
     val tableBorder: Color,
     val timeChip: Color,
@@ -148,7 +85,6 @@ data class ZulixColors(
     val otherMentionText: Color,
     val groupMentionText: Color,
     val star: Color,
-    val error: Color,
     val reactionBackground: Color,
     val reactionBackgroundYours: Color,
     val reactionBorder: Color,
@@ -186,9 +122,8 @@ data class ZulixColors(
      */
     private fun webChannelIcon(channelColor: String): Color = readable(channelColor).let { if (isDark) it else darkenedHsl(it, 0.12f) }
 
-    /** The lightest of the backgrounds channel symbols are drawn on. A new one for them belongs in this list. */
-    private val lightestBehindIcons: Color =
-        listOf(background, navigation, row, card, sheet, topicBar, feedTopBar, composeArea).maxBy { it.luminance() }
+    /** The lightest of the backgrounds channel symbols are drawn on. */
+    private val lightestBehindIcons: Color = if (isDark) DarkRoles.surfaceContainerHigh else LightRoles.surface
 
     /**
      * The color of a channel's symbol: [webChannelIcon]. On dark, black, navy and the like would nearly disappear
@@ -204,40 +139,20 @@ data class ZulixColors(
     fun channelSquare(channelColor: String): Color = webChannelIcon(channelColor).copy(alpha = 0.19f)
 
     /**
-     * The @ next to a count when it holds a mention, as in the web app: the row's text
-     * at 50% (--opacity-unread-mention-info), or 30% when every mention it stands for
-     * is in a muted conversation (--opacity-left-sidebar-muted-mentions).
-     */
-    fun mentionMarker(onlyMuted: Boolean = false): Color = text.copy(alpha = if (onlyMuted) 0.3f else 0.5f)
-
-    /**
-     * A topic's or channel's follow, unmute or mute icon in Recent and the Channels
-     * list: the web app's --color-message-header-icon-interactive, black or white, at 45%, the
-     * lowest that keeps 3:1 on both themes (inbox.css, recent_view.css).
-     */
-    val visibilityMarker get() = (if (isDark) Color.White else Color.Black).copy(alpha = 0.45f)
-
-    /**
      * The chevron between a channel and a topic in a recipient bar, and in lists drawn like one:
      * the web app's --color-message-header-icon-non-interactive, black or white at 30%
      * (message_header.css .stream_topic_separator).
      */
     val recipientBarChevron get() = (if (isDark) Color.White else Color.Black).copy(alpha = 0.3f)
 
-    /** Counts on a row of a list: the web app's grey. */
-    val listBadge get() = badgeOn(row)
-
-    /** The same grey over another [fill]. */
-    fun badgeOn(fill: Color) = BadgeColors(countBadge.compositeOver(fill), countBadgeText)
+    /** The web app's grey counter on [fill]. */
+    fun countBadgeOn(fill: Color): Color = countBadge.compositeOver(fill)
 }
 
 /** How much of a channel's color a shade gets, on the dark and light theme, on the web app's scale. [BAR] is its recipient bar. */
 private enum class ChannelShade(val dark: Float, val light: Float) {
     BAR(0.38f, 0.22f),
 }
-
-@Immutable
-data class BadgeColors(val fill: Color, val text: Color)
 
 /** By the channel's color and the lightest background behind it, which differs by theme. Each is worked out once and kept. */
 private val channelIcons = ConcurrentHashMap<Pair<String, Color>, Color>()
@@ -304,48 +219,16 @@ private fun hsl(hue: Int, saturation: Int, lightness: Number, alpha: Int = 100) 
 
 val LightColors = ZulixColors(
     isDark = false,
-    background = hsl(0, 0, 94),
-    navigation = hsl(0, 0, 97),
-    messageBackground = Color.White,
-    row = Color.White,
-    text = hsl(0, 0, 15),
+    messageBackground = LightRoles.surfaceContainer,
     textStrong = Color.Black,
-    textMuted = Color(0xFF606064), // 4.8:1 on a find field
-    sectionHeading = Color(0xFF606064),
-    icon = hsl(240, 30, 40),
-    divider = hsl(0, 0, 0, 10),
-    outlineVariant = Color(0xFFBFBFBF),
     countBadge = hsl(240, 10, 50, 20),
     countBadgeText = hsl(0, 0, 0, 90),
     tabBadge = hsl(240, 10, 50), // 4.6:1 with white
     tabBadgeText = Color.White,
-    composeArea = hsl(232, 30, 92),
-    floating = hsl(232, 30, 92),
     floatingBorder = Color.Transparent,
-    composeField = Color.White,
-    composeBorder = hsl(0, 0, 0, 10),
-    sendButton = hsl(240, 80, 66), // 4.6:1 with white
-    onSendButton = Color.White,
-    fab = Color(0xFFD0D1F7),
-    onFab = Color(0xFF33337D),
-    selected = Color(0xFFDCDCF9),
-    onSelected = Color(0xFF35358A),
-    searchField = Color(0xFFE2E2E8),
-    searchFieldActive = Color(0xFFDCDCE4),
-    topicBar = Color(0xFFEEEDF3),
-    feedBackground = Color.White,
-    feedTopBar = Color(0xFFEEEDF3),
-    card = Color.White,
-    unreadCard = Color.White,
-    sheet = Color(0xFFF4F4F8),
-    sheetButton = Color(0xFFE2E2E9),
-    brandText = hsl(255, 54, 50),
-    menuIcon = hsl(240, 35, 60),
-    inputFocus = hsl(229, 22, 10, 80),
-    inputPill = hsl(237, 68, 94),
-    sheetField = hsl(0, 0, 91),
-    popover = Color.White,
-    errorBackground = hsl(0, 35, 92),
+    topicBar = LightRoles.surface,
+    feedBackground = LightRoles.surface,
+    unreadCard = LightRoles.surfaceContainer,
     link = hsl(200, 100, 32), // 36 in the web app, too light on a mention's background
     linkActive = hsl(200, 100, 26),
     alertWord = hsl(18, 100, 84),
@@ -361,19 +244,19 @@ val LightColors = ZulixColors(
     codeText = Color.Black,
     codeBlock = hsl(0, 0, 0, 4),
     quoteBar = hsl(0, 0, 15, 25),
+    audioPlayer = hsl(240, 30, 40),
     tableHeader = hsl(0, 0, 93),
     tableBorder = hsl(0, 0, 80),
     timeChip = hsl(0, 0, 93),
     timeRing = hsl(0, 0, 80),
-    directMentionBackground = hsl(240, 52, 95),
-    groupMentionBackground = hsl(180, 40, 94),
+    directMentionBackground = Color(0xFFE8E6FF),
+    groupMentionBackground = Color(0xFFD6EDEB),
     directMentionChip = hsl(240, 70, 70, 20),
     groupMentionChip = hsl(183, 60, 45, 18),
     directMentionText = hsl(240, 52, 45),
     otherMentionText = hsl(0, 0, 15),
     groupMentionText = hsl(183, 52, 26),
     star = hsl(41, 100, 47),
-    error = hsl(359, 94, 35),
     reactionBackground = Color.White,
     reactionBackgroundYours = Color.White,
     reactionBorder = hsl(0, 0, 0, 10),
@@ -389,48 +272,16 @@ val LightColors = ZulixColors(
 
 val DarkColors = ZulixColors(
     isDark = true,
-    background = hsl(0, 0, 11),
-    navigation = hsl(0, 0, 13),
-    messageBackground = hsl(0, 0, 13.5),
-    row = hsl(0, 0, 14),
-    text = hsl(0, 0, 87),
+    messageBackground = DarkRoles.surfaceContainer,
     textStrong = Color.White,
-    textMuted = hsl(0, 0, 62),
-    sectionHeading = hsl(0, 0, 62),
-    icon = hsl(240, 35, 68),
-    divider = hsl(0, 0, 100, 10),
-    outlineVariant = Color(0xFF4C4C4C),
     countBadge = hsl(240, 10, 50, 35),
     countBadgeText = hsl(0, 0, 100, 85),
-    tabBadge = Color(0xFF6A6A98), // 3.2:1 on the bar, 5.0:1 with white
+    tabBadge = Color(0xFF6A6A98), // 3.6:1 on the bar, 5.0:1 with white
     tabBadgeText = Color.White,
-    composeArea = hsl(228, 11, 17),
-    floating = hsl(228, 11, 25),
     floatingBorder = hsl(0, 0, 100, 16),
-    composeField = hsl(228, 11, 13.6),
-    composeBorder = hsl(0, 0, 0, 80),
-    sendButton = hsl(245, 55, 50), // 7.9:1 with white
-    onSendButton = Color.White,
-    fab = Color(0xFF4A4480),
-    onFab = Color(0xFFE4DFFF), // 6.7:1
-    selected = Color(0xFF35315C),
-    onSelected = Color(0xFFD5CFFF), // 8:1
-    searchField = Color(0xFF2B2B2D),
-    searchFieldActive = Color(0xFF333336),
-    topicBar = Color(0xFF2B2B2D),
-    feedBackground = hsl(0, 0, 11),
-    feedTopBar = hsl(0, 0, 13),
-    card = Color(0xFF28282C),
-    unreadCard = Color(0xFF333339), // 4.7:1 with textMuted
-    sheet = Color(0xFF2A2A2D),
-    sheetButton = Color(0xFF3A3A3F),
-    brandText = hsl(246, 96, 79),
-    menuIcon = hsl(240, 35, 60),
-    inputFocus = hsl(0, 0, 100, 50),
-    inputPill = hsl(240, 65, 60, 38),
-    sheetField = hsl(0, 0, 20),
-    popover = hsl(0, 0, 17),
-    errorBackground = hsl(0, 52, 18),
+    topicBar = DarkRoles.surface,
+    feedBackground = DarkRoles.surface,
+    unreadCard = DarkRoles.surfaceContainerHighest,
     link = hsl(200, 100, 50),
     linkActive = hsl(200, 100, 80),
     alertWord = hsl(18, 100, 75),
@@ -446,19 +297,19 @@ val DarkColors = ZulixColors(
     codeText = hsl(0, 0, 100, 85),
     codeBlock = hsl(0, 0, 100, 4),
     quoteBar = hsl(0, 0, 87, 40),
+    audioPlayer = hsl(240, 35, 68),
     tableHeader = hsl(0, 0, 0, 50),
     tableBorder = hsl(0, 0, 33),
     timeChip = hsl(0, 0, 0, 20),
     timeRing = hsl(0, 0, 0, 40),
-    directMentionBackground = hsl(240, 13, 16),
-    groupMentionBackground = hsl(180, 13, 14),
+    directMentionBackground = Color(0xFF2A2A3D),
+    groupMentionBackground = Color(0xFF1F3232),
     directMentionChip = hsl(240, 52, 60, 25),
     groupMentionChip = hsl(183, 52, 40, 20),
     directMentionText = hsl(240, 100, 88),
     otherMentionText = hsl(0, 0, 100, 80),
     groupMentionText = hsl(184, 52, 63),
     star = hsl(41, 100, 47),
-    error = hsl(7, 100, 74),
     reactionBackground = hsl(0, 0, 0, 30),
     reactionBackgroundYours = hsl(0, 0, 0, 80),
     reactionBorder = hsl(0, 0, 100, 15),

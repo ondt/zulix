@@ -144,7 +144,7 @@ fun ReactorsSheet(message: Message, held: Emoji, realm: RealmState, onDismiss: (
             named = null
             scope.launch { pager.animateScrollToPage(page, animationSpec = pageSpec) }
         }
-        HorizontalDivider(color = ZulixTheme.colors.divider)
+        HorizontalDivider()
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             // The same height on every tab, with room for everyone, so that the sheet doesn't jump between them.
             val most = if (maxHeight < 480.dp) maxHeight else maxHeight * 0.7f
@@ -259,8 +259,8 @@ private fun ReactionTab(
         Modifier
             .minimumInteractiveComponentSize()
             .clip(CircleShape)
-            .background(if (isChosen) colors.inputPill else colors.reactionBackground)
-            .border(if (isChosen) 1.5.dp else 1.dp, if (isChosen) colors.brandText else colors.reactionBorder, CircleShape)
+            .background(if (isChosen) MaterialTheme.colorScheme.secondaryContainer else colors.reactionBackground)
+            .border(if (isChosen) 1.5.dp else 1.dp, if (isChosen) MaterialTheme.colorScheme.primary else colors.reactionBorder, CircleShape)
             .emojiClickable(Role.Tab, onClick, onShowName)
             .semantics {
                 contentDescription = description
@@ -277,7 +277,7 @@ private fun ReactionTab(
 private fun TabText(text: String, isChosen: Boolean, modifier: Modifier = Modifier) = Text(
     text,
     modifier.clearAndSetSemantics {},
-    color = if (isChosen) ZulixTheme.colors.text else ZulixTheme.colors.reactionText,
+    color = if (isChosen) MaterialTheme.colorScheme.onSurface else ZulixTheme.colors.reactionText,
     fontWeight = if (isChosen) FontWeight.SemiBold else FontWeight.Normal,
     maxLines = 1,
     overflow = TextOverflow.Ellipsis,
@@ -298,7 +298,7 @@ private fun PersonEmoji(emoji: List<Emoji>, realm: RealmState, modifier: Modifie
                 Text(
                     ":${it.name}:",
                     Modifier.clearAndSetSemantics {},
-                    color = ZulixTheme.colors.textMuted,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall,
                 )
             } else {

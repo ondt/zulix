@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -81,7 +82,7 @@ private fun ChoiceButton(text: String, label: String, enabled: Boolean, onLongPr
     val shape = ButtonDefaults.shape
     val colors = ZulixTheme.colors
     Surface(
-        color = colors.inputPill.copy(alpha = if (enabled) 1f else 0.5f),
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = if (enabled) 1f else 0.5f),
         contentColor = colors.textStrong.copy(alpha = if (enabled) 1f else 0.5f),
         shape = shape,
         modifier = Modifier

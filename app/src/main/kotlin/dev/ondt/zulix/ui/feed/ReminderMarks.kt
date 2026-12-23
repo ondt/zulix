@@ -81,7 +81,7 @@ internal fun ReminderMarks(reminders: List<Reminder>, onOpen: (Reminder) -> Unit
                     onLongClick = onLongPress,
                     onClick = { onOpen(reminder) },
                 ),
-                color = ZulixTheme.colors.textMuted,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontStyle = FontStyle.Italic,
             )
         }
@@ -124,21 +124,21 @@ fun ReminderSheet(reminder: Reminder, request: ServerRequest, viewModel: FeedVie
             Text(
                 stringResource(R.string.reminder_from),
                 Modifier.padding(end = 12.dp),
-                color = ZulixTheme.colors.textStrong,
+                color = MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.titleMedium,
             )
-            Text(fullDateTime(shown.at), color = ZulixTheme.colors.textMuted, style = MaterialTheme.typography.bodySmall)
+            Text(fullDateTime(shown.at), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
-        HorizontalDivider(color = ZulixTheme.colors.divider)
+        HorizontalDivider()
         // The button keeps its place below a long message, which scrolls.
         Column(
             Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).fillMaxWidth()
                 .padding(horizontal = SidePadding, vertical = 12.dp),
             Arrangement.spacedBy(12.dp),
         ) {
-            if (shown.hasFailed) Text(stringResource(R.string.reminder_failed), color = ZulixTheme.colors.error)
+            if (shown.hasFailed) Text(stringResource(R.string.reminder_failed), color = MaterialTheme.colorScheme.error)
             CompositionLocalProvider(
-                LocalTextStyle provides messageTextStyle.copy(color = ZulixTheme.colors.text),
+                LocalTextStyle provides messageTextStyle.copy(color = MaterialTheme.colorScheme.onSurface),
                 LocalContentEnvironment provides LocalContentEnvironment.current.closingFirst(::close),
                 // The pictures' places belong to the row in the feed, for the image viewer.
                 LocalContainerTransform provides remember { ContainerTransform() },
@@ -146,7 +146,7 @@ fun ReminderSheet(reminder: Reminder, request: ServerRequest, viewModel: FeedVie
                 MessageContentView(remember(shown.html) { parseMessageContent(shown.html) })
             }
         }
-        HorizontalDivider(color = ZulixTheme.colors.divider)
+        HorizontalDivider()
         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
             request.error?.let {
                 RequestError(errorMessage(it), Modifier.padding(horizontal = 8.dp))
@@ -156,7 +156,7 @@ fun ReminderSheet(reminder: Reminder, request: ServerRequest, viewModel: FeedVie
                 request.isRunning,
                 { request.start { viewModel.deleteReminder(shown) } },
                 enabled = !request.isDone,
-                color = ZulixTheme.colors.error,
+                color = MaterialTheme.colorScheme.error,
             )
         }
     }

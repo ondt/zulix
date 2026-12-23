@@ -54,7 +54,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.ui.components.AppIcon
-import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlin.math.roundToInt
 
 /**
@@ -73,7 +72,7 @@ internal fun BoxScope.ViewSwitch(
     isWhole: Boolean,
     onSelect: (Int) -> Unit,
 ) {
-    val colors = ZulixTheme.colors
+    val colors = MaterialTheme.colorScheme
     val isExplored by rememberTouchExploration()
     val whole by animateFloatAsState(
         if (isWhole || isExplored) 1f else 0f,
@@ -101,8 +100,8 @@ internal fun BoxScope.ViewSwitch(
                     traversalIndex = -1f
                 },
             shape = FloatingToolbarDefaults.ContainerShape,
-            color = colors.floating,
-            contentColor = colors.text,
+            color = colors.surfaceContainerHighest,
+            contentColor = colors.onSurface,
             shadowElevation = 6.dp,
         ) {
             // As large as the bar has room for. Material lets a bar's text grow less than the rest.
@@ -152,7 +151,7 @@ private fun place(look: SwitchLook, density: Density) = Alignment { size, space,
  */
 @Composable
 private fun SwitchParts(look: SwitchLook, position: () -> Float, whole: () -> Float, parts: @Composable () -> Unit) {
-    val fill = ZulixTheme.colors.fab
+    val fill = MaterialTheme.colorScheme.primaryContainer
     // Where the fill starts and how wide it is, from the last layout.
     val bounds = remember { FloatArray(4) }
     Layout(
@@ -208,9 +207,9 @@ private fun SwitchPart(
     whole: () -> Float,
     onSelect: () -> Unit,
 ) {
-    val colors = ZulixTheme.colors
-    val closed = lerp(colors.floating, colors.text, CLOSED_TEXT)
-    val open = colors.onFab
+    val colors = MaterialTheme.colorScheme
+    val closed = colors.onSurfaceVariant
+    val open = colors.onPrimaryContainer
 
     /** How much of the name shows. */
     fun named() = if (look == SwitchLook.NAMES) 1f else openness() * whole().coerceIn(0f, 1f)
@@ -285,6 +284,4 @@ private val BesideButton = 80.dp
 /** Below the switch: its margin, a gesture bar and its shadow. */
 private val SlideRoom = 72.dp
 
-/** How much the closed view's name is of the text's color. */
-private const val CLOSED_TEXT = 0.82f
 private const val LARGEST_FONT = 1.6f

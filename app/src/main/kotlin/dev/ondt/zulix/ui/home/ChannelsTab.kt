@@ -68,6 +68,8 @@ import dev.ondt.zulix.ui.components.ChoiceGroup
 import dev.ondt.zulix.ui.components.ChoiceMenu
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupRow
+import dev.ondt.zulix.ui.components.Mark
+import dev.ondt.zulix.ui.components.MentionMark
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.channelPresses
 import dev.ondt.zulix.ui.components.foldLabel
@@ -247,7 +249,8 @@ private fun KindMenu(kind: ChannelKind, onChoose: (ChannelKind) -> Unit) = Box {
 
 /** Not Material's violet, which would make the button of every row look chosen. */
 @Composable
-private fun tonalColors() = ButtonDefaults.filledTonalButtonColors(ZulixTheme.colors.sheetButton, ZulixTheme.colors.text)
+private fun tonalColors() =
+    ButtonDefaults.filledTonalButtonColors(MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurface)
 
 /**
  * A section's name, and a chevron right after it: the whole line folds the section. As in the web app,
@@ -270,7 +273,7 @@ private fun SectionHeading(group: ChannelGroup, isFolded: Boolean, canFold: Bool
             Text(
                 sectionName(group.section),
                 Modifier.weight(1f, fill = false).padding(vertical = 8.dp).semantics { heading() },
-                color = colors.sectionHeading,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.titleSmall,
             )
             if (canFold) {
@@ -279,26 +282,22 @@ private fun SectionHeading(group: ChannelGroup, isFolded: Boolean, canFold: Bool
                     R.drawable.ic_symbol_keyboard_arrow_down,
                     Modifier.padding(start = 6.dp).graphicsLayer { rotationZ = turn },
                     18.dp,
-                    colors.sectionHeading,
+                    MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
         if (isFolded) {
             val rows = group.active + group.inactive
-            if (rows.any { it.hasMention }) Mention(onlyMuted = rows.none { it.hasMention && !it.mentionsOnlyMuted })
-            UnreadCount(rows.filterNot { it.channel.isMuted }.sumOf { it.unread }, colors.badgeOn(colors.background))
+            if (rows.any { it.hasMention }) {
+                MentionMark(
+                    Modifier.padding(end = 8.dp),
+                    onlyMuted = rows.none { it.hasMention && !it.mentionsOnlyMuted },
+                )
+            }
+            UnreadCount(rows.filterNot { it.channel.isMuted }.sumOf { it.unread }, background = MaterialTheme.colorScheme.surface)
         }
     }
 }
-
-@Composable
-private fun Mention(onlyMuted: Boolean) = AppIcon(
-    R.drawable.ic_symbol_alternate_email,
-    Modifier.padding(end = 8.dp),
-    18.dp,
-    ZulixTheme.colors.mentionMarker(onlyMuted),
-    stringResource(R.string.mentioned),
-)
 
 /** A row in a group: its icon, always as wide, then the rest. */
 @Composable
@@ -318,20 +317,15 @@ private fun ChannelLine(
 
 @Composable
 private fun ChannelName(name: String, isUnread: Boolean, modifier: Modifier = Modifier) {
-    val color = ZulixTheme.colors.text
     Text(
         name,
         modifier,
-        color = if (isUnread) color else color.copy(alpha = 0.85f),
         fontWeight = if (isUnread) FontWeight.Bold else FontWeight.Normal,
         maxLines = if (isLargeFont()) 2 else 1,
         overflow = TextOverflow.Ellipsis,
         style = MaterialTheme.typography.bodyLarge,
     )
 }
-
-/** Of the icons right after a name, which grow with it. */
-internal val noteIconSize @Composable get() = with(LocalDensity.current) { 16.sp.toDp() }
 
 @Composable
 private fun isLargeFont() = LocalDensity.current.fontScale > LARGE_FONT
@@ -348,18 +342,10 @@ private fun SubscribedRow(row: ChannelRow, touch: ChannelTouch, shapes: ListItem
     ) {
         Row(Modifier.weight(1f).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             ChannelName(channel.name, isUnread = row.unread > 0 && !channel.isMuted, dimmed.weight(1f, fill = false))
-            if (channel.isMuted) {
-                AppIcon(
-                    R.drawable.ic_symbol_notifications_off,
-                    Modifier.padding(start = 6.dp),
-                    noteIconSize,
-                    ZulixTheme.colors.visibilityMarker,
-                    stringResource(R.string.muted),
-                )
-            }
+            if (channel.isMuted) Mark(R.drawable.ic_symbol_notifications_off, R.string.muted, Modifier.padding(start = 6.dp))
         }
-        if (row.hasMention) Mention(row.mentionsOnlyMuted)
-        UnreadCount(row.unread, ZulixTheme.colors.listBadge)
+        if (row.hasMention) MentionMark(Modifier.padding(end = 8.dp), row.mentionsOnlyMuted)
+        UnreadCount(row.unread)
     }
 }
 
@@ -367,11 +353,11 @@ private fun SubscribedRow(row: ChannelRow, touch: ChannelTouch, shapes: ListItem
 private fun InactiveRow(count: Int, shapes: ListItemShapes, onExpand: () -> Unit) = ChannelLine(
     shapes,
     ChannelPresses(null, onExpand),
-    lead = { AppIcon(R.drawable.ic_symbol_keyboard_arrow_down, size = 20.dp, tint = ZulixTheme.colors.textMuted) },
+    lead = { AppIcon(R.drawable.ic_symbol_keyboard_arrow_down, size = 20.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
 ) {
     Text(
         pluralStringResource(R.plurals.inactive_channels, count, count),
-        color = ZulixTheme.colors.textMuted,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
         style = MaterialTheme.typography.bodyLarge,
     )
 }
@@ -380,11 +366,11 @@ private fun InactiveRow(count: Int, shapes: ListItemShapes, onExpand: () -> Unit
 private fun CreateRow(shapes: ListItemShapes, onCreate: () -> Unit) = ChannelLine(
     shapes,
     ChannelPresses(null, onCreate),
-    lead = { AppIcon(R.drawable.ic_symbol_add_circle, size = 24.dp, tint = ZulixTheme.colors.brandText) },
+    lead = { AppIcon(R.drawable.ic_symbol_add_circle, size = 24.dp, tint = MaterialTheme.colorScheme.primary) },
 ) {
     Text(
         stringResource(R.string.channels_create),
-        color = ZulixTheme.colors.brandText,
+        color = MaterialTheme.colorScheme.primary,
         fontWeight = FontWeight.SemiBold,
         style = MaterialTheme.typography.bodyLarge,
     )
@@ -426,7 +412,7 @@ private fun AvailableRow(
             if (about.isNotEmpty()) {
                 Text(
                     about,
-                    color = ZulixTheme.colors.textMuted,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodyMedium,
@@ -455,6 +441,6 @@ internal fun NothingHere(icon: Int, text: Int) = Column(
     Arrangement.spacedBy(8.dp),
     Alignment.CenterHorizontally,
 ) {
-    AppIcon(icon, size = 48.dp, tint = ZulixTheme.colors.brandText)
+    AppIcon(icon, size = 48.dp, tint = MaterialTheme.colorScheme.primary)
     Text(stringResource(text), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
 }
