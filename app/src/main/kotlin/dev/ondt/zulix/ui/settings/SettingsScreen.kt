@@ -20,6 +20,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,6 +57,8 @@ import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.BusyLabel
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupRow
+import dev.ondt.zulix.ui.components.IconAlignment
+import dev.ondt.zulix.ui.components.LocalCentersIcons
 import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.home.ChannelTouchSettings
 import dev.ondt.zulix.ui.home.ChannelTouches
@@ -299,8 +302,11 @@ private fun PushProblemCard(
     onOpenAndroidSettings: () -> Unit,
 ) = Group {
     val color = ZulixTheme.colors.error
-    GroupRow(lead = { AppIcon(R.drawable.ic_symbol_notifications_off, size = 24.dp, tint = color) }) {
-        Column(Modifier.padding(bottom = 6.dp), Arrangement.spacedBy(12.dp)) {
+    GroupRow(
+        verticalAlignment = IconAlignment,
+        lead = { AppIcon(R.drawable.ic_symbol_notifications_off, size = 24.dp, tint = color) },
+    ) {
+        Column(Modifier.padding(vertical = 6.dp), Arrangement.spacedBy(12.dp)) {
             Text(
                 when (problem) {
                     PushProblem.BLOCKED -> stringResource(R.string.settings_push_blocked)
@@ -345,7 +351,9 @@ internal fun SettingsPage(
         snackbarHost = { snackbar?.let { SnackbarHost(it) } },
         containerColor = ZulixTheme.colors.background,
     ) { padding ->
-        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(padding).padding(vertical = 4.dp), content = content)
+        CompositionLocalProvider(LocalCentersIcons provides true) {
+            Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(padding).padding(vertical = 4.dp), content = content)
+        }
     }
 }
 

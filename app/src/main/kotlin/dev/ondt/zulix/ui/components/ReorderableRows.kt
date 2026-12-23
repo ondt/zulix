@@ -62,6 +62,7 @@ fun <T> ReorderableRows(
             onClick = onClick?.let { { it(row) } },
             lead = { lead(row) },
             elevation = if (isDragging) 6.dp else 0.dp,
+            verticalAlignment = IconAlignment,
             buttons = {
                 AppIconButton(
                     R.drawable.ic_symbol_do_not_disturb_on,

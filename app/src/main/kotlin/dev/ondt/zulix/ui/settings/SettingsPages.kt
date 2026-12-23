@@ -12,7 +12,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -50,6 +49,7 @@ import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.GroupSwitch
+import dev.ondt.zulix.ui.components.IconAlignment
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.home.ChannelAction
 import dev.ondt.zulix.ui.home.ChannelTouch
@@ -448,7 +448,7 @@ private fun ChoiceRow(title: String, isSelected: Boolean, summary: String?, onSe
     Modifier.fillMaxWidth().selectable(isSelected, role = Role.RadioButton, onClick = onSelect).heightIn(min = 48.dp)
         .padding(vertical = 4.dp),
     horizontalArrangement = Arrangement.spacedBy(12.dp),
-    verticalAlignment = ListItemDefaults.verticalAlignment(),
+    verticalAlignment = IconAlignment,
 ) {
     RadioButton(isSelected, onClick = null)
     Column(Modifier.weight(1f)) {

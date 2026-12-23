@@ -24,6 +24,7 @@ import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -119,6 +120,12 @@ private fun groupColors(container: Color = ZulixTheme.colors.card, content: Colo
     )
 }
 
+/** For icons and radio buttons before text. Material's is the top from three lines on, so in one list some would be higher than others. */
+val IconAlignment = Alignment.CenterVertically
+
+/** Whether [GroupRow]'s icons have [IconAlignment], as on the pages of Settings, or Material's own. */
+val LocalCentersIcons = staticCompositionLocalOf { false }
+
 /** Around the content of a row that ends in icon buttons, which bring space of their own. */
 private val ButtonsPadding = PaddingValues(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
 
@@ -141,6 +148,8 @@ fun GroupRow(
     color: Color = Color.Unspecified,
     lead: (@Composable () -> Unit)? = null,
     elevation: Dp = 0.dp,
+    verticalAlignment: Alignment.Vertical =
+        if (icon != null && LocalCentersIcons.current) IconAlignment else ListItemDefaults.verticalAlignment(),
     end: (@Composable () -> Unit)? = null,
     buttons: (@Composable RowScope.() -> Unit)? = null,
 ) = GroupRow(
@@ -150,6 +159,7 @@ fun GroupRow(
     shapes = shapes,
     color = color,
     elevation = elevation,
+    verticalAlignment = verticalAlignment,
     lead = lead ?: icon?.let { { AppIcon(it, size = 24.dp, tint = color.takeOrElse { LocalContentColor.current }) } },
     below = summary?.let { { Text(it) } },
     end = end,
@@ -170,6 +180,7 @@ fun GroupRow(
     color: Color = Color.Unspecified,
     elevation: Dp = 0.dp,
     contentPadding: PaddingValues? = null,
+    verticalAlignment: Alignment.Vertical = ListItemDefaults.verticalAlignment(),
     lead: (@Composable () -> Unit)? = null,
     below: (@Composable () -> Unit)? = null,
     end: (@Composable () -> Unit)? = null,
@@ -188,6 +199,7 @@ fun GroupRow(
             leadingContent = leading,
             trailingContent = trailing,
             supportingContent = below,
+            verticalAlignment = verticalAlignment,
             colors = colors,
             elevation = ListItemDefaults.elevation(elevation),
             contentPadding = padding,
@@ -203,6 +215,7 @@ fun GroupRow(
             leadingContent = leading,
             trailingContent = trailing,
             supportingContent = below,
+            verticalAlignment = verticalAlignment,
             onLongClick = onLongClick,
             onLongClickLabel = onLongClickLabel,
             colors = colors,
@@ -242,5 +255,6 @@ fun GroupChoice(
     leadingContent = { RadioButton(isSelected, onClick = null) },
     trailingContent = end,
     supportingContent = below,
+    verticalAlignment = IconAlignment,
     colors = groupColors(),
 ) { Text(title) }

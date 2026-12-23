@@ -38,6 +38,7 @@ import dev.ondt.zulix.ui.components.GroupChoice
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
+import dev.ondt.zulix.ui.components.IconAlignment
 import dev.ondt.zulix.ui.components.ReorderableRows
 import dev.ondt.zulix.ui.feed.EmojiChoices
 import dev.ondt.zulix.ui.feed.EmojiPickerSheet
@@ -220,6 +221,7 @@ fun MessageMenuContent(
                 GroupRow(
                     name,
                     lead = { ActionIcon(action) },
+                    verticalAlignment = IconAlignment,
                     buttons = { AddButton(name, { onChooseTiles(tiles + action) }, tiles.size < MessageAction.MAX_TILES) },
                 )
             }

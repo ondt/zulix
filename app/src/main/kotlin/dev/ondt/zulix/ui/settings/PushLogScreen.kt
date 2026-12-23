@@ -32,6 +32,7 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
+import dev.ondt.zulix.ui.components.IconAlignment
 import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.ServerRequest
 import dev.ondt.zulix.ui.components.errorMessage
@@ -146,6 +147,7 @@ private fun TestRow(test: ServerRequest, canSend: Boolean, onSend: () -> Unit) =
     GroupRow(
         onClick = onSend,
         isEnabled = canSend && !test.isRunning,
+        verticalAlignment = IconAlignment,
         lead = { AppIcon(R.drawable.ic_symbol_notifications, size = 24.dp) },
         below = when {
             error != null -> ({ RequestError(errorMessage(error)) })
