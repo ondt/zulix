@@ -29,7 +29,6 @@ data class ZulixColors(
     val sectionHeading: Color,
     val icon: Color,
     val divider: Color,
-    val unreadMarker: Color,
     /** The web app's grey unread counter. */
     val countBadge: Color,
     val countBadgeText: Color,
@@ -341,7 +340,6 @@ val LightColors = ZulixColors(
     sectionHeading = Color(0xFF606064),
     icon = hsl(240, 30, 40),
     divider = hsl(0, 0, 0, 10),
-    unreadMarker = hsl(217, 64, 59),
     countBadge = hsl(240, 10, 50, 20),
     countBadgeText = hsl(0, 0, 0, 90),
     quietBadgeText = hsl(240, 15, 50),
@@ -427,7 +425,6 @@ val DarkColors = ZulixColors(
     sectionHeading = hsl(0, 0, 62),
     icon = hsl(240, 35, 68),
     divider = hsl(0, 0, 100, 10),
-    unreadMarker = hsl(217, 64, 59),
     countBadge = hsl(240, 10, 50, 35),
     countBadgeText = hsl(0, 0, 100, 85),
     quietBadgeText = hsl(240, 15, 65),

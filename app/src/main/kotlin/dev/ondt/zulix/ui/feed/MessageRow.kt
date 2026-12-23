@@ -151,11 +151,10 @@ fun MessageRow(
     onOpenReminder: (Reminder) -> Unit = {},
 ) {
     val message = item.message
-    val colors = ZulixTheme.colors
     val background = messageBackground(item)
-    // The web app's blue strip, fading once a message counts as read.
+    // The web app's strip, in Zulip's violet instead of blue, fading once a message counts as read.
     val marker by animateColorAsState(
-        if (message.isRead) Color.Transparent else colors.unreadMarker,
+        if (message.isRead) Color.Transparent else MaterialTheme.colorScheme.primary,
         tween(durationMillis = 800),
         label = "unread",
     )
