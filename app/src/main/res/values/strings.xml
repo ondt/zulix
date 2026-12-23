@@ -787,7 +787,7 @@
     <string name="move_confirm">Confirm</string>
     <string name="move_channel">New channel</string>
     <string name="move_channel_choose">Select a channel</string>
-    <string name="move_channel_filter">Filter channels</string>
+    <string name="move_channel_filter">Find a channel</string>
     <string name="move_topic">New topic</string>
     <string name="move_topic_hint">Enter a topic (skip for <xliff:g id="general_chat">%s</xliff:g>)</string>
     <string name="move_topic_clear">Clear topic</string>

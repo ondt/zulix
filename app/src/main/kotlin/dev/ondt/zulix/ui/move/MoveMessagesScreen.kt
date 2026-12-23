@@ -1,10 +1,8 @@
 package dev.ondt.zulix.ui.move
 
-import androidx.annotation.StringRes
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -22,9 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -33,14 +29,16 @@ import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextFieldLabelPosition
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -54,8 +52,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -86,12 +86,14 @@ import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
-import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.ChannelSquare
 import dev.ondt.zulix.ui.components.ConfirmDialog
 import dev.ondt.zulix.ui.components.FilterField
+import dev.ondt.zulix.ui.components.MenuGroup
 import dev.ondt.zulix.ui.components.NoMatches
 import dev.ondt.zulix.ui.components.PageTopBar
+import dev.ondt.zulix.ui.components.PlainCheck
+import dev.ondt.zulix.ui.components.PlainChoice
 import dev.ondt.zulix.ui.components.RequestButton
 import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.RequestErrorBanner
@@ -144,30 +146,30 @@ fun MoveMessagesScreen(
         onClose = onClose,
     ) {
         Origin(viewModel.from, realm)
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(FormMargin, Arrangement.spacedBy(8.dp)) {
             ChannelField(
                 realm.channel(viewModel.form.channelId),
                 isEnabled = !check.isChannelFixed && !isBusy,
+                problem = if (check.problem == MoveProblem.CHANNEL_TIME_UP) stringResource(R.string.move_channel_time_up) else null,
                 targets = { viewModel.targets(realm) },
                 onPick = { viewModel.form.channelId = it.id },
             )
-            if (check.problem == MoveProblem.CHANNEL_TIME_UP) Problem(stringResource(R.string.move_channel_time_up))
             viewModel.unsubscribed?.takeIf { it.channelId == viewModel.form.channelId }?.let { people ->
                 UnsubscribedWarning(people, realm, viewModel.subscribing) { viewModel.subscribe(people) }
             }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(FormMargin, Arrangement.spacedBy(8.dp)) {
             TopicField(viewModel.form.topic, viewModel.from.topic, check, isEnabled = !isBusy, viewModel.topicNames, realm)
             if (check.merges) Warning(stringResource(R.string.move_merges))
         }
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column {
             WhichMessages(viewModel.mode, isEnabled = !isBusy, viewModel::choose)
             MessageCount(viewModel.mode, viewModel.place)
         }
         Column {
             val form = viewModel.form
-            Notice(R.string.move_notify_new, form.notifyNewTopic, isEnabled = !isBusy) { form.notifyNewTopic = it }
-            Notice(R.string.move_notify_old, form.notifyOldTopic, isEnabled = !isBusy) { form.notifyOldTopic = it }
+            PlainCheck(stringResource(R.string.move_notify_new), form.notifyNewTopic, { form.notifyNewTopic = it }, isEnabled = !isBusy)
+            PlainCheck(stringResource(R.string.move_notify_old), form.notifyOldTopic, { form.notifyOldTopic = it }, isEnabled = !isBusy)
         }
     }
     viewModel.partly?.let { PartlyDialog(it, viewModel::confirmPartly, onDismiss = viewModel.moving::reset) }
@@ -196,54 +198,61 @@ private fun MoveScaffold(
     ) {
         if (error != null) RequestErrorBanner(error)
         Column(
-            Modifier.verticalScroll(rememberScrollState()).widthIn(max = 640.dp).fillMaxWidth().padding(16.dp),
-            Arrangement.spacedBy(20.dp),
+            Modifier.verticalScroll(rememberScrollState()).widthIn(max = 640.dp).fillMaxWidth().padding(vertical = 12.dp),
+            Arrangement.spacedBy(16.dp),
         ) { content() }
     }
 }
 
-@Composable
-private fun Label(text: String, modifier: Modifier = Modifier) =
-    Text(text, modifier, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+/** The rows bring margins of their own. */
+private val FormMargin = Modifier.padding(horizontal = 16.dp)
 
 /** Where the messages are now. */
 @Composable
-private fun Origin(from: Conversation.Topic, realm: RealmState) = Column(Modifier.semantics(mergeDescendants = true) {}) {
+private fun Origin(from: Conversation.Topic, realm: RealmState) = Column(
+    FormMargin.semantics(mergeDescendants = true) {},
+    Arrangement.spacedBy(4.dp),
+) {
     val channel = realm.channel(from.channelId)
-    Label(stringResource(R.string.move_from))
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        ChannelIcon(channel)
-        Text(channel?.name ?: stringResource(R.string.unknown_channel))
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Text(stringResource(R.string.move_from), color = muted, style = MaterialTheme.typography.bodySmall)
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        ChannelSquare(channel, 28.dp, plainSize = 20.dp)
+        Column {
+            Text(topicNameText(from.topic, realm), fontStyle = from.nameStyle, style = MaterialTheme.typography.bodyLarge)
+            Text(channel?.name ?: stringResource(R.string.unknown_channel), color = muted, style = MaterialTheme.typography.bodyMedium)
+        }
     }
-    Text(topicNameText(from.topic, realm), color = MaterialTheme.colorScheme.onSurface, fontStyle = from.nameStyle)
 }
 
 /** Shows the channel, and opens the list of the others on a tap. */
 @Composable
-private fun ChannelField(channel: Channel?, isEnabled: Boolean, targets: () -> List<Channel>, onPick: (Channel) -> Unit) {
+private fun ChannelField(channel: Channel?, isEnabled: Boolean, problem: String?, targets: () -> List<Channel>, onPick: (Channel) -> Unit) {
     var isOpen by rememberSaveable { mutableStateOf(false) }
-    val shape = MaterialTheme.shapes.extraSmall
-    val alpha = if (isEnabled) 1f else DISABLED
-    val outline = MaterialTheme.colorScheme.outline
-    Column(
-        Modifier.clip(shape).clickable(isEnabled, role = Role.DropdownList) { isOpen = true }.semantics(mergeDescendants = true) {},
-        Arrangement.spacedBy(4.dp),
-    ) {
-        Label(stringResource(R.string.move_channel))
-        Row(
-            Modifier.fillMaxWidth().border(1.dp, outline.copy(alpha = outline.alpha * alpha), shape).heightIn(min = 56.dp)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (channel != null) ChannelSquare(channel, 24.dp)
-            Text(
-                channel?.name ?: stringResource(R.string.move_channel_choose),
-                Modifier.weight(1f),
-                color = MaterialTheme.colorScheme.onSurface.let { it.copy(alpha = it.alpha * alpha) },
+    val label = stringResource(R.string.move_channel)
+    val name = channel?.name ?: stringResource(R.string.move_channel_choose)
+    Box {
+        // The look only: it's one button, which lies over it.
+        OutlinedTextField(
+            name,
+            {},
+            Modifier.fillMaxWidth().focusProperties { canFocus = false }.clearAndSetSemantics {},
+            enabled = isEnabled,
+            readOnly = true,
+            label = { Text(label) },
+            leadingIcon = channel?.let { { ChannelSquare(it, 28.dp, plainSize = 20.dp) } },
+            trailingIcon = { AppIcon(R.drawable.ic_symbol_arrow_drop_down) },
+            supportingText = problem?.let { { Text(it, color = MaterialTheme.colorScheme.error) } },
+            singleLine = true,
+        )
+        Box(
+            // The field begins in the middle of its label.
+            Modifier.matchParentSize().padding(
+                top = with(LocalDensity.current) { MaterialTheme.typography.bodySmall.lineHeight.toDp() / 2 },
             )
-            if (isEnabled) AppIcon(R.drawable.ic_symbol_keyboard_arrow_down, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+                .clip(OutlinedTextFieldDefaults.shape).clickable(isEnabled, role = Role.DropdownList) { isOpen = true }
+                .semantics { contentDescription = listOfNotNull(label, name, problem).joinToString() },
+        )
     }
     if (isOpen && isEnabled) ChannelPicker(targets(), onPick) { isOpen = false }
 }
@@ -303,6 +312,11 @@ private fun TopicField(
     var settled by rememberSaveable { mutableStateOf(original) }
     val text = state.text.toString()
     val mustExist = check.problem == MoveProblem.NEW_TOPIC
+    val problem = when (check.problem) {
+        MoveProblem.NEW_TOPIC -> stringResource(R.string.move_topic_not_allowed)
+        MoveProblem.TOPIC_TIME_UP -> stringResource(R.string.move_topic_time_up)
+        MoveProblem.CHANNEL_TIME_UP, null -> null
+    }
     val suggestions = remember(topics, text, isFocused, canType, settled, mustExist, realm.emptyTopicName) {
         if (!isFocused || !canType || (text == settled && !mustExist) || (text.isBlank() && !mustExist)) {
             emptyList()
@@ -314,12 +328,13 @@ private fun TopicField(
     LaunchedEffect(suggestions.isNotEmpty()) { if (suggestions.isNotEmpty()) bringIntoView.bringIntoView() }
 
     Column(Modifier.bringIntoViewRequester(bringIntoView)) {
-        Label(label, Modifier.padding(bottom = 4.dp).clearAndSetSemantics {})
         OutlinedTextField(
             state,
-            Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { isFocused = it.isFocused }
-                .semantics { contentDescription = label },
+            Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { isFocused = it.isFocused },
             enabled = canType,
+            label = { Text(label) },
+            // Else the label would be in place of the name an empty topic has.
+            labelPosition = TextFieldLabelPosition.Cutout(isAlwaysMinimized = true),
             placeholder = {
                 when {
                     !check.allowsGeneralChat -> Unit
@@ -337,7 +352,8 @@ private fun TopicField(
             } else {
                 null
             },
-            isError = mustExist || check.problem == MoveProblem.TOPIC_TIME_UP,
+            supportingText = problem?.let { { RequestError(it) } },
+            isError = problem != null,
             inputTransformation = remember(realm.maxTopicLength) {
                 InputTransformation { if (Character.codePointCount(asCharSequence(), 0, length) > realm.maxTopicLength) revertAllChanges() }
             },
@@ -345,29 +361,19 @@ private fun TopicField(
             lineLimits = TextFieldLineLimits.SingleLine,
             outputTransformation = TopicCheckOutput,
         )
-        when (check.problem) {
-            MoveProblem.NEW_TOPIC -> Problem(stringResource(R.string.move_topic_not_allowed), Modifier.padding(top = 4.dp))
-            MoveProblem.TOPIC_TIME_UP -> Problem(stringResource(R.string.move_topic_time_up), Modifier.padding(top = 4.dp))
-            MoveProblem.CHANNEL_TIME_UP, null -> Unit
-        }
         if (suggestions.isNotEmpty()) {
-            val shape = MaterialTheme.shapes.extraSmall
-            Column(
-                Modifier.fillMaxWidth().padding(top = 4.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceContainer)
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape).heightIn(max = 220.dp).verticalScroll(
-                        rememberScrollState(),
-                    ),
-            ) {
-                suggestions.forEachIndexed { index, topic ->
-                    if (index > 0) HorizontalDivider()
-                    Text(
-                        topicNameText(topic, realm),
-                        Modifier.fillMaxWidth().clickable(role = Role.Button) {
-                            settled = topic
-                            typed.setTextAndPlaceCursorAtEnd(topic)
-                        }.heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 12.dp),
-                        fontStyle = if (topic.isEmpty()) FontStyle.Italic else null,
-                    )
+            Box(Modifier.padding(top = 8.dp).heightIn(max = 220.dp)) {
+                MenuGroup(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                    suggestions.forEachIndexed { index, topic ->
+                        DropdownMenuItem(
+                            onClick = {
+                                settled = topic
+                                typed.setTextAndPlaceCursorAtEnd(topic)
+                            },
+                            text = { Text(topicNameText(topic, realm), fontStyle = if (topic.isEmpty()) FontStyle.Italic else null) },
+                            shape = MenuDefaults.itemShape(index, suggestions.size).shape,
+                        )
+                    }
                 }
             }
         }
@@ -376,7 +382,11 @@ private fun TopicField(
 
 @Composable
 private fun WhichMessages(selected: PropagateMode?, isEnabled: Boolean, onChoose: (PropagateMode) -> Unit) = Column {
-    Text(stringResource(R.string.move_which), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+    Text(
+        stringResource(R.string.move_which),
+        FormMargin.padding(bottom = 4.dp).semantics { heading() },
+        style = MaterialTheme.typography.titleMedium,
+    )
     Column(Modifier.selectableGroup()) {
         for (mode in PropagateMode.entries) {
             val label = when (mode) {
@@ -384,28 +394,9 @@ private fun WhichMessages(selected: PropagateMode?, isEnabled: Boolean, onChoose
                 PropagateMode.LATER -> R.string.move_later
                 PropagateMode.ALL -> R.string.move_all
             }
-            ChoiceRow(
-                label,
-                Modifier.selectable(mode == selected, isEnabled, role = Role.RadioButton, onClick = { onChoose(mode) }),
-            ) { RadioButton(mode == selected, onClick = null, enabled = isEnabled) }
+            PlainChoice(stringResource(label), mode == selected, { onChoose(mode) }, isEnabled = isEnabled)
         }
     }
-}
-
-@Composable
-private fun Notice(@StringRes label: Int, isChecked: Boolean, isEnabled: Boolean, onChange: (Boolean) -> Unit) =
-    ChoiceRow(label, Modifier.toggleable(isChecked, isEnabled, Role.Checkbox, onValueChange = onChange)) {
-        Checkbox(isChecked, onCheckedChange = null, enabled = isEnabled)
-    }
-
-@Composable
-private fun ChoiceRow(@StringRes label: Int, modifier: Modifier, control: @Composable () -> Unit) = Row(
-    Modifier.fillMaxWidth().heightIn(min = 48.dp).then(modifier).padding(vertical = 6.dp),
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
-    verticalAlignment = Alignment.CenterVertically,
-) {
-    control()
-    Text(stringResource(label), Modifier.weight(1f))
 }
 
 @Composable
@@ -421,7 +412,12 @@ private fun MessageCount(mode: PropagateMode?, place: TopicPlace?) {
             pluralStringResource(if (place.isExact(mode)) R.plurals.move_count else R.plurals.move_count_at_least, it, it)
         }
     }
-    Text(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(
+        text,
+        FormMargin.semantics { liveRegion = LiveRegionMode.Polite },
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodyMedium,
+    )
 }
 
 @Composable
@@ -450,20 +446,19 @@ private fun UnsubscribedWarning(people: Unsubscribed, realm: RealmState, request
 
 /** Something to know before confirming. */
 @Composable
-private fun Warning(text: String, content: @Composable ColumnScope.() -> Unit = {}) = Row(
-    Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(12.dp),
-    horizontalArrangement = Arrangement.spacedBy(10.dp),
-) {
-    AppIcon(R.drawable.ic_symbol_error, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-    Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
-        Text(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-        content()
+private fun Warning(text: String, content: @Composable ColumnScope.() -> Unit = {}) = Card(Modifier.fillMaxWidth()) {
+    Row(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp)) {
+        AppIcon(R.drawable.ic_symbol_error, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
+            Text(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium)
+            content()
+        }
     }
 }
 
-/** Why it can't be moved like this. */
+/** What went wrong in a [Warning]. */
 @Composable
-private fun Problem(text: String, modifier: Modifier = Modifier) = RequestError(text, modifier, MaterialTheme.typography.bodySmall)
+private fun Problem(text: String) = RequestError(text, style = MaterialTheme.typography.bodySmall)
 
 /** Asks whether to move the messages that aren't too old, as the web app's handle_message_move_failure_due_to_time_limit. */
 @Composable
@@ -485,6 +480,3 @@ private fun PartlyDialog(partly: MovePartlyAllowedException, onConfirm: () -> Un
 
 /** The web app names up to this many people who aren't subscribed. */
 private const val FEW = 5
-
-/** Material's opacity of disabled content. */
-private const val DISABLED = 0.38f
