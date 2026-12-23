@@ -140,7 +140,7 @@ class ZulipSession(
     val api: ZulipApi,
     internal val scope: CoroutineScope,
     /** Also where HTML is parsed, off [confined]. */
-    private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    internal val dispatcher: CoroutineDispatcher = Dispatchers.Default,
     /** The phone's clock, in milliseconds. */
     private val now: () -> Long = System::currentTimeMillis,
     private val onUnparseableEvent: (Event.Ignored) -> Unit = {},
@@ -168,7 +168,7 @@ class ZulipSession(
     private val savingDispatcher = storeDispatcher
 
     /** What you changed that the server hasn't confirmed. */
-    private val waiting: WaitingChanges = WaitingChanges(
+    internal val waiting: WaitingChanges = WaitingChanges(
         api,
         scope,
         confined,
@@ -270,7 +270,7 @@ class ZulipSession(
         presenceReporter.run(isOnScreen, hadUserInput)
 
     /** The windows open on the messages. Only on [confined]. */
-    internal val windows = LinkedHashSet<MessageWindow>()
+    internal val windows = LinkedHashSet<FeedWindow>()
 
     /** The messages windows show, parsed. Only on [confined]. */
     internal val cache = MessageCache()
@@ -1418,9 +1418,10 @@ class ZulipSession(
      * first unread message shows what the last one showed until it has read the store, which
      * takes a moment, but only while the store vouches for the narrow's newest end: elsewhere the
      * server's answer could differ from that page and would replace it. Opening a conversation
-     * counts it among the ones kept ready.
+     * counts it among the ones kept ready. A search opens where it says, not at the first unread message.
      */
-    fun openFeed(narrow: Narrow, anchor: Anchor.Opening, scope: CoroutineScope): MessageWindow {
+    fun openFeed(narrow: Narrow, anchor: Anchor.Opening, scope: CoroutineScope): FeedWindow {
+        if (narrow is Narrow.Search) return SearchWindow(this, narrow, anchor.takeIf { it != Anchor.FirstUnread }, scope)
         val page = if (anchor == Anchor.FirstUnread && isNewestTrusted(narrow)) synchronized(pages) { pages[narrow] } else null
         val window = MessageWindow(this, narrow, anchor, scope, page?.let(::reopened))
         if (narrow is Narrow.InConversation) {
@@ -1682,6 +1683,15 @@ class ZulipSession(
             ?: ShownTopics(topicsInHistory(channelId, newest.orEmpty()), isFromHistory = true)
     }.distinctUntilChanged()
 
+    /** The topics known of each channel you're in, newest first: for suggestions while you type a search. */
+    fun knownTopics(): Map<Int, List<String>> {
+        val inHistory = store.newest.value.orEmpty().keys.filterIsInstance<Conversation.Topic>().groupBy({ it.channelId }, { it.topic })
+        val lists = store.topicLists.value
+        return _state.value?.channels?.keys.orEmpty().associateWith { id ->
+            lists[id]?.topics?.map { it.name } ?: inHistory[id].orEmpty()
+        }
+    }
+
     /**
      * Fetches the channel's list of topics, unless this connection did and events have kept it
      * current since: in a channel you're in, and as long as nothing made it stale. One fetch at
@@ -1732,8 +1742,12 @@ class ZulipSession(
      */
     suspend fun messageSince(narrow: Narrow, start: Instant?): Long? = withContext(confined) {
         val realm = _state.filterNotNull().first()
-        savedSince(narrow, start ?: Instant.EPOCH, realm)?.let { return@withContext it }
         val anchor = start?.let(Anchor::Since) ?: Anchor.Oldest
+        if (narrow is Narrow.Search) {
+            val result = api.messages(narrow, realm.selfUserId, anchor, before = 0, after = 0)
+            return@withContext result.messages.firstOrNull()?.id
+        }
+        savedSince(narrow, start ?: Instant.EPOCH, realm)?.let { return@withContext it }
         val result = store.fetchNarrow(api, narrow, anchor, MessageWindow.BEFORE, MessageWindow.AFTER, includeAnchor = true, realm).result
         val ids = result.messages.map { it.id }
         ids.find { it == result.anchor } ?: ids.minOrNull()
@@ -1768,6 +1782,7 @@ class ZulipSession(
 
     /** When saved messages of [narrow] were sent, oldest first: all of them, or [most] spread evenly over them. */
     suspend fun savedTimes(narrow: Narrow, most: Int): List<Instant> {
+        if (narrow is Narrow.Search) return emptyList()
         val filter = RowFilter.of(narrow, state.filterNotNull().first().selfUserId)
         return try {
             store.readAt {
@@ -1792,7 +1807,7 @@ class ZulipSession(
         val before = if (older) 1 else 0
         val result = api.messages(narrow, self, Anchor.At(from), before, 1 - before, includeAnchor = false, has = "image")
         val found = result.messages.filter { if (older) it.id < from else it.id > from }
-        store.saveFetched(found, self)
+        if (narrow !is Narrow.Search) store.saveFetched(found, self)
         return if (older) found.maxOfOrNull { it.id } else found.minOfOrNull { it.id }
     }
 
@@ -2057,6 +2072,9 @@ class ZulipSession(
         Narrow.Reactions, is Narrow.SentBy -> store.readAt {
             ids(RowFilter.of(narrow, realm.selfUserId), 0, LIVE, false, Int.MAX_VALUE, unreadOnly = true)
         }.first
+
+        // Nor does anyone but the server know what a search finds.
+        is Narrow.Search -> emptyList()
     }
 
     /**

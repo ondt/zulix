@@ -66,6 +66,7 @@ private val Element.change: Inline.Style?
     get() = when {
         hasClass(INSERTED) -> Inline.Style.INSERTED
         hasClass(DELETED) -> Inline.Style.DELETED
+        hasClass(MATCHED) -> Inline.Style.MATCHED
         else -> null
     }
 

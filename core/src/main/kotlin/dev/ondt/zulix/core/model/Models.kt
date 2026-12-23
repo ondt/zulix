@@ -9,6 +9,7 @@ import java.time.Instant
 object MessageFlag {
     const val READ = "read"
     const val STARRED = "starred"
+    const val HAS_ALERT_WORD = "has_alert_word"
 
     /** Shown as a one-line bar, by your choice. */
     const val COLLAPSED = "collapsed"
@@ -209,7 +210,7 @@ enum class MarkReadOnScroll {
      * setting, from [UserSettings.desktopMarkReadOnScroll], and only matters for [SAME_AS_DESKTOP].
      */
     fun marksSeen(narrow: Narrow, desktop: MarkReadOnScroll): Boolean = when (this) {
-        ALWAYS -> true
+        ALWAYS -> narrow !is Narrow.Search || narrow.search.marksRead
         CONVERSATIONS_ONLY -> narrow.isConversation
         NEVER -> false
         SAME_AS_DESKTOP -> desktop.marksSeen(narrow, desktop = ALWAYS)

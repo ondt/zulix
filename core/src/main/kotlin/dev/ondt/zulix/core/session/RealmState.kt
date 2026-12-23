@@ -114,6 +114,8 @@ data class RealmState(
     val profileFields: List<ProfileField> = emptyList(),
     /** The addresses of the kinds of accounts [profileFields] can ask for; as of register, by the server's name for them. */
     val accountUrls: Map<String, String> = emptyMap(),
+    /** Words too common for the server to search for; as of register. */
+    val stopWords: Set<String> = emptySet(),
 ) {
     /** The reminders you have for a message, the next one first. */
     fun remindersFor(messageId: Long): List<Reminder> = reminders.values.filter { it.messageId == messageId }.sortedBy { it.at }
@@ -145,12 +147,13 @@ data class RealmState(
 
     /** Whether a live message should appear in a feed. */
     fun shows(message: Message, narrow: Narrow): Boolean = narrow.contains(message) && !leavesOut(message.conversation, narrow) &&
-        (narrow != Narrow.Reactions || message.senderId == selfUserId)
+        (narrow != Narrow.Reactions || message.senderId == selfUserId) && (narrow !is Narrow.Search || mayFind(message, narrow.search))
 
     /**
      * Whether a feed leaves [conversation] out because you muted it: the combined feed any, and the
      * others of several conversations those with nobody but people you muted (filter.ts
-     * excludes_muted_users). Starred messages and what one person sent stay.
+     * excludes_muted_users). Starred messages and what one person sent stay. What a search leaves
+     * out depends on the message, see [mayFind].
      */
     fun leavesOut(conversation: Conversation, narrow: Narrow): Boolean = when (narrow) {
         Narrow.CombinedFeed -> isMuted(conversation)
@@ -252,6 +255,7 @@ data class RealmState(
                 reminders = reminders.map { it.toReminder() }.associateBy { it.id }.toPersistentHashMap(),
                 profileFields = profileFields.map { it.toProfileField(accountUrls) },
                 accountUrls = accountUrls,
+                stopWords = stopWords.toSet(),
             ).withUserGroups(userGroups.map { it.toUserGroup() }.associateBy { it.id }.toPersistentHashMap())
         }
     }

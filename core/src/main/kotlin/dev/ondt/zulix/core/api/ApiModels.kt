@@ -110,6 +110,8 @@ data class InitialSnapshot(
     @SerialName("realm_enable_guest_user_indicator") val guestIndicator: Boolean = true,
     /** Your alert words, as you wrote them. */
     @SerialName("alert_words") val alertWords: List<String> = emptyList(),
+    /** Words too common for the server to search for. */
+    @SerialName("stop_words") val stopWords: List<String> = emptyList(),
     /** The organization's code playgrounds. */
     @SerialName("realm_playgrounds") val playgrounds: List<ApiRealmPlayground> = emptyList(),
     /** Your reminders that weren't sent yet. */
@@ -421,6 +423,10 @@ data class ApiMessage(
     val submessages: JsonArray = JsonArray(emptyList()),
     /** Links the organization's linkifiers found in the topic. */
     @SerialName("topic_links") val topicLinks: JsonArray = JsonArray(emptyList()),
+    /** [content] with the words found marked, when a search looked for words. */
+    @SerialName("match_content") val matchContent: String? = null,
+    /** The topic as HTML, marked the same way. */
+    @SerialName("match_subject") val matchTopic: String? = null,
 ) {
     // Checked while the answer or event is read, where a message without one is handled.
     init {

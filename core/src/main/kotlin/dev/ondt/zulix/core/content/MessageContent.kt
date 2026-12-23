@@ -226,6 +226,9 @@ sealed interface Inline {
         /** What an edit put in and took out, in a message's history (see parseMessageDiff). */
         INSERTED,
         DELETED,
+
+        /** Words a search looked for (see parseMatchedContent). */
+        MATCHED,
     }
     enum class MentionKind { USER, GROUP, WILDCARD }
 }

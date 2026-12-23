@@ -626,7 +626,7 @@ class ZulipApi(
             "message", "update_message_flags", "subscription", "channel_folders",
             "realm", "realm_user", "user_topic", "muted_users", "user_settings", "recent_private_conversations",
             "realm_emoji", "starred_messages", "realm_user_groups", "alert_words",
-            "user_status", "realm_playgrounds", "reminders", "custom_profile_fields",
+            "user_status", "realm_playgrounds", "reminders", "custom_profile_fields", "stop_words",
         )
     }
 }

@@ -88,6 +88,7 @@ internal class SavedRealm(
     private val reminders: List<Reminder>,
     private val profileFields: List<ProfileField>,
     private val accountUrls: Map<String, String>,
+    private val stopWords: Set<String>,
 ) {
     @Serializable
     class SavedVisibility(val channelId: Int, val topic: String, val visibility: TopicVisibility)
@@ -141,6 +142,7 @@ internal class SavedRealm(
             reminders = reminders.filter { it.hasFailed || it.at.toEpochMilli() > now }.associateBy { it.id }.toPersistentHashMap(),
             profileFields = profileFields,
             accountUrls = accountUrls,
+            stopWords = stopWords,
         ).withUserGroups(userGroups.associateBy { it.id }.toPersistentHashMap())
     }
 
@@ -230,6 +232,7 @@ internal class SavedRealm(
                 reminders = reminders.values.toList(),
                 profileFields = profileFields,
                 accountUrls = accountUrls,
+                stopWords = stopWords,
             )
         }
     }

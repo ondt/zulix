@@ -9,13 +9,20 @@ import java.net.URLEncoder
 /** A link into Zulip itself, such as `/#narrow/channel/7-design/topic/lunch/near/123`. */
 data class InternalLink(val narrow: Narrow, val messageId: Long?)
 
-/** Parses links as described at https://zulip.com/api/zulip-urls. Null for anything else. */
-fun parseInternalLink(url: String, realmUrl: String, selfUserId: Int): InternalLink? {
+/** The operators and operands of a link to messages on your server, one after the other. Null for any other link. */
+internal fun narrowParts(url: String, realmUrl: String): List<String>? {
     val fragment = url.substringAfter("#narrow/", missingDelimiterValue = "").ifEmpty { return null }
     val base = url.substringBefore("#")
     if (base.isNotEmpty() && base != "/" && !isSameOrigin(base, realmUrl)) return null
+    return fragment.substringBefore('?').split('/')
+}
 
-    val parts = fragment.substringBefore('?').split('/')
+/**
+ * Parses links as described at https://zulip.com/api/zulip-urls. Null for anything else, and for
+ * searches, which [dev.ondt.zulix.core.search.parseSearchLink] reads.
+ */
+fun parseInternalLink(url: String, realmUrl: String, selfUserId: Int): InternalLink? {
+    val parts = narrowParts(url, realmUrl) ?: return null
     var channelId: Int? = null
     var topic: String? = null
     var direct: Conversation.Direct? = null
@@ -41,7 +48,7 @@ fun parseInternalLink(url: String, realmUrl: String, selfUserId: Int): InternalL
 
             "sender", "from" -> senderId = if (operand == "me") selfUserId else operand.substringBefore('-').toIntOrNull() ?: return null
 
-            else -> return null // a search this app can't show yet
+            else -> return null // a search
         }
     }
     // Together with anything else, that's a search.
@@ -81,11 +88,16 @@ fun messageLink(realmUrl: String, conversation: Conversation, messageId: Long, s
  * as a hint, and the newest message so the link follows the topic when it moves (internal_url.ts).
  */
 fun topicLink(realmUrl: String, channelId: Int, channelName: String?, topic: String, messageId: Long?): String {
+    val with = messageId?.let { "/with/$it" }.orEmpty()
+    val channel = channelOperand(channelId, channelName)
+    return "${realmUrl.trimEnd('/')}/#narrow/channel/$channel/topic/${encodeHashComponent(topic)}$with"
+}
+
+/** A channel in a link: its ID with its name as a hint, unless that would be long (internal_url.ts encode_stream_id). */
+internal fun channelOperand(channelId: Int, channelName: String?): String {
     val slug = "$channelId-${channelName ?: "unknown"}".replace(" ", "-")
     val encoded = encodeHashComponent(slug)
-    val channel = if (encoded.length - slug.length > 10 || encoded.length > slug.length * 1.5) "$channelId" else encoded
-    val with = messageId?.let { "/with/$it" }.orEmpty()
-    return "${realmUrl.trimEnd('/')}/#narrow/channel/$channel/topic/${encodeHashComponent(topic)}$with"
+    return if (encoded.length - slug.length > 10 || encoded.length > slug.length * 1.5) "$channelId" else encoded
 }
 
 /**
@@ -118,7 +130,7 @@ internal fun encodeHashComponent(text: String): String = buildString {
     }
 }
 
-private fun decodeOperand(operand: String): String? =
+internal fun decodeOperand(operand: String): String? =
     runCatching { URLDecoder.decode(operand.replace("+", "%2B").replace('.', '%'), "UTF-8") }.getOrNull()
 
 private fun encodeOperand(operand: String): String =

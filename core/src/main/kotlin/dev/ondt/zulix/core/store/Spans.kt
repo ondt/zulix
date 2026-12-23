@@ -181,6 +181,7 @@ object NarrowKey {
         Narrow.Reactions -> REACTIONS
         Narrow.AllDirect -> DIRECT
         is Narrow.SentBy -> "from${narrow.userId}"
+        is Narrow.Search -> throw IllegalArgumentException("The store can't search")
     }
 
     fun channel(channelId: Int) = "c$channelId"

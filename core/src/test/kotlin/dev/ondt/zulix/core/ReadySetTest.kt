@@ -3,7 +3,7 @@ package dev.ondt.zulix.core
 import dev.ondt.zulix.core.api.Anchor
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Narrow
-import dev.ondt.zulix.core.session.MessageWindow
+import dev.ondt.zulix.core.session.FeedWindow
 import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.core.store.InMemoryMessageDb
 import dev.ondt.zulix.core.store.LIVE
@@ -74,7 +74,7 @@ class ReadySetTest {
             .map { Regex("\"operand\":(\\d+)").find(it.second.getValue("narrow"))!!.groupValues[1] }
 
         /** As a screen does: for as long as the returned job lives. */
-        fun open(narrow: Narrow): Pair<MessageWindow, Job> {
+        fun open(narrow: Narrow): Pair<FeedWindow, Job> {
             val job = Job(scope.backgroundScope.coroutineContext[Job])
             return session.openFeed(narrow, Anchor.FirstUnread, scope.backgroundScope + job) to job
         }

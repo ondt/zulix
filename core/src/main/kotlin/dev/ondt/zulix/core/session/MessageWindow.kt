@@ -58,6 +58,8 @@ data class FeedState(
     val error: Throwable? = null,
     /** Whether [error] is about messages newer than what shows, not older ones. */
     val isErrorNewer: Boolean = false,
+    /** Where the words searched for are in the topics of [messages], by message. */
+    val topicMatches: Map<Long, List<IntRange>> = emptyMap(),
 ) {
     /** Whether there surely are no messages. */
     val isKnownEmpty get() = messages.isEmpty() && isLoaded && hasOldest && hasNewest && !isCheckingOlder
@@ -82,7 +84,7 @@ data class FeedState(
  */
 class MessageWindow internal constructor(
     private val session: ZulipSession,
-    val narrow: Narrow,
+    override val narrow: Narrow,
     private val anchor: Anchor.Opening,
     private val scope: CoroutineScope,
     /** What to show until the store is read: what the last window of the narrow showed. */
@@ -92,9 +94,9 @@ class MessageWindow internal constructor(
      * Windows that only make a narrow ready don't: they stop at their opening page.
      */
     private val prefetches: Boolean = true,
-) {
+) : FeedWindow {
     private val _state = MutableStateFlow(initial ?: FeedState())
-    val state: StateFlow<FeedState> = _state.asStateFlow()
+    override val state: StateFlow<FeedState> = _state.asStateFlow()
 
     // Everything below is only touched on session.confined.
     private var lo = 0L
@@ -180,7 +182,7 @@ class MessageWindow internal constructor(
 
     private val isSticky get() = narrow == Narrow.Starred || narrow == Narrow.Mentions || narrow == Narrow.Reactions
 
-    fun retry() {
+    override fun retry() {
         scope.launch(session.confined) {
             if (opened) _state.update { it.copy(error = null) } else startOpening()
         }
@@ -267,7 +269,7 @@ class MessageWindow internal constructor(
             Narrow.AllDirect ->
                 unreads.byConversation.filterKeys { it is Conversation.Direct && !realm.isMuted(it) }.values.flatten().minOrNull()
 
-            Narrow.Starred, Narrow.Reactions, is Narrow.SentBy -> {
+            Narrow.Starred, Narrow.Reactions, is Narrow.SentBy, is Narrow.Search -> {
                 val filter = RowFilter.of(narrow, realm.selfUserId)
                 val spans = known(realm).list
                 session.store.readAt {
@@ -404,8 +406,7 @@ class MessageWindow internal constructor(
 
     // region Paging
 
-    /** Returns the job that pages, which may leave a fetch running, shown by [FeedState.isLoadingOlder]. */
-    fun loadOlder(): Job = scope.launch(session.confined) {
+    override fun loadOlder(): Job = scope.launch(session.confined) {
         val state = _state.value
         val wasSaved = isSaved
         if (!opened || fetch?.isActive == true || check?.isActive == true) return@launch
@@ -456,8 +457,7 @@ class MessageWindow internal constructor(
         fetchServer(Fetch.OLDER, Anchor.At(lo), PAGE, 0, includeAnchor = false)
     }
 
-    /** Returns the job that pages, which may leave a fetch running, shown by [FeedState.isLoadingNewer]. */
-    fun loadNewer(): Job = scope.launch(session.confined) {
+    override fun loadNewer(): Job = scope.launch(session.confined) {
         val state = _state.value
         if (!opened || state.hasNewest || fetch?.isActive == true) return@launch
         val wasSaved = isSaved
@@ -812,8 +812,7 @@ class MessageWindow internal constructor(
         }
     }
 
-    /** After the session applied [event], which the store applies in op [seq]. */
-    internal fun onEvent(event: Event, seq: Long) {
+    override fun onEvent(event: Event, seq: Long) {
         if (!opened) return
         when (event) {
             is Event.NewMessage -> {
@@ -891,7 +890,7 @@ class MessageWindow internal constructor(
      * The store moved these messages, by an event of an earlier run's queue or because a fetch
      * said so. A conversation whose messages all went to the same place tells where to, as in [movedAway].
      */
-    internal fun followMove(moved: Map<Long, Conversation>) {
+    override fun followMove(moved: Map<Long, Conversation>) {
         val conversation = (narrow as? Narrow.InConversation)?.conversation ?: return
         if (!opened || ids.isEmpty() || !ids.all { it in moved }) return
         val destination = ids.mapTo(HashSet()) { moved.getValue(it) }.singleOrNull() ?: return
@@ -900,8 +899,7 @@ class MessageWindow internal constructor(
         _state.update { it.copy(movedTo = destination, messages = emptyList()) }
     }
 
-    /** After the store committed [change]. */
-    internal fun onChange(change: Change) {
+    override fun onChange(change: Change) {
         if (!opened) return
         val touched = change.inserted.keys.any { it in lo..hi } || change.updated.any { it in lo..hi } ||
             change.deleted.any { it in lo..hi } || change.moved.isNotEmpty() ||
@@ -914,7 +912,7 @@ class MessageWindow internal constructor(
      * then. One that reaches the newest message asks the server what's new, as it can't tell
      * whether the store will have it until its catch-up is done.
      */
-    internal fun restart() {
+    override fun restart() {
         prefetch?.cancel()
         prefetched.clear()
         proven = Spans.EMPTY
@@ -953,15 +951,14 @@ class MessageWindow internal constructor(
      * The messages shown, which the store keeps while it prunes others. What this window's
      * fetches showed past them no longer counts, as those may go.
      */
-    internal fun hold(): List<Long> {
+    override fun hold(): List<Long> {
         proven = if (hi < lo) Spans.EMPTY else proven.intersect(Spans.of(Span(lo, hi)))
         if (hi != LIVE) liveProven = false
         prefetched.clear()
         return ids
     }
 
-    /** The cache read messages shown again. */
-    internal fun republish() {
+    override fun republish() {
         if (opened) publish()
     }
 

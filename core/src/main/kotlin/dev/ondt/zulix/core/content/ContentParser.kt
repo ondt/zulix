@@ -183,13 +183,17 @@ private fun isLoose(list: Element): Boolean =
 private fun parseCode(element: Element): List<CodeToken> {
     if (element.hasChanges()) return parseChangedCode(element)
     val root = element.selectFirst("code") ?: element
-    val tokens = root.childNodes().mapNotNull { node ->
-        when (node) {
-            is TextNode -> CodeToken(node.wholeText, null)
-            is Element -> CodeToken(node.wholeText(), node.className().ifEmpty { null })
-            else -> null
-        }
-    }.filter { it.text.isNotEmpty() }
+    val tokens = if (root.hasMatches()) {
+        parseChangedCode(root)
+    } else {
+        root.childNodes().mapNotNull { node ->
+            when (node) {
+                is TextNode -> CodeToken(node.wholeText, null)
+                is Element -> CodeToken(node.wholeText(), node.className().ifEmpty { null })
+                else -> null
+            }
+        }.filter { it.text.isNotEmpty() }
+    }
     // The server always ends code with one newline that isn't part of it.
     val last = tokens.lastOrNull() ?: return tokens
     val trimmed = last.copy(text = last.text.removeSuffix("\n"))
@@ -398,7 +402,7 @@ private fun MutableList<Inline>.trimEndOfLine() {
 internal fun parseInline(node: Node): List<Inline> {
     if (node is TextNode) return listOf(Inline.Text(node.wholeText))
     val element = node as? Element ?: return emptyList()
-    if (element.hasChanges()) parseChangedInline(element)?.let { return it }
+    if (element.hasChanges() || element.hasMatches()) parseChangedInline(element)?.let { return it }
     fun children() = parseNested(element.childNodes())
     return when (element.normalName()) {
         "strong", "b" -> listOf(Inline.Styled(Inline.Style.BOLD, children()))

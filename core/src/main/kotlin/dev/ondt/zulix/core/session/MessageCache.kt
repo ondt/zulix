@@ -101,6 +101,15 @@ internal class MessageCache(private val maxSize: Int = 1500) {
         return stale
     }
 
+    /**
+     * Takes messages just fetched, which the store may not have, with what events did meanwhile
+     * already in them. What the store has of them later counts as newer.
+     */
+    fun putFetched(messages: Collection<Message>) {
+        for (message in messages) entries[message.id] = Entry(message, entries[message.id]?.seq ?: 0)
+        trim()
+    }
+
     /** Whether a held message is older than what the store has as of op [seq], or not held. */
     fun isOlderThan(id: Long, seq: Long): Boolean = (entries[id]?.seq ?: -1) < seq
 

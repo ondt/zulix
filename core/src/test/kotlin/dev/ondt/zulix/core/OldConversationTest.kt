@@ -3,7 +3,7 @@ package dev.ondt.zulix.core
 import dev.ondt.zulix.core.api.Anchor
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Narrow
-import dev.ondt.zulix.core.session.MessageWindow
+import dev.ondt.zulix.core.session.FeedWindow
 import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.core.store.HistoryLimits
 import dev.ondt.zulix.core.store.InMemoryMessageDb
@@ -43,14 +43,14 @@ class OldConversationTest {
         }
 
         /** As a screen does: for as long as the returned job lives. */
-        fun open(narrow: Narrow, anchor: Anchor.Opening = Anchor.FirstUnread): Pair<MessageWindow, Job> {
+        fun open(narrow: Narrow, anchor: Anchor.Opening = Anchor.FirstUnread): Pair<FeedWindow, Job> {
             val job = Job(scope.backgroundScope.coroutineContext[Job])
             return session.openFeed(narrow, anchor, scope.backgroundScope + job) to job
         }
 
         fun feedFetches() = server.requests.filter { it.first == "GET messages" && "anchor" in it.second && "narrow" in it.second }
 
-        fun MessageWindow.shown() = state.value.messages.map { it.id }
+        fun FeedWindow.shown() = state.value.messages.map { it.id }
     }
 
     private fun test(prepare: FakeServer.() -> Unit = {}, body: suspend Fixture.() -> Unit) = runTest {

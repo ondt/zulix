@@ -3,7 +3,7 @@ package dev.ondt.zulix.core
 import dev.ondt.zulix.core.api.Anchor
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Narrow
-import dev.ondt.zulix.core.session.MessageWindow
+import dev.ondt.zulix.core.session.FeedWindow
 import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.core.store.InMemoryMessageDb
 import dev.ondt.zulix.core.store.LIVE
@@ -43,7 +43,7 @@ class PagingTest {
         }
 
         /** As a screen does: for as long as the returned job lives. */
-        fun open(narrow: Narrow, anchor: Anchor.Opening = Anchor.Newest): Pair<MessageWindow, Job> {
+        fun open(narrow: Narrow, anchor: Anchor.Opening = Anchor.Newest): Pair<FeedWindow, Job> {
             val job = Job(scope.backgroundScope.coroutineContext[Job])
             return session.openFeed(narrow, anchor, scope.backgroundScope + job) to job
         }
@@ -54,7 +54,7 @@ class PagingTest {
         /** The anchors of feed fetches so far. */
         fun anchors() = feedFetches().map { it.getValue("anchor") }
 
-        fun MessageWindow.shown() = state.value.messages.map { it.id }
+        fun FeedWindow.shown() = state.value.messages.map { it.id }
     }
 
     private fun test(prepare: FakeServer.() -> Unit = {}, body: suspend Fixture.() -> Unit) = runTest {

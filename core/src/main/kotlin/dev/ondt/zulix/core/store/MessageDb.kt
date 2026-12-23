@@ -94,6 +94,7 @@ sealed interface RowFilter {
             is Narrow.SentBy -> SentBy(narrow.userId)
             Narrow.AllDirect -> AllDirect
             Narrow.CombinedFeed -> All
+            is Narrow.Search -> throw IllegalArgumentException("The store can't search")
         }
     }
 }
