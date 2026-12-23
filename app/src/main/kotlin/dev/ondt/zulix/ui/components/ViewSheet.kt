@@ -39,14 +39,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.ui.theme.ZulixTheme
+import dev.ondt.zulix.ui.theme.pageTitleStyle
 
 // A list's View sheet: what the list shows and in which order, all in one place. Each choice counts at
 // once, on the list behind it. It opens at half the screen, so what changes often comes first.
@@ -62,13 +61,13 @@ fun ViewSheet(
     content: @Composable ColumnScope.() -> Unit,
 ) = AppBottomSheet(onDismiss, sheet, ZulixTheme.colors.sheet) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp).withoutSpaceAbove(TitleLine).heightIn(min = 48.dp),
+        Modifier.fillMaxWidth().padding(horizontal = SheetMargin).withoutSpaceAbove(pageTitleStyle.lineHeight).heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             stringResource(R.string.recent_view),
             Modifier.semantics { heading() },
-            style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp, lineHeight = TitleLine, fontWeight = FontWeight.Normal),
+            style = pageTitleStyle,
         )
         Text(
             summary.orEmpty(),
@@ -77,21 +76,21 @@ fun ViewSheet(
             style = MaterialTheme.typography.bodyMedium,
         )
         if (onReset != null) {
-            TextButton(onReset, contentPadding = PaddingValues(horizontal = 12.dp)) {
-                Text(stringResource(R.string.recent_reset), style = controlLabel)
-            }
+            TextButton(onReset) { Text(stringResource(R.string.recent_reset)) }
         }
     }
     Column(
-        Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+        Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(
+            start = SheetMargin,
+            end = SheetMargin,
+            bottom = 24.dp,
+        ),
         content = content,
     )
 }
 
-private val TitleLine = 28.sp
-
-/** Material's 14sp button and chip label, on Material's 20sp line. */
-val controlLabel @Composable get() = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp, lineHeight = 20.sp)
+/** Where a sheet's title and controls begin. */
+val SheetMargin = 16.dp
 
 /**
  * Lays out a row centered on one line of text, [line] high, as if it began at that line. The button beside
@@ -108,7 +107,7 @@ fun SheetHeading(text: Int) = Text(
     stringResource(text),
     Modifier.padding(top = 16.dp, bottom = 4.dp).semantics { heading() },
     color = ZulixTheme.colors.sectionHeading,
-    style = controlLabel,
+    style = MaterialTheme.typography.labelLarge,
 )
 
 /**
@@ -125,14 +124,14 @@ fun <T> ChoiceGroup(
     ifTooWide: (@Composable () -> Unit)? = null,
 ) = BoxWithConstraints(Modifier.fillMaxWidth()) {
     val measurer = rememberTextMeasurer()
-    val style = controlLabel
+    val style = MaterialTheme.typography.labelLarge
     val density = LocalDensity.current
     val gap = ButtonGroupDefaults.ConnectedSpaceBetween
     val bare = choices.map { (_, label) ->
         with(density) { measurer.measure(label, style, maxLines = 1).size.width.toDp() } + ButtonPadding * 2
     }
     val withIcons = choices.mapIndexed { index, (choice, _) ->
-        bare[index] + if (icon != null || choice == chosen) IconSize + IconGap else 0.dp
+        bare[index] + if (icon != null || choice == chosen) ToggleButtonDefaults.IconSize + ToggleButtonDefaults.IconSpacing else 0.dp
     }
     fun fits(widths: List<Dp>) = widths.fold(gap * (choices.size - 1)) { sum, width -> sum + width } <= maxWidth
 
@@ -172,18 +171,17 @@ fun <T> ChoiceGroup(
             ) {
                 val shown = icon?.invoke(choice) ?: R.drawable.ic_symbol_check.takeIf { isChosen }
                 if (hasIcons && shown != null) {
-                    AppIcon(shown, size = IconSize)
-                    Spacer(Modifier.width(IconGap))
+                    AppIcon(shown, size = ToggleButtonDefaults.IconSize)
+                    Spacer(Modifier.width(ToggleButtonDefaults.IconSpacing))
                 }
-                Text(label, style = style, maxLines = 1, softWrap = false)
+                Text(label, maxLines = 1, softWrap = false)
             }
         }
     }
 }
 
+/** Less than Material's 16, so that four labels fit beside each other on a phone. */
 private val ButtonPadding = 13.dp
-private val IconSize = 18.dp
-private val IconGap = 6.dp
 
 @Composable
 private fun RadioRow(label: String, isChosen: Boolean, @DrawableRes icon: Int?, onChoose: () -> Unit) = Row(

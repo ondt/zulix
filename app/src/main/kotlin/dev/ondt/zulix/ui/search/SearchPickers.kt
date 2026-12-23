@@ -65,6 +65,7 @@ import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.PillField
+import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.compose.folded
@@ -119,7 +120,11 @@ private fun PickerSheet(onDismiss: () -> Unit, onBack: (() -> Unit)? = null, con
 
 @Composable
 private fun SheetTitle(text: String, onBack: (() -> Unit)? = null, picture: (@Composable () -> Unit)? = null) = Row(
-    Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = if (onBack == null) 24.dp else 4.dp, end = 24.dp, bottom = 4.dp),
+    Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(
+        start = if (onBack == null) SheetMargin else 4.dp,
+        end = SheetMargin,
+        bottom = 4.dp,
+    ),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     if (onBack != null) AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.back), onBack, iconSize = 24.dp)
