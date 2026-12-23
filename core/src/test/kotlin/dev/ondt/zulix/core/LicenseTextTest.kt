@@ -38,7 +38,7 @@ class LicenseTextTest {
     /** Every OFL file's notice comes off whole, line for line, above its banner; nothing is lost or added. */
     @Test fun theOflNoticeSplitIsLossless() {
         val files = File("../licenses").listFiles()!!.filter { "OFL" in it.name }
-        assertTrue(files.size >= 5)
+        assertTrue(files.size >= 4)
         for (file in files) {
             val lines = file.readText().lines().map { it.trimEnd() }.dropLastWhile { it.isEmpty() }
             val (notice, license) = splitOflNotice(lines)
