@@ -205,4 +205,4 @@ internal fun SearchIcon(term: SearchTerm?, realm: RealmState, size: Dp, iconSize
     }
 
 @Composable
-internal fun SearchIcon(term: SearchTerm?, realm: RealmState) = SearchIcon(term, realm, 28.dp, 24.dp, R.drawable.ic_symbol_history)
+internal fun SearchIcon(term: SearchTerm?, realm: RealmState) = SearchIcon(term, realm, 24.dp, 24.dp, R.drawable.ic_symbol_history)
