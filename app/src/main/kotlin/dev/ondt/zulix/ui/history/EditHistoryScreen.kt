@@ -72,6 +72,7 @@ import dev.ondt.zulix.ui.content.InterelementSpace
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.MessageContentView
 import dev.ondt.zulix.ui.content.changedText
+import dev.ondt.zulix.ui.feed.topicBar
 import dev.ondt.zulix.ui.home.loadingSemantics
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.messageTextStyle
@@ -168,10 +169,10 @@ fun EditHistoryScreen(
             TopAppBar(
                 title = { Text(stringResource(title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { AppIconButton(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack) },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulixTheme.colors.navigation),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulixTheme.colors.feedTopBar),
             )
         },
-        containerColor = ZulixTheme.colors.background,
+        containerColor = ZulixTheme.colors.feedBackground,
     ) { padding ->
         val history = viewModel.versions
         // Beside the navigation bar on a phone on its side.
@@ -210,9 +211,7 @@ private fun Version(version: MessageVersion, realm: RealmState) = Column(Modifie
     VersionHeader(
         version,
         realm,
-        Modifier.background(
-            if (channelId == null) colors.directMessageHeader else colors.recipientBar(realm.channel(channelId)?.color.orEmpty()),
-        ),
+        Modifier.topicBar(),
     )
     CompositionLocalProvider(LocalTextStyle provides messageTextStyle.copy(color = colors.text)) {
         Column(

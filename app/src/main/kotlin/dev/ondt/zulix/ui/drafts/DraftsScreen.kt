@@ -98,6 +98,7 @@ import dev.ondt.zulix.ui.compose.composeTarget
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.MessageContentView
 import dev.ondt.zulix.ui.feed.RecipientBarText
+import dev.ondt.zulix.ui.feed.topicBar
 import dev.ondt.zulix.ui.home.SectionTitle
 import dev.ondt.zulix.ui.home.composeDirectNames
 import dev.ondt.zulix.ui.home.loadingSemantics
@@ -205,7 +206,7 @@ fun DraftsContent(
             }
         },
         snackbarHost = { SnackbarHost(snackbar) },
-        containerColor = ZulixTheme.colors.background,
+        containerColor = ZulixTheme.colors.feedBackground,
     ) { padding ->
         val bars = padding.behindGestureBar()
         Box(Modifier.padding(bars).fillMaxSize()) {
@@ -377,7 +378,7 @@ private fun DraftsTopBar(onBack: (() -> Unit)?, hasDrafts: Boolean, onSelectAll:
             }
         }
     },
-    colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulixTheme.colors.navigation),
+    colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulixTheme.colors.feedTopBar),
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -487,10 +488,9 @@ private fun DraftItem(
 private fun DraftHeader(conversation: Conversation, realm: RealmState, isSelected: Boolean?) {
     val colors = ZulixTheme.colors
     val channel = (conversation as? Conversation.Topic)?.let { realm.channel(it.channelId) }
-    val background = if (conversation is Conversation.Topic) colors.recipientBar(channel?.color.orEmpty()) else colors.directMessageHeader
     Row(
         Modifier.fillMaxWidth()
-            .background(background)
+            .topicBar()
             .heightIn(min = 38.dp).padding(horizontal = SidePadding, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,

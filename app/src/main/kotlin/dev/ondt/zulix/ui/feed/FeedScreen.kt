@@ -521,7 +521,7 @@ private fun FeedScaffold(
                     }
                     FeedMenu(narrow, actions, onNavigate, onShowInfo = { showsInfo = true }.takeIf { channel != null })
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = barColor(narrow)),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = ZulixTheme.colors.feedTopBar),
             )
         },
         snackbarHost = { if (composeBox == null) TopicSnackbarHost(snackbar) },
@@ -595,11 +595,6 @@ private fun FeedScaffold(
             }
         }
     }
-}
-
-@Composable
-private fun barColor(narrow: Narrow) = with(ZulixTheme.colors) {
-    if ((narrow as? Narrow.InConversation)?.conversation is Conversation.Direct) directMessageHeader else feedTopBar
 }
 
 @Composable

@@ -270,7 +270,7 @@ fun NewConversationContent(
                     )
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = channel?.let { ZulixTheme.colors.recipientBar(it.color) } ?: ZulixTheme.colors.navigation,
+                    containerColor = ZulixTheme.colors.navigation,
                 ),
             )
         },
