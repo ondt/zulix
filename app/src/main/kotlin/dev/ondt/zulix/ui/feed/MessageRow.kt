@@ -50,7 +50,6 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -106,23 +105,15 @@ private val StarSize = 13.dp
 private val StarGap = 6.dp
 
 /**
- * Above the first and below the last message of a run, and between the ones inside it. Between two
- * messages there's 2s, as in the web app: the last block's bottom margin s and the next message's
- * top padding s (message_row.css .message_content). It keeps that equal to the room between two
- * paragraphs on purpose (rendered_markdown.css p + p), so a run of one-line messages reads like one
- * message of several paragraphs.
+ * Between two messages there's 2s, whoever sent them, as in the web app: the last block's bottom
+ * margin s and the next message's top padding s (message_row.css .message_content). It keeps that
+ * equal to the room between two paragraphs on purpose (rendered_markdown.css p + p), so a run of
+ * one-line messages reads like one message of several paragraphs.
  */
-private fun messagePadding(isTopEdge: Boolean, isBottomEdge: Boolean) = PaddingValues(
-    start = Gutter,
-    end = Gutter,
-    top = if (isTopEdge) EdgeSpace else InterelementSpace,
-    bottom = if (isBottomEdge) EdgeSpace else InterelementSpace,
-)
+private val MessagePadding = PaddingValues(horizontal = Gutter, vertical = InterelementSpace)
 
-private val EdgeSpace = 8.dp
-
-/** How many pixels more there are below the last message of a run than below the others. */
-internal fun edgeRoom(density: Density): Int = with(density) { EdgeSpace.roundToPx() - InterelementSpace.roundToPx() }
+/** What the web app adds above the first message below a recipient bar: 5px (message_header.css .message_header + .message_row). */
+private val BelowBarSpace = 5.5.dp
 
 /**
  * Under the sender's line the web app has s/2 more than between two lines of text: its sender line
@@ -197,7 +188,7 @@ internal fun WholeMessage(
     /** The text keeps the width it has in the row, so its lines break the same, also if the row has no sender. */
     breaksAsRow: Boolean = false,
 ) = MessageRowContent(
-    item.copy(showSender = true, isTopEdge = true, isBottomEdge = true),
+    item.copy(showSender = true, isBelowBar = false),
     sender,
     messageBackground(item),
     onLongPress = {},
@@ -261,7 +252,8 @@ private fun MessageRowContent(
                 interactionSource = null,
             )
             .then(if (openPerson != null) Modifier.personActions(message, isHidden, openPerson) else Modifier)
-            .padding(messagePadding(item.isTopEdge, item.isBottomEdge)),
+            .padding(top = if (item.isBelowBar) BelowBarSpace else 0.dp)
+            .padding(MessagePadding),
     ) {
         val context = MessageContext.of(message.flags, isMentionTinted = item.tint != null, message.conversation.takeIf { opensPeople })
         CompositionLocalProvider(LocalMessageContext provides context) {
@@ -537,7 +529,7 @@ fun OutgoingRow(
     val error = message.error
     Row(
         modifier.fillMaxWidth().background(colors.messageBackground)
-            .padding(messagePadding(item.showSender, item.isBottomEdge)),
+            .padding(MessagePadding),
     ) {
         val alpha = if (error == null) 0.55f else 1f
         val meMessage = if (message.isMeMessage) MessageContent(listOf(Block.Paragraph(listOf(Inline.Text(message.content))))) else null
@@ -545,7 +537,9 @@ fun OutgoingRow(
             item.showSender, self?.name.orEmpty(), self?.avatarUrl, isBot = false, time = "", isStarred = false,
             notice = null, meMessage, alpha, statusEmoji,
         ) {
-            if (meMessage == null) Text(message.content, Modifier.alpha(alpha))
+            if (meMessage == null) {
+                Text(message.content, Modifier.padding(top = if (item.showSender) SenderToContent else 0.dp).alpha(alpha))
+            }
             if (error != null) {
                 Text(
                     stringResource(R.string.send_failed, errorMessage(error)),

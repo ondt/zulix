@@ -1035,16 +1035,13 @@ private fun EdgeProgress() = Box(Modifier.fillMaxWidth().padding(16.dp), content
 
 /**
  * Keeps the rows on screen where they are when others come below them. The list does so itself,
- * but for three things: many rows at once, as after a time without a connection, since it looks
- * through only about 100 either way for the row it's held to; the line below the newest message while
- * more load, which it would hold instead of that message; and the room under the last message
- * of a run, which gets smaller when the run goes on ([edgeRoom]). The list holds the row's bottom
- * edge, so its text would move by that. [before] is how many rows the list has before [items].
+ * but for two things: many rows at once, as after a time without a connection, since it looks
+ * through only about 100 either way for the row it's held to; and the line below the newest message
+ * while more load, which it would hold instead of that message. [before] is how many rows the list has before [items].
  */
 @Composable
 private fun HoldPlace(list: LazyListState, items: List<FeedItem>, before: Int, viewport: FeedViewport) {
     val previous = remember(list) { arrayOf(items) }
-    val room = with(LocalDensity.current) { edgeRoom(this) }
     // Before the new rows are laid out.
     SideEffect {
         val old = previous[0]
@@ -1063,19 +1060,7 @@ private fun HoldPlace(list: LazyListState, items: List<FeedItem>, before: Int, v
         // Gone, or nothing came below it.
         if (now < before || (isAboveLine && now == before)) return@SideEffect
         val offset = if (isAboveLine) -row.offset else list.firstVisibleItemScrollOffset
-        val wasEdge = old.firstOrNull { it.key == key }?.isBottomEdge
-        val isEdge = items[now - before].isBottomEdge
-        val shrunkBy = if (wasEdge == null || isEdge == null || wasEdge == isEdge) {
-            0
-        } else if (wasEdge) {
-            room
-        } else {
-            -room
-        }
-        // Asking for a place ends a scroll under way, during which a few pixels don't show.
-        if (isAboveLine || abs(now - index) >= FAR || (shrunkBy != 0 && !list.isScrollInProgress)) {
-            list.requestScrollToItem(now, offset - shrunkBy)
-        }
+        if (isAboveLine || abs(now - index) >= FAR) list.requestScrollToItem(now, offset)
     }
 }
 

@@ -13,9 +13,6 @@ import java.time.LocalDate
 sealed interface FeedItem {
     val key: Any
 
-    /** Whether a message is the last of its run, or null for what isn't a message. */
-    val isBottomEdge: Boolean? get() = null
-
     data class Recipient(val conversation: Conversation, val date: LocalDate, val firstMessageId: Long) : FeedItem {
         override val key get() = "recipient$firstMessageId"
     }
@@ -24,16 +21,15 @@ sealed interface FeedItem {
     }
 
     /**
-     * [showSender] is false when it would repeat the message above. Messages in such a
-     * run stay close together, with more room at its [isTopEdge] and [isBottomEdge]. [tint] is
+     * [showSender] is false when it would repeat the message above. [tint] is
      * the background a mention gives it.
      */
     data class Posted(
         val message: Message,
         val showSender: Boolean,
         val reactions: List<ReactionChip> = emptyList(),
-        val isTopEdge: Boolean = showSender,
-        override val isBottomEdge: Boolean = true,
+        /** The first message below a [Recipient]. */
+        val isBelowBar: Boolean = false,
         val tint: MentionTint? = null,
         /** An edit of yours is on its way to the server. */
         val isSaving: Boolean = false,
@@ -46,7 +42,7 @@ sealed interface FeedItem {
     ) : FeedItem {
         override val key get() = message.id
     }
-    data class Outgoing(val message: OutgoingMessage, val showSender: Boolean, override val isBottomEdge: Boolean = true) : FeedItem {
+    data class Outgoing(val message: OutgoingMessage, val showSender: Boolean) : FeedItem {
         override val key get() = message.localId
     }
 }
@@ -80,6 +76,7 @@ fun feedItems(
             message,
             showSender,
             message.reactionChips(realm),
+            isBelowBar = isNewRecipient,
             tint = message.mentionTint(realm.selfUserId) { it in realm.channels },
             isSaving = message.id in saving,
             reminders = realm.remindersFor(message.id),
@@ -95,19 +92,7 @@ fun feedItems(
         } else {
             previous?.senderId != realm.selfUserId || previous.isMeMessage
         }
-        items += FeedItem.Outgoing(message, showSender, isBottomEdge = index == outgoing.lastIndex)
-    }
-    for (index in items.indices) {
-        val item = items[index] as? FeedItem.Posted ?: continue
-        val above = items.getOrNull(index - 1) as? FeedItem.Posted
-        val below = items.getOrNull(index + 1)
-        val continuesBelow = (below is FeedItem.Posted && !below.showSender) || (below is FeedItem.Outgoing && !below.showSender)
-        // A mention's tint has edges of its own, even in the middle of a run.
-        val tint = item.tint
-        items[index] = item.copy(
-            isTopEdge = item.showSender || (tint != null && above?.tint != tint),
-            isBottomEdge = !continuesBelow || (tint != null && (below as? FeedItem.Posted)?.tint != tint),
-        )
+        items += FeedItem.Outgoing(message, showSender)
     }
     return items.asReversed()
 }
