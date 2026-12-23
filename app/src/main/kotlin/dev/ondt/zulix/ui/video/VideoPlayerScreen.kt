@@ -150,7 +150,7 @@ fun VideoPlayerScreen(url: String, title: String, onBack: () -> Unit, onOpenExte
                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ViewerButton(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack)
+                    ViewerButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.back), onBack)
                     Text(
                         title,
                         Modifier.weight(1f).padding(horizontal = 8.dp),
@@ -158,9 +158,9 @@ fun VideoPlayerScreen(url: String, title: String, onBack: () -> Unit, onOpenExte
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    ViewerButton(R.drawable.ic_download, stringResource(R.string.audio_download), onDownload)
+                    ViewerButton(R.drawable.ic_symbol_download, stringResource(R.string.audio_download), onDownload)
                     ViewerButton(
-                        R.drawable.ic_external_link,
+                        R.drawable.ic_symbol_open_in_new,
                         stringResource(R.string.open_in_other_app),
                         onOpenExternally,
                     )
@@ -174,7 +174,7 @@ fun VideoPlayerScreen(url: String, title: String, onBack: () -> Unit, onOpenExte
                         Modifier.align(Alignment.Center).size(64.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.5f)),
                     ) {
                         AppIcon(
-                            if (model.isPlaying) R.drawable.ic_pause else R.drawable.ic_play,
+                            if (model.isPlaying) R.drawable.ic_symbol_pause else R.drawable.ic_symbol_play_arrow,
                             size = 36.dp,
                             tint = Color.White,
                             contentDescription = stringResource(if (model.isPlaying) R.string.audio_pause else R.string.audio_play),
@@ -211,7 +211,7 @@ fun VideoPlayerScreen(url: String, title: String, onBack: () -> Unit, onOpenExte
                     )
                     Text(if (duration > 0) time(duration) else "-:--", color = Color.White, fontSize = 12.sp)
                     ViewerButton(
-                        R.drawable.ic_screen_rotation,
+                        R.drawable.ic_symbol_screen_rotation,
                         stringResource(R.string.rotate_video),
                         onClick = {
                             model.landscape = !model.landscape

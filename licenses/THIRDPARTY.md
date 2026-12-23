@@ -16,10 +16,10 @@ Apache-2.0, copyright Dropbox, Kandra Labs and contributors.
 | From | Files in the app | License |
 | --- | --- | --- |
 | Zulip's own icons, play button and Z logo | 7 drawables, one in 5 sizes | Apache-2.0 |
-| Lucide, through Zulip | 10 drawables, one of them also as a font | ISC (some icons derived from Feather, MIT) |
+| Lucide, through Zulip | 9 drawables, one of them also as a font | ISC (some icons derived from Feather, MIT) |
 | Feather, through Zulip | 5 drawables | MIT (Expat) |
 | Ionicons, through Zulip | 1 drawable | MIT (Expat) |
-| Material Icons and Symbols by Google | 101 drawables | Apache-2.0 |
+| Material Icons and Symbols by Google | 105 drawables | Apache-2.0 |
 | Source Sans 3 and Source Code Pro by Adobe | 3 fonts | OFL-1.1 |
 | Roboto by Google | 2 fonts | OFL-1.1 |
 | KaTeX fonts | 20 fonts | OFL-1.1 |
@@ -36,17 +36,10 @@ drawing. In `app/src/main/res/mipmap-anydpi`, `ic_launcher.xml` only puts the Z 
 and `ic_launcher_octopus_*.xml` the octopus on a plain color.
 
 ## Icons from Zulip
-
 ```text
 Files: app/src/main/res/drawable/ic_archive.xml
 Source: Zulip 13.5, web/icons/archive.svg
 Copyright: 2013-2023 Cole Bemis, Lucide Contributors 2025 (https://lucide.dev/icons/archive)
-License: ISC (Lucide-ISC.txt)
-Comment: Converted to an Android vector drawable.
-
-Files: app/src/main/res/drawable/ic_arrow_left.xml
-Source: Zulip 13.5, web/icons/arrow-left.svg
-Copyright: 2013-2023 Cole Bemis, Lucide Contributors 2025 (https://lucide.dev/icons/arrow-left)
 License: ISC (Lucide-ISC.txt)
 Comment: Converted to an Android vector drawable.
 
@@ -198,7 +191,6 @@ Comment: Zulip's logo mark. Zulip's docs/THIRDPARTY doesn't list the logo files 
 
 Google's Material Icons, https://github.com/google/material-design-icons, under Apache-2.0
 (the same text as Zulip's, in Apache-2.0.txt).
-
 ```text
 Files: app/src/main/res/drawable/ic_pause.xml
 Source: Material Icons Round, pause (src/av/pause/materialiconsround/24px.svg)
@@ -213,12 +205,6 @@ License: Apache-2.0 (Apache-2.0.txt)
 Comment: Modified by Zulix: the triangle is made taller and wider (y 5.14 to 18.86 instead of 6.82
  to 17.18), with the same rounded corners, so it matches the pause icon's height.
 
-Files: app/src/main/res/drawable/ic_screen_rotation.xml
-Source: Material Icons, screen_rotation (src/device/screen_rotation/materialicons/24px.svg)
-Copyright: Google LLC
-License: Apache-2.0 (Apache-2.0.txt)
-Comment: Path unchanged.
-
 Files: app/src/main/res/drawable/ic_symbol_*.xml, without _selected or _filled
 Source: Material Symbols Rounded (https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsrounded/<name>/default/24px.svg)
 Copyright: Google LLC
@@ -227,14 +213,15 @@ Comment: Paths unchanged. The file is named after the symbol: add_circle, add_re
  alternate_email, arrow_back, arrow_downward, arrow_drop_down, arrow_upward, attach_file,
  bug_report, calendar_today, chat, chat_bubble, chat_paste_go, check, chevron_right, close,
  cloud_off, content_copy, contract, database, dataset_linked, delete, description,
- directions_car, do_not_disturb_on, done_all, drag_indicator, eco, edit, edit_note, edit_square,
- error, filter_alt, flag, folder, format_align_left, format_quote, group, history,
+ directions_car, do_not_disturb_on, done_all, download, drag_indicator, eco, edit, edit_note,
+ edit_square, error, filter_alt, flag, folder, format_align_left, format_quote, group, history,
  history_toggle_off, image, inbox, info, keyboard_arrow_down, lightbulb, link, logout,
  manage_accounts, mark_chat_read, mark_chat_unread, memory, menu, more_vert, notifications,
- notifications_off, person, public, remove_done, reply, restart_alt, restaurant, schedule,
- search, send, sentiment_satisfied, settings, smartphone, sports_soccer, star, swap_vert,
- sync_alt, tag, task, text_select_start, thumb_up, timer, topic, tune, unfold_less, unfold_more,
- visibility, visibility_off, workspaces.
+ notifications_off, open_in_new, pause, person, play_arrow, public, remove_done, reply,
+ restart_alt, restaurant, schedule, screen_rotation, search, send, sentiment_satisfied,
+ settings, smartphone, sports_soccer, star, swap_vert, sync_alt, tag, task, text_select_start,
+ thumb_up, timer, topic, tune, unfold_less, unfold_more, visibility, visibility_off, workspaces,
+ zoom_in_map.
 
 Files: app/src/main/res/drawable/ic_symbol_*_selected.xml, ic_symbol_send_filled.xml
 Source: Material Symbols Rounded (https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsrounded/<name>/fill1/24px.svg, or wght600 in place of fill1)
@@ -242,16 +229,9 @@ Copyright: Google LLC
 License: Apache-2.0 (Apache-2.0.txt)
 Comment: Paths unchanged. Filled: add_reaction, chat, inbox, schedule, send, star, topic.
   Weight 600: alternate_email, edit_note, format_align_left, menu, search, tag.
-
-Files: app/src/main/res/drawable/ic_zoom_in_map.xml
-Source: Material Icons Outlined, zoom_in_map (src/maps/zoom_in_map/materialiconsoutlined/24px.svg)
-Copyright: Google LLC
-License: Apache-2.0 (Apache-2.0.txt)
-Comment: Path unchanged.
 ```
 
 ## Fonts
-
 ```text
 Files: app/src/main/res/font/source_sans.ttf
        app/src/main/res/font/source_sans_italic.ttf
@@ -281,7 +261,6 @@ Comment: The 20 fonts unchanged.
 ```
 
 ## Emoji pictures
-
 ```text
 Files: app/src/main/assets/emoji/google/*
 Source: Noto Color Emoji 2.047, https://github.com/googlefonts/noto-emoji
@@ -329,7 +308,6 @@ Comment: Drawn at 160 px from the SVGs by tools/generate-bundled-emoji.py, reduc
 ```
 
 ## Data and code
-
 ```text
 Files: core/src/main/resources/emoji/catalog.txt
 Source: Zulip's static/generated/emoji/emoji_codes.json, which Zulip builds from the

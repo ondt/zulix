@@ -546,7 +546,7 @@ fun ImageViewerScreen(
                     alpha = shown.coerceIn(0f, 1f) * (1f - dragged() / BAR_FADE).coerceIn(0f, 1f)
                 }
                 .fadingWith(morph, barLayer),
-            navigationIcon = { ViewerButton(R.drawable.ic_arrow_left, stringResource(R.string.back), back) },
+            navigationIcon = { ViewerButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.back), back) },
             actions = {
                 // The lightbox's Reset zoom, while there's a zoom to reset; a double tap does the same.
                 AnimatedVisibility(
@@ -555,13 +555,13 @@ fun ImageViewerScreen(
                     exit = fadeOut(motion.fastEffectsSpec()) + scaleOut(motion.fastSpatialSpec()),
                 ) {
                     ViewerButton(
-                        R.drawable.ic_zoom_in_map,
+                        R.drawable.ic_symbol_zoom_in_map,
                         stringResource(R.string.reset_zoom),
                         { currentKey?.let { animateZoom(it, Zoom()) } },
                     )
                 }
                 if (ImageDownloads.canSave && image != null) {
-                    ViewerButton(R.drawable.ic_download, stringResource(R.string.audio_download), {
+                    ViewerButton(R.drawable.ic_symbol_download, stringResource(R.string.audio_download), {
                         scope.launch {
                             val done = ImageDownloads.save(context, absolute(image.url), image.title)
                             snackbar.showSnackbar(if (done) saved else notSaved)
@@ -570,7 +570,7 @@ fun ImageViewerScreen(
                 }
                 if (image != null) {
                     ViewerButton(
-                        R.drawable.ic_external_link,
+                        R.drawable.ic_symbol_open_in_new,
                         stringResource(R.string.open_in_browser),
                         { onOpenExternally(image) },
                     )

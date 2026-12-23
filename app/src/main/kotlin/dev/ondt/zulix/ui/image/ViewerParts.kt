@@ -6,7 +6,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.theme.MessageTypography
 import dev.ondt.zulix.ui.theme.ZulixTheme
@@ -25,7 +24,6 @@ fun ViewerTheme(content: @Composable () -> Unit) = MaterialTheme(
     content = content,
 )
 
-/** With a smaller icon than Material's, so that the bars take less from the picture. */
 @Composable
 internal fun ViewerButton(@DrawableRes icon: Int, label: String, onClick: () -> Unit) =
-    IconButton(onClick, Modifier) { AppIcon(icon, size = 20.dp, tint = Color.White, contentDescription = label) }
+    IconButton(onClick, Modifier) { AppIcon(icon, tint = Color.White, contentDescription = label) }
