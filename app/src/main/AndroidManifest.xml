@@ -21,13 +21,15 @@
 
     <!-- No backups: the login and the push key must stay on this phone.
          Predictive back: Android 16 has it on by default for apps targeting it; this turns it on
-         on Android 13 to 15 too, for the back gesture's preview and Android's back to home. -->
+         on Android 13 to 15 too, for the back gesture's preview and Android's back to home.
+         Clearing the app's data brings back the default app icon, on Android 12 and later. -->
     <application
         android:name=".ZulixApplication"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
+        android:resetEnabledSettingsOnAppDataCleared="true"
         android:supportsRtl="true"
         android:enableOnBackInvokedCallback="true"
         tools:targetApi="33"
@@ -38,15 +40,13 @@
             android:name="firebase_messaging_auto_init_enabled"
             android:value="false" />
 
+        <!-- The app itself, always enabled. Launchers list only its aliases below. -->
         <activity
-            android:name=".MainActivity"
+            android:name=".ZulixActivity"
             android:exported="true"
             android:launchMode="singleTask"
+            android:relinquishTaskIdentity="true"
             android:windowSoftInputMode="adjustResize">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
             <!-- The end of a browser login, for browsers that can't return it directly. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -55,6 +55,51 @@
                 <data android:scheme="zulip" android:host="login" />
             </intent-filter>
         </activity>
+
+        <!-- The app icons to choose from in Settings (LauncherIcon.kt), exactly one of them enabled.
+             Launchers remember an icon on the home screen by these names, so they must never change. -->
+        <activity-alias
+            android:name=".MainActivity"
+            android:exported="true"
+            android:targetActivity=".ZulixActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".OctopusPeachIcon"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_octopus_peach"
+            android:targetActivity=".ZulixActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".OctopusDarkIcon"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_octopus_dark"
+            android:targetActivity=".ZulixActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".OctopusVioletIcon"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_octopus_violet"
+            android:targetActivity=".ZulixActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- A conversation's bubble. Android requires bubbles to be resizeable and embeddable,
              and Android 10 a new document for each. Its own affinity keeps it apart from the

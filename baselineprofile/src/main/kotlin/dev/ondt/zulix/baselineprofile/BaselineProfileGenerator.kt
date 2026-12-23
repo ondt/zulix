@@ -35,7 +35,7 @@ class BaselineProfileGenerator {
         // Android 17 keeps apps off the local network, 10.0.2.2 included, without this permission.
         device.executeShellCommand("pm grant $PACKAGE android.permission.ACCESS_LOCAL_NETWORK")
         device.executeShellCommand("pm grant $PACKAGE android.permission.POST_NOTIFICATIONS")
-        device.executeShellCommand("am start -W -n $PACKAGE/$PACKAGE.MainActivity")
+        device.executeShellCommand("am start -W -n $PACKAGE/$PACKAGE.ZulixActivity")
         device.find(By.text("Server address")).click()
         device.editText(0).text = argument("zulixServer")
         device.find(By.text("Continue")).click()

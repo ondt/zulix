@@ -50,7 +50,7 @@ class RealServerTest {
         InstrumentationRegistry.getInstrumentation().targetContext.applicationContext,
         TestGraph::class.java,
     )
-    private var activity: ActivityScenario<MainActivity>? = null
+    private var activity: ActivityScenario<ZulixActivity>? = null
 
     @Before fun setUp() {
         assumeNotNull(site, email, apiKey)
@@ -60,7 +60,7 @@ class RealServerTest {
             // Stored directly: a full login would also register with Google for push.
             graph.accounts().setAccount(graph.logins().verifyApiKey(ServerSettings("", 0, site!!, "Zulip Dev"), email!!, apiKey!!))
         }
-        activity = ActivityScenario.launch(MainActivity::class.java)
+        activity = ActivityScenario.launch(ZulixActivity::class.java)
     }
 
     @After fun tearDown() {

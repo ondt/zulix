@@ -37,6 +37,7 @@ import dev.ondt.zulix.core.model.Emojiset
 import dev.ondt.zulix.core.model.MarkReadOnScroll
 import dev.ondt.zulix.core.model.emojiText
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.data.LauncherIcon
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.channel.SwitchLook
@@ -157,9 +158,11 @@ fun AppSettingsScreen(
     feedLooks: FeedLookViewModel = hiltViewModel(),
     switchLooks: SwitchLookViewModel = hiltViewModel(),
     searchLooks: SearchLookViewModel = hiltViewModel(),
+    launcherIcons: LauncherIconViewModel = hiltViewModel(),
 ) {
     val searchStart by searchLooks.start.collectAsStateWithLifecycle()
     val searchResults by searchLooks.results.collectAsStateWithLifecycle()
+    val launcherIcon by launcherIcons.chosen.collectAsStateWithLifecycle()
     val switchLook by switchLooks.look.collectAsStateWithLifecycle()
     val hasChannelSquares by channelSquares.isOn.collectAsStateWithLifecycle()
     val feedLook by feedLooks.chosen.collectAsStateWithLifecycle()
@@ -181,6 +184,8 @@ fun AppSettingsScreen(
         searchLooks::choose,
         searchResults,
         searchLooks::choose,
+        launcherIcon,
+        launcherIcons::choose,
     )
 }
 
@@ -202,6 +207,8 @@ fun AppSettingsContent(
     onChooseSearchStart: (SearchStart) -> Unit = {},
     searchResults: SearchResults = SearchResults.CARDS,
     onChooseSearchResults: (SearchResults) -> Unit = {},
+    launcherIcon: LauncherIcon? = LauncherIcon.ZULIX,
+    onChooseLauncherIcon: (LauncherIcon) -> Unit = {},
 ) = SettingsPage(stringResource(R.string.settings_app), onBack) {
     GroupNote(stringResource(R.string.settings_app_note))
 
@@ -211,6 +218,7 @@ fun AppSettingsContent(
 
     GroupHeading(stringResource(R.string.settings_look))
     Group {
+        LauncherIconRow(launcherIcon, onChooseLauncherIcon)
         GroupSwitch(
             stringResource(R.string.settings_channel_squares),
             hasChannelSquares,

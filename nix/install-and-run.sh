@@ -5,7 +5,8 @@ set -euo pipefail
 apk=$1
 signer=e7ae820100df595435a33b9a4292d2de8d33d10d92219119343f880440b47edb
 
-# The debug build is dev.ondt.zulix.debug, with the same activity class.
+# The debug build is dev.ondt.zulix.debug, with the same activity class. This one is always enabled,
+# unlike the launcher's aliases of it, which are the app icons.
 package=$(aapt2 dump badging "$apk" 2>/dev/null | sed -n "s/^package: name='\([^']*\)'.*/\1/p" || true)
 if [ -z "$package" ]; then
   echo "$apk is not an APK." >&2
@@ -77,7 +78,7 @@ fi
 printf '%s\n' "$output"
 
 adb shell am force-stop --user current "$package"
-adb shell am start --user current -n "$package/dev.ondt.zulix.MainActivity" >/dev/null
+adb shell am start --user current -n "$package/dev.ondt.zulix.ZulixActivity" >/dev/null
 
 # pidof would also match a copy running in another profile, so match the current user's uid prefix.
 user=$(adb shell am get-current-user | tr -d '\r')

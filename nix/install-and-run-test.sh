@@ -85,7 +85,7 @@ run ok
 grep -q -- "install-multiple -r --user current /tmp/x.apk /.*/x.dm" "$FAKE_ADB_LOG" ||
   fail "release build not installed with its profile, for the current user only"
 grep -q -- "--profile-format v0_1_5_s" "$FAKE_ADB_LOG" || fail "wrong profile format for Android 12 and later"
-grep -q -- "am start --user current -n dev.ondt.zulix/dev.ondt.zulix.MainActivity" "$FAKE_ADB_LOG" || fail "started the wrong activity or user"
+grep -q -- "am start --user current -n dev.ondt.zulix/dev.ondt.zulix.ZulixActivity" "$FAKE_ADB_LOG" || fail "started the wrong activity or user"
 grep -q -- "logcat -v color --pid=4200" "$FAKE_ADB_LOG" || fail "followed the wrong process"
 
 run wrongkey
@@ -101,7 +101,7 @@ grep -q "at com.android" "$fake/out" && fail "printed a stack trace"
 
 run debug
 [ "$status" = 0 ] || fail "debug build exited $status"
-grep -q -- "am start --user current -n dev.ondt.zulix.debug/dev.ondt.zulix.MainActivity" "$FAKE_ADB_LOG" ||
+grep -q -- "am start --user current -n dev.ondt.zulix.debug/dev.ondt.zulix.ZulixActivity" "$FAKE_ADB_LOG" ||
   fail "started the debug build under the wrong name"
 grep -q -- "logcat -v color --pid=4300" "$FAKE_ADB_LOG" || fail "followed the release app instead of the debug one"
 grep -q -- "adb install -r --user current /tmp/x.apk" "$FAKE_ADB_LOG" || fail "debug build not installed on its own"

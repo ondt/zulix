@@ -85,8 +85,8 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
-import dev.ondt.zulix.MainActivity
 import dev.ondt.zulix.R
+import dev.ondt.zulix.ZulixActivity
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.content.Image
 import dev.ondt.zulix.core.model.Channel
@@ -244,14 +244,14 @@ fun FeedScreen(
         }
     }
     TellMoves(viewModel, snackbar, onNavigate)
-    val mainActivity = LocalActivity.current as? MainActivity
-    LifecycleResumeEffect(viewModel, mainActivity) {
+    val activity = LocalActivity.current as? ZulixActivity
+    LifecycleResumeEffect(viewModel, activity) {
         viewModel.setOnScreen(true)
         val locus = viewModel.conversation?.let(MessageNotifications::locusId)
-        locus?.let { mainActivity?.showLocus(it) }
+        locus?.let { activity?.showLocus(it) }
         onPauseOrDispose {
             viewModel.setOnScreen(false)
-            locus?.let { mainActivity?.hideLocus(it) }
+            locus?.let { activity?.hideLocus(it) }
         }
     }
 

@@ -18,7 +18,7 @@ import androidx.test.uiautomator.Until
 import com.goterl.lazysodium.LazySodiumAndroid
 import com.goterl.lazysodium.SodiumAndroid
 import com.goterl.lazysodium.interfaces.Box
-import dev.ondt.zulix.MainActivity
+import dev.ondt.zulix.ZulixActivity
 import dev.ondt.zulix.core.api.zulipHttpClient
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.data.Account
@@ -257,7 +257,7 @@ class PushTest {
             ),
         )
         val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val monitor = instrumentation.addMonitor(MainActivity::class.java.name, null, false)
+        val monitor = instrumentation.addMonitor(ZulixActivity::class.java.name, null, false)
         val notification = waitForShown { size == 1 }.single().notification
         instrumentation.uiAutomation.executeShellCommand("cmd statusbar expand-notifications").close()
         val shade = UiDevice.getInstance(instrumentation)

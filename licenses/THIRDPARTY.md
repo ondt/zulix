@@ -25,14 +25,15 @@ list fall under its `Files: *` entry: Apache-2.0, copyright Dropbox, Kandra Labs
 | KaTeX fonts | 20 fonts | OFL-1.1 |
 | Noto Color Emoji by Google | 1620 pictures | OFL-1.1 |
 | Flags from Noto Emoji by Google | 262 pictures | Public domain, shading by an Apache-2.0 program |
-| Octopus from Noto Emoji by Google | 1 picture | Apache-2.0 |
+| Octopus from Noto Emoji by Google | 1 picture, 3 app icons | Apache-2.0 |
 | Twemoji | 1882 pictures | CC-BY-4.0 |
 | emoji-datasource, through Zulip | the emoji picker's catalog | MIT |
 | Pygments styles, through Zulip | code colors | BSD-3-Clause as Zulip lists it |
 | katex.css rules | math layout code | MIT |
 
 All drawables in `app/src/main/res` come from the sources below; none is Zulix's own
-drawing. `app/src/main/res/mipmap-anydpi/ic_launcher.xml` only puts the Z on a violet background.
+drawing. In `app/src/main/res/mipmap-anydpi`, `ic_launcher.xml` only puts the Z on a violet background
+and `ic_launcher_octopus_*.xml` the octopus on a plain color.
 
 ## Icons from Zulip
 
@@ -557,6 +558,16 @@ Copyright: 2014 Google Inc.
 License: Apache-2.0 (Apache-2.0.txt)
 Comment: The octopus Zulip uses in every emoji set. Drawn at 160 px from the SVG by
  tools/generate-bundled-emoji.py, reduced to at most 256 colors and saved as WebP.
+
+Files: app/src/main/res/drawable/ic_launcher_octopus_foreground.xml
+       app/src/main/res/drawable/ic_launcher_octopus_monochrome.xml
+Source: https://github.com/googlefonts/noto-emoji at tag v2017-05-18-cook-color-fix,
+ svg/emoji_u1f419.svg
+Copyright: 2014 Google Inc.
+License: Apache-2.0 (Apache-2.0.txt)
+Comment: The octopus app icons. Converted to Android vector drawables, scaled and centered. The second is
+ one shape in one color, with the eyes, the ring around the mouth and the suckers cut out and the
+ shadow beside the mouth left out.
 
 Files: app/src/main/assets/emoji/twitter/*
 Source: Twemoji 16.0.1, https://github.com/jdecked/twemoji

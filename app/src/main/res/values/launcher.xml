@@ -1,0 +1,5 @@
+<resources>
+    <!-- Dp per unit of the octopus's drawing in the app icons, which is 127.2 units wide. This makes it 45 dp wide and
+         43 dp tall. The Z is 40 dp tall. -->
+    <item name="icon_octopus_scale" type="dimen" format="float">0.3538</item>
+</resources>

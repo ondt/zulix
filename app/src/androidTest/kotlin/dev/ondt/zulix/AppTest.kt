@@ -87,7 +87,7 @@ class AppTest {
     )
     private val accounts = graph.accounts()
     private val server = DemoServer()
-    private var activity: ActivityScenario<MainActivity>? = null
+    private var activity: ActivityScenario<ZulixActivity>? = null
 
     @Before fun setUp() {
         SingletonImageLoader.reset() // it would still use the previous test's login
@@ -112,7 +112,7 @@ class AppTest {
                 },
             )
         }
-        activity = ActivityScenario.launch(MainActivity::class.java)
+        activity = ActivityScenario.launch(ZulixActivity::class.java)
     }
 
     private fun waitFor(matcher: SemanticsMatcher) = try {
@@ -962,7 +962,7 @@ class AppTest {
 
     @Test fun aRevokedLoginReturnsToTheLoginScreen() {
         runBlocking { accounts.setAccount(Account(server.url, DemoServer.EMAIL, "x".repeat(32), 5)) }
-        activity = ActivityScenario.launch(MainActivity::class.java)
+        activity = ActivityScenario.launch(ZulixActivity::class.java)
         waitFor("Your server ended this login")
     }
 }

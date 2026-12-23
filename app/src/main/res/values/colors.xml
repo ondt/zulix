@@ -3,6 +3,11 @@
          stronger so that it stands out among other icons, and the color of what's on that button (onFab). 5.8:1. -->
     <color name="icon_violet">#534A9A</color>
     <color name="icon_lavender">#E4DFFF</color>
+    <!-- Behind the octopus, #ED6C30, in the app icons with it: a light tone of its orange, 2.3:1, the
+         dark theme's background, 5.5:1, and a darker tone of the main icon's violet, 3.9:1. -->
+    <color name="icon_octopus_peach">#FFD7BA</color>
+    <color name="icon_octopus_dark">#1C1C1C</color>
+    <color name="icon_octopus_violet">#352C6E</color>
     <!-- Android draws the small Z on this, as on the launcher icon, rather than its own color. -->
     <color name="notification_accent">@color/icon_violet</color>
     <color name="splash_background">#F0F0F0</color>

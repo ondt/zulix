@@ -48,7 +48,7 @@ class ReactionsTest {
         TestGraph::class.java,
     )
     private val server = DemoServer()
-    private var activity: ActivityScenario<MainActivity>? = null
+    private var activity: ActivityScenario<ZulixActivity>? = null
     private val found by lazy { server.idOf("Found it.") }
     private val yours by lazy { server.idOf("We never waited for the worker</p>") }
 
@@ -67,7 +67,7 @@ class ReactionsTest {
     /** Stores the account directly: a full login would also register with Google for push. */
     private fun start() {
         runBlocking { graph.accounts().setAccount(Account(server.url, DemoServer.EMAIL, DemoServer.API_KEY, userId = 5)) }
-        activity = ActivityScenario.launch(MainActivity::class.java)
+        activity = ActivityScenario.launch(ZulixActivity::class.java)
     }
 
     private fun waitFor(matcher: SemanticsMatcher) = try {

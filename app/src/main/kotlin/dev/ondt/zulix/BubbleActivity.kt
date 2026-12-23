@@ -54,7 +54,7 @@ class BubbleActivity : ComponentActivity() {
     /** Opens the full app, at [screen] if given. Android collapses the bubble as it comes up. */
     private fun openInApp(screen: Screen?) {
         BubbleHandoff.screen = screen
-        startActivity(Intent(this, MainActivity::class.java).setAction(ACTION_FROM_BUBBLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        startActivity(Intent(this, ZulixActivity::class.java).setAction(ACTION_FROM_BUBBLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     companion object {

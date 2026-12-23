@@ -48,8 +48,8 @@ import coil3.toBitmap
 import coil3.transform.CircleCropTransformation
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.ondt.zulix.BubbleActivity
-import dev.ondt.zulix.MainActivity
 import dev.ondt.zulix.R
+import dev.ondt.zulix.ZulixActivity
 import dev.ondt.zulix.core.content.resolveRealmUrl
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.RESOLVED_TOPIC_PREFIX
@@ -418,7 +418,7 @@ class MessageNotifications @Inject constructor(
     }
 
     /**
-     * Lets Android hide the bubble while the app shows its conversation (MainActivity sets the
+     * Lets Android hide the bubble while the app shows its conversation (ZulixActivity sets the
      * notification's locus on itself then), and bring it back once it doesn't. NotificationCompat
      * can't ask for that, so the platform's builder adds it to the finished notification.
      */
@@ -615,7 +615,7 @@ class MessageNotifications @Inject constructor(
     }
 
     private fun openIntent(conversation: Conversation?): Intent {
-        val intent = Intent(context, MainActivity::class.java)
+        val intent = Intent(context, ZulixActivity::class.java)
             .setAction(Intent.ACTION_VIEW)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         if (conversation != null) {

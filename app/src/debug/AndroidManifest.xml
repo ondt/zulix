@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools">
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:ignore="ImpliedTouchscreenHardware,MissingLeanbackSupport,MissingTvBanner">
     <!-- Android 17 blocks local network addresses, 10.0.2.2 included, without this; grant it with
          adb shell pm grant dev.ondt.zulix.debug android.permission.ACCESS_LOCAL_NETWORK -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
@@ -9,5 +10,19 @@
     <application
         android:label="@string/debug_app_label"
         android:networkSecurityConfig="@xml/debug_network_security"
-        tools:replace="android:label" />
+        tools:replace="android:label">
+
+        <!-- Android Studio starts the first launcher activity of the manifest, which fails while another app icon
+             is chosen. It prefers one with the category DEFAULT and also takes those for TVs, which phone
+             launchers don't list. Lint's checks for TV apps are off for that. -->
+        <activity
+            android:name=".ZulixActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+    </application>
 </manifest>

@@ -1,10 +1,12 @@
 package dev.ondt.zulix
 
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.annotation.RequiresApi
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -12,7 +14,9 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.LocusIdCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
+import dev.ondt.zulix.data.LauncherIcons
 import dev.ondt.zulix.data.LoginRepository
 import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.data.SessionState
@@ -21,13 +25,17 @@ import dev.ondt.zulix.data.debug.StartTimes
 import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.ui.LaunchRequest
 import dev.ondt.zulix.ui.ZulixApp
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @AndroidEntryPoint
-class MainActivity : ComponentActivity() {
+class ZulixActivity : ComponentActivity() {
     @Inject lateinit var sessions: SessionManager
 
     @Inject lateinit var userInput: UserInput
+
+    @Inject lateinit var launcherIcons: LauncherIcons
 
     private var request by mutableStateOf<LaunchRequest?>(null)
 
@@ -44,6 +52,19 @@ class MainActivity : ComponentActivity() {
             ZulixApp(state, request, onRequestHandled = { request = null })
         }
         StartTimes.watchFirstFrame(this)
+        if (Build.VERSION.SDK_INT >= 31) lifecycleScope.launch { followIcon() }
+        if (savedInstanceState == null) nameTask()
+    }
+
+    /** The app's next starts, from a notification too, show the chosen app icon on the splash screen. Android remembers it. */
+    @RequiresApi(31)
+    private suspend fun followIcon() = launcherIcons.chosen.filterNotNull().collect {
+        splashScreen.setSplashScreenTheme(it.splashTheme)
+    }
+
+    /** Notifications, shortcuts and links open the activity itself, for which the recent apps show the default icon. */
+    private fun nameTask() {
+        if (intent.component?.className == ZulixActivity::class.java.name) launcherIcons.nameTask()
     }
 
     private var locus: LocusIdCompat? = null
@@ -81,7 +102,9 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        request = read(intent)
+        // The intent that only names the task may come before the request of the one it follows was handled.
+        read(intent)?.let { request = it }
+        nameTask()
     }
 
     private fun read(intent: Intent): LaunchRequest? {
