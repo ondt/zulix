@@ -19,6 +19,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SheetState
@@ -200,11 +201,12 @@ private fun RadioRow(label: String, isChosen: Boolean, @DrawableRes icon: Int?, 
 fun SwitchRow(title: Int, isOn: Boolean, onChange: (Boolean) -> Unit, isEnabled: Boolean = true, summary: String? = null) {
     val colors = ZulixTheme.colors
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(isOn, isEnabled, Role.Switch, onValueChange = onChange),
+        Modifier.fillMaxWidth().toggleable(isOn, isEnabled, Role.Switch, onValueChange = onChange).heightIn(min = 56.dp)
+            .padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = ListItemDefaults.verticalAlignment(),
     ) {
-        Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+        Column(Modifier.weight(1f)) {
             Text(
                 stringResource(title),
                 color = if (isEnabled) colors.text else colors.text.copy(alpha = 0.38f),

@@ -121,6 +121,9 @@ private fun groupColors(container: Color = ZulixTheme.colors.card, content: Colo
 /** Around the content of a row that ends in icon buttons, which bring space of their own. */
 private val ButtonsPadding = PaddingValues(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
 
+/** What [ButtonsPadding] leaves out of Material's space above and below, around what isn't a button. */
+private val ButtonsContentPadding = PaddingValues(vertical = 6.dp)
+
 /**
  * A row with an icon, its name, a line on what it is, and more at its [end]. [color] is for one that does
  * something drastic. [buttons] go at the end too, and are pressed apart from the row.
@@ -150,7 +153,7 @@ fun GroupRow(
     below = summary?.let { { Text(it) } },
     end = end,
     buttons = buttons,
-) { Text(title, if (buttons == null) Modifier else Modifier.padding(vertical = 6.dp)) }
+) { Text(title, if (buttons == null) Modifier else Modifier.padding(ButtonsContentPadding)) }
 
 /** Any other row: [content] with something before, [below] and after it. */
 @Composable
@@ -172,16 +175,16 @@ fun GroupRow(
 ) {
     val colors = groupColors(container, color.takeOrElse { ZulixTheme.colors.text })
     val padding = if (buttons == null) ListItemDefaults.ContentPadding else ButtonsPadding
+    val leading = if (buttons == null || lead == null) lead else ({ Box(Modifier.padding(ButtonsContentPadding)) { lead() } })
     val trailing = if (buttons == null) end else ({ Row(content = buttons) })
     if (onClick == null) {
         SegmentedListItem(
             shapes,
             modifier,
             isEnabled,
-            leadingContent = lead,
+            leadingContent = leading,
             trailingContent = trailing,
             supportingContent = below,
-            verticalAlignment = Alignment.CenterVertically,
             colors = colors,
             elevation = ListItemDefaults.elevation(elevation),
             contentPadding = padding,
@@ -193,10 +196,9 @@ fun GroupRow(
             shapes,
             modifier,
             isEnabled,
-            leadingContent = lead,
+            leadingContent = leading,
             trailingContent = trailing,
             supportingContent = below,
-            verticalAlignment = Alignment.CenterVertically,
             onLongClick = onLongClick,
             onLongClickLabel = onLongClickLabel,
             colors = colors,
@@ -217,7 +219,6 @@ fun GroupSwitch(title: String, isOn: Boolean, onChange: (Boolean) -> Unit, modif
         modifier.semantics { role = Role.Switch }, // Material's row says it's a checkbox
         trailingContent = { Switch(isOn, onCheckedChange = null) },
         supportingContent = summary?.let { { Text(it) } },
-        verticalAlignment = Alignment.CenterVertically,
         colors = groupColors(),
     ) { Text(title) }
 
@@ -237,6 +238,5 @@ fun GroupChoice(
     leadingContent = { RadioButton(isSelected, onClick = null) },
     trailingContent = end,
     supportingContent = below,
-    verticalAlignment = Alignment.CenterVertically,
     colors = groupColors(),
 ) { Text(title) }

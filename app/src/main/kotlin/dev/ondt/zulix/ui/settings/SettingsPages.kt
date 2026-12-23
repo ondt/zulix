@@ -13,6 +13,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -454,12 +455,13 @@ private fun <T> DialogChoiceRow(
 /** One of the choices in a dialog. */
 @Composable
 private fun ChoiceRow(title: String, isSelected: Boolean, summary: String?, onSelect: () -> Unit) = Row(
-    Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(isSelected, role = Role.RadioButton, onClick = onSelect),
+    Modifier.fillMaxWidth().selectable(isSelected, role = Role.RadioButton, onClick = onSelect).heightIn(min = 48.dp)
+        .padding(vertical = 4.dp),
     horizontalArrangement = Arrangement.spacedBy(12.dp),
-    verticalAlignment = Alignment.CenterVertically,
+    verticalAlignment = ListItemDefaults.verticalAlignment(),
 ) {
     RadioButton(isSelected, onClick = null)
-    Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+    Column(Modifier.weight(1f)) {
         Text(title, style = MaterialTheme.typography.bodyLarge, color = ZulixTheme.colors.text)
         summary?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = ZulixTheme.colors.textMuted) }
     }

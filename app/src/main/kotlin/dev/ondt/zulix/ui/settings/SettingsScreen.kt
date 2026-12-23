@@ -302,7 +302,7 @@ private fun PushProblemCard(
 ) = Group {
     val color = ZulixTheme.colors.error
     GroupRow(lead = { AppIcon(R.drawable.ic_symbol_notifications_off, size = 24.dp, tint = color) }) {
-        Column(Modifier.padding(vertical = 6.dp), Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.padding(bottom = 6.dp), Arrangement.spacedBy(12.dp)) {
             Text(
                 when (problem) {
                     PushProblem.BLOCKED -> stringResource(R.string.settings_push_blocked)
