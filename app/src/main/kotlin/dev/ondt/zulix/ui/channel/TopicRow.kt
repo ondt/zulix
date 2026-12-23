@@ -23,6 +23,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.TextStyle
@@ -112,6 +113,7 @@ internal fun TopicRow(
     section: TopicSection,
     realm: RealmState,
     times: TopicTimes,
+    check: ResolvedCheck,
     shapes: ListItemShapes,
     onClick: () -> Unit,
     onMarkRead: () -> Unit,
@@ -131,7 +133,7 @@ internal fun TopicRow(
         shapes = shapes,
         container = if (isNew) ZulixTheme.colors.unreadCard else MaterialTheme.colorScheme.surfaceContainer,
     ) {
-        if (isNew) NewTopic(row, realm, times, onMarkRead) else ReadTopic(row, section, realm, times)
+        if (isNew) NewTopic(row, realm, times, onMarkRead) else ReadTopic(row, section, realm, times, check)
     }
 }
 
@@ -236,12 +238,15 @@ private fun LastMessage(message: Message, realm: RealmState, picture: Dp, modifi
 }
 
 @Composable
-private fun ReadTopic(row: ConversationRow, section: TopicSection, realm: RealmState, times: TopicTimes) {
+private fun ReadTopic(row: ConversationRow, section: TopicSection, realm: RealmState, times: TopicTimes, check: ResolvedCheck) {
     val isLarge = isLargeFont()
     val name = @Composable { modifier: Modifier ->
         val topic = row.conversation as Conversation.Topic
         Text(
-            realm.nameWithoutCheck(topic),
+            when (check) {
+                ResolvedCheck.AT_END -> AnnotatedString(realm.nameWithoutCheck(topic))
+                ResolvedCheck.BEFORE_NAME -> topicNameText(topic.topic, realm)
+            },
             modifier.dimmed(row, MUTED),
             color = MaterialTheme.colorScheme.onSurface,
             fontStyle = topic.nameStyle,
@@ -254,14 +259,14 @@ private fun ReadTopic(row: ConversationRow, section: TopicSection, realm: RealmS
             name(Modifier)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Time(row, section, times, Modifier.weight(1f), TextAlign.Start)
-                Marks(row)
+                Marks(row, check)
             }
         }
     } else {
         Row(padding, Arrangement.spacedBy(8.dp)) {
             name(Modifier.weight(1f))
             Row(Modifier.heightIn(min = nameLine), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                Marks(row)
+                Marks(row, check)
                 Time(
                     row,
                     section,
@@ -276,9 +281,9 @@ private fun ReadTopic(row: ConversationRow, section: TopicSection, realm: RealmS
 
 private fun Modifier.dimmed(row: ConversationRow, alpha: Float) = if (row.isMuted) alpha(alpha) else this
 
-/** The count, only of a muted one, then the check and the visibility. The last place is kept free if there are none. */
+/** The count, only of a muted one, then the check (if its place is here) and the visibility. The last place is kept free if there are none. */
 @Composable
-private fun Marks(row: ConversationRow) = Row(
+private fun Marks(row: ConversationRow, check: ResolvedCheck) = Row(
     Modifier.dimmed(row, MUTED),
     horizontalArrangement = Arrangement.spacedBy(8.dp),
     verticalAlignment = Alignment.CenterVertically,
@@ -286,7 +291,9 @@ private fun Marks(row: ConversationRow) = Row(
     if (row.hasMention) MentionMark(onlyMuted = true)
     UnreadCount(row.unread)
     Row(Modifier.widthIn(min = markSize), Arrangement.spacedBy(4.dp, Alignment.End)) {
-        if ((row.conversation as Conversation.Topic).isResolved) Mark(R.drawable.ic_check, R.string.topics_resolved)
+        if (check == ResolvedCheck.AT_END && (row.conversation as Conversation.Topic).isResolved) {
+            Mark(R.drawable.ic_check, R.string.topics_resolved)
+        }
         if (row.visibility != TopicVisibility.INHERIT) Mark(row.visibility.symbol, row.visibility.description)
     }
 }

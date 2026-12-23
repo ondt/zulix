@@ -31,6 +31,7 @@ import dev.ondt.zulix.data.VideoFrameKeyer
 import dev.ondt.zulix.data.debug.NetworkSimulation
 import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.push.PushConfig
+import dev.ondt.zulix.ui.channel.ResolvedChecks
 import dev.ondt.zulix.ui.channel.SwitchLooks
 import dev.ondt.zulix.ui.components.ChannelSquares
 import dev.ondt.zulix.ui.search.SearchLooks
@@ -73,6 +74,8 @@ class ZulixApplication :
     @Inject lateinit var feedLooks: FeedLooks
 
     @Inject lateinit var switchLooks: SwitchLooks
+
+    @Inject lateinit var resolvedChecks: ResolvedChecks
 
     @Inject lateinit var searchLooks: SearchLooks
 

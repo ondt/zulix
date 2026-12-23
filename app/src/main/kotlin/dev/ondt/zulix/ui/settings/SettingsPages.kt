@@ -39,6 +39,8 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.LauncherIcon
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.absoluteUrl
+import dev.ondt.zulix.ui.channel.ResolvedCheck
+import dev.ondt.zulix.ui.channel.ResolvedCheckViewModel
 import dev.ondt.zulix.ui.channel.SwitchLook
 import dev.ondt.zulix.ui.channel.SwitchLookViewModel
 import dev.ondt.zulix.ui.components.ChannelSquaresViewModel
@@ -159,6 +161,7 @@ fun AppSettingsScreen(
     messageFonts: MessageFontViewModel = hiltViewModel(),
     feedLooks: FeedLookViewModel = hiltViewModel(),
     switchLooks: SwitchLookViewModel = hiltViewModel(),
+    resolvedChecks: ResolvedCheckViewModel = hiltViewModel(),
     searchLooks: SearchLookViewModel = hiltViewModel(),
     launcherIcons: LauncherIconViewModel = hiltViewModel(),
 ) {
@@ -166,6 +169,7 @@ fun AppSettingsScreen(
     val searchResults by searchLooks.results.collectAsStateWithLifecycle()
     val launcherIcon by launcherIcons.chosen.collectAsStateWithLifecycle()
     val switchLook by switchLooks.look.collectAsStateWithLifecycle()
+    val resolvedCheck by resolvedChecks.place.collectAsStateWithLifecycle()
     val hasChannelSquares by channelSquares.isOn.collectAsStateWithLifecycle()
     val messageFont by messageFonts.chosen.collectAsStateWithLifecycle()
     val feedLook by feedLooks.chosen.collectAsStateWithLifecycle()
@@ -185,6 +189,8 @@ fun AppSettingsScreen(
         feedLooks::choose,
         switchLook,
         switchLooks::set,
+        resolvedCheck,
+        resolvedChecks::set,
         searchStart,
         searchLooks::choose,
         searchResults,
@@ -210,6 +216,8 @@ fun AppSettingsContent(
     onChooseFeedLook: (FeedLook) -> Unit = {},
     switchLook: SwitchLook = SwitchLook.NAMES,
     onSetSwitchLook: (SwitchLook) -> Unit = {},
+    resolvedCheck: ResolvedCheck = ResolvedCheck.AT_END,
+    onSetResolvedCheck: (ResolvedCheck) -> Unit = {},
     searchStart: SearchStart = SearchStart.CHIPS,
     onChooseSearchStart: (SearchStart) -> Unit = {},
     searchResults: SearchResults = SearchResults.CARDS,
@@ -240,6 +248,7 @@ fun AppSettingsContent(
         )
         FeedLookRow(feedLook, onChooseFeedLook)
         SwitchLookRow(switchLook, onSetSwitchLook)
+        ResolvedCheckRow(resolvedCheck, onSetResolvedCheck)
         SearchStartRow(searchStart, onChooseSearchStart)
         SearchResultsRow(searchResults, onChooseSearchResults)
     }
@@ -382,6 +391,23 @@ private fun SwitchLookRow(selected: SwitchLook, onSelect: (SwitchLook) -> Unit) 
             },
         )
     },
+)
+
+/** The same for where a read topic in a channel's list has its check. */
+@Composable
+private fun ResolvedCheckRow(selected: ResolvedCheck, onSelect: (ResolvedCheck) -> Unit) = DialogChoiceRow(
+    stringResource(R.string.settings_resolved_check),
+    selected,
+    ResolvedCheck.entries,
+    name = {
+        stringResource(
+            when (it) {
+                ResolvedCheck.AT_END -> R.string.settings_resolved_check_end
+                ResolvedCheck.BEFORE_NAME -> R.string.settings_resolved_check_before
+            },
+        )
+    },
+    onSelect,
 )
 
 /** The same for what search opens with. */

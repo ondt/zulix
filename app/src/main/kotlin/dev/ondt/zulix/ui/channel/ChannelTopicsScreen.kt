@@ -544,6 +544,7 @@ private fun ChannelTopicsList(
                 }
             }
             val times = rememberTopicTimes(state.realm, now)
+            val check by hiltViewModel<ResolvedCheckViewModel>().place.collectAsStateWithLifecycle()
             KeepPlace(listState, groups)
             page.WholeAtEnd { !listState.canScrollForward }
             LazyColumn(Modifier.fillMaxSize(), listState, contentPadding = PaddingValues(top = 4.dp, bottom = bottomPadding)) {
@@ -562,6 +563,7 @@ private fun ChannelTopicsList(
                             section,
                             state.realm,
                             times,
+                            check,
                             shapes,
                             onClick = { onNavigate(row.conversation.toScreen()) },
                             onMarkRead = { onMarkRead(row.conversation) },
