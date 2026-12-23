@@ -1,5 +1,7 @@
 package dev.ondt.zulix.ui.home
 
+import android.os.Build
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -45,6 +47,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -137,6 +140,7 @@ fun HomeScreen(
     val status by viewModel.status.collectAsStateWithLifecycle()
     val error by viewModel.connectionError.collectAsStateWithLifecycle()
     val draftCount by viewModel.draftCount.collectAsStateWithLifecycle()
+    if (isCurrent) PlainNavigationButtons()
     val lists = rememberChannelListState(viewModel) ?: return
     HomeContent(
         serverAddress, state, layout ?: return, status, error, viewModel.presence, lists, onNavigate,
@@ -145,6 +149,20 @@ fun HomeScreen(
         drafts = { DraftsScreen(from = null, onBack = null, onNavigate, onOpen = { onNavigate(it.toScreen()) }) },
     ) { narrow ->
         FeedScreen(Screen.Feed(narrow), onBack = null, onNavigate, onReplace = onNavigate)
+    }
+}
+
+/**
+ * Android tints what's behind its three navigation buttons, for screens that scroll behind them. Below the tab bar the
+ * tint would be a strip of another color.
+ */
+@Composable
+private fun PlainNavigationButtons() {
+    if (Build.VERSION.SDK_INT < 29) return
+    val window = LocalActivity.current?.window ?: return
+    DisposableEffect(window) {
+        window.isNavigationBarContrastEnforced = false
+        onDispose { window.isNavigationBarContrastEnforced = true }
     }
 }
 
