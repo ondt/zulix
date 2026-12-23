@@ -29,7 +29,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.LocalTextStyle
@@ -39,9 +38,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -122,7 +119,6 @@ import dev.ondt.zulix.ui.components.LoadingSpinner
 import dev.ondt.zulix.ui.components.MenuAction
 import dev.ondt.zulix.ui.components.NoticeMargin
 import dev.ondt.zulix.ui.components.RequestError
-import dev.ondt.zulix.ui.components.SmallSpinner
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.TopicSnackbarHost
 import dev.ondt.zulix.ui.components.behindGestureBar

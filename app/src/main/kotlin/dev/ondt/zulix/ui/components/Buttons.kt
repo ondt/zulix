@@ -1,6 +1,5 @@
 package dev.ondt.zulix.ui.components
 
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults

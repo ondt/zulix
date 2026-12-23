@@ -11,9 +11,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.RadioButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -28,7 +25,6 @@ import dev.ondt.zulix.core.recent.RecentView
 import dev.ondt.zulix.core.recent.folderChoices
 import dev.ondt.zulix.core.recent.hasFolders
 import dev.ondt.zulix.core.recent.widest
-import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppFilterChip
 import dev.ondt.zulix.ui.components.ChoiceGroup
 import dev.ondt.zulix.ui.components.PlainSwitch

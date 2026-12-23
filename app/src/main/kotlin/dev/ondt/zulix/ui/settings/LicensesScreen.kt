@@ -38,7 +38,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.licenses.LicenseFile
 import dev.ondt.zulix.core.licenses.LicensedComponent
@@ -49,7 +48,6 @@ import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.content.MessageContentView
-import dev.ondt.zulix.ui.theme.SourceCode
 import dev.ondt.zulix.ui.theme.messageTextStyle
 import dev.ondt.zulix.ui.theme.monospaceStyle
 import kotlinx.coroutines.Dispatchers

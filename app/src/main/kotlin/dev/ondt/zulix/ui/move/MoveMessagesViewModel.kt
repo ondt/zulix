@@ -32,8 +32,6 @@ import dev.ondt.zulix.core.store.ShownTopics
 import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.UnseenFailures
-import dev.ondt.zulix.ui.components.ServerRequest
-import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
