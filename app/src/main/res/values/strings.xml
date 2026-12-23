@@ -683,7 +683,7 @@
     <string name="edit_history_place"><xliff:g id="kind">%1$s</xliff:g>: <xliff:g id="name">%2$s</xliff:g></string>
     <string name="edit_history_place_from"><xliff:g id="kind">%1$s</xliff:g>: <xliff:g id="name">%2$s</xliff:g>, before: <xliff:g id="old">%3$s</xliff:g></string>
     <string name="emoji_more">More emoji</string>
-    <string name="emoji_filter_label">Filter emoji</string>
+    <string name="emoji_filter_label">Find an emoji</string>
     <string name="emoji_results">Search results</string>
     <string name="emoji_show_name">Show its name</string>
     <string name="emoji_frequent">Frequently used</string>
@@ -835,14 +835,14 @@
     <string name="move_done_open">Open</string>
 
     <!-- New conversation -->
-    <string name="new_conversation_filter">Filter people and channels</string>
+    <string name="new_conversation_filter">Find a person or channel</string>
     <string name="new_conversation_people">People</string>
     <string name="new_conversation_topic">Topic</string>
     <string name="new_conversation_topic_in">New topic in <xliff:g id="channel">%s</xliff:g></string>
     <string name="new_conversation_start">Start</string>
     <string name="forward_title">Forward message</string>
     <string name="forward_to">Forward to <xliff:g id="channel">%s</xliff:g></string>
-    <string name="forward_filter">Filter conversations, people and channels</string>
+    <string name="forward_filter">Find a conversation, person or channel</string>
     <string name="forward_recent">Recent conversations</string>
     <string name="forward_topics">Topics</string>
     <string name="forward_continue">Continue</string>

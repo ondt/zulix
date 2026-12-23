@@ -53,11 +53,14 @@ import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.Avatar
+import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.MessageContentView
 import dev.ondt.zulix.ui.theme.MessageFont
 import dev.ondt.zulix.ui.theme.ZulixTheme
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.io.IOException
 import java.time.DateTimeException
 import java.time.Duration
@@ -65,8 +68,6 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import kotlin.math.abs
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 /** The rest of what a card says about [user], in the web app's order. */
 @Composable
@@ -90,11 +91,8 @@ internal fun PersonFacts(
     }
     if (user.isActive) {
         if (user.isImportedStub && !user.isBot) Note(stringResource(R.string.person_imported))
-        if (!user.isBot &&
-            !user.isImportedStub
-        ) {
-            lastActive(user, realm, session, presence, now)?.let { Fact(R.drawable.ic_symbol_history_toggle_off, it) }
-        }
+        val seen = if (user.isBot || user.isImportedStub) null else lastActive(user, realm, session, presence, now)
+        seen?.let { Fact(R.drawable.ic_symbol_history_toggle_off, it) }
         localTime(user, now)?.let { Fact(R.drawable.ic_symbol_schedule, it) }
     } else {
         Note(stringResource(if (user.isBot) R.string.person_bot_deactivated else R.string.person_deactivated))
@@ -303,13 +301,8 @@ private fun PersonFact(label: String, userIds: List<Int>, realm: RealmState, onO
     Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
         Box(Modifier.padding(horizontal = SheetMargin)) { Label(label) }
         userIds.forEach { id ->
-            Row(
-                Modifier.fillMaxWidth().clickable { onOpen(id) }.heightIn(min = 48.dp).padding(horizontal = SheetMargin, vertical = 6.dp),
-                Arrangement.spacedBy(10.dp),
-                Alignment.CenterVertically,
-            ) {
-                Avatar(realm.users[id]?.avatarUrl?.let { absoluteUrl(it) }, 28.dp)
-                Text(realm.userName(id), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge)
+            PlainRow({ onOpen(id) }, lead = { Avatar(realm.users[id]?.avatarUrl?.let { absoluteUrl(it) }, 28.dp) }) {
+                Text(realm.userName(id))
             }
         }
     }

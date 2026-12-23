@@ -1,6 +1,5 @@
 package dev.ondt.zulix.ui.newconversation
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,11 +8,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
@@ -23,13 +20,10 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.InputChipDefaults
-import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,6 +35,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.input.ImeAction
@@ -72,9 +68,9 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.ChannelSquare
 import dev.ondt.zulix.ui.components.FilterField
-import dev.ondt.zulix.ui.components.MainButton
 import dev.ondt.zulix.ui.components.NoMatches
 import dev.ondt.zulix.ui.components.PageTopBar
+import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.TopicCheckTransformation
 import dev.ondt.zulix.ui.components.topicNameText
@@ -247,6 +243,18 @@ fun NewConversationContent(
     var channelId by rememberSaveable { mutableStateOf(initialChannelId) }
     // Back to choosing if it's archived meanwhile, as in the web app.
     val channel = channelId?.let(realm.channels::get)?.takeIf { !it.isArchived }
+    var pickedIds by rememberSaveable { mutableStateOf(emptyList<Int>()) }
+    // As in the web app, a forwarded message starts with the topic it's from. Selected, so typing replaces it.
+    val suggested = (forwarding?.from as? Conversation.Topic)?.topic.orEmpty()
+    var topic by rememberSaveable(channel?.id, stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(suggested, TextRange(0, suggested.length)))
+    }
+    val target = when {
+        channel == null -> if (pickedIds.isEmpty()) null else Conversation.Direct.of(pickedIds, realm.selfUserId)
+        !realm.canPostIn(channel) || (topic.text.isBlank() && realm.mandatoryTopics) -> null
+        else -> Conversation.Topic(channel.id, topic.text.trim())
+    }
+    val start = { target?.let(onStart) }
     Scaffold(
         topBar = {
             val title = when {
@@ -254,15 +262,26 @@ fun NewConversationContent(
                 forwarding == null -> stringResource(R.string.new_conversation_topic_in, channel.name)
                 else -> stringResource(R.string.forward_to, channel.name)
             }
-            PageTopBar(title, { if (channelId != null && initialChannelId == null) channelId = null else onBack() })
+            PageTopBar(title, { if (channelId != null && initialChannelId == null) channelId = null else onBack() }) {
+                // In the bar, so that it keeps its place and the keyboard never covers it. A channel is picked with a tap.
+                if (channel != null || target != null) {
+                    TextAction(
+                        stringResource(if (forwarding == null) R.string.new_conversation_start else R.string.forward_continue),
+                        { start() },
+                        enabled = target != null,
+                    )
+                }
+            }
         },
     ) { padding ->
         Column(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize().imePadding()) {
             if (channel != null) {
-                TopicForm(channel, realm, onStart, forwarding)
+                TopicForm(channel, realm, topic, { topic = it }, suggested, { start() }, onStart, forwarding)
             } else {
                 RecipientPicker(
                     realm,
+                    pickedIds,
+                    { pickedIds = it },
                     choices ?: remember(realm.users, realm.channels, realm.mutedUserIds) { realm.pickerChoices() },
                     {
                         if (forwarding != null && it.isGeneralChatOnly && realm.canPostIn(it)) {
@@ -280,61 +299,43 @@ fun NewConversationContent(
 }
 
 @Composable
-private fun TopicForm(channel: Channel, realm: RealmState, onStart: (Conversation) -> Unit, forwarding: Forwarding?) {
-    // As in the web app, a forwarded message starts with the topic it's from. Selected, so typing replaces it.
-    val suggested = (forwarding?.from as? Conversation.Topic)?.topic.orEmpty()
-    var field by rememberSaveable(stateSaver = TextFieldValue.Saver) {
-        mutableStateOf(TextFieldValue(suggested, TextRange(0, suggested.length)))
-    }
+private fun TopicForm(
+    channel: Channel,
+    realm: RealmState,
+    field: TextFieldValue,
+    onChange: (TextFieldValue) -> Unit,
+    /** What was in the field at first. */
+    suggested: String,
+    onDone: () -> Unit,
+    onStart: (Conversation) -> Unit,
+    forwarding: Forwarding?,
+) {
     val topic = field.text
     val canPost = realm.canPostIn(channel)
-    val canStart = canPost && (topic.isNotBlank() || !realm.mandatoryTopics)
-    fun start() {
-        if (canStart) onStart(Conversation.Topic(channel.id, topic.trim()))
-    }
     // Until you type, all of them.
     val topics = forwarding?.let { topicChoices(channel, it, if (topic == suggested) "" else topic) }.orEmpty().takeIf { canPost }.orEmpty()
     // The field scrolls too: beside the keyboard in landscape there's no room for both.
     LazyColumn(Modifier.fillMaxSize()) {
         item(key = "form") {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                val focus = remember { FocusRequester() }
-                LaunchedEffect(Unit) { focus.requestFocus() }
-                OutlinedTextField(
-                    field, { if (it.text.codePointCount(0, it.text.length) <= realm.maxTopicLength) field = it },
-                    Modifier.fillMaxWidth().focusRequester(focus),
-                    label = { Text(stringResource(R.string.new_conversation_topic)) },
-                    placeholder = { if (!realm.mandatoryTopics) Text(realm.emptyTopicName, fontStyle = FontStyle.Italic) },
-                    singleLine = true, visualTransformation = TopicCheckTransformation,
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Go),
-                    keyboardActions = KeyboardActions(onGo = { start() }),
-                )
-                if (!canPost) {
-                    Text(
-                        stringResource(R.string.cannot_post),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
-                MainButton(
-                    stringResource(if (forwarding == null) R.string.new_conversation_start else R.string.forward_continue),
-                    ::start,
-                    enabled = canStart,
-                )
-            }
+            val focus = remember { FocusRequester() }
+            LaunchedEffect(Unit) { focus.requestFocus() }
+            OutlinedTextField(
+                field, { if (it.text.codePointCount(0, it.text.length) <= realm.maxTopicLength) onChange(it) },
+                Modifier.padding(16.dp).fillMaxWidth().focusRequester(focus),
+                label = { Text(stringResource(R.string.new_conversation_topic)) },
+                placeholder = { if (!realm.mandatoryTopics) Text(realm.emptyTopicName, fontStyle = FontStyle.Italic) },
+                supportingText = if (canPost) null else ({ Text(stringResource(R.string.cannot_post)) }),
+                isError = !canPost, singleLine = true, visualTransformation = TopicCheckTransformation,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Go),
+                keyboardActions = KeyboardActions(onGo = { onDone() }),
+            )
         }
         if (topics.isNotEmpty()) item(key = "topics") { SectionTitle(stringResource(R.string.forward_topics)) }
         items(topics, key = { "t$it" }) { name ->
             val conversation = Conversation.Topic(channel.id, name)
-            Text(
-                topicNameText(name, realm),
-                Modifier.fillMaxWidth().clickable { onStart(conversation) }
-                    .heightIn(min = 48.dp).padding(horizontal = 16.dp).wrapContentHeight(),
-                fontStyle = conversation.nameStyle,
-                style = MaterialTheme.typography.bodyLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            PlainRow({ onStart(conversation) }) {
+                Text(topicNameText(name, realm), fontStyle = conversation.nameStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }
@@ -351,6 +352,8 @@ private fun topicChoices(channel: Channel, forwarding: Forwarding, query: String
 @Composable
 private fun RecipientPicker(
     realm: RealmState,
+    pickedIds: List<Int>,
+    onPick: (List<Int>) -> Unit,
     choices: PickerChoices,
     onPickChannel: (Channel) -> Unit,
     onStart: (Conversation) -> Unit,
@@ -358,7 +361,6 @@ private fun RecipientPicker(
 ) {
     val field = rememberTextFieldState()
     val query = field.text.toString()
-    var pickedIds by rememberSaveable { mutableStateOf(emptyList<Int>()) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
 
@@ -378,37 +380,26 @@ private fun RecipientPicker(
             Modifier.focusRequester(focus),
         )
         if (pickedIds.isNotEmpty()) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 pickedIds.forEach { id ->
                     val name = realm.userName(id)
+                    val remove = stringResource(R.string.remove_person, name)
                     // As the web app's input_pill.hbs, with the status emoji after the name.
                     InputChip(
                         selected = true,
-                        onClick = { pickedIds = pickedIds - id },
+                        onClick = { onPick(pickedIds - id) },
                         label = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(name)
                                 realm.statusEmojiOf(id)?.let { StatusEmojiView(it) }
                             }
                         },
-                        trailingIcon = {
-                            AppIcon(
-                                R.drawable.ic_symbol_close,
-                                size = InputChipDefaults.IconSize,
-                                contentDescription = stringResource(R.string.remove_person, name),
-                            )
-                        },
-                        colors = InputChipDefaults.inputChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            selectedLabelColor = MaterialTheme.colorScheme.onSurface,
-                            selectedTrailingIconColor = MaterialTheme.colorScheme.onSurface,
-                        ),
+                        shapes = InputChipDefaults.shapes(),
+                        // Not "selected" by a tap, but gone.
+                        modifier = Modifier.semantics { onClick(remove, null) },
+                        trailingIcon = { AppIcon(R.drawable.ic_symbol_close, size = InputChipDefaults.IconSize) },
                     )
                 }
-                TextAction(
-                    stringResource(if (forwarding == null) R.string.new_conversation_start else R.string.forward_continue),
-                    { onStart(Conversation.Direct.of(pickedIds, realm.selfUserId)) },
-                )
             }
         }
     }
@@ -428,7 +419,7 @@ private fun RecipientPicker(
             item(key = "people") { SectionTitle(stringResource(R.string.new_conversation_people)) }
             items(people, key = { "u${it.id}" }) { user ->
                 PickerRow(user.name, {
-                    pickedIds = pickedIds + user.id
+                    onPick(pickedIds + user.id)
                     field.clearText()
                 }, realm.statusEmojiOf(user.id)) {
                     Avatar(user.avatarUrl?.let { absoluteUrl(it) }, 28.dp)
@@ -450,54 +441,39 @@ internal fun filterWords(query: String): List<String> = query.folded().split(' '
 internal fun Choice<*>.matches(words: List<String>) = words.all { it in folded }
 
 @Composable
-private fun RecentRow(conversation: Conversation, realm: RealmState, onClick: () -> Unit) = Row(
-    Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 6.dp),
-    horizontalArrangement = Arrangement.spacedBy(12.dp),
-    verticalAlignment = Alignment.CenterVertically,
-) {
+private fun RecentRow(conversation: Conversation, realm: RealmState, onClick: () -> Unit) {
     val channel = (conversation as? Conversation.Topic)?.let { realm.channel(it.channelId) }
-    Box(Modifier.width(28.dp), contentAlignment = Alignment.Center) {
-        when (conversation) {
-            is Conversation.Topic -> ChannelSquare(channel, 28.dp, plainSize = 20.dp)
-            is Conversation.Direct -> DirectAvatar(conversation, realm, 28)
-        }
-    }
-    Column {
+    PlainRow(
+        onClick,
+        lead = {
+            Box(Modifier.width(28.dp), contentAlignment = Alignment.Center) {
+                when (conversation) {
+                    is Conversation.Topic -> ChannelSquare(channel, 28.dp, plainSize = 20.dp)
+                    is Conversation.Direct -> DirectAvatar(conversation, realm, 28)
+                }
+            }
+        },
+        below = if (conversation is Conversation.Topic) {
+            { Text(channel?.name.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        } else {
+            null
+        },
+    ) {
         Text(
             conversationNameText(conversation, realm),
             fontStyle = conversation.nameStyle,
-            style = MaterialTheme.typography.bodyLarge,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        if (conversation is Conversation.Topic) {
-            Text(
-                channel?.name.orEmpty(),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
     }
 }
 
 @Composable
-internal fun PickerRow(name: String, onClick: () -> Unit, status: StatusEmoji? = null, icon: @Composable () -> Unit) = Row(
-    Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 16.dp),
-    horizontalArrangement = Arrangement.spacedBy(12.dp),
-    verticalAlignment = Alignment.CenterVertically,
-) {
-    icon()
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            name,
-            Modifier.weight(1f, fill = false),
-            style = MaterialTheme.typography.bodyLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        // As in the web app's typeahead_list_item.hbs.
-        if (status != null) CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.bodyLarge) { StatusEmojiView(status) }
+internal fun PickerRow(name: String, onClick: () -> Unit, status: StatusEmoji? = null, icon: @Composable () -> Unit) =
+    PlainRow(onClick, icon) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(name, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // As in the web app's typeahead_list_item.hbs.
+            if (status != null) StatusEmojiView(status)
+        }
     }
-}

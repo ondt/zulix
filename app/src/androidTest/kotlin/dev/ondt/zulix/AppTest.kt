@@ -206,7 +206,7 @@ class AppTest {
         start()
         waitFor("flaky CI")
         compose.onNodeWithContentDescription("New message").performClick()
-        waitFor("Filter people and channels")
+        waitFor("Find a person or channel")
         val keyboard = waitForKeyboard()
         shoot("new_conversation")
         assertEquals((screen.bottom - keyboard).value, bounds(hasScrollToIndexAction()).bottom.value, 1f)
@@ -514,7 +514,7 @@ class AppTest {
         start()
         waitFor("flaky CI")
         val button = hasContentDescription("New message")
-        val recipients = hasText("Filter people and channels", substring = true)
+        val recipients = hasText("Find a person or channel", substring = true)
         fun open() {
             compose.waitForIdle()
             compose.mainClock.autoAdvance = false
@@ -745,7 +745,7 @@ class AppTest {
         start()
         waitFor("flaky CI")
         compose.onNodeWithContentDescription("New message").performClick()
-        waitFor("Filter people and channels")
+        waitFor("Find a person or channel")
         shoot("new_conversation")
         compose.onNode(hasSetTextAction()).performTextInput("iago") // the keyboard leaves no room for the whole list
         tap("Iago Verona")
