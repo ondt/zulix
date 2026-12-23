@@ -69,7 +69,8 @@ fun ZulixTheme(scheme: ColorScheme = ColorScheme.AUTOMATIC, feedLook: FeedLook =
         surfaceContainer = colors.popover,
         // Dialogs, like sheets.
         surfaceContainerHigh = colors.sheet,
-        surfaceContainerHighest = colors.composeArea,
+        // Switches that are off and the clock of a time picker: a step away from sheets and cards.
+        surfaceContainerHighest = colors.sheetButton,
         outline = colors.textMuted,
         outlineVariant = colors.divider,
         // --color-text-danger-text-action-button, on --color-background-danger-banner.

@@ -22,7 +22,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -216,19 +215,11 @@ fun GroupSwitch(title: String, isOn: Boolean, onChange: (Boolean) -> Unit, modif
         onChange,
         groupShapes(),
         modifier.semantics { role = Role.Switch }, // Material's row says it's a checkbox
-        trailingContent = { AppSwitch(isOn) },
+        trailingContent = { Switch(isOn, onCheckedChange = null) },
         supportingContent = summary?.let { { Text(it) } },
         verticalAlignment = Alignment.CenterVertically,
         colors = groupColors(),
     ) { Text(title) }
-
-/** As on the redesigned screens: off, it's only an outline. The row around it takes the taps. */
-@Composable
-fun AppSwitch(isOn: Boolean) = Switch(
-    isOn,
-    onCheckedChange = null,
-    colors = SwitchDefaults.colors(uncheckedTrackColor = Color.Transparent),
-)
 
 /** One of several to choose from. Its group needs [androidx.compose.foundation.selection.selectableGroup]. */
 @Composable

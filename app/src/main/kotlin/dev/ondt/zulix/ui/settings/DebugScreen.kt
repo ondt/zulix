@@ -48,7 +48,6 @@ import dev.ondt.zulix.data.DebugSettings
 import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.data.debug.Simulation
 import dev.ondt.zulix.ui.Screen
-import dev.ondt.zulix.ui.components.AppSwitch
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupMargin
@@ -239,6 +238,6 @@ private fun MainSwitch(title: String, isOn: Boolean, onChange: (Boolean) -> Unit
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(title, Modifier.weight(1f), style = LargeTitle, color = if (isOn) colors.onSelected else colors.text)
-        AppSwitch(isOn)
+        Switch(isOn, onCheckedChange = null)
     }
 }

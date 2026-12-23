@@ -23,7 +23,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
@@ -32,7 +31,6 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -214,11 +212,6 @@ fun SwitchRow(title: Int, isOn: Boolean, onChange: (Boolean) -> Unit, isEnabled:
             )
             if (summary != null) Text(summary, color = colors.textMuted, style = MaterialTheme.typography.bodySmall)
         }
-        Switch(
-            isOn,
-            onCheckedChange = null,
-            enabled = isEnabled,
-            colors = SwitchDefaults.colors(uncheckedTrackColor = Color.Transparent, disabledUncheckedTrackColor = Color.Transparent),
-        )
+        Switch(isOn, onCheckedChange = null, enabled = isEnabled)
     }
 }
