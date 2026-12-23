@@ -88,7 +88,7 @@ data class ZulixColors(
     /** The web app's text-only brand buttons; Material's primary, so text buttons, progress and toggles. */
     val brandText: Color,
     /** Icons in the menus that aren't redesigned yet, as in the web app's popover menus. */
-    val oldMenuIcon: Color,
+    val menuIcon: Color,
     /** The border and label of a focused text field: neutral, as in the web app. */
     val inputFocus: Color,
     /** Material's secondaryContainer on the screens that aren't redesigned yet, such as their selected chips. */
@@ -159,9 +159,6 @@ data class ZulixColors(
     val presenceOffline: Color,
     val presenceDeactivated: Color,
 ) {
-    /** Icons in a screen's menu. */
-    val menuIcon: Color get() = textMuted
-
     /**
      * Every shade of a channel's color comes from one scale, the web app's recipient
      * bar (stream_color.ts): the theme's base, black or #F9F9F9, mixed in CIELAB toward
@@ -338,7 +335,7 @@ val LightColors = ZulixColors(
     sheet = Color(0xFFF4F4F8),
     sheetButton = Color(0xFFE2E2E9),
     brandText = hsl(255, 54, 50),
-    oldMenuIcon = hsl(240, 35, 60),
+    menuIcon = hsl(240, 35, 60),
     inputFocus = hsl(229, 22, 10, 80),
     inputPill = hsl(237, 68, 94),
     sheetField = hsl(0, 0, 91),
@@ -422,7 +419,7 @@ val DarkColors = ZulixColors(
     sheet = Color(0xFF2A2A2D),
     sheetButton = Color(0xFF3A3A3F),
     brandText = hsl(246, 96, 79),
-    oldMenuIcon = hsl(240, 35, 60),
+    menuIcon = hsl(240, 35, 60),
     inputFocus = hsl(0, 0, 100, 50),
     inputPill = hsl(240, 65, 60, 38),
     sheetField = hsl(0, 0, 20),

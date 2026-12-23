@@ -12,7 +12,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -21,7 +20,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -169,16 +167,6 @@ fun Avatar(url: String?, size: Dp, modifier: Modifier = Modifier) {
 
 /** Coil's crossfade, which every picture but one from memory gets. */
 private const val CROSSFADE_MS = 200
-
-/** A menu from a button on a screen, in the color of the controls on a sheet: on dark, the rows under it would be as light as Material's. */
-@Composable
-fun AppMenu(isOpen: Boolean, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) = DropdownMenu(
-    isOpen,
-    onDismiss,
-    shape = MaterialTheme.shapes.large,
-    containerColor = ZulixTheme.colors.sheetButton,
-    content = content,
-)
 
 /**
  * The unread count in every list, sized as the web app's (app_components.css .unread_count):

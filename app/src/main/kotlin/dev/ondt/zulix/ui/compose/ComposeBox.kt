@@ -139,7 +139,7 @@ fun SendOptions(draftCount: Int, canStartNew: () -> Boolean, onViewDrafts: () ->
             if (canStartNew()) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.draft_save_and_start_new)) },
-                    leadingIcon = { AppIcon(R.drawable.ic_file_check, tint = colors.oldMenuIcon) },
+                    leadingIcon = { AppIcon(R.drawable.ic_file_check, tint = colors.menuIcon) },
                     onClick = {
                         isOpen = false
                         onStartNew()
@@ -148,7 +148,7 @@ fun SendOptions(draftCount: Int, canStartNew: () -> Boolean, onViewDrafts: () ->
             }
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.view_drafts)) },
-                leadingIcon = { AppIcon(R.drawable.ic_drafts, tint = colors.oldMenuIcon) },
+                leadingIcon = { AppIcon(R.drawable.ic_drafts, tint = colors.menuIcon) },
                 trailingIcon = { UnreadCount(draftCount, colors.listBadge, description = R.plurals.drafts_for_conversation) },
                 onClick = {
                     isOpen = false

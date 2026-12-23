@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalTextStyle
@@ -32,9 +31,9 @@ import dev.ondt.zulix.ui.ContainerTransform
 import dev.ondt.zulix.ui.LocalContainerTransform
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.AppBottomSheet
-import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.ArchivedMark
 import dev.ondt.zulix.ui.components.ChannelSquare
+import dev.ondt.zulix.ui.components.MenuAction
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.MessageContentView
 import dev.ondt.zulix.ui.content.closingFirst
@@ -47,11 +46,7 @@ private val SidePadding = 20.dp
 
 /** Opens [ChannelInfoSheet] from a channel's menu. */
 @Composable
-fun ChannelInfoItem(onClick: () -> Unit) = DropdownMenuItem(
-    text = { Text(stringResource(R.string.channel_info)) },
-    leadingIcon = { AppIcon(R.drawable.ic_symbol_info, tint = ZulixTheme.colors.menuIcon) },
-    onClick = onClick,
-)
+fun channelInfoAction(onClick: () -> Unit) = MenuAction(stringResource(R.string.channel_info), R.drawable.ic_symbol_info, onClick = onClick)
 
 /**
  * What a channel is for and who it's for, from what's known without asking the server: the

@@ -30,7 +30,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -105,9 +104,9 @@ import dev.ondt.zulix.data.debug.StartContentShown
 import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.ui.MessagePlace
 import dev.ondt.zulix.ui.Screen
-import dev.ondt.zulix.ui.channel.ChannelInfoItem
 import dev.ondt.zulix.ui.channel.ChannelInfoSheet
 import dev.ondt.zulix.ui.channel.ChannelPage
+import dev.ondt.zulix.ui.channel.channelInfoAction
 import dev.ondt.zulix.ui.channel.shownChannel
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
@@ -118,6 +117,7 @@ import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.ConnectionNotice
 import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.LoadingSpinner
+import dev.ondt.zulix.ui.components.MenuAction
 import dev.ondt.zulix.ui.components.NoticeMargin
 import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.TopicSnackbarHost
@@ -153,8 +153,8 @@ import dev.ondt.zulix.ui.home.composeDirectNames
 import dev.ondt.zulix.ui.home.conversationTitle
 import dev.ondt.zulix.ui.home.nameStyle
 import dev.ondt.zulix.ui.move.TellMoves
-import dev.ondt.zulix.ui.search.SearchHereItem
 import dev.ondt.zulix.ui.search.SearchResults
+import dev.ondt.zulix.ui.search.searchHereAction
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.toScreen
 import dev.ondt.zulix.ui.widget.LocalWidgetHost
@@ -716,37 +716,21 @@ private fun FeedMenu(narrow: Narrow, actions: FeedActions, onNavigate: (Screen) 
     var isOpen by remember { mutableStateOf(false) }
     Box {
         AppIconButton(R.drawable.ic_symbol_more_vert, stringResource(R.string.more_options), { isOpen = true }, iconSize = 24.dp)
-        AppMenu(isOpen, { isOpen = false }) {
-            SearchHereItem(narrow) {
-                isOpen = false
-                onNavigate(Screen.Search(narrow))
-            }
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.mark_all_read)) },
-                leadingIcon = { AppIcon(R.drawable.ic_symbol_mark_chat_read, tint = ZulixTheme.colors.menuIcon) },
-                onClick = {
-                    isOpen = false
-                    actions.markAllRead()
+        val topic = (narrow as? Narrow.InConversation)?.conversation as? Conversation.Topic
+        AppMenu(
+            isOpen,
+            { isOpen = false },
+            listOfNotNull(
+                searchHereAction(narrow) { onNavigate(Screen.Search(narrow)) },
+                MenuAction(stringResource(R.string.mark_all_read), R.drawable.ic_symbol_mark_chat_read, onClick = actions.markAllRead),
+                topic?.let {
+                    MenuAction(stringResource(R.string.channel_feed), R.drawable.ic_all_messages) {
+                        onNavigate(Screen.Feed(Narrow.InChannel(it.channelId)))
+                    }
                 },
-            )
-            val topic = (narrow as? Narrow.InConversation)?.conversation as? Conversation.Topic
-            if (topic != null) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.channel_feed)) },
-                    leadingIcon = { AppIcon(R.drawable.ic_all_messages, tint = ZulixTheme.colors.menuIcon) },
-                    onClick = {
-                        isOpen = false
-                        onNavigate(Screen.Feed(Narrow.InChannel(topic.channelId)))
-                    },
-                )
-            }
-            if (onShowInfo != null) {
-                ChannelInfoItem {
-                    isOpen = false
-                    onShowInfo()
-                }
-            }
-        }
+                onShowInfo?.let { channelInfoAction(it) },
+            ),
+        )
     }
 }
 

@@ -16,14 +16,12 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -66,6 +64,7 @@ import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.FieldTopBar
+import dev.ondt.zulix.ui.components.MenuAction
 import dev.ondt.zulix.ui.feed.FeedScreen
 import dev.ondt.zulix.ui.feed.FoundFeed
 import dev.ondt.zulix.ui.home.LocalTabReselected
@@ -82,7 +81,7 @@ import kotlin.time.Duration.Companion.milliseconds
 
 /** The entry of a conversation's or channel's menu that searches only there. None for the other feeds. */
 @Composable
-fun SearchHereItem(here: Narrow, onClick: () -> Unit) {
+fun searchHereAction(here: Narrow, onClick: () -> Unit): MenuAction? {
     val text = when (here) {
         is Narrow.InChannel -> R.string.search_this_channel
 
@@ -91,13 +90,9 @@ fun SearchHereItem(here: Narrow, onClick: () -> Unit) {
             is Conversation.Direct -> R.string.search_this_conversation
         }
 
-        else -> return
+        else -> return null
     }
-    DropdownMenuItem(
-        text = { Text(stringResource(text)) },
-        leadingIcon = { AppIcon(R.drawable.ic_symbol_search, tint = ZulixTheme.colors.menuIcon) },
-        onClick = onClick,
-    )
+    return MenuAction(stringResource(text), R.drawable.ic_symbol_search, onClick = onClick)
 }
 
 /** Search as a screen of its own: from More, a link, or a conversation's or channel's menu, which look only there. */

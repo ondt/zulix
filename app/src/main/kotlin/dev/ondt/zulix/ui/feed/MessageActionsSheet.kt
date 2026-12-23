@@ -693,7 +693,7 @@ private fun MenuContent(
             group.forEach {
                 val look = it.lookFor(target)
                 val color = if (it.isDestructive) ZulixTheme.colors.error else null
-                ListRow(look.icon, stringResource(look.label), color ?: ZulixTheme.colors.oldMenuIcon, color ?: ZulixTheme.colors.text) {
+                ListRow(look.icon, stringResource(look.label), color ?: ZulixTheme.colors.menuIcon, color ?: ZulixTheme.colors.text) {
                     onAction(it)
                 }
             }
@@ -750,7 +750,7 @@ private fun MoreEmojiButton(onTouch: () -> Unit, onClick: () -> Unit, modifier: 
         Box(
             Modifier.size(MoreEmojiCircle).clip(CircleShape).background(ZulixTheme.colors.sheetField).indication(interactions, ripple()),
             Alignment.Center,
-        ) { AppIcon(R.drawable.ic_smile, tint = ZulixTheme.colors.oldMenuIcon, contentDescription = stringResource(R.string.emoji_more)) }
+        ) { AppIcon(R.drawable.ic_smile, tint = ZulixTheme.colors.menuIcon, contentDescription = stringResource(R.string.emoji_more)) }
     }
 }
 
@@ -805,7 +805,7 @@ internal fun Tile(look: MessageAction.Look, isDestructive: Boolean, shift: () ->
         Arrangement.spacedBy(6.dp),
         Alignment.CenterHorizontally,
     ) {
-        AppIcon(look.icon, tint = if (isDestructive) colors.error else colors.oldMenuIcon)
+        AppIcon(look.icon, tint = if (isDestructive) colors.error else colors.menuIcon)
         Text(
             stringResource(look.short),
             color = if (isDestructive) colors.error else colors.text,

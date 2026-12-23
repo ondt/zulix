@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingToolbarDefaults
@@ -79,6 +78,7 @@ import dev.ondt.zulix.ui.components.ConnectionNotice
 import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.LoadingSpinner
+import dev.ondt.zulix.ui.components.MenuAction
 import dev.ondt.zulix.ui.components.NoticeMargin
 import dev.ondt.zulix.ui.components.RefreshFailed
 import dev.ondt.zulix.ui.components.ServerContent
@@ -93,7 +93,7 @@ import dev.ondt.zulix.ui.home.TopicSheet
 import dev.ondt.zulix.ui.home.key
 import dev.ondt.zulix.ui.morphSpot
 import dev.ondt.zulix.ui.rememberMorphSpot
-import dev.ondt.zulix.ui.search.SearchHereItem
+import dev.ondt.zulix.ui.search.searchHereAction
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.toScreen
 import kotlinx.coroutines.Dispatchers
@@ -649,34 +649,16 @@ private fun TopicsMenu(
     var isOpen by remember { mutableStateOf(false) }
     Box {
         AppIconButton(R.drawable.ic_symbol_more_vert, stringResource(R.string.more_options), { isOpen = true }, iconSize = 24.dp)
-        AppMenu(isOpen, { isOpen = false }) {
-            val here = Narrow.InChannel(channelId)
-            SearchHereItem(here) {
-                isOpen = false
-                onNavigate(Screen.Search(here))
-            }
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.recent_view)) },
-                leadingIcon = { AppIcon(R.drawable.ic_symbol_tune, tint = ZulixTheme.colors.menuIcon) },
-                onClick = {
-                    isOpen = false
-                    onView()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.mark_all_read)) },
-                leadingIcon = { AppIcon(R.drawable.ic_symbol_mark_chat_read, tint = ZulixTheme.colors.menuIcon) },
-                onClick = {
-                    isOpen = false
-                    onMarkAllRead()
-                },
-            )
-            if (onShowInfo != null) {
-                ChannelInfoItem {
-                    isOpen = false
-                    onShowInfo()
-                }
-            }
-        }
+        val here = Narrow.InChannel(channelId)
+        AppMenu(
+            isOpen,
+            { isOpen = false },
+            listOfNotNull(
+                searchHereAction(here) { onNavigate(Screen.Search(here)) },
+                MenuAction(stringResource(R.string.recent_view), R.drawable.ic_symbol_tune, onClick = onView),
+                MenuAction(stringResource(R.string.mark_all_read), R.drawable.ic_symbol_mark_chat_read, onClick = onMarkAllRead),
+                onShowInfo?.let { channelInfoAction(it) },
+            ),
+        )
     }
 }

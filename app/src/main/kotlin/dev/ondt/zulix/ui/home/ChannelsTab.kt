@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -63,9 +62,9 @@ import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.channel.MUTED
 import dev.ondt.zulix.ui.components.AppIcon
-import dev.ondt.zulix.ui.components.AppMenu
 import dev.ondt.zulix.ui.components.ChannelSquare
 import dev.ondt.zulix.ui.components.ChoiceGroup
+import dev.ondt.zulix.ui.components.ChoiceMenu
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.channelClickable
@@ -242,18 +241,7 @@ private fun KindMenu(kind: ChannelKind, onChoose: (ChannelKind) -> Unit) = Box {
         Spacer(Modifier.width(8.dp))
         AppIcon(R.drawable.ic_symbol_keyboard_arrow_down, size = 20.dp, contentDescription = stringResource(R.string.channels_which))
     }
-    AppMenu(isOpen, { isOpen = false }) {
-        for (option in ChannelKind.entries) {
-            DropdownMenuItem(
-                text = { Text(stringResource(option.label), fontWeight = if (option == kind) FontWeight.SemiBold else null) },
-                leadingIcon = { Box(Modifier.size(20.dp)) { if (option == kind) AppIcon(R.drawable.ic_symbol_check, size = 20.dp) } },
-                onClick = {
-                    isOpen = false
-                    onChoose(option)
-                },
-            )
-        }
-    }
+    ChoiceMenu(isOpen, { isOpen = false }, ChannelKind.entries.map { it to stringResource(it.label) }, kind, onChoose)
 }
 
 @Composable
