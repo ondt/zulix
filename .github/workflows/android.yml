@@ -34,14 +34,6 @@ jobs:
       - name: Build release APK
         run: nix build --print-build-logs
 
-      # The APK and R8's mapping for retracing its crash reports.
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: zulix
-          path: |
-            result/zulix-*.apk
-            result/zulix-*-mapping.txt
-
   # On a v* tag: sign the sandbox-built APK with the prod key from the repository secrets, then attach it to a
   # GitHub Release for the tag. Skips with a notice when the secrets aren't set.
   release:
