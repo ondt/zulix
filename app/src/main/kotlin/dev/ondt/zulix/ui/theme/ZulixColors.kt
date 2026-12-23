@@ -247,8 +247,8 @@ data class BadgeColors(val fill: Color, val text: Color)
 /** By the channel's color and the lightest background behind it, which differs by theme. Each is worked out once and kept. */
 private val channelIcons = ConcurrentHashMap<Pair<String, Color>, Color>()
 
-/** Just under the weakest color Zulip gives channels itself, #a47462 with 2.63:1, so that all of those stay as they are. */
-private const val MIN_ICON_CONTRAST = 2.6f
+/** Just under the weakest color Zulip gives channels itself, #a47462 with 2.81:1, so that all of those stay as they are. */
+private const val MIN_ICON_CONTRAST = 2.75f
 
 /** The color, lighter in small steps of HSL lightness, which keeps blue blue, until it reaches [MIN_ICON_CONTRAST] on [behind]. */
 private fun lightenedUntilVisible(color: Color, behind: Color): Color {
@@ -427,8 +427,8 @@ val DarkColors = ZulixColors(
     topicBar = Color(0xFF2B2B2D),
     feedBackground = hsl(0, 0, 11),
     feedTopBar = hsl(0, 0, 13),
-    card = Color(0xFF303034),
-    unreadCard = Color(0xFF3B3B42),
+    card = Color(0xFF28282C),
+    unreadCard = Color(0xFF333339), // 4.7:1 with textMuted
     sheet = Color(0xFF2A2A2D),
     sheetButton = Color(0xFF3A3A3F),
     brandText = hsl(246, 96, 79),
