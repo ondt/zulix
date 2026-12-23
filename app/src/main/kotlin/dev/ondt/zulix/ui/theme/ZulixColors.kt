@@ -27,6 +27,11 @@ data class ZulixColors(
     val sectionHeading: Color,
     val icon: Color,
     val divider: Color,
+    /**
+     * Material's outlineVariant: the outlines of its chips and outlined buttons, and its own dividers. As far
+     * from [background] as Material's is from its surface, 2.0:1 on dark and 1.6:1 on light. [divider] is fainter.
+     */
+    val outlineVariant: Color,
     /** The web app's grey unread counter. */
     val countBadge: Color,
     val countBadgeText: Color,
@@ -309,6 +314,7 @@ val LightColors = ZulixColors(
     sectionHeading = Color(0xFF606064),
     icon = hsl(240, 30, 40),
     divider = hsl(0, 0, 0, 10),
+    outlineVariant = Color(0xFFBFBFBF),
     countBadge = hsl(240, 10, 50, 20),
     countBadgeText = hsl(0, 0, 0, 90),
     tabBadge = hsl(240, 10, 50), // 4.6:1 with white
@@ -393,6 +399,7 @@ val DarkColors = ZulixColors(
     sectionHeading = hsl(0, 0, 62),
     icon = hsl(240, 35, 68),
     divider = hsl(0, 0, 100, 10),
+    outlineVariant = Color(0xFF4C4C4C),
     countBadge = hsl(240, 10, 50, 35),
     countBadgeText = hsl(0, 0, 100, 85),
     tabBadge = Color(0xFF6A6A98), // 3.2:1 on the bar, 5.0:1 with white

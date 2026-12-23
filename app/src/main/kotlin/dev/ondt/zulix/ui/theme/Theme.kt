@@ -72,7 +72,7 @@ fun ZulixTheme(scheme: ColorScheme = ColorScheme.AUTOMATIC, feedLook: FeedLook =
         // Switches that are off and the clock of a time picker: a step away from sheets and cards.
         surfaceContainerHighest = colors.sheetButton,
         outline = colors.textMuted,
-        outlineVariant = colors.divider,
+        outlineVariant = colors.outlineVariant,
         // --color-text-danger-text-action-button, on --color-background-danger-banner.
         error = colors.error,
         onError = onColor,
