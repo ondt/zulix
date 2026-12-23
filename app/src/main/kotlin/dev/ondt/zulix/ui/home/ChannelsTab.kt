@@ -343,7 +343,7 @@ private fun SubscribedRow(row: ChannelRow, touch: ChannelTouch, shapes: ListItem
     ) {
         Row(Modifier.weight(1f).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             ChannelName(channel.name, isUnread = row.unread > 0 && !channel.isMuted, dimmed.weight(1f, fill = false))
-            if (channel.isMuted) Mark(R.drawable.ic_symbol_volume_off, R.string.muted, Modifier.padding(start = 6.dp))
+            if (channel.isMuted) Mark(R.drawable.ic_symbol_notifications_off, R.string.muted, Modifier.padding(start = 6.dp))
         }
         if (row.hasMention) MentionMark(Modifier.padding(end = 8.dp), row.mentionsOnlyMuted)
         UnreadCount(row.unread)

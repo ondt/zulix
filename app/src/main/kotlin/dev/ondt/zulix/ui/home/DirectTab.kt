@@ -292,7 +292,7 @@ private fun Names(
         AppIcon(R.drawable.ic_bot, Modifier.padding(start = 6.dp), markSize, ZulixTheme.colors.botIcon, stringResource(R.string.bot))
     }
     if (isMuted) {
-        Mark(R.drawable.ic_symbol_volume_off, R.string.muted, Modifier.padding(start = 6.dp))
+        Mark(R.drawable.ic_symbol_notifications_off, R.string.muted, Modifier.padding(start = 6.dp))
     }
 }
 

@@ -166,11 +166,10 @@ internal fun conversationName(conversation: Conversation, realm: RealmState): An
     is Conversation.Direct -> AnnotatedString(realm.directNames(conversation).joinToString(", "))
 }
 
-/** Speakers, not bells, which stand for reminders and notifications. */
 @get:DrawableRes
 internal val TopicVisibility.symbol get() = when (this) {
-    TopicVisibility.MUTED -> R.drawable.ic_symbol_volume_off
-    TopicVisibility.UNMUTED -> R.drawable.ic_symbol_volume_up
+    TopicVisibility.MUTED -> R.drawable.ic_symbol_notifications_off
+    TopicVisibility.UNMUTED -> R.drawable.ic_symbol_notifications
     TopicVisibility.INHERIT -> R.drawable.ic_symbol_settings_backup_restore
     TopicVisibility.FOLLOWED -> R.drawable.ic_symbol_rss_feed
 }

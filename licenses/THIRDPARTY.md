@@ -19,7 +19,7 @@ Apache-2.0, copyright Dropbox, Kandra Labs and contributors.
 | Lucide, through Zulip | 6 drawables, one of them also as a font | ISC (some icons derived from Feather, MIT) |
 | Feather, through Zulip | 5 drawables | MIT (Expat) |
 | Ionicons, through Zulip | 1 drawable | MIT (Expat) |
-| Material Icons and Symbols by Google | 101 drawables | Apache-2.0 |
+| Material Icons and Symbols by Google | 99 drawables | Apache-2.0 |
 | Source Sans 3 and Source Code Pro by Adobe | 3 fonts | OFL-1.1 |
 | Roboto by Google | 2 fonts | OFL-1.1 |
 | KaTeX fonts | 20 fonts | OFL-1.1 |
@@ -206,7 +206,7 @@ Comment: Paths unchanged. The file is named after the symbol: add_circle, add_re
  pets, public, remove_done, reply, restart_alt, restaurant, rss_feed, schedule, search, send,
  settings, settings_backup_restore, smartphone, sports_soccer, star, swap_vert, tag,
  text_select_start, timer, topic, tune, unfold_less, unfold_more, view_agenda, visibility,
- visibility_off, volume_off, volume_up.
+ visibility_off.
 
 Files: app/src/main/res/drawable/ic_symbol_*_selected.xml
 Source: Material Symbols Rounded (https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsrounded/<name>/fill1/24px.svg, or wght600 in place of fill1)
