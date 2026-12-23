@@ -1,11 +1,13 @@
 package dev.ondt.zulix.ui.channel
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
@@ -155,7 +157,7 @@ private fun NewTopic(row: ConversationRow, realm: RealmState, times: TopicTimes,
     }
     Column(Modifier.padding(vertical = 2.dp), Arrangement.spacedBy(4.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            NewName(row, realm, Modifier.weight(1f))
+            NameText(row, topicNameText((row.conversation as Conversation.Topic).topic, realm), Modifier.weight(1f))
             if (!isLarge) time()
         }
         if (isLarge) time()
@@ -173,12 +175,9 @@ private fun NewTopic(row: ConversationRow, realm: RealmState, times: TopicTimes,
     }
 }
 
-/** With the icon of its visibility right behind the last word, on whichever line that is. */
+/** A topic's [name] with the icon of its visibility right behind the last word, on whichever line that is. */
 @Composable
-private fun NewName(row: ConversationRow, realm: RealmState, modifier: Modifier) {
-    val colors = ZulixTheme.colors
-    val topic = row.conversation as Conversation.Topic
-    val name = topicNameText(topic.topic, realm)
+private fun NameText(row: ConversationRow, name: AnnotatedString, modifier: Modifier) {
     val text = if (row.visibility == TopicVisibility.INHERIT) {
         name
     } else {
@@ -195,8 +194,8 @@ private fun NewName(row: ConversationRow, realm: RealmState, modifier: Modifier)
         text,
         modifier,
         color = MaterialTheme.colorScheme.onSurface,
-        fontStyle = topic.nameStyle,
-        fontWeight = if (row.unread > 0) FontWeight.Bold else FontWeight.Normal,
+        fontStyle = row.conversation.nameStyle,
+        fontWeight = if (row.unread > 0 && !row.isMuted) FontWeight.Bold else FontWeight.Normal,
         inlineContent = mapOf(VISIBILITY to icon),
         style = MaterialTheme.typography.bodyLarge,
     )
@@ -242,15 +241,13 @@ private fun ReadTopic(row: ConversationRow, section: TopicSection, realm: RealmS
     val isLarge = isLargeFont()
     val name = @Composable { modifier: Modifier ->
         val topic = row.conversation as Conversation.Topic
-        Text(
+        NameText(
+            row,
             when (check) {
                 ResolvedCheck.AT_END -> AnnotatedString(realm.nameWithoutCheck(topic))
                 ResolvedCheck.BEFORE_NAME -> topicNameText(topic.topic, realm)
             },
             modifier.dimmed(row, MUTED),
-            color = MaterialTheme.colorScheme.onSurface,
-            fontStyle = topic.nameStyle,
-            style = MaterialTheme.typography.bodyLarge,
         )
     }
     val padding = Modifier.padding(vertical = 3.dp)
@@ -281,7 +278,7 @@ private fun ReadTopic(row: ConversationRow, section: TopicSection, realm: RealmS
 
 private fun Modifier.dimmed(row: ConversationRow, alpha: Float) = if (row.isMuted) alpha(alpha) else this
 
-/** The count, only of a muted one, then the check (if its place is here) and the visibility. The last place is kept free if there are none. */
+/** The count, only of a muted one, then the check if its place is here. That's kept free where there's none. */
 @Composable
 private fun Marks(row: ConversationRow, check: ResolvedCheck) = Row(
     Modifier.dimmed(row, MUTED),
@@ -290,11 +287,10 @@ private fun Marks(row: ConversationRow, check: ResolvedCheck) = Row(
 ) {
     if (row.hasMention) MentionMark(onlyMuted = true)
     UnreadCount(row.unread)
-    Row(Modifier.widthIn(min = markSize), Arrangement.spacedBy(4.dp, Alignment.End)) {
-        if (check == ResolvedCheck.AT_END && (row.conversation as Conversation.Topic).isResolved) {
-            Mark(R.drawable.ic_check, R.string.topics_resolved)
+    if (check == ResolvedCheck.AT_END) {
+        Box(Modifier.width(markSize)) {
+            if ((row.conversation as Conversation.Topic).isResolved) Mark(R.drawable.ic_check, R.string.topics_resolved)
         }
-        if (row.visibility != TopicVisibility.INHERIT) Mark(row.visibility.symbol, row.visibility.description)
     }
 }
 
