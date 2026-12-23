@@ -97,7 +97,14 @@ import dev.ondt.zulix.ui.widget.MessageBody
 import java.time.LocalDate
 import kotlin.math.min
 
-private val AvatarSize = 36.dp
+/** 2.5em of the web app's 16px text (--message-box-avatar-height). */
+private val AvatarSize = 40.dp
+
+/** To where the text starts: the web app's 3.2857em (--message-box-avatar-column-width). */
+private val AvatarColumn = 52.5.dp
+
+/** The picture starts 1.4s from the message's top there (message_row.css .message-avatar), and [MessagePadding] is s of it. */
+private val AvatarTop = InterelementSpace * 0.4f
 private val Gutter = 12.dp
 private val StarSize = 13.dp
 
@@ -419,13 +426,13 @@ private fun MessageLayout(
     val opensSender = if (onOpenSender != null) Modifier.quietTap { onOpenSender } else Modifier
     Row {
         if (showSender || meMessage != null) {
-            val picture = Modifier.padding(top = 2.dp).then(opensSender)
+            val picture = Modifier.padding(top = AvatarTop).then(opensSender)
             if (isMuted) MutedAvatar(AvatarSize, picture) else Avatar(avatarUrl?.let { absoluteUrl(it) }, AvatarSize, picture)
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(AvatarColumn - AvatarSize))
         } else {
             // The web app's "edited" grid area: centered on the first line, with 5.5px to spare at its end.
             val firstLine = with(LocalDensity.current) { messageTextStyle.lineHeight.toDp() }
-            Box(Modifier.width(AvatarSize + 10.dp).height(firstLine).padding(end = 6.dp), contentAlignment = Alignment.CenterStart) {
+            Box(Modifier.width(AvatarColumn).height(firstLine).padding(end = 6.dp), contentAlignment = Alignment.CenterStart) {
                 if (notice != null) EditNotice(notice, noticeActions, Modifier)
             }
         }
@@ -503,7 +510,7 @@ private fun MessageLayout(
 @Composable
 private fun meMessageTop(): Dp {
     val line = with(LocalDensity.current) { LocalTextStyle.current.lineHeight.toDp() }
-    return 2.dp + ((AvatarSize - line) / 2).coerceAtLeast(0.dp)
+    return AvatarTop + ((AvatarSize - line) / 2).coerceAtLeast(0.dp)
 }
 
 /** "/me waves" reads as "**Name** waves". */
