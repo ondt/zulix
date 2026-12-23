@@ -1,16 +1,17 @@
 <resources>
-    <!-- The app icon: the hue of the dark theme's new message button (fab in ZulixColors.kt), but
+    <!-- The app icon: the hue of the dark theme's new message button (primaryContainer in ColorRoles.kt), but
          stronger, because the button's own violet looks gray among other icons. 5.8:1. -->
     <color name="icon_violet">#6847E5</color>
     <color name="icon_z">#FFFFFF</color>
-    <!-- Behind the octopus, #ED6C30, in the app icons with it: a light tone of its orange, 2.3:1, the
-         dark theme's background, 5.5:1, and a dark, muted tone of the main icon's violet, 3.9:1. -->
+    <!-- Behind the octopus, #ED6C30, in the app icons with it: a light tone of its orange, 2.3:1, a dark gray,
+         5.5:1, and a dark, muted tone of the main icon's violet, 3.9:1. -->
     <color name="icon_octopus_peach">#FFD7BA</color>
     <color name="icon_octopus_dark">#1C1C1C</color>
     <color name="icon_octopus_violet">#352C6E</color>
     <!-- Android draws the small Z on this, as on the launcher icon, rather than its own color. -->
     <color name="notification_accent">@color/icon_violet</color>
-    <color name="splash_background">#F0F0F0</color>
-    <!-- 5.1:1 on that background, and 17:1 in the dark theme. -->
+    <!-- The screens' own background (surface in ColorRoles.kt). -->
+    <color name="splash_background">#FFFFFF</color>
+    <!-- 5.8:1 on that background, and 18.5:1 in the dark theme. -->
     <color name="splash_z">@color/icon_violet</color>
 </resources>
