@@ -19,7 +19,7 @@ Apache-2.0, copyright Dropbox, Kandra Labs and contributors.
 | Lucide, through Zulip | 6 drawables, one of them also as a font | ISC (some icons derived from Feather, MIT) |
 | Feather, through Zulip | 5 drawables | MIT (Expat) |
 | Ionicons, through Zulip | 1 drawable | MIT (Expat) |
-| Material Icons and Symbols by Google | 99 drawables | Apache-2.0 |
+| Material Icons and Symbols by Google | 105 drawables | Apache-2.0 |
 | Source Sans 3 and Source Code Pro by Adobe | 3 fonts | OFL-1.1 |
 | Roboto by Google | 2 fonts | OFL-1.1 |
 | KaTeX fonts | 20 fonts | OFL-1.1 |
@@ -191,30 +191,30 @@ Copyright: Google LLC
 License: Apache-2.0 (Apache-2.0.txt)
 Comment: Path unchanged.
 
-Files: app/src/main/res/drawable/ic_symbol_*.xml, without _selected
+Files: app/src/main/res/drawable/ic_symbol_*.xml, without _selected or _filled
 Source: Material Symbols Rounded (https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsrounded/<name>/default/24px.svg)
 Copyright: Google LLC
 License: Apache-2.0 (Apache-2.0.txt)
 Comment: Paths unchanged. The file is named after the symbol: add_circle, add_reaction, alarm,
  alternate_email, arrow_back, arrow_downward, arrow_drop_down, arrow_upward, attach_file,
- bug_report, calendar_today, category, chat, check, chevron_right, close, cloud_off, code,
- content_copy, database, dataset_linked, delete, directions_car, do_not_disturb_on, done_all,
- drag_indicator, drive_file_move, edit, edit_note, edit_square, emoji_people, emoji_symbols,
- error, filter_alt, flag, folder, format_quote, forward, group, history, image, inbox, info,
- keyboard_arrow_down, lightbulb, link, logout, manage_accounts, mark_chat_read,
- mark_chat_unread, memory, menu, mood, more_vert, notifications, notifications_off, person,
- pets, public, remove_done, reply, restart_alt, restaurant, rss_feed, schedule, search, send,
- settings, settings_backup_restore, smartphone, sports_soccer, star, swap_vert, tag,
- text_select_start, timer, topic, tune, unfold_less, unfold_more, view_agenda, visibility,
- visibility_off.
+ bug_report, calendar_today, chat, chat_bubble, chat_paste_go, check, chevron_right, close,
+ cloud_off, content_copy, contract, database, dataset_linked, delete, description,
+ directions_car, do_not_disturb_on, done_all, drag_indicator, eco, edit, edit_note, edit_square,
+ error, filter_alt, flag, folder, format_align_left, format_quote, group, history,
+ history_toggle_off, image, inbox, info, keyboard_arrow_down, lightbulb, link, logout,
+ manage_accounts, mark_chat_read, mark_chat_unread, memory, menu, more_vert, notifications,
+ notifications_active, notifications_off, person, public, remove_done, reply, restart_alt,
+ restaurant, rss_feed, schedule, search, send, sentiment_satisfied, settings, smartphone,
+ sports_soccer, star, swap_vert, sync_alt, tag, task, text_select_start, thumb_up, timer, topic,
+ tune, unfold_less, unfold_more, view_agenda, visibility, visibility_off, workspaces.
 
-Files: app/src/main/res/drawable/ic_symbol_*_selected.xml
+Files: app/src/main/res/drawable/ic_symbol_*_selected.xml, ic_symbol_send_filled.xml
 Source: Material Symbols Rounded (https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsrounded/<name>/fill1/24px.svg, or wght600 in place of fill1)
 Copyright: Google LLC
 License: Apache-2.0 (Apache-2.0.txt)
-Comment: Paths unchanged. Filled: add_reaction, chat, inbox, schedule, star, topic,
+Comment: Paths unchanged. Filled: add_reaction, chat, inbox, schedule, send, star, topic,
   view_agenda.
-  Weight 600: alternate_email, edit_note, menu, search, tag.
+  Weight 600: alternate_email, edit_note, format_align_left, menu, search, tag.
 
 Files: app/src/main/res/drawable/ic_zoom_in_map.xml
 Source: Material Icons Outlined, zoom_in_map (src/maps/zoom_in_map/materialiconsoutlined/24px.svg)

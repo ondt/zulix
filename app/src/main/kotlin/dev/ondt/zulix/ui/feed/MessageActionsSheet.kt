@@ -759,7 +759,7 @@ private fun MoreEmojiButton(onTouch: () -> Unit, onClick: () -> Unit, modifier: 
             Alignment.Center,
         ) {
             AppIcon(
-                R.drawable.ic_symbol_add_reaction,
+                R.drawable.ic_symbol_sentiment_satisfied,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 contentDescription = stringResource(R.string.emoji_more),
             )

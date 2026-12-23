@@ -253,7 +253,7 @@ private fun personActions(
         if (user != null) {
             // Only on screen does an empty conversation surely have no messages.
             if (!isYou && realm.canWriteIn(direct, isKnownEmpty = here() == direct)) {
-                add(R.string.person_send_dm, R.string.person_send_dm_short, R.drawable.ic_symbol_chat) {
+                add(R.string.person_send_dm, R.string.person_send_dm_short, R.drawable.ic_symbol_send) {
                     writeIn(direct, "")
                     if (here() != direct) onNavigate(direct.toScreen())
                 }
@@ -264,7 +264,7 @@ private fun personActions(
                 R.drawable.ic_symbol_person,
             ) { if (here() != direct) onNavigate(direct.toScreen()) }
         }
-        add(R.string.person_messages_sent, R.string.person_messages_sent_short, R.drawable.ic_symbol_view_agenda) {
+        add(R.string.person_messages_sent, R.string.person_messages_sent_short, R.drawable.ic_symbol_chat_bubble) {
             onNavigate(Screen.Feed(Narrow.SentBy(card.userId)))
         }
         if (user != null && !isYou) {

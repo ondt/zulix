@@ -123,8 +123,8 @@ internal fun BoxScope.ViewSwitch(
                     SwitchPart(
                         look,
                         stringResource(R.string.channel_feed_short),
-                        R.drawable.ic_symbol_view_agenda,
-                        R.drawable.ic_symbol_view_agenda_selected,
+                        R.drawable.ic_symbol_format_align_left,
+                        R.drawable.ic_symbol_format_align_left_selected,
                         selected == 1,
                         position,
                         { whole },

@@ -93,7 +93,7 @@ internal fun PersonFacts(
         if (!user.isBot &&
             !user.isImportedStub
         ) {
-            lastActive(user, realm, session, presence, now)?.let { Fact(R.drawable.ic_symbol_history, it) }
+            lastActive(user, realm, session, presence, now)?.let { Fact(R.drawable.ic_symbol_history_toggle_off, it) }
         }
         localTime(user, now)?.let { Fact(R.drawable.ic_symbol_schedule, it) }
     } else {

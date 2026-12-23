@@ -88,7 +88,7 @@ fun ComposeBox(
                 state.clearText()
             },
             enabled = state.text.isNotBlank() && !isTooLong,
-        ) { AppIcon(R.drawable.ic_symbol_send, contentDescription = stringResource(R.string.send)) }
+        ) { AppIcon(R.drawable.ic_symbol_send_filled, contentDescription = stringResource(R.string.send)) }
         options()
     }
 }
@@ -139,7 +139,7 @@ fun SendOptions(draftCount: Int, canStartNew: () -> Boolean, onViewDrafts: () ->
             if (canStartNew()) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.draft_save_and_start_new)) },
-                    leadingIcon = { AppIcon(R.drawable.ic_symbol_edit_square, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                    leadingIcon = { AppIcon(R.drawable.ic_symbol_task, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                     onClick = {
                         isOpen = false
                         onStartNew()
@@ -148,7 +148,7 @@ fun SendOptions(draftCount: Int, canStartNew: () -> Boolean, onViewDrafts: () ->
             }
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.view_drafts)) },
-                leadingIcon = { AppIcon(R.drawable.ic_symbol_edit_note, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                leadingIcon = { AppIcon(R.drawable.ic_symbol_description, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                 trailingIcon = { UnreadCount(draftCount, description = R.plurals.drafts_for_conversation) },
                 onClick = {
                     isOpen = false

@@ -209,7 +209,7 @@ fun DraftsContent(
         Box(Modifier.padding(bars).fillMaxSize()) {
             val note = stringResource(R.string.drafts_note)
             when {
-                drafts.isEmpty() -> EmptyState(R.drawable.ic_symbol_edit_note, stringResource(R.string.drafts_empty), text = note)
+                drafts.isEmpty() -> EmptyState(R.drawable.ic_symbol_description, stringResource(R.string.drafts_empty), text = note)
 
                 // The conversations' names come with it.
                 realm == null -> LoadingSpinner()

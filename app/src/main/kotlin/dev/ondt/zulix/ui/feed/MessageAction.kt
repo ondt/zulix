@@ -74,14 +74,14 @@ enum class MessageAction(
     FORWARD(
         "forward",
         Group.REPLY,
-        Look(R.string.action_forward, R.drawable.ic_symbol_forward, R.string.action_forward_short),
+        Look(R.string.action_forward, R.drawable.ic_symbol_chat_paste_go, R.string.action_forward_short),
         run = { open(Screen.NewConversation(forward = QuotedMessage(message))) },
     ),
 
     EDIT(
         "edit",
         Group.CHANGE,
-        Look(R.string.action_edit, R.drawable.ic_symbol_edit, R.string.action_edit_short),
+        Look(R.string.action_edit, R.drawable.ic_symbol_edit_square, R.string.action_edit_short),
         isShown = { realm.canEditContent(message, now) },
         run = {
             // The menu may have been open for a while. The web app allows 5 seconds, then shows the source.
@@ -99,7 +99,7 @@ enum class MessageAction(
     MOVE(
         "move",
         Group.CHANGE,
-        Look(R.string.action_move, R.drawable.ic_symbol_drive_file_move, R.string.action_move_short),
+        Look(R.string.action_move, R.drawable.ic_symbol_sync_alt, R.string.action_move_short),
         isShown = { realm.canMove(message, now) },
         run = { message.moveMessages(viewModel.narrow)?.let { open(it) } },
     ),
@@ -207,7 +207,7 @@ enum class MessageAction(
     VIEW_SOURCE(
         "view_source",
         Group.DETAILS,
-        Look(R.string.action_view_source, R.drawable.ic_symbol_code, R.string.action_view_source_short),
+        Look(R.string.action_view_source, R.drawable.ic_symbol_contract, R.string.action_view_source_short),
         isShown = { !realm.canEditContent(message, now) },
         run = {
             val source = viewModel.source(message)
@@ -229,8 +229,8 @@ enum class MessageAction(
     EDIT_HISTORY(
         "edit_history",
         Group.DETAILS,
-        Look(R.string.action_edit_history, R.drawable.ic_symbol_history, R.string.action_edit_history_short),
-        lookFor = { Look(editHistoryAction(message, realm), R.drawable.ic_symbol_history, R.string.action_edit_history_short) },
+        Look(R.string.action_edit_history, R.drawable.ic_symbol_history_toggle_off, R.string.action_edit_history_short),
+        lookFor = { Look(editHistoryAction(message, realm), R.drawable.ic_symbol_history_toggle_off, R.string.action_edit_history_short) },
         isShown = { realm.canViewEditHistory(message) },
         run = { open(message.editHistory()) },
     ),

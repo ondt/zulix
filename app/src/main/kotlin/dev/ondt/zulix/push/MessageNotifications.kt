@@ -501,7 +501,11 @@ class MessageNotifications @Inject constructor(
             replyIntent(conversation, NotificationReplyReceiver.ACTION_RETRY).putExtra(NotificationReplyReceiver.EXTRA_TEXT, text),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        return NotificationCompat.Action.Builder(R.drawable.ic_symbol_send, context.getString(R.string.notification_reply_retry), intent)
+        return NotificationCompat.Action.Builder(
+            R.drawable.ic_symbol_send_filled,
+            context.getString(R.string.notification_reply_retry),
+            intent,
+        )
             .setShowsUserInterface(false)
             .build()
     }
@@ -591,7 +595,12 @@ class MessageNotifications @Inject constructor(
 
             // 0.6 of the circle.
             conversation is Conversation.Direct && conversation.otherUserIds.size > 1 ->
-                Symbol(R.drawable.ic_symbol_group, colors.dmPartnersIcon, colors.iconShade(colors.dmPartnersIcon), sizePx = ICON_PX * 3 / 5)
+                Symbol(
+                    R.drawable.ic_symbol_workspaces,
+                    colors.dmPartnersIcon,
+                    colors.iconShade(colors.dmPartnersIcon),
+                    sizePx = ICON_PX * 3 / 5,
+                )
 
             else -> null
         }

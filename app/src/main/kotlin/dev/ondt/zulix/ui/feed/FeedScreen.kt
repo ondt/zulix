@@ -573,7 +573,7 @@ private fun FeedScaffold(
 
                     state.items.isEmpty() && found != null -> found.empty(state.realm)
 
-                    state.items.isEmpty() -> EmptyState(R.drawable.ic_symbol_view_agenda, stringResource(R.string.feed_empty))
+                    state.items.isEmpty() -> EmptyState(R.drawable.ic_symbol_format_align_left, stringResource(R.string.feed_empty))
 
                     found != null && found.look == SearchResults.CARDS -> key(state.opening) {
                         FoundCards(
@@ -737,7 +737,7 @@ private fun FeedMenu(narrow: Narrow, actions: FeedActions, onNavigate: (Screen) 
                 searchHereAction(narrow) { onNavigate(Screen.Search(narrow)) },
                 MenuAction(stringResource(R.string.mark_all_read), R.drawable.ic_symbol_mark_chat_read, onClick = actions.markAllRead),
                 topic?.let {
-                    MenuAction(stringResource(R.string.channel_feed), R.drawable.ic_symbol_view_agenda) {
+                    MenuAction(stringResource(R.string.channel_feed), R.drawable.ic_symbol_format_align_left) {
                         onNavigate(Screen.Feed(Narrow.InChannel(it.channelId)))
                     }
                 },

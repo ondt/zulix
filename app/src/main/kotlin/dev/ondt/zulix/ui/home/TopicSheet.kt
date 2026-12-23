@@ -146,7 +146,7 @@ private fun TopicActions(
         else -> return
     }
     HorizontalDivider(Modifier.padding(vertical = 8.dp))
-    PlainRow(stringResource(move), notYet, icon = R.drawable.ic_symbol_drive_file_move)
+    PlainRow(stringResource(move), notYet, icon = R.drawable.ic_symbol_sync_alt)
 }
 
 @Composable
@@ -169,8 +169,8 @@ internal fun conversationName(conversation: Conversation, realm: RealmState): An
 @get:DrawableRes
 internal val TopicVisibility.symbol get() = when (this) {
     TopicVisibility.MUTED -> R.drawable.ic_symbol_notifications_off
-    TopicVisibility.UNMUTED -> R.drawable.ic_symbol_notifications
-    TopicVisibility.INHERIT -> R.drawable.ic_symbol_settings_backup_restore
+    TopicVisibility.UNMUTED -> R.drawable.ic_symbol_notifications_active
+    TopicVisibility.INHERIT -> R.drawable.ic_symbol_notifications
     TopicVisibility.FOLLOWED -> R.drawable.ic_symbol_rss_feed
 }
 

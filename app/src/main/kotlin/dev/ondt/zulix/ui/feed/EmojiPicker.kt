@@ -573,15 +573,15 @@ private val EmojiCategory.title
 
 private val EmojiCategory.icon
     @DrawableRes get() = when (this) {
-        EmojiCategory.FREQUENT -> R.drawable.ic_symbol_history
-        EmojiCategory.SMILEYS -> R.drawable.ic_symbol_mood
-        EmojiCategory.PEOPLE -> R.drawable.ic_symbol_emoji_people
-        EmojiCategory.ANIMALS -> R.drawable.ic_symbol_pets
+        EmojiCategory.FREQUENT -> R.drawable.ic_symbol_star
+        EmojiCategory.SMILEYS -> R.drawable.ic_symbol_sentiment_satisfied
+        EmojiCategory.PEOPLE -> R.drawable.ic_symbol_thumb_up
+        EmojiCategory.ANIMALS -> R.drawable.ic_symbol_eco
         EmojiCategory.FOOD -> R.drawable.ic_symbol_restaurant
         EmojiCategory.ACTIVITIES -> R.drawable.ic_symbol_sports_soccer
         EmojiCategory.TRAVEL -> R.drawable.ic_symbol_directions_car
         EmojiCategory.OBJECTS -> R.drawable.ic_symbol_lightbulb
-        EmojiCategory.SYMBOLS -> R.drawable.ic_symbol_emoji_symbols
+        EmojiCategory.SYMBOLS -> R.drawable.ic_symbol_tag
         EmojiCategory.FLAGS -> R.drawable.ic_symbol_flag
-        EmojiCategory.CUSTOM -> R.drawable.ic_symbol_category
+        EmojiCategory.CUSTOM -> R.drawable.ic_symbol_settings
     }

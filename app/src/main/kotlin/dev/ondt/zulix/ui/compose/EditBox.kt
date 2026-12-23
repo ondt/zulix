@@ -111,7 +111,7 @@ private fun EditBanner(edit: MessageEdit, timeLeft: Duration?, onCancel: () -> U
     verticalAlignment = Alignment.CenterVertically,
 ) {
     val small = MaterialTheme.typography.bodySmall
-    AppIcon(R.drawable.ic_symbol_edit, size = 18.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    AppIcon(R.drawable.ic_symbol_edit_square, size = 18.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
         Text(
             stringResource(R.string.edit_banner),
