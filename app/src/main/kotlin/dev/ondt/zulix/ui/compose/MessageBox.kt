@@ -19,7 +19,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CornerSize
+import androidx.compose.foundation.shape.ZeroCornerSize
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -27,7 +28,6 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
@@ -48,15 +48,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -82,7 +88,6 @@ import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.input.ImeAction
@@ -96,7 +101,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEach
 import androidx.compose.ui.util.lerp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.compose.Format
 import dev.ondt.zulix.core.compose.format
@@ -123,6 +127,8 @@ import dev.ondt.zulix.ui.components.pillFieldColor
 import dev.ondt.zulix.ui.feed.EmojiChoices
 import dev.ondt.zulix.ui.feed.EmojiPickerAbove
 import dev.ondt.zulix.ui.feed.EmojiPickerSheet
+import dev.ondt.zulix.ui.feed.cutPickerHeight
+import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
@@ -512,6 +518,12 @@ fun MessageBox(
         pillFieldColor(room.hasKeyboard || state.hasTray || isFinding || isExpanded || isPreviewing)
     }
 
+    val part = { opened.value.coerceIn(0f, 1f) }
+    val colors = ZulixTheme.colors
+    val heading = MaterialTheme.typography.titleSmall
+    // As a sheet's.
+    val corner = MaterialTheme.shapes.extraLarge.topStart
+
     BoxLayout(
         isExpanded = isExpanded,
         isShort = isShort,
@@ -520,7 +532,9 @@ fun MessageBox(
         roomHeight = room::height,
         fullRoomHeight = room::fullHeight,
         navigationBar = room::navigationBar,
-        opened = { opened.value.coerceIn(0f, 1f) },
+        opened = part,
+        pickerHeight = { width, least, most -> cutPickerHeight(emoji.sections.value, width, least, most, heading) },
+        corner = corner,
         above = roomAbove,
         modifier = modifier.background(MaterialTheme.colorScheme.surface),
         header = header,
@@ -544,7 +558,25 @@ fun MessageBox(
                 SuggestionList(suggested, realm, suggestions, isAboveField = !isExpanded, onPick = { pickSuggestion(suggested.query, it) })
             }
         },
-        pill = { Box(Modifier.background(fill, RoundedCornerShape(PillHeight / 2))) },
+        corners = { Box(Modifier.background(colors.messageBackground)) },
+        panel = {
+            val page = MaterialTheme.colorScheme.surface
+            Box(
+                Modifier.drawBehind {
+                    val radius = CornerRadius(minOf(corner.toPx(size, this), roomAbove.shown.toFloat()))
+                    val shape = RoundRect(size.toRect(), topLeft = radius, topRight = radius)
+                    drawPath(Path().apply { addRoundRect(shape) }, lerp(page, colors.pickerPanel, part()))
+                },
+            )
+        },
+        pill = {
+            Box(
+                Modifier.drawBehind {
+                    val color = if (left < 0) fill else lerp(fill, colors.boxOnPanel, part())
+                    drawRoundRect(color, cornerRadius = CornerRadius(PillHeight.toPx() / 2))
+                },
+            )
+        },
         field = {
             val primary = MaterialTheme.colorScheme.primary
             val findingColor = MaterialTheme.colorScheme.onSecondaryContainer
@@ -770,9 +802,8 @@ fun MessageBox(
         },
         picker = {
             if (finding != null) {
-                Box(whileThere.background(MaterialTheme.colorScheme.surface).semantics { isTraversalGroup = true }) {
-                    EmojiPickerAbove(realm, emoji, finding, isAboveField = !isExpanded) { pickEmoji(it) }
-                    HorizontalDivider()
+                Box(whileThere.semantics { isTraversalGroup = true }) {
+                    EmojiPickerAbove(realm, emoji, finding, isAboveField = !isExpanded, fadesBelow = { !roomAbove.isCut }) { pickEmoji(it) }
                 }
             }
         },
@@ -1018,7 +1049,7 @@ private val PreviewHeight = 320.dp
 
 /** How high the emoji picker is with the keyboard open, if it can: what the conversation keeps comes first, then its least height. */
 private val MostPicker = 264.dp
-private val LeastPicker = 156.dp
+private val LeastPicker = 160.dp
 private val ConversationKeeps = 96.dp
 
 /** What the box has to know before the emoji picker opens. In pixels. */
@@ -1028,14 +1059,28 @@ private class RoomAbove {
 
     /** The pill's height as the picker opened. */
     var pill = 0
+
+    /** The height that the picker got then, and keeps while it's open. 0 without one. */
+    var picker = 0
+
+    /** Whether it was for the whole page. */
+    var isExpanded = false
+
+    /** Whether that height cuts a row of emoji in its middle. */
+    var isCut by mutableStateOf(true)
+
+    /** How much of the picker shows. */
+    var shown by mutableIntStateOf(0)
 }
 
-/** Shows only what's in the [height] from [top] down. */
-private fun GraphicsLayerScope.cutTo(top: Float, height: Float) {
+/** Shows only what's in the [height] from [top] down, with the upper corners as round as [corner] where there's that much. */
+private fun GraphicsLayerScope.cutTo(top: Float, height: Float, corner: CornerSize = ZeroCornerSize) {
     clip = true
     shape = object : Shape {
-        override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density) =
-            Outline.Rectangle(Rect(0f, top, size.width, top + height))
+        override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+            val radius = CornerRadius(minOf(corner.toPx(size, density), height))
+            return Outline.Rounded(RoundRect(Rect(0f, top, size.width, top + height), topLeft = radius, topRight = radius))
+        }
     }
 }
 
@@ -1053,11 +1098,18 @@ private fun BoxLayout(
     navigationBar: () -> Int,
     /** How far the emoji picker is open, from 0 to 1. */
     opened: () -> Float,
+    /** The height for the picker between a least and a most one, by the width, or null if none is better than the most. */
+    pickerHeight: Density.(width: Int, least: Int, most: Int) -> Int?,
+    corner: CornerSize,
     above: RoomAbove,
     modifier: Modifier,
     topBar: @Composable () -> Unit,
     header: @Composable () -> Unit,
     suggestions: @Composable () -> Unit,
+    /** What shows of the conversation beside the round corners of the [panel]. */
+    corners: @Composable () -> Unit,
+    /** Behind the picker and everything below it. */
+    panel: @Composable () -> Unit,
     pill: @Composable () -> Unit,
     start: @Composable () -> Unit,
     field: @Composable () -> Unit,
@@ -1074,11 +1126,14 @@ private fun BoxLayout(
 ) = Layout(
     listOf(
         topBar, { Column { header() } }, suggestions, pill, start, field, end, arrows, send, { Column { below() } }, tray,
-        picker, preview, backToText,
+        picker, preview, backToText, corners, panel,
     ),
     modifier,
 ) {
-        (topBars, headers, lists, pills, starts, fields, ends, arrowButtons, sends, belows, trays, pickers, previews, backs),
+        (
+            topBars, headers, lists, pills, starts, fields, ends, arrowButtons, sends, belows, trays, pickers, previews, backs,
+            cornerParts, panels,
+        ),
         constraints,
     ->
     val width = constraints.maxWidth
@@ -1119,11 +1174,23 @@ private fun BoxLayout(
     fun measurePicker(pill: Int): List<Placeable> {
         if (pickers.isEmpty()) {
             above.pill = pill
+            above.picker = 0
             return emptyList()
         }
+        if (above.isExpanded != isExpanded) {
+            if (above.picker > 0) above.pill = pill
+            above.picker = 0
+            above.isExpanded = isExpanded
+        }
         val between = height - bar.sumHeight() - foot.sumHeight() - above.pill - margin * 2 - full
-        val picker = (between - ConversationKeeps.roundToPx()).coerceIn(leastPicker, MostPicker.roundToPx())
-            .coerceAtMost(between - head.sumHeight()) + above.pill - pill
+        val most = between - head.sumHeight()
+        if (above.picker == 0) {
+            val room = (between - ConversationKeeps.roundToPx()).coerceIn(leastPicker, MostPicker.roundToPx()).coerceAtMost(most)
+            val cut = pickerHeight(width, leastPicker, room)
+            above.isCut = cut != null
+            above.picker = maxOf(cut ?: room, 1)
+        }
+        val picker = minOf(above.picker, most) + above.pill - pill
         return pickers.measureAll(Constraints.fixed(width, (maxOf(picker, leastPicker) + full - room).coerceIn(0, height)))
     }
     val fieldWidth = if (isExpanded) width else (pillWidth - inset * 2 - (inRow.size + 1) * button).coerceAtLeast(0)
@@ -1169,11 +1236,18 @@ private fun BoxLayout(
         listRoom = if (list.isEmpty()) 0 else list.sumHeight() + margin
     }
     val pillNow = pills.measureAll(Constraints.fixed(pillWidth, pillHeight))
+    above.shown = pickerShown
+    val panelHeight = room + foot.sumHeight() + margin * 2 + pillHeight + pickerShown
+    val panelNow = panels.measureAll(Constraints.fixed(width, panelHeight))
+    // Under a line of its own, such as the one of an edit, it's on the page.
+    val cornerHeight = if (isExpanded || head.sumHeight() > 0) 0 else minOf(corner.toPx(Size.Zero, this).roundToInt(), pickerShown)
+    val cornersNow = cornerParts.measureAll(Constraints.fixed(width, cornerHeight))
     val total = if (isExpanded) height else (around + pickerShown + pillHeight + listRoom).coerceAtMost(height)
 
     layout(width, total) {
         var y = total - room
         val roomTop = y
+        if (pickerShown > 0) (cornersNow + panelNow).fastForEach { it.place(0, total - panelHeight) }
         // Never behind the navigation bar's buttons.
         val trayShown = (room - navigationBar()).coerceAtLeast(0).toFloat()
         trayNow.fastForEach { it.placeWithLayer(0, roomTop) { cutTo(0f, trayShown) } }
@@ -1183,7 +1257,7 @@ private fun BoxLayout(
         val pillTop = y
         if (pickerShown > 0) {
             // It comes up from behind the pill.
-            pickerNow.fastForEach { it.placeWithLayer(0, pillTop - margin - pickerShown) { cutTo(0f, pickerShown.toFloat()) } }
+            pickerNow.fastForEach { it.placeWithLayer(0, pillTop - margin - pickerShown) { cutTo(0f, pickerShown.toFloat(), corner) } }
         }
         pillNow.fastForEach { it.place(margin, pillTop) }
         // On the last line's middle.
@@ -1259,3 +1333,5 @@ private operator fun <T> List<T>.component11() = this[10]
 private operator fun <T> List<T>.component12() = this[11]
 private operator fun <T> List<T>.component13() = this[12]
 private operator fun <T> List<T>.component14() = this[13]
+private operator fun <T> List<T>.component15() = this[14]
+private operator fun <T> List<T>.component16() = this[15]

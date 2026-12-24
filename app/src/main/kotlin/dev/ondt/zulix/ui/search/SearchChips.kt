@@ -1,7 +1,6 @@
 package dev.ondt.zulix.ui.search
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -27,14 +26,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -51,6 +42,7 @@ import dev.ondt.zulix.ui.components.AppFilterChip
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.ChipText
 import dev.ondt.zulix.ui.components.GroupMargin
+import dev.ondt.zulix.ui.components.fadingEnds
 
 // The row under the search field: the filters, or suggestions while you type.
 
@@ -68,37 +60,6 @@ private fun ChipRow(modifier: Modifier = Modifier, state: LazyListState = rememb
         verticalAlignment = Alignment.CenterVertically,
         content = content,
     )
-
-/** How wide the fade at a cut-off end is at most. */
-internal val FadeWidth = 28.dp
-
-/** Fades out what [state] can scroll to, less so where only a little of it is cut off. */
-internal fun Modifier.fadingEnds(state: ScrollState) = fadingEnds({ state.value }, { state.maxValue - state.value })
-
-private fun Modifier.fadingEnds(state: LazyListState) =
-    fadingEnds({ if (state.canScrollBackward) Int.MAX_VALUE else 0 }, { if (state.canScrollForward) Int.MAX_VALUE else 0 })
-
-private fun Modifier.fadingEnds(before: () -> Int, after: () -> Int) =
-    graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
-        drawContent()
-        val start = minOf(FadeWidth.toPx(), before().toFloat())
-        if (start > 0) {
-            drawRect(
-                Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), 0f, start),
-                size = Size(start, size.height),
-                blendMode = BlendMode.DstIn,
-            )
-        }
-        val end = minOf(FadeWidth.toPx(), after().toFloat())
-        if (end > 0) {
-            drawRect(
-                Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), size.width - end, size.width),
-                Offset(size.width - end, 0f),
-                Size(end, size.height),
-                blendMode = BlendMode.DstIn,
-            )
-        }
-    }
 
 /** Longer names end in an ellipsis, so that the next chip shows too. */
 private val MostWidth = 280.dp

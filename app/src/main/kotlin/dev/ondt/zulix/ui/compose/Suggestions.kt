@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -377,7 +378,7 @@ private fun SuggestionRow(
             Line(AnnotatedString(suggestion.channel.name) + if (name == null) AnnotatedString("") else AnnotatedString(" > ") + name)
         }
 
-        is Suggestion.AnEmoji -> EmojiRow(suggestion.emoji, typed, realm, takesEnter, onClick)
+        is Suggestion.AnEmoji -> EmojiRow(suggestion.emoji, typed, realm, takesEnter, onClick = onClick)
 
         is Suggestion.Do -> {
             val (icon, about) = when (suggestion.command) {
@@ -412,8 +413,16 @@ private fun SuggestionRow(
 
 /** An emoji with its name, which has [typed] in bold. */
 @Composable
-internal fun EmojiRow(emoji: Emoji, typed: String, realm: RealmState, takesEnter: Boolean, onClick: () -> Unit) =
-    Item(onClick, takesEnter, lead = { EmojiView(emoji, realm, EmojiSize) }) { Line(emoji.name.marked(typed.trim().replace(' ', '_'))) }
+internal fun EmojiRow(
+    emoji: Emoji,
+    typed: String,
+    realm: RealmState,
+    takesEnter: Boolean,
+    container: Color = itemColor(isMarked = false),
+    onClick: () -> Unit,
+) = Item(onClick, takesEnter, container = container, lead = { EmojiView(emoji, realm, EmojiSize) }) {
+    Line(emoji.name.marked(typed.trim().replace(' ', '_')))
+}
 
 /** A person's name with [typed] in bold, and as in the web app's typeahead_list_item.hbs, the status emoji, then the bot icon. */
 @Composable
@@ -436,10 +445,11 @@ private fun Item(
     below: (@Composable () -> Unit)? = null,
     end: (@Composable () -> Unit)? = null,
     lead: (@Composable () -> Unit)? = icon?.let { { ItemIcon(it) } },
+    container: Color = itemColor(isMarked = false),
     content: @Composable () -> Unit,
 ) = GroupRow(
     onClick = onClick,
-    container = itemColor(isMarked = false),
+    container = container,
     // There's little room between the messages and the keyboard.
     contentPadding = ItemPadding,
     takesEnter = takesEnter,

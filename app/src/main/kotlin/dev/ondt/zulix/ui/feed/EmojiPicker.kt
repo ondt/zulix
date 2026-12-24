@@ -26,8 +26,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
@@ -35,15 +33,12 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SecondaryScrollableTabRow
@@ -86,9 +81,11 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -113,16 +110,19 @@ import dev.ondt.zulix.ui.components.PickField
 import dev.ondt.zulix.ui.components.ServerContent
 import dev.ondt.zulix.ui.components.ServerContentView
 import dev.ondt.zulix.ui.components.SheetMargin
+import dev.ondt.zulix.ui.components.fadingTop
 import dev.ondt.zulix.ui.components.rememberEnterMark
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.compose.EmojiFinding
 import dev.ondt.zulix.ui.compose.EmojiRow
 import dev.ondt.zulix.ui.compose.find
+import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.sign
 import kotlin.time.Duration.Companion.seconds
 
@@ -242,6 +242,8 @@ internal fun EmojiPickerAbove(
     choices: EmojiChoices,
     finding: EmojiFinding,
     isAboveField: Boolean,
+    /** No row is cut at the bottom to show that there are more. */
+    fadesBelow: () -> Boolean,
     onPick: (Emoji) -> Unit,
 ) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val typed = finding.field.text.toString()
@@ -260,7 +262,7 @@ internal fun EmojiPickerAbove(
     }
     ServerContentView(choices.sections, Modifier.fillMaxSize().then(untilTouched)) {
         if (typed.isBlank()) {
-            EmojiCatalog(it, grid, picker)
+            EmojiCatalog(it, grid, picker, Modifier.padding(top = PANEL_TOP), fadesBelow)
         } else {
             FoundEmoji(remember(it, typed) { it.find(typed) }, typed, finding.mark, realm, onPick, isInBox = true, isAboveField)
         }
@@ -268,6 +270,24 @@ internal fun EmojiPickerAbove(
     // Not over the emoji, which are few here.
     EmojiName(named, realm, Modifier.align(Alignment.TopCenter), onDone = { named = null })
 }
+
+/**
+ * The most height up to [most] at which the picker above a box cuts a row of emoji in its middle, so that you see
+ * there are more. Null if that would be less than [least], or while the [sections] aren't there.
+ */
+internal fun Density.cutPickerHeight(sections: List<EmojiSection>?, width: Int, least: Int, most: Int, heading: TextStyle): Int? {
+    val first = sections?.firstOrNull() ?: return null
+    val columns = columnsFor(width.toDp())
+    val rows = ceil(first.shown(columns).size / columns.toFloat()).toInt()
+    val row = (width - GRID_PADDING.roundToPx() * 2) / columns
+    val title = (heading.lineHeight.toDp() + HEADING_TOP + HEADING_BOTTOM).roundToPx()
+    val top = (PANEL_TOP + TABS_HEIGHT).roundToPx()
+    return generateSequence(0) { it + 1 }.map { top + it * row + row / 2 + if (it < rows) 0 else title }
+        .takeWhile { it <= most }.lastOrNull()?.takeIf { it >= least }
+}
+
+/** Frequently used shows whole rows only, unless it has less than one. */
+private fun EmojiSection.shown(columns: Int) = if (category == EmojiCategory.FREQUENT) choices.wholeRows(columns) else choices
 
 /** What was [found] for what's [typed], in the rows that a message's suggestions have. */
 @Composable
@@ -281,7 +301,7 @@ private fun FoundEmoji(
     isInBox: Boolean = false,
     isAboveField: Boolean = false,
 ) = Box(
-    // As wide as the pill, and below the line that's above it all.
+    // As wide as the pill, and as far from the top of the panel.
     if (isInBox) {
         Modifier.fillMaxSize().padding(horizontal = 8.dp).padding(top = 8.dp)
     } else {
@@ -304,18 +324,27 @@ private fun FoundEmoji(
             pluralStringResource(R.plurals.emoji_found, found.size, found.size),
             isAboveField,
             key = { "${it.type} ${it.code}" },
-        ) { emoji, takesEnter -> EmojiRow(emoji, typed, realm, takesEnter) { onPick(emoji) } }
+        ) { emoji, takesEnter ->
+            if (isInBox) {
+                EmojiRow(emoji, typed, realm, takesEnter, ZulixTheme.colors.rowOnPanel) { onPick(emoji) }
+            } else {
+                EmojiRow(emoji, typed, realm, takesEnter) { onPick(emoji) }
+            }
+        }
     }
 }
 
 /** All of them, below the tabs. The first section has no heading, as its tab says what it is. */
 @Composable
-private fun EmojiCatalog(all: List<EmojiSection>, grid: LazyGridState, picker: Picker) = BoxWithConstraints(Modifier.fillMaxSize()) {
+private fun EmojiCatalog(
+    all: List<EmojiSection>,
+    grid: LazyGridState,
+    picker: Picker,
+    modifier: Modifier = Modifier,
+    fadesBelow: () -> Boolean = { false },
+) = BoxWithConstraints(modifier.fillMaxSize()) {
     val columns = columnsFor(maxWidth)
-    // Frequently used shows whole rows only, unless it has less than one.
-    val sections = remember(all, columns) {
-        all.map { if (it.category == EmojiCategory.FREQUENT) it.copy(choices = it.choices.wholeRows(columns)) else it }
-    }
+    val sections = remember(all, columns) { all.map { it.copy(choices = it.shown(columns)) } }
     val scope = rememberCoroutineScope()
     // Every section but the first is a heading followed by its emoji.
     val starts = remember(sections) {
@@ -346,9 +375,8 @@ private fun EmojiCatalog(all: List<EmojiSection>, grid: LazyGridState, picker: P
                 if (picked === tab) picked = PickedTab(index, grid.position)
             }
         }
-        HorizontalDivider()
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            EmojiGrid(grid, columns) {
+            EmojiGrid(grid, columns, Modifier.fadingTop(grid, fadesBelow)) {
                 sections.forEachIndexed { index, section ->
                     if (index > 0) heading(section.category.title)
                     emoji(section.choices, section.category, picker)
@@ -394,7 +422,7 @@ private fun EmojiTabs(categories: List<EmojiCategory>, selected: Int, onSelect: 
                     Tab(
                         isSelected,
                         { onSelect(index) },
-                        (if (fits) Modifier.height(48.dp) else Modifier.size(SCROLLING_TAB_WIDTH, 48.dp)).semantics {
+                        (if (fits) Modifier.height(TABS_HEIGHT) else Modifier.size(SCROLLING_TAB_WIDTH, TABS_HEIGHT)).semantics {
                             contentDescription = title
                         },
                         selectedContentColor = MaterialTheme.colorScheme.onSurface,
@@ -545,6 +573,14 @@ private suspend fun AwaitPointerEventScope.awaitSideways(down: PointerInputChang
 /** Before the first tab and after the last, so that the pill of neither touches the edge of the screen. */
 private val TABS_PADDING = 8.dp
 
+private val TABS_HEIGHT = 48.dp
+
+/** Above the tabs, where the panel has round corners. */
+private val PANEL_TOP = 4.dp
+
+private val HEADING_TOP = 12.dp
+private val HEADING_BOTTOM = 4.dp
+
 /** The tabs where they don't all fit. */
 private val SCROLLING_TAB_WIDTH = 48.dp
 
@@ -564,9 +600,9 @@ private fun columnsFor(width: Dp) = EmojiImages.pickerColumns(width.value)
 private val GRID_PADDING = EmojiImages.PICKER_MARGIN_DP.dp
 
 @Composable
-private fun EmojiGrid(state: LazyGridState, columns: Int, content: LazyGridScope.() -> Unit) = LazyVerticalGrid(
+private fun EmojiGrid(state: LazyGridState, columns: Int, modifier: Modifier, content: LazyGridScope.() -> Unit) = LazyVerticalGrid(
     GridCells.Fixed(columns),
-    Modifier.fillMaxSize(),
+    modifier.fillMaxSize(),
     state,
     PaddingValues(start = GRID_PADDING, end = GRID_PADDING, bottom = 8.dp),
     content = content,
@@ -577,7 +613,7 @@ private fun LazyGridScope.heading(@StringRes title: Int) =
     item(key = title, span = { GridItemSpan(maxLineSpan) }, contentType = "heading") {
         Text(
             stringResource(title),
-            Modifier.padding(start = 10.dp, end = 10.dp, top = 12.dp, bottom = 4.dp).semantics { heading() },
+            Modifier.padding(start = 10.dp, end = 10.dp, top = HEADING_TOP, bottom = HEADING_BOTTOM).semantics { heading() },
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

@@ -89,7 +89,9 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.BackspaceInterceptor
+import dev.ondt.zulix.ui.components.FadeWidth
 import dev.ondt.zulix.ui.components.PillIconInset
+import dev.ondt.zulix.ui.components.fadingEnds
 import dev.ondt.zulix.ui.components.pillFieldColor
 import dev.ondt.zulix.ui.components.topicNameText
 import kotlinx.coroutines.flow.drop
