@@ -39,6 +39,17 @@ fun TextFieldState.insertBlock(block: String) = edit {
     selection = TextRange(length)
 }
 
+/** Puts [time] in place of what was typed for it in [query], or without one where the cursor is. */
+fun TextFieldState.insertTime(time: String, query: Query?) {
+    if (query == null) return insertWord(time)
+    edit {
+        // One that was there already may have its end after the cursor.
+        val end = if (query.end < length && charAt(query.end) == '>') query.end + 1 else query.end
+        replace(query.start, end, "$time ")
+        selection = TextRange(query.start + time.length + 1)
+    }
+}
+
 /** Removes what's selected, or what's before the cursor: a whole `:emoji:`, or else one character. */
 fun TextFieldState.backspace() = edit {
     val until = selection.max

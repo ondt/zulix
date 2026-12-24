@@ -27,11 +27,12 @@ import androidx.compose.ui.unit.dp
 /**
  * A field of a form: Material's text field in its newer look, a rounded fill without a line, with the label in it.
  * One with something to show while it's empty and not in use sets [keepsLabelSmall], as the label is in that place otherwise.
+ * Only one of a list, where the others say what it is, has no [label].
  */
 @Composable
 fun FormField(
     state: TextFieldState,
-    label: String,
+    label: String?,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     readOnly: Boolean = false,
@@ -53,7 +54,7 @@ fun FormField(
     enabled,
     readOnly,
     labelPosition = TextFieldLabelPosition.Inside(isAlwaysMinimized = keepsLabelSmall),
-    label = { Text(label) },
+    label = label?.let { { Text(it) } },
     placeholder = placeholder,
     leadingIcon = leadingIcon,
     trailingIcon = trailingIcon,

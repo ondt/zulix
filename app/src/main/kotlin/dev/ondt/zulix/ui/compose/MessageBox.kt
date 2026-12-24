@@ -21,6 +21,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconToggleButton
@@ -86,17 +87,23 @@ import dev.ondt.zulix.core.compose.format
 import dev.ondt.zulix.core.compose.hasListItem
 import dev.ondt.zulix.core.compose.indent
 import dev.ondt.zulix.core.compose.newLineInList
+import dev.ondt.zulix.core.compose.timeMarkdown
+import dev.ondt.zulix.core.compose.typedTime
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.AttachedFile
 import dev.ondt.zulix.data.FileSource
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
+import dev.ondt.zulix.ui.components.DateTimePicker
 import dev.ondt.zulix.ui.components.pillFieldColor
 import dev.ondt.zulix.ui.components.rememberNotYet
 import dev.ondt.zulix.ui.feed.EmojiChoices
 import dev.ondt.zulix.ui.feed.EmojiPanel
 import dev.ondt.zulix.ui.feed.EmojiPickerSheet
 import kotlinx.coroutines.delay
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.time.temporal.ChronoUnit
 import kotlin.time.Duration.Companion.milliseconds
 
 /** What a message box is used for, and what it needs for that. */
@@ -195,6 +202,16 @@ fun MessageBox(
         open()
     }
 
+    fun openForm(widget: Widget) {
+        if (state.form?.widget != widget) state.form = WidgetForm(widget)
+        keyboard?.hide()
+    }
+
+    fun pickTime(query: Query?) {
+        state.timeQuery = query
+        state.time.start()
+    }
+
     val canUpload = realm.uploadLimit > 0
     val shownTools = remember(tools, canUpload, pickers.camera != null) {
         tools.mapValues { (_, all) ->
@@ -223,6 +240,12 @@ fun MessageBox(
             Tool.FILES -> pick(pickers.files)
 
             Tool.LINK -> asksForLink = true
+
+            Tool.TIME -> pickTime(null)
+
+            Tool.POLL -> openForm(Widget.POLL)
+
+            Tool.TODO_LIST -> openForm(Widget.TODO_LIST)
 
             Tool.INDENT -> text.write(text.writing.indent(out = false))
 
@@ -296,10 +319,14 @@ fun MessageBox(
         suggestions = {
             if (suggested != null) {
                 SuggestionList(suggested, realm, suggestions, onPick = {
+                    val query = suggested.query
+                    val widget = ((it as? Suggestion.Do)?.command)?.widget
                     if (it == Suggestion.Time) {
-                        notYet()
+                        pickTime(query)
+                    } else if (widget != null && use.sendIcon == null && text.text.substring(query.end).isBlank()) {
+                        openForm(widget)
                     } else {
-                        text.complete(suggested.query, it)
+                        text.complete(query, it)
                         state.asksToGoOn = it is Suggestion.InChannel
                     }
                 })
@@ -490,6 +517,27 @@ fun MessageBox(
     renamed?.let { file ->
         FileNameForm(file, { message.uploads.rename(file, it) }) { renamed = null }
     }
+    state.form?.let { form ->
+        WidgetFormSheet(
+            form,
+            onAdd = {
+                state.form = null
+                text.setTextAndPlaceCursorAtEnd(it)
+                state.close(toKeyboard = true)
+                openKeyboard()
+            },
+        ) { state.form = null }
+    }
+    // As the web app, starts at this hour, or at the time that's there already.
+    DateTimePicker(
+        state.time,
+        {
+            val typed = state.timeQuery?.let { typedTime(text.text.substring(it.start, it.end), ZoneId.systemDefault()) }
+            typed ?: ZonedDateTime.now().truncatedTo(ChronoUnit.HOURS)
+        },
+        isAhead = false,
+        stringResource(R.string.link_add),
+    ) { text.insertTime(timeMarkdown(it), state.timeQuery) }
     if (showsEmojiSheet) {
         EmojiPickerSheet(realm, emptySet(), emoji, { text.insertEmoji(it.name) }) { showsEmojiSheet = false }
     }

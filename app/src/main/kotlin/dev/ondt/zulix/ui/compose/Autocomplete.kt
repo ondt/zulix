@@ -1,6 +1,7 @@
 package dev.ondt.zulix.ui.compose
 
 import dev.ondt.zulix.core.compose.CodeLanguages
+import dev.ondt.zulix.core.compose.DEFAULT_LIST_NAME
 import dev.ondt.zulix.core.compose.SPOILER
 import dev.ondt.zulix.core.compose.SPOILER_HEADER
 import dev.ondt.zulix.core.content.channelLinkMarkdown
@@ -61,7 +62,16 @@ sealed interface Suggestion {
 }
 
 /** What a message can start with to be something else. [hint] is what to write after it, in English like the web app's. */
-enum class Command(val word: String, val hint: String) { ME("me", "is …"), POLL("poll", "Question"), TODO("todo", "Task list") }
+enum class Command(
+    val word: String,
+    val hint: String,
+    /** What has a form of its own instead. */
+    val widget: Widget? = null,
+) {
+    ME("me", "is …"),
+    POLL("poll", "Question", Widget.POLL),
+    TODO("todo", DEFAULT_LIST_NAME, Widget.TODO_LIST),
+}
 
 /** What's being typed, from [start] to the cursor at [end], such as "@aar". [text] is what to look for. */
 data class Query(

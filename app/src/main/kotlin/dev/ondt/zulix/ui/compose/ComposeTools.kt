@@ -49,10 +49,10 @@ enum class Tool(
     GIF("gif", ToolTab.ADD, R.drawable.ic_symbol_gif_box, R.string.tool_gif, isBuilt = false),
     VIDEO_CALL("video_call", ToolTab.ADD, R.drawable.ic_symbol_videocam, R.string.tool_video_call, isBuilt = false),
     VOICE_CALL("voice_call", ToolTab.ADD, R.drawable.ic_symbol_call, R.string.tool_voice_call, isBuilt = false),
-    TIME("time", ToolTab.ADD, R.drawable.ic_symbol_schedule, R.string.tool_time, isBuilt = false),
+    TIME("time", ToolTab.ADD, R.drawable.ic_symbol_schedule, R.string.tool_time),
     SNIPPETS("snippets", ToolTab.ADD, R.drawable.ic_symbol_chat, R.string.tool_snippets, isBuilt = false),
-    POLL("poll", ToolTab.ADD, R.drawable.ic_symbol_bar_chart, R.string.tool_poll, isBuilt = false),
-    TODO_LIST("todo", ToolTab.ADD, R.drawable.ic_symbol_checklist, R.string.tool_todo, isBuilt = false),
+    POLL("poll", ToolTab.ADD, R.drawable.ic_symbol_bar_chart, R.string.tool_poll),
+    TODO_LIST("todo", ToolTab.ADD, R.drawable.ic_symbol_checklist, R.string.tool_todo),
 
     BOLD("bold", ToolTab.FORMAT, R.drawable.ic_symbol_format_bold, R.string.tool_bold, Format.BOLD),
     ITALIC("italic", ToolTab.FORMAT, R.drawable.ic_symbol_format_italic, R.string.tool_italic, Format.ITALIC),

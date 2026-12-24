@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.ondt.zulix.core.content.MessageContent
 import dev.ondt.zulix.ui.components.ServerContent
+import dev.ondt.zulix.ui.components.TimeChoice
 
 /** How a message box shows, apart from what's written in it. A view model holds it, so it stays as the screen turns. */
 @Stable
@@ -31,6 +32,15 @@ class MessageBoxState {
 
     /** Suggestions show for what's right before the cursor even though nothing of it is typed yet: see [findQuery]. */
     internal var asksToGoOn by mutableStateOf(false)
+
+    /** The poll or to-do list being written, until it's in the text. */
+    internal var form by mutableStateOf<WidgetForm?>(null)
+
+    /** The time for the text being picked. */
+    internal val time = TimeChoice()
+
+    /** What was typed for that time and is replaced by it. Null when it's added where the cursor is. */
+    internal var timeQuery by mutableStateOf<Query?>(null)
 
     fun open(panel: Panel, tab: ToolTab = this.tab) {
         this.tab = tab

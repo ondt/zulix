@@ -842,6 +842,20 @@
     <string name="link_address">Address</string>
     <string name="link_add">Add</string>
     <string name="link_remove">Remove the link</string>
+    <string name="form_poll_title">Create a poll</string>
+    <string name="form_poll_question">Question</string>
+    <string name="form_poll_new_option">New option</string>
+    <string name="form_poll_option">Option <xliff:g id="number">%d</xliff:g></string>
+    <string name="form_poll_note">Anyone can add more options later.</string>
+    <string name="form_poll_add">Add poll</string>
+    <string name="form_todo_title">Create a to-do list</string>
+    <string name="form_todo_name">Title</string>
+    <string name="form_todo_new_task">New task</string>
+    <string name="form_todo_task">Task <xliff:g id="number">%d</xliff:g></string>
+    <string name="form_todo_description">Description (optional)</string>
+    <string name="form_todo_description_of"><xliff:g id="task">%s</xliff:g>, description</string>
+    <string name="form_todo_needs_name">Please enter task title.</string>
+    <string name="form_todo_add">Add list</string>
 
     <!-- Suggestions while you type, in the web app's words where it has them -->
     <plurals name="suggestion_count">
