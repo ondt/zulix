@@ -1,5 +1,6 @@
 package dev.ondt.zulix.ui.compose
 
+import android.graphics.Paint
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -88,6 +89,7 @@ import dev.ondt.zulix.core.compose.isAloneOnLine
 import dev.ondt.zulix.core.compose.moveFile
 import dev.ondt.zulix.core.compose.moveFileByLine
 import dev.ondt.zulix.data.AttachedFile
+import dev.ondt.zulix.data.EmojiImages
 import dev.ondt.zulix.data.UploadState
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.FloatingElevation
@@ -131,18 +133,29 @@ internal class PillSizes(
         )
     }
 
-    /** That of an emoji the phone draws, with the space it has on its sides. */
-    val emojiWidth: Float = measurer.measure("😀", text, maxLines = 1, softWrap = false).size.width.toFloat()
+    /** That of an emoji, as in a sent message. */
+    val emojiWidth: Float = with(density) { text.fontSize.toPx() } * EmojiImages.EMOJI_EM
 
-    /** Of a picture beside those. */
-    val emojiSide = emojiWidth * PICTURE_PART
-
+    /** For the character of an emoji written by its name. */
     val emojiSpace = lineHeight.let {
         SpanStyle(
             Color.Transparent,
             with(density) { it.toSp() },
             fontFamily = FileSpace,
             textGeometricTransform = TextGeometricTransform(scaleX = emojiWidth / it),
+        )
+    }
+
+    private val emojiPaint = Paint().apply { textSize = with(density) { text.fontSize.toPx() } }
+    private val emojiSpaces = HashMap<String, SpanStyle>()
+
+    /** For an emoji [written] as its characters. The phone's font has another width. */
+    fun emojiSpace(written: String): SpanStyle = emojiSpaces.getOrPut(written) {
+        val own = emojiPaint.measureText(written)
+        SpanStyle(
+            Color.Transparent,
+            letterSpacing = 0.sp,
+            textGeometricTransform = if (own > 0) TextGeometricTransform(scaleX = emojiWidth / own) else null,
         )
     }
 
@@ -170,6 +183,7 @@ internal class WrittenLook(
     private val message: MessageText,
     private val color: Color,
     private val findingColor: Color,
+    private val emoji: EmojiInText,
     private val sizes: () -> PillSizes,
     private val finding: () -> EmojiFinding?,
 ) : OutputTransformation {
@@ -182,6 +196,9 @@ internal class WrittenLook(
         }
         val text = asCharSequence()
         for (match in NAMED.findAll(text)) addStyle(SpanStyle(color), match.range.first, match.range.last + 1)
+        for ((range) in emoji.find(text.toString())) {
+            addStyle(sizes.emojiSpace(text.substring(range)), range.first, range.last + 1)
+        }
         for (index in text.indices) {
             if (message.emoji(text[index]) != null) addStyle(sizes.emojiSpace, index, index + 1)
             val file = message.file(text[index]) ?: continue
@@ -189,9 +206,6 @@ internal class WrittenLook(
         }
     }
 }
-
-/** The part of an emoji's width that the phone's font draws in. */
-private const val PICTURE_PART = 0.94f
 
 /** In sp, so that they grow with the text. */
 private val PillIcon = 20.sp

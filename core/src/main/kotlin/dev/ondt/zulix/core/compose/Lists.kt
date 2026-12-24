@@ -99,20 +99,31 @@ private val OPENING_FENCE = Regex("""^(`{3,}|~{3,}) *\{?\.?([a-zA-Z0-9_+./#-]*) 
 
 /** Whether a message written as [text] would have [position] in a code block. Quotes and spoilers may have some inside. */
 fun isInCode(text: String, position: Int): Boolean {
-    class Block(val fence: String, val hasText: Boolean, val isCode: Boolean)
-
-    val open = ArrayDeque<Block>()
     // Without the line of [position], whose fence isn't finished.
     val above = text.substring(0, lineStart(text, position))
-    for (line in above.lineSequence().toList().dropLast(1)) {
+    return CodeBlocks().apply { above.lineSequence().toList().dropLast(1).forEach(::add) }.isCode
+}
+
+/** Follows the blocks of a message from line to line. */
+internal class CodeBlocks {
+    private class Block(val fence: String, val hasText: Boolean, val isCode: Boolean)
+
+    private val open = ArrayDeque<Block>()
+
+    /** Whether the next line is code. */
+    val isCode get() = open.lastOrNull()?.isCode == true
+
+    /** Whether it's that or math, neither of which has any Markdown. */
+    val isVerbatim get() = open.lastOrNull()?.hasText == false
+
+    fun add(line: String) {
         val last = open.lastOrNull()
         if (last != null && line.trimEnd() == last.fence) {
             open.removeLast()
         } else if (last == null || last.hasText) {
-            val (fence, language) = OPENING_FENCE.find(line)?.destructured ?: continue
+            val (fence, language) = OPENING_FENCE.find(line)?.destructured ?: return
             val hasText = language.lowercase() in setOf(QUOTE, "quoted", SPOILER)
             open.addLast(Block(fence, hasText, isCode = !hasText && language.lowercase() != MATH))
         }
     }
-    return open.lastOrNull()?.isCode == true
 }

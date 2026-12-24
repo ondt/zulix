@@ -63,6 +63,8 @@ private fun String.withoutLook() = replace("$EMOJI_LOOK", "")
 private const val KEYCAP = 0x20E3
 private val SKIN_TONES = 0x1F3FB..0x1F3FF
 
+internal fun isTextByDefault(codepoint: Int) = codepoint in textByDefault
+
 /** The emoji that Unicode shows as text unless told otherwise (emoji-data.txt, those that aren't Emoji_Presentation). */
 private val textByDefault: Set<Int> by lazy {
     TEXT_BY_DEFAULT.split(' ').flatMapTo(HashSet()) {

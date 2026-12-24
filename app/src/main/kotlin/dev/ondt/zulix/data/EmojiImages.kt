@@ -2,8 +2,12 @@ package dev.ondt.zulix.data
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.util.LruCache
 import android.util.TypedValue
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.compose.useExistingImageAsPlaceholder
@@ -65,6 +69,22 @@ object EmojiImages {
     }
 
     fun bundledUrl(set: String, code: String) = "file:///android_asset/$FOLDER/$set/$code.webp"
+
+    fun isBundled(url: String) = url.startsWith("file:///android_asset/$FOLDER/")
+
+    private val pictures = LruCache<Pair<String, Int>, ImageBitmap>(MOST_PICTURES)
+
+    /** What [picture] made lately. */
+    fun loadedPicture(url: String, pixels: Int): ImageBitmap? = pictures[url to pixels]
+
+    /** The picture at [url], one of [bundledUrl], scaled as [EmojiResize] does. For where it has to be there at once. */
+    fun picture(context: Context, url: String, pixels: Int): ImageBitmap = loadedPicture(url, pixels) ?: run {
+        val input = context.assets.open(url.removePrefix("file:///android_asset/")).use(BitmapFactory::decodeStream)
+        resizeBicubic(input, pixels).asImageBitmap().also { pictures.put(url to pixels, it) }
+    }
+
+    /** Each about 20 kB. */
+    private const val MOST_PICTURES = 128
 
     const val FOLDER = "emoji"
     private val SETS = listOf(Emojiset.GOOGLE, "twitter")

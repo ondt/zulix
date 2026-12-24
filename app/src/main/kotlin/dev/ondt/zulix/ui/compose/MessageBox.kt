@@ -70,6 +70,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
@@ -548,6 +549,8 @@ fun MessageBox(
             var layout by remember { mutableStateOf<(() -> TextLayoutResult?)?>(null) }
             var width by remember { mutableIntStateOf(0) }
             val sizes = rememberPillSizes(typed, width)
+            val context = LocalContext.current
+            val emojiInText = remember(context) { EmojiInText(context) }
             val latestSizes by rememberUpdatedState(sizes)
             // Without the focus the field doesn't scroll to its cursor. A new state is at the end from its first frame.
             val scroll = rememberSaveable(message, message.blocks, saver = ScrollState.Saver) {
@@ -565,7 +568,7 @@ fun MessageBox(
             val fileCount = message.shownFiles.size
             val files = if (fileCount == 0) null else pluralStringResource(R.plurals.files_in_text, fileCount, fileCount)
             val clipboard = LocalClipboard.current
-            val pictures = message.shownEmoji.filter { it.emoji.text == null }.map { it.emoji.name }.distinct()
+            val pictures = message.shownEmoji.map { it.emoji.name }.distinct()
             val pictureNames = if (pictures.isEmpty()) null else stringResource(R.string.emoji_in_text, pictures.joinToString())
             val inText = listOfNotNull(files, pictureNames).joinToString().ifEmpty { null }
             val padding = if (isExpanded) {
@@ -617,8 +620,8 @@ fun MessageBox(
                             }
                         },
                         cursorBrush = SolidColor(if (left < 0) MaterialTheme.colorScheme.error else primary),
-                        outputTransformation = remember(message, primary, findingColor) {
-                            WrittenLook(message, primary, findingColor, { latestSizes }) { state.finding }
+                        outputTransformation = remember(message, primary, findingColor, emojiInText) {
+                            WrittenLook(message, primary, findingColor, emojiInText, { latestSizes }) { state.finding }
                         },
                         scrollState = scroll,
                         decorator = { field ->
@@ -626,10 +629,11 @@ fun MessageBox(
                                 field()
                                 EmojiPictures(
                                     message,
+                                    emojiInText,
+                                    state.finding,
                                     sizes,
                                     { layout?.invoke() },
                                     scroll,
-                                    typed,
                                     realm,
                                     Modifier.matchParentSize(),
                                 )
