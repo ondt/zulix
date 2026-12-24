@@ -2,7 +2,9 @@ package dev.ondt.zulix.ui.components
 
 import android.view.WindowManager.LayoutParams
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
@@ -18,6 +20,7 @@ import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -68,7 +71,7 @@ private fun ActionItem(action: MenuAction, shape: Shape, onDismiss: () -> Unit) 
         if (action.isChecked == null) onDismiss()
         action.onClick()
     },
-    text = { Text(action.label) },
+    text = { LabelAndEnd(action) },
     shape = shape,
     modifier = if (action.isChecked == null) {
         Modifier
@@ -79,13 +82,22 @@ private fun ActionItem(action: MenuAction, shape: Shape, onDismiss: () -> Unit) 
         }
     },
     leadingIcon = { AppIcon(action.icon, size = MenuDefaults.LeadingIconSize) },
-    trailingContent = if (action.isChecked == null) {
-        action.end
-    } else {
-        { Switch(action.isChecked, onCheckedChange = null, Modifier.withoutHeight(), enabled = action.isEnabled) }
-    },
     enabled = action.isEnabled,
 )
+
+/** Material's own place for what's at the end gets only the room a long label leaves. Here the label wraps instead. */
+@Composable
+private fun LabelAndEnd(action: MenuAction) = Row(
+    horizontalArrangement = Arrangement.spacedBy(MenuDefaults.DropdownMenuItemHorizontalArrangement.spacing),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Text(action.label, Modifier.weight(1f))
+    if (action.isChecked == null) {
+        action.end?.invoke()
+    } else {
+        Switch(action.isChecked, onCheckedChange = null, Modifier.withoutHeight(), enabled = action.isEnabled)
+    }
+}
 
 /** Is drawn in the middle of its place without making that higher: with the item's padding, a switch is higher than text. */
 private fun Modifier.withoutHeight() = layout { measurable, constraints ->
