@@ -85,12 +85,12 @@ fun withLoginOf(url: String, realmUrl: String, userId: Int): String =
     if (sendsLoginTo(url, realmUrl)) "${url.substringBefore('#')}#$LOGIN$userId" else url.withoutLogin()
 
 /**
- * Without the part after # if that could name a login. Only the app itself may say whose login to use, never an address that a server
+ * Without the part after # if that names a login. Only the app itself may say whose login to use, never an address that a server
  * or a message has. Parsers of addresses drop line breaks and tabs, so those don't hide it.
  */
 fun String.withoutLogin(): String {
     val fragment = substringAfter('#', "")
-    return if (LOGIN in fragment.filterNot { it.isWhitespace() || it.isISOControl() }) substringBefore('#') else this
+    return if (loginIn(fragment.filterNot { it.isWhitespace() || it.isISOControl() }) != null) substringBefore('#') else this
 }
 
 /** The user ID that [withLoginOf] put into an address with this [fragment], as it's written there, or null. */

@@ -88,7 +88,9 @@ class UploadAuthTest {
         val own = withLoginOf(resolveRealmUrl(acme.realmUrl, "$upload#login-of-${onCall.userId}"), acme.realmUrl, acme.userId)
         assertEquals(acme.header, loginSeen(own, acmeServer))
         // Any other place in a page stays.
-        assertEquals("https://example.com/page#part", resolveRealmUrl(acme.realmUrl, "https://example.com/page#part"))
+        for (page in listOf("https://example.com/page#part", "https://example.com/help#history-of-login-of-users")) {
+            assertEquals(page, resolveRealmUrl(acme.realmUrl, page))
+        }
     }
 
     @Test fun `the login doesn't follow a redirect to another server`() {
