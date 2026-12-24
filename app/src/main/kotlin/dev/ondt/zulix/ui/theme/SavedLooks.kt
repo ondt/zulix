@@ -1,7 +1,6 @@
 package dev.ondt.zulix.ui.theme
 
 import dev.ondt.zulix.ui.channel.ResolvedChecks
-import dev.ondt.zulix.ui.channel.SwitchLooks
 import dev.ondt.zulix.ui.components.ChannelSquares
 import dev.ondt.zulix.ui.compose.ComposeSettings
 import dev.ondt.zulix.ui.feed.MessageMenu
@@ -19,14 +18,13 @@ class SavedLooks @Inject constructor(
     squares: ChannelSquares,
     fonts: MessageFonts,
     feeds: FeedLooks,
-    switches: SwitchLooks,
     checks: ResolvedChecks,
     searches: SearchLooks,
     box: ComposeSettings,
     menu: MessageMenu,
 ) {
     private val loading =
-        listOf(squares.loading, fonts.loading, feeds.loading, switches.loading, checks.loading, searches.loading, box.loading, menu.loading)
+        listOf(squares.loading, fonts.loading, feeds.loading, checks.loading, searches.loading, box.loading, menu.loading)
 
     val areRead: Boolean get() = loading.all { it.isCompleted }
 
