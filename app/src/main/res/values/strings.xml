@@ -854,6 +854,7 @@
     <string name="tool_send_to">Send to…</string>
     <string name="tool_new_message">Save draft, start new</string>
     <string name="tool_drafts">Drafts, <xliff:g id="count">%d</xliff:g></string>
+    <string name="tool_drafts_full">View drafts</string>
     <string name="tool_scheduled">Scheduled</string>
     <string name="tool_scheduled_full">View scheduled messages</string>
     <string name="tool_scheduled_count">Scheduled, <xliff:g id="count">%d</xliff:g></string>

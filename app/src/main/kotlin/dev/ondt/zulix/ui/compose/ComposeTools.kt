@@ -73,7 +73,7 @@ enum class Tool(
     SCHEDULE("schedule", ToolTab.MORE, R.drawable.ic_symbol_calendar_today, R.string.tool_schedule, fullLabel = R.string.schedule_title),
     SEND_TO("send_to", ToolTab.MORE, R.drawable.ic_symbol_forward, R.string.tool_send_to),
     NEW_MESSAGE("new_message", ToolTab.MORE, R.drawable.ic_symbol_task, R.string.tool_new_message),
-    DRAFTS("drafts", ToolTab.MORE, R.drawable.ic_symbol_description, R.string.drafts),
+    DRAFTS("drafts", ToolTab.MORE, R.drawable.ic_symbol_description, R.string.drafts, fullLabel = R.string.tool_drafts_full),
     SCHEDULED(
         "scheduled",
         ToolTab.MORE,

@@ -49,12 +49,12 @@ internal fun WithSendMenu(
     var isOpen by remember { mutableStateOf(false) }
 
     @Composable
-    fun action(tool: Tool, isChecked: Boolean? = null, end: (@Composable () -> Unit)? = null) =
-        MenuAction(stringResource(tool.fullLabel), tool.icon, toolState(tool).isEnabled, isChecked, end) { onUse(tool) }
+    fun action(tool: Tool, group: Int, isChecked: Boolean? = null, end: (@Composable () -> Unit)? = null) =
+        MenuAction(stringResource(tool.fullLabel), tool.icon, toolState(tool).isEnabled, isChecked, end, group) { onUse(tool) }
 
     Box {
         button(Modifier.onHold(stringResource(R.string.send_options)) { isOpen = true })
-        val schedule = action(Tool.SCHEDULE)
+        val schedule = action(Tool.SCHEDULE, group = 0)
         val again = last?.takeIf { it > currentMinute() }
         val onScheduleFor = use.onScheduleFor
         BoxMenu(
@@ -68,10 +68,12 @@ internal fun WithSendMenu(
                 } else {
                     null
                 },
-                action(Tool.SCHEDULED) { UnreadCount(scheduled, background = menuColor, description = R.plurals.scheduled_count) },
-                action(Tool.DRAFTS) { UnreadCount(use.drafts, background = menuColor, description = R.plurals.draft_count) },
-                action(Tool.NEW_MESSAGE).takeIf { it.isEnabled },
-                action(Tool.ENTER_SENDS, isChecked = entersSend),
+                action(Tool.NEW_MESSAGE, group = 0).takeIf { it.isEnabled },
+                action(Tool.SCHEDULED, group = 1) {
+                    UnreadCount(scheduled, background = menuColor, description = R.plurals.scheduled_count)
+                },
+                action(Tool.DRAFTS, group = 1) { UnreadCount(use.drafts, background = menuColor, description = R.plurals.draft_count) },
+                action(Tool.ENTER_SENDS, group = 2, isChecked = entersSend),
             ),
             isAbove = true,
         )

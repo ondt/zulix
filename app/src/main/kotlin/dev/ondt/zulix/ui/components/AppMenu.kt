@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
@@ -41,19 +43,20 @@ class MenuAction(
     /** For one that turns something on or off: whether that's on. */
     val isChecked: Boolean? = null,
     val end: (@Composable () -> Unit)? = null,
+    /** Which of the menu's groups it's in, for a menu that has several. */
+    val group: Int = 0,
     val onClick: () -> Unit,
 )
 
 /**
  * What a button on a screen offers: Material's vertical menu. It closes when an action is chosen. What turns something on or
- * off has a switch, is in a group of its own below the others and leaves the menu open, to show the change. With
+ * off has a switch and leaves the menu open, to show the change. A menu that doesn't fit on the screen scrolls. With
  * [keepsKeyboard], an open keyboard stays open. With [isAbove], it's over the button if there's room.
  */
 @Composable
 fun AppMenu(isOpen: Boolean, onDismiss: () -> Unit, actions: List<MenuAction>, keepsKeyboard: Boolean = false, isAbove: Boolean = false) =
     MenuPopup(isOpen, onDismiss, keepsKeyboard, if (isAbove) MenuAnchorPosition.Above else MenuAnchorPosition.Below) {
-        val (switches, others) = actions.partition { it.isChecked != null }
-        val groups = listOf(others, switches).filter { it.isNotEmpty() }
+        val groups = actions.groupBy { it.group }.values
         groups.forEachIndexed { place, group ->
             if (place > 0) Spacer(Modifier.height(MenuDefaults.GroupSpacing))
             MenuGroup(shapes = MenuDefaults.groupShape(place, groups.size)) {
@@ -134,6 +137,7 @@ private fun MenuPopup(
     DropdownMenuPopup(
         isOpen,
         onDismiss,
+        Modifier.verticalScroll(rememberScrollState()),
         popupPositionProvider = MenuDefaults.rememberDropdownMenuPopupPositionProvider(position),
         // One that takes the focus closes the keyboard.
         properties = if (keepsKeyboard) PopupProperties(focusable = false) else MenuDefaults.DefaultMenuProperties,
