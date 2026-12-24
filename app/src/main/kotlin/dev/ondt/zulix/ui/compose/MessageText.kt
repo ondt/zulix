@@ -234,11 +234,6 @@ class MessageText(val uploads: FileUploads, markdown: String = "") {
         pickedAt = SystemClock.uptimeMillis()
     }
 
-    /** Takes out [name], if that's right before the cursor. */
-    internal fun takeOutEmoji(name: String) {
-        if (field.text.substring(0, field.selection.min).endsWith(":$name: ")) field.backspace()
-    }
-
     /** An Enter in the moment after something was picked with it was for that too: a second one, or it's still held. */
     internal fun isEnterForPick(pressedAt: Long = SystemClock.uptimeMillis()) = pressedAt < pickedAt + ENTER_PAUSE
 

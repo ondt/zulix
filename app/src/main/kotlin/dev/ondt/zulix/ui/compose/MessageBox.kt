@@ -94,7 +94,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEach
 import androidx.compose.ui.util.lerp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.compose.Format
 import dev.ondt.zulix.core.compose.format
@@ -215,7 +214,6 @@ fun MessageBox(
     // The focus comes back to the text without opening the keyboard.
     var staysClosed by remember { mutableStateOf(false) }
     val roomAbove = remember { RoomAbove() }
-    val picking by settings.emojiPicking.collectAsStateWithLifecycle()
     var openMenuOf by remember { mutableStateOf<Char?>(null) }
     var renamed by remember { mutableStateOf<AttachedFile?>(null) }
     val waitsFor = whyNotSendable(message) ?: use.waitsFor
@@ -244,7 +242,7 @@ fun MessageBox(
             return
         }
         state.closeTray(toKeyboard = true)
-        state.finding = EmojiFinding(picking)
+        state.finding = EmojiFinding()
     }
 
     /** The message has its place back, with the keyboard as it is. */
@@ -255,7 +253,9 @@ fun MessageBox(
     }
 
     fun pickEmoji(it: Emoji) {
-        if (state.finding?.pick(it, message) == true) stopFinding()
+        if (state.finding == null) return
+        message.insertEmoji(it.name)
+        stopFinding()
     }
 
     fun enterEmoji() {
@@ -263,7 +263,7 @@ fun MessageBox(
         val typed = finding.field.text.toString()
         if (typed.isNotBlank()) {
             emoji.sections.value?.find(typed)?.getOrNull(finding.mark.index)?.let(::pickEmoji)
-        } else if (!finding.hasJustPicked) {
+        } else {
             stopFinding()
         }
     }
@@ -733,7 +733,7 @@ fun MessageBox(
                     isTraversalGroup = true
                     traversalIndex = -1f
                 }
-                Box(whileThere.then(first)) { EmojiFindField(finding, message, realm, emoji, ::enterEmoji, ::stopFinding) }
+                Box(whileThere.then(first)) { EmojiFindField(finding, emoji, ::enterEmoji, ::stopFinding) }
             }
         },
         preview = { turn.preview?.takeIf { turn.hasPreview }?.let { PreviewText(it, isExpanded) } },

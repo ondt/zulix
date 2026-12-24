@@ -700,8 +700,6 @@
         <item quantity="one"><xliff:g id="count">%d</xliff:g> emoji found</item>
         <item quantity="other"><xliff:g id="count">%d</xliff:g> emoji found</item>
     </plurals>
-    <!-- For TalkBack: the emoji a message has got while finding more of them. -->
-    <string name="emoji_added">Added: <xliff:g id="names">%s</xliff:g></string>
     <string name="emoji_back_to_message">Back to the message</string>
     <string name="emoji_show_name">Show its name</string>
     <string name="emoji_frequent">Frequently used</string>
@@ -1286,9 +1284,6 @@
     <string name="settings_resolved_check">Check mark of resolved topics</string>
     <string name="settings_resolved_check_end">At the end of the row</string>
     <string name="settings_resolved_check_before">Before the name</string>
-    <string name="settings_emoji_picking">After picking an emoji for a message</string>
-    <string name="settings_emoji_picking_one">Back to the message</string>
-    <string name="settings_emoji_picking_several">Pick another one</string>
     <string name="settings_search_start">Start of search</string>
     <string name="settings_search_start_rows">Rows</string>
     <string name="settings_search_start_rows_summary">Recent searches, with the filters in a list below them</string>
