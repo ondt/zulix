@@ -156,7 +156,7 @@ class SettingsViewModel @Inject constructor(
 
     // Logging out closes this screen, so it can't run in this screen's scope.
     fun logOut() {
-        appScope.launch { sessions.logOut() }
+        appScope.launch { sessions.logOut(login.account.key) }
     }
 }
 

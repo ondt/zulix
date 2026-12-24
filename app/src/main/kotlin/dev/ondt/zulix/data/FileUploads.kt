@@ -750,6 +750,7 @@ class FileUploads(
             for (folder in kept.all()) {
                 kept.readInfo(folder.name)?.takeIf { it.account == account.name }?.let {
                     kept.delete(folder.name, it)
+                    if (folder.exists()) throw IOException("An upload can't be deleted")
                 }
             }
         }

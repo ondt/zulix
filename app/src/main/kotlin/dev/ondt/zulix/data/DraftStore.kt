@@ -128,14 +128,13 @@ class DraftStores internal constructor(
     suspend fun open(account: AccountKey, api: ZulipApi): DraftStore =
         DraftStore(store, appScope, isVisible, account, FileUploads(context, appScope, account, api, io)).also { it.load() }
 
-    /** Deletes what's kept for [account], after closing it. */
+    /** Deletes what's kept for [account], after closing it. Throws an [IOException] if something stays. */
     suspend fun delete(account: AccountKey) {
         try {
+            withContext(io) { FileUploads.deleteAll(context, account) }
+        } finally {
             store.updateData { StoredDrafts(it.accounts - account.name) }
-        } catch (e: IOException) {
-            Log.w("DraftStores", "Couldn't delete the drafts", e)
         }
-        withContext(io) { FileUploads.deleteAll(context, account) }
     }
 }
 

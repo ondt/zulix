@@ -10,6 +10,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -117,7 +118,7 @@ class LiveSessionsTest {
         other.cancel()
         val again = world.show(acme)
         moment()
-        assertSame(session, (world.sessions.state(acme.key).value as SessionState.LoggedIn).session)
+        assertSame(session, (world.sessions.now(acme.key) as SessionState.LoggedIn).session)
         again.cancel()
         moment()
         hold.complete(Unit)
@@ -151,7 +152,7 @@ class LiveSessionsTest {
             FakeServer.HttpResponseSpec(401, """{"result":"error","msg":"Invalid API key","code":"INVALID_API_KEY"}""")
         world.show(acme)
         moment()
-        assertTrue((world.sessions.state(acme.key).value as SessionState.LoggedOut).ended!!.hasEnded)
+        assertTrue((world.sessions.now(acme.key) as SessionState.LoggedOut).ended!!.hasEnded)
         assertEquals("delete https://acme.example.com 5 false", world.events.last())
         assertEquals(greenhouse, world.store.loggedIn(greenhouse.key))
     }
@@ -213,5 +214,38 @@ class LiveSessionsTest {
         moment()
         assertFalse(isOpen.await())
         assertEquals(acme.key, (shown.value as SessionState.LoggedIn).account.key)
+    }
+
+    @Test fun `opening an account again while its session closes gives it a new one`() = world(acme, greenhouse) { world ->
+        val shown = ArrayList<SessionState.LoggedIn>()
+        backgroundScope.launch { world.sessions.open.collect { if (it is SessionState.LoggedIn) shown += it } }
+        moment()
+        world.sessions.open(greenhouse.key)
+        val closing = CompletableDeferred<Unit>().also { world.closing = it }
+        moment()
+        assertFalse(shown.first().scope.isActive)
+        world.sessions.open(acme.key)
+        moment()
+        assertEquals(listOf(acme.key, greenhouse.key), shown.map { it.account.key })
+        closing.complete(Unit)
+        moment()
+        assertEquals(listOf(acme.key, greenhouse.key, acme.key), shown.map { it.account.key })
+        assertTrue(shown.last().scope.isActive)
+    }
+
+    @Test fun `logging out on a screen that another account is about to replace leaves the other one`() = world(acme, greenhouse) { world ->
+        val shown = ArrayList<SessionState>()
+        backgroundScope.launch { world.sessions.open.collect { if (it != SessionState.Loading) shown += it } }
+        moment()
+        world.slow = greenhouse
+        world.sessions.open(greenhouse.key)
+        advanceTimeBy(1.seconds)
+        val told = ArrayList<AccountKey>()
+        world.sessions.logOut((shown.last() as SessionState.LoggedIn).account.key) { told += it.key }
+        advanceTimeBy(10.seconds)
+        assertEquals(listOf(acme.key), told)
+        assertEquals(listOf(greenhouse), world.store.all().map { it.copy(openedAt = greenhouse.openedAt) })
+        assertEquals(listOf("delete ${acme.realmUrl} ${acme.userId} true"), world.events.filter { it.startsWith("delete") })
+        assertEquals(greenhouse.key, (shown.last() as SessionState.LoggedIn).account.key)
     }
 }

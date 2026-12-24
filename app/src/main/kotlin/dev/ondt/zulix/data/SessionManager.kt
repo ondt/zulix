@@ -95,6 +95,7 @@ class SessionManager @Inject constructor(
     private val startLog: StartLog,
     private val simulation: NetworkSimulation,
     private val debugOptions: DebugOptions,
+    private val audio: Lazy<AudioPlayback>,
     @AppScope private val appScope: CoroutineScope,
 ) {
     val sessions = LiveSessions(accounts, appScope, Files(), isVisible())
@@ -131,7 +132,12 @@ class SessionManager @Inject constructor(
             StartTimes.current.value = null // it would count the time you take to log in
             debugOptions.endSimulation() // or logging in again could fail, with no way to the debug page
         }
+        val before = (_state.value as? SessionState.LoggedIn)?.account?.key
         _state.value = state
+        // The controls of what plays are in that account's messages.
+        if (before != null && before != (state as? SessionState.LoggedIn)?.account?.key) {
+            appScope.launch(Dispatchers.Main) { audio.get().stop() }
+        }
     }
 
     private inner class Files : LiveSessions.Files {
@@ -310,8 +316,7 @@ class SessionManager @Inject constructor(
      * login, with the same login and its push registration. Drafts and settings stay, as do changes
      * the server hasn't heard of yet. A message on its way stays as a draft, see [DraftStore].
      */
-    suspend fun resetSavedData() = withContext(NonCancellable) {
-        val login = _state.value as? SessionState.LoggedIn ?: return@withContext
+    suspend fun resetSavedData(login: SessionState.LoggedIn) = withContext(NonCancellable) {
         val queueIds = try {
             login.session.retire()
         } catch (e: Exception) {
@@ -324,16 +329,14 @@ class SessionManager @Inject constructor(
         appScope.launch { withTimeoutOrNull(10.seconds) { login.session.deleteQueues(queueIds) } }
     }
 
-    /** Logs out here even if the server can't be reached. */
-    suspend fun logOut() {
-        val account = accounts.open() ?: return
+    /** Logs out of the account, here even if the server can't be reached. Which one is open can change while you confirm it. */
+    suspend fun logOut(key: AccountKey) {
         debugOptions.endSimulation() // so that the server hears of it
         withContext(NonCancellable) {
-            withTimeoutOrNull(10.seconds) { pushRegistrar.get().unregister(account) }
-            // While the login still works. Otherwise the server drops them after a day.
-            withTimeoutOrNull(5.seconds) { sessions.use(account.key) { it.session.closeQueues() } }
-            recentSearches.clear(account)
-            accounts.remove(account.key)
+            sessions.logOut(key) { account ->
+                withTimeoutOrNull(10.seconds) { pushRegistrar.get().unregister(account) }
+                recentSearches.clear(account)
+            }
         }
     }
 

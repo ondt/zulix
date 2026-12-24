@@ -8,6 +8,7 @@ import dev.ondt.zulix.core.clientFor
 import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.ui.feed.MessageMenu
 import dev.ondt.zulix.ui.feed.ReactionRow
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -40,6 +41,9 @@ class SessionsWorld internal constructor(
 
     /** Takes this long to open, as on a slow phone. */
     var slow: Account? = null
+
+    /** Closing a session waits for this, as for a write under way. */
+    var closing: CompletableDeferred<Unit>? = null
     val isAppVisible = MutableStateFlow(true)
     val opened = ArrayList<SessionState.LoggedIn>()
     val events = ArrayList<String>()
@@ -65,6 +69,7 @@ class SessionsWorld internal constructor(
 
         override suspend fun close(login: SessionState.LoggedIn) {
             login.scope.coroutineContext.job.cancelAndJoin()
+            closing?.await()
             login.drafts.close()
             events += "close ${login.account.apiKey}"
         }

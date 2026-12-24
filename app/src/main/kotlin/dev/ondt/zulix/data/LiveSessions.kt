@@ -1,5 +1,6 @@
 package dev.ondt.zulix.data
 
+import android.util.Log
 import dev.ondt.zulix.core.api.ZulipException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -29,6 +30,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration.Companion.milliseconds
@@ -70,11 +73,13 @@ class LiveSessions(
     }
 
     private val tidied = scope.launch {
-        files.deleteAllExcept(accounts.all().filterNot { it.hasEnded })
-        for (key in accounts.leaving()) {
-            files.delete(key, loggedOut = true)
-            accounts.hasLeft(key)
+        val keep = accounts.all().filterNot { it.hasEnded }
+        try {
+            files.deleteAllExcept(keep)
+        } catch (e: IOException) {
+            Log.w(TAG, "Couldn't delete what earlier accounts left", e) // the next start tries again
         }
+        for (key in accounts.leaving()) deleteFiles(key, loggedOut = true)
     }
 
     private val slots = ConcurrentHashMap<AccountKey, Slot>()
@@ -160,12 +165,26 @@ class LiveSessions(
         // You may have logged in again meanwhile.
         val account = accounts.all().find { it.key == key }
         if (account != null && !account.hasEnded) return@withLock
-        files.delete(key, loggedOut = account == null)
-        if (account == null) accounts.hasLeft(key)
+        deleteFiles(key, loggedOut = account == null)
+    }
+
+    private suspend fun deleteFiles(key: AccountKey, loggedOut: Boolean) {
+        try {
+            files.delete(key, loggedOut)
+            if (loggedOut) accounts.hasLeft(key)
+        } catch (e: IOException) {
+            Log.w(TAG, "Couldn't delete everything of an account", e) // the next start tries again, if you logged out
+        }
     }
 
     /** The account stays in use while this is collected. [SessionState.LoggedOut] if there's no login for it, never another account. */
-    fun state(key: AccountKey): StateFlow<SessionState> = slot(key).state
+    fun state(key: AccountKey): Flow<SessionState> = slot(key).state.map { it.unlessClosing() }.distinctUntilChanged()
+
+    /** The latest [state], without waiting for one. */
+    fun now(key: AccountKey): SessionState = slot(key).state.value.unlessClosing()
+
+    /** A session that's just closing is followed by a new one. Screens made with it would stay as they are, and lose what you send. */
+    private fun SessionState.unlessClosing() = if (this is SessionState.LoggedIn && !scope.isActive) SessionState.Loading else this
 
     /**
      * Of the open account, whichever it is, which stays in use while this is collected. So does the one before it until the new
@@ -196,6 +215,15 @@ class LiveSessions(
         return true
     }
 
+    /** Logs out of this account, whichever is open. [tellServer] runs before, while its login still works. */
+    suspend fun logOut(key: AccountKey, tellServer: suspend (Account) -> Unit) {
+        val account = accounts.all().find { it.key == key } ?: return
+        tellServer(account)
+        // Otherwise the server drops them after a day.
+        withTimeoutOrNull(5.seconds) { use(key) { it.session.closeQueues() } }
+        accounts.remove(key)
+    }
+
     /** Waits until [shown], the state on screen, is that of the account. False if it's logged out or another one is opened meanwhile. */
     suspend fun awaitOpen(key: AccountKey, shown: Flow<SessionState>): Boolean =
         combine(shown, accounts.all, accounts.open) { state, all, open ->
@@ -211,9 +239,7 @@ class LiveSessions(
         val state = state(key)
         val staying = launch { state.collect {} }
         try {
-            // One that's just closing is followed by a new one.
-            (state.first { if (it is SessionState.LoggedIn) it.scope.isActive else it != SessionState.Loading } as? SessionState.LoggedIn)
-                ?.let { block(it) }
+            (state.first { it != SessionState.Loading } as? SessionState.LoggedIn)?.let { block(it) }
         } finally {
             staying.cancel()
         }
@@ -251,6 +277,7 @@ class LiveSessions(
 
     private companion object {
         val MOMENT = 1.seconds
+        const val TAG = "LiveSessions"
         val LINGER = 20.seconds
     }
 }

@@ -23,11 +23,9 @@ import coil3.transition.CrossfadeTransition
 import coil3.transition.Transition
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
-import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
 import dev.ondt.zulix.data.AccountStore
 import dev.ondt.zulix.data.AppScope
-import dev.ondt.zulix.data.AudioPlayback
 import dev.ondt.zulix.data.CrashRecorder
 import dev.ondt.zulix.data.CrashStore
 import dev.ondt.zulix.data.DebugOption
@@ -79,8 +77,6 @@ class ZulixApplication :
 
     @Inject lateinit var accounts: AccountStore
 
-    @Inject lateinit var audio: Lazy<AudioPlayback>
-
     /** Likewise, so that the first screen has the right look. */
     @Inject lateinit var savedLooks: SavedLooks
 
@@ -105,10 +101,6 @@ class ZulixApplication :
         appScope.launch { crashes.checkAtStart() }
         // Here, because a push can start the app without a session.
         appScope.launch { accounts.all.collect(CrashRecorder::keepOut) }
-        // What plays belongs to the account that was open, whose messages have the only controls.
-        appScope.launch(Dispatchers.Main) {
-            accounts.open.map { it?.key to it?.hasEnded }.distinctUntilChanged().drop(1).collect { audio.get().stop() }
-        }
         appScope.launch(Dispatchers.IO) {
             accounts.all.distinctUntilChangedBy { all ->
                 all.map {

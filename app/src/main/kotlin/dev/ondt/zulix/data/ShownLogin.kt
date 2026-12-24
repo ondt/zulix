@@ -10,7 +10,9 @@ import javax.inject.Inject
  */
 @ActivityRetainedScoped
 class ShownLogin @Inject constructor() {
-    private var latest: SessionState.LoggedIn? = null
+    /** Null on the login screen. */
+    var latest: SessionState.LoggedIn? = null
+        private set
 
     fun set(login: SessionState.LoggedIn) {
         latest = login

@@ -89,8 +89,10 @@ class DebugViewModel @Inject constructor(
     val effective: StateFlow<DebugSettings> = options.effective
     val saved: StateFlow<DebugSettings> = options.saved
 
+    private val login = shown.latest
+
     /** Only for screens of a login. */
-    val realm: StateFlow<RealmState?> by lazy { shown.get().session.state }
+    val realm: StateFlow<RealmState?> get() = checkNotNull(login).session.state
 
     fun setOn(isOn: Boolean) = options.setOn(isOn)
 
@@ -107,7 +109,7 @@ class DebugViewModel @Inject constructor(
 
     // It closes this screen, so it can't run in this screen's scope.
     fun resetSavedData() {
-        appScope.launch { sessions.resetSavedData() }
+        login?.let { appScope.launch { sessions.resetSavedData(it) } }
     }
 }
 

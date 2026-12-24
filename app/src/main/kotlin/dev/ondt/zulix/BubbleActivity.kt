@@ -60,7 +60,8 @@ class BubbleActivity : ComponentActivity() {
         enableEdgeToEdge()
         window.showNavigationButtonsPlainly()
         setContent(animationSpeed.recomposerFor(this)) {
-            val state by remember { sessions.sessions.state(owner.account) }.collectAsStateWithLifecycle()
+            val state by remember { sessions.sessions.state(owner.account) }
+                .collectAsStateWithLifecycle(remember { sessions.sessions.now(owner.account) })
             (state as? SessionState.LoggedIn)?.let(shown::set)
             when (val current = state) {
                 is SessionState.LoggedIn -> BubbleApp(current, conversation) { openInApp(LaunchRequest(screen = it, owner = owner)) }
