@@ -120,10 +120,11 @@ fun channelLinkMarkdown(channelId: Int, channelName: String): String = if (BREAK
     "[#${escapeMarkdown(channelName)}](#narrow/channel/${channelOperand(channelId, channelName)})"
 }
 
-private val BREAKS_TOPIC_LINK = Regex("[`>*&\\[\\]]|\\$\\$")
+internal val BREAKS_TOPIC_LINK = Regex("[`>*&\\[\\]]|\\$\\$")
 
 /** As HTML entities. Any will do, so these aren't the web app's names for > and &. */
-private fun escapeMarkdown(name: String) = BREAKS_TOPIC_LINK.replace(name) { match -> match.value.map { "&#${it.code};" }.joinToString("") }
+internal fun escapeMarkdown(name: String) =
+    BREAKS_TOPIC_LINK.replace(name) { match -> match.value.map { "&#${it.code};" }.joinToString("") }
 
 /**
  * internal_url.encodeHashComponent: encodeURIComponent, with % written as a dot and the
