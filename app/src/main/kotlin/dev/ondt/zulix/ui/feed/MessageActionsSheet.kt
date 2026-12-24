@@ -130,7 +130,9 @@ import dev.ondt.zulix.ui.content.LocalMessageChanges
 import dev.ondt.zulix.ui.content.MessageChanges
 import dev.ondt.zulix.ui.content.MessageLength
 import dev.ondt.zulix.ui.theme.ZulixTheme
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Instant
@@ -326,7 +328,13 @@ fun MessageActionsSheet(
             if (pressed.isLeaving) {
                 withTimeoutOrNull(LEAVING_WAITS) { snapshotFlow { screen.targetState }.first { it == EnterExitState.PostExit } }
             }
-            sheet.state.hide()
+            try {
+                sheet.state.hide()
+            } catch (e: CancellationException) {
+                // A finger caught the sheet, so it's open again.
+                if (isActive && !pressed.isLeaving) pressed.isClosing = false
+                throw e
+            }
             showRow()
             sheet.dismiss()
         }

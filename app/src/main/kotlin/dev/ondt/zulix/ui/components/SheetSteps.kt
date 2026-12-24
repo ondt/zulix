@@ -163,6 +163,9 @@ internal open class SheetSteps(
         private set
     val state: SheetState get() = if (isStepped) stepState else firstState
     val isClosing: Boolean get() = state.targetValue == SheetValue.Hidden
+
+    /** It's closing by itself, not under a finger. */
+    val isHiding: Boolean get() = isClosing && state.isAnimationRunning
     val isMoving: Boolean get() = !move.isDone
 
     /** Whether back would take the sheet half way down: it's at its first step, and higher than its half-open stop. */
@@ -538,7 +541,7 @@ internal fun SheetContent(
                 }
             }
         },
-        modifier.clipToBounds().nestedScroll(remember { FlickStop() }),
+        modifier.clipToBounds().nestedScroll(remember(steps) { SheetFlings(steps) }),
     ) { measurables, constraints ->
         // Below the status bar, the sheet has as much more room as that is high, and loses it again on its way to the top. A step
         // that fills the sheet doesn't get it: a list scrolled to its end would lose its place.
@@ -589,11 +592,8 @@ private fun Modifier.untouchable() = pointerInput(Unit) {
     awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.fastForEach { it.consume() } }
 }
 
-/**
- * Ends a flick through a list at its top. Material's sheet would get the speed that's left, and close with all of its steps. A
- * finger that drags the list still takes the sheet along from there.
- */
-private class FlickStop : NestedScrollConnection {
+/** What Material's sheet gets of a flick in the sheet, once the finger has let go. */
+private class SheetFlings(private val steps: SheetSteps) : NestedScrollConnection {
     /** Whether the list moved after the finger let go. */
     private var hasScrolled = false
 
@@ -607,5 +607,12 @@ private class FlickStop : NestedScrollConnection {
         return Offset.Zero
     }
 
-    override suspend fun onPostFling(consumed: Velocity, available: Velocity) = if (hasScrolled) available.copy(x = 0f) else Velocity.Zero
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+        // Material 3 1.5.0 settles the sheet at the end of every flick, whatever its speed. That would stop it from closing after
+        // back or a tap outside, and take it back up. So the end of the flick waits, unless a finger catches the sheet.
+        snapshotFlow { steps.isHiding }.first { !it }
+        // A flick through a list ends at its top. The sheet would get the speed that's left, and close with all of its steps. A
+        // finger that drags the list still takes the sheet along from there.
+        return if (hasScrolled) available.copy(x = 0f) else Velocity.Zero
+    }
 }
