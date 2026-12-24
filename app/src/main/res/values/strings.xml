@@ -907,9 +907,7 @@
     </plurals>
     <string name="drafts_note">Drafts are kept on this phone only.</string>
     <string name="drafts_empty">No drafts</string>
-    <string name="drafts_from">Drafts from <xliff:g id="conversation">%s</xliff:g></string>
-    <string name="drafts_from_direct">Drafts from conversation with <xliff:g id="names">%s</xliff:g></string>
-    <string name="drafts_from_self">Drafts from conversation with yourself</string>
+    <string name="drafts_here">In this conversation</string>
     <string name="drafts_other">Other drafts</string>
     <string name="draft_copy">Copy draft</string>
     <string name="draft_open">Open draft</string>

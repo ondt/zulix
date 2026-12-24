@@ -3,28 +3,17 @@ package dev.ondt.zulix.ui.drafts
 import android.content.ClipData
 import android.os.Build
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -34,7 +23,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,27 +34,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ondt.zulix.R
@@ -83,6 +59,8 @@ import dev.ondt.zulix.ui.components.AppMenu
 import dev.ondt.zulix.ui.components.ConfirmDialog
 import dev.ondt.zulix.ui.components.ConnectionNotice
 import dev.ondt.zulix.ui.components.EmptyState
+import dev.ondt.zulix.ui.components.GroupHeading
+import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.LoadingSpinner
 import dev.ondt.zulix.ui.components.MenuAction
 import dev.ondt.zulix.ui.components.NoticeMargin
@@ -90,17 +68,9 @@ import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.components.noticeRoomOnceShown
-import dev.ondt.zulix.ui.components.withTopicCheck
-import dev.ondt.zulix.ui.compose.composeTarget
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.MessageContentView
-import dev.ondt.zulix.ui.feed.ConversationLine
-import dev.ondt.zulix.ui.feed.topicBar
-import dev.ondt.zulix.ui.home.SectionTitle
-import dev.ondt.zulix.ui.home.composeDirectNames
 import dev.ondt.zulix.ui.home.rememberTabListState
-import dev.ondt.zulix.ui.theme.ZulixTheme
-import dev.ondt.zulix.ui.theme.messageTextStyle
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -206,7 +176,6 @@ fun DraftsContent(
             }
         },
         snackbarHost = { SnackbarHost(snackbar) },
-        containerColor = ZulixTheme.colors.feedBackground,
     ) { padding ->
         val bars = padding.behindGestureBar()
         Box(Modifier.padding(bars).fillMaxSize()) {
@@ -219,7 +188,7 @@ fun DraftsContent(
 
                 else -> {
                     val (here, others) = remember(drafts, from) { drafts.partition { from != null && it.conversation == from } }
-                    val hereTitle = from?.takeIf { here.isNotEmpty() }?.let { draftsFrom(it, realm) }
+                    val hereTitle = stringResource(R.string.drafts_here)
                     val othersTitle = stringResource(R.string.drafts_other)
                     val list = rememberTabListState()
                     var isTouched by remember { mutableStateOf(false) }
@@ -242,21 +211,16 @@ fun DraftsContent(
                     LazyColumn(
                         Modifier.fillMaxSize().onTouch { isTouched = it },
                         list,
-                        PaddingValues(bottom = padding.bottomBehind(bars) + maxOf(DraftGap, noticeRoomOnceShown(status))),
-                        verticalArrangement = Arrangement.spacedBy(DraftGap),
+                        PaddingValues(bottom = padding.bottomBehind(bars) + noticeRoomOnceShown(status)),
                     ) {
                         item(key = "note") {
-                            Text(
-                                note,
-                                Modifier.padding(start = SidePadding, end = SidePadding, top = 12.dp),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.bodySmall,
-                            )
+                            // The draft right under it starts closer.
+                            GroupNote(note, Modifier.padding(top = 4.dp))
                         }
-                        if (hereTitle != null) {
-                            item(key = "here") { SectionTitle(hereTitle) }
+                        if (here.isNotEmpty()) {
+                            item(key = "here") { GroupHeading(hereTitle) }
                             drafts(here, row)
-                            if (others.isNotEmpty()) item(key = "others") { SectionTitle(othersTitle) }
+                            if (others.isNotEmpty()) item(key = "others") { GroupHeading(othersTitle) }
                         }
                         drafts(others, row)
                     }
@@ -279,12 +243,6 @@ fun DraftsContent(
 
 private fun LazyListScope.drafts(drafts: List<Draft>, row: @Composable (Draft, Modifier) -> Unit) =
     items(drafts, key = { it.id }, contentType = { "draft" }) { row(it, Modifier.animateItem()) }
-
-private val SidePadding = 12.dp
-private val DraftGap = 10.dp
-
-/** A longer draft is cut there, fading out: 12 lines of text. */
-private val LongestDraft = 270.sp
 
 /**
  * [text] as a message, once [render] has it. If that comes while the text shows, it waits until
@@ -334,20 +292,6 @@ private fun Modifier.onTouch(onChange: (Boolean) -> Unit) = pointerInput(Unit) {
 }
 
 @Composable
-private fun draftsFrom(conversation: Conversation, realm: RealmState): AnnotatedString = when {
-    conversation is Conversation.Topic ->
-        stringResource(R.string.drafts_from, composeTarget(conversation, realm)).withTopicCheck(
-            conversation.topic,
-            MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
-    conversation is Conversation.Direct && conversation.otherUserIds.isNotEmpty() ->
-        AnnotatedString(stringResource(R.string.drafts_from_direct, composeDirectNames(conversation, realm)))
-
-    else -> AnnotatedString(stringResource(R.string.drafts_from_self))
-}
-
-@Composable
 private fun DraftsTopBar(onBack: (() -> Unit)?, hasDrafts: Boolean, onSelectAll: () -> Unit, onDeleteAll: () -> Unit) =
     PageTopBar(stringResource(R.string.drafts), onBack) {
         if (hasDrafts) {
@@ -388,7 +332,7 @@ private fun DeleteAllDialog(onDismiss: () -> Unit, onDelete: () -> Unit) = Confi
     isDestructive = true,
 ) { Text(stringResource(R.string.drafts_delete_all_text)) }
 
-/** A bar as over a conversation's messages, the text as the message would look, and what to do with it. */
+/** The text as the message would look, and what to do with it. */
 @Composable
 private fun DraftItem(
     draft: Draft,
@@ -403,98 +347,33 @@ private fun DraftItem(
     onDelete: () -> Unit,
     modifier: Modifier,
 ) {
-    val colors = ZulixTheme.colors
-    val background = if (isSelected == true) MaterialTheme.colorScheme.secondaryContainer else colors.messageBackground
-    Column(modifier.fillMaxWidth().background(background)) {
-        Box {
-            // Said and touched as one, by the box over them: links and pictures don't open here.
-            Column(Modifier.clearAndSetSemantics {}) {
-                DraftHeader(draft.conversation, realm, isSelected)
-                CompositionLocalProvider(LocalTextStyle provides messageTextStyle.copy(color = MaterialTheme.colorScheme.onSurface)) {
-                    Box(Modifier.padding(start = SidePadding, end = SidePadding, top = 8.dp).fillMaxWidth().fadingOut(background)) {
-                        if (content != null) MessageContentView(content) else Text(draft.text.trim())
-                    }
-                }
-            }
-            val name = composeTarget(draft.conversation, realm)
-            Box(
-                Modifier.matchParentSize()
-                    .combinedClickable(
-                        onClickLabel = stringResource(if (isSelected == null) R.string.draft_open else R.string.draft_select),
-                        onLongClickLabel = stringResource(R.string.draft_select),
-                        onLongClick = onLongClick,
-                        onClick = onClick,
-                    )
-                    .semantics {
-                        contentDescription = "$name. ${draft.text}"
-                        if (isSelected != null) selected = isSelected
-                    },
-            )
-        }
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = SidePadding),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                Times.listStamp(draft.updatedAt, LocalContentEnvironment.current.use24HourTime),
-                Modifier.weight(1f),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            if (isSelected == null) {
-                val clipboard = LocalClipboard.current
-                val scope = rememberCoroutineScope()
-                AppIconButton(
-                    R.drawable.ic_symbol_content_copy,
-                    stringResource(R.string.draft_copy),
-                    {
-                        scope.launch {
-                            clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, FileUploads.withoutPending(draft.text))))
-                            // Android 13 and later show what was copied.
-                            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) onCopied()
-                        }
-                    },
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                AppIconButton(
-                    R.drawable.ic_symbol_delete,
-                    stringResource(R.string.delete),
-                    onDelete,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    fun copy() {
+        scope.launch {
+            clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, FileUploads.withoutPending(draft.text))))
+            // Android 13 and later show what was copied.
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) onCopied()
         }
     }
-}
-
-@Composable
-private fun DraftHeader(conversation: Conversation, realm: RealmState, isSelected: Boolean?) = Row(
-    Modifier.fillMaxWidth()
-        .topicBar()
-        .heightIn(min = 38.dp).padding(horizontal = SidePadding, vertical = 6.dp),
-    horizontalArrangement = Arrangement.spacedBy(6.dp),
-    verticalAlignment = Alignment.CenterVertically,
-) {
-    if (isSelected != null) Checkbox(isSelected, onCheckedChange = null)
-    ConversationLine(conversation, realm)
-}
-
-/** At most [LongestDraft] high, and if there's more, its end fades into the [background]. */
-@Composable
-private fun Modifier.fadingOut(background: Color): Modifier {
-    val longest = with(LocalDensity.current) { LongestDraft.toDp() }
-    return heightIn(max = longest)
-        .drawWithContent {
-            drawContent()
-            if (size.height >= longest.toPx() - 1f) {
-                val fade = 48.dp.toPx()
-                drawRect(
-                    Brush.verticalGradient(listOf(background.copy(alpha = 0f), background), size.height - fade, size.height),
-                    Offset(0f, size.height - fade),
-                    Size(size.width, fade),
-                )
+    WrittenCard(
+        draft.conversation,
+        realm,
+        Times.listStamp(draft.updatedAt, LocalContentEnvironment.current.use24HourTime),
+        draft.text,
+        onClickLabel = stringResource(if (isSelected == null) R.string.draft_open else R.string.draft_select),
+        onClick,
+        modifier,
+        isSelected,
+        onLongClickLabel = stringResource(R.string.draft_select),
+        onLongClick = onLongClick,
+        buttons = if (isSelected != null) {
+            null
+        } else {
+            {
+                AppIconButton(R.drawable.ic_symbol_content_copy, stringResource(R.string.draft_copy), ::copy)
+                AppIconButton(R.drawable.ic_symbol_delete, stringResource(R.string.delete), onDelete)
             }
-        }
-        .clipToBounds()
-        .wrapContentHeight(Alignment.Top, unbounded = true)
+        },
+    ) { if (content != null) MessageContentView(content) else Text(draft.text.trim()) }
 }
