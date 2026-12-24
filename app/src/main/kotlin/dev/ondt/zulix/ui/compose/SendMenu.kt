@@ -50,7 +50,7 @@ internal fun WithSendMenu(
 
     @Composable
     fun action(tool: Tool, isChecked: Boolean? = null, end: (@Composable () -> Unit)? = null) =
-        MenuAction(stringResource(tool.label), tool.icon, toolState(tool).isEnabled, isChecked, end) { onUse(tool) }
+        MenuAction(stringResource(tool.fullLabel), tool.icon, toolState(tool).isEnabled, isChecked, end) { onUse(tool) }
 
     Box {
         button(Modifier.onHold(stringResource(R.string.send_options)) { isOpen = true })

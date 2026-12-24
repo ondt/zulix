@@ -39,6 +39,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -176,9 +177,11 @@ private fun Tile(
     ) {
         AppIcon(tool.icon, tint = colors.primary)
         val label = state.label ?: stringResource(tool.label)
+        val spoken = state.label ?: stringResource(tool.fullLabel)
         val style = MaterialTheme.typography.labelMedium
         Text(
             label,
+            Modifier.semantics { contentDescription = spoken },
             // A long word gets smaller rather than being broken.
             autoSize = TextAutoSize.StepBased(minFontSize = style.fontSize * 0.75f, maxFontSize = style.fontSize),
             textAlign = TextAlign.Center,

@@ -42,6 +42,8 @@ enum class Tool(
     @param:DrawableRes val icon: Int,
     @param:StringRes val label: Int,
     val format: Format? = null,
+    /** What it's called where there's room, and by TalkBack, if [label] is shortened for its tile. */
+    @param:StringRes val fullLabel: Int = label,
 ) {
     PHOTOS("photos", ToolTab.ADD, R.drawable.ic_symbol_image, R.string.tool_photos),
     CAMERA("camera", ToolTab.ADD, R.drawable.ic_symbol_photo_camera, R.string.tool_camera),
@@ -68,11 +70,23 @@ enum class Tool(
     OUTDENT("outdent", ToolTab.FORMAT, R.drawable.ic_symbol_format_indent_decrease, R.string.tool_outdent),
 
     PREVIEW("preview", ToolTab.MORE, R.drawable.ic_symbol_visibility, R.string.tool_preview),
-    SCHEDULE("schedule", ToolTab.MORE, R.drawable.ic_symbol_calendar_today, R.string.tool_schedule),
+    SCHEDULE("schedule", ToolTab.MORE, R.drawable.ic_symbol_calendar_today, R.string.tool_schedule, fullLabel = R.string.schedule_title),
     SEND_TO("send_to", ToolTab.MORE, R.drawable.ic_symbol_forward, R.string.tool_send_to),
-    NEW_MESSAGE("new_message", ToolTab.MORE, R.drawable.ic_symbol_task, R.string.tool_new_message),
+    NEW_MESSAGE(
+        "new_message",
+        ToolTab.MORE,
+        R.drawable.ic_symbol_task,
+        R.string.tool_new_message,
+        fullLabel = R.string.tool_new_message_full,
+    ),
     DRAFTS("drafts", ToolTab.MORE, R.drawable.ic_symbol_description, R.string.drafts),
-    SCHEDULED("scheduled", ToolTab.MORE, R.drawable.ic_symbol_calendar_month, R.string.tool_scheduled),
+    SCHEDULED(
+        "scheduled",
+        ToolTab.MORE,
+        R.drawable.ic_symbol_calendar_month,
+        R.string.tool_scheduled,
+        fullLabel = R.string.tool_scheduled_full,
+    ),
     ENTER_SENDS("enter_sends", ToolTab.MORE, R.drawable.ic_symbol_keyboard_return, R.string.tool_enter_sends),
     HELP("help", ToolTab.MORE, R.drawable.ic_symbol_question_mark, R.string.tool_help),
     ;
