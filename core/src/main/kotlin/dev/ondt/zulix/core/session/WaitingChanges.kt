@@ -588,7 +588,7 @@ internal class WaitingChanges(
             save()
         }
         if (event.propagateMode != "change_all") return
-        val (from, to) = event.topicMove() ?: return
+        val (from, to) = event.topicMove(self) ?: return
         if (from == to) return
         val change = waiting[ChangeKey.Topic(from)] ?: return
         val moved = ChangeKey.Topic(to)

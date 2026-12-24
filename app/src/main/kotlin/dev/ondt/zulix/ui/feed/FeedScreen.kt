@@ -297,6 +297,7 @@ fun FeedScreen(
                     viewModel,
                     realm,
                     isKnownEmpty = state?.feed?.isKnownEmpty == true,
+                    state?.feed?.messages.orEmpty(),
                     onNavigate,
                     takesFocus,
                     onTakesFocus = { takesFocus = it },

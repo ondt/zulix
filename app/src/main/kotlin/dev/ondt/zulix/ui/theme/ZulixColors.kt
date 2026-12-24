@@ -92,6 +92,9 @@ data class ZulixColors(
     val dmPartnersIcon: Color,
     /** The bot icon by a bot's name: the web app's --color-icon-bot (components.css). */
     val botIcon: Color,
+    /** The icon and the background of something to think about before going on, for which Material has no role. */
+    val warning: Color,
+    val warningContainer: Color,
     val presenceActive: Color,
     val presenceIdle: Color,
     val presenceOffline: Color,
@@ -254,6 +257,8 @@ val LightColors = ZulixColors(
     reactionText = hsl(210, 20, 25),
     dmPartnersIcon = hsl(240, 30, 60),
     botIcon = hsl(180, 8, 65),
+    warning = Color(0xFF7A5200), // 5.9:1
+    warningContainer = Color(0xFFF6ECD3),
     presenceActive = Color(0xFF43A35E),
     presenceIdle = Color(0xFFF5B266),
     presenceOffline = Color(0xFFBCC0CF),
@@ -306,6 +311,8 @@ val DarkColors = ZulixColors(
     reactionText = hsl(0, 0, 100, 80),
     dmPartnersIcon = hsl(240, 35, 58),
     botIcon = hsl(180, 5, 50),
+    warning = Color(0xFFF2C76B), // 8.2:1
+    warningContainer = Color(0xFF3A2F14),
     presenceActive = Color(0xFF4CDC75),
     presenceIdle = Color(0xFFAE640A),
     presenceOffline = Color(0xFF545764),

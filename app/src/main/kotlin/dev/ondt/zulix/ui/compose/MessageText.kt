@@ -55,6 +55,15 @@ class MessageText(val uploads: FileUploads, markdown: String = "") {
     /** What its box has to say. */
     internal var notice by mutableStateOf<BoxNotice?>(null)
 
+    /** Those mentioned here, and channels linked, that not everyone concerned can see. */
+    internal var warnings by mutableStateOf<List<ReaderWarning>>(emptyList())
+
+    /** Asks about notifying many people, before it does what was pressed. */
+    internal var question by mutableStateOf<EveryoneQuestion?>(null)
+
+    /** The keys of notices that were read and closed. */
+    internal var closed by mutableStateOf<Set<Any>>(emptySet())
+
     /** Files whose failure was read and closed. */
     internal var hiddenFailures by mutableStateOf<Set<Char>>(emptySet())
 
@@ -97,6 +106,10 @@ class MessageText(val uploads: FileUploads, markdown: String = "") {
         files.clear()
         marked = null
         notice = null
+        warnings = emptyList()
+        question = null
+        // Who the guests are stays known.
+        closed = closed.filterTo(HashSet()) { it is GuestsSeen }
         hiddenFailures = emptySet()
         turn++
         field.setTextAndPlaceCursorAtEnd(withFiles(markdown))

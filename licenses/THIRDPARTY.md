@@ -19,7 +19,7 @@ Apache-2.0, copyright Dropbox, Kandra Labs and contributors.
 | Lucide, through Zulip | 9 drawables, one of them also as a font | ISC (some icons derived from Feather, MIT) |
 | Feather, through Zulip | 5 drawables | MIT (Expat) |
 | Ionicons, through Zulip | 1 drawable | MIT (Expat) |
-| Material Icons and Symbols by Google | 139 drawables | Apache-2.0 |
+| Material Icons and Symbols by Google | 144 drawables | Apache-2.0 |
 | Source Sans 3 and Source Code Pro by Adobe | 3 fonts | OFL-1.1 |
 | Roboto by Google | 2 fonts | OFL-1.1 |
 | KaTeX fonts | 20 fonts | OFL-1.1 |
@@ -215,14 +215,14 @@ Comment: Paths unchanged. The file is named after the symbol: add, add_circle, a
  attach_file, backspace, bar_chart, bug_report, calendar_month, calendar_today, call, campaign,
  chat, chat_bubble, chat_paste_go, check, checklist, chevron_right, close, close_fullscreen,
  cloud_off, code, content_copy, contract, database, dataset_linked, delete, description,
- directions_car, do_not_disturb_on, done_all, download, drag_indicator, eco, edit, edit_calendar,
+ directions_car, do_not_disturb_on, done_all, download, drag_indicator, drive_file_move, eco, edit, edit_calendar,
  edit_note, edit_square, error, filter_alt, flag, folder, format_align_left, format_bold,
  format_indent_decrease, format_indent_increase, format_italic, format_list_bulleted,
- format_list_numbered, format_quote, forward, function, gif_box, group, history,
+ format_list_numbered, format_quote, forward, function, gif_box, group, group_off, history,
  history_toggle_off, image, inbox, info, keyboard, keyboard_arrow_down, keyboard_return,
- lightbulb, link, logout, manage_accounts, mark_chat_read, mark_chat_unread, match_case,
+ lightbulb, link, lock, logout, manage_accounts, manage_search, mark_chat_read, mark_chat_unread, match_case,
  memory, menu, more_horiz, more_vert, movie, music_note, notifications, notifications_off,
- open_in_full, open_in_new, person, photo_camera, public, question_mark, refresh, remove_done,
+ open_in_full, open_in_new, person, person_off, photo_camera, public, question_mark, refresh, remove_done,
  reply, restart_alt, restaurant, schedule, screen_rotation, search, send, sentiment_satisfied,
  settings, smartphone, sports_soccer, star, strikethrough_s, swap_vert, sync_alt, tag, task,
  text_select_start, thumb_up, timer, top_panel_open, topic, tune, unfold_less, unfold_more,

@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Conversation
+import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.session.DirectProblem
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.canWriteIn
@@ -45,6 +46,8 @@ import dev.ondt.zulix.ui.compose.ComposeBox
 import dev.ondt.zulix.ui.compose.EditBox
 import dev.ondt.zulix.ui.compose.NoPostingNotice
 import dev.ondt.zulix.ui.compose.composeTarget
+import dev.ondt.zulix.ui.compose.obstacle
+import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.home.ConversationPath
 import dev.ondt.zulix.ui.home.composeDirectNames
 import dev.ondt.zulix.ui.home.nameStyle
@@ -58,6 +61,7 @@ internal fun FeedBox(
     realm: RealmState,
     /** Whether the feed's own conversation surely has no messages. */
     isKnownEmpty: Boolean,
+    messages: List<Message>,
     onNavigate: (Screen) -> Unit,
     /** Whether the box is to open the keyboard. */
     takesFocus: Boolean,
@@ -96,13 +100,14 @@ internal fun FeedBox(
         )
         return
     }
+    val go = to?.let { { onNavigate(it.toScreen()) } }
     val recipient: (@Composable () -> Unit)? = if (writing.showsRecipient) {
         {
             RecipientRow(
                 to,
                 realm,
                 onChange = { writing.chooseRecipient() },
-                onGo = to?.let { { onNavigate(it.toScreen()) } },
+                onGo = go,
                 onClose = writing::close,
             )
         }
@@ -114,11 +119,20 @@ internal fun FeedBox(
         val problem = (to as? Conversation.Direct)?.let { realm.directProblem(it, isEmpty) }
         Column(Modifier.background(MaterialTheme.colorScheme.surface)) {
             recipient?.invoke()
-            NoPostingNotice(stringResource(problem?.text ?: R.string.cannot_post), drafts) { open(BoxPage.DRAFTS) }
+            val help = LocalContentEnvironment.current.onOpenLink
+            val isRule = problem == DirectProblem.DISABLED || problem == DirectProblem.NOBODY_MAY || problem == DirectProblem.MAY_NOT_START
+            NoPostingNotice(
+                stringResource(problem?.text ?: R.string.cannot_post),
+                drafts,
+                onViewDrafts = { open(BoxPage.DRAFTS) },
+                onLearnMore = { help("/help/restrict-direct-messages") }.takeIf { isRule },
+            )
         }
         LaunchedEffect(takesFocus) { onTakesFocus(false) }
         return
     }
+    val obstacle = realm.obstacle(to, writing.text.markdown, isEmpty)
+    val hasOthers = remember(messages, to) { to != null && messages.any { it.conversation != to } }
     val isQuoting by writing.isQuoting.collectAsStateWithLifecycle()
     ComposeBox(
         writing.text,
@@ -126,8 +140,9 @@ internal fun FeedBox(
         title = { if (to == null) Text(stringResource(R.string.send_to_choose)) else ConversationTitle(to, realm) },
         writing.box,
         realm,
-        // Without a conversation, that's what's missing.
-        isReady = { (to != null).also { if (!it) writing.chooseRecipient() } },
+        to,
+        obstacle,
+        writingNotices(writing, realm, obstacle, hasOthers, isPartial = viewModel.narrow.isPartial && writing.showsRecipient, go),
         writing::send,
         drafts,
         remember(realm.scheduledMessages, to) { if (to == null) 0 else realm.scheduledIn(to).size },

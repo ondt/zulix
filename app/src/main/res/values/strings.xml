@@ -907,7 +907,6 @@
     <string name="settings_tool_order_reset">Reset</string>
 
     <!-- Drafts, mostly in the web app's words -->
-    <string name="view_drafts">View drafts</string>
     <string name="draft_saved">Saved as draft</string>
     <string name="draft_saved_view">View</string>
     <string name="draft_kept">This content remains saved in your drafts.</string>
@@ -1053,6 +1052,51 @@
     <string name="move_done_one">Message moved to <xliff:g id="place">%s</xliff:g>.</string>
     <string name="move_done">Messages moved to <xliff:g id="place">%s</xliff:g>.</string>
     <string name="move_done_open">Open</string>
+
+    <!-- Above the message box, mostly in the web app's words -->
+    <plurals name="notices_more">
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> more</item>
+        <item quantity="other"><xliff:g id="count">%d</xliff:g> more</item>
+    </plurals>
+    <string name="notice_choose">Choose</string>
+    <string name="got_it">Got it</string>
+    <string name="learn_more">Learn more</string>
+    <string name="not_subscribed">You aren\'t subscribed to this channel. You won\'t get notifications of replies.</string>
+    <string name="subscribe">Subscribe</string>
+    <string name="topic_is_resolved">This topic is resolved. You can still send.</string>
+    <string name="notice_unresolve">Unresolve</string>
+    <string name="topic_moved">The topic was moved to <xliff:g id="place">%s</xliff:g>. Your message will go there.</string>
+    <plurals name="guests_here">
+        <item quantity="one"><xliff:g id="name">%s</xliff:g> is a guest in this organization.</item>
+        <item quantity="other"><xliff:g id="names">%s</xliff:g> are guests in this organization.</item>
+    </plurals>
+    <string name="partial_view">This view may not show the whole conversation.</string>
+    <string name="sent_to_muted">You sent this to a muted topic. You won\'t get notifications of replies.</string>
+    <string name="topic_unmute">Unmute topic</string>
+    <string name="fading_explained">Messages of other conversations are faded while you write.</string>
+    <!-- Someone mentioned in a message. -->
+    <string name="reader_not_subscribed"><xliff:g id="name">%s</xliff:g> isn\'t subscribed to this channel and won\'t get a notification.</string>
+    <string name="reader_subscribe">Subscribe them</string>
+    <string name="group_not_subscribed">Nobody in <xliff:g id="group">%s</xliff:g> is subscribed to this channel.</string>
+    <string name="links_private_channel">Not all subscribers of <xliff:g id="here">%1$s</xliff:g> can see <xliff:g id="linked">%2$s</xliff:g>, a private channel.</string>
+    <!-- The mention is one of everyone, such as @all. -->
+    <string name="everyone_not_allowed">You may not use <xliff:g id="mention">%s</xliff:g> in this channel.</string>
+    <string name="everyone_not_allowed_short">You may not mention everyone in this channel</string>
+    <plurals name="everyone_send">
+        <item quantity="one"><xliff:g id="mention">%1$s</xliff:g> notifies <xliff:g id="count">%2$d</xliff:g> person in <xliff:g id="channel">%3$s</xliff:g>. Send it?</item>
+        <item quantity="other"><xliff:g id="mention">%1$s</xliff:g> notifies <xliff:g id="count">%2$d</xliff:g> people in <xliff:g id="channel">%3$s</xliff:g>. Send it?</item>
+    </plurals>
+    <plurals name="everyone_schedule">
+        <item quantity="one"><xliff:g id="mention">%1$s</xliff:g> notifies <xliff:g id="count">%2$d</xliff:g> person in <xliff:g id="channel">%3$s</xliff:g>. Schedule it?</item>
+        <item quantity="other"><xliff:g id="mention">%1$s</xliff:g> notifies <xliff:g id="count">%2$d</xliff:g> people in <xliff:g id="channel">%3$s</xliff:g>. Schedule it?</item>
+    </plurals>
+    <plurals name="everyone_save">
+        <item quantity="one"><xliff:g id="mention">%1$s</xliff:g> notifies <xliff:g id="count">%2$d</xliff:g> person in <xliff:g id="channel">%3$s</xliff:g>. Save it?</item>
+        <item quantity="other"><xliff:g id="mention">%1$s</xliff:g> notifies <xliff:g id="count">%2$d</xliff:g> people in <xliff:g id="channel">%3$s</xliff:g>. Save it?</item>
+    </plurals>
+    <string name="everyone_yes_send">Yes, send</string>
+    <string name="everyone_yes_schedule">Yes, schedule</string>
+    <string name="everyone_yes_save">Yes, save</string>
 
     <!-- Send to: where a message goes -->
     <string name="send_to_title">Send to</string>
@@ -1517,6 +1561,8 @@
     <string name="unseen_report">Couldn\'t report the message: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_remind">Couldn\'t set the reminder: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_schedule">Couldn\'t schedule the message: <xliff:g id="reason">%s</xliff:g></string>
+    <string name="unseen_subscribe">Couldn\'t subscribe to the channel: <xliff:g id="reason">%s</xliff:g></string>
+    <string name="unseen_unresolve">Couldn\'t mark the topic as unresolved: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_snippet">Couldn\'t save the snippet: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_delete_snippet">Couldn\'t delete the snippet: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_delete_reminder">Couldn\'t delete the reminder: <xliff:g id="reason">%s</xliff:g></string>

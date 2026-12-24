@@ -2,6 +2,7 @@ package dev.ondt.zulix.data
 
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.session.OutgoingMessage
+import dev.ondt.zulix.core.session.TopicMove
 import java.time.Instant
 
 /** A message you started writing, for a [conversation] or one still to be chosen. A conversation can have several. */
@@ -17,6 +18,8 @@ data class Drafts(
     val all: List<Draft> = emptyList(),
     /** The messages that drafts are on their way as, by the draft's ID. */
     private val sending: Map<String, Sending> = emptyMap(),
+    /** The ones whose topic someone else moved, which hasn't been told yet. */
+    val moved: Set<String> = emptySet(),
     /** Whether the saved ones are among them. */
     val isLoaded: Boolean = false,
 ) {
@@ -50,7 +53,7 @@ data class Drafts(
     fun with(draft: Draft): Drafts =
         copy(all = if (find(draft.id) == null) all + draft else all.map { if (it.id == draft.id) draft else it })
 
-    fun without(ids: Set<String>): Drafts = copy(all = all.filter { it.id !in ids }, sending = sending - ids)
+    fun without(ids: Set<String>): Drafts = copy(all = all.filter { it.id !in ids }, sending = sending - ids, moved = moved - ids)
 
     fun sendingAs(id: String, localId: String): Drafts = copy(sending = sending + (id to Sending(localId)))
 
@@ -72,6 +75,12 @@ data class Drafts(
     }
 
     /** Drafts go where their topic goes, as in the web app (drafts.ts rename_stream_recipient). */
-    fun moved(from: Conversation.Topic, to: Conversation.Topic): Drafts =
-        copy(all = all.map { if (it.conversation == from) it.copy(conversation = to) else it })
+    fun moved(move: TopicMove): Drafts {
+        val ids = all.filter { it.conversation == move.from }.mapTo(HashSet()) { it.id }
+        if (ids.isEmpty()) return this
+        return copy(
+            all = all.map { if (it.id in ids) it.copy(conversation = move.to) else it },
+            moved = if (move.isYours || move.isResolving) moved - ids else moved + ids,
+        )
+    }
 }

@@ -18,14 +18,18 @@ import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.ScheduledMessage
 import dev.ondt.zulix.core.session.MessageEdit
 import dev.ondt.zulix.core.session.MessageEdits
+import dev.ondt.zulix.core.session.TopicMove
 import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.ui.compose.MessageText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.mapNotNull
@@ -270,7 +274,25 @@ class DraftStore @Inject constructor(
 
     fun onSent(localId: String) = change { it.sent(localId) }
 
-    fun onTopicMoved(from: Conversation.Topic, to: Conversation.Topic) = change { it.moved(from, to) }
+    private val _topicMoves = MutableSharedFlow<TopicMove>(extraBufferCapacity = 16)
+
+    /** Where topics go, for texts that aren't drafts yet. */
+    val topicMoves: SharedFlow<TopicMove> = _topicMoves.asSharedFlow()
+
+    fun onTopicMoved(move: TopicMove) {
+        change { it.moved(move) }
+        _topicMoves.tryEmit(move)
+    }
+
+    /** Whether someone moved the topic of the draft [id], to be told once. */
+    fun takeMoved(id: String): Boolean {
+        var isMoved = false
+        change {
+            isMoved = id in it.moved
+            if (isMoved) it.copy(moved = it.moved - id) else it
+        }
+        return isMoved
+    }
 
     /** Deletes them, and returns them for [restore], or else for [forget]. */
     fun delete(ids: Set<String>): List<Draft> {

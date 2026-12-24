@@ -2,11 +2,14 @@ package dev.ondt.zulix.ui.compose
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,11 +33,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.api.ZulipApi
 import dev.ondt.zulix.core.content.MessageContent
+import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.FileSource
+import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.ServerContent
 import dev.ondt.zulix.ui.components.ServerRequest
 import dev.ondt.zulix.ui.components.TextAction
+import dev.ondt.zulix.ui.components.pillFieldColor
 import dev.ondt.zulix.ui.feed.EmojiChoices
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -46,6 +52,7 @@ class MessageBoxParts(
     val state: MessageBoxState,
     val settings: ComposeSettings,
     val suggestions: SuggestionData,
+    val checks: MessageChecks,
     val emoji: EmojiChoices,
     /** Has the server format a message. */
     val preview: (String) -> ServerContent<MessageContent>,
@@ -69,6 +76,7 @@ internal fun MessageBoxOrPreview(
     realm: RealmState,
     focus: FocusRequester,
     header: @Composable () -> Unit = {},
+    notices: List<Notice> = emptyList(),
     /** Where the message goes, right above the text. */
     recipient: @Composable () -> Unit = {},
 ) {
@@ -79,10 +87,11 @@ internal fun MessageBoxOrPreview(
     val addFiles = { files: List<FileSource> -> text.add(files, limit) }
     val headers = @Composable {
         header()
-        BoxNotices(text, realm.maxUploadSize, { addFiles(listOf(it)) }, { text.retry(it, limit) }) { huge ->
+        val others = boxNotices(text, realm.maxUploadSize, { addFiles(listOf(it)) }, { text.retry(it, limit) }) { huge ->
             val conversion = PasteConversion(realm, huge.pasted, huge.html, text.field.writing, text.uploads.realmUrl)
             parts.scope.launch { text.paste(conversion.await() ?: huge.pasted) }
         }
+        Notices(notices + others)
         recipient()
     }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -97,17 +106,17 @@ internal fun MessageBoxOrPreview(
             },
             onBack = { state.preview = null },
             onSend = {
-                if (text.hasAllFiles) {
+                if (!text.hasAllFiles) {
+                    text.explainFiles()
+                } else if (use.isReadyTo(use.purpose)) {
                     state.collapse()
                     keyboard?.hide()
                     use.onSend()
-                } else {
-                    text.explainFiles()
                 }
             },
             use.isSendable,
             use.sendIcon,
-            waitsFor = whyNotSendable(text),
+            waitsFor = whyNotSendable(text) ?: use.waitsFor,
             headers,
         )
         return
@@ -135,6 +144,7 @@ internal fun MessageBoxOrPreview(
         entersSend,
         realm,
         parts.suggestions,
+        parts.checks,
         parts.emoji,
         focus,
         addFiles,
@@ -159,14 +169,18 @@ internal fun whyNotSendable(text: MessageText): String? = when {
 
 /** The box to write a new message in. */
 @Composable
-fun ComposeBox(
+internal fun ComposeBox(
     text: MessageText,
     placeholder: AnnotatedString,
     title: @Composable () -> Unit,
     parts: MessageBoxParts,
     realm: RealmState,
-    /** Whether the message can go now. If not, this says why. */
-    isReady: () -> Boolean,
+    /** Null while that's still to be chosen. */
+    to: Conversation?,
+    /** What keeps the message from being sent. */
+    obstacle: Obstacle?,
+    /** What else there is to say about writing here. */
+    notices: List<Notice>,
     onSend: (String) -> Unit,
     drafts: Int,
     /** The messages for later that go here. */
@@ -187,24 +201,52 @@ fun ComposeBox(
         val written = text.markdown.trim()
         return ScheduleForm(parts.newRequest(R.string.unseen_schedule)) { parts.schedule(written, it) }.also { state.schedule = it }
     }
+    fun send() {
+        val written = text.markdown.trim()
+        text.show("")
+        onSend(written)
+    }
+
+    fun schedule(at: Instant?) {
+        val form = newSchedule()
+        if (at == null) form.isOpen = true else form.schedule(at)
+    }
+
+    fun isReadyTo(purpose: Purpose, at: Instant? = null): Boolean {
+        when {
+            to == null -> onSendTo()
+            obstacle != null -> text.closed -= obstacle
+            realm.asksAboutEveryone(to, text.markdown) -> text.question = EveryoneQuestion(purpose, at)
+            else -> return true
+        }
+        return false
+    }
+
+    val checked = checkNotices(text, to, realm, parts.checks, obstacle) { question ->
+        text.question = null
+        if (question.purpose == Purpose.SCHEDULE) return@checkNotices schedule(question.at)
+        state.collapse()
+        send()
+    }
+    val unscheduled = (text.notice as? BoxNotice.Unscheduled)?.let { notice ->
+        unscheduledNotice(notice.at, isBusy = state.schedule?.isRunning == true, { text.notice = null }) { at ->
+            if (isReadyTo(Purpose.SCHEDULE, at)) schedule(at)
+        }
+    }
     MessageBoxOrPreview(
         text,
         MessageBoxUse(
             label = placeholder.text,
             placeholder = placeholder,
             title = title,
-            onSend = {
-                if (isReady()) {
-                    val written = text.markdown.trim()
-                    text.show("")
-                    onSend(written)
-                }
-            },
+            isReadyTo = ::isReadyTo,
+            onSend = ::send,
             isSendable = text.field.text.isNotBlank(),
+            waitsFor = obstacle?.let { stringResource(it.text) },
             drafts = drafts,
             onPreview = { parts.state.preview = parts.preview(text.previewed) },
             onOpen = onOpen,
-            onSchedule = { if (isReady()) newSchedule().isOpen = true },
+            onSchedule = { schedule(null) },
             onSendTo = onSendTo,
             onStartNew = onStartNew,
         ),
@@ -214,14 +256,8 @@ fun ComposeBox(
         header = {
             if (scheduled > 0 && !state.isExpanded) ScheduledHere(scheduled) { onOpen(BoxPage.SCHEDULED) }
             if (isQuoting) QuotingNotice()
-            (text.notice as? BoxNotice.Unscheduled)?.let { notice ->
-                UnscheduledNotice(notice.at, isBusy = state.schedule?.isRunning == true, { text.notice = null }) { at ->
-                    if (!isReady()) return@UnscheduledNotice
-                    val form = newSchedule()
-                    if (at == null) form.isOpen = true else form.schedule(at)
-                }
-            }
         },
+        notices = notices + checked + listOfNotNull(unscheduled),
         // Expanded, the title says it.
         recipient = { if (!state.isExpanded) recipient?.invoke() },
     )
@@ -240,25 +276,32 @@ fun ComposeBox(
 }
 
 /**
- * In place of the compose box where you may not post, such as in an archived channel: the web app's
- * disabled reply button, with the [reason] it gives in a tooltip. What you wrote before is still in
- * the drafts, and in the compose box once you may post again.
+ * In place of the box where you may not write. Like the web app's disabled reply button, with the [reason] it gives in a
+ * tooltip. What you wrote before is still in the drafts, and in the box once you may write again.
  */
 @Composable
-fun NoPostingNotice(reason: String, draftCount: Int, onViewDrafts: () -> Unit) = Row(
-    // As tall as the compose box with a line of text.
-    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).navigationBarsPadding()
-        .heightIn(min = 72.dp).padding(horizontal = 16.dp),
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
-    verticalAlignment = Alignment.CenterVertically,
+fun NoPostingNotice(reason: String, draftCount: Int, onViewDrafts: () -> Unit, onLearnMore: (() -> Unit)? = null) = Column(
+    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).navigationBarsPadding().padding(8.dp)
+        // As the pill of the text.
+        .background(pillFieldColor(isActive = false), RoundedCornerShape(28.dp)).padding(start = 20.dp, end = 12.dp),
 ) {
-    Text(
-        reason,
-        Modifier.weight(1f).padding(vertical = 8.dp),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        style = MaterialTheme.typography.bodyMedium,
-    )
-    if (draftCount > 0) TextAction(stringResource(R.string.view_drafts), onViewDrafts)
+    val drafts = @Composable { if (draftCount > 0) TextAction(stringResource(R.string.tool_drafts, draftCount), onViewDrafts) }
+    Row(Modifier.heightIn(min = 56.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+        AppIcon(R.drawable.ic_symbol_lock, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            reason,
+            Modifier.weight(1f).padding(vertical = 8.dp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        if (onLearnMore == null) drafts()
+    }
+    if (onLearnMore != null) {
+        FlowRow(Modifier.fillMaxWidth(), Arrangement.End) {
+            drafts()
+            TextAction(stringResource(R.string.learn_more), onLearnMore)
+        }
+    }
 }
 
 @Composable

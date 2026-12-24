@@ -117,8 +117,12 @@ class MessageBoxUse(
     val placeholder: AnnotatedString,
     /** Over the text of an expanded box: the conversation it goes to. */
     val title: @Composable () -> Unit,
+    /** Whether that can be done with the text now. If not, the box says why from then on, or asks first. */
+    val isReadyTo: (Purpose) -> Boolean,
     val onSend: () -> Unit,
     val isSendable: Boolean,
+    /** Why Send doesn't work yet, for TalkBack. Null if it does. */
+    val waitsFor: String? = null,
     val drafts: Int,
     /** The text can't be changed now. */
     val isReadOnly: Boolean = false,
@@ -132,7 +136,10 @@ class MessageBoxUse(
     val onSendTo: (() -> Unit)? = null,
     /** Keeps the text as a draft and starts a new message. Null where there's none to keep. */
     val onStartNew: (() -> Unit)?,
-)
+) {
+    /** What the box's button does. */
+    val purpose get() = if (sendIcon == null) Purpose.SEND else Purpose.SAVE
+}
 
 /**
  * The box to write a message in: a pill with the text, and in the keyboard's place a tray of tools or
@@ -150,6 +157,7 @@ fun MessageBox(
     entersSend: Boolean,
     realm: RealmState,
     suggestions: SuggestionData,
+    checks: MessageChecks,
     emoji: EmojiChoices,
     focus: FocusRequester,
     onAddFiles: (List<FileSource>) -> Unit,
@@ -173,7 +181,7 @@ fun MessageBox(
     var showsEmojiSheet by remember { mutableStateOf(false) }
     var openMenuOf by remember { mutableStateOf<Char?>(null) }
     var renamed by remember { mutableStateOf<AttachedFile?>(null) }
-    val waitsFor = whyNotSendable(message)
+    val waitsFor = whyNotSendable(message) ?: use.waitsFor
 
     fun openKeyboard() {
         focus.requestFocus()
@@ -193,6 +201,7 @@ fun MessageBox(
     fun send() {
         if (!isSendable) return
         if (!message.hasAllFiles) return message.explainFiles()
+        if (!use.isReadyTo(use.purpose)) return
         state.isExpanded = false
         use.onSend()
     }
@@ -279,7 +288,11 @@ fun MessageBox(
             Tool.SCHEDULE -> if (isSendable) {
                 state.close()
                 keyboard?.hide()
-                if (message.hasAllFiles) use.onSchedule?.invoke() else message.explainFiles()
+                if (!message.hasAllFiles) {
+                    message.explainFiles()
+                } else if (use.isReadyTo(Purpose.SCHEDULE)) {
+                    use.onSchedule?.invoke()
+                }
             }
 
             Tool.SEND_TO -> {
@@ -360,6 +373,7 @@ fun MessageBox(
                         openForm(widget)
                     } else {
                         text.complete(query, it)
+                        checks.onPicked(message, it)
                         state.asksToGoOn = it is Suggestion.InChannel
                     }
                 })

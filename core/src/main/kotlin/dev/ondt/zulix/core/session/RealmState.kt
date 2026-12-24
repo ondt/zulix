@@ -32,6 +32,7 @@ import dev.ondt.zulix.core.model.UserGroup
 import dev.ondt.zulix.core.model.UserSettings
 import dev.ondt.zulix.core.model.UserStatus
 import dev.ondt.zulix.core.model.groupIdsOf
+import dev.ondt.zulix.core.model.unresolved
 import kotlinx.collections.immutable.PersistentMap
 import kotlinx.collections.immutable.PersistentSet
 import kotlinx.collections.immutable.persistentHashMapOf
@@ -179,6 +180,15 @@ data class RealmState(
     fun leavesOut(conversation: Conversation, narrow: Narrow): Boolean = when (narrow) {
         Narrow.CombinedFeed -> isMuted(conversation)
         Narrow.Mentions, Narrow.AllDirect, Narrow.Reactions -> conversation is Conversation.Direct && isMuted(conversation)
+        else -> false
+    }
+
+    /** Whether a feed shows whatever is written to [conversation]. False where that depends on more than the conversation. */
+    fun showsAllOf(conversation: Conversation, narrow: Narrow): Boolean = !leavesOut(conversation, narrow) && when (narrow) {
+        is Narrow.InConversation -> narrow.conversation == conversation
+        is Narrow.InChannel -> (conversation as? Conversation.Topic)?.channelId == narrow.channelId
+        Narrow.CombinedFeed -> true
+        Narrow.AllDirect -> conversation is Conversation.Direct
         else -> false
     }
 
@@ -585,10 +595,16 @@ internal fun Event.UpdateMessage.movedTo(): Conversation.Topic? {
  * From where to where the topic itself went, or null if at most single messages moved: the web
  * app's going_forward_change (message_events.ts), which takes drafts along.
  */
-internal fun Event.UpdateMessage.topicMove(): Pair<Conversation.Topic, Conversation.Topic>? {
+internal fun Event.UpdateMessage.topicMove(selfUserId: Int): TopicMove? {
     if (propagateMode != "change_later" && propagateMode != "change_all") return null
     val from = Conversation.Topic(channelId ?: return null, origTopic ?: return null)
-    return movedTo()?.let { from to it }
+    return movedTo()?.let { TopicMove(from, it, isYours = userId == selfUserId) }
+}
+
+/** A topic that went to another name or channel. */
+data class TopicMove(val from: Conversation.Topic, val to: Conversation.Topic, val isYours: Boolean) {
+    /** Whether it was only marked as resolved, or that was taken back. */
+    val isResolving get() = from.unresolved() == to.unresolved()
 }
 
 /** Whether a topic was only resolved or unresolved, which doesn't count as moving its messages. */

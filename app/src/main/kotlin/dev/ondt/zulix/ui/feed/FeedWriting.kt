@@ -5,12 +5,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import dev.ondt.zulix.core.api.Anchor
+import dev.ondt.zulix.core.api.PropagateMode
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.content.messageLink
 import dev.ondt.zulix.core.content.parseMessageContent
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Message
+import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.ScheduledMessage
+import dev.ondt.zulix.core.model.TopicVisibility
+import dev.ondt.zulix.core.model.unresolved
+import dev.ondt.zulix.core.session.TopicMove
 import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.core.session.canWriteIn
 import dev.ondt.zulix.data.Account
@@ -24,6 +30,7 @@ import dev.ondt.zulix.ui.compose.BoxNotice
 import dev.ondt.zulix.ui.compose.ComposeSettings
 import dev.ondt.zulix.ui.compose.MessageBoxParts
 import dev.ondt.zulix.ui.compose.MessageBoxState
+import dev.ondt.zulix.ui.compose.MessageChecks
 import dev.ondt.zulix.ui.compose.MessageText
 import dev.ondt.zulix.ui.compose.QuotedMessage
 import dev.ondt.zulix.ui.compose.SendToForm
@@ -113,6 +120,7 @@ class FeedWriting(
             SuggestionData(session, { if (isEditing()) home() else to }, scope) {
                 messages().asReversed().map { it.senderId }.distinct()
             },
+            MessageChecks(session, { if (isEditing()) home() else to }, scope, newRequest),
             EmojiChoices(session, scope),
             ::preview,
             ::schedule,
@@ -150,12 +158,23 @@ class FeedWriting(
                 if (writings != null || !isGone) saveDraft(text) else savedText = text
             }
         }
+        scope.launch(Dispatchers.Main) { drafts.topicMoves.collect(::follow) }
+    }
+
+    /** Where the text goes was moved: it goes along, as its draft does. */
+    private fun follow(move: TopicMove) {
+        val before = elsewhere?.takeIf { it.conversation == move.from } ?: return
+        elsewhere = Recipient(move.to, before.isPicked).takeIf { move.to != home() }
+        draftId?.let(drafts::takeMoved)
+        if (!move.isYours && !move.isResolving && text.field.text.isNotBlank()) text.notice = BoxNotice.Moved(move.to)
     }
 
     private fun show(draft: Draft?): Boolean {
         draftId = draft?.id
         text.show(draft?.text.orEmpty())
         savedText = text.markdown
+        val topic = draft?.conversation as? Conversation.Topic
+        if (topic != null && drafts.takeMoved(draft.id)) text.notice = BoxNotice.Moved(topic)
         return draft != null
     }
 
@@ -289,6 +308,7 @@ class FeedWriting(
         drafts.send(draftId, conversation, text, localId)
         draftId = null
         session.send(text, conversation, localId)
+        session.state.value?.let { guestsIn(conversation, it) }?.let { this.text.closed += it }
         if (elsewhere != null) {
             leave()
             tell(FeedEffect.SentElsewhere(conversation))
@@ -317,6 +337,36 @@ class FeedWriting(
         saveDraft(text.markdown)
         elsewhere = Recipient(message.conversation)
         openChosenDraft(message.conversation)
+    }
+
+    /** Takes back that [topic] is resolved. One without messages only gets another name here. */
+    suspend fun unresolve(topic: Conversation.Topic) {
+        val message = messages().lastOrNull { it.conversation == topic }?.id
+            ?: session.api.messages(Narrow.InConversation(topic), account.userId, Anchor.Newest, before = 1, after = 0).messages.lastOrNull()?.id
+        if (message != null) {
+            session.api.moveMessages(message, PropagateMode.ALL, topic.unresolved().topic)
+        } else if (to == topic) {
+            writeTo(topic.unresolved())
+        }
+    }
+
+    suspend fun unmute(topic: Conversation.Topic) = session.setTopicVisibility(topic, TopicVisibility.UNMUTED)
+
+    /** The server's name for the explanation that other conversations are faded. */
+    internal val fadingStep: String
+        get() = if (home() == null) "interleaved_view_messages_fading" else "non_interleaved_view_messages_fading"
+
+    /** The explanation [step] was read. */
+    fun markRead(step: String) {
+        scope.launch {
+            try {
+                session.api.markOnboardingStepRead(step)
+            } catch (e: IOException) {
+                tell(FeedEffect.Failed(e))
+            } catch (e: ZulipException) {
+                tell(FeedEffect.Failed(e))
+            }
+        }
     }
 
     /** A quote's Markdown is taking a while to come. */

@@ -1,5 +1,6 @@
 package dev.ondt.zulix.ui.compose
 
+import android.content.ClipData
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,10 +15,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
@@ -30,6 +34,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.api.ZulipException
+import dev.ondt.zulix.core.compose.mentionOfEveryone
 import dev.ondt.zulix.core.session.MessageEdit
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.components.AppIcon
@@ -39,6 +44,7 @@ import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.errorMessage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import java.time.Instant
 import kotlin.time.Duration
 
@@ -77,6 +83,11 @@ fun EditBox(
     val saving = stringResource(R.string.edit_saving)
     // Another edit has another undo history, scroll position and cursor.
     key(edit.id, isLoaded) {
+        val to = edit.message.conversation
+        val written = text.markdown
+        // Those it notified already don't count again (message_edit.ts save_message_row_edit).
+        val isNew = remember(edit.source) { mentionOfEveryone(edit.source.orEmpty()) == null }
+        val obstacle = realm.obstacle(to, written, isKnownEmpty = false).takeIf { isNew && it == Obstacle.MAY_NOT_MENTION_EVERYONE }
         MessageBoxOrPreview(
             text,
             MessageBoxUse(
@@ -90,7 +101,16 @@ fun EditBox(
                     },
                 ),
                 title = title,
+                isReadyTo = {
+                    when {
+                        obstacle != null -> text.closed -= obstacle
+                        isNew && realm.asksAboutEveryone(to, text.markdown) -> text.question = EveryoneQuestion(it)
+                        else -> return@MessageBoxUse true
+                    }
+                    false
+                },
                 onSend = { onSave(text.markdown) },
+                waitsFor = obstacle?.let { stringResource(it.text) },
                 isSendable = isLoaded && !edit.isSaving && !edit.isDeleted && timeLeft != Duration.ZERO,
                 drafts = drafts,
                 isReadOnly = !isLoaded || edit.isSaving,
@@ -108,13 +128,18 @@ fun EditBox(
             parts,
             realm,
             focus,
-            header = { EditBanner(edit, timeLeft, onCancel, onRetry) },
+            header = { EditBanner(edit, timeLeft, text, onCancel, onRetry) },
+            notices = checkNotices(text, to, realm, parts.checks, obstacle) {
+                text.question = null
+                parts.state.collapse()
+                onSave(text.markdown)
+            },
         )
     }
 }
 
 @Composable
-private fun EditBanner(edit: MessageEdit, timeLeft: Duration?, onCancel: () -> Unit, onRetry: () -> Unit) = Row(
+private fun EditBanner(edit: MessageEdit, timeLeft: Duration?, text: MessageText, onCancel: () -> Unit, onRetry: () -> Unit) = Row(
     Modifier.fillMaxWidth().padding(start = 28.dp, end = 12.dp),
     horizontalArrangement = Arrangement.spacedBy(12.dp),
     verticalAlignment = Alignment.CenterVertically,
@@ -155,6 +180,15 @@ private fun EditBanner(edit: MessageEdit, timeLeft: Duration?, onCancel: () -> U
         } else if (timeLeft != null && !edit.isDeleted) {
             Text(timerText(timeLeft), color = MaterialTheme.colorScheme.onSurfaceVariant, style = small)
         }
+    }
+    if (timeLeft == Duration.ZERO && edit.source != null) {
+        val clipboard = LocalClipboard.current
+        val scope = rememberCoroutineScope()
+        // Without the files that didn't get to the server.
+        TextAction(
+            stringResource(R.string.action_copy),
+            { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, text.copied(text.field.text)))) } },
+        )
     }
     if (edit.source == null && edit.error != null) TextAction(stringResource(R.string.retry), onRetry)
     // As in the web app, not while saving.

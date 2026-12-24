@@ -160,7 +160,7 @@ class ZulipSession(
     /** For messages that help find out why something didn't work, for debugging only. */
     private val debugLog: (String) -> Unit = {},
     /** Called when a topic went from the first place to the second, with the messages to come. */
-    private val onTopicMoved: (Conversation.Topic, Conversation.Topic) -> Unit = { _, _ -> },
+    private val onTopicMoved: (TopicMove) -> Unit = {},
     /** Called with the local ID of a message once the server has it, maybe twice, just before it leaves [outgoing]. */
     private val onSent: (String) -> Unit = {},
     /** Where [state] is kept for the next start to open from, or null to always ask the server first. */
@@ -874,7 +874,7 @@ class ZulipSession(
                     val isGone = event !is Event.ChannelsDeleted || event.channelIds.none { state.channel(it) != null }
                     // The state is newer than the event, so what the channel was before isn't known.
                     if (isGone) store.onChannels(event, { state.channels[it]?.isPrivate == true }) { null }
-                    (event as? Event.UpdateMessage)?.topicMove()?.let { (from, to) -> onTopicMoved(from, to) }
+                    (event as? Event.UpdateMessage)?.topicMove(state.selfUserId)?.let(onTopicMoved)
                 }
             }
         }
@@ -1366,7 +1366,7 @@ class ZulipSession(
 
             is Event.UpdateMessage -> {
                 store.fetchMovedIn(api, after.selfUserId)
-                event.topicMove()?.let { (from, to) -> onTopicMoved(from, to) }
+                event.topicMove(after.selfUserId)?.let(onTopicMoved)
             }
 
             is Event.Submessage -> onSubmessage(event, after.selfUserId)
