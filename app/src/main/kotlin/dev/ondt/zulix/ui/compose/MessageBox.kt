@@ -508,6 +508,7 @@ fun MessageBox(
         lineHeight = { typed.lineHeight.toDp() },
         roomHeight = room::height,
         fullRoomHeight = room::fullHeight,
+        navigationBar = room::navigationBar,
         opened = { opened.value.coerceIn(0f, 1f) },
         above = roomAbove,
         modifier = modifier.background(MaterialTheme.colorScheme.surface),
@@ -1010,6 +1011,8 @@ private fun BoxLayout(
     roomHeight: () -> Int,
     /** The same once the keyboard is open. */
     fullRoomHeight: () -> Int,
+    /** What of it is the navigation bar. */
+    navigationBar: () -> Int,
     /** How far the emoji picker is open, from 0 to 1. */
     opened: () -> Float,
     above: RoomAbove,
@@ -1051,12 +1054,15 @@ private fun BoxLayout(
     val inset = PillInset.roundToPx()
     val button = ButtonSize.roundToPx()
     val least = PillHeight.roundToPx()
-    val room = roomHeight().coerceAtMost((height - least - margin * 2).coerceAtLeast(0))
+    val mostRoom = (height - least - margin * 2).coerceAtLeast(0)
+    val room = roomHeight().coerceAtMost(mostRoom)
+    val full = fullRoomHeight()
 
     val bar = topBars.measureAll(wide)
     val head = headers.measureAll(wide)
     val foot = belows.measureAll(wide)
-    val trayNow = trays.measureAll(Constraints.fixed(width, room))
+    // It comes up whole, as the keyboard does, instead of growing with its room.
+    val trayNow = trays.measureAll(Constraints.fixed(width, full.coerceIn(room, mostRoom)))
     val any = Constraints()
     val startButtons = starts.measureAll(any)
     val endButtons = ends.measureAll(any)
@@ -1072,7 +1078,6 @@ private fun BoxLayout(
     val finderHeight = finderNow.sumHeight()
     above.height = height - bar.sumHeight() - head.sumHeight() - least - margin * 2
     // Its top stays where it is while the keyboard moves, and while it's typed what to find.
-    val full = fullRoomHeight()
     val between = height - bar.sumHeight() - finderHeight - margin * 2 - full
     val pickerHeight = if (pickers.isEmpty()) {
         0
@@ -1124,7 +1129,10 @@ private fun BoxLayout(
 
     layout(width, total) {
         var y = total - room
-        trayNow.fastForEach { it.place(0, y) }
+        val roomTop = y
+        // Never behind the navigation bar's buttons.
+        val trayShown = (room - navigationBar()).coerceAtLeast(0).toFloat()
+        trayNow.fastForEach { it.placeWithLayer(0, roomTop) { cutTo(0f, trayShown) } }
         y -= foot.sumHeight()
         foot.fastForEach { it.place(0, y) }
         y -= margin + pillHeight
