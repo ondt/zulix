@@ -96,8 +96,16 @@ private fun emojiEnd(line: String, start: Int): Int {
     }
 }
 
-private fun codeOf(written: String): String =
-    written.codePoints().filter { it != LOOK.code }.toArray().joinToString("-") { "%04x".format(it) }
+private fun codeOf(written: String): String = buildString {
+    var at = 0
+    while (at < written.length) {
+        val point = written.codePointAt(at)
+        at += Character.charCount(point)
+        if (point == LOOK.code) continue
+        if (isNotEmpty()) append('-')
+        append(point.toString(16).padStart(4, '0'))
+    }
+}
 
 /** The first character over ASCII that's an emoji. */
 private const val FIRST = '\u00A9'

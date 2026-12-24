@@ -18,6 +18,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.util.fastForEach
 import androidx.compose.ui.util.fastForEachIndexed
@@ -68,6 +69,7 @@ internal fun EmojiPictures(
     val context = LocalContext.current
     val pixels = sizes.emojiWidth.roundToInt()
     val pictures = remember(context, pixels) { Pictures(context, pixels) }
+    val emojiPlaces = remember(sizes) { EmojiPlaces(pixels) }
     val urls = remember(realm.settings.emojiset) { HashMap<String, String?>() }
 
     /** The picture that comes with the app, if that's the one to draw. */
@@ -98,7 +100,7 @@ internal fun EmojiPictures(
         modifier.clipToBounds().drawWithCache {
             val result = layout()
             val places = result?.let { shownIn(it.layoutInput.text.text) }.orEmpty().mapNotNull { (at, emoji) ->
-                bundledUrl(emoji)?.let { it to result!!.placeOf(at, pixels) }
+                bundledUrl(emoji)?.let { it to emojiPlaces.of(at, result!!) }
             }
             onDrawBehind {
                 places.fastForEach { (url, place) ->
@@ -114,21 +116,40 @@ internal fun EmojiPictures(
         val views = measurables.map { it.measure(Constraints(maxWidth = pixels, maxHeight = pixels)) }
         layout(constraints.maxWidth, constraints.maxHeight) {
             views.fastForEachIndexed { index, view ->
-                val place = places.getOrNull(index)?.let { result?.placeOf(it.first, pixels) } ?: return@fastForEachIndexed
+                val place = places.getOrNull(index)?.let { (at) -> result?.let { emojiPlaces.of(at, it) } } ?: return@fastForEachIndexed
                 view.place(place.x.roundToInt(), place.y.roundToInt() - scroll.value)
             }
         }
     }
 }
 
-/** For a picture [pixels] square of what starts at [at]: in the middle of its room and of the line. On whole pixels, to stay sharp. */
-private fun TextLayoutResult.placeOf(at: Int, pixels: Int): Offset {
-    val line = getLineForOffset(at)
-    val room = getBoundingBox(at)
-    return Offset(
-        ((room.left + room.right - pixels) / 2).roundToInt().toFloat(),
-        ((getLineTop(line) + getLineBottom(line) - pixels) / 2).roundToInt().toFloat(),
-    )
+/**
+ * Where pictures [pixels] square are, for a text of one width. A layout measures the whole line for each, which takes
+ * most of a frame with a hundred of them. As typing changes only a line or two, what's known of the others stays.
+ */
+private class EmojiPlaces(private val pixels: Int) {
+    private val byLine = HashMap<Pair<String, ResolvedTextDirection>, HashMap<Int, Float>>()
+
+    /** That of what starts at [at]: in the middle of its room and of the line. On whole pixels, to stay sharp. */
+    fun of(at: Int, layout: TextLayoutResult): Offset {
+        val line = layout.getLineForOffset(at)
+        val start = layout.getLineStart(line)
+        val text = layout.layoutInput.text.text.substring(start, layout.getLineEnd(line))
+
+        fun left() = layout.getBoundingBox(at).let { room -> ((room.left + room.right - pixels) / 2).roundToInt().toFloat() }
+        // A file's name can get another width.
+        val left = if (text.any { it in FILE_CHARACTERS }) {
+            left()
+        } else {
+            if (byLine.size > MOST_LINES) byLine.clear()
+            byLine.getOrPut(text to layout.getParagraphDirection(at)) { HashMap() }.getOrPut(at - start, ::left)
+        }
+        return Offset(left, ((layout.getLineTop(line) + layout.getLineBottom(line) - pixels) / 2).roundToInt().toFloat())
+    }
+
+    private companion object {
+        const val MOST_LINES = 1000
+    }
 }
 
 /** Those that come with the app, [pixels] square. */
