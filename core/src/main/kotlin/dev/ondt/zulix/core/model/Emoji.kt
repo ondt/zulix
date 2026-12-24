@@ -30,6 +30,9 @@ class Emoji(val type: String, val code: String, val name: String) {
         const val EXTRA = "zulip_extra_emoji"
 
         private const val ASTERISK_KEY = "002a-20e3"
+
+        /** The only one of all servers that's [written] as its name. */
+        val asteriskKey = Emoji(UNICODE, ASTERISK_KEY, "asterisk")
         val zulip = Emoji(EXTRA, "zulip", "zulip")
 
         /** The web app's short list. */

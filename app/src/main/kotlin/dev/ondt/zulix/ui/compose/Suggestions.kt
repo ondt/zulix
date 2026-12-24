@@ -74,9 +74,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
-/** As [SuggestionData.emojiNames], from what the session has without fetching anything. */
+/**
+ * As [SuggestionData.emojiNames], from what the session has without fetching anything. That's at least each one that the
+ * app writes as its name.
+ */
 internal fun ZulipSession.emojiNames(): Map<String, Emoji> =
-    lastPickerEmoji.orEmpty().standardByName() + state.value?.customByName().orEmpty()
+    mapOf(Emoji.asteriskKey.name to Emoji.asteriskKey) + lastPickerEmoji.orEmpty().standardByName() + state.value?.customByName().orEmpty()
 
 private fun List<EmojiSection>.standardByName(): Map<String, Emoji> =
     allChoices().filter { it.emoji.type != Emoji.CUSTOM }.flatMap { choice ->
