@@ -82,10 +82,15 @@ fun AppBottomSheet(
  * its content, as [AppBottomSheet] does.
  *
  * [content] gets how much of its shrinking for a back gesture Material's sheet has done, from 0 to
- * 1, for what moves along with it: the sheet keeps that to itself.
+ * 1, for what moves along with it: the sheet keeps that to itself. [shrinksOnBack] is asked as a
+ * gesture starts, and is false while something in the sheet takes back instead.
  */
 @Composable
-fun SheetWindow(onDismissRequest: () -> Unit, content: @Composable (backShrinking: () -> Float) -> Unit) = Dialog(
+fun SheetWindow(
+    onDismissRequest: () -> Unit,
+    shrinksOnBack: () -> Boolean = { true },
+    content: @Composable (backShrinking: () -> Float) -> Unit,
+) = Dialog(
     onDismissRequest,
     // Back goes to the sheet's own handler.
     DialogProperties(
@@ -98,7 +103,7 @@ fun SheetWindow(onDismissRequest: () -> Unit, content: @Composable (backShrinkin
 ) {
     val view = LocalView.current
     val isDark = ZulixTheme.colors.isDark
-    val back = rememberWindowBack()
+    val back = rememberWindowBack(shrinksOnBack)
     SideEffect {
         val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
         // The sheet has its own animation, and what's behind it must not move or fade with the window.
@@ -118,9 +123,9 @@ fun SheetWindow(onDismissRequest: () -> Unit, content: @Composable (backShrinkin
 }
 
 @Composable
-private fun rememberWindowBack(): WindowBack {
+private fun rememberWindowBack(shrinksSheet: () -> Boolean = { true }): WindowBack {
     val scope = rememberCoroutineScope()
-    return remember { WindowBack(scope) }
+    return remember { WindowBack(scope, shrinksSheet) }
 }
 
 /**
@@ -139,7 +144,7 @@ private fun rememberWindowBack(): WindowBack {
  *  just cancelled, so the sheet stayed shrunk. It still does in 1.5.0 and 1.6.0-alpha03.
  */
 @Stable
-internal class WindowBack(private val scope: CoroutineScope) : NavigationEventDispatcherOwner {
+internal class WindowBack(private val scope: CoroutineScope, private val shrinksSheet: () -> Boolean) : NavigationEventDispatcherOwner {
     override val navigationEventDispatcher = NavigationEventDispatcher()
     private var isButton = false
 
@@ -149,6 +154,7 @@ internal class WindowBack(private val scope: CoroutineScope) : NavigationEventDi
     /** How much the gesture has shrunk the sheet, from 0 to 1. After it went through, it goes back to 0 as the sheet moves on. */
     var shrinking by mutableFloatStateOf(0f)
         private set
+    private var isShrinking = false
 
     /** Runs after a gesture is let go, until its cancel is passed on. */
     private var settling: Job? = null
@@ -213,13 +219,18 @@ internal class WindowBack(private val scope: CoroutineScope) : NavigationEventDi
             windowBack.isBackEnabled = hasEnabledHandlers
         }
         fun started(event: NavigationEvent) {
-            shrinking = SheetBackEasing.transform(event.progress)
+            isShrinking = shrinksSheet()
+            shrink(event)
             dispatchOnBackStarted(event)
         }
 
         fun progressed(event: NavigationEvent) {
-            shrinking = SheetBackEasing.transform(event.progress)
+            shrink(event)
             dispatchOnBackProgressed(event)
+        }
+
+        private fun shrink(event: NavigationEvent) {
+            if (isShrinking) shrinking = SheetBackEasing.transform(event.progress)
         }
 
         fun completed() = dispatchOnBackCompleted()
@@ -256,8 +267,8 @@ internal class WindowBack(private val scope: CoroutineScope) : NavigationEventDi
     private companion object {
         /** Material's curve is steep at the start of a gesture, so the last bit of progress still shows. */
         const val SETTLED = 0.0005f
-
-        /** That curve, from its PredictiveBackEasing. */
-        val SheetBackEasing = CubicBezierEasing(0.1f, 0.1f, 0f, 1f)
     }
 }
+
+/** How far a back gesture has moved a sheet: Material's curve, from its PredictiveBackEasing. */
+internal val SheetBackEasing = CubicBezierEasing(0.1f, 0.1f, 0f, 1f)

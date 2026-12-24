@@ -632,7 +632,7 @@ class AppTest {
         compose.waitForIdle()
     }
 
-    /** Back closes the message menu, the reaction list or the emoji picker first, and only then leaves the conversation. */
+    /** Back leads from the emoji picker to the message menu, and closes that or the reaction list, and only then leaves the conversation. */
     @Test fun backClosesASheetBeforeTheScreen() {
         server.react(server.idOf("Found it."), 9, "heart", "2764")
         startInRecent()
@@ -654,8 +654,11 @@ class AppTest {
         waitFor(hasContentDescription("Smileys & Emotion") and hasAnyAncestor(isDialog()))
         compose.waitForIdle()
         backButton()
+        waitFor(hasText("Quote") and hasAnyAncestor(isDialog()))
+        compose.waitForIdle()
+        backButton()
         waitForGone(isDialog())
-        assertTrue("back should only close the emoji picker", inConversation())
+        assertTrue("back should only close the menu the emoji picker came from", inConversation())
 
         backButton()
         waitFor("flaky CI")

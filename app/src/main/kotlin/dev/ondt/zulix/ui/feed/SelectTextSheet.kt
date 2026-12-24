@@ -48,6 +48,7 @@ import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.SheetCopyButtons
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
+import dev.ondt.zulix.ui.components.isSheetTurningBack
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.LocalIsSelectable
@@ -74,6 +75,7 @@ val Message.hasSelectableText: Boolean
 @Composable
 fun SelectTextSheet(message: Message, text: String, onDismiss: () -> Unit) {
     val sheet = rememberFullSheetState()
+    val isTurningBack = isSheetTurningBack()
     val scope = rememberCoroutineScope()
     val scroll = rememberScrollState()
     val selection = remember { SelectionState() }
@@ -158,7 +160,11 @@ fun SelectTextSheet(message: Message, text: String, onDismiss: () -> Unit) {
             }
         }
         // In the sheet's content, so that it ends before a closing window clears the selection.
-        LaunchedEffect(selection) {
+        LaunchedEffect(selection, isTurningBack) {
+            if (isTurningBack) {
+                selection.clear()
+                return@LaunchedEffect
+            }
             if (selectedText.isNotEmpty()) {
                 while (selection.getSelectableTexts().isEmpty()) withFrameNanos {}
                 selection.select(SelectedPlace(selectedStart, selectedText))
