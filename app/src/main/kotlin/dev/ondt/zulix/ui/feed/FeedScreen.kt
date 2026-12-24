@@ -4,7 +4,6 @@ import androidx.activity.compose.LocalActivity
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -22,7 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -38,6 +36,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -57,7 +56,6 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -124,10 +122,10 @@ import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.TopicSnackbar
 import dev.ondt.zulix.ui.components.TopicSnackbarHost
+import dev.ondt.zulix.ui.components.barTitle
 import dev.ondt.zulix.ui.components.barTitleLines
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
-import dev.ondt.zulix.ui.components.channelClickable
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.hasNotice
 import dev.ondt.zulix.ui.components.isLargeFont
@@ -156,6 +154,7 @@ import dev.ondt.zulix.ui.content.viewerImages
 import dev.ondt.zulix.ui.home.ConversationPath
 import dev.ondt.zulix.ui.home.StartContentShown
 import dev.ondt.zulix.ui.home.StartupTasks
+import dev.ondt.zulix.ui.home.TopicSheet
 import dev.ondt.zulix.ui.home.conversationTitle
 import dev.ondt.zulix.ui.home.symbol
 import dev.ondt.zulix.ui.move.TellMoves
@@ -325,6 +324,7 @@ fun FeedScreen(
         }
     }
 
+    var showsAbout by rememberSaveable { mutableStateOf(false) }
     val changes = rememberSaveable(saver = viewModel.changes.saver()) { viewModel.changes }
     // The image viewer opened from here follows this feed.
     val environment = LocalContentEnvironment.current
@@ -345,6 +345,8 @@ fun FeedScreen(
                     expand = { viewModel.setCollapsed(it, false) },
                     onDate = viewModel::askWhereToScroll,
                     homeScreenRequest = viewModel::homeScreenRequest,
+                    link = viewModel::link,
+                    onTitle = { showsAbout = true },
                 )
             },
             onBack = onBack, onNavigate = onNavigate, page = page,
@@ -406,6 +408,7 @@ fun FeedScreen(
             )
         }
     }
+    if (showsAbout) AboutSheet(viewModel, realm) { showsAbout = false }
     DetachedFilesDialog(viewModel, realm)
     viewModel.scrollForm?.let { form -> ScrollToSheet(form, viewModel) { viewModel.scrollForm = null } }
     viewModel.actionDialog?.let { dialog -> dialog { viewModel.actionDialog = null } }
@@ -420,6 +423,27 @@ fun FeedScreen(
         } else {
             ReactorsSheet(message, emoji, realm, isGone = now == null) { viewModel.reactorsOf = null }
         }
+    }
+}
+
+/** About the topic or the group conversation that the top bar names. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AboutSheet(viewModel: FeedViewModel, realm: RealmState, onDismiss: () -> Unit) {
+    when (val conversation = viewModel.conversation) {
+        is Conversation.Topic -> TopicSheet(
+            conversation,
+            realm,
+            viewModel.link(),
+            rememberModalBottomSheetState(),
+            viewModel::setVisibility,
+            viewModel::markAllRead,
+            onDismiss,
+        )
+
+        is Conversation.Direct -> GroupPeopleSheet(conversation, realm, viewModel.presence, onDismiss)
+
+        null -> Unit
     }
 }
 
@@ -443,6 +467,10 @@ class FeedActions(
     val onDate: (LocalDate) -> Unit = {},
     /** What asks to put the conversation or channel on the home screen, or null if that can't be. */
     val homeScreenRequest: () -> (() -> Unit)? = { null },
+    /** The web app's link to what the feed is about. */
+    val link: () -> String? = { null },
+    /** The name of a topic or of a group conversation in the top bar was tapped. */
+    val onTitle: () -> Unit = {},
 )
 
 @Composable
@@ -546,7 +574,7 @@ private fun FeedScaffold(
         topBar = topBar@{
             if (found != null || page != null) return@topBar
             TopAppBar(
-                title = { FeedTitle(narrow, state?.realm, channel, onNavigate) },
+                title = { FeedTitle(narrow, state?.realm, channel, actions, onShowInfo = { showsInfo = true }) },
                 navigationIcon = {
                     if (onBack != null) {
                         AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.back), onBack)
@@ -687,17 +715,15 @@ private fun FeedScaffold(
 }
 
 @Composable
-private fun FeedTitle(narrow: Narrow, realm: RealmState?, channel: Channel?, onNavigate: (Screen) -> Unit) {
+private fun FeedTitle(narrow: Narrow, realm: RealmState?, channel: Channel?, actions: FeedActions, onShowInfo: () -> Unit) {
     @Composable
     fun title(text: String, modifier: Modifier = Modifier) = Text(text, modifier, maxLines = 1, overflow = TextOverflow.Ellipsis)
 
-    // Someone's name opens their card.
+    val openPerson = LocalContentEnvironment.current.onOpenPerson
+    val card = stringResource(R.string.person_open_short)
+
     @Composable
-    fun Modifier.opensPerson(userId: Int): Modifier {
-        val open = LocalContentEnvironment.current.onOpenPerson
-        return clip(MaterialTheme.shapes.small).clickable(onClickLabel = stringResource(R.string.person_open_short)) { open(userId, null) }
-            .tallTarget()
-    }
+    fun Modifier.opensPerson(userId: Int) = barTitle(card, actions.link) { openPerson(userId, null) }
     when (narrow) {
         Narrow.CombinedFeed -> title(stringResource(R.string.combined_feed))
 
@@ -719,17 +745,18 @@ private fun FeedTitle(narrow: Narrow, realm: RealmState?, channel: Channel?, onN
             Modifier.opensPerson(narrow.userId),
         )
 
-        is Narrow.InChannel -> ChannelBarTitle(channel)
+        is Narrow.InChannel -> ChannelBarTitle(channel, Modifier.barTitle(stringResource(R.string.channel_info), actions.link, onShowInfo))
 
         is Narrow.InConversation -> if (realm != null) {
             val conversation = narrow.conversation
-            val opens = when (conversation) {
-                is Conversation.Direct -> conversation.recipientIds(realm.selfUserId).singleOrNull()?.let { Modifier.opensPerson(it) }
-
-                is Conversation.Topic -> Modifier.clip(MaterialTheme.shapes.small)
-                    .channelClickable(conversation.channelId, onNavigate, generalChatOnly = channel?.isGeneralChatOnly == true).tallTarget()
+            val person = (conversation as? Conversation.Direct)?.recipientIds(realm.selfUserId)?.singleOrNull()
+            val opens = if (person != null) {
+                Modifier.opensPerson(person)
+            } else {
+                val label = if (conversation is Conversation.Topic) R.string.topic_options else R.string.group_people
+                Modifier.barTitle(stringResource(label), actions.link, actions.onTitle)
             }
-            ConversationTitle(conversation, realm, opens ?: Modifier)
+            ConversationTitle(conversation, realm, opens)
         }
 
         // The search screen has it in its field instead.
@@ -755,16 +782,13 @@ internal fun ConversationTitle(conversation: Conversation, realm: RealmState, mo
     )
 }
 
-/** What's in a top bar is as easy to hit as a button. */
-private fun Modifier.tallTarget() = heightIn(min = 48.dp).wrapContentHeight()
-
 /** In the menu of a conversation or channel. */
 @Composable
 fun addToHomeScreenAction(onClick: () -> Unit) =
     MenuAction(stringResource(R.string.add_to_home_screen), R.drawable.ic_symbol_add_to_home_screen, onClick = onClick)
 
 @Composable
-private fun FeedMenu(narrow: Narrow, actions: FeedActions, onNavigate: (Screen) -> Unit, onShowInfo: (() -> Unit)?) {
+private fun FeedMenu(narrow: Narrow, channel: Channel?, actions: FeedActions, onNavigate: (Screen) -> Unit, onShowInfo: (() -> Unit)?) {
     // As the web app's can_mark_messages_read.
     if (narrow == Narrow.Starred || narrow == Narrow.Mentions || narrow == Narrow.Reactions || narrow is Narrow.SentBy) return
     var isOpen by remember { mutableStateOf(false) }

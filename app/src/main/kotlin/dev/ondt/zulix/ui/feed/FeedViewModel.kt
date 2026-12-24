@@ -19,19 +19,23 @@ import dev.ondt.zulix.core.api.ApiAttachment
 import dev.ondt.zulix.core.api.GifApi
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.content.messageLink
+import dev.ondt.zulix.core.content.topicLink
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.Reminder
 import dev.ondt.zulix.core.model.ScheduledMessage
+import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.model.suggestedDays
+import dev.ondt.zulix.core.search.toLink
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.FeedState
 import dev.ondt.zulix.core.session.FeedWindow
 import dev.ondt.zulix.core.session.MessageEdit
 import dev.ondt.zulix.core.session.MessageMove
 import dev.ondt.zulix.core.session.OutgoingMessage
+import dev.ondt.zulix.core.session.Presence
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.store.StoredMessage
 import dev.ondt.zulix.data.DraftStore
@@ -61,6 +65,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -160,6 +165,7 @@ class FeedViewModel @AssistedInject constructor(
     val forms = unfinished.of(account)
     val narrow: Narrow = screen.narrow
     val status: StateFlow<ConnectionStatus> = session.status
+    val presence: Flow<Presence?> = session.presence
 
     private class OpenFeed(val feed: FeedWindow, val scope: CoroutineScope, val opening: Int)
 
@@ -438,6 +444,9 @@ class FeedViewModel @AssistedInject constructor(
         session.discardOutgoing(localId)
     }
 
+    /** After a refusal the icon goes back to what it was. */
+    fun setVisibility(topic: Conversation.Topic, visibility: TopicVisibility) = attempt { session.setTopicVisibility(topic, visibility) }
+
     fun markAllRead() = attempt { session.markAllRead(narrow) }
 
     /** Asks to put this conversation or channel on the home screen. Null where the launcher can't, or for another kind of feed. */
@@ -571,6 +580,14 @@ class FeedViewModel @AssistedInject constructor(
     }
 
     fun link(message: Message): String = messageLink(account.realmUrl, message.conversation, message.id, account.userId)
+
+    /** To what the feed is about. A topic's follows it when it moves. */
+    fun link(): String? {
+        val realm = session.state.value ?: return null
+        val topic = conversation as? Conversation.Topic ?: return narrow.toLink(account.realmUrl, realm)
+        val newest = openFeed.value.feed.state.value.messages.lastOrNull()?.id
+        return topicLink(account.realmUrl, topic.channelId, realm.channel(topic.channelId)?.name, topic.topic, newest)
+    }
 
     private fun attempt(action: suspend () -> Unit) {
         viewModelScope.launch {

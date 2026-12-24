@@ -1,8 +1,5 @@
 package dev.ondt.zulix.ui.person
 
-import android.content.ClipData
-import android.os.Build
-import android.widget.Toast
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,13 +19,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.ClipEntry
-import androidx.compose.ui.platform.LocalClipboard
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
@@ -61,7 +54,6 @@ import dev.ondt.zulix.ui.content.MessageContentView
 import dev.ondt.zulix.ui.theme.MessageFont
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import java.io.IOException
 import java.time.DateTimeException
 import java.time.Duration
@@ -213,22 +205,6 @@ private fun zoneOf(name: String): ZoneId? = try {
     if (name.isEmpty()) null else ZoneId.of(name)
 } catch (_: DateTimeException) {
     null
-}
-
-/** Copies a text, and says so where Android doesn't. */
-@Composable
-internal fun rememberCopy(): (String) -> Unit {
-    val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
-    val context = LocalContext.current
-    return remember(clipboard, scope, context) {
-        { text ->
-            scope.launch {
-                clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, text)))
-                if (Build.VERSION.SDK_INT < 33) Toast.makeText(context, R.string.copied, Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
 }
 
 @Composable

@@ -130,12 +130,13 @@ val barTitleLines: Int @Composable get() = if (isLargeFont()) 3 else 2
 
 /** The title of a top bar about a channel: "# channel", or "# channel > Unresolved" with how what's below is filtered. */
 @Composable
-fun ChannelBarTitle(channel: Channel?, filters: String = "") {
+fun ChannelBarTitle(channel: Channel?, modifier: Modifier = Modifier, filters: String = "") {
     // Not known yet.
     if (channel == null) return
     PathText(
         channel,
         filters.takeIf { it.isNotEmpty() }?.let(::AnnotatedString),
+        modifier,
         maxLines = barTitleLines,
         style = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.primary),
         channelWeight = if (filters.isEmpty()) FontWeight.Medium else FontWeight.Normal,

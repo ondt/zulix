@@ -5,8 +5,10 @@ import dev.ondt.zulix.core.content.decodeOperand
 import dev.ondt.zulix.core.content.encodeHashComponent
 import dev.ondt.zulix.core.content.narrowParts
 import dev.ondt.zulix.core.model.ChannelsKind
+import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.Search
 import dev.ondt.zulix.core.model.SearchTerm
+import dev.ondt.zulix.core.model.toSearch
 import dev.ondt.zulix.core.session.RealmState
 
 /**
@@ -57,6 +59,9 @@ private fun peopleOf(raw: String): List<Int>? = raw.substringBefore('-').split('
 fun Search.toLink(realmUrl: String, realm: RealmState): String = "${realmUrl.trimEnd('/')}/#narrow/" + terms.joinToString("/") { term ->
     "${if (term.isNegated) "-" else ""}${term.operator}/${term.linkOperand(realm)}"
 }
+
+/** The web app's link to the view. */
+fun Narrow.toLink(realmUrl: String, realm: RealmState): String = toSearch(realm.selfUserId).toLink(realmUrl, realm)
 
 private fun SearchTerm.linkOperand(realm: RealmState): String = when (this) {
     is SearchTerm.InChannel -> channelOperand(channelId, realm.channel(channelId)?.name)

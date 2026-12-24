@@ -43,6 +43,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Narrow
+import dev.ondt.zulix.core.search.toLink
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.SessionManager
@@ -52,6 +53,7 @@ import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.AppMenu
 import dev.ondt.zulix.ui.components.ChannelBarTitle
 import dev.ondt.zulix.ui.components.MenuAction
+import dev.ondt.zulix.ui.components.barTitle
 import dev.ondt.zulix.ui.compose.LocalBarsAround
 import dev.ondt.zulix.ui.compose.goneBehindBox
 import dev.ondt.zulix.ui.compose.overBars
@@ -149,7 +151,10 @@ private fun ChannelBar(
     realm?.let { if (showsInfo && channel != null) ChannelInfoSheet(channel, it) { showsInfo = false } }
     TopAppBar(
         modifier = modifier,
-        title = { ForBar { ChannelBarTitle(channel, page.filters) } },
+        title = {
+            val info = stringResource(R.string.channel_info)
+            ForBar { ChannelBarTitle(channel, Modifier.barTitle(info, { viewModel.link(channelId) }) { showsInfo = true }, page.filters) }
+        },
         navigationIcon = { AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.back), onBack) },
         actions = {
             ForBar { ViewSwitch(pager) }
@@ -188,9 +193,12 @@ class ChannelBarViewModel @Inject constructor(
     private val notifications: MessageNotifications,
     @param:ApplicationContext private val context: Context,
 ) : ViewModel() {
-    private val session = sessions.requireLogin().session
+    private val login = sessions.requireLogin()
+    private val session = login.session
     val realm: StateFlow<RealmState?> = session.state
     val status: StateFlow<ConnectionStatus> = session.status
+
+    fun link(channelId: Int): String? = realm.value?.let { Narrow.InChannel(channelId).toLink(login.account.realmUrl, it) }
 
     fun canPin() = notifications.canPin()
 

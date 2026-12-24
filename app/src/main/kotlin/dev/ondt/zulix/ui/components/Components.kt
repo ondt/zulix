@@ -244,10 +244,10 @@ private val UnreadCountStyle = TextStyle(
 fun Modifier.channelClickable(
     channelId: Int,
     onNavigate: (Screen) -> Unit,
-    touch: ChannelTouch = ChannelTouch.TopicsFirst,
-    generalChatOnly: Boolean = false,
-    isFolded: Boolean = false,
-    onFold: () -> Unit = {},
+    touch: ChannelTouch,
+    generalChatOnly: Boolean,
+    isFolded: Boolean,
+    onFold: () -> Unit,
 ): Modifier {
     val presses = channelPresses(channelId, onNavigate, touch, generalChatOnly, isFolded, onFold)
     return then(if (touch.folds && !generalChatOnly) Modifier.foldState(isFolded) else Modifier).combinedClickable(

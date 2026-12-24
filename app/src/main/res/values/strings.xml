@@ -236,6 +236,9 @@
     </plurals>
     <string name="message_preview"><xliff:g id="sender">%1$s</xliff:g>: <xliff:g id="text">%2$s</xliff:g></string>
     <!-- Above the messages of the conversation with yourself, as the web app's top bar and recipient bar. -->
+    <!-- What a tap on the name in the top bar does, read aloud after "Double tap to" -->
+    <string name="topic_options">Open topic options</string>
+    <string name="group_people">Show people</string>
     <string name="messages_with_yourself">Messages with yourself</string>
     <!-- After a guest's name, in italics, as the web app's recipient bar and search pills. -->
     <string name="guest_marker">(guest)</string>
@@ -552,6 +555,7 @@
     <string name="spoiler">Spoiler</string>
     <string name="copy_code">Copy code</string>
     <string name="copied">Copied</string>
+    <string name="link_copied">Link copied</string>
     <string name="view_in_playground">View in playground</string>
     <string name="view_in_playground_named">View in %1$s</string>
     <string name="show_more">Show more</string>

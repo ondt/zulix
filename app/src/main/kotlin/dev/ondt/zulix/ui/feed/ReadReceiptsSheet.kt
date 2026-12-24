@@ -1,13 +1,9 @@
 package dev.ondt.zulix.ui.feed
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,10 +26,8 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Message
-import dev.ondt.zulix.core.session.Reactor
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.canViewReadReceipts
-import dev.ondt.zulix.core.session.reactor
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.ServerContent
 import dev.ondt.zulix.ui.components.ServerContentView
@@ -44,7 +38,6 @@ import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.opensNearLinks
 import dev.ondt.zulix.ui.theme.ZulixTheme
-import java.text.Collator
 
 /** Zulip's own bot, whose messages have no read receipts. */
 private const val NOTIFICATION_BOT = "notification-bot@zulip.com"
@@ -97,7 +90,7 @@ fun ReadReceiptsSheet(message: Message, realm: RealmState, readers: ServerConten
                     isCompact = true,
                 ) {
                     val environment = LocalContentEnvironment.current
-                    Readers(it, realm) { id -> environment.onOpenPerson(id, message.conversation) }
+                    PeopleList(it, realm, MinHeight) { id -> environment.onOpenPerson(id, message.conversation) }
                 }
             }
         }
@@ -128,20 +121,4 @@ private fun ReadBy(count: Int) {
         Modifier.opensNearLinks { layout },
         onTextLayout = { layout = it },
     )
-}
-
-@Composable
-private fun Readers(ids: List<Int>, realm: RealmState, onOpen: (Int) -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
-    val people = remember(ids, realm.users, realm.mutedUserIds) {
-        // You're here by name too, as in the web app.
-        ids.map { realm.reactor(it).copy(isYou = false) }.sortedWith(
-            compareBy<Reactor, String>(Collator.getInstance()) { it.name.orEmpty() },
-        )
-    }
-    LazyColumn(
-        Modifier.fillMaxWidth().heightIn(min = MinHeight, max = if (maxHeight < 480.dp) maxHeight else maxHeight * 0.7f),
-        contentPadding = PaddingValues(vertical = PersonRowSizes.VerticalPadding),
-    ) {
-        items(people, key = { it.userId }) { PersonRow(it, realm, { onOpen(it.userId) }) }
-    }
 }
