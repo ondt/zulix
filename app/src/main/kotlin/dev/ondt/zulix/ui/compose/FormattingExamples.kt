@@ -305,10 +305,12 @@ internal val EXAMPLE_GROUPS = listOf(
     ExampleGroup(
         R.string.help_group_table,
         Example(
-            "| Snack | Left |\n| --- | ---: |\n| Cookies | 12 |\n| Willpower | 0 |",
-            "<table>\n<thead>\n<tr>\n<th>Snack</th>\n<th style=\"text-align: right;\">Left</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n" +
-                "<td>Cookies</td>\n<td style=\"text-align: right;\">12</td>\n</tr>\n<tr>\n<td>Willpower</td>\n" +
-                "<td style=\"text-align: right;\">0</td>\n</tr>\n</tbody>\n</table>",
+            "| Snack | Left | Reason |\n| --- | ---: | :---: |\n| Cookies | 12 | Hidden too well |\n| Willpower | 0 | Went after the cookies |",
+            "<table>\n<thead>\n<tr>\n<th>Snack</th>\n<th style=\"text-align: right;\">Left</th>\n" +
+                "<th style=\"text-align: center;\">Reason</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td>Cookies</td>\n" +
+                "<td style=\"text-align: right;\">12</td>\n<td style=\"text-align: center;\">Hidden too well</td>\n</tr>\n<tr>\n" +
+                "<td>Willpower</td>\n<td style=\"text-align: right;\">0</td>\n" +
+                "<td style=\"text-align: center;\">Went after the cookies</td>\n</tr>\n</tbody>\n</table>",
             isWide = true,
         ),
         TimeExample,
