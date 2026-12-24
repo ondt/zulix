@@ -130,6 +130,7 @@ import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.hasNotice
 import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.noticeRoom
+import dev.ondt.zulix.ui.components.noticeRoomOnceShown
 import dev.ondt.zulix.ui.components.withTopicCheck
 import dev.ondt.zulix.ui.components.withoutBottom
 import dev.ondt.zulix.ui.compose.BoxBelow
@@ -613,6 +614,12 @@ private fun FeedScaffold(
                 val bottomPadding = remember(barBehind, canOpenBox, left) {
                     { left(barBehind + if (canOpenBox) BesideButton else 0.dp) }
                 }
+                // From the top down, so the notice is at the bottom, where its room moves nothing.
+                val isCards = found?.look == SearchResults.CARDS
+                val noticeBelow = noticeRoomOnceShown(status)
+                val cardsPadding = remember(bottomPadding, barBehind, left, noticeBelow) {
+                    { maxOf(bottomPadding(), left(barBehind) + noticeBelow) }
+                }
                 if (feed?.isLoaded == true) StartContentShown()
                 when {
                     isGone -> EmptyState(R.drawable.ic_symbol_error, stringResource(R.string.channel_gone))
@@ -653,8 +660,7 @@ private fun FeedScaffold(
                                 found.onOpened()
                                 onNavigate(conversation.toScreen().copy(messageId = messageId))
                             },
-                            topPadding = roomAbove,
-                            bottomPadding,
+                            cardsPadding,
                         )
                     }
 
@@ -692,14 +698,18 @@ private fun FeedScaffold(
                         IntOffset(0, pushed - (snackbarRoom + barBehind).roundToPx())
                     },
                 ) { WriteButton { writing?.open(narrow.channelId) } }
-                // At the top, as the bottom is where you read and write.
+                // At the top of messages, as their bottom is where you read and write.
                 // A search that couldn't start says it itself.
                 if (found == null || feed?.isLoaded == true) {
                     ConnectionNotice(
                         status,
-                        Modifier.align(Alignment.TopCenter).padding(top = barHeight).onSizeChanged { noticeHeight = it.height }.padding(
-                            NoticeMargin,
-                        ),
+                        if (isCards) {
+                            Modifier.align(Alignment.BottomCenter).offset { IntOffset(0, -left(barBehind).roundToPx()) }
+                                .padding(NoticeMargin).padding(end = if (canOpenBox) BesideButton - NoticeMargin else 0.dp)
+                        } else {
+                            Modifier.align(Alignment.TopCenter).padding(top = barHeight).onSizeChanged { noticeHeight = it.height }
+                                .padding(NoticeMargin)
+                        },
                     )
                 }
                 // Above the text box and the keyboard, rather than on or behind them.

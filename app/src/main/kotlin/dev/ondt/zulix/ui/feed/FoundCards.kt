@@ -32,13 +32,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -183,7 +183,6 @@ internal fun FoundCards(
     actions: FeedActions,
     onLongPress: (Message) -> Unit,
     onOpen: (Conversation, messageId: Long) -> Unit,
-    topPadding: Dp,
     /** Less while the text box opens. */
     bottomPadding: () -> Dp,
     model: FoundCardsViewModel = viewModel { FoundCardsViewModel() },
@@ -203,16 +202,17 @@ internal fun FoundCards(
     }
     val list = rememberLazyListState(opening)
     StayOnTop(list, rows.firstOrNull()?.key, feed.hasNewest)
-    HoldBelow(list, topPadding)
+    // It stays when the typing ends, by scrolling too, or the results would move up.
+    val hasHeading = rememberSaveable { !found.isReading }
     val pages = rememberPages(list, rows.size, feed, actions)
     val now = remember(messages) { Instant.now() }
     val use24Hour = use24HourTime(realm.settings)
     LazyColumn(
         Modifier.fillMaxSize(),
         list,
-        remember(topPadding, bottomPadding) { MovingPadding(topPadding, bottomPadding) },
+        remember(bottomPadding) { MovingPadding(0.dp, bottomPadding) },
     ) {
-        if (!found.isReading) item(key = "messages") { GroupHeading(stringResource(R.string.search_found_messages)) }
+        if (hasHeading) item(key = "messages") { GroupHeading(stringResource(R.string.search_found_messages)) }
         items(rows, key = { it.key }, contentType = { it::class }) { row ->
             CardPart(isFirst = row is CardRow.Header, isLast = row.isLast) {
                 when (row) {
@@ -277,18 +277,6 @@ private fun StayOnTop(list: LazyListState, first: String?, hasNewest: Boolean) {
         val isAtTop = list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0
         if (last != null && hasNewest && isAtTop) list.requestScrollToItem(0)
         last = first
-    }
-}
-
-/** The room for a notice, which lies over the list, comes above what shows and moves nothing. */
-@Composable
-private fun HoldBelow(list: LazyListState, room: Dp) {
-    val height = with(LocalDensity.current) { room.roundToPx() }
-    val last = remember(list) { intArrayOf(height) }
-    SideEffect {
-        val change = height - last[0]
-        last[0] = height
-        if (change != 0) list.requestScrollToItem(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset + change)
     }
 }
 
