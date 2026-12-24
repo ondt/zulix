@@ -77,7 +77,8 @@ class BaselineProfileGenerator {
 
         // The topic with every kind of message: math, tables, quotes, spoilers, images, reactions.
         device.find(By.text("general")).click()
-        device.find(By.text("markdown showcase")).click()
+        // Its row's text goes on with "Followed", for the icon behind the name.
+        device.find(By.textStartsWith("markdown showcase")).click()
         device.find(By.desc("Send"))
         repeat(6) {
             scrollList(Direction.UP)
