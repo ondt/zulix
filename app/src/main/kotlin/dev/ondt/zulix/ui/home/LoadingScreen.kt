@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -31,15 +30,12 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ondt.zulix.R
-import dev.ondt.zulix.data.DebugOption
-import dev.ondt.zulix.data.LocalDebugOptions
 import dev.ondt.zulix.data.debug.StartTimes
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.FadeVisibility
@@ -108,10 +104,10 @@ internal fun WithLoadingScreen(
 
 /**
  * Only the loading indicator, in the center of the screen, and under it what it waits for or the [error]. If it takes
- * long or fails, also a way to Settings, to log out or to end a simulated network.
+ * long or fails, also a way to Settings at the bottom, to log out or to end a simulated network.
  *
- * Nothing moves as these change: the text has the room it may need from the start, so the button is always in the same
- * place. Only an unusually long error from the server pushes it down.
+ * The indicator and the line under it stay where they are as these change. Where the text is too tall for the room above
+ * the button, it scrolls.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -126,40 +122,31 @@ private fun LoadingScreen(serverAddress: String, error: Throwable?, offersSettin
             // TalkBack says "Loading" for it and the lines, which it doesn't read; the error it does.
             LoadingIndicator(Modifier.loadingSemantics())
             Column(
-                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)).padding(vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                Modifier.weight(1f).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                // The steps, if they're on, stay through an error: the next try is the same step.
-                val hasSteps = DebugOption.LOADING_STEPS in LocalDebugOptions.current
-                val tasks = @Composable {
+                Column(
+                    Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    // Looks like a line of the steps, whose place it takes. Above them, as their number changes with every try.
+                    if (error != null) {
+                        Text(
+                            errorMessage(error),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                     StartupTasks(fallback = if (error == null) stringResource(R.string.connecting, serverAddress) else null)
                 }
-                if (hasSteps) Box(Modifier.heightIn(min = startupTasksRoom())) { tasks() }
-                Box(contentAlignment = Alignment.TopCenter) {
-                    // Not seen: it keeps the room of the usual error, however many lines that takes.
-                    ErrorText(stringResource(R.string.error_offline), Modifier.alpha(0f).clearAndSetSemantics {})
-                    if (error != null) {
-                        ErrorText(errorMessage(error))
-                    } else if (!hasSteps) {
-                        tasks()
-                    }
+                FadeVisibility(offersSettings) {
+                    TextAction(stringResource(R.string.settings), onOpenSettings, Modifier.padding(bottom = 16.dp))
                 }
-                FadeVisibility(offersSettings) { TextAction(stringResource(R.string.settings), onOpenSettings) }
             }
         }
     }
-
-/** Looks like a line of [StartupTasks], whose place it takes, so that only the words change. */
-@Composable
-private fun ErrorText(text: String, modifier: Modifier = Modifier) = Text(
-    text,
-    modifier,
-    color = MaterialTheme.colorScheme.onSurfaceVariant,
-    style = MaterialTheme.typography.bodyMedium,
-    textAlign = TextAlign.Center,
-)
 
 /** How long the app waits for the first tab's messages while nothing is fetching them. */
 private val PATIENCE = 1.seconds
