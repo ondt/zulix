@@ -103,13 +103,17 @@ internal fun channelOperand(channelId: Int, channelName: String?): String {
 /**
  * A link to a topic in a message's Markdown, `#**channel>topic**`, as the web app writes it
  * (topic_link_util.ts get_stream_topic_link_syntax). Names with characters that would break that get
- * an ordinary link instead, which finds the topic by [messageId]. [topicName] is how [topic] shows.
+ * an ordinary link instead, which finds the topic by [messageId] if there is one. [topicName] is how [topic] shows.
  */
-fun topicLinkMarkdown(channelId: Int, channelName: String, topic: String, topicName: String, messageId: Long): String {
+fun topicLinkMarkdown(channelId: Int, channelName: String, topic: String, topicName: String, messageId: Long? = null): String {
     if (BREAKS_TOPIC_LINK !in channelName && BREAKS_TOPIC_LINK !in topic) return "#**$channelName>$topic**"
     val url = topicLink("", channelId, channelName, topic, messageId).removePrefix("/")
     return "[#${escapeMarkdown(channelName)} > ${escapeMarkdown(topicName)}]($url)"
 }
+
+/** A link to a channel in a message's Markdown (topic_link_util.ts get_stream_link_syntax). */
+fun channelLinkMarkdown(channelId: Int, channelName: String): String =
+    if (BREAKS_TOPIC_LINK !in channelName) "#**$channelName**" else "[#${escapeMarkdown(channelName)}](#narrow/channel/${channelOperand(channelId, channelName)})"
 
 private val BREAKS_TOPIC_LINK = Regex("[`>*&\\[\\]]|\\$\\$")
 
