@@ -67,6 +67,7 @@ import dev.ondt.zulix.data.EmojiImages
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.EmojiImage
 import dev.ondt.zulix.ui.components.checkStyle
+import dev.ondt.zulix.ui.components.longPressOver
 import dev.ondt.zulix.ui.components.quietTap
 import dev.ondt.zulix.ui.components.sharpIconMask
 import dev.ondt.zulix.ui.theme.CodeColors
@@ -130,13 +131,15 @@ fun InlineText(
     val pictures = pictureContent(inlines, style)
     val lineStyle = if (pictures.isEmpty()) style else style.copy(lineHeight = TextUnit.Unspecified)
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val longPress = LocalMessageLongPress.current
     val usual = LocalViewConfiguration.current
     val hasLinks = LocalSelectable.current == null && written.text.hasLinkAnnotations(0, written.text.length)
     val wider = remember(usual, hasLinks) { if (hasLinks) RoomForLinks(usual) { layout } else usual }
     CompositionLocalProvider(LocalViewConfiguration provides wider) {
         Text(
             written.text.selectable(copySeparator, owner = inlines),
-            modifier.drawMarks(written) { layout }.takesTaps(written) { layout },
+            modifier.drawMarks(written) { layout }.takesTaps(written) { layout }
+                .then(if (hasLinks && longPress != null) Modifier.longPressOver(longPress) else Modifier),
             inlineContent = inlineContent + pictures.mapValues { (_, picture) -> picture.withTouchArea(usual) },
             style = math.lineStyle(lineStyle),
             maxLines = maxLines,

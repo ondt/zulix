@@ -32,6 +32,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -84,6 +85,7 @@ import dev.ondt.zulix.ui.content.InterelementSpace
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.LocalMessageContext
 import dev.ondt.zulix.ui.content.LocalMessageInFeed
+import dev.ondt.zulix.ui.content.LocalMessageLongPress
 import dev.ondt.zulix.ui.content.LongMessage
 import dev.ondt.zulix.ui.content.MessageContentView
 import dev.ondt.zulix.ui.content.MessageContext
@@ -278,7 +280,9 @@ private fun MessageRowContent(
             .padding(MessagePadding),
     ) {
         val context = MessageContext.of(message.flags, isMentionTinted = item.tint != null, message.conversation.takeIf { opensPeople })
-        CompositionLocalProvider(LocalMessageContext provides context) {
+        val currentLongPress by rememberUpdatedState(longPress)
+        val pressLink = remember { { currentLongPress() } }
+        CompositionLocalProvider(LocalMessageContext provides context, LocalMessageLongPress provides pressLink) {
             MessageLayout(
                 showSender = item.showSender,
                 name = if (isHidden) stringResource(R.string.widget_muted_user) else message.senderName,

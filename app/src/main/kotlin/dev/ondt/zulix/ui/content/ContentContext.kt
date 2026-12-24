@@ -104,3 +104,6 @@ data class MessageContext(
 
 /** The message being drawn; outside a message (previews, for one) it has no flags. */
 val LocalMessageContext = staticCompositionLocalOf { MessageContext() }
+
+/** What a long press on the message being drawn does, for links in it, which take the press. Null where it does nothing. */
+val LocalMessageLongPress = staticCompositionLocalOf<(() -> Unit)?> { null }
