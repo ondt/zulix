@@ -57,6 +57,7 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.content.longMessageHeight
 import dev.ondt.zulix.ui.EdgeFade
 import dev.ondt.zulix.ui.LocalEdgeFade
+import dev.ondt.zulix.ui.components.tapArea
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.messageFont
 import kotlinx.coroutines.CoroutineScope
@@ -524,6 +525,7 @@ private fun LengthToggle(isCondensed: Boolean, modifier: Modifier = Modifier, on
             .height(lengthToggleHeight())
             .clip(shape)
             .background(Color.hsl(240f, 0.44f, 0.56f, if (dark) 0.15f else 0.08f))
+            .tapArea(onClick)
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

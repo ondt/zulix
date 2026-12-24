@@ -98,6 +98,7 @@ import dev.ondt.zulix.data.unsupportedVideos
 import dev.ondt.zulix.ui.LocalContainerTransform
 import dev.ondt.zulix.ui.ViewerImage
 import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.components.tapArea
 import dev.ondt.zulix.ui.morphSpot
 import dev.ondt.zulix.ui.rememberMorphSpot
 import dev.ondt.zulix.ui.theme.MessageTypography
@@ -253,19 +254,21 @@ private fun MediaPreview(image: Image, limit: Dp, em: Dp) {
     val spotKey = pictureSpotKey(url)
     val spot = rememberMorphSpot(spotKey)
     val toShow = LocalPictureToShow.current?.takeIf { it.spotKey == spotKey }
+    val open = {
+        when (image.kind) {
+            MediaKind.IMAGE -> spot.open { environment.onOpenImage(image) }
+            MediaKind.VIDEO -> environment.onPlayVideo(image)
+            MediaKind.YOUTUBE, MediaKind.EMBED_VIDEO -> environment.onOpenVideo(image.originalUrl, false)
+        }
+    }
     Box(Modifier.background(image.changeColor() ?: frameColor()).padding(frame)) {
         Box(
             Modifier
                 .pictureToShow(toShow)
                 .size(outer)
                 .leavesLongPress()
-                .clickable(missing == null, onClickLabel = if (image.kind.isVideo) playLabel else null, role = Role.Image) {
-                    when (image.kind) {
-                        MediaKind.IMAGE -> spot.open { environment.onOpenImage(image) }
-                        MediaKind.VIDEO -> environment.onPlayVideo(image)
-                        MediaKind.YOUTUBE, MediaKind.EMBED_VIDEO -> environment.onOpenVideo(image.originalUrl, false)
-                    }
-                }
+                .tapArea(open.takeIf { missing == null })
+                .clickable(missing == null, onClickLabel = if (image.kind.isVideo) playLabel else null, role = Role.Image, onClick = open)
                 .semantics { contentDescription = description },
             contentAlignment = Alignment.Center,
         ) {
@@ -576,6 +579,7 @@ internal fun pictureContent(inlines: List<Inline>, style: TextStyle): Map<String
                 var missing by remember(url) { mutableStateOf<Int?>(null) }
                 // Words don't fit in a picture as small as an icon.
                 val hasRoom = min(size.width, size.height) >= em * 3
+                val open = { spot.open { environment.onOpenImage(image) } }
                 Box(
                     Modifier
                         .pictureToShow(toShow)
@@ -600,7 +604,8 @@ internal fun pictureContent(inlines: List<Inline>, style: TextStyle): Map<String
                         modifier = Modifier
                             .fillMaxSize()
                             .morphSpot(spot)
-                            .clickable(missing == null) { spot.open { environment.onOpenImage(image) } },
+                            .tapArea(open.takeIf { missing == null })
+                            .clickable(missing == null, onClick = open),
                     )
                     missing?.takeIf { hasRoom }?.let { MissingPicture(it, Modifier.fillMaxSize()) }
                 }

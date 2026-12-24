@@ -77,9 +77,13 @@ import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
+import dev.ondt.zulix.ui.components.LocalTapAreas
+import dev.ondt.zulix.ui.components.TapAreas
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.quietTap
+import dev.ondt.zulix.ui.components.tapArea
+import dev.ondt.zulix.ui.components.tapAreas
 import dev.ondt.zulix.ui.content.CollapsibleMessage
 import dev.ondt.zulix.ui.content.InterelementSpace
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
@@ -263,6 +267,7 @@ private fun MessageRowContent(
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         onLongPress()
     }
+    val tapAreas = remember { TapAreas() }
     Row(
         Modifier
             .fillMaxWidth()
@@ -276,13 +281,18 @@ private fun MessageRowContent(
                 interactionSource = null,
             )
             .then(if (openPerson != null) Modifier.personActions(message, isHidden, openPerson) else Modifier)
+            .tapAreas(tapAreas)
             .padding(top = if (item.isBelowBar) BelowBarSpace else 0.dp)
             .padding(MessagePadding),
     ) {
         val context = MessageContext.of(message.flags, isMentionTinted = item.tint != null, message.conversation.takeIf { opensPeople })
         val currentLongPress by rememberUpdatedState(longPress)
         val pressLink = remember { { currentLongPress() } }
-        CompositionLocalProvider(LocalMessageContext provides context, LocalMessageLongPress provides pressLink) {
+        CompositionLocalProvider(
+            LocalMessageContext provides context,
+            LocalMessageLongPress provides pressLink,
+            LocalTapAreas provides tapAreas,
+        ) {
             MessageLayout(
                 showSender = item.showSender,
                 name = if (isHidden) stringResource(R.string.widget_muted_user) else message.senderName,
@@ -395,7 +405,7 @@ private fun EditNotice(@StringRes text: Int, actions: EditNoticeActions?, modifi
     if (actions == null) {
         modifier
     } else {
-        modifier.combinedClickable(
+        modifier.tapArea(actions.history.open).combinedClickable(
             interactionSource = null,
             indication = null,
             role = Role.Button,
@@ -448,7 +458,7 @@ private fun MessageLayout(
 ) {
     val colors = ZulixTheme.colors
     // A long press is the row's, as everywhere on it.
-    val opensSender = if (onOpenSender != null) Modifier.quietTap { onOpenSender } else Modifier
+    val opensSender = if (onOpenSender != null) Modifier.tapArea(onOpenSender).quietTap { onOpenSender } else Modifier
     Row {
         if (showSender || meMessage != null) {
             val picture = Modifier.padding(top = AvatarTop).then(opensSender)

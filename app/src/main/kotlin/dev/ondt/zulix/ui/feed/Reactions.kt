@@ -41,6 +41,7 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.reactionPills
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.EmojiImage
+import dev.ondt.zulix.ui.components.tapArea
 import dev.ondt.zulix.ui.content.InterelementSpace
 import dev.ondt.zulix.ui.theme.MessageTypography
 import dev.ondt.zulix.ui.theme.ZulixTheme
@@ -136,6 +137,7 @@ private fun ReactionChip(chip: ReactionChip, onToggle: (() -> Unit)?, onShowReac
             .clip(shape)
             .background(if (chip.isYours) colors.reactionBackgroundYours else colors.reactionBackground)
             .border(if (chip.isYours) 1.5.dp else 1.dp, if (chip.isYours) colors.reactionBorderYours else colors.reactionBorder, shape)
+            .tapArea(onToggle)
             .combinedClickable(
                 onClickLabel = onToggle?.let { stringResource(if (chip.isYours) R.string.reaction_remove else R.string.reaction_add) },
                 onClick = onToggle ?: {},

@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.components.tapArea
 import dev.ondt.zulix.ui.content.LocalMessageChanges
 import dev.ondt.zulix.ui.content.LocalMessageInFeed
 import dev.ondt.zulix.ui.content.em
@@ -71,13 +72,15 @@ private fun RevealButton(text: Int, label: Int, icon: Int, reveals: Boolean, mod
     val inFeed = LocalMessageInFeed.current
     val description = stringResource(label)
     val color = MaterialTheme.colorScheme.primary
+    val reveal = {
+        inFeed?.keepInView()
+        changes.isRevealed = reveals
+    }
     Row(
         modifier
             .clip(RoundedCornerShape(4.dp))
-            .clickable(role = Role.Button) {
-                inFeed?.keepInView()
-                changes.isRevealed = reveals
-            }
+            .tapArea(reveal)
+            .clickable(role = Role.Button, onClick = reveal)
             .semantics { contentDescription = description }
             .padding(horizontal = 10.dp, vertical = 2.75.dp),
         Arrangement.spacedBy(6.dp),

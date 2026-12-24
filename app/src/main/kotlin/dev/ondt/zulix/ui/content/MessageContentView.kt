@@ -94,7 +94,11 @@ import dev.ondt.zulix.ui.LinkTarget
 import dev.ondt.zulix.ui.ViewerImage
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppMenu
+import dev.ondt.zulix.ui.components.LocalTapAreas
 import dev.ondt.zulix.ui.components.MenuAction
+import dev.ondt.zulix.ui.components.TapAreas
+import dev.ondt.zulix.ui.components.tapArea
+import dev.ondt.zulix.ui.components.tapAreas
 import dev.ondt.zulix.ui.theme.MessageFont
 import dev.ondt.zulix.ui.theme.SourceCode
 import dev.ondt.zulix.ui.theme.WebFont
@@ -162,12 +166,15 @@ fun MessageContentView(content: MessageContent, modifier: Modifier = Modifier) {
     if (content.isOnlyEmoji && !LocalContentEnvironment.current.showsEmojiAsText) {
         style = style.copy(fontSize = EmojiImages.EMOJI_ONLY_SP.sp / style.webEm, lineHeight = 47.sp)
     }
+    val around = LocalTapAreas.current
+    val areas = around ?: remember { TapAreas() }
     CompositionLocalProvider(
         LocalLayoutDirection provides if (content.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
         LocalTextStyle provides style,
         LocalPartChanges provides changes,
+        LocalTapAreas provides areas,
     ) {
-        Column(modifier) {
+        Column(if (around == null) modifier.tapAreas(areas) else modifier) {
             // A message opening with a block that has room above it, such as a rule, keeps that
             // room, as in the web app (BlockSpacing.kt leadingSpaces).
             val leading = leadingSpaces(blocks)
@@ -613,18 +620,21 @@ private fun SpoilerBlock(block: Block.Spoiler) {
             .border(1.dp, SpoilerBorder, shape)
             .padding(start = px * 10, end = px * 8, top = px * 2, bottom = px * 2),
     ) {
+        val toggle = {
+            // It opens downwards, pushing what's below down, as in the web app.
+            val until = System.nanoTime() + SPOILER_MILLIS * 1_000_000L
+            inFeed?.keepTop(isChanging = { System.nanoTime() < until })
+            isOpen = !isOpen
+        }
         Row(
             Modifier
                 .fillMaxWidth()
+                .tapArea(toggle)
                 .clickable(
                     onClickLabel = stringResource(if (isOpen) R.string.spoiler_hide else R.string.spoiler_show),
                     role = Role.Button,
-                ) {
-                    // It opens downwards, pushing what's below down, as in the web app.
-                    val until = System.nanoTime() + SPOILER_MILLIS * 1_000_000L
-                    inFeed?.keepTop(isChanging = { System.nanoTime() < until })
-                    isOpen = !isOpen
-                }
+                    onClick = toggle,
+                )
                 .padding(vertical = px * 8, horizontal = px * 5),
             verticalAlignment = Alignment.CenterVertically,
         ) {

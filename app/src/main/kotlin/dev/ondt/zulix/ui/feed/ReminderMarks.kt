@@ -41,6 +41,7 @@ import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.isLastSheetStep
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.components.rememberSheetCloser
+import dev.ondt.zulix.ui.components.tapArea
 import dev.ondt.zulix.ui.content.InterelementSpace
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.MessageContentView
@@ -67,7 +68,7 @@ internal fun ReminderMarks(reminders: List<Reminder>, onOpen: (Reminder) -> Unit
                         addStyle(SpanStyle(link), start, start + word.length)
                     }
                 },
-                Modifier.combinedClickable(
+                Modifier.tapArea { onOpen(reminder) }.combinedClickable(
                     interactionSource = null,
                     indication = null,
                     role = Role.Button,
