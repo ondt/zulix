@@ -2,6 +2,7 @@ package dev.ondt.zulix.ui.feed
 
 import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -171,12 +172,12 @@ fun MessageRow(
     }
 }
 
-/** The web app's strip, in Zulip's violet instead of blue, fading once a message counts as read. */
+/** The web app's strip, in Zulip's violet instead of blue, fading once a message counts as read (message_row.css .fast_fade). */
 @Composable
 private fun BoxScope.UnreadStrip(isShown: Boolean) {
     val color by animateColorAsState(
         if (isShown) MaterialTheme.colorScheme.primary else Color.Transparent,
-        tween(durationMillis = 800),
+        tween(durationMillis = 300, easing = EaseOut),
         label = "unread",
     )
     // In a layer of its own, so the fade redraws only the strip and not the message.
