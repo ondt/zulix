@@ -148,6 +148,10 @@ private fun rememberWindowBack(shrinksSheet: () -> Boolean = { true }): WindowBa
  * tap outside it, not with its predictive back, and a long press let go without going back leaves
  * it as it was. A back gesture is passed on as it comes, so the sheet follows the finger.
  *
+ * Material's sheet takes back to its half-open stop when it's higher than that, and closes only with the next one. A sheet that's
+ * hardly taller than half the screen then seems not to react. Here back closes it from anywhere, as a tap outside does in
+ * Material too: see [closesInstead].
+ *
  * TODO: Pass a cancelled gesture on at once, without [settle], when a stable Material 3 grows the
  *  sheet back itself. Its BottomSheet means to (the catch of CancellationException around its
  *  PredictiveBackHandler's progress), but starts that animation in the coroutine the cancel has
@@ -172,6 +176,9 @@ internal class WindowBack(private val scope: CoroutineScope, private val shrinks
     /** Runs after a gesture went through, until [shrinking] is back at 0. */
     private var returning: Job? = null
 
+    /** Asked when a back goes through: closes the sheet itself and is true, where Material's would only take it half way down. */
+    var closesInstead: () -> Boolean = { false }
+
     private val windowBack = object : NavigationEventHandler<NavigationEventInfo>(NavigationEventInfo.None, false) {
         override fun onBackStarted(event: NavigationEvent) {
             isButton = event.swipeEdge == NavigationEvent.EDGE_NONE
@@ -191,8 +198,14 @@ internal class WindowBack(private val scope: CoroutineScope, private val shrinks
         override fun onBackCompleted() {
             isButton = false
             endSettling()
+            val isGesture = gesture != null
             gesture = null
-            relay.completed()
+            if (closesInstead()) {
+                // The sheet stays shrunk on its way down, as when Material closes it.
+                if (isGesture) relay.givenUp()
+            } else {
+                relay.completed()
+            }
             returning = scope.launch { animate(shrinking, 0f, animationSpec = spring()) { value, _ -> shrinking = value.coerceIn(0f, 1f) } }
         }
 
@@ -244,6 +257,9 @@ internal class WindowBack(private val scope: CoroutineScope, private val shrinks
         }
 
         fun completed() = dispatchOnBackCompleted()
+
+        /** Only for the sheet's own handler: [shrinking] goes on. */
+        fun givenUp() = dispatchOnBackCancelled()
 
         fun cancelled() {
             shrinking = 0f

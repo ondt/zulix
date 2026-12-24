@@ -165,6 +165,10 @@ internal open class SheetSteps(
     val isClosing: Boolean get() = state.targetValue == SheetValue.Hidden
     val isMoving: Boolean get() = !move.isDone
 
+    /** Whether back would take the sheet half way down: it's at its first step, and higher than its half-open stop. */
+    val wouldHalve: Boolean
+        get() = top === first && state.hasPartiallyExpandedState && state.currentValue == SheetValue.Expanded
+
     /** Of what's in the sheet now, as last laid out. */
     protected var contentHeight = 0
         private set
@@ -465,13 +469,14 @@ internal fun SheetStep(
 /** Longer than this, and it would seem that nothing happens. */
 private val READY_WITHIN = 200.milliseconds
 
-/** What's in the sheet: [first], or the step it's at. */
+/** What's in the sheet: [first], or the step it's at. [close] closes all of the sheet. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SheetContent(
     steps: SheetSteps,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    close: () -> Unit = { steps.close {} },
     first: @Composable ColumnScope.() -> Unit,
 ) {
     SideEffect { steps.first.onDismiss = onDismiss }
@@ -485,13 +490,16 @@ internal fun SheetContent(
     LaunchedEffect(steps, top, steps.isRestoring, steps.isClosing) { steps.goTo(top) { focus.clearFocus() } }
     LaunchedEffect(steps, steps.playing) { steps.play(motion) }
 
-    val owner = checkNotNull(LocalNavigationEventDispatcherOwner.current) { "No back dispatcher" }
+    val owner = checkNotNull(LocalNavigationEventDispatcherOwner.current as? WindowBack) { "Not in a sheet's window" }
     // Added after the sheet's own, so that it comes before that.
     DisposableEffect(owner, steps) {
         owner.navigationEventDispatcher.addHandler(steps.back)
         onDispose { steps.back.remove() }
     }
-    SideEffect { steps.back.isBackEnabled = top !== steps.first }
+    SideEffect {
+        steps.back.isBackEnabled = top !== steps.first
+        owner.closesInstead = { steps.wouldHalve.also { if (it) close() } }
+    }
 
     val statusBar = WindowInsets.safeDrawing
     val isStepped = steps.isStepped

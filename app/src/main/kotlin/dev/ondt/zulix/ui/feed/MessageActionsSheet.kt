@@ -415,7 +415,12 @@ fun MessageActionsSheet(
                 action()
                 if (!pressed.isNextOpen && pressed.question == null) close()
             }
-            SheetContent(sheet, onDismiss, Modifier.onPlaced { sheet.handleHeight = it.positionInParent().y.roundToInt() }) {
+            SheetContent(
+                sheet,
+                onDismiss,
+                Modifier.onPlaced { sheet.handleHeight = it.positionInParent().y.roundToInt() },
+                close = ::close,
+            ) {
                 MenuContent(
                     pressed, realm, quickReactions, tiles, isInConversation,
                     onReact = { choose { onReact(it) } },
