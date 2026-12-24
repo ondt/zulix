@@ -81,20 +81,18 @@ private fun lineAt(text: String, position: Int): IntRange {
 fun isAloneOnLine(text: CharSequence, at: Int): Boolean =
     (at == 0 || text[at - 1] == '\n') && (at == text.length - 1 || text[at + 1] == '\n')
 
-/** The text without the character at [at]: without its line if that was all in it, or without one of the spaces it had on both sides. */
+/**
+ * The text without the character at [at]: without its line if that was all in it, or without one of the spaces it had on
+ * both sides. The start or end of a line beside it stays.
+ */
 private fun without(text: String, at: Int): Pair<String, IntRange> {
+    val before = text.getOrNull(at - 1)
+    val after = text.getOrNull(at + 1)
     val gone = when {
-        isAloneOnLine(text, at) -> if (at < text.length - 1) at..at + 1 else (at - 1).coerceAtLeast(0)..at
-
-        text.getOrNull(at - 1).isGap() && text.getOrNull(at + 1).isGap() -> if (at >
-            0
-        ) {
-            at - 1..at
-        } else {
-            at..(at + 1).coerceAtMost(text.length - 1)
-        }
-
-        else -> at..at
+        isAloneOnLine(text, at) -> if (after != null) at..at + 1 else (at - 1).coerceAtLeast(0)..at
+        !before.isGap() || !after.isGap() -> at..at
+        before == ' ' -> at - 1..at
+        else -> at..at + 1
     }
     return text.removeRange(gone) to gone
 }
