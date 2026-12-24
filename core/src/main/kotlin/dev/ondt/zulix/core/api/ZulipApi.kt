@@ -8,12 +8,14 @@ import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.HttpTimeoutConfig
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.basicAuth
 import io.ktor.client.request.forms.FormDataContent
 import io.ktor.client.request.get
+import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.request.prepareRequest
 import io.ktor.client.request.request
@@ -21,18 +23,24 @@ import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.Parameters
 import io.ktor.http.URLBuilder
 import io.ktor.http.appendPathSegments
+import io.ktor.http.content.OutgoingContent
 import io.ktor.http.isSuccess
 import io.ktor.http.takeFrom
 import io.ktor.http.userAgent
 import io.ktor.serialization.kotlinx.json.json
+import io.ktor.utils.io.ByteWriteChannel
 import io.ktor.utils.io.exhausted
 import io.ktor.utils.io.readAvailable
+import io.ktor.utils.io.writeFully
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -45,9 +53,13 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
+import java.io.EOFException
 import java.io.IOException
+import java.io.InputStream
+import java.net.URI
 import java.security.MessageDigest
 import java.time.Instant
+import java.util.Base64
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -114,6 +126,10 @@ fun zulipHttpClient(engine: HttpClientEngine, userAgent: String) = HttpClient(en
     }
     install(io.ktor.client.plugins.DefaultRequest) { userAgent(userAgent) }
 }
+
+/** A file just uploaded: its address on the server, and its name if the server told. */
+@Serializable
+data class UploadedFile(val url: String, val filename: String? = null)
 
 data class Credentials(val realmUrl: String, val email: String, val apiKey: String)
 
@@ -556,6 +572,60 @@ class ZulipApi(
         return resolveRealmUrl(credentials.realmUrl, url)
     }
 
+    /**
+     * Starts uploading a file of [size] bytes, and returns where, for [continueUpload]. Uploads follow the tus protocol
+     * (https://tus.io/protocols/resumable-upload), as the web app's do, so one that broke off can go on.
+     */
+    suspend fun startUpload(name: String, type: String?, size: Long): String {
+        fun base64(text: String) = Base64.getEncoder().encodeToString(text.encodeToByteArray())
+        val response = client.request {
+            upload(HttpMethod.Post, UPLOADS)
+            header("Upload-Length", size)
+            header("Upload-Metadata", "filename ${base64(name)},filetype ${base64(type.orEmpty())}")
+        }
+        if (!response.status.isSuccess()) throw zulipError(response)
+        // Only its path: the login goes nowhere but to this server.
+        val path = response.headers[HttpHeaders.Location]?.let { runCatching { URI(it).rawPath }.getOrNull() }
+        return path?.takeIf { it.startsWith(UPLOADS) } ?: throw UnreadableAnswerException(response.status.value)
+    }
+
+    /** How many bytes of the upload at [path] the server has. */
+    suspend fun uploadedBytes(path: String): Long {
+        val response = client.request { upload(HttpMethod.Head, path) }
+        if (!response.status.isSuccess()) throw zulipError(response)
+        return response.headers["Upload-Offset"]?.toLongOrNull() ?: throw UnreadableAnswerException(response.status.value)
+    }
+
+    /**
+     * Sends the rest of the file from the byte [from] on, which [open] gives, and returns the file's address once the
+     * server has all of its [size] bytes. [onSent] is told how many it has, more or less, from another thread.
+     */
+    suspend fun continueUpload(path: String, from: Long, size: Long, open: () -> InputStream, onSent: (Long) -> Unit): UploadedFile {
+        // An empty file, or one whose answer got lost. The server names uploads as they'll be called (tusd.py).
+        if (from == size) return UploadedFile("/user_uploads/" + path.removePrefix(UPLOADS).substringBefore('+'))
+        val response = client.request {
+            upload(HttpMethod.Patch, path)
+            header("Upload-Offset", from)
+            // As long as it takes, unless it stops moving.
+            timeout { requestTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS }
+            setBody(FileContent(size - from, open) { onSent(from + it) })
+        }
+        if (!response.status.isSuccess()) throw zulipError(response)
+        return response.reading { ZulipJson.decodeFromString(response.bodyAsText()) }
+    }
+
+    /** Has the server forget the unfinished upload at [path]. */
+    suspend fun cancelUpload(path: String) {
+        client.request { upload(HttpMethod.Delete, path) }
+    }
+
+    private fun HttpRequestBuilder.upload(method: HttpMethod, path: String) {
+        this.method = method
+        url.takeFrom(credentials.realmUrl.trimEnd('/') + path)
+        basicAuth(credentials.email, credentials.apiKey)
+        header("Tus-Resumable", "1.0.0")
+    }
+
     suspend fun registerClientDevice(): Int {
         @Serializable
         class Result(@SerialName("device_id") val id: Int)
@@ -613,6 +683,8 @@ class ZulipApi(
     }
 
     companion object {
+        private const val UPLOADS = "/api/v1/tus/"
+
         private fun sha256(text: String) = MessageDigest.getInstance("SHA-256").digest(text.encodeToByteArray()).toHexString()
 
         private fun jsonList(values: List<String>) = JsonArray(values.map(::JsonPrimitive)).toString()
@@ -761,6 +833,28 @@ private class GrowingBuffer(capacity: Int) {
     }
 }
 
+/** A file's bytes as a request's body, [size] of them. */
+private class FileContent(size: Long, private val open: () -> InputStream, private val onSent: (Long) -> Unit) :
+    OutgoingContent.WriteChannelContent() {
+    override val contentLength = size
+    override val contentType = ContentType("application", "offset+octet-stream")
+
+    override suspend fun writeTo(channel: ByteWriteChannel) = withContext(Dispatchers.IO) {
+        open().use { file ->
+            val buffer = ByteArray(64 * 1024)
+            var sent = 0L
+            while (sent < contentLength) {
+                val read = file.read(buffer, 0, minOf(buffer.size.toLong(), contentLength - sent).toInt())
+                if (read < 0) throw EOFException("The file is shorter than it was")
+                channel.writeFully(buffer, 0, read)
+                channel.flush()
+                sent += read
+                onSent(sent)
+            }
+        }
+    }
+}
+
 private suspend fun zulipError(response: HttpResponse): ZulipException {
     val error = try {
         response.reading { ZulipJson.parseToJsonElement(response.bodyAsText()) as? JsonObject }
@@ -769,7 +863,8 @@ private suspend fun zulipError(response: HttpResponse): ZulipException {
     }
     fun field(name: String) = error?.get(name) as? JsonPrimitive
     val code = field("code")?.contentOrNull ?: "HTTP_${response.status.value}"
-    val message = field("msg")?.contentOrNull
+    // Refused uploads have it as "message".
+    val message = (field("msg") ?: field("message"))?.contentOrNull
         ?: "The server answered with HTTP ${response.status.value}."
     if (code == MovePartlyAllowedException.CODE) {
         fun number(name: String) = field(name)?.longOrNull
