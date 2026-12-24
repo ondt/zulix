@@ -3,7 +3,11 @@ package dev.ondt.zulix.ui.compose
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -11,7 +15,9 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import dev.ondt.zulix.BuildConfig
 import dev.ondt.zulix.R
+import dev.ondt.zulix.core.compose.pollMessage
 import dev.ondt.zulix.core.compose.timeMarkdown
+import dev.ondt.zulix.core.compose.todoMessage
 import dev.ondt.zulix.core.content.MessageContent
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Conversation
@@ -19,9 +25,9 @@ import dev.ondt.zulix.core.model.ProfileField
 import dev.ondt.zulix.core.model.ProfileValue
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.widget.Poll
-import dev.ondt.zulix.core.widget.PollOption
-import dev.ondt.zulix.core.widget.Task
+import dev.ondt.zulix.core.widget.Submessage
 import dev.ondt.zulix.core.widget.TodoList
+import dev.ondt.zulix.core.widget.Widgets
 import dev.ondt.zulix.ui.components.currentMinute
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.LocalMessageContext
@@ -32,7 +38,15 @@ import dev.ondt.zulix.ui.content.SelectableTexts
 import dev.ondt.zulix.ui.feed.MeMessage
 import dev.ondt.zulix.ui.person.MadeUpPerson
 import dev.ondt.zulix.ui.widget.PollView
+import dev.ondt.zulix.ui.widget.SendWidgetEvent
 import dev.ondt.zulix.ui.widget.TodoView
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
@@ -95,22 +109,69 @@ internal val EXAMPLE_CHANNEL = Channel(
     isPinned = false, isArchived = false, isRecentlyActive = true, folderId = null,
 )
 
-private val LUNCH = Poll(
-    "Lunch?",
-    listOf(
-        PollOption("0", "Soup", voterIds = emptyList(), isYourVote = false),
-        PollOption("1", "Pizza", listOf(ART_VANDELAY.user.id), isYourVote = false),
-    ),
-    isYours = false,
-    nextIdx = 1,
+private const val QUESTION = "Lunch?"
+private val OPTIONS = listOf("Soup", "Pizza")
+
+private const val LIST = "Today"
+private val TASKS = listOf("Buy milk" to "Two bottles", "Water the plants" to "")
+
+/** The poll as a server makes it from what's typed, and a vote for the last option. */
+private val POLL = listOf(
+    buildJsonObject {
+        put("widget_type", "poll")
+        putJsonObject("extra_data") {
+            put("question", QUESTION)
+            putJsonArray("options") { OPTIONS.forEach { add(it) } }
+        }
+    },
+    buildJsonObject {
+        put("type", "vote")
+        put("key", "canned,${OPTIONS.lastIndex}")
+        put("vote", 1)
+    },
 )
 
-private val TODAY = TodoList(
-    "Today",
-    listOf(Task("0", "Buy milk", "Two bottles", isDone = true), Task("1", "Water the plants", "", isDone = false)),
-    isYours = false,
-    lastIdx = 1,
+/** The to-do list as a server makes it from what's typed, and its first task checked. */
+private val TODO = listOf(
+    buildJsonObject {
+        put("widget_type", "todo")
+        putJsonObject("extra_data") {
+            put("task_list_title", LIST)
+            putJsonArray("tasks") {
+                TASKS.forEach { (name, description) ->
+                    addJsonObject {
+                        put("task", name)
+                        put("desc", description)
+                    }
+                }
+            }
+        }
+    },
+    buildJsonObject {
+        put("type", "strike")
+        put("key", "0,canned")
+    },
 )
+
+/**
+ * A poll or to-do list that [ART_VANDELAY] sent, with everything done to it done as that person. It works as in a
+ * message, except that what's done stays here, until the screen closes.
+ */
+@Composable
+private fun WorkingWidget(sent: List<JsonObject>) {
+    val me = ART_VANDELAY.user
+    var done by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    val widget = remember(sent, done) {
+        val contents = sent.map { it.toString() } + done
+        Widgets.of(me.id, contents.mapIndexed { index, content -> Submessage(index.toLong(), me.id, "widget", content) }, me.id)
+    }
+    val send = SendWidgetEvent { event, _ -> done += event.toString() }
+    when (widget) {
+        is Poll -> PollView(widget, names = { me.name }, send)
+        is TodoList -> TodoView(widget, send)
+        else -> Unit
+    }
+}
 
 /** Shows links that lead nowhere, so they aren't there to press, for TalkBack either. */
 @Composable
@@ -258,7 +319,7 @@ internal val EXAMPLE_GROUPS = listOf(
             val open = LocalContentEnvironment.current.onOpenPerson
             with(ART_VANDELAY.user) { MeMessage(name, avatarUrl, it, Modifier.opensPerson()) { open(id, null) } }
         },
-        Example("/poll Lunch?\nSoup\nPizza", isWide = true) { PollView(LUNCH, names = { ART_VANDELAY.user.name }, send = null) },
-        Example("/todo Today\nBuy milk: Two bottles\nWater the plants", isWide = true) { TodoView(TODAY, send = null) },
+        Example(pollMessage(QUESTION, OPTIONS), isWide = true) { WorkingWidget(POLL) },
+        Example(todoMessage(LIST, TASKS), isWide = true) { WorkingWidget(TODO) },
     ),
 )
