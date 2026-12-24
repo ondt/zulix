@@ -905,6 +905,12 @@
 
     <!-- What can be written in a message -->
     <string name="help_title">Message formatting</string>
+    <string name="help_group_text">Text</string>
+    <string name="help_group_mentions">Mentions and channels</string>
+    <string name="help_group_lists">Lists and quotes</string>
+    <string name="help_group_code">Code and math</string>
+    <string name="help_group_table">Table and time</string>
+    <string name="help_group_commands">Commands</string>
     <string name="help_mention">Notifies the person</string>
     <string name="help_silent">Notifies nobody</string>
     <string name="help_group">Notifies the group</string>

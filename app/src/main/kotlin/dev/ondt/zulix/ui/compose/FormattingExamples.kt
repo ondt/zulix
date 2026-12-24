@@ -11,6 +11,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import dev.ondt.zulix.BuildConfig
 import dev.ondt.zulix.R
+import dev.ondt.zulix.core.compose.timeMarkdown
 import dev.ondt.zulix.core.content.MessageContent
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Conversation
@@ -21,6 +22,7 @@ import dev.ondt.zulix.core.widget.Poll
 import dev.ondt.zulix.core.widget.PollOption
 import dev.ondt.zulix.core.widget.Task
 import dev.ondt.zulix.core.widget.TodoList
+import dev.ondt.zulix.ui.components.currentMinute
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.LocalMessageContext
 import dev.ondt.zulix.ui.content.LocalSelectable
@@ -31,18 +33,41 @@ import dev.ondt.zulix.ui.feed.MeMessage
 import dev.ondt.zulix.ui.person.MadeUpPerson
 import dev.ondt.zulix.ui.widget.PollView
 import dev.ondt.zulix.ui.widget.TodoView
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 
 /** What's [typed], and what comes out of it. */
-internal class Example(
+internal open class Example(
     val typed: String,
     /** As a server at 13.5 sends it. Empty for a poll or a to-do list, which a message has beside its text. */
     val html: String = "",
     /** What it does, where its look doesn't tell. */
     @param:StringRes val effect: Int? = null,
-    /** Whether it needs the whole width, below what's typed. */
+    /** Whether half the width is too little for it. */
     val isWide: Boolean = false,
     val view: @Composable (MessageContent) -> Unit = { MessageContentView(it) },
-)
+) {
+    /** How it is now, for one that changes. */
+    @Composable
+    open fun current(): Example = this
+}
+
+/** The time it is, in the phone's time zone. */
+private object TimeExample : Example("", isWide = true) {
+    @Composable
+    override fun current(): Example {
+        val now = currentMinute().truncatedTo(ChronoUnit.MINUTES)
+        val typed = timeMarkdown(now.atZone(ZoneId.systemDefault()))
+        val sent = typed.removeSurrounding("<time:", ">")
+        return remember(typed) { Example(typed, """<p><time datetime="$now">$sent</time></p>""") }
+    }
+}
+
+/** Examples of one kind. Beside each narrow one there has to be another, or its row has a hole. */
+internal class ExampleGroup(@param:StringRes val title: Int, vararg val examples: Example)
+
+/** What someone does, typed after "/me". */
+private const val ACTION = "is on the train"
 
 /** The person in the examples. The server's IDs are all above 0. */
 internal val ART_VANDELAY = MadeUpPerson(
@@ -115,107 +140,125 @@ private fun Modifier.opensPerson(): Modifier {
 }
 
 /** Those of the web app (info_overlay.ts markdown_help_rows), and a table, which it only links to. */
-internal val EXAMPLES = listOf(
-    Example("**bold**", "<p><strong>bold</strong></p>"),
-    Example("*italic*", "<p><em>italic</em></p>"),
-    Example("~~strikethrough~~", "<p><del>strikethrough</del></p>"),
-    Example("`code`", "<p><code>code</code></p>"),
-    Example("[Zulip](https://zulip.com)", """<p><a href="https://zulip.com">Zulip</a></p>"""),
-    Example("#**design**", """<p><a class="stream" data-stream-id="1" href="/#narrow/channel/1-design">#design</a></p>""") {
-        WithDeadLinks(it)
-    },
-    Example(
-        "#**design>icons**",
-        """<p><a class="stream-topic" data-stream-id="1" href="/#narrow/channel/1-design/topic/icons">""" +
-            "#design &gt; icons</a></p>",
-    ) { WithDeadLinks(it) },
-    Example(
-        "@**Art Vandelay**",
-        """<p><span class="user-mention" data-user-id="-1">@Art Vandelay</span></p>""",
-        R.string.help_mention,
-    ) { WithPerson(it) },
-    Example(
-        "@_**Art Vandelay**",
-        """<p><span class="user-mention silent" data-user-id="-1">Art Vandelay</span></p>""",
-        R.string.help_silent,
-    ) { WithPerson(it) },
-    Example("@*support*", """<p><span class="user-group-mention" data-user-group-id="1">@support</span></p>""", R.string.help_group),
-    Example("@**all**", """<p><span class="user-mention channel-wildcard-mention" data-user-id="*">@all</span></p>""", R.string.help_all),
-    Example(":tada:", """<p><span aria-label="tada" class="emoji emoji-1f389" role="img" title="tada">:tada:</span></p>"""),
-    Example("* milk\n* tea\n  * green tea", "<ul>\n<li>milk</li>\n<li>tea<ul>\n<li>green tea</li>\n</ul>\n</li>\n</ul>"),
-    Example("1. milk\n1. tea", "<ol>\n<li>milk</li>\n<li>tea</li>\n</ol>"),
-    Example("> quote", "<blockquote>\n<p>quote</p>\n</blockquote>"),
-    Example("```quote\nquoted block\n```", "<blockquote>\n<p>quoted block</p>\n</blockquote>"),
-    Example(
-        "```spoiler heading\nhidden text\n```",
-        "<div class=\"spoiler-block\"><div class=\"spoiler-header\">\n<p>heading</p>\n</div>" +
-            "<div class=\"spoiler-content\" aria-hidden=\"true\">\n<p>hidden text</p>\n</div></div>",
+internal val EXAMPLE_GROUPS = listOf(
+    ExampleGroup(
+        R.string.help_group_text,
+        Example("**bold**", "<p><strong>bold</strong></p>"),
+        Example("*italic*", "<p><em>italic</em></p>"),
+        Example("~~strikethrough~~", "<p><del>strikethrough</del></p>"),
+        Example("`code`", "<p><code>code</code></p>"),
+        Example("[Zulip](https://zulip.com)", """<p><a href="https://zulip.com">Zulip</a></p>"""),
+        Example(":tada:", """<p><span aria-label="tada" class="emoji emoji-1f389" role="img" title="tada">:tada:</span></p>"""),
     ),
-    Example("```\nprint(\"Hi\")\n```", "<div class=\"codehilite\"><pre><span></span><code>print(\"Hi\")\n</code></pre></div>"),
-    Example(
-        "```python\nprint(\"Hi\")\n```",
-        """<div class="codehilite" data-code-language="Python"><pre><span></span><code><span class="nb">print</span>""" +
-            "<span class=\"p\">(</span><span class=\"s2\">\"Hi\"</span><span class=\"p\">)</span>\n</code></pre></div>",
+    ExampleGroup(
+        R.string.help_group_mentions,
+        Example(
+            "@**Art Vandelay**",
+            """<p><span class="user-mention" data-user-id="-1">@Art Vandelay</span></p>""",
+            R.string.help_mention,
+        ) { WithPerson(it) },
+        Example(
+            "@_**Art Vandelay**",
+            """<p><span class="user-mention silent" data-user-id="-1">Art Vandelay</span></p>""",
+            R.string.help_silent,
+        ) { WithPerson(it) },
+        Example(
+            "@**all**",
+            """<p><span class="user-mention channel-wildcard-mention" data-user-id="*">@all</span></p>""",
+            R.string.help_all,
+        ),
+        Example("@*support*", """<p><span class="user-group-mention" data-user-group-id="1">@support</span></p>""", R.string.help_group),
+        Example("#**design**", """<p><a class="stream" data-stream-id="1" href="/#narrow/channel/1-design">#design</a></p>""") {
+            WithDeadLinks(it)
+        },
+        Example(
+            "#**design>icons**",
+            """<p><a class="stream-topic" data-stream-id="1" href="/#narrow/channel/1-design/topic/icons">""" +
+                "#design &gt; icons</a></p>",
+        ) { WithDeadLinks(it) },
     ),
-    Example(
-        "| Snack | Left |\n| --- | ---: |\n| Cookies | 12 |\n| Willpower | 0 |",
-        "<table>\n<thead>\n<tr>\n<th>Snack</th>\n<th style=\"text-align: right;\">Left</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n" +
-            "<td>Cookies</td>\n<td style=\"text-align: right;\">12</td>\n</tr>\n<tr>\n<td>Willpower</td>\n" +
-            "<td style=\"text-align: right;\">0</td>\n</tr>\n</tbody>\n</table>",
-        isWide = true,
+    ExampleGroup(
+        R.string.help_group_lists,
+        Example("* milk\n* tea\n  * green tea", "<ul>\n<li>milk</li>\n<li>tea<ul>\n<li>green tea</li>\n</ul>\n</li>\n</ul>"),
+        Example("1. milk\n1. tea", "<ol>\n<li>milk</li>\n<li>tea</li>\n</ol>"),
+        Example("> quote", "<blockquote>\n<p>quote</p>\n</blockquote>"),
+        Example("---", "<hr>"),
+        Example("```quote\nquoted block\n```", "<blockquote>\n<p>quoted block</p>\n</blockquote>"),
+        Example(
+            "```spoiler heading\nhidden text\n```",
+            "<div class=\"spoiler-block\"><div class=\"spoiler-header\">\n<p>heading</p>\n</div>" +
+                "<div class=\"spoiler-content\" aria-hidden=\"true\">\n<p>hidden text</p>\n</div></div>",
+        ),
     ),
-    Example(
-        "\$\$ e^{i \\pi} + 1 = 0 \$\$",
-        """<p><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML">""" +
-            "<semantics><mrow><msup><mi>e</mi><mrow><mi>i</mi><mi>π</mi></mrow></msup><mo>+</mo><mn>1</mn><mo>=</mo>" +
-            """<mn>0</mn></mrow><annotation encoding="application/x-tex"> e^{i \pi} + 1 = 0 </annotation></semantics>""" +
-            """</math></span><span class="katex-html" aria-hidden="true"><span class="base">""" +
-            """<span class="strut" style="height:0.908em;vertical-align:-0.0833em;"></span><span class="mord">""" +
-            """<span class="mord mathnormal">e</span><span class="msupsub"><span class="vlist-t"><span class="vlist-r">""" +
-            """<span class="vlist" style="height:0.8247em;"><span style="top:-3.063em;margin-right:0.05em;">""" +
-            """<span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight">""" +
-            """<span class="mord mtight"><span class="mord mathnormal mtight" style="margin-right:0.0359em;">iπ</span>""" +
-            "</span></span></span></span></span></span></span></span>" +
-            """<span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span>""" +
-            """<span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base">""" +
-            """<span class="strut" style="height:0.6444em;"></span><span class="mord">1</span>""" +
-            """<span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span>""" +
-            """<span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base">""" +
-            """<span class="strut" style="height:0.6444em;"></span><span class="mord">0</span></span></span></span></p>""",
+    ExampleGroup(
+        R.string.help_group_code,
+        Example("```\nprint(\"Hi\")\n```", "<div class=\"codehilite\"><pre><span></span><code>print(\"Hi\")\n</code></pre></div>"),
+        Example(
+            "```python\nprint(\"Hi\")\n```",
+            """<div class="codehilite" data-code-language="Python"><pre><span></span><code><span class="nb">print</span>""" +
+                "<span class=\"p\">(</span><span class=\"s2\">\"Hi\"</span><span class=\"p\">)</span>\n</code></pre></div>",
+        ),
+        Example(
+            "\$\$ e^{i \\pi} + 1 = 0 \$\$",
+            """<p><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML">""" +
+                "<semantics><mrow><msup><mi>e</mi><mrow><mi>i</mi><mi>π</mi></mrow></msup><mo>+</mo><mn>1</mn><mo>=</mo>" +
+                """<mn>0</mn></mrow><annotation encoding="application/x-tex"> e^{i \pi} + 1 = 0 </annotation></semantics>""" +
+                """</math></span><span class="katex-html" aria-hidden="true"><span class="base">""" +
+                """<span class="strut" style="height:0.908em;vertical-align:-0.0833em;"></span><span class="mord">""" +
+                """<span class="mord mathnormal">e</span><span class="msupsub"><span class="vlist-t"><span class="vlist-r">""" +
+                """<span class="vlist" style="height:0.8247em;"><span style="top:-3.063em;margin-right:0.05em;">""" +
+                """<span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight">""" +
+                """<span class="mord mtight"><span class="mord mathnormal mtight" style="margin-right:0.0359em;">iπ</span>""" +
+                "</span></span></span></span></span></span></span></span>" +
+                """<span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span>""" +
+                """<span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base">""" +
+                """<span class="strut" style="height:0.6444em;"></span><span class="mord">1</span>""" +
+                """<span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span>""" +
+                """<span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base">""" +
+                """<span class="strut" style="height:0.6444em;"></span><span class="mord">0</span></span></span></span></p>""",
+        ),
+        Example(
+            "```math\n\\int_{0}^{1} f(x) dx\n```",
+            """<p><span class="katex-display"><span class="katex"><span class="katex-mathml">""" +
+                """<math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msubsup><mo>∫</mo><mn>""" +
+                """0</mn><mn>1</mn></msubsup><mi>f</mi><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false">)</mo><mi>d""" +
+                """</mi><mi>x</mi></mrow><annotation encoding="application/x-tex">\int_{0}^{1} f(x) dx</annotation>""" +
+                """</semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base">""" +
+                """<span class="strut" style="height:2.476em;vertical-align:-0.9119em;"></span><span class="mop">""" +
+                """<span class="mop op-symbol large-op" style="margin-right:0.4445em;position:relative;top:-0.0011em;">∫""" +
+                """</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r">""" +
+                """<span class="vlist" style="height:1.564em;">""" +
+                """<span style="top:-1.7881em;margin-left:-0.4445em;margin-right:0.05em;">""" +
+                """<span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight">""" +
+                """<span class="mord mtight"><span class="mord mtight">0</span></span></span></span>""" +
+                """<span style="top:-3.8129em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span>""" +
+                """<span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">1""" +
+                "</span></span></span></span></span><span class=\"vlist-s\">\u200b</span></span><span class=\"vlist-r\">" +
+                """<span class="vlist" style="height:0.9119em;"><span></span></span></span></span></span></span>""" +
+                """<span class="mspace" style="margin-right:0.1667em;"></span>""" +
+                """<span class="mord mathnormal" style="margin-right:0.1076em;">f</span><span class="mopen">(</span>""" +
+                """<span class="mord mathnormal">x</span><span class="mclose">)</span><span class="mord mathnormal">d</span>""" +
+                """<span class="mord mathnormal">x</span></span></span></span></span></p>""",
+        ),
     ),
-    Example(
-        "```math\n\\int_{0}^{1} f(x) dx\n```",
-        """<p><span class="katex-display"><span class="katex"><span class="katex-mathml">""" +
-            """<math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msubsup><mo>∫</mo><mn>""" +
-            """0</mn><mn>1</mn></msubsup><mi>f</mi><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false">)</mo><mi>d""" +
-            """</mi><mi>x</mi></mrow><annotation encoding="application/x-tex">\int_{0}^{1} f(x) dx</annotation>""" +
-            """</semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base">""" +
-            """<span class="strut" style="height:2.476em;vertical-align:-0.9119em;"></span><span class="mop">""" +
-            """<span class="mop op-symbol large-op" style="margin-right:0.4445em;position:relative;top:-0.0011em;">∫""" +
-            """</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r">""" +
-            """<span class="vlist" style="height:1.564em;">""" +
-            """<span style="top:-1.7881em;margin-left:-0.4445em;margin-right:0.05em;">""" +
-            """<span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight">""" +
-            """<span class="mord mtight"><span class="mord mtight">0</span></span></span></span>""" +
-            """<span style="top:-3.8129em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span>""" +
-            """<span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">1""" +
-            "</span></span></span></span></span><span class=\"vlist-s\">\u200b</span></span><span class=\"vlist-r\">" +
-            """<span class="vlist" style="height:0.9119em;"><span></span></span></span></span></span></span>""" +
-            """<span class="mspace" style="margin-right:0.1667em;"></span>""" +
-            """<span class="mord mathnormal" style="margin-right:0.1076em;">f</span><span class="mopen">(</span>""" +
-            """<span class="mord mathnormal">x</span><span class="mclose">)</span><span class="mord mathnormal">d</span>""" +
-            """<span class="mord mathnormal">x</span></span></span></span></span></p>""",
-        isWide = true,
+    ExampleGroup(
+        R.string.help_group_table,
+        Example(
+            "| Snack | Left |\n| --- | ---: |\n| Cookies | 12 |\n| Willpower | 0 |",
+            "<table>\n<thead>\n<tr>\n<th>Snack</th>\n<th style=\"text-align: right;\">Left</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n" +
+                "<td>Cookies</td>\n<td style=\"text-align: right;\">12</td>\n</tr>\n<tr>\n<td>Willpower</td>\n" +
+                "<td style=\"text-align: right;\">0</td>\n</tr>\n</tbody>\n</table>",
+            isWide = true,
+        ),
+        TimeExample,
     ),
-    Example("/me is on the train", "<p>/me is on the train</p>", isWide = true) {
-        val open = LocalContentEnvironment.current.onOpenPerson
-        with(ART_VANDELAY.user) { MeMessage(name, avatarUrl, it, Modifier.opensPerson()) { open(id, null) } }
-    },
-    Example("/poll Lunch?\nSoup\nPizza", isWide = true) { PollView(LUNCH, names = { ART_VANDELAY.user.name }, send = null) },
-    Example("/todo Today\nBuy milk: Two bottles\nWater the plants", isWide = true) { TodoView(TODAY, send = null) },
-    Example(
-        "<time:2026-05-28T13:30:00+02:00>",
-        """<p><time datetime="2026-05-28T11:30:00Z">2026-05-28T13:30:00+02:00</time></p>""",
+    ExampleGroup(
+        R.string.help_group_commands,
+        Example("/me $ACTION", "<p>/me $ACTION</p>", isWide = true) {
+            val open = LocalContentEnvironment.current.onOpenPerson
+            with(ART_VANDELAY.user) { MeMessage(name, avatarUrl, it, Modifier.opensPerson()) { open(id, null) } }
+        },
+        Example("/poll Lunch?\nSoup\nPizza", isWide = true) { PollView(LUNCH, names = { ART_VANDELAY.user.name }, send = null) },
+        Example("/todo Today\nBuy milk: Two bottles\nWater the plants", isWide = true) { TodoView(TODAY, send = null) },
     ),
-    Example("---", "<hr>"),
 )
