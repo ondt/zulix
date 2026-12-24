@@ -143,9 +143,14 @@ internal fun rememberPillSizes(text: TextStyle, width: Int): PillSizes {
     return remember(density, measurer, style, lineHeight, width) { PillSizes(density, measurer, style, lineHeight, width) }
 }
 
-/** Shows mentions and links in [color] while they're written, and leaves room for the files. */
-internal data class WrittenLook(val message: MessageText, val color: Color, val sizes: PillSizes) : OutputTransformation {
+/**
+ * Shows mentions and links in [color] while they're written, and leaves room for the files. It reads their [sizes] as
+ * state, since a field with another look starts its input again, which opens the keyboard.
+ */
+internal class WrittenLook(private val message: MessageText, private val color: Color, private val sizes: () -> PillSizes) :
+    OutputTransformation {
     override fun TextFieldBuffer.transformOutput() {
+        val sizes = sizes()
         val text = asCharSequence()
         for (match in NAMED.findAll(text)) addStyle(SpanStyle(color), match.range.first, match.range.last + 1)
         for (index in text.indices) {
@@ -189,7 +194,7 @@ internal fun FilePills(
     val files = message.shownFiles
     if (files.isEmpty()) return
     var dragged by remember { mutableStateOf<Dragged?>(null) }
-    val place by remember(message, layout) {
+    val place by remember(message, layout, scroll) {
         derivedStateOf {
             val now = dragged ?: return@derivedStateOf null
             val result = layout() ?: return@derivedStateOf null

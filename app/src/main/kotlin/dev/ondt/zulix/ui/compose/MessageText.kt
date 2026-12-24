@@ -54,6 +54,10 @@ class MessageText(val uploads: FileUploads, markdown: String = "") {
     internal var added by mutableIntStateOf(0)
         private set
 
+    /** Counts the times [insertBlock] put something at the end. */
+    internal var blocks by mutableIntStateOf(0)
+        private set
+
     /** What its box has to say. */
     internal var notice by mutableStateOf<BoxNotice?>(null)
 
@@ -202,7 +206,10 @@ class MessageText(val uploads: FileUploads, markdown: String = "") {
     }
 
     /** Adds [markdown] at the end on its own lines, with the cursor after it. */
-    fun insertBlock(markdown: String) = field.insertBlock(withFiles(markdown))
+    fun insertBlock(markdown: String) {
+        field.insertBlock(withFiles(markdown))
+        blocks++
+    }
 
     /** The emoji that was put in last, as it's written, until the text is changed otherwise. */
     internal var picked: String? = null

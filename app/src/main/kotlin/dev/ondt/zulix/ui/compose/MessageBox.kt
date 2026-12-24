@@ -5,6 +5,7 @@ import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.content.contentReceiver
 import androidx.compose.foundation.layout.Arrangement
@@ -19,7 +20,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -506,7 +506,11 @@ fun MessageBox(
             var layout by remember { mutableStateOf<(() -> TextLayoutResult?)?>(null) }
             var width by remember { mutableIntStateOf(0) }
             val sizes = rememberPillSizes(typed, width)
-            val scroll = rememberScrollState()
+            val latestSizes by rememberUpdatedState(sizes)
+            // Without the focus the field doesn't scroll to its cursor. A new state is at the end from its first frame.
+            val scroll = rememberSaveable(message, message.blocks, saver = ScrollState.Saver) {
+                ScrollState(if (message.blocks > 0) Int.MAX_VALUE else 0)
+            }
             val help = remember(message) { WritingHelp(message) }
             val realmNow by rememberUpdatedState(realm)
             val addFiles by rememberUpdatedState(onAddFiles)
@@ -553,7 +557,7 @@ fun MessageBox(
                         }
                     },
                     cursorBrush = SolidColor(if (left < 0) MaterialTheme.colorScheme.error else primary),
-                    outputTransformation = remember(message, primary, sizes) { WrittenLook(message, primary, sizes) },
+                    outputTransformation = remember(message, primary) { WrittenLook(message, primary) { latestSizes } },
                     scrollState = scroll,
                     decorator = { field ->
                         val padding = if (isExpanded) {
