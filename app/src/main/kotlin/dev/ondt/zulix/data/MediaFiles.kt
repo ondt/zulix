@@ -463,6 +463,14 @@ class AudioPlayback @Inject constructor(@ApplicationContext private val context:
         player.seekTo((fraction.coerceIn(0f, 1f) * current.duration).toLong())
     }
 
+    fun stop() {
+        _state.value = State()
+        player?.run {
+            stop()
+            clearMediaItems()
+        }
+    }
+
     /** How long a file plays, read from its header, without playing it. */
     suspend fun duration(url: String): Int? {
         durations.get(url)?.let { return it }

@@ -28,10 +28,16 @@ object CrashRecorder {
 
     /** Exact strings no report may hold, such as the account's API key and email. */
     @Volatile var secrets: List<String> = emptyList()
-        set(value) {
+        private set(value) {
             field = value
             log.secrets = value
         }
+
+    /** Keeps what tells of these [accounts] and their logins out of reports, also once they're logged out, as the log may still have it. */
+    @Synchronized
+    fun keepOut(accounts: List<Account>) {
+        secrets = (secrets + accounts.flatMap { listOfNotNull(it.apiKey, it.email, it.push?.key) }).filter { it.isNotEmpty() }.distinct()
+    }
 
     fun folder(context: Context) = File(context.noBackupFilesDir, "crashes")
 

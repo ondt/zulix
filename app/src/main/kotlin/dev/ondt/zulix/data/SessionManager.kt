@@ -154,7 +154,7 @@ class SessionManager @Inject constructor(
         }
 
         override suspend fun open(account: Account, generation: Int, isVisible: Flow<Boolean>): SessionState.LoggedIn {
-            CrashRecorder.secrets = accounts.all().flatMap { listOfNotNull(it.apiKey, it.email, it.push?.key) }.filter { it.isNotEmpty() }
+            CrashRecorder.keepOut(accounts.all())
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             val messageDb = databases.open(account)
             scope.coroutineContext.job.invokeOnCompletion { messageDb.close() }
