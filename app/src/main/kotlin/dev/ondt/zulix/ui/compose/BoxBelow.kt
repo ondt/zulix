@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.util.fastForEach
 import androidx.compose.ui.util.fastMap
 import androidx.compose.ui.util.lerp
+import dev.ondt.zulix.ui.withSlowAnimations
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
@@ -110,7 +111,7 @@ class BoxOpening(isOpen: Boolean) {
     internal suspend fun follow(opens: Boolean, spec: AnimationSpec<Float>, awaitWindow: suspend () -> Unit, onGone: () -> Unit) {
         if (opens) {
             isThere = true
-            withTimeoutOrNull(WINDOW_COMES_WITHIN) { awaitWindow() }
+            withTimeoutOrNull(WINDOW_COMES_WITHIN.withSlowAnimations()) { awaitWindow() }
         }
         isOpen = opens
         opening.animateTo(if (opens) 1f else 0f, spec)

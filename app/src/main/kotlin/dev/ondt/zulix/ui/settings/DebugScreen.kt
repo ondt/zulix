@@ -96,6 +96,8 @@ class DebugViewModel @Inject constructor(
 
     fun setSimulationForNextStart(isWanted: Boolean) = options.setSimulationForNextStart(isWanted)
 
+    fun setAnimationSpeed(speed: Float) = options.setAnimationSpeed(speed)
+
     // It closes this screen, so it can't run in this screen's scope.
     fun resetSavedData() {
         appScope.launch { sessions.resetSavedData() }
@@ -134,6 +136,7 @@ fun DebugScreen(onBack: () -> Unit, onNavigate: (Screen) -> Unit, viewModel: Deb
         },
         onSimulation = viewModel::setSimulation,
         onSimulationForNextStart = viewModel::setSimulationForNextStart,
+        onAnimationSpeed = viewModel::setAnimationSpeed,
         snackbar = snackbar,
     )
 }
@@ -149,6 +152,7 @@ fun DebugContent(
     onResetOptions: () -> Unit,
     onSimulation: (Simulation) -> Unit,
     onSimulationForNextStart: (Boolean) -> Unit,
+    onAnimationSpeed: (Float) -> Unit,
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     var isConfirming by rememberSaveable { mutableStateOf(false) }
@@ -176,6 +180,8 @@ fun DebugContent(
             }
 
             NetworkSimulationChoices(settings.simulation, settings.isSimulationForNextStart, onSimulation, onSimulationForNextStart)
+
+            AnimationSpeedChoice(settings.animationSpeed, onAnimationSpeed)
 
             GroupHeading(stringResource(R.string.debug_options))
             Group {

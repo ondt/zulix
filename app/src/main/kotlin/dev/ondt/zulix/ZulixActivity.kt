@@ -24,6 +24,7 @@ import dev.ondt.zulix.data.SessionState
 import dev.ondt.zulix.data.UserInput
 import dev.ondt.zulix.data.debug.StartTimes
 import dev.ondt.zulix.push.MessageNotifications
+import dev.ondt.zulix.ui.AnimationSpeed
 import dev.ondt.zulix.ui.LaunchRequest
 import dev.ondt.zulix.ui.ZulixApp
 import dev.ondt.zulix.ui.components.showNavigationButtonsPlainly
@@ -35,6 +36,8 @@ class ZulixActivity : ComponentActivity() {
     @Inject lateinit var sessions: SessionManager
 
     @Inject lateinit var userInput: UserInput
+
+    @Inject lateinit var animationSpeed: AnimationSpeed
 
     @Inject lateinit var launcherIcons: LauncherIcons
 
@@ -53,7 +56,7 @@ class ZulixActivity : ComponentActivity() {
         splash.setKeepOnScreenCondition { !hasLooks || sessions.state.value == SessionState.Loading }
         // After a restart the saved screens already include whatever this intent asked for.
         if (savedInstanceState == null) request = read(intent)
-        setContent {
+        setContent(animationSpeed.recomposerFor(this)) {
             val state by sessions.state.collectAsStateWithLifecycle()
             LaunchedEffect(Unit) {
                 savedLooks.awaitRead()

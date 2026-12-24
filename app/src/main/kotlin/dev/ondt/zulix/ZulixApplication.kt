@@ -37,6 +37,7 @@ import dev.ondt.zulix.data.VideoFrameKeyer
 import dev.ondt.zulix.data.debug.NetworkSimulation
 import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.push.PushConfig
+import dev.ondt.zulix.ui.AnimationSpeed
 import dev.ondt.zulix.ui.theme.SavedLooks
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -46,6 +47,7 @@ import kotlinx.coroutines.launch
 import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import javax.inject.Inject
+import kotlin.math.roundToInt
 
 @HiltAndroidApp
 class ZulixApplication :
@@ -61,6 +63,8 @@ class ZulixApplication :
     @Inject lateinit var networkSimulation: NetworkSimulation
 
     @Inject lateinit var uploadAuth: UploadAuthInterceptor
+
+    @Inject lateinit var animationSpeed: AnimationSpeed
 
     @Inject lateinit var crashes: CrashStore
 
@@ -150,9 +154,15 @@ class ZulixApplication :
                     },
                 )
             }
-            // Coil's crossfade runs on a clock of its own, which knows nothing of the phone's setting.
+            // Coil's crossfade runs on a clock of its own, which knows nothing of how fast animations are.
             .transitionFactory { target, result ->
-                (if (ValueAnimator.areAnimatorsEnabled()) crossfade else Transition.Factory.NONE).create(target, result)
+                val scale = animationSpeed.scaleFactor
+                val transition = when {
+                    !ValueAnimator.areAnimatorsEnabled() || scale == 0f -> Transition.Factory.NONE
+                    scale == 1f -> crossfade
+                    else -> CrossfadeTransition.Factory((crossfade.durationMillis * scale).roundToInt().coerceAtLeast(1))
+                }
+                transition.create(target, result)
             }
             .build()
     }

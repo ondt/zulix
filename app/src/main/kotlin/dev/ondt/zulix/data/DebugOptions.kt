@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -52,12 +53,17 @@ data class DebugSettings(
     val simulation: Simulation = Simulation.NORMAL,
     /** Whether [simulation] stays for the next start from scratch, once. */
     val isSimulationForNextStart: Boolean = false,
+    /** One of [AnimationSpeeds]: at 0.5, animations take twice as long. */
+    val animationSpeed: Float = 1f,
 ) {
     /** Nothing under the main switch differs from how it was at first. */
     val isDefault get() = this == DebugSettings(isOn = isOn)
 
     operator fun contains(option: DebugOption) = option in options
 }
+
+/** What [DebugSettings.animationSpeed] can be, slowest first. */
+val AnimationSpeeds = listOf(0.1f, 0.25f, 0.5f, 1f, 2f)
 
 /** [DebugOptions.effective] as of now, for any part of the screen. */
 val LocalDebugOptions = compositionLocalOf { DebugSettings() }
@@ -138,6 +144,8 @@ class DebugOptions @Inject constructor(@ApplicationContext context: Context, @Ap
         if (mode == Simulation.NORMAL) it.forgetSimulation()
     }
 
+    fun setAnimationSpeed(speed: Float) = change { it[ANIMATION_SPEED] = speed }
+
     fun setSimulationForNextStart(isWanted: Boolean) = change { it[SIMULATION_NEXT_START] = isWanted }
 
     /** For when it would be in the way, as at a logout, with no way to the debug page to end it. */
@@ -186,6 +194,7 @@ class DebugOptions @Inject constructor(@ApplicationContext context: Context, @Ap
         options = DebugOption.entries.filterTo(LinkedHashSet()) { stored[key(it)] == true },
         simulation = Simulation.entries.find { it.name == stored[SIMULATION] } ?: Simulation.NORMAL,
         isSimulationForNextStart = stored[SIMULATION_NEXT_START] == true,
+        animationSpeed = stored[ANIMATION_SPEED]?.takeIf { it in AnimationSpeeds } ?: 1f,
     )
 
     private fun key(option: DebugOption) = booleanPreferencesKey(option.id)
@@ -195,5 +204,6 @@ class DebugOptions @Inject constructor(@ApplicationContext context: Context, @Ap
         val MAIN = booleanPreferencesKey("on")
         val SIMULATION = stringPreferencesKey("simulation")
         val SIMULATION_NEXT_START = booleanPreferencesKey("simulation_next_start")
+        val ANIMATION_SPEED = floatPreferencesKey("animation_speed")
     }
 }

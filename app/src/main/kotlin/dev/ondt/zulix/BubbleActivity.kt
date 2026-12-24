@@ -14,6 +14,7 @@ import dev.ondt.zulix.data.SessionState
 import dev.ondt.zulix.data.UserInput
 import dev.ondt.zulix.data.debug.StartTimes
 import dev.ondt.zulix.push.MessageNotifications
+import dev.ondt.zulix.ui.AnimationSpeed
 import dev.ondt.zulix.ui.BubbleApp
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.showNavigationButtonsPlainly
@@ -30,13 +31,15 @@ class BubbleActivity : ComponentActivity() {
 
     @Inject lateinit var userInput: UserInput
 
+    @Inject lateinit var animationSpeed: AnimationSpeed
+
     override fun onCreate(savedInstanceState: Bundle?) {
         StartTimes.runsWithoutScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         window.showNavigationButtonsPlainly()
         val conversation = MessageNotifications.conversation(intent) ?: return finish()
-        setContent {
+        setContent(animationSpeed.recomposerFor(this)) {
             val state by sessions.state.collectAsStateWithLifecycle()
             when (val current = state) {
                 is SessionState.LoggedIn -> BubbleApp(current, conversation, ::openInApp)

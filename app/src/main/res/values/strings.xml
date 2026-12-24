@@ -1506,6 +1506,9 @@
     <string name="start_part_drawing">Drawing</string>
     <string name="start_part_waiting">Waiting for the server</string>
     <string name="start_simulated">with a network simulation, so not in the usual times</string>
+    <string name="animation_speed">Animation speed</string>
+    <string name="animation_speed_value"><xliff:g id="speed">%s</xliff:g>×</string>
+    <string name="animation_speed_note">1× is normal. At 0.5×, animations take twice as long. Only in Zulix, and not for scrolling, the keyboard and other things Android animates itself.</string>
     <string name="network_simulation">Network simulation</string>
     <string name="simulation_note">Try how Zulix copes with a bad network. Notifications still come as usual. Starting Zulix from scratch sets it back to normal.</string>
     <string name="simulation_normal">Normal</string>
