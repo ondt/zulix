@@ -37,7 +37,7 @@ import kotlin.math.min
  *
  * - Opening a screen and going back from it is "forward and backward", a shared x-axis: both
  *   screens slide a fifth of the width the same way while one fades out and the other in.
- * - Switching between the tabs of the navigation bar is a short crossfade ([TabFade]), not
+ * - Switching between the tabs of the navigation bar is a crossfade ([TabFade]), not
  *   Material's fade through with its zoom: the new tab fades in over the old one, nothing moves.
  *   See [TabSwitch].
  * - A screen opened from something on the screen below, such as the New message button or a
@@ -78,16 +78,16 @@ internal object ScreenMotion {
 
     // region Tabs
 
-    const val TAB_FADE_MILLIS = 100
-
-    /** Material 3's standard easing, motionEasingStandard: for something that stays on the screen. */
-    val StandardEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+    /** Material 3's motionDurationShort4. */
+    const val TAB_FADE_MILLIS = 200
 
     /**
      * Between the tabs of the navigation bar: how the new tab fades in over the old one, and a
-     * tab fades back out when a back gesture is let go early.
+     * tab fades back out when a back gesture is let go early. Nothing but the fade shows that the
+     * tab changed, so it has motionEasingLinear: Material's other curves and its springs do most of
+     * a fade in the first few frames, where it looks like a cut.
      */
-    val TabFade = tween<Float>(TAB_FADE_MILLIS, easing = StandardEasing)
+    val TabFade = tween<Float>(TAB_FADE_MILLIS, easing = LinearEasing)
 
     // endregion
 

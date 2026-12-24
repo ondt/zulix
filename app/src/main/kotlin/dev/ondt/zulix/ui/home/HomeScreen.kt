@@ -165,7 +165,7 @@ private fun rememberChannelListState(viewModel: HomeViewModel): ChannelListState
  *
  * The tabs follow Material 3's navigation bar: each tab keeps its own state, such as how far it's
  * scrolled, and tapping the selected tab again scrolls it back to the top ([LocalTabReselected]).
- * Switching tabs is a short crossfade ([TabCrossfade]). Back from any other tab goes to the one
+ * Switching tabs is a crossfade ([TabCrossfade]). Back from any other tab goes to the one
  * the app starts on ([rememberTabSwitch]), from where the app is left.
  */
 @Composable

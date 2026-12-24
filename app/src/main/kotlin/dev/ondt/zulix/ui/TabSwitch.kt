@@ -15,7 +15,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.navigationevent.NavigationEvent
@@ -27,10 +29,13 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
- * Switching between the tabs of the navigation bar: a short crossfade ([ScreenMotion.TabFade]).
- * The new tab fades in over the old one, which stays as it is until it's covered, and both are
- * opaque, so the two blend into each other with nothing showing through between them. Nothing
- * moves or grows.
+ * Switching between the tabs of the navigation bar: a crossfade at an even pace
+ * ([ScreenMotion.TabFade]). The new tab fades in over the old one, which stays as it is until it's
+ * covered, and both are opaque, so the two blend into each other with nothing showing through
+ * between them. Nothing moves or grows.
+ *
+ * The crossfade starts only once the new tab has been composed and drawn. That first frame can
+ * take as long as several others, and an animation already running would skip ahead by as much.
  *
  * Back from any tab but the one the app starts on goes to that one ([backTo]), so that the app is
  * always left from there: Android's navigation principles give every app a fixed start
@@ -97,6 +102,10 @@ internal class TabSwitch<T : Any>(initial: T, private val scope: CoroutineScope)
     private fun play() {
         val over = coming ?: return
         fading = scope.launch {
+            // A tab that doesn't show yet is composed in the next frame, so the clock starts with the
+            // one after it. With animations turned off there's nothing to wait for.
+            val animated = coroutineContext[MotionDurationScale]?.scaleFactor != 0f
+            if (animated && level == 0f && toward == over) withFrameNanos { }
             animate(level, if (toward == over) 1f else 0f, animationSpec = ScreenMotion.TabFade) { value, _ -> level = value }
             fading = null
             shown = toward
