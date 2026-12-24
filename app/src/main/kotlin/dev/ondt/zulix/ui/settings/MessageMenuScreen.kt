@@ -2,12 +2,10 @@ package dev.ondt.zulix.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -154,25 +152,17 @@ fun MessageMenuContent(
                 isSelected = choice == reactions,
                 onSelect = { onChoose(choice) },
                 below = {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        choice.summary?.let { Text(stringResource(it)) }
-                        val emoji = if (choice == QuickReactions.CUSTOM) custom.map { it.shown } else previews[choice].orEmpty()
-                        val names = emoji.joinToString { it.name }
-                        val size = EmojiImages.QUICK_REACTION_DP.dp
-                        Row(Modifier.heightIn(min = size).semantics { contentDescription = names }, Arrangement.spacedBy(8.dp)) {
-                            if (realm != null) emoji.forEach { EmojiView(it, realm, size) }
-                        }
+                    val emoji = if (choice == QuickReactions.CUSTOM) custom.map { it.shown } else previews[choice].orEmpty()
+                    val names = emoji.joinToString { it.name }
+                    val size = EmojiImages.QUICK_REACTION_DP.dp
+                    Row(Modifier.heightIn(min = size).semantics { contentDescription = names }, Arrangement.spacedBy(8.dp)) {
+                        if (realm != null) emoji.forEach { EmojiView(it, realm, size) }
                     }
                 },
             )
         }
     }
-    val help = if (reactions == QuickReactions.CUSTOM) {
-        stringResource(R.string.quick_reactions_custom_help)
-    } else {
-        stringResource(R.string.quick_reactions_note)
-    }
-    GroupNote(help)
+    if (reactions == QuickReactions.CUSTOM) GroupNote(stringResource(R.string.quick_reactions_custom_help))
     if (reactions == QuickReactions.CUSTOM && realm != null) {
         Group {
             ReorderableRows(

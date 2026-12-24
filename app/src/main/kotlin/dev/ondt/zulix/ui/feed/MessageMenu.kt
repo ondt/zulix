@@ -34,18 +34,18 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /** Where the message menu's row of reactions comes from. [id] is what's saved. */
-enum class QuickReactions(val id: String, @param:StringRes val title: Int, @param:StringRes val summary: Int? = null) {
+enum class QuickReactions(val id: String, @param:StringRes val title: Int) {
     /** The web app's short list. */
     DEFAULT("default", R.string.quick_reactions_default),
 
     /** The ones you react with. */
-    YOURS("yours", R.string.quick_reactions_yours, R.string.quick_reactions_yours_summary),
+    YOURS("yours", R.string.quick_reactions_yours),
 
     /** The ones everybody reacts with, you included, in the messages this phone has. */
-    EVERYONES("everyone", R.string.quick_reactions_everyone, R.string.quick_reactions_everyone_summary),
+    EVERYONES("everyone", R.string.quick_reactions_everyone),
 
     /** The ones you chose, for each account, because an organization's own emoji are only there. */
-    CUSTOM("custom", R.string.quick_reactions_custom, R.string.quick_reactions_custom_summary),
+    CUSTOM("custom", R.string.quick_reactions_custom),
     ;
 
     companion object {
