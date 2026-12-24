@@ -27,6 +27,7 @@ data class ProfileField(
     val findsPeople: Boolean = false,
 ) {
     companion object {
+        const val SHORT_TEXT = 1
         const val PARAGRAPH = 2
         const val DROPDOWN = 3
         const val DATE = 4

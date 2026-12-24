@@ -560,18 +560,26 @@ private fun MeLine(@StringRes notice: Int?, noticeActions: EditNoticeActions?, m
     }
 }
 
-/** A /me message on its own, which only shows. */
+/** A /me message on its own, outside a feed. A tap on it is one on its [sender]. */
 @Composable
-internal fun MeMessage(sender: String, avatarUrl: String?, content: MessageContent) = MessageLayout(
-    showSender = true,
-    name = sender,
-    avatarUrl,
-    isBot = false,
-    time = "",
-    isStarred = false,
-    notice = null,
-    meMessage = content,
-) {}
+internal fun MeMessage(
+    sender: String,
+    avatarUrl: String?,
+    content: MessageContent,
+    modifier: Modifier = Modifier,
+    onOpenSender: () -> Unit,
+) = Box(modifier.quietTap { onOpenSender }) {
+    MessageLayout(
+        showSender = true,
+        name = sender,
+        avatarUrl,
+        isBot = false,
+        time = "",
+        isStarred = false,
+        notice = null,
+        meMessage = content,
+    ) {}
+}
 
 /** "/me waves" reads as "**Name** waves". */
 private fun MessageContent.withoutMeCommand(name: String): MessageContent {

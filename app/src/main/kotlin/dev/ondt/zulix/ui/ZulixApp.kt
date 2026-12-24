@@ -394,7 +394,11 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
                             entry<Screen.CustomizeTabs> { CustomizeTabsScreen(::back) }
                             entry<Screen.ChannelTouchSettings> { ChannelTouchScreen(::back) }
                             entry<Screen.MessageMenuSettings> { MessageMenuScreen(::back) }
-                            entry<Screen.FormattingHelp> { FormattingHelpScreen(::back) }
+                            entry<Screen.FormattingHelp> {
+                                FormattingHelpScreen(::back) {
+                                    people.card = OpenCard(state.session, it.user.id, conversation = null, madeUp = it)
+                                }
+                            }
                         },
                     )
                 }

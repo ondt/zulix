@@ -40,6 +40,7 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.content.parseMessageContent
 import dev.ondt.zulix.core.model.ProfileEntry
+import dev.ondt.zulix.core.model.ProfileField
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.model.profileEntries
 import dev.ondt.zulix.core.session.ConnectionStatus
@@ -74,7 +75,9 @@ import kotlin.math.abs
 internal fun PersonFacts(
     user: User,
     realm: RealmState,
-    session: ZulipSession,
+    fields: List<ProfileField>,
+    /** Finds out when they were last active. Without it, the card doesn't say. */
+    session: ZulipSession?,
     presence: PresenceStatus?,
     copy: (String) -> Unit,
     /** Opens someone else's card. */
@@ -91,7 +94,7 @@ internal fun PersonFacts(
     }
     if (user.isActive) {
         if (user.isImportedStub && !user.isBot) Note(stringResource(R.string.person_imported))
-        val seen = if (user.isBot || user.isImportedStub) null else lastActive(user, realm, session, presence, now)
+        val seen = if (user.isBot || user.isImportedStub || session == null) null else lastActive(user, realm, session, presence, now)
         seen?.let { Fact(R.drawable.ic_symbol_history_toggle_off, it) }
         localTime(user, now)?.let { Fact(R.drawable.ic_symbol_schedule, it) }
     } else {
@@ -104,7 +107,7 @@ internal fun PersonFacts(
         Fact(null, it, stringResource(R.string.person_email), copyLabel = stringResource(R.string.person_copy_email), onCopy = { copy(it) })
     }
     val environment = LocalContentEnvironment.current
-    remember(user, realm.profileFields) { profileEntries(user, realm.profileFields) }.forEach { entry ->
+    remember(user, fields) { profileEntries(user, fields) }.forEach { entry ->
         val name = entry.field.name
         when (entry) {
             is ProfileEntry.Text -> if (entry.html == null) Fact(null, entry.text, name) else FormattedFact(entry.html!!, name, closeFirst)

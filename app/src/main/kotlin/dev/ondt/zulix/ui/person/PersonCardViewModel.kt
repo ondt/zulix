@@ -7,6 +7,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulix.core.model.Conversation
+import dev.ondt.zulix.core.model.ProfileField
+import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.data.DraftStore
 import kotlinx.coroutines.launch
@@ -18,7 +20,14 @@ class OpenCard(
     val userId: Int,
     /** Where the message was that it was opened from, if it was one. */
     val conversation: Conversation?,
+    val madeUp: MadeUpPerson? = null,
 )
+
+/**
+ * Someone who exists only in the app, with a card like anyone's. [user] isn't among the realm's people, so the card has
+ * them and what the [fields] of their profile are with it, and asks the server nothing.
+ */
+class MadeUpPerson(val user: User, val fields: List<ProfileField>)
 
 /** Keeps the open card as the screen turns. */
 @HiltViewModel

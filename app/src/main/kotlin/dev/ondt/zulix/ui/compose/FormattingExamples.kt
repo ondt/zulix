@@ -4,17 +4,30 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.content.MessageContent
 import dev.ondt.zulix.core.model.Channel
+import dev.ondt.zulix.core.model.Conversation
+import dev.ondt.zulix.core.model.ProfileField
+import dev.ondt.zulix.core.model.ProfileValue
+import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.widget.Poll
 import dev.ondt.zulix.core.widget.PollOption
 import dev.ondt.zulix.core.widget.Task
 import dev.ondt.zulix.core.widget.TodoList
+import dev.ondt.zulix.ui.content.LocalContentEnvironment
+import dev.ondt.zulix.ui.content.LocalMessageContext
 import dev.ondt.zulix.ui.content.LocalSelectable
 import dev.ondt.zulix.ui.content.MessageContentView
+import dev.ondt.zulix.ui.content.MessageContext
 import dev.ondt.zulix.ui.content.SelectableTexts
 import dev.ondt.zulix.ui.feed.MeMessage
+import dev.ondt.zulix.ui.person.MadeUpPerson
 import dev.ondt.zulix.ui.widget.PollView
 import dev.ondt.zulix.ui.widget.TodoView
 
@@ -30,7 +43,25 @@ internal class Example(
     val view: @Composable (MessageContent) -> Unit = { MessageContentView(it) },
 )
 
-private const val ART_VANDELAY = "Art Vandelay"
+/** The person in the examples. The server's IDs are all above 0. */
+internal val ART_VANDELAY = MadeUpPerson(
+    User(
+        id = -1,
+        name = "Art Vandelay",
+        avatarUrl = null,
+        isBot = false,
+        deliveryEmail = "art@example.com",
+        timeZone = "America/New_York",
+        profile = mapOf(
+            1 to ProfileValue("Importer, exporter", "<p>Importer, exporter</p>"),
+            2 to ProfileValue("Vandelay Industries", "<p>Vandelay Industries</p>"),
+        ),
+    ),
+    listOf(
+        ProfileField(1, "Job title", ProfileField.SHORT_TEXT, isOnCard = true),
+        ProfileField(2, "Company", ProfileField.SHORT_TEXT, isOnCard = true),
+    ),
+)
 
 /** The channel the examples link to. */
 internal val EXAMPLE_CHANNEL = Channel(
@@ -40,7 +71,10 @@ internal val EXAMPLE_CHANNEL = Channel(
 
 private val LUNCH = Poll(
     "Lunch?",
-    listOf(PollOption("0", "Soup", voterIds = emptyList(), isYourVote = false), PollOption("1", "Pizza", listOf(1), isYourVote = false)),
+    listOf(
+        PollOption("0", "Soup", voterIds = emptyList(), isYourVote = false),
+        PollOption("1", "Pizza", listOf(ART_VANDELAY.user.id), isYourVote = false),
+    ),
     isYours = false,
     nextIdx = 1,
 )
@@ -56,6 +90,28 @@ private val TODAY = TodoList(
 @Composable
 private fun WithDeadLinks(content: MessageContent) =
     CompositionLocalProvider(LocalSelectable provides remember { SelectableTexts() }) { MessageContentView(content) }
+
+/** Shows a mention of [ART_VANDELAY], which a tap opens the card from, as in a message of a conversation. */
+@Composable
+private fun WithPerson(content: MessageContent) =
+    CompositionLocalProvider(LocalMessageContext provides MessageContext(conversation = Conversation.Topic(EXAMPLE_CHANNEL.id, "icons"))) {
+        MessageContentView(content, Modifier.opensPerson())
+    }
+
+/** For TalkBack, which doesn't know of the tap. */
+@Composable
+private fun Modifier.opensPerson(): Modifier {
+    val label = stringResource(R.string.person_open, ART_VANDELAY.user.name)
+    val open = LocalContentEnvironment.current.onOpenPerson
+    return semantics(mergeDescendants = true) {
+        customActions = listOf(
+            CustomAccessibilityAction(label) {
+                open(ART_VANDELAY.user.id, null)
+                true
+            },
+        )
+    }
+}
 
 /** Those of the web app (info_overlay.ts markdown_help_rows), and a table, which it only links to. */
 internal val EXAMPLES = listOf(
@@ -74,14 +130,14 @@ internal val EXAMPLES = listOf(
     ) { WithDeadLinks(it) },
     Example(
         "@**Art Vandelay**",
-        """<p><span class="user-mention" data-user-id="1">@Art Vandelay</span></p>""",
+        """<p><span class="user-mention" data-user-id="-1">@Art Vandelay</span></p>""",
         R.string.help_mention,
-    ),
+    ) { WithPerson(it) },
     Example(
         "@_**Art Vandelay**",
-        """<p><span class="user-mention silent" data-user-id="1">Art Vandelay</span></p>""",
+        """<p><span class="user-mention silent" data-user-id="-1">Art Vandelay</span></p>""",
         R.string.help_silent,
-    ),
+    ) { WithPerson(it) },
     Example("@*support*", """<p><span class="user-group-mention" data-user-group-id="1">@support</span></p>""", R.string.help_group),
     Example("@**all**", """<p><span class="user-mention channel-wildcard-mention" data-user-id="*">@all</span></p>""", R.string.help_all),
     Example(":tada:", """<p><span aria-label="tada" class="emoji emoji-1f389" role="img" title="tada">:tada:</span></p>"""),
@@ -151,9 +207,10 @@ internal val EXAMPLES = listOf(
         isWide = true,
     ),
     Example("/me is on the train", "<p>/me is on the train</p>", isWide = true) {
-        MeMessage(ART_VANDELAY, avatarUrl = null, it)
+        val open = LocalContentEnvironment.current.onOpenPerson
+        with(ART_VANDELAY.user) { MeMessage(name, avatarUrl, it, Modifier.opensPerson()) { open(id, null) } }
     },
-    Example("/poll Lunch?\nSoup\nPizza", isWide = true) { PollView(LUNCH, names = { ART_VANDELAY }, send = null) },
+    Example("/poll Lunch?\nSoup\nPizza", isWide = true) { PollView(LUNCH, names = { ART_VANDELAY.user.name }, send = null) },
     Example("/todo Today\nBuy milk: Two bottles\nWater the plants", isWide = true) { TodoView(TODAY, send = null) },
     Example(
         "<time:2026-05-28T13:30:00+02:00>",

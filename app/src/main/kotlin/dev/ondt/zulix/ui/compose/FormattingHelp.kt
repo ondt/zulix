@@ -16,7 +16,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -35,14 +37,15 @@ import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.content.ContentDirectory
 import dev.ondt.zulix.ui.content.ContentEnvironment
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
+import dev.ondt.zulix.ui.person.MadeUpPerson
 import dev.ondt.zulix.ui.theme.SourceCode
 import dev.ondt.zulix.ui.theme.messageTextStyle
 
-/** What you can type in a message, and how it looks once sent. */
+/** What you can type in a message, and how it looks once sent. [onOpenPerson] shows the card of the person in the examples. */
 @Composable
-fun FormattingHelpScreen(onBack: () -> Unit) {
+fun FormattingHelpScreen(onBack: () -> Unit, onOpenPerson: (MadeUpPerson) -> Unit) {
     val list = rememberLazyListState()
-    CompositionLocalProvider(LocalContentEnvironment provides rememberExampleEnvironment()) {
+    CompositionLocalProvider(LocalContentEnvironment provides rememberExampleEnvironment(onOpenPerson)) {
         Scaffold(topBar = { PageTopBar(stringResource(R.string.help_title), onBack) }) { padding ->
             val bars = padding.behindGestureBar()
             LazyColumn(
@@ -58,7 +61,8 @@ fun FormattingHelpScreen(onBack: () -> Unit) {
 
 /** Nobody and nothing of the account's is in the examples, whatever IDs they have, and of the links only the web's open. */
 @Composable
-private fun rememberExampleEnvironment(): ContentEnvironment {
+private fun rememberExampleEnvironment(onOpenPerson: (MadeUpPerson) -> Unit): ContentEnvironment {
+    val open by rememberUpdatedState(onOpenPerson)
     val account = LocalContentEnvironment.current
     val context = LocalContext.current
     return remember(account, context) {
@@ -70,6 +74,7 @@ private fun rememberExampleEnvironment(): ContentEnvironment {
             emojiset = account.emojiset.takeIf { it == Emojiset.TEXT || it in EmojiImages.bundled(context) } ?: Emojiset.GOOGLE,
             directory = ContentDirectory(channel = { id -> EXAMPLE_CHANNEL.takeIf { it.id == id } }),
             onOpenLink = { if (it.startsWith("https://")) account.onOpenLink(it) },
+            onOpenPerson = { id, _ -> if (id == ART_VANDELAY.user.id) open(ART_VANDELAY) },
         )
     }
 }

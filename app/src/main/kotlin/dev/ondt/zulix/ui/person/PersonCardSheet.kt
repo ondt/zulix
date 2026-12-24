@@ -1,5 +1,6 @@
 package dev.ondt.zulix.ui.person
 
+import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -50,6 +52,7 @@ import dev.ondt.zulix.ui.feed.Tile
 import dev.ondt.zulix.ui.feed.Tiles
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.toScreen
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 
 private val PictureSize = 64.dp
@@ -68,6 +71,20 @@ fun PersonCard(viewModel: PersonCardViewModel, realm: RealmState, here: () -> Co
         viewModel.close()
         viewModel.card = OpenCard(card.session, it, card.conversation)
     }, viewModel::close)
+}
+
+/** Says that there's no [name] to do anything with. */
+@Composable
+private fun rememberNotReal(name: String): () -> Unit {
+    val context = LocalContext.current
+    val text = stringResource(R.string.person_not_real, name)
+    return remember(context, text) {
+        var shown: Toast? = null
+        {
+            shown?.cancel()
+            shown = Toast.makeText(context, text, Toast.LENGTH_SHORT).also(Toast::show)
+        }
+    }
 }
 
 /** Something to do with someone: a tile. */
@@ -101,10 +118,14 @@ private fun PersonCardSheet(
     }
 
     // Nothing but the messages of someone the server doesn't tell you about.
-    val user = realm.users[card.userId]?.takeUnless { it.isInaccessible }
-    val presence by card.session.presence.collectAsStateWithLifecycle(null)
+    val person = card.madeUp?.user ?: realm.users[card.userId]
+    val user = person?.takeUnless { it.isInaccessible }
+    val everyone by remember(card) { if (card.madeUp == null) card.session.presence else emptyFlow() }.collectAsStateWithLifecycle(null)
+    fun presenceOf(user: User) = if (card.madeUp == null) everyone?.of(user) else PresenceStatus.OFFLINE
     val copy = rememberCopy()
     val actions = personActions(card, user, realm, here, viewModel::writeIn, onNavigate, copy)
+
+    val notReal = card.madeUp?.let { rememberNotReal(it.user.name) }
 
     val isMuted = card.userId in realm.mutedUserIds
     // The row doesn't change while the card closes.
@@ -118,25 +139,40 @@ private fun PersonCardSheet(
     AppBottomSheet(onDismiss, sheet) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).fillMaxWidth().padding(bottom = 8.dp)) {
             // Someone you can't see still has a picture, the server's stand-in for it.
-            Header(user, realm.users[card.userId]?.avatarUrl, realm) {
+            Header(user, person?.avatarUrl, realm) {
                 when {
                     user == null || user.isDeleted -> null
                     !user.isActive -> PresenceStatus.DEACTIVATED
                     user.isBot -> null
-                    else -> presence?.of(user)
+                    else -> presenceOf(user)
                 }
             }
             if (user != null && !user.isDeleted) Status(user.id, realm)
             if (actions.isNotEmpty()) {
                 Tiles(actions, Modifier.padding(horizontal = SheetMargin).padding(top = 16.dp)) { action, shift ->
-                    Tile(action.look, isDestructive = false, shift) { close(action.run) }
+                    Tile(action.look, isDestructive = false, shift) { notReal?.invoke() ?: close(action.run) }
                 }
             }
             if (user != null) {
                 SheetDivider(Modifier.padding(top = 8.dp))
-                PersonFacts(user, realm, card.session, presence?.of(user), copy, onOpen, closeFirst = ::close)
+                PersonFacts(
+                    user,
+                    realm,
+                    card.madeUp?.fields ?: realm.profileFields,
+                    card.session.takeIf { card.madeUp == null },
+                    presenceOf(user),
+                    copy,
+                    onOpen,
+                    closeFirst = ::close,
+                )
                 if (user.id != realm.selfUserId && !user.isDeleted) {
-                    MuteRow(user, showsMuted) { if (isMuted) toggleMuted() else viewModel.asksToMute = true }
+                    MuteRow(user, showsMuted) {
+                        when {
+                            notReal != null -> notReal()
+                            isMuted -> toggleMuted()
+                            else -> viewModel.asksToMute = true
+                        }
+                    }
                 }
             }
         }
