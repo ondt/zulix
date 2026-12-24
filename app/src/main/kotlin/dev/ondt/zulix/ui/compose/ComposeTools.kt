@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.IOException
+import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -68,11 +69,11 @@ enum class Tool(
     OUTDENT("outdent", ToolTab.FORMAT, R.drawable.ic_symbol_format_indent_decrease, R.string.tool_outdent),
 
     PREVIEW("preview", ToolTab.MORE, R.drawable.ic_symbol_visibility, R.string.tool_preview),
-    SCHEDULE("schedule", ToolTab.MORE, R.drawable.ic_symbol_calendar_today, R.string.tool_schedule, isBuilt = false),
+    SCHEDULE("schedule", ToolTab.MORE, R.drawable.ic_symbol_calendar_today, R.string.tool_schedule),
     SEND_TO("send_to", ToolTab.MORE, R.drawable.ic_symbol_forward, R.string.tool_send_to, isBuilt = false),
     NEW_MESSAGE("new_message", ToolTab.MORE, R.drawable.ic_symbol_task, R.string.tool_new_message),
     DRAFTS("drafts", ToolTab.MORE, R.drawable.ic_symbol_description, R.string.drafts),
-    SCHEDULED("scheduled", ToolTab.MORE, R.drawable.ic_symbol_calendar_month, R.string.tool_scheduled, isBuilt = false),
+    SCHEDULED("scheduled", ToolTab.MORE, R.drawable.ic_symbol_calendar_month, R.string.tool_scheduled),
     ENTER_SENDS("enter_sends", ToolTab.MORE, R.drawable.ic_symbol_keyboard_return, R.string.tool_enter_sends),
     HELP("help", ToolTab.MORE, R.drawable.ic_symbol_question_mark, R.string.tool_help),
     ;
@@ -141,6 +142,9 @@ class ComposeSettings @Inject constructor(@ApplicationContext private val contex
         _enterSends.value = on
         scope.launch { store.edit { it[ENTER_SENDS] = on } }
     }
+
+    /** The time a message was scheduled for last, for the next one. Only while the app runs. */
+    @Volatile var lastScheduled: Instant? = null
 
     fun keyboardHeight(orientation: Int): Int? = keyboardHeights[orientation]
 

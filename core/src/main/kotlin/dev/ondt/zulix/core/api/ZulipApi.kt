@@ -323,26 +323,46 @@ class ZulipApi(
         @Serializable
         class Result(val id: Long)
         return call<Result>(HttpMethod.Post, "messages") {
-            val recipient = when (to) {
-                is Conversation.Topic -> arrayOf(
-                    "type" to "channel",
-                    "to" to "${to.channelId}",
-                    "topic" to to.topic,
-                )
-
-                is Conversation.Direct -> arrayOf(
-                    "type" to "direct",
-                    "to" to to.recipientIds(selfUserId).joinToString(",", "[", "]"),
-                )
-            }
             form(
-                *recipient,
+                *recipient(to, selfUserId),
                 "content" to content,
                 "queue_id" to queueId,
                 "local_id" to localId,
                 "read_by_sender" to "true",
             )
         }.id
+    }
+
+    /** Has the server send a message at [at], which must be in the future. Returns the scheduled message's ID. */
+    suspend fun scheduleMessage(to: Conversation, content: String, at: Instant, selfUserId: Int): Int {
+        @Serializable
+        class Result(@SerialName("scheduled_message_id") val id: Int)
+        return call<Result>(HttpMethod.Post, "scheduled_messages") {
+            form(
+                *recipient(to, selfUserId),
+                "content" to content,
+                "scheduled_delivery_timestamp" to "${at.epochSecond}",
+                // As with those sent now, but for a note to yourself, which is to be noticed when it comes.
+                "read_by_sender" to "${to != Conversation.Direct.of(emptyList(), selfUserId)}",
+            )
+        }.id
+    }
+
+    suspend fun deleteScheduledMessage(id: Int) {
+        call<JsonObject>(HttpMethod.Delete, "scheduled_messages/$id")
+    }
+
+    private fun recipient(to: Conversation, selfUserId: Int): Array<Pair<String, String?>> = when (to) {
+        is Conversation.Topic -> arrayOf(
+            "type" to "channel",
+            "to" to "${to.channelId}",
+            "topic" to to.topic,
+        )
+
+        is Conversation.Direct -> arrayOf(
+            "type" to "direct",
+            "to" to to.recipientIds(selfUserId).joinToString(",", "[", "]"),
+        )
     }
 
     /**
@@ -711,12 +731,14 @@ class ZulipApi(
             "subscription", "stream", "channel_folder", "realm_user", "user_topic", "muted_users",
             "user_settings", "typing", "reaction", "realm_emoji", "user_group", "submessage", "alert_words", "realm",
             "user_status", "realm_playgrounds", "realm_linkifiers", "reminders", "custom_profile_fields",
+            "scheduled_messages",
         )
         private val FETCH_TYPES = listOf(
             "message", "update_message_flags", "subscription", "channel_folders",
             "realm", "realm_user", "user_topic", "muted_users", "user_settings", "recent_private_conversations",
             "realm_emoji", "starred_messages", "realm_user_groups", "alert_words",
             "user_status", "realm_playgrounds", "realm_linkifiers", "reminders", "custom_profile_fields", "stop_words",
+            "scheduled_messages",
         )
     }
 }

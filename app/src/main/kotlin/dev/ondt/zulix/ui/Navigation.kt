@@ -36,6 +36,9 @@ sealed interface Screen : NavKey {
     /** The messages you started writing, first those in the conversation you came [from]. */
     @Serializable data class Drafts(val from: Conversation? = null) : Screen
 
+    /** The messages the server sends later. */
+    @Serializable data object Scheduled : Screen
+
     @Serializable data class ChannelTopics(val channelId: Int) : Screen
 
     /** With [forward], it chooses where to forward that message. */
@@ -157,6 +160,7 @@ fun Conversation.toScreen() = Screen.Feed(Narrow.InConversation(this))
 fun HomeView.toScreen(): Screen = when {
     narrow != null -> Screen.Feed(narrow)
     this == HomeView.DRAFTS -> Screen.Drafts()
+    this == HomeView.SCHEDULED -> Screen.Scheduled
     this == HomeView.SEARCH -> Screen.Search()
     else -> Screen.HomeList(this)
 }

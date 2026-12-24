@@ -17,6 +17,7 @@ import dev.ondt.zulix.core.model.ProfileValue
 import dev.ondt.zulix.core.model.Reaction
 import dev.ondt.zulix.core.model.Reminder
 import dev.ondt.zulix.core.model.ReportType
+import dev.ondt.zulix.core.model.ScheduledMessage
 import dev.ondt.zulix.core.model.TopicsPolicy
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.model.UserGroup
@@ -29,7 +30,9 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonPrimitive
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.format.DateTimeParseException
@@ -123,6 +126,8 @@ data class InitialSnapshot(
     @SerialName("realm_default_code_block_language") val defaultCodeLanguage: String? = null,
     /** Your reminders that weren't sent yet. */
     val reminders: List<ApiReminder> = emptyList(),
+    /** Your messages for later. */
+    @SerialName("scheduled_messages") val scheduledMessages: List<ApiScheduledMessage> = emptyList(),
     /** What people can say about themselves, in the organization's order. */
     @SerialName("custom_profile_fields") val profileFields: List<ApiProfileField> = emptyList(),
     @SerialName("realm_default_external_accounts") val externalAccounts: Map<String, ApiExternalAccount> = emptyMap(),
@@ -184,6 +189,27 @@ data class ApiReminder(
     val failed: Boolean = false,
 ) {
     fun toReminder() = Reminder(id, messageId, Instant.ofEpochSecond(timestamp), content, renderedContent, failed)
+}
+
+@Serializable
+data class ApiScheduledMessage(
+    @SerialName("scheduled_message_id") val id: Int,
+    val type: String,
+    /** The channel's ID, or a list of people's. */
+    val to: JsonElement,
+    val topic: String = "",
+    val content: String,
+    @SerialName("rendered_content") val renderedContent: String = "",
+    @SerialName("scheduled_delivery_timestamp") val timestamp: Long,
+    val failed: Boolean = false,
+) {
+    fun toScheduledMessage(selfUserId: Int): ScheduledMessage {
+        val conversation = when (to) {
+            is JsonArray -> Conversation.Direct.of(to.map { it.jsonPrimitive.int }, selfUserId)
+            else -> Conversation.Topic(to.jsonPrimitive.int, topic)
+        }
+        return ScheduledMessage(id, conversation, content, renderedContent, Instant.ofEpochSecond(timestamp), failed)
+    }
 }
 
 @Serializable

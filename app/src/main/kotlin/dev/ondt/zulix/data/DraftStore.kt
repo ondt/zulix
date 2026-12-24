@@ -15,6 +15,7 @@ import dev.ondt.zulix.core.api.ZulipApi
 import dev.ondt.zulix.core.content.MessageContent
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Message
+import dev.ondt.zulix.core.model.ScheduledMessage
 import dev.ondt.zulix.core.session.MessageEdit
 import dev.ondt.zulix.core.session.MessageEdits
 import dev.ondt.zulix.core.session.ZulipSession
@@ -200,6 +201,7 @@ class DraftStore @Inject constructor(
         uploads.close()
         rendered.evictAll()
         opening = null
+        unscheduled = null
         quotes.clear()
         writings.value = emptyMap()
         edits.clear()
@@ -287,6 +289,20 @@ class DraftStore @Inject constructor(
     fun openLater(id: String) {
         opening = id
     }
+
+    /** The draft of a message that was scheduled, and when it was to be sent. */
+    @Volatile private var unscheduled: Pair<String, Instant>? = null
+
+    /** Puts [message], which isn't scheduled any more, in its conversation's compose box, the next time that opens. */
+    fun openUnscheduled(message: ScheduledMessage) {
+        val id = save(null, message.conversation, message.content, evenShort = true) ?: return
+        unscheduled = id to message.at
+        openLater(id)
+        saveNow() // the server doesn't have it any more
+    }
+
+    /** When the draft [id] was to be sent, if it was scheduled, once. */
+    fun takeUnscheduled(id: String): Instant? = unscheduled?.takeIf { it.first == id }?.second?.also { unscheduled = null }
 
     /** The draft to open in [conversation], once. */
     fun takeOpening(conversation: Conversation): Draft? =

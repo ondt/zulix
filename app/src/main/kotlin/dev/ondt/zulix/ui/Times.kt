@@ -57,12 +57,14 @@ object Times {
     /** The web app's dates in recent conversations: "Sep 28", or "Sep 28, 2025" with the year. */
     fun recentDate(date: LocalDate, withYear: Boolean): String = best(if (withYear) "yMMMd" else "MMMd").format(date)
 
+    fun weekday(date: LocalDate): String = pattern("EEE").format(date)
+
     /** For conversation lists: the time today, the weekday this week, the date before that. */
     fun listStamp(instant: Instant, use24Hour: Boolean, today: LocalDate = LocalDate.now(zone)): String {
         val date = day(instant)
         return when {
             date == today -> time(instant, use24Hour)
-            date.isAfter(today.minusDays(7)) -> pattern("EEE").format(date)
+            date.isAfter(today.minusDays(7)) -> weekday(date)
             else -> shortDate(date, today)
         }
     }

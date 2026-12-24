@@ -64,6 +64,7 @@ import dev.ondt.zulix.ui.newconversation.NewConversationScreen
 import dev.ondt.zulix.ui.person.OpenCard
 import dev.ondt.zulix.ui.person.PersonCard
 import dev.ondt.zulix.ui.person.PersonCardViewModel
+import dev.ondt.zulix.ui.scheduled.ScheduledScreen
 import dev.ondt.zulix.ui.search.SearchScreen
 import dev.ondt.zulix.ui.settings.AboutScreen
 import dev.ondt.zulix.ui.settings.AccountSettingsScreen
@@ -98,14 +99,19 @@ data class LaunchRequest(val conversation: Conversation? = null, val loginRedire
 
 /**
  * A conversation's bubble: its feed, and what opens over it (images, videos, a message's history, moving messages,
- * search in it, drafts).
+ * search in it, drafts and scheduled messages).
  * Everything else, another conversation or the app's other screens, opens in the full app.
  */
 class Bubble(val conversation: Conversation, val openInApp: (Screen) -> Unit) {
     fun keeps(screen: NavKey, root: NavKey?) = when (screen) {
         is Screen.Feed -> screen.narrow == (root as? Screen.Feed)?.narrow
-        is Screen.ImageViewer, is Screen.VideoPlayer, is Screen.EditHistory, is Screen.MoveMessages, is Screen.Drafts -> true
+
+        is Screen.ImageViewer, is Screen.VideoPlayer, is Screen.EditHistory, is Screen.MoveMessages, is Screen.Drafts,
+        Screen.Scheduled,
+        -> true
+
         is Screen.Search -> screen.scope != null
+
         else -> false
     }
 }
@@ -176,6 +182,12 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
         // The home lists may be a moment old while they aren't shown: going back brings them up to date first.
         scope.launch { homeStates.freshen(state) }
         if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+    }
+
+    /** To the message box of [conversation], which may be under this screen. */
+    fun goOnWriting(conversation: Conversation) {
+        val below = backStack.getOrNull(backStack.lastIndex - 1) as? Screen.Feed
+        if (below?.narrow == Narrow.InConversation(conversation)) back() else navigate(conversation.toScreen())
     }
 
     if (bubble == null) AskForNotifications()
@@ -311,11 +323,9 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
                             }
                             entry<Screen.HomeList> { HomeListScreen(it.view, state.account.serverAddress, ::back, ::navigate) }
                             entry<Screen.Drafts> { screen ->
-                                DraftsScreen(screen.from, ::back, ::navigate, onOpen = {
-                                    val below = backStack.getOrNull(backStack.lastIndex - 1) as? Screen.Feed
-                                    if (below?.narrow == Narrow.InConversation(it)) back() else navigate(it.toScreen())
-                                })
+                                DraftsScreen(screen.from, ::back, ::navigate, ::goOnWriting)
                             }
+                            entry<Screen.Scheduled> { ScheduledScreen(::back, ::goOnWriting) }
                             entry<Screen.ChannelTopics> {
                                 val feed = Screen.Feed(Narrow.InChannel(it.channelId))
                                 ChannelScreen(

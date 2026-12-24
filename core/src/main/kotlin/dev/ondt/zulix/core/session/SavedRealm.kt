@@ -9,6 +9,7 @@ import dev.ondt.zulix.core.model.CustomEmoji
 import dev.ondt.zulix.core.model.MessageRules
 import dev.ondt.zulix.core.model.ProfileField
 import dev.ondt.zulix.core.model.Reminder
+import dev.ondt.zulix.core.model.ScheduledMessage
 import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.model.UserGroup
@@ -87,6 +88,7 @@ internal class SavedRealm(
     private val codePlaygrounds: List<CodePlayground>,
     private val messageRules: MessageRules,
     private val reminders: List<Reminder>,
+    private val scheduledMessages: List<ScheduledMessage>,
     private val profileFields: List<ProfileField>,
     private val accountUrls: Map<String, String>,
     private val stopWords: Set<String>,
@@ -104,7 +106,7 @@ internal class SavedRealm(
     @Serializable
     class SavedDirect(val users: List<Int>, val newest: Long)
 
-    /** [now] is the phone's clock, in milliseconds: reminders whose time passed since are left out, unless they failed. */
+    /** [now] is the phone's clock, in milliseconds: reminders and scheduled messages whose time passed since are left out, unless they failed. */
     private fun toState(now: Long): RealmState {
         val unread = HashMap<Conversation, PersistentSet<Long>>()
         for (saved in unreads) {
@@ -144,6 +146,8 @@ internal class SavedRealm(
             codePlaygrounds = codePlaygrounds,
             messageRules = messageRules,
             reminders = reminders.filter { it.hasFailed || it.at.toEpochMilli() > now }.associateBy { it.id }.toPersistentHashMap(),
+            scheduledMessages = scheduledMessages.filter { it.hasFailed || it.at.toEpochMilli() > now }.associateBy { it.id }
+                .toPersistentHashMap(),
             profileFields = profileFields,
             accountUrls = accountUrls,
             stopWords = stopWords,
@@ -237,6 +241,7 @@ internal class SavedRealm(
                 codePlaygrounds = codePlaygrounds,
                 messageRules = messageRules,
                 reminders = reminders.values.toList(),
+                scheduledMessages = scheduledMessages.values.toList(),
                 profileFields = profileFields,
                 accountUrls = accountUrls,
                 stopWords = stopWords,

@@ -23,6 +23,7 @@ import dev.ondt.zulix.core.model.ProfileField
 import dev.ondt.zulix.core.model.ProfileValue
 import dev.ondt.zulix.core.model.RESOLVED_TOPIC_PREFIX
 import dev.ondt.zulix.core.model.Reminder
+import dev.ondt.zulix.core.model.ScheduledMessage
 import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.model.TopicsPolicy
 import dev.ondt.zulix.core.model.User
@@ -111,6 +112,8 @@ data class RealmState(
     val messageRules: MessageRules = MessageRules(),
     /** Your reminders that weren't sent yet, by ID. */
     val reminders: PersistentMap<Int, Reminder> = persistentHashMapOf(),
+    /** Your messages for later, by ID. */
+    val scheduledMessages: PersistentMap<Int, ScheduledMessage> = persistentHashMapOf(),
     /** What people can say about themselves, in the organization's order. */
     val profileFields: List<ProfileField> = emptyList(),
     /** The addresses of the kinds of accounts [profileFields] can ask for; as of register, by the server's name for them. */
@@ -126,6 +129,10 @@ data class RealmState(
 ) {
     /** The reminders you have for a message, the next one first. */
     fun remindersFor(messageId: Long): List<Reminder> = reminders.values.filter { it.messageId == messageId }.sortedBy { it.at }
+
+    /** Your messages for later in [conversation], or in all of them, the next one first. */
+    fun scheduledIn(conversation: Conversation? = null): List<ScheduledMessage> = scheduledMessages.values
+        .filter { conversation == null || it.conversation == conversation }.sortedWith(compareBy({ it.at }, { it.id }))
 
     /** The emoji the web app shows after someone's name. */
     fun statusEmoji(userId: Int): Emoji? = userStatus[userId]?.emoji
@@ -260,6 +267,7 @@ data class RealmState(
                 codePlaygrounds = playgrounds.map { it.toCodePlayground() },
                 messageRules = messageRules(),
                 reminders = reminders.map { it.toReminder() }.associateBy { it.id }.toPersistentHashMap(),
+                scheduledMessages = scheduledMessages.map { it.toScheduledMessage(userId) }.associateBy { it.id }.toPersistentHashMap(),
                 profileFields = profileFields.map { it.toProfileField(accountUrls) },
                 accountUrls = accountUrls,
                 stopWords = stopWords.toSet(),
@@ -483,6 +491,18 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
     is Event.RealmLinkifiers -> copy(linkifiers = event.linkifiers.map { it.toLinkifier() })
 
     is Event.RemindersAdded -> copy(reminders = reminders.putAll(event.reminders.map { it.toReminder() }.associateBy { it.id }))
+
+    is Event.ScheduledMessagesAdded ->
+        copy(
+            scheduledMessages = scheduledMessages.putAll(
+                event.messages.map { it.toScheduledMessage(selfUserId) }.associateBy { it.id },
+            ),
+        )
+
+    is Event.ScheduledMessageUpdated ->
+        copy(scheduledMessages = scheduledMessages.put(event.message.id, event.message.toScheduledMessage(selfUserId)))
+
+    is Event.ScheduledMessageRemoved -> copy(scheduledMessages = scheduledMessages.remove(event.id))
 
     is Event.ReminderRemoved -> copy(reminders = reminders.remove(event.id))
 

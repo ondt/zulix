@@ -55,8 +55,7 @@ fun EditBox(
     title: @Composable () -> Unit,
     parts: MessageBoxParts,
     drafts: Int,
-    onOpenDrafts: () -> Unit,
-    onOpenHelp: () -> Unit,
+    onOpen: (BoxPage) -> Unit,
     /** Whether you just chose to edit it, once: then the keyboard opens. Coming back to an open edit leaves it closed. */
     takeFocus: () -> Boolean,
     onSave: (String) -> Unit,
@@ -103,8 +102,7 @@ fun EditBox(
                     }
                 },
                 onPreview = { parts.state.preview = parts.preview(text.previewed) },
-                onOpenDrafts = onOpenDrafts,
-                onOpenHelp = onOpenHelp,
+                onOpen = onOpen,
                 onStartNew = null,
             ),
             parts,

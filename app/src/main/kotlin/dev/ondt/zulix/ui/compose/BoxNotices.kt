@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -39,12 +40,17 @@ import dev.ondt.zulix.data.UploadProblem
 import dev.ondt.zulix.data.UploadState
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
+import dev.ondt.zulix.ui.components.SmallSpinner
 import dev.ondt.zulix.ui.components.TextAction
+import dev.ondt.zulix.ui.components.currentMinute
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.pillFieldColor
+import dev.ondt.zulix.ui.content.LocalContentEnvironment
+import dev.ondt.zulix.ui.home.loadingSemantics
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.time.Instant
 
 /** What a message box has to say, above it. */
 sealed interface BoxNotice {
@@ -58,6 +64,9 @@ sealed interface BoxNotice {
 
     /** Long text that was pasted, and can become a file: the text [before] it, and [after]. */
     class LongPaste(val pasted: String, val before: Writing, val after: String) : BoxNotice
+
+    /** The text was scheduled for [at], and isn't any more. */
+    data class Unscheduled(val at: Instant) : BoxNotice
 
     /** Text too long to paste without asking, and its [html]. */
     class HugePaste(val pasted: String, val html: String?) : BoxNotice
@@ -79,7 +88,8 @@ internal fun BoxNotices(
     val close = { message.notice = null }
     val file = stringResource(R.string.paste_file_name)
     when (val notice = message.notice) {
-        null -> Unit
+        // The box for new messages shows the last one.
+        null, is BoxNotice.Unscheduled -> Unit
 
         BoxNotice.Uploading -> if (message.shownFiles.any { it.second.isUnderWay }) {
             NoticeCard(R.drawable.ic_symbol_attach_file, AnnotatedString(stringResource(R.string.files_uploading)), close)
@@ -126,6 +136,7 @@ private fun NoticeCard(
     text: AnnotatedString,
     onClose: () -> Unit,
     isError: Boolean = false,
+    isBusy: Boolean = false,
     actions: List<Pair<String, () -> Unit>> = emptyList(),
 ) {
     val colors = MaterialTheme.colorScheme
@@ -149,12 +160,49 @@ private fun NoticeCard(
         }
         if (actions.isNotEmpty()) {
             Row(Modifier.align(Alignment.End).padding(end = 12.dp, bottom = 4.dp)) {
+                if (isBusy) SmallSpinner(Modifier.loadingSemantics().padding(12.dp))
                 for ((label, onClick) in actions) {
-                    TextAction(label, onClick, color = if (isError) content else colors.primary)
+                    TextAction(label, onClick, enabled = !isBusy, color = if (isError) content else colors.primary)
                 }
             }
         }
     }
+}
+
+/** Offers to schedule the text for [at] again, or for another time if that's over (compose_banner.ts unscheduled_message). */
+@Composable
+internal fun UnscheduledNotice(at: Instant, isBusy: Boolean, onClose: () -> Unit, onSchedule: (Instant?) -> Unit) {
+    val again = at.takeIf { it > currentMinute() }
+    val label = if (again == null) {
+        stringResource(R.string.tool_schedule)
+    } else {
+        val time = LocalResources.current.scheduledTime(again, LocalContentEnvironment.current.use24HourTime, inSentence = true)
+        stringResource(R.string.schedule_for, time)
+    }
+    NoticeCard(
+        R.drawable.ic_symbol_calendar_month,
+        AnnotatedString(stringResource(R.string.schedule_over)),
+        onClose,
+        isBusy = isBusy,
+        actions = listOf(label to { onSchedule(again) }),
+    )
+}
+
+/** How many messages wait to be sent to this conversation (scheduled_messages_feed_ui.ts). */
+@Composable
+internal fun ScheduledHere(count: Int, onView: () -> Unit) = Row(
+    Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp).fillMaxWidth()
+        // As the pill of the text under it.
+        .clip(RoundedCornerShape(28.dp)).background(pillFieldColor(isActive = false)).padding(start = 20.dp, end = 12.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    AppIcon(R.drawable.ic_symbol_calendar_month, tint = MaterialTheme.colorScheme.primary)
+    Text(
+        pluralStringResource(R.plurals.scheduled_count, count, count),
+        Modifier.weight(1f).padding(horizontal = 16.dp, vertical = 8.dp),
+        style = MaterialTheme.typography.bodyMedium,
+    )
+    TextAction(stringResource(R.string.scheduled_view), onView)
 }
 
 /** The files that aren't on the server because something went wrong, in one notice. */
@@ -171,7 +219,7 @@ private fun FailedFiles(files: List<AttachedFile>, limit: Int, onRetry: (List<At
     }
     val again = problems.filter { it.second is UploadProblem.Request }.map { it.first }
     val retry = if (again.isEmpty()) emptyList() else listOf(stringResource(R.string.retry) to { onRetry(again) })
-    NoticeCard(R.drawable.ic_symbol_error, text, onClose, isError = true, retry)
+    NoticeCard(R.drawable.ic_symbol_error, text, onClose, isError = true, actions = retry)
 }
 
 /** Why a file wasn't uploaded. [limit] is in MiB. */

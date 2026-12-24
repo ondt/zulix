@@ -32,10 +32,12 @@ import dev.ondt.zulix.core.content.MessageContent
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.FileSource
 import dev.ondt.zulix.ui.components.ServerContent
+import dev.ondt.zulix.ui.components.ServerRequest
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.feed.EmojiChoices
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import java.time.Instant
 
 /** What a view model holds for its message box, besides the text. */
 @Stable
@@ -46,6 +48,9 @@ class MessageBoxParts(
     val emoji: EmojiChoices,
     /** Has the server format a message. */
     val preview: (String) -> ServerContent<MessageContent>,
+    /** Has the server send a message later. */
+    val schedule: suspend (String, Instant) -> Unit,
+    val newScheduleRequest: () -> ServerRequest,
     /** Files left the text. It can take them back for a while. */
     val onFilesRemoved: (MessageText, RemovedFiles) -> Unit,
     /** For what goes on without the screen. */
@@ -144,35 +149,64 @@ fun ComposeBox(
     realm: RealmState,
     onSend: (String) -> Unit,
     drafts: Int,
-    onOpenDrafts: () -> Unit,
-    onOpenHelp: () -> Unit,
+    /** The messages for later that go here. */
+    scheduled: Int,
+    onOpen: (BoxPage) -> Unit,
     /** Null while there's no draft to keep. */
     onStartNew: (() -> Unit)?,
     focus: FocusRequester,
     /** A message is being fetched to quote here. */
     isQuoting: Boolean = false,
-) = MessageBoxOrPreview(
-    text,
-    MessageBoxUse(
-        label = placeholder.text,
-        placeholder = placeholder,
-        title = title,
-        onSend = {
-            onSend(text.markdown.trim())
-            text.show("")
+) {
+    val state = parts.state
+    fun newSchedule(): ScheduleForm {
+        val written = text.markdown.trim()
+        return ScheduleForm(parts.newScheduleRequest()) { parts.schedule(written, it) }.also { state.schedule = it }
+    }
+    MessageBoxOrPreview(
+        text,
+        MessageBoxUse(
+            label = placeholder.text,
+            placeholder = placeholder,
+            title = title,
+            onSend = {
+                onSend(text.markdown.trim())
+                text.show("")
+            },
+            isSendable = text.field.text.isNotBlank(),
+            drafts = drafts,
+            onPreview = { parts.state.preview = parts.preview(text.previewed) },
+            onOpen = onOpen,
+            onSchedule = { newSchedule().isOpen = true },
+            onStartNew = onStartNew,
+        ),
+        parts,
+        realm,
+        focus,
+        header = {
+            if (scheduled > 0 && !state.isExpanded) ScheduledHere(scheduled) { onOpen(BoxPage.SCHEDULED) }
+            if (isQuoting) QuotingNotice()
+            (text.notice as? BoxNotice.Unscheduled)?.let { notice ->
+                UnscheduledNotice(notice.at, isBusy = state.schedule?.isRunning == true, { text.notice = null }) { at ->
+                    val form = newSchedule()
+                    if (at == null) form.isOpen = true else form.schedule(at)
+                }
+            }
         },
-        isSendable = text.field.text.isNotBlank(),
-        drafts = drafts,
-        onPreview = { parts.state.preview = parts.preview(text.previewed) },
-        onOpenDrafts = onOpenDrafts,
-        onOpenHelp = onOpenHelp,
-        onStartNew = onStartNew,
-    ),
-    parts,
-    realm,
-    focus,
-    header = { if (isQuoting) QuotingNotice() },
-)
+    )
+    state.schedule?.let { form ->
+        val close = {
+            form.close()
+            state.schedule = null
+        }
+        LaunchedEffect(form, form.isDone, form.error) {
+            // It explains what went wrong, and has other times to choose.
+            if (form.error != null) form.isOpen = true
+            if (form.isDone && !form.isOpen) close()
+        }
+        if (form.isOpen) ScheduleSheet(form, parts.settings.lastScheduled, close)
+    }
+}
 
 /**
  * In place of the compose box where you may not post, such as in an archived channel: the web app's

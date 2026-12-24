@@ -39,6 +39,7 @@ import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.SmallSpinner
 import dev.ondt.zulix.ui.components.TimeChoice
+import dev.ondt.zulix.ui.components.TooSoon
 import dev.ondt.zulix.ui.components.currentMinute
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.rememberFullSheetState
@@ -115,7 +116,7 @@ fun RemindSheet(form: ReminderForm, maxNoteLength: Int, viewModel: FeedViewModel
         }
     }
     // As the web app, starts at an hour from now.
-    DateTimePicker(form.own, { ZonedDateTime.now().plusHours(1) }, isAhead = true, stringResource(R.string.remind_ok)) {
+    DateTimePicker(form.own, { ZonedDateTime.now().plusHours(1) }, TooSoon.REFUSED, stringResource(R.string.remind_ok)) {
         form.schedule(it.toInstant(), viewModel)
     }
 }

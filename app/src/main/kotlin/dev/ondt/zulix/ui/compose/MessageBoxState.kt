@@ -42,6 +42,9 @@ class MessageBoxState {
     /** What was typed for that time and is replaced by it. Null when it's added where the cursor is. */
     internal var timeQuery by mutableStateOf<Query?>(null)
 
+    /** The time to send the message at being chosen, or the server being asked for it. */
+    internal var schedule by mutableStateOf<ScheduleForm?>(null)
+
     fun open(panel: Panel, tab: ToolTab = this.tab) {
         this.tab = tab
         this.panel = panel

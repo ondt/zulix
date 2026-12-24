@@ -38,6 +38,18 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import java.time.temporal.ChronoUnit
+
+/** What a [DateTimePicker] does with a time sooner than the web app sends something. */
+enum class TooSoon {
+    ALLOWED,
+
+    /** It can't be chosen. */
+    REFUSED,
+
+    /** The earliest there is takes its place. */
+    POSTPONED,
+}
 
 /** What's chosen in a [DateTimePicker], and which of its two steps is open. */
 @Stable
@@ -58,15 +70,15 @@ class TimeChoice {
 }
 
 /**
- * Asks for a day and then for the time on it. It starts at [initial] until something is chosen. With [isAhead], only times
- * far enough from now for the web app to send something then. [action] is the last button's name.
+ * Asks for a day and then for the time on it. It starts at [initial] until something is chosen. [action] is the last
+ * button's name.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DateTimePicker(choice: TimeChoice, initial: () -> ZonedDateTime, isAhead: Boolean, action: String, onPick: (ZonedDateTime) -> Unit) {
+fun DateTimePicker(choice: TimeChoice, initial: () -> ZonedDateTime, tooSoon: TooSoon, action: String, onPick: (ZonedDateTime) -> Unit) {
     val step = choice.step ?: return
     val zone = ZoneId.systemDefault()
-    val earliest = if (isAhead) currentMinute() + SuggestedTime.MINIMUM_DELAY else null
+    val earliest = if (tooSoon == TooSoon.ALLOWED) null else currentMinute() + SuggestedTime.MINIMUM_DELAY
     val start = remember { initial() }
     if (step == TimeChoice.Step.DATE) {
         val first = earliest?.atZone(zone)?.toLocalDate() ?: FirstDay
@@ -96,8 +108,9 @@ fun DateTimePicker(choice: TimeChoice, initial: () -> ZonedDateTime, isAhead: Bo
         confirmButton = {
             TextAction(action, {
                 choice.step = null
-                onPick(at)
-            }, enabled = !isTooSoon)
+                // To the next whole minute, as the seconds don't show.
+                onPick(if (isTooSoon) earliest.atZone(zone).truncatedTo(ChronoUnit.MINUTES).plusMinutes(1) else at)
+            }, enabled = !isTooSoon || tooSoon == TooSoon.POSTPONED)
         },
         modeToggleButton = if (hasRoomForClock) {
             { TimePickerDialogDefaults.DisplayModeToggle({ showsClock = !showsClock }, mode) }
@@ -118,10 +131,14 @@ fun DateTimePicker(choice: TimeChoice, initial: () -> ZonedDateTime, isAhead: Bo
                 else -> TimeInput(state, TimeInputDefaults.shapes())
             }
             if (isTooSoon) {
+                val isRefused = tooSoon == TooSoon.REFUSED
                 Text(
-                    stringResource(R.string.remind_too_soon, SuggestedTime.MINIMUM_DELAY.toMinutes()),
+                    stringResource(
+                        if (isRefused) R.string.remind_too_soon else R.string.schedule_too_soon,
+                        SuggestedTime.MINIMUM_DELAY.toMinutes(),
+                    ),
                     Modifier.widthIn(max = 256.dp).padding(bottom = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                    color = MaterialTheme.colorScheme.error,
+                    color = with(MaterialTheme.colorScheme) { if (isRefused) error else onSurfaceVariant },
                     style = MaterialTheme.typography.bodySmall,
                 )
             }

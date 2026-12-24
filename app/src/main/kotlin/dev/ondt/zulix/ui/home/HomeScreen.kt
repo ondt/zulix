@@ -115,6 +115,7 @@ import dev.ondt.zulix.ui.feed.statusEmojiOf
 import dev.ondt.zulix.ui.morphSpot
 import dev.ondt.zulix.ui.rememberMorphSpot
 import dev.ondt.zulix.ui.rememberTabSwitch
+import dev.ondt.zulix.ui.scheduled.ScheduledScreen
 import dev.ondt.zulix.ui.search.SearchTab
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.toScreen
@@ -142,6 +143,7 @@ fun HomeScreen(
         backEnabled = isCurrent,
         draftCount = draftCount,
         drafts = { DraftsScreen(from = null, onBack = null, onNavigate, onOpen = { onNavigate(it.toScreen()) }) },
+        scheduled = { ScheduledScreen(onBack = null, onOpen = { onNavigate(it.toScreen()) }) },
     ) { narrow ->
         FeedScreen(Screen.Feed(narrow), onBack = null, onNavigate, onReplace = onNavigate)
     }
@@ -183,6 +185,7 @@ fun HomeContent(
     backEnabled: Boolean = true,
     draftCount: Int = 0,
     drafts: @Composable () -> Unit = {},
+    scheduled: @Composable () -> Unit = {},
     feed: @Composable (Narrow) -> Unit,
 ) {
     val tabs = layout.tabs
@@ -229,6 +232,8 @@ fun HomeContent(
                             feed(tab.narrow)
                         } else if (tab == HomeView.DRAFTS) {
                             drafts()
+                        } else if (tab == HomeView.SCHEDULED) {
+                            scheduled()
                         } else if (tab == HomeView.SEARCH) {
                             Box(Modifier.padding(sides).consumeWindowInsets(sides)) { SearchTab(onNavigate) }
                         } else {
@@ -280,7 +285,7 @@ fun HomeContent(
 }
 
 /** The tabs that aren't a list of conversations, nor a feed. */
-private val WithoutList = setOf(HomeView.SEARCH, HomeView.DRAFTS, HomeView.MORE)
+private val WithoutList = setOf(HomeView.SEARCH, HomeView.DRAFTS, HomeView.SCHEDULED, HomeView.MORE)
 
 /** A list from the home screen that isn't a tab, as its own screen, opened from More. */
 @Composable
@@ -509,10 +514,13 @@ private fun MoreTab(
                 icon = view.icon,
                 onClick = { onOpen(view) },
                 end = {
-                    if (view == HomeView.DRAFTS) {
-                        UnreadCount(draftCount, description = R.plurals.draft_count)
-                    } else {
-                        UnreadCount(state.unreadIn(view))
+                    when (view) {
+                        HomeView.DRAFTS -> UnreadCount(draftCount, description = R.plurals.draft_count)
+
+                        HomeView.SCHEDULED ->
+                            UnreadCount(state?.realm?.scheduledMessages?.size ?: 0, description = R.plurals.scheduled_count)
+
+                        else -> UnreadCount(state.unreadIn(view))
                     }
                 },
             )

@@ -830,6 +830,7 @@
     <string name="tool_new_message">New, keep draft</string>
     <string name="tool_drafts">Drafts, <xliff:g id="count">%d</xliff:g></string>
     <string name="tool_scheduled">Scheduled</string>
+    <string name="tool_scheduled_count">Scheduled, <xliff:g id="count">%d</xliff:g></string>
     <string name="tool_enter_sends">Enter sends</string>
     <string name="tool_enter_sends_on">Enter sends, on</string>
     <string name="tool_enter_sends_off">Enter sends, off</string>
@@ -924,6 +925,33 @@
     <string name="drafts_delete_all_title">Delete all drafts?</string>
     <string name="drafts_delete_all_text">This can\u2019t be undone.</string>
     <string name="draft_no_channel">You can\'t open this channel anymore. You can still copy the draft.</string>
+
+    <!-- Messages for later, mostly in the web app's words -->
+    <string name="scheduled">Scheduled messages</string>
+    <plurals name="scheduled_count">
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> scheduled message</item>
+        <item quantity="other"><xliff:g id="count">%d</xliff:g> scheduled messages</item>
+    </plurals>
+    <string name="scheduled_view">View</string>
+    <string name="scheduled_empty">No scheduled messages</string>
+    <string name="scheduled_empty_hint">To send a message later, write it, then press + and choose Schedule under More.</string>
+    <string name="scheduled_open">Edit or reschedule</string>
+    <string name="scheduled_deleted">Scheduled message deleted</string>
+    <string name="scheduled_too_late">Its time has passed. The message is in your drafts now.</string>
+    <string name="scheduled_no_channel">You can\'t open this channel anymore.</string>
+    <string name="schedule_title">Schedule message</string>
+    <string name="schedule_last">The last time you chose</string>
+    <string name="schedule_own">Own date and time</string>
+    <string name="schedule_too_soon">The earliest is <xliff:g id="minutes">%d</xliff:g> minutes from now.</string>
+    <string name="schedule_failed">Failed: <xliff:g id="reason">%s</xliff:g></string>
+    <string name="schedule_done">Scheduled for <xliff:g id="time">%s</xliff:g></string>
+    <string name="schedule_over">This message is no longer scheduled.</string>
+    <string name="schedule_for">Schedule for <xliff:g id="time">%s</xliff:g></string>
+    <string name="schedule_today">Today</string>
+    <string name="schedule_today_in_sentence">today</string>
+    <string name="schedule_tomorrow">Tomorrow</string>
+    <string name="schedule_tomorrow_in_sentence">tomorrow</string>
+    <string name="schedule_day_and_time"><xliff:g id="day">%1$s</xliff:g>, <xliff:g id="time">%2$s</xliff:g></string>
 
     <!-- Editing a message in the compose box -->
     <string name="edit_banner">Editing message</string>
@@ -1445,6 +1473,7 @@
     <!-- What failed after its dialog or screen was left. The reason is an error message. -->
     <string name="unseen_report">Couldn\'t report the message: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_remind">Couldn\'t set the reminder: <xliff:g id="reason">%s</xliff:g></string>
+    <string name="unseen_schedule">Couldn\'t schedule the message: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_delete_reminder">Couldn\'t delete the reminder: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_delete_files">Couldn\'t delete the files: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_move">Couldn\'t move the messages: <xliff:g id="reason">%s</xliff:g></string>

@@ -19,7 +19,7 @@ Apache-2.0, copyright Dropbox, Kandra Labs and contributors.
 | Lucide, through Zulip | 9 drawables, one of them also as a font | ISC (some icons derived from Feather, MIT) |
 | Feather, through Zulip | 5 drawables | MIT (Expat) |
 | Ionicons, through Zulip | 1 drawable | MIT (Expat) |
-| Material Icons and Symbols by Google | 136 drawables | Apache-2.0 |
+| Material Icons and Symbols by Google | 138 drawables | Apache-2.0 |
 | Source Sans 3 and Source Code Pro by Adobe | 3 fonts | OFL-1.1 |
 | Roboto by Google | 2 fonts | OFL-1.1 |
 | KaTeX fonts | 20 fonts | OFL-1.1 |
@@ -215,8 +215,8 @@ Comment: Paths unchanged. The file is named after the symbol: add, add_circle, a
  attach_file, backspace, bar_chart, bug_report, calendar_month, calendar_today, call, campaign,
  chat, chat_bubble, chat_paste_go, check, checklist, chevron_right, close, close_fullscreen,
  cloud_off, code, content_copy, contract, database, dataset_linked, delete, description,
- directions_car, do_not_disturb_on, done_all, download, drag_indicator, eco, edit, edit_note,
- edit_square, error, filter_alt, flag, folder, format_align_left, format_bold,
+ directions_car, do_not_disturb_on, done_all, download, drag_indicator, eco, edit, edit_calendar,
+ edit_note, edit_square, error, filter_alt, flag, folder, format_align_left, format_bold,
  format_indent_decrease, format_indent_increase, format_italic, format_list_bulleted,
  format_list_numbered, format_quote, forward, function, gif_box, group, history,
  history_toggle_off, image, inbox, info, keyboard, keyboard_arrow_down, keyboard_return,
@@ -232,7 +232,8 @@ Files: app/src/main/res/drawable/ic_symbol_*_selected.xml, ic_symbol_*_filled.xm
 Source: Material Symbols Rounded (https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsrounded/<name>/fill1/24px.svg, or wght600 in place of fill1)
 Copyright: Google LLC
 License: Apache-2.0 (Apache-2.0.txt)
-Comment: Paths unchanged. Filled: add_reaction, group, inbox, pause, play_arrow, schedule, send, star.
+Comment: Paths unchanged. Filled: add_reaction, calendar_month, group, inbox, pause, play_arrow, schedule, send,
+  star.
   Weight 600: alternate_email, edit_note, format_align_left, menu, search, tag.
 ```
 

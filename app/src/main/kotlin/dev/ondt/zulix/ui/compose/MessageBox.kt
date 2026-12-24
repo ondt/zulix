@@ -43,7 +43,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -95,6 +94,7 @@ import dev.ondt.zulix.data.FileSource
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.DateTimePicker
+import dev.ondt.zulix.ui.components.TooSoon
 import dev.ondt.zulix.ui.components.pillFieldColor
 import dev.ondt.zulix.ui.components.rememberNotYet
 import dev.ondt.zulix.ui.feed.EmojiChoices
@@ -105,6 +105,9 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.temporal.ChronoUnit
 import kotlin.time.Duration.Companion.milliseconds
+
+/** Where the tray's tiles can take you. */
+enum class BoxPage { DRAFTS, SCHEDULED, HELP }
 
 /** What a message box is used for, and what it needs for that. */
 class MessageBoxUse(
@@ -121,8 +124,9 @@ class MessageBoxUse(
     /** Changing a message you sent. Null while writing a new one. */
     val sendIcon: (@Composable () -> Unit)? = null,
     val onPreview: () -> Unit,
-    val onOpenDrafts: () -> Unit,
-    val onOpenHelp: () -> Unit,
+    val onOpen: (BoxPage) -> Unit,
+    /** Asks when to send the text. Null where it can't be sent later. */
+    val onSchedule: (() -> Unit)? = null,
     /** Keeps the text as a draft and starts a new message. Null where there's none to keep. */
     val onStartNew: (() -> Unit)?,
 )
@@ -262,9 +266,21 @@ fun MessageBox(
                 use.onStartNew?.invoke()
             }
 
+            Tool.SCHEDULE -> if (isSendable) {
+                state.close()
+                keyboard?.hide()
+                if (message.hasAllFiles) use.onSchedule?.invoke() else message.explainFiles()
+            }
+
             Tool.DRAFTS -> {
                 state.close()
-                use.onOpenDrafts()
+                use.onOpen(BoxPage.DRAFTS)
+            }
+
+            Tool.SCHEDULED -> {
+                state.close()
+                keyboard?.hide()
+                use.onOpen(BoxPage.SCHEDULED)
             }
 
             Tool.ENTER_SENDS -> settings.setEnterSends(!entersSend)
@@ -272,7 +288,7 @@ fun MessageBox(
             Tool.HELP -> {
                 state.close()
                 keyboard?.hide()
-                use.onOpenHelp()
+                use.onOpen(BoxPage.HELP)
             }
 
             else -> notYet()
@@ -486,7 +502,7 @@ fun MessageBox(
                     onTab = { state.tab = it },
                     onOrder = settings::setOrder,
                     onUse = ::use,
-                    toolState = { toolState(it, text, use, entersSend) },
+                    toolState = { toolState(it, text, use, realm, isSendable, entersSend) },
                     Modifier.padding(bottom = navigationBar),
                 )
 
@@ -535,7 +551,7 @@ fun MessageBox(
             val typed = state.timeQuery?.let { typedTime(text.text.substring(it.start, it.end), ZoneId.systemDefault()) }
             typed ?: ZonedDateTime.now().truncatedTo(ChronoUnit.HOURS)
         },
-        isAhead = false,
+        TooSoon.ALLOWED,
         stringResource(R.string.link_add),
     ) { text.insertTime(timeMarkdown(it), state.timeQuery) }
     if (showsEmojiSheet) {
@@ -550,7 +566,14 @@ private const val INLINE_CODE = 2
 class ToolState(val isEnabled: Boolean = true, val label: String? = null)
 
 @Composable
-private fun toolState(tool: Tool, text: TextFieldState, use: MessageBoxUse, entersSend: Boolean): ToolState {
+private fun toolState(
+    tool: Tool,
+    text: TextFieldState,
+    use: MessageBoxUse,
+    realm: RealmState,
+    isSendable: Boolean,
+    entersSend: Boolean,
+): ToolState {
     val isWritten = text.text.isNotBlank()
     val isEditing = use.sendIcon != null
     return when (tool) {
@@ -561,13 +584,17 @@ private fun toolState(tool: Tool, text: TextFieldState, use: MessageBoxUse, ente
 
         Tool.PREVIEW -> ToolState(isWritten)
 
-        Tool.SCHEDULE -> ToolState(isWritten && !isEditing)
+        Tool.SCHEDULE -> ToolState(use.onSchedule != null && isSendable)
 
         Tool.SEND_TO -> ToolState(!isEditing)
 
         Tool.NEW_MESSAGE -> ToolState(use.onStartNew != null)
 
         Tool.DRAFTS -> ToolState(use.drafts > 0, if (use.drafts > 0) stringResource(R.string.tool_drafts, use.drafts) else null)
+
+        Tool.SCHEDULED -> realm.scheduledMessages.size.let {
+            ToolState(it > 0, if (it > 0) stringResource(R.string.tool_scheduled_count, it) else null)
+        }
 
         Tool.ENTER_SENDS -> ToolState(
             label = stringResource(if (entersSend) R.string.tool_enter_sends_on else R.string.tool_enter_sends_off),

@@ -11,17 +11,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -130,12 +126,14 @@ import dev.ondt.zulix.ui.components.noticeRoom
 import dev.ondt.zulix.ui.components.withTopicCheck
 import dev.ondt.zulix.ui.components.withoutBottom
 import dev.ondt.zulix.ui.compose.BoxBelow
+import dev.ondt.zulix.ui.compose.BoxPage
 import dev.ondt.zulix.ui.compose.ComposeBox
 import dev.ondt.zulix.ui.compose.EditBox
 import dev.ondt.zulix.ui.compose.NoPostingNotice
 import dev.ondt.zulix.ui.compose.composeTarget
 import dev.ondt.zulix.ui.compose.insertWord
 import dev.ondt.zulix.ui.compose.offerBack
+import dev.ondt.zulix.ui.compose.scheduledTime
 import dev.ondt.zulix.ui.content.ContentEnvironment
 import dev.ondt.zulix.ui.content.FeedChanges
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
@@ -227,6 +225,17 @@ fun FeedScreen(
 
                 FeedEffect.OpenedDraft -> composeTakesFocus = true
 
+                is FeedEffect.Scheduled -> launch {
+                    snackbar.currentSnackbarData?.dismiss()
+                    val time = resources.scheduledTime(effect.message.at, use24Hour, inSentence = true)
+                    val result = snackbar.showSnackbar(
+                        resources.getString(R.string.schedule_done, time),
+                        actionLabel = resources.getString(R.string.undo),
+                        duration = SnackbarDuration.Long,
+                    )
+                    if (result == SnackbarResult.ActionPerformed) viewModel.unschedule(effect.message)
+                }
+
                 is FeedEffect.ReminderScheduled -> launch {
                     snackbar.showSnackbar(resources.getString(R.string.reminder_scheduled, resources.fullDateTime(effect.at, use24Hour)))
                 }
@@ -287,8 +296,15 @@ fun FeedScreen(
                     val edit by viewModel.edit.collectAsStateWithLifecycle()
                     val current = edit
                     val drafts by viewModel.draftCount.collectAsStateWithLifecycle()
-                    val openDrafts = { onNavigate(Screen.Drafts(conversation)) }
-                    val openHelp = { onNavigate(Screen.FormattingHelp) }
+                    val open = { page: BoxPage ->
+                        onNavigate(
+                            when (page) {
+                                BoxPage.DRAFTS -> Screen.Drafts(conversation)
+                                BoxPage.SCHEDULED -> Screen.Scheduled
+                                BoxPage.HELP -> Screen.FormattingHelp
+                            },
+                        )
+                    }
                     val title = @Composable { ConversationTitle(conversation, realm) }
                     when {
                         current == null && !realm.canWriteIn(conversation, state?.feed?.isKnownEmpty == true) -> {
@@ -298,8 +314,7 @@ fun FeedScreen(
                             NoPostingNotice(
                                 stringResource(problem?.text ?: R.string.cannot_post),
                                 drafts,
-                                openDrafts,
-                            )
+                            ) { open(BoxPage.DRAFTS) }
                             LaunchedEffect(composeTakesFocus) { composeTakesFocus = false }
                         }
 
@@ -314,8 +329,8 @@ fun FeedScreen(
                                 realm,
                                 viewModel::send,
                                 drafts,
-                                openDrafts,
-                                openHelp,
+                                remember(realm.scheduledMessages, conversation) { realm.scheduledIn(conversation).size },
+                                open,
                                 onStartNew = {
                                     viewModel.startNewMessage()
                                     composeTakesFocus = true
@@ -343,8 +358,7 @@ fun FeedScreen(
                             title,
                             viewModel.messageBox,
                             drafts,
-                            openDrafts,
-                            openHelp,
+                            open,
                             takeFocus = { viewModel.takeEditFocus(current) },
                             onSave = { viewModel.saveEdit(current, it) },
                             onCancel = { viewModel.cancelEdit(current) },

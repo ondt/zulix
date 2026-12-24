@@ -269,6 +269,16 @@ sealed interface Event {
     @Serializable
     data class ReminderRemoved(@SerialName("reminder_id") val id: Int) : Event
 
+    @Serializable
+    data class ScheduledMessagesAdded(@SerialName("scheduled_messages") val messages: List<ApiScheduledMessage> = emptyList()) : Event
+
+    @Serializable
+    data class ScheduledMessageUpdated(@SerialName("scheduled_message") val message: ApiScheduledMessage) : Event
+
+    /** A scheduled message was deleted, or sent. */
+    @Serializable
+    data class ScheduledMessageRemoved(@SerialName("scheduled_message_id") val id: Int) : Event
+
     /** Anything this version doesn't handle, including heartbeats. */
     data class Ignored(val type: String, val error: IllegalArgumentException? = null) : Event
 
@@ -312,6 +322,9 @@ sealed interface Event {
                 "realm" to "update", "realm" to "update_dict" -> RealmUpdated.serializer()
                 "reminders" to "add" -> RemindersAdded.serializer()
                 "reminders" to "remove" -> ReminderRemoved.serializer()
+                "scheduled_messages" to "add" -> ScheduledMessagesAdded.serializer()
+                "scheduled_messages" to "update" -> ScheduledMessageUpdated.serializer()
+                "scheduled_messages" to "remove" -> ScheduledMessageRemoved.serializer()
                 "typing" to "start", "typing" to "stop" -> Typing.serializer()
                 "submessage" to null -> Submessage.serializer()
                 else -> return Ignored(type)

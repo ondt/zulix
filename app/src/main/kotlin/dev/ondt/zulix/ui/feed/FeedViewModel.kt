@@ -23,6 +23,7 @@ import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.Reminder
+import dev.ondt.zulix.core.model.ScheduledMessage
 import dev.ondt.zulix.core.model.suggestedDays
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.FeedState
@@ -48,6 +49,7 @@ import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.UnseenFailures
 import dev.ondt.zulix.ui.components.ServerContent
 import dev.ondt.zulix.ui.components.ServerRequest
+import dev.ondt.zulix.ui.compose.BoxNotice
 import dev.ondt.zulix.ui.compose.ComposeSettings
 import dev.ondt.zulix.ui.compose.MessageBoxParts
 import dev.ondt.zulix.ui.compose.MessageBoxState
@@ -122,6 +124,7 @@ sealed interface FeedEffect {
 
     /** The compose box shows a draft chosen to go on with. */
     data object OpenedDraft : FeedEffect
+    data class Scheduled(val message: ScheduledMessage) : FeedEffect
     data class ReminderScheduled(val at: Instant) : FeedEffect
     data class TestedNotification(val note: TestNotificationNote) : FeedEffect
 }
@@ -139,7 +142,7 @@ class FeedViewModel @AssistedInject constructor(
     private val openConversation: OpenConversation,
     private val notifications: MessageNotifications,
     val menu: MessageMenu,
-    composeSettings: ComposeSettings,
+    private val composeSettings: ComposeSettings,
     private val testNotification: TestNotification,
     private val unseenFailures: UnseenFailures,
 ) : ViewModel() {
@@ -301,6 +304,8 @@ class FeedViewModel @AssistedInject constructor(
             },
             EmojiChoices(session, viewModelScope),
             ::preview,
+            ::schedule,
+            newScheduleRequest = { dialogRequest(R.string.unseen_schedule) },
             onFilesRemoved = { text, removed -> _effects.trySend(FeedEffect.FilesRemoved(text, removed)) },
             viewModelScope,
         )
@@ -351,7 +356,12 @@ class FeedViewModel @AssistedInject constructor(
         // The message it couldn't be sent as would otherwise stay, to be sent a second time.
         drafts.drafts.value.failedMessage(chosen.id)?.let(session::discardOutgoing)
         _effects.trySend(FeedEffect.OpenedDraft)
-        return show(chosen)
+        show(chosen)
+        drafts.takeUnscheduled(chosen.id)?.let {
+            composeSettings.lastScheduled = it
+            composeText.notice = BoxNotice.Unscheduled(it)
+        }
+        return true
     }
 
     /** Brings the compose box up to date with what happened to its draft elsewhere: among all drafts, or in a bubble. */
@@ -478,6 +488,26 @@ class FeedViewModel @AssistedInject constructor(
         drafts.send(draftId, to, text, localId)
         draftId = null
         session.send(text, to, localId)
+    }
+
+    private suspend fun schedule(text: String, at: Instant) {
+        val to = conversation ?: return
+        val id = session.api.scheduleMessage(to, text, at, account.userId)
+        composeSettings.lastScheduled = at
+        // What was written meanwhile stays.
+        if (composeText.markdown.trim() == text) composeText.show("")
+        draftId?.takeIf { drafts.drafts.value.find(it)?.text?.trim() == text }?.let {
+            drafts.delete(setOf(it))
+            draftId = null
+        }
+        _effects.send(FeedEffect.Scheduled(ScheduledMessage(id, to, text, html = "", at)))
+    }
+
+    /** Takes back a message just scheduled. What's written since is a draft. */
+    fun unschedule(message: ScheduledMessage) = attempt {
+        session.api.deleteScheduledMessage(message.id)
+        drafts.openUnscheduled(message)
+        openChosenDraft(message.conversation)
     }
 
     fun retrySend(localId: String) = session.retrySend(localId)
