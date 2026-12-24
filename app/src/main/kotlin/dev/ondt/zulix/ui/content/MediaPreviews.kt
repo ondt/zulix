@@ -258,6 +258,7 @@ private fun MediaPreview(image: Image, limit: Dp, em: Dp) {
             Modifier
                 .pictureToShow(toShow)
                 .size(outer)
+                .leavesLongPress()
                 .clickable(missing == null, onClickLabel = if (image.kind.isVideo) playLabel else null, role = Role.Image) {
                     when (image.kind) {
                         MediaKind.IMAGE -> spot.open { environment.onOpenImage(image) }
@@ -626,6 +627,7 @@ internal fun LinkPreview(preview: Block.LinkPreview) {
         Modifier
             .quoteBar(colors.quoteBar, inset, bar)
             .padding(start = inset + bar)
+            .leavesLongPress()
             .clickable { environment.onOpenLink(preview.url) }
             .padding(padding)
             .heightIn(min = thumbnail),

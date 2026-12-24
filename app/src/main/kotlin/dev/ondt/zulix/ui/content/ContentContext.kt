@@ -5,6 +5,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Channel
@@ -12,6 +13,7 @@ import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.model.UserGroup
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.ui.components.longPressOver
 
 /**
  * What the web app looks up while it draws a message (rendered_markdown.ts update_elements):
@@ -105,5 +107,9 @@ data class MessageContext(
 /** The message being drawn; outside a message (previews, for one) it has no flags. */
 val LocalMessageContext = staticCompositionLocalOf { MessageContext() }
 
-/** What a long press on the message being drawn does, for links in it, which take the press. Null where it does nothing. */
+/** What a long press on the message being drawn does, for links and media in it, which take the press. Null where it does nothing. */
 val LocalMessageLongPress = staticCompositionLocalOf<(() -> Unit)?> { null }
+
+/** Goes before the taps of something in a message. */
+@Composable
+internal fun Modifier.leavesLongPress(): Modifier = LocalMessageLongPress.current?.let { longPressOver(it) } ?: this
