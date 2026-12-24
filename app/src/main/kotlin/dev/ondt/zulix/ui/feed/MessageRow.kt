@@ -560,6 +560,19 @@ private fun MeLine(@StringRes notice: Int?, noticeActions: EditNoticeActions?, m
     }
 }
 
+/** A /me message on its own, which only shows. */
+@Composable
+internal fun MeMessage(sender: String, avatarUrl: String?, content: MessageContent) = MessageLayout(
+    showSender = true,
+    name = sender,
+    avatarUrl,
+    isBot = false,
+    time = "",
+    isStarred = false,
+    notice = null,
+    meMessage = content,
+) {}
+
 /** "/me waves" reads as "**Name** waves". */
 private fun MessageContent.withoutMeCommand(name: String): MessageContent {
     val first = blocks.firstOrNull() as? Block.Paragraph ?: return this

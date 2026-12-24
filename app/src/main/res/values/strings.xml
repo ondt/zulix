@@ -891,16 +891,10 @@
 
     <!-- What can be written in a message -->
     <string name="help_title">Message formatting</string>
-    <string name="help_channel">Links to a channel</string>
-    <string name="help_topic">Links to a topic</string>
     <string name="help_mention">Notifies the person</string>
     <string name="help_silent">Notifies nobody</string>
     <string name="help_group">Notifies the group</string>
     <string name="help_all">Notifies all recipients</string>
-    <string name="help_math">Math in a line</string>
-    <string name="help_math_block">Math on its own</string>
-    <string name="help_me">Your name, then what you do</string>
-    <string name="help_tables">You can also make tables, with | between the columns and a line of dashes under the heading.</string>
 
     <string name="settings_message_box">Message box</string>
     <string name="settings_tool_order">Order of the tools</string>
