@@ -859,8 +859,8 @@
     <string name="tool_scheduled_full">View scheduled messages</string>
     <string name="tool_scheduled_count">Scheduled, <xliff:g id="count">%d</xliff:g></string>
     <string name="tool_enter_sends">Enter sends</string>
-    <string name="tool_enter_sends_on">Enter sends, on</string>
-    <string name="tool_enter_sends_off">Enter sends, off</string>
+    <string name="tool_enter_sends_on">Enter sends: on</string>
+    <string name="tool_enter_sends_off">Enter sends: off</string>
     <string name="tool_help">Formatting</string>
     <string name="tool_move_back">Move back</string>
     <string name="tool_move_forward">Move forward</string>
