@@ -227,7 +227,7 @@ Comment: Paths unchanged. The file is named after the symbol: add, add_circle, a
  reply, restart_alt, restaurant, schedule, screen_rotation, search, send, sentiment_satisfied,
  settings, smartphone, sports_soccer, star, strikethrough_s, swap_vert, sync_alt, tag, task,
  text_select_start, thumb_up, timer, top_panel_open, topic, tune, unfold_less, unfold_more,
- videocam, visibility, visibility_off, waving_hand, workspaces, zoom_in_map.
+ videocam, visibility, visibility_off, waving_hand, zoom_in_map.
 
 Files: app/src/main/res/drawable/ic_symbol_*_selected.xml, ic_symbol_*_filled.xml
 Source: Material Symbols Rounded (https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsrounded/<name>/fill1/24px.svg, or wght600 in place of fill1)

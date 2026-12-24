@@ -572,12 +572,21 @@ class MessageNotifications @Inject constructor(
         channelLooks.clear()
     }
 
-    /** A symbol on a tinted circle, in the colors of the system's light or dark theme as it is when posted. */
-    private class Symbol(@param:DrawableRes val id: Int, val color: ComposeColor, val fill: ComposeColor, val sizePx: Int)
+    /**
+     * A symbol on a tinted circle, in the colors of the system's light or dark theme as it is when posted.
+     * [raisedPx] moves it up from the middle, for one that's heavier at the bottom.
+     */
+    private class Symbol(
+        @param:DrawableRes val id: Int,
+        val color: ComposeColor,
+        val fill: ComposeColor,
+        val sizePx: Int,
+        val raisedPx: Int = 0,
+    )
 
     /**
-     * A channel's symbol in its color, as in the channel list, and a group's three dots in the
-     * Direct tab's violet. One person has no symbol: their picture says it.
+     * A channel's symbol in its color, as in the channel list, and a group's two people, as in the
+     * Direct tab, in violet. One person has no symbol: their picture says it.
      */
     private fun symbol(conversation: Conversation): Symbol? {
         val colors = if (isSystemDark()) DarkColors else LightColors
@@ -593,13 +602,15 @@ class MessageNotifications @Inject constructor(
                 )
             }
 
-            // 0.6 of the circle.
+            // 0.6 of the circle. The people's shoulders are wide and their heads narrow, which puts the
+            // middle of what's drawn about 4.5% of its size below the middle of the picture.
             conversation is Conversation.Direct && conversation.otherUserIds.size > 1 ->
                 Symbol(
-                    R.drawable.ic_symbol_workspaces,
+                    R.drawable.ic_symbol_group,
                     colors.dmPartnersIcon,
                     colors.iconShade(colors.dmPartnersIcon),
                     sizePx = ICON_PX * 3 / 5,
+                    raisedPx = ICON_PX * 3 / 5 * 45 / 1000,
                 )
 
             else -> null
@@ -616,9 +627,10 @@ class MessageNotifications @Inject constructor(
         val half = ICON_PX / 2f
         canvas.drawCircle(half, half, half, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fill.toArgb() })
         val start = (ICON_PX - sizePx) / 2
+        val top = start - raisedPx
         context.getDrawable(id)!!.mutate().apply {
             setTint(color.toArgb())
-            setBounds(start, start, start + sizePx, start + sizePx)
+            setBounds(start, top, start + sizePx, top + sizePx)
         }.draw(canvas)
         return bitmap
     }
