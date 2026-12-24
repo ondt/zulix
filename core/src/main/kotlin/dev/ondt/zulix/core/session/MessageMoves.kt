@@ -320,8 +320,11 @@ fun RealmState.nextMoveLimit(sentAt: Instant, now: Instant): Duration? =
 private fun RealmState.isMoveTimeUp(sentAt: Instant?, limit: Duration?, now: Instant): Boolean =
     sentAt != null && !(moveTimeLeft(sentAt, limit, now) + GRACE).isPositive()
 
+/** What the server calls the general chat, whose topic is empty, where it can't say so, as in a push. No other topic can have this name. */
+const val GENERAL_CHAT = "general chat"
+
 /** As the server reads a topic's name: both of these are the general chat, whose name is empty. */
-fun topicToSend(typed: String): String = typed.trim().let { if (it == "general chat" || it == "(no topic)") "" else it }
+fun topicToSend(typed: String): String = typed.trim().let { if (it == GENERAL_CHAT || it == "(no topic)") "" else it }
 
 /** What the web app's form allows past a time limit. The server allows 20 seconds. */
 private val GRACE = 5.seconds

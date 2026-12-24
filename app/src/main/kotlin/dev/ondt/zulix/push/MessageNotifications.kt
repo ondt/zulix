@@ -55,6 +55,7 @@ import dev.ondt.zulix.ZulixActivity
 import dev.ondt.zulix.core.content.resolveRealmUrl
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.RESOLVED_TOPIC_PREFIX
+import dev.ondt.zulix.core.session.GENERAL_CHAT
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.AvatarStore
 import dev.ondt.zulix.data.debug.NetworkSimulation
@@ -294,7 +295,7 @@ class MessageNotifications @Inject constructor(
 
     /** Android draws notifications, with its own fonts only. Its lighter check is the closest to Zulip's icon. */
     private fun shownTopic(topic: String) =
-        if (topic.startsWith(RESOLVED_TOPIC_PREFIX)) "✓ ${topic.removePrefix(RESOLVED_TOPIC_PREFIX)}" else topic
+        if (topic.startsWith(RESOLVED_TOPIC_PREFIX)) "✓ ${topic.removePrefix(RESOLVED_TOPIC_PREFIX)}" else topic.ifEmpty { GENERAL_CHAT }
 
     /** Whether Android lets the app show notifications at all. */
     fun areAllowed() = manager.areNotificationsEnabled()

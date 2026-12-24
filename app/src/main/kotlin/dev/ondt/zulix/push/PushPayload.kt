@@ -1,6 +1,7 @@
 package dev.ondt.zulix.push
 
 import dev.ondt.zulix.core.model.Conversation
+import dev.ondt.zulix.core.session.topicToSend
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -24,9 +25,10 @@ data class PushPayload(
     @SerialName("mentioned_user_group_id") val mentionedUserGroupId: Int? = null,
     @SerialName("recipient_user_ids") val recipientUserIds: List<Int> = emptyList(),
 ) {
+    /** The empty topic is spelled out as "general chat" in a push. Here it's empty, as everywhere in the app. */
     val conversation: Conversation
         get() = if (channelId != null) {
-            Conversation.Topic(channelId, topic.orEmpty())
+            Conversation.Topic(channelId, topicToSend(topic.orEmpty()))
         } else {
             Conversation.Direct.of(recipientUserIds, userId)
         }

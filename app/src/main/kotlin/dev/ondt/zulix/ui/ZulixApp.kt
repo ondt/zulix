@@ -116,9 +116,12 @@ class Bubble(val conversation: Conversation, val openInApp: (Screen) -> Unit) {
     }
 }
 
-/** Pushes spell out the display name of the empty topic ("general chat"); the app knows it by "". */
+/**
+ * Shortcuts that earlier versions made spell out the display name of the empty topic ("general chat"); the app knows
+ * it by "". In other letters, such as "General chat", it's a topic like any other.
+ */
 fun Conversation.withEmptyTopic(emptyTopicName: String): Conversation =
-    if (this is Conversation.Topic && topic.equals(emptyTopicName, ignoreCase = true)) Conversation.Topic(channelId, "") else this
+    if (this is Conversation.Topic && topic == emptyTopicName) Conversation.Topic(channelId, "") else this
 
 @Composable
 fun ZulixApp(state: SessionState, request: LaunchRequest?, onRequestHandled: () -> Unit) {
@@ -139,7 +142,7 @@ fun ZulixApp(state: SessionState, request: LaunchRequest?, onRequestHandled: () 
 
 /**
  * A conversation's bubble. It starts once the server's settings tell the empty topic's name,
- * which the conversation from a push may spell out.
+ * which the conversation of an earlier version's notification may spell out.
  */
 @Composable
 fun BubbleApp(state: SessionState.LoggedIn, conversation: Conversation, openInApp: (Screen) -> Unit) {
@@ -200,7 +203,7 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
         val screen = request?.screen
         val conversation = request?.conversation
         if (screen == null && conversation == null) return@LaunchedEffect
-        // Pushes spell out the display name of the empty topic, so this needs the server's settings first.
+        // Earlier versions' shortcuts spell out the display name of the empty topic, so this needs the server's settings first.
         val emptyName = realm?.emptyTopicName ?: return@LaunchedEffect
         while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
         navigate(screen ?: conversation!!.withEmptyTopic(emptyName).toScreen())
