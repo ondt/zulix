@@ -4,6 +4,7 @@ import android.view.WindowManager
 import androidx.compose.animation.EnterExitState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.indication
@@ -47,6 +48,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -114,6 +116,7 @@ import dev.ondt.zulix.ui.ContainerTransform
 import dev.ondt.zulix.ui.LocalContainerTransform
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.components.Hold
 import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.SheetDivider
 import dev.ondt.zulix.ui.components.SheetTurn
@@ -267,8 +270,8 @@ fun MessageActionsSheet(
     onReact: (Emoji) -> Unit,
     /** Makes the emoji picker, as a sheet. */
     newEmojiPicker: () -> @Composable (dismiss: () -> Unit) -> Unit,
-    /** Does it at once. */
-    onAction: (MessageAction) -> Unit,
+    /** Does what an action says for a tap or a long press, at once. */
+    onAction: (suspend MessageActionScope.() -> Unit) -> Unit,
     onCustomize: () -> Unit,
     /** May come more than once. */
     onDismiss: () -> Unit,
@@ -640,7 +643,7 @@ private fun MenuContent(
     onReact: (Emoji) -> Unit,
     onTouchMoreEmoji: () -> Unit,
     onMoreEmoji: () -> Unit,
-    onAction: (MessageAction) -> Unit,
+    onAction: (suspend MessageActionScope.() -> Unit) -> Unit,
     onCustomize: () -> Unit,
     modifier: Modifier,
 ) {
@@ -654,11 +657,28 @@ private fun MenuContent(
     val shown = remember { MessageAction.entries.filter { it.isShown(target) } }
     val tiles = remember { chosenTiles.filter { it in shown } }
     val groups = remember { (shown - tiles.toSet()).groupBy { it.group }.values.toList() }
+    var holds by remember { mutableIntStateOf(0) }
+
+    /** What's held is out of sight before the finger lets go of it, isn't told so and ignores the next touch. So it's a new one then. */
+    @Composable
+    fun Holdable(action: MessageAction, content: @Composable (Hold?) -> Unit) {
+        val hold = action.hold?.takeIf { it.isShown(target) }
+        key(holds.takeIf { hold != null }) {
+            content(
+                hold?.let {
+                    Hold(stringResource(it.label)) {
+                        holds++
+                        onAction(it.run)
+                    }
+                },
+            )
+        }
+    }
     Column(modifier.verticalScroll(rememberScrollState())) {
         if (target.canReact) QuickReactionRow(message, realm, quickReactions, onReact, onTouchMoreEmoji, onMoreEmoji)
         if (tiles.isNotEmpty()) {
             Tiles(tiles, Modifier.padding(horizontal = 16.dp)) { tile, shift ->
-                Tile(tile.lookFor(target), tile.isDestructive, shift) { onAction(tile) }
+                Holdable(tile) { hold -> Tile(tile.lookFor(target), tile.isDestructive, shift, hold) { onAction(tile.run) } }
             }
         }
         if (target.canReact || tiles.isNotEmpty()) {
@@ -667,7 +687,15 @@ private fun MenuContent(
         groups.forEach { group ->
             group.forEach {
                 val look = it.lookFor(target)
-                PlainRow(stringResource(look.label), { onAction(it) }, icon = look.icon, isDestructive = it.isDestructive)
+                Holdable(it) { hold ->
+                    PlainRow(
+                        stringResource(look.label),
+                        { onAction(it.run) },
+                        icon = look.icon,
+                        isDestructive = it.isDestructive,
+                        hold = hold,
+                    )
+                }
             }
             SheetDivider()
         }
@@ -766,9 +794,11 @@ private val IconInset = 1.5.dp
 
 /** Its content is centered by what's seen, from the top of the icon to the label's baseline, and starts [shift] down. */
 @Composable
-internal fun Tile(look: MessageAction.Look, isDestructive: Boolean, shift: () -> Int, onClick: () -> Unit) = Box(
-    Modifier.clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable(
+internal fun Tile(look: MessageAction.Look, isDestructive: Boolean, shift: () -> Int, hold: Hold? = null, onClick: () -> Unit) = Box(
+    Modifier.clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainerHigh).combinedClickable(
         role = Role.Button,
+        onLongClickLabel = hold?.label,
+        onLongClick = hold?.onHold,
         onClick = onClick,
     ),
 ) {

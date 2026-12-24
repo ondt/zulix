@@ -557,8 +557,8 @@ class FeedViewModel @AssistedInject constructor(
     }
 
     /** Runs [action] here, so that it goes on if the screen turns meanwhile. */
-    fun run(action: MessageAction, with: MessageActionScope) {
-        viewModelScope.launch { action.run(with) }
+    fun run(action: suspend MessageActionScope.() -> Unit, with: MessageActionScope) {
+        viewModelScope.launch { action(with) }
     }
 
     suspend fun showTestNotification(message: Message) {

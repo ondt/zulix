@@ -22,6 +22,9 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
+/** What a long press does, with what TalkBack calls it. */
+class Hold(val label: String, val onHold: () -> Unit)
+
 // The rows of Material's lists on whatever is behind them, for sheets and dialogs. On a page they're in groups: GroupRow.
 
 /**
@@ -37,6 +40,7 @@ fun PlainRow(
     summary: String? = null,
     isEnabled: Boolean = true,
     isDestructive: Boolean = false,
+    hold: Hold? = null,
     end: (@Composable () -> Unit)? = null,
 ) = ListItem(
     onClick,
@@ -46,6 +50,8 @@ fun PlainRow(
     trailingContent = end,
     supportingContent = summary?.let { { Text(it) } },
     verticalAlignment = RowAlignment,
+    onLongClick = hold?.onHold,
+    onLongClickLabel = hold?.label,
     colors = plainColors().let {
         val red = MaterialTheme.colorScheme.error
         if (isDestructive) it.copy(contentColor = red, leadingContentColor = red) else it

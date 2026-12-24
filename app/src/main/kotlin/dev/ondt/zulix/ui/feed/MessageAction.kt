@@ -42,9 +42,9 @@ import kotlin.time.Duration.Companion.seconds
  *    copy_link; copy_text, select_text. Its [id] is what Settings saves, so it never changes.
  * 2. Port its condition from get_actions_popover_content_context (web/src/popover_menus_data.ts)
  *    as [isShown]. An action that shows as one of two (Star and Unstar) picks with [lookFor].
- * 3. Say what it does in [run], with what [MessageActionScope] offers. A form or a list is
- *    a sheet and goes through [MessageActionScope.show], a question is a dialog, through
- *    [MessageActionScope.ask].
+ * 3. Say what it does in [run], and in [hold] if a long press does something else, with what
+ *    [MessageActionScope] offers. A form or a list is a sheet and goes through [MessageActionScope.show],
+ *    a question is a dialog, through [MessageActionScope.ask].
  */
 enum class MessageAction(
     val id: String,
@@ -55,6 +55,7 @@ enum class MessageAction(
     /** Drawn in red. It should ask before it does anything. */
     val isDestructive: Boolean = false,
     val isShown: MessageActionTarget.() -> Boolean = { true },
+    val hold: Hold? = null,
     val run: suspend MessageActionScope.() -> Unit,
 ) {
     /** The web app has it as a click on the message. In a conversation, the text box goes there anyway. */
@@ -70,6 +71,15 @@ enum class MessageAction(
         "quote",
         Group.REPLY,
         Look(R.string.action_quote, R.drawable.ic_symbol_format_quote, R.string.action_quote_short),
+        hold = Hold(R.string.action_quote_part, isShown = { canSelectText }) {
+            val message = message
+            val text = text
+            val realm = realm
+            val writing = viewModel.writing
+            show(R.string.action_quote_part) { dismiss ->
+                SelectTextSheet(message, text, realm, { writing.quote(message, it) }, onForward = null, dismiss)
+            }
+        },
         run = { viewModel.writing.quote(message) },
     ),
 
@@ -257,7 +267,7 @@ enum class MessageAction(
         "select_text",
         Group.TEXT,
         Look(R.string.action_select_text, R.drawable.ic_symbol_text_select_start),
-        isShown = { !isHidden && message.hasSelectableText },
+        isShown = { canSelectText },
         run = {
             val message = message
             val text = text
@@ -305,6 +315,13 @@ enum class MessageAction(
     /** [short] is for a tile, which has room for about two words. */
     class Look(@param:StringRes val label: Int, @param:DrawableRes val icon: Int, @param:StringRes val short: Int = label)
 
+    /** What a long press does, by the name [label]. */
+    class Hold(
+        @param:StringRes val label: Int,
+        val isShown: MessageActionTarget.() -> Boolean,
+        val run: suspend MessageActionScope.() -> Unit,
+    )
+
     companion object {
         /** What fits in one row on a phone 360 dp wide. */
         const val MAX_TILES = 4
@@ -331,6 +348,8 @@ class MessageActionTarget(
     /** Whether the feed has nothing but its conversation. */
     val isInConversation: Boolean = true,
 ) {
+    val canSelectText: Boolean get() = !isHidden && message.hasSelectableText
+
     /**
      * The web app's should_display_add_reaction_option, but for its hover button, which a phone hasn't
      * got. A channel you can't see counts as archived.

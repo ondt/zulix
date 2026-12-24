@@ -582,6 +582,7 @@
     <string name="action_reply">Reply here</string>
     <string name="action_quote">Quote message</string>
     <string name="action_quote_short">Quote</string>
+    <string name="action_quote_part">Quote a part</string>
     <string name="action_forward">Forward message</string>
     <string name="action_forward_short">Forward</string>
     <string name="action_edit">Edit message</string>

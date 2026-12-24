@@ -11,7 +11,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.contextmenu.builder.item
+import androidx.compose.foundation.text.contextmenu.data.TextContextMenuData
 import androidx.compose.foundation.text.contextmenu.modifier.appendTextContextMenuComponents
+import androidx.compose.foundation.text.contextmenu.provider.LocalTextContextMenuToolbarProvider
+import androidx.compose.foundation.text.contextmenu.provider.TextContextMenuDataProvider
+import androidx.compose.foundation.text.contextmenu.provider.TextContextMenuProvider
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.text.selection.SelectionState
 import androidx.compose.foundation.verticalScroll
@@ -48,6 +52,8 @@ import dev.ondt.zulix.core.content.selected
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.components.AppBottomSheet
+import dev.ondt.zulix.ui.components.MainButton
+import dev.ondt.zulix.ui.components.SheetButtons
 import dev.ondt.zulix.ui.components.SheetCopyButtons
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
@@ -74,7 +80,7 @@ val Message.hasSelectableText: Boolean
 /**
  * [message] as the feed shows it, with its text to select, copy and share, which a long press in the feed can't do as it
  * opens the menu. What's selected can be quoted and forwarded alone, too. Looks like [SourceSheet]. A poll or a to-do list
- * is its [text], as "Copy text" copies it.
+ * is its [text], as "Copy text" copies it. Without [onForward] it's only for quoting a part of the message.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -84,9 +90,10 @@ fun SelectTextSheet(
     realm: RealmState,
     /** Quotes this Markdown of it. */
     onQuote: (String) -> Unit,
-    onForward: (String) -> Unit,
+    onForward: ((String) -> Unit)?,
     onDismiss: () -> Unit,
 ) {
+    val isForQuoting = onForward == null
     val sheet = rememberFullSheetState()
     val isTurningBack = isSheetTurningBack()
     val scope = rememberCoroutineScope()
@@ -114,7 +121,7 @@ fun SelectTextSheet(
     }
     AppBottomSheet(onDismiss, sheet) {
         SheetTitle(
-            AnnotatedString(stringResource(R.string.action_select_text)),
+            AnnotatedString(stringResource(if (isForQuoting) R.string.action_quote_part else R.string.action_select_text)),
             below = { Text(stringResource(R.string.select_text_hint)) },
         )
         val context = LocalContext.current
@@ -142,7 +149,7 @@ fun SelectTextSheet(
             )
         }
         Box(Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(min = 96.dp)) {
-            CompositionLocalProvider(LocalClipboard provides selectionClipboard) {
+            val container = @Composable {
                 SelectionContainer(
                     selection,
                     Modifier.appendTextContextMenuComponents {
@@ -151,6 +158,7 @@ fun SelectTextSheet(
                             closeWith(onQuote)
                             this.close()
                         }
+                        if (onForward == null) return@appendTextContextMenuComponents
                         item(ForwardKey, forward) {
                             closeWith(onForward)
                             this.close()
@@ -191,6 +199,9 @@ fun SelectTextSheet(
                     }
                 }
             }
+            CompositionLocalProvider(LocalClipboard provides selectionClipboard) {
+                if (isForQuoting) QuoteFirst(container) else container()
+            }
         }
         // In the sheet's content, so that it ends before a closing window clears the selection.
         LaunchedEffect(selection, isTurningBack) {
@@ -209,10 +220,37 @@ fun SelectTextSheet(
             }
         }
         val hasSelection = selection.selectedTexts.isNotEmpty()
-        SheetCopyButtons({ close() }, { close(::copySelected) }, hasSelection) {
-            TextAction(quote, { closeWith(onQuote) }, enabled = hasSelection)
+        if (isForQuoting) {
+            SheetButtons {
+                TextAction(stringResource(R.string.cancel), { close() })
+                MainButton(quote, { closeWith(onQuote) }, enabled = hasSelection)
+            }
+        } else {
+            SheetCopyButtons({ close() }, { close(::copySelected) }, hasSelection) {
+                TextAction(quote, { closeWith(onQuote) }, enabled = hasSelection)
+            }
         }
     }
+}
+
+/**
+ * [content] with Quote as the first entry of the menu above a selection. Compose puts what's added after its own entries and
+ * the ones of other apps, so this sorts them for the toolbar. Only a container has the platform's toolbar to pass them on to.
+ */
+@Composable
+private fun QuoteFirst(content: @Composable () -> Unit) = SelectionContainer {
+    val platform = LocalTextContextMenuToolbarProvider.current
+    val sorted = remember(platform) {
+        object : TextContextMenuProvider {
+            override suspend fun showTextContextMenu(dataProvider: TextContextMenuDataProvider) {
+                val data = object : TextContextMenuDataProvider by dataProvider {
+                    override fun data() = TextContextMenuData(dataProvider.data().components.sortedBy { it.key != QuoteKey })
+                }
+                platform?.showTextContextMenu(data)
+            }
+        }
+    }
+    CompositionLocalProvider(LocalTextContextMenuToolbarProvider provides sorted, content)
 }
 
 /**
