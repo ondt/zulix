@@ -81,7 +81,7 @@ private object TimeExample : Example("", isWide = true) {
 internal class ExampleGroup(@param:StringRes val title: Int, vararg val examples: Example)
 
 /** What someone does, typed after "/me". */
-private const val ACTION = "is on the train"
+private const val ACTION = "is napping under his desk"
 
 /** The person in the examples. The server's IDs are all above 0. */
 internal val ART_VANDELAY = MadeUpPerson(
@@ -110,7 +110,7 @@ internal val EXAMPLE_CHANNEL = Channel(
 )
 
 private const val QUESTION = "Lunch?"
-private val OPTIONS = listOf("Soup", "Pizza")
+private val OPTIONS = listOf("Soup", "Cheeseburger", "Bread")
 
 private const val LIST = "Today"
 private val TASKS = listOf("Buy milk" to "Two bottles", "Water the plants" to "")
