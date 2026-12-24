@@ -33,7 +33,6 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dev.ondt.zulix.BuildConfig
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.model.MarkReadOnScroll
@@ -241,7 +240,7 @@ fun SettingsContent(
             GroupRow(
                 stringResource(R.string.settings_about),
                 icon = R.drawable.ic_symbol_info,
-                summary = stringResource(R.string.settings_about_summary, BuildConfig.VERSION_NAME),
+                summary = stringResource(R.string.settings_about_summary),
                 onClick = { onNavigate(Screen.About) },
             )
         }
