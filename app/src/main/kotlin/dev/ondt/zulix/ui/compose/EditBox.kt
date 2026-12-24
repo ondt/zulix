@@ -89,6 +89,13 @@ fun EditBox(
         val isNew = remember(edit.source) { mentionOfEveryone(edit.source.orEmpty()) == null }
         val obstacle = realm.obstacle(to, written, isKnownEmpty = false).takeIf { isNew && it == Obstacle.MAY_NOT_MENTION_EVERYONE }
         val isSendable = isLoaded && !edit.isSaving && !edit.isDeleted && timeLeft != Duration.ZERO
+
+        /** From now on the text stays as it's saved, so nothing that changes it stays open or on its way. */
+        fun save() {
+            parts.state.collapse()
+            text.dropCall()
+            onSave(text.markdown)
+        }
         MessageBoxOrPreview(
             text,
             MessageBoxUse(
@@ -110,14 +117,11 @@ fun EditBox(
                     }
                     false
                 },
-                onSend = {
-                    parts.state.shrink()
-                    onSave(text.markdown)
-                },
+                onSend = ::save,
                 waitsFor = obstacle?.let { stringResource(it.text) },
                 isSendable = isSendable,
                 drafts = drafts,
-                isReadOnly = !isLoaded || edit.isSaving,
+                isReadOnly = !edit.isWritable,
                 sendIcon = {
                     if (edit.isSaving) {
                         SmallSpinner(Modifier.semantics { contentDescription = saving }, MaterialTheme.colorScheme.onSurfaceVariant)
@@ -138,8 +142,7 @@ fun EditBox(
                 text.question = null
                 // It may have been changed since the question came.
                 if (!isSendable || !realm.isComplete(text)) return@checkNotices
-                parts.state.collapse()
-                onSave(text.markdown)
+                save()
             },
         )
     }

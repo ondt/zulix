@@ -89,14 +89,15 @@ internal fun MessageBoxOrPreview(
     val state = parts.state
     val limit = realm.uploadLimit
     FollowFiles(text, limit) { parts.onFilesRemoved(text, it) }
-    val addFiles = { files: List<FileSource> -> text.add(files, limit) }
+    val addFiles = { files: List<FileSource> -> if (!use.isReadOnly) text.add(files, limit) }
     val headers = @Composable {
         header()
         val others = boxNotices(text, realm.maxUploadSize, use.purpose, { addFiles(listOf(it)) }, { text.retry(it, limit) }) { huge ->
             val conversion = PasteConversion(realm, huge.pasted, huge.html, text.field.writing, text.uploads.realmUrl)
             parts.scope.launch { text.paste(conversion.await() ?: huge.pasted) }
         }
-        Notices(notices + others + listOfNotNull(callNotice(text, parts.api.credentials.email)))
+        // The others offer to change the text.
+        Notices(notices + others.takeIf { !use.isReadOnly }.orEmpty() + listOfNotNull(callNotice(text, parts.api.credentials.email)))
         recipient()
     }
     val keyboard = LocalSoftwareKeyboardController.current

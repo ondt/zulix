@@ -200,7 +200,7 @@ fun FeedScreen(
             page?.untilShown()
             when (effect) {
                 is FeedEffect.Write -> {
-                    val edit = viewModel.edit.value?.takeIf { it.source != null }
+                    val edit = viewModel.edit.value?.takeIf { it.isWritable }
                     if (effect.mention.isNotEmpty()) (edit?.let(viewModel::editText) ?: written).field.insertWord(effect.mention)
                     if (edit == null) takesFocus = true
                 }

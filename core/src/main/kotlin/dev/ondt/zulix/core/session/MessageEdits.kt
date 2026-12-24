@@ -45,6 +45,9 @@ data class MessageEdit(
     /** Why the last try to load the source or to save failed. */
     val error: Throwable? = null,
 ) {
+    /** Whether its text can be changed now. */
+    val isWritable: Boolean get() = source != null && !isSaving
+
     /**
      * How long you can still save, given the organization's [limit] (null for none), or null for
      * as long as you like. As in the web app, it's at least 10 seconds from the start, which the

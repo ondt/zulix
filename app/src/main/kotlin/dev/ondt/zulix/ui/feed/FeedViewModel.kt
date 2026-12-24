@@ -300,7 +300,7 @@ class FeedViewModel @AssistedInject constructor(
         messages = { openFeed.value.feed.state.value.messages },
         isKnownEmpty = { windowNow.isKnownEmpty },
         isEditing = { editHere(session.edits.all.value) != null },
-        edited = { editHere(session.edits.all.value)?.takeIf { it.source != null }?.let(drafts::editText) },
+        edited = { editHere(session.edits.all.value)?.takeIf { it.isWritable }?.let(drafts::editText) },
         uploads,
         saved = saved.get<Bundle>(WRITING)?.getString(WRITING),
         ::dialogRequest,

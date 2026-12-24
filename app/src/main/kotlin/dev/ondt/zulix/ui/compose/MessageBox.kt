@@ -309,6 +309,8 @@ fun MessageBox(
     }
 
     fun use(tool: Tool) {
+        // The tray is still on its way out as an edit is being saved.
+        if (use.isReadOnly) return
         if (tool.format != null) {
             val before = text.writing
             val after = before.format(tool.format)
@@ -445,7 +447,8 @@ fun MessageBox(
     // A second tap wasn't for what's going away, nor for what's behind it.
     val whileThere = if (isFinding) Modifier else Modifier.untouchable()
 
-    val hasRow = rememberHasSelection(text) && room.hasKeyboard && !state.hasTray && !isFinding && !isExpanded
+    val hasRow =
+        rememberHasSelection(text) && room.hasKeyboard && !use.isReadOnly && !state.hasTray && !isFinding && !isExpanded
     val showsSend =
         use.sendIcon != null || text.text.isNotBlank() || room.hasKeyboard || state.hasTray || isExpanded || isPreviewing ||
             Tool.CAMERA !in shownTools.getValue(ToolTab.ADD)
@@ -480,7 +483,9 @@ fun MessageBox(
                     use.title,
                     onCollapse = { state.isExpanded = false },
                     isPreviewing,
-                    onPreview = { if (isPreviewing) endPreview() else use(Tool.PREVIEW) }.takeIf { text.text.isNotBlank() },
+                    onPreview = { if (isPreviewing) endPreview() else use(Tool.PREVIEW) }.takeIf {
+                        text.text.isNotBlank() && !use.isReadOnly
+                    },
                 )
             }
         },
@@ -669,7 +674,7 @@ fun MessageBox(
                     onUse = ::use,
                     toolState = { toolState(it, text, use, realm, isSendable, entersSend) },
                     Modifier.padding(bottom = navigationBar),
-                ) { BackspaceButton(message) }
+                ) { BackspaceButton(message, isEnabled = !use.isReadOnly) }
             }
         },
         picker = {
