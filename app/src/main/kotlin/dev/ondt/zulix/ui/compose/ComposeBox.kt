@@ -87,7 +87,6 @@ internal fun MessageBoxOrPreview(
     recipient: @Composable () -> Unit = {},
 ) {
     val state = parts.state
-    val preview = state.preview
     val limit = realm.uploadLimit
     FollowFiles(text, limit) { parts.onFilesRemoved(text, it) }
     val addFiles = { files: List<FileSource> -> text.add(files, limit) }
@@ -102,29 +101,6 @@ internal fun MessageBoxOrPreview(
     }
     val keyboard = LocalSoftwareKeyboardController.current
     var goesOn by remember { mutableStateOf(false) }
-    if (preview != null) {
-        PreviewBox(
-            preview,
-            state.isExpanded,
-            onEdit = {
-                state.preview = null
-                goesOn = true
-            },
-            onBack = { state.preview = null },
-            onSend = {
-                if (realm.isComplete(text) && use.isReadyTo(use.purpose)) {
-                    state.collapse()
-                    keyboard?.hide()
-                    use.onSend()
-                }
-            },
-            use.isSendable && realm.charactersLeft(text.markdown) >= 0,
-            use.sendIcon,
-            waitsFor = whyNotSendable(text) ?: use.waitsFor,
-            headers,
-        )
-        return
-    }
     state.snippets?.let { picker ->
         SnippetSheet(
             picker,

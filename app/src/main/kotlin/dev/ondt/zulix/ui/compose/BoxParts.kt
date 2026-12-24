@@ -1,5 +1,6 @@
 package dev.ondt.zulix.ui.compose
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.ScrollIndicatorState
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
@@ -50,16 +51,24 @@ internal fun isShortWindow(): Boolean = with(LocalDensity.current) { LocalWindow
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ExpandedTopBar(title: @Composable () -> Unit, onCollapse: () -> Unit, onPreview: (() -> Unit)?) = TopAppBar(
+internal fun ExpandedTopBar(
+    title: @Composable () -> Unit,
+    onCollapse: () -> Unit,
+    isPreviewing: Boolean,
+    /** Shows the preview, or the text again. */
+    onPreview: (() -> Unit)?,
+) = TopAppBar(
     title = title,
     navigationIcon = { AppIconButton(R.drawable.ic_symbol_close_fullscreen, stringResource(R.string.compose_collapse), onCollapse) },
     actions = {
-        AppIconButton(
-            R.drawable.ic_symbol_visibility,
-            stringResource(R.string.tool_preview),
-            { onPreview?.invoke() },
-            enabled = onPreview != null,
-        )
+        Crossfade(isPreviewing, animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(), label = "preview") {
+            AppIconButton(
+                if (it) R.drawable.ic_symbol_edit else R.drawable.ic_symbol_visibility,
+                stringResource(if (it) R.string.action_edit_short else R.string.tool_preview),
+                { onPreview?.invoke() },
+                enabled = onPreview != null,
+            )
+        }
     },
 )
 

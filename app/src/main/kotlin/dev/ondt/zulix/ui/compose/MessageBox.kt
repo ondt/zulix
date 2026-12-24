@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.onConsumedWindowInsetsChanged
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -39,6 +40,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -80,6 +82,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEach
+import androidx.compose.ui.util.lerp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.compose.Format
 import dev.ondt.zulix.core.compose.format
@@ -94,15 +97,20 @@ import dev.ondt.zulix.data.FileSource
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.DateTimePicker
+import dev.ondt.zulix.ui.components.LoadingSpinner
+import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.TooSoon
 import dev.ondt.zulix.ui.components.pillFieldColor
 import dev.ondt.zulix.ui.feed.EmojiChoices
 import dev.ondt.zulix.ui.feed.EmojiPanel
 import dev.ondt.zulix.ui.feed.EmojiPickerSheet
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.temporal.ChronoUnit
+import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
 
 /** Where the tray's tiles can take you. */
@@ -141,8 +149,8 @@ class MessageBoxUse(
 
 /**
  * The box to write a message in: a pill with the text, and in the keyboard's place a tray of tools or
- * emoji. It can also take the whole screen. The text field stays the same one in every size, so that what's
- * selected, the keyboard and what can be undone stay too.
+ * emoji. It can also take the whole screen. The text field stays the same one in every size and behind the preview,
+ * so that what's selected, the keyboard and what can be undone stay too.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -174,7 +182,9 @@ fun MessageBox(
     val isExpanded = state.isExpanded
     val left = realm.charactersLeft(message.markdown)
     val isSendable = use.isSendable && left >= 0
-    val suggested = if (use.isReadOnly) null else rememberSuggested(text, state, realm, suggestions)
+    val isPreviewing = state.preview != null
+    val turn = rememberPreviewTurn(state.preview)
+    val suggested = if (use.isReadOnly || isPreviewing) null else rememberSuggested(text, state, realm, suggestions)
     var lines by remember { mutableIntStateOf(1) }
     var asksForLink by remember { mutableStateOf(false) }
     var showsEmojiSheet by remember { mutableStateOf(false) }
@@ -201,10 +211,11 @@ fun MessageBox(
         if (!isSendable || !realm.isComplete(message)) return
         if (!use.isReadyTo(use.purpose)) return
         state.isExpanded = false
+        state.preview = null
         use.onSend()
     }
 
-    // The keyboard comes back after choosing files only if it or the tray was there.
+    // The keyboard comes back after choosing files or the preview only if it or the tray was there.
     var returnsToKeyboard by rememberSaveable { mutableStateOf(false) }
     val pickers = rememberFilePickers(message) { files ->
         onAddFiles(files)
@@ -295,6 +306,7 @@ fun MessageBox(
             Tool.OUTDENT -> text.write(text.writing.indent(out = true))
 
             Tool.PREVIEW -> {
+                returnsToKeyboard = room.hasKeyboard || state.panel != null
                 state.close()
                 keyboard?.hide()
                 use.onPreview()
@@ -344,9 +356,23 @@ fun MessageBox(
     BackHandler(isExpanded) { state.isExpanded = false }
     BackHandler(state.panel != null) { state.close() }
 
+    fun endPreview(toKeyboard: Boolean = returnsToKeyboard) {
+        state.preview = null
+        if (toKeyboard) openKeyboard()
+    }
+    BackHandler(isPreviewing) { endPreview() }
+    if (isPreviewing) {
+        // The text can still be written in until the preview is there, and with a keyboard that has keys also then.
+        LaunchedEffect(text) {
+            snapshotFlow { text.text.toString() }.drop(1).first()
+            state.preview = null
+        }
+    }
+
     val hasRow = rememberHasSelection(text) && room.hasKeyboard && state.panel == null && !isExpanded
-    val showsSend = use.sendIcon != null || text.text.isNotBlank() || room.hasKeyboard || state.panel != null || isExpanded ||
-        Tool.CAMERA !in shownTools.getValue(ToolTab.ADD)
+    val showsSend =
+        use.sendIcon != null || text.text.isNotBlank() || room.hasKeyboard || state.panel != null || isExpanded || isPreviewing ||
+            Tool.CAMERA !in shownTools.getValue(ToolTab.ADD)
     val typed = MaterialTheme.typography.bodyLarge.copy(
         color = MaterialTheme.colorScheme.onSurface,
         // A line is as high as the pill of a file in it.
@@ -357,12 +383,13 @@ fun MessageBox(
     ) {
         MaterialTheme.colorScheme.errorContainer
     } else {
-        pillFieldColor(room.hasKeyboard || state.panel != null || isExpanded)
+        pillFieldColor(room.hasKeyboard || state.panel != null || isExpanded || isPreviewing)
     }
 
     BoxLayout(
         isExpanded = isExpanded,
         isShort = isShort,
+        turn = turn,
         lineHeight = { typed.lineHeight.toDp() },
         roomHeight = { room.height(if (state.isFindingEmoji) FindingHeight.roundToPx() else 0) },
         modifier = modifier.onConsumedWindowInsetsChanged { room.above = it }
@@ -375,7 +402,8 @@ fun MessageBox(
                 ExpandedTopBar(
                     use.title,
                     onCollapse = { state.isExpanded = false },
-                    onPreview = { use(Tool.PREVIEW) }.takeIf { text.text.isNotBlank() },
+                    isPreviewing,
+                    onPreview = { if (isPreviewing) endPreview() else use(Tool.PREVIEW) }.takeIf { text.text.isNotBlank() },
                 )
             }
         },
@@ -570,6 +598,15 @@ fun MessageBox(
             }
         },
         panelHeight = { room.aboveKeyboard(it, state.isFindingEmoji) },
+        preview = { turn.preview?.takeIf { turn.hasPreview }?.let { PreviewText(it, isExpanded) } },
+        backToText = {
+            if (turn.hasButton) {
+                Row(Modifier.height(ButtonSize), verticalAlignment = Alignment.CenterVertically) {
+                    TextAction(stringResource(R.string.action_edit_short), { endPreview(toKeyboard = true) })
+                    if (state.preview?.isAnswered == false) LoadingSpinner()
+                }
+            }
+        },
     )
 
     if (asksForLink) {
@@ -803,6 +840,9 @@ private val TextPadding = 16.dp
 private val ButtonSize = 48.dp
 private val SuggestionHeight = 230.dp
 
+/** The most the preview takes in a small box, which then scrolls. */
+private val PreviewHeight = 320.dp
+
 /** What the emoji panel has above the keyboard while one is being found: the field and a row of emoji. */
 private val FindingHeight = 156.dp
 
@@ -811,6 +851,7 @@ private val FindingHeight = 156.dp
 private fun BoxLayout(
     isExpanded: Boolean,
     isShort: Boolean,
+    turn: PreviewTurn,
     lineHeight: Density.() -> Dp,
     roomHeight: Density.() -> Int,
     modifier: Modifier,
@@ -826,10 +867,16 @@ private fun BoxLayout(
     below: @Composable () -> Unit,
     panel: @Composable () -> Unit,
     panelHeight: (Int) -> Int,
+    preview: @Composable () -> Unit,
+    /** In place of the buttons, while the preview shows. */
+    backToText: @Composable () -> Unit,
 ) = Layout(
-    listOf(topBar, { Column { header() } }, suggestions, pill, start, field, end, arrows, send, { Column { below() } }, panel),
+    listOf(
+        topBar, { Column { header() } }, suggestions, pill, start, field, end, arrows, send, { Column { below() } }, panel,
+        preview, backToText,
+    ),
     modifier,
-) { (topBars, headers, lists, pills, starts, fields, ends, arrowButtons, sends, belows, panels), constraints ->
+) { (topBars, headers, lists, pills, starts, fields, ends, arrowButtons, sends, belows, panels, previews, backs), constraints ->
     val width = constraints.maxWidth
     val height = constraints.maxHeight
     val wide = Constraints(minWidth = width, maxWidth = width)
@@ -851,6 +898,7 @@ private fun BoxLayout(
     val endButtons = ends.measureAll(any)
     val arrowButton = arrowButtons.measureAll(any)
     val sendButton = sends.measureAll(any)
+    val back = backs.measureAll(any)
 
     // A row of its own for the arrows only where the pill is high enough. A short window shows them beside the others.
     val inRow = startButtons + endButtons + if (isShort) arrowButton else emptyList()
@@ -858,20 +906,32 @@ private fun BoxLayout(
     val pillWidth = width - margin * 2
     val fieldWidth = if (isExpanded) width else (pillWidth - inset * 2 - (inRow.size + 1) * button).coerceAtLeast(0)
     val fieldNow: Placeable?
+    val previewNow: List<Placeable>
+    // Of the pill with the text.
+    val textHeight: Int
     val pillHeight: Int
     val list: List<Placeable>
     val listMax = SuggestionHeight.roundToPx()
     if (isExpanded) {
+        textHeight = least
         pillHeight = least
         val rest = (height - taken - pillHeight).coerceAtLeast(0)
         list = lists.measureAll(Constraints(maxWidth = pillWidth, maxHeight = minOf(listMax, rest / 2)))
         val listRoom = if (list.isEmpty()) 0 else list.sumHeight() + margin
-        fieldNow = fields.firstOrNull()?.measure(Constraints.fixed(width, (rest - listRoom).coerceAtLeast(0)))
+        val page = Constraints.fixed(width, (rest - listRoom).coerceAtLeast(0))
+        fieldNow = fields.firstOrNull()?.measure(page)
+        previewNow = previews.measureAll(page)
     } else {
         // Large text leaves the messages half of what's above the keyboard. A short window has no such half.
         val most = (height - taken).let { if (isShort) it else minOf(it, (height - room) / 2) }.coerceAtLeast(least)
         fieldNow = fields.firstOrNull()?.measure(Constraints(minWidth = fieldWidth, maxWidth = fieldWidth, maxHeight = most))
-        pillHeight = maxOf(least, fieldNow?.height ?: 0)
+        textHeight = maxOf(least, fieldNow?.height ?: 0)
+        previewNow = previews.measureAll(wide.copy(pillWidth, pillWidth, maxHeight = minOf(PreviewHeight.roundToPx(), most - least)))
+        pillHeight = if (previewNow.isEmpty()) {
+            textHeight
+        } else {
+            lerp(textHeight.toFloat(), (previewNow.sumHeight() + least).toFloat(), turn.growth).roundToInt().coerceIn(least, most)
+        }
         val rest = (height - taken - pillHeight - margin).coerceAtLeast(0)
         list = lists.measureAll(Constraints(maxWidth = pillWidth, maxHeight = minOf(listMax, rest)))
     }
@@ -891,25 +951,43 @@ private fun BoxLayout(
         val lineCenter = if (isExpanded) pillHeight / 2 else (TextPadding + lineHeight() / 2).roundToPx()
         val buttonTop = pillTop + pillHeight - lineCenter - button / 2
         var x = margin + inset
+
+        // What's gone can't be pressed.
+        fun Placeable.placeControl(x: Int, y: Int) {
+            if (turn.controls > 0f) placeRelativeWithLayer(x, y) { alpha = turn.controls }
+        }
+        back.fastForEach { it.placeRelativeWithLayer(x, buttonTop) { alpha = turn.back } }
         startButtons.fastForEach {
-            it.placeRelative(x, buttonTop)
+            it.placeControl(x, buttonTop)
             x += button
         }
         if (isExpanded) {
             (endButtons + if (isShort) arrowButton else emptyList()).fastForEach {
-                it.placeRelative(x, buttonTop)
+                it.placeControl(x, buttonTop)
                 x += button
             }
         }
         x = width - margin - inset - button
         sendButton.fastForEach { it.placeRelative(x, buttonTop) }
         if (!isExpanded) {
-            if (!isShort) arrowButton.fastForEach { it.placeRelative(x, pillTop + lineCenter - button / 2) }
+            if (!isShort) arrowButton.fastForEach { it.placeControl(x, pillTop + pillHeight - textHeight + lineCenter - button / 2) }
             (endButtons + if (isShort) arrowButton else emptyList()).asReversed().fastForEach {
                 x -= button
-                it.placeRelative(x, buttonTop)
+                it.placeControl(x, buttonTop)
             }
-            fieldNow?.placeRelative(margin + inset + button * startButtons.size, pillTop + (pillHeight - fieldNow.height) / 2)
+            // It stays on the pill's lower end as that grows for the preview.
+            val fieldTop = pillTop + pillHeight - (textHeight + (fieldNow?.height ?: 0)) / 2
+            if (turn.text > 0f) {
+                fieldNow?.placeRelativeWithLayer(margin + inset + button * startButtons.size, fieldTop) { alpha = turn.text }
+            }
+            previewNow.fastForEach {
+                val previewTop = pillTop + pillHeight - least - it.height
+                it.placeWithLayer(margin, previewTop) {
+                    alpha = turn.shown
+                    clip = true
+                    shape = Below(pillTop - previewTop)
+                }
+            }
         }
         y -= listHeight
         list.fastForEach { it.place(margin, y) }
@@ -924,7 +1002,11 @@ private fun BoxLayout(
             y -= margin
         }
         head.fastForEach { it.place(0, y) }
-        if (isExpanded) fieldNow?.place(0, y + head.sumHeight())
+        if (isExpanded) {
+            val textTop = y + head.sumHeight()
+            if (turn.text > 0f) fieldNow?.placeWithLayer(0, textTop) { alpha = turn.text }
+            previewNow.fastForEach { it.placeWithLayer(0, textTop) { alpha = turn.shown } }
+        }
     }
 }
 
@@ -934,3 +1016,5 @@ private operator fun <T> List<T>.component8() = this[7]
 private operator fun <T> List<T>.component9() = this[8]
 private operator fun <T> List<T>.component10() = this[9]
 private operator fun <T> List<T>.component11() = this[10]
+private operator fun <T> List<T>.component12() = this[11]
+private operator fun <T> List<T>.component13() = this[12]
