@@ -228,7 +228,11 @@ fun DebugContent(
 @Composable
 private fun MainSwitch(title: String, isOn: Boolean, onChange: (Boolean) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val container by animateColorAsState(if (isOn) colors.secondaryContainer else colors.surfaceContainer, label = "main switch")
+    val container by animateColorAsState(
+        if (isOn) colors.secondaryContainer else colors.surfaceContainer,
+        MaterialTheme.motionScheme.defaultEffectsSpec(),
+        label = "main switch",
+    )
     Row(
         Modifier.fillMaxWidth().padding(start = GroupMargin, end = GroupMargin, bottom = GroupMargin)
             .clip(MaterialTheme.shapes.extraLarge).background(container)

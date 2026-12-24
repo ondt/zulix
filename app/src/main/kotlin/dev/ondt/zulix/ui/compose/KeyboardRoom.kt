@@ -1,11 +1,13 @@
 package dev.ondt.zulix.ui.compose
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -65,11 +67,11 @@ class KeyboardRoom(
     fun navigationBar() = (navigationBars.getBottom(density) - below).coerceAtLeast(0)
 
     /** Makes room for the tray, or takes it away. Then the keyboard is opening in its place if [toKeyboard]. */
-    suspend fun showTray(shows: Boolean, toKeyboard: Boolean) {
+    suspend fun showTray(shows: Boolean, toKeyboard: Boolean, motion: AnimationSpec<Float>) {
         if (shows) {
             hasTray = true
             val height = keyboardHeight.toFloat()
-            if (ime.getBottom(density) > navigationBars.getBottom(density)) held.snapTo(height) else held.animateTo(height)
+            if (ime.getBottom(density) > navigationBars.getBottom(density)) held.snapTo(height) else held.animateTo(height, motion)
             return
         }
         if (toKeyboard) {
@@ -79,7 +81,7 @@ class KeyboardRoom(
         }
         // To the keyboard's own height, or the bottom without one.
         val keyboard = ime.getBottom(density).toFloat()
-        if (held.value > keyboard) held.animateTo(maxOf(keyboard, navigationBars.getBottom(density).toFloat()))
+        if (held.value > keyboard) held.animateTo(maxOf(keyboard, navigationBars.getBottom(density).toFloat()), motion)
         held.snapTo(0f)
         hasTray = false
     }
@@ -128,7 +130,8 @@ fun rememberKeyboardRoom(state: MessageBoxState, settings: ComposeSettings): Key
             { settings.setKeyboardHeight(orientation, it) },
         )
     }
-    LaunchedEffect(room, state.hasTray) { room.showTray(state.hasTray, state.isOpeningKeyboard) }
+    val motion = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    LaunchedEffect(room, state.hasTray) { room.showTray(state.hasTray, state.isOpeningKeyboard, motion) }
     LaunchedEffect(room, state) {
         // A tap in the text opens it over the tray.
         room.follow { state.closeTray(toKeyboard = true) }

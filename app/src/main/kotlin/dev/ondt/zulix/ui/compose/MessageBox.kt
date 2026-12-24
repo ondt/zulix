@@ -2,7 +2,6 @@ package dev.ondt.zulix.ui.compose
 
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
@@ -114,6 +113,7 @@ import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.BackBeforeKeyboard
 import dev.ondt.zulix.ui.components.DateTimePicker
 import dev.ondt.zulix.ui.components.LoadingSpinner
+import dev.ondt.zulix.ui.components.PartVisibility
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.TooSoon
 import dev.ondt.zulix.ui.components.backBeforeKeyboard
@@ -698,7 +698,7 @@ fun MessageBox(
         },
         below = {
             if (left <= SHOWN_FROM && !isFinding) LengthNote(left)
-            AnimatedVisibility(hasRow) {
+            PartVisibility(hasRow) {
                 FormatRow(tools.getValue(ToolTab.FORMAT), text, { use(it) }) {
                     state.openTray(ToolTab.FORMAT)
                     keyboard?.hide()
