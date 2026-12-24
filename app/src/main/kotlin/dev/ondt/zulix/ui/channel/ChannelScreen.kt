@@ -119,6 +119,7 @@ private fun ChannelBar(
 ) {
     val realm by viewModel.realm.collectAsStateWithLifecycle()
     val status by viewModel.status.collectAsStateWithLifecycle()
+    val look by viewModel.look.collectAsStateWithLifecycle()
     val channel = shownChannel(channelId, realm, status).channel
     // From halfway through a swipe, it's the other one.
     val page = pages[pager.currentPage]
@@ -128,7 +129,7 @@ private fun ChannelBar(
         title = { ForBar { ChannelBarTitle(channel, page.filters) } },
         navigationIcon = { AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.back), onBack) },
         actions = {
-            ForBar { ViewSwitch(pager) }
+            ForBar { ViewSwitch(pager, look) }
             var isOpen by remember { mutableStateOf(false) }
             Box {
                 AppIconButton(R.drawable.ic_symbol_more_vert, stringResource(R.string.more_options), { isOpen = true })
@@ -153,10 +154,11 @@ private fun ChannelBar(
 }
 
 @HiltViewModel
-class ChannelBarViewModel @Inject constructor(sessions: SessionManager) : ViewModel() {
+class ChannelBarViewModel @Inject constructor(sessions: SessionManager, looks: SwitchLooks) : ViewModel() {
     private val session = sessions.requireLogin().session
     val realm: StateFlow<RealmState?> = session.state
     val status: StateFlow<ConnectionStatus> = session.status
+    val look: StateFlow<SwitchLook> = looks.look
 }
 
 internal const val TOPICS = 0
