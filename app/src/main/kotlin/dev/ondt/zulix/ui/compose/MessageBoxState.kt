@@ -55,6 +55,10 @@ class MessageBoxState {
         if (!form.isRunning) schedule = null
     }
 
+    /** Something of the box is open besides the text. */
+    internal val isInUse: Boolean
+        get() = panel != null || isExpanded || preview != null || form != null || time.step != null || snippets != null || schedule != null
+
     fun open(panel: Panel, tab: ToolTab = this.tab) {
         this.tab = tab
         this.panel = panel

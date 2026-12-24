@@ -236,10 +236,14 @@ class FeedWriting(
         show(null)
     }
 
-    /** The conversation nearest the end of what's on screen is another. Until you type or choose, that's where the text goes. */
-    fun onNearest(conversation: Conversation?) {
+    /**
+     * The conversation nearest the end of what's on screen. Until you write or choose, that's where the text goes, but only
+     * if it's there because [isScrolling] says you scrolled: messages that arrive don't change it.
+     */
+    fun onNearest(conversation: Conversation?, isScrolling: Boolean = false) {
         nearest = conversation ?: return
-        if (elsewhere?.isPicked == false && text.field.text.isEmpty()) elsewhere = Recipient(conversation, isPicked = false)
+        if (!isScrolling || elsewhere?.isPicked != false || text.field.text.isNotEmpty()) return
+        if (sendTo == null && !boxState.isInUse) elsewhere = Recipient(conversation, isPicked = false)
     }
 
     /** Opens the box in a feed of several conversations. [channelId] is the one the feed is about, for one without messages. */

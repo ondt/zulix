@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -154,12 +155,13 @@ import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.toScreen
 import dev.ondt.zulix.ui.widget.LocalWidgetHost
 import dev.ondt.zulix.ui.widget.copyText
-import java.time.LocalDate
-import kotlin.math.abs
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
+import java.time.LocalDate
+import kotlin.math.abs
 
 @Composable
 fun FeedScreen(
@@ -837,7 +839,7 @@ private fun MessageList(
     LoadAtEdges(list, isSubscribed = narrow.channelId?.let { it in state.realm.channels } == true, actions)
     FollowNewest(list, items, feed.hasNewest, viewport)
     ShowNote(list, noteRows)
-    if (writing != null) TellNearest(list, items, rowsBefore, writing::onNearest)
+    if (writing != null) TellNearest(list, stuckBar, items, rowsBefore, writing::onNearest)
     // Other conversations than the one you're writing to, as the web app's compose_fade.ts.
     val writingTo = writing?.takeIf { it.showsRecipient }?.to
     fun Modifier.fadedUnless(conversation: Conversation) = if (writingTo == null || writingTo == conversation) this else alpha(FADED)
@@ -1021,11 +1023,27 @@ private fun List<FeedItem>.nearestConversation(from: Int): Conversation? {
 
 /** Tells the conversation nearest the bottom of the screen, where someone who starts writing most likely means to. */
 @Composable
-private fun TellNearest(list: LazyListState, items: List<FeedItem>, before: Int, onNearest: (Conversation?) -> Unit) {
+private fun TellNearest(
+    list: LazyListState,
+    bar: StuckBar?,
+    items: List<FeedItem>,
+    before: Int,
+    onNearest: (Conversation?, isScrolling: Boolean) -> Unit,
+) {
     val latestItems by rememberUpdatedState(items)
     val rows by rememberUpdatedState(before)
-    LaunchedEffect(list) {
-        snapshotFlow { latestItems.nearestConversation(list.firstVisibleItemIndex - rows) }.collect(onNearest)
+    LaunchedEffect(list, bar) {
+        // From a drag until the list comes to rest. The list also scrolls by itself, to messages that arrive.
+        var isScrolling = false
+        launch {
+            listOfNotNull(list.interactionSource, bar?.interactions).map { it.interactions }.merge()
+                .collect { if (it is DragInteraction.Start) isScrolling = true }
+        }
+        snapshotFlow { latestItems.nearestConversation(list.firstVisibleItemIndex - rows) to list.isScrollInProgress }
+            .collect { (nearest, isMoving) ->
+                onNearest(nearest, isScrolling)
+                if (!isMoving) isScrolling = false
+            }
     }
 }
 
