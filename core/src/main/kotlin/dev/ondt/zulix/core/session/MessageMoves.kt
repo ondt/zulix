@@ -278,7 +278,7 @@ fun RealmState.checkMove(
         renames && isTopicTimeUp -> MoveProblem.TOPIC_TIME_UP
         else -> null
     }
-    val isMissing = (topic.isEmpty() || topic == NO_TOPIC) && !allowsGeneralChat
+    val isMissing = topic.isEmpty() && !allowsGeneralChat
     val canMove = problem == null && !isMissing && (movesChannel || renames) &&
         (!movesChannel || canMoveOutOf(source)) && !target.isArchived
     return MoveCheck(
@@ -320,11 +320,8 @@ fun RealmState.nextMoveLimit(sentAt: Instant, now: Instant): Duration? =
 private fun RealmState.isMoveTimeUp(sentAt: Instant?, limit: Duration?, now: Instant): Boolean =
     sentAt != null && !(moveTimeLeft(sentAt, limit, now) + GRACE).isPositive()
 
-/** As the server reads a topic's name: it takes the English name of the general chat for the general chat. */
-private fun topicToSend(typed: String): String = typed.trim().let { if (it == "general chat") "" else it }
-
-/** The server takes this for no topic at all. */
-private const val NO_TOPIC = "(no topic)"
+/** As the server reads a topic's name: both of these are the general chat, whose name is empty. */
+fun topicToSend(typed: String): String = typed.trim().let { if (it == "general chat" || it == "(no topic)") "" else it }
 
 /** What the web app's form allows past a time limit. The server allows 20 seconds. */
 private val GRACE = 5.seconds

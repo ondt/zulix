@@ -75,6 +75,7 @@ import dev.ondt.zulix.core.session.TopicProblem
 import dev.ondt.zulix.core.session.canCreateTopics
 import dev.ondt.zulix.core.session.canPostIn
 import dev.ondt.zulix.core.session.topicProblem
+import dev.ondt.zulix.core.session.topicToSend
 import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.data.SessionState
 import dev.ondt.zulix.ui.absoluteUrl
@@ -212,7 +213,7 @@ class SendToForm internal constructor(
     internal fun problem(realm: RealmState): TopicProblem? {
         val channel = channelId?.let(realm::channel)?.takeIf { !isDirect && !it.isGeneralChatOnly } ?: return null
         val known = topics?.takeIf { it.channelId == channel.id }
-        return realm.topicProblem(channel, topic.text.trim().toString(), known?.names.orEmpty().map { it.value }, known?.isComplete == true)
+        return realm.topicProblem(channel, topicToSend(topic.text.toString()), known?.names.orEmpty().map { it.value }, known?.isComplete == true)
     }
 
     /** What's chosen, or null as long as a message can't go there. */
@@ -220,7 +221,7 @@ class SendToForm internal constructor(
         if (isDirect) return if (people.isEmpty()) null else Conversation.Direct.of(people, realm.selfUserId)
         val channel = channelId?.let(realm::channel)?.takeIf(realm::canPostIn) ?: return null
         if (problem(realm) != null) return null
-        val typed = if (channel.isGeneralChatOnly) "" else topic.text.trim().toString()
+        val typed = if (channel.isGeneralChatOnly) "" else topicToSend(topic.text.toString())
         // Topics that differ only in case are one, under the name it has.
         val known = topics?.takeIf { it.channelId == channel.id }?.names.orEmpty()
         return Conversation.Topic(channel.id, known.find { it.value.equals(typed, ignoreCase = true) }?.value ?: typed)
@@ -406,7 +407,7 @@ private fun topicRows(form: SendToForm, channel: Channel?, realm: RealmState): L
     return remember(topics, query, choices, realm.emptyTopicName) {
         val words = filterWords(query)
         val names = topics?.names.orEmpty()
-        val isNew = query.isNotEmpty() && names.none { it.value.equals(query, ignoreCase = true) }
+        val isNew = topicToSend(query).isNotEmpty() && names.none { it.value.equals(query, ignoreCase = true) }
         buildList {
             if (isNew && topics != null && (!topics.isComplete || realm.canCreateTopics(channel))) add(Offer.NewTopic(query))
             names.filter { it.matches(words) }.mapTo(this) { Offer.InTopic(it.value) }

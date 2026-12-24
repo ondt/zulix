@@ -51,6 +51,7 @@ import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.canPostIn
+import dev.ondt.zulix.core.session.topicToSend
 import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.absoluteUrl
@@ -133,10 +134,11 @@ fun NewConversationContent(
     val channel = channelId?.let(realm.channels::get)?.takeIf { !it.isArchived }
     var pickedIds by rememberSaveable { mutableStateOf(emptyList<Int>()) }
     val topic = rememberSaveable(channel?.id, saver = TextFieldState.Saver) { TextFieldState() }
+    val typedTopic = topicToSend(topic.text.toString())
     val target = when {
         channel == null -> if (pickedIds.isEmpty()) null else Conversation.Direct.of(pickedIds, realm.selfUserId)
-        !realm.canPostIn(channel) || (topic.text.isBlank() && realm.mandatoryTopics) -> null
-        else -> Conversation.Topic(channel.id, topic.text.trim().toString())
+        !realm.canPostIn(channel) || (typedTopic.isEmpty() && realm.mandatoryTopics) -> null
+        else -> Conversation.Topic(channel.id, typedTopic)
     }
     val start = { target?.let(onStart) }
     Scaffold(
