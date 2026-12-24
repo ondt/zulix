@@ -29,6 +29,9 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.SuggestedTime
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
@@ -149,10 +152,15 @@ fun DateTimePicker(choice: TimeChoice, initial: () -> ZonedDateTime, tooSoon: To
 /** The time, again at each new minute, so that no choice stays once it's too late for it. */
 @Composable
 fun currentMinute(): Instant {
-    val now by produceState(Instant.now()) {
-        while (true) {
-            delay(60_000 - value.toEpochMilli() % 60_000)
-            value = Instant.now()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val now by produceState(Instant.now(), lifecycle) {
+        // Off screen the phone may sleep, which a delay doesn't count.
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                val time = Instant.now()
+                if (time.truncatedTo(ChronoUnit.MINUTES) != value.truncatedTo(ChronoUnit.MINUTES)) value = time
+                delay(60_000 - time.toEpochMilli() % 60_000)
+            }
         }
     }
     return now
