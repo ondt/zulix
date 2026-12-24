@@ -602,13 +602,16 @@ class ZulipSession(
                                 withTimeoutOrNull(ATTEMPT_PATIENCE) { failed.first { it > before } }
                                 debugLog("Connection: still down after ${now() - since} ms, telling")
                                 isTelling = true
-                                combine(online, _state) { isOnline, state ->
+                                // The failures there were when the first state came, which ends the trouble unless more follow.
+                                var failedBefore: Int? = null
+                                combine(online, _state, failed) { isOnline, state, count ->
+                                    if (state == null) failedBefore = count
                                     when {
-                                        state == null -> ConnectionStatus.CONNECTING
+                                        failedBefore == count -> ConnectionStatus.CONNECTING
                                         !isOnline -> ConnectionStatus.WAITING_FOR_NETWORK
                                         else -> ConnectionStatus.RECONNECTING
                                     }
-                                }.collectLatest {
+                                }.distinctUntilChanged().collectLatest {
                                     // A network is back: the try it starts likely works, so the bar
                                     // doesn't switch to "Reconnecting" for that moment.
                                     if (it == ConnectionStatus.RECONNECTING && _status.value == ConnectionStatus.WAITING_FOR_NETWORK) {
