@@ -7,7 +7,9 @@ import dev.ondt.zulix.data.TwoAccounts.greenhouse
 import dev.ondt.zulix.data.TwoAccounts.onCall
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -181,5 +183,35 @@ class LiveSessionsTest {
         world.store.end(greenhouse)
         assertFalse(world.sessions.open(greenhouse.key))
         assertEquals(acme.key, world.store.open()?.key)
+    }
+
+    @Test fun `a tap waits for its account while another one's ended login is on screen`() = world(acme, greenhouse) { world ->
+        val shown = MutableStateFlow<SessionState>(SessionState.Loading)
+        backgroundScope.launch { world.sessions.open.collect { if (it != SessionState.Loading) shown.value = it } }
+        world.store.end(acme)
+        moment()
+        assertEquals(acme.key, (shown.value as SessionState.LoggedOut).ended?.key)
+        world.slow = greenhouse
+        assertTrue(world.sessions.open(greenhouse.key))
+        val isOpen = async { world.sessions.awaitOpen(greenhouse.key, shown) }
+        advanceTimeBy(SessionsWorld.SLOW - 100.milliseconds)
+        assertFalse(isOpen.isCompleted)
+        advanceTimeBy(200.milliseconds)
+        assertTrue(isOpen.await())
+        assertEquals(greenhouse.key, (shown.value as SessionState.LoggedIn).account.key)
+    }
+
+    @Test fun `a tap doesn't wait for an account that's logged out meanwhile`() = world(acme, greenhouse) { world ->
+        val shown = MutableStateFlow<SessionState>(SessionState.Loading)
+        backgroundScope.launch { world.sessions.open.collect { if (it != SessionState.Loading) shown.value = it } }
+        moment()
+        world.slow = greenhouse
+        assertTrue(world.sessions.open(greenhouse.key))
+        val isOpen = async { world.sessions.awaitOpen(greenhouse.key, shown) }
+        runCurrent()
+        world.store.remove(greenhouse.key)
+        moment()
+        assertFalse(isOpen.await())
+        assertEquals(acme.key, (shown.value as SessionState.LoggedIn).account.key)
     }
 }

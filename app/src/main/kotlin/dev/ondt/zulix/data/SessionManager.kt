@@ -298,10 +298,7 @@ class SessionManager @Inject constructor(
     suspend fun showOpen() = accounts.open.map { it?.key }.distinctUntilChanged().collectLatest { if (it != null) sessions.show(it) }
 
     /** Opens the account, and returns once [state] is it. False if it isn't logged in: then what's open stays. */
-    suspend fun open(key: AccountKey): Boolean {
-        if (!sessions.open(key)) return false
-        return state.first { it is SessionState.LoggedOut || (it as? SessionState.LoggedIn)?.account?.key == key } is SessionState.LoggedIn
-    }
+    suspend fun open(key: AccountKey): Boolean = sessions.open(key) && sessions.awaitOpen(key, state)
 
     suspend fun logIn(account: Account) {
         accounts.add(account)

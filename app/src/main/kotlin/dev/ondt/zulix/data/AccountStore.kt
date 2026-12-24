@@ -29,6 +29,8 @@ data class StoredState(
     /** The one that's open. One of [accounts], unless there are none. */
     val openKey: AccountKey? = null,
     val pendingLogin: PendingLogin? = null,
+    /** Those you logged out of that still have something on the phone, in case the app ends before it's deleted. */
+    val leaving: Set<AccountKey> = emptySet(),
 ) {
     val open: Account? get() = accounts.find { it.key == openKey }
 }
@@ -125,7 +127,7 @@ class AccountStore @Inject constructor(private val store: DataStore<StoredState>
             val new =
                 account.copy(push = old?.push.takeIf { old?.credentials == account.credentials }, openedAt = System.currentTimeMillis())
             val accounts = if (old == null) state.accounts + new else state.accounts.map { if (it.key == new.key) new else it }
-            StoredState(accounts, new.key)
+            StoredState(accounts, new.key, leaving = state.leaving - new.key)
         }
     }
 
@@ -146,12 +148,19 @@ class AccountStore @Inject constructor(private val store: DataStore<StoredState>
     /** The server doesn't accept the login of [account] any more. Does nothing if you logged in again meanwhile. */
     suspend fun end(account: Account) = change(account) { it.copy(apiKey = "", push = null, hasEnded = true) }
 
-    /** Forgets the account. If it was open, the one opened last before it opens. */
+    /** Forgets the account, except that it's [leaving]. If it was open, the one opened last before it opens. */
     suspend fun remove(key: AccountKey) {
         store.updateData { state ->
-            val left = state.copy(accounts = state.accounts.filter { it.key != key })
+            val left = state.copy(accounts = state.accounts.filter { it.key != key }, leaving = state.leaving + key)
             if (state.openKey != key) left else left.opening(left.accounts.maxByOrNull { it.openedAt }?.key)
         }
+    }
+
+    suspend fun leaving(): Set<AccountKey> = store.data.first().leaving
+
+    /** Once nothing of the account is left on the phone. */
+    suspend fun hasLeft(key: AccountKey) {
+        store.updateData { it.copy(leaving = it.leaving - key) }
     }
 
     suspend fun pendingLogin(): PendingLogin? = store.data.first().pendingLogin

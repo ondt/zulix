@@ -23,4 +23,6 @@ class MemoryStore<T>(value: T) : DataStore<T> {
 }
 
 /** With [accounts] logged in, the first of them open. */
-fun accountStore(vararg accounts: Account) = AccountStore(MemoryStore(StoredState(accounts.toList(), accounts.firstOrNull()?.key)))
+fun accountStore(vararg accounts: Account) = AccountStore(savedState(*accounts))
+
+fun savedState(vararg accounts: Account) = MemoryStore(StoredState(accounts.toList(), accounts.firstOrNull()?.key))

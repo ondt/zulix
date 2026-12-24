@@ -3,6 +3,7 @@ package dev.ondt.zulix.data
 import dev.ondt.zulix.core.api.ZulipException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
@@ -11,17 +12,19 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -66,7 +69,13 @@ class LiveSessions(
         suspend fun onScreen()
     }
 
-    private val tidied = scope.launch { files.deleteAllExcept(accounts.all().filterNot { it.hasEnded }) }
+    private val tidied = scope.launch {
+        files.deleteAllExcept(accounts.all().filterNot { it.hasEnded })
+        for (key in accounts.leaving()) {
+            files.delete(key, loggedOut = true)
+            accounts.hasLeft(key)
+        }
+    }
 
     private val slots = ConcurrentHashMap<AccountKey, Slot>()
 
@@ -150,16 +159,34 @@ class LiveSessions(
     private suspend fun delete(key: AccountKey) = slot(key).turn.withLock {
         // You may have logged in again meanwhile.
         val account = accounts.all().find { it.key == key }
-        if (account == null || account.hasEnded) files.delete(key, loggedOut = account == null)
+        if (account != null && !account.hasEnded) return@withLock
+        files.delete(key, loggedOut = account == null)
+        if (account == null) accounts.hasLeft(key)
     }
 
     /** The account stays in use while this is collected. [SessionState.LoggedOut] if there's no login for it, never another account. */
     fun state(key: AccountKey): StateFlow<SessionState> = slot(key).state
 
-    /** Of the open account, whichever it is, which stays in use while this is collected. */
-    @OptIn(ExperimentalCoroutinesApi::class)
-    val open: Flow<SessionState> = accounts.open.map { it?.key }.distinctUntilChanged().flatMapLatest { key ->
-        if (key == null) flowOf(SessionState.LoggedOut()) else state(key)
+    /**
+     * Of the open account, whichever it is, which stays in use while this is collected. So does the one before it until the new
+     * one has a session: it's on screen until then, and what you write there must not be lost.
+     */
+    val open: Flow<SessionState> = channelFlow {
+        var onScreen: Job? = null
+        accounts.open.map { it?.key }.distinctUntilChanged().collectLatest { key ->
+            val staying = this@channelFlow.launch { if (key != null) state(key).collect {} }
+            try {
+                (if (key == null) flowOf(SessionState.LoggedOut()) else state(key)).collect { state ->
+                    send(state)
+                    if (state == SessionState.Loading || onScreen === staying) return@collect
+                    onScreen?.cancel()
+                    onScreen = staying
+                }
+                awaitCancellation()
+            } finally {
+                if (onScreen !== staying) staying.cancel()
+            }
+        }
     }
 
     /** Has the account be the open one. False if it isn't logged in: then what's open stays. */
@@ -169,12 +196,24 @@ class LiveSessions(
         return true
     }
 
+    /** Waits until [shown], the state on screen, is that of the account. False if it's logged out or another one is opened meanwhile. */
+    suspend fun awaitOpen(key: AccountKey, shown: Flow<SessionState>): Boolean =
+        combine(shown, accounts.all, accounts.open) { state, all, open ->
+            when {
+                open?.key != key || all.none { it.key == key && !it.hasEnded } -> false
+                (state as? SessionState.LoggedIn)?.account?.key == key -> true
+                else -> null
+            }
+        }.filterNotNull().first()
+
     /** Runs [block] with the session of the account, which starts just for this if need be. Null without a login. */
     suspend fun <T> use(key: AccountKey, block: suspend (SessionState.LoggedIn) -> T): T? = coroutineScope {
         val state = state(key)
         val staying = launch { state.collect {} }
         try {
-            (state.first { it != SessionState.Loading } as? SessionState.LoggedIn)?.let { block(it) }
+            // One that's just closing is followed by a new one.
+            (state.first { if (it is SessionState.LoggedIn) it.scope.isActive else it != SessionState.Loading } as? SessionState.LoggedIn)
+                ?.let { block(it) }
         } finally {
             staying.cancel()
         }

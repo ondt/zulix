@@ -13,6 +13,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.job
@@ -20,13 +21,25 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import java.io.File
+import kotlin.time.Duration.Companion.seconds
 
 /** The sessions of [accounts], each with a server of its own to talk to. */
 @OptIn(ExperimentalCoroutinesApi::class)
-class SessionsWorld(private val test: TestScope, folder: File, vararg accounts: Account) {
+class SessionsWorld internal constructor(
+    private val test: TestScope,
+    folder: File,
+    private val saved: MemoryStore<StoredState>,
+    private val savedDrafts: MemoryStore<StoredDrafts> = MemoryStore(StoredDrafts()),
+    oldMenu: MessageMenu? = null,
+) {
+    constructor(test: TestScope, folder: File, vararg accounts: Account) : this(test, folder, savedState(*accounts))
+
     val dispatcher = StandardTestDispatcher(test.testScheduler)
     val servers = TwoAccounts.all.associateWith { FakeServer(dispatcher, test.testScheduler.timeSource, it.credentials) }
-    val store = accountStore(*accounts)
+    val store = AccountStore(saved)
+
+    /** Takes this long to open, as on a slow phone. */
+    var slow: Account? = null
     val isAppVisible = MutableStateFlow(true)
     val opened = ArrayList<SessionState.LoggedIn>()
     val events = ArrayList<String>()
@@ -34,12 +47,13 @@ class SessionsWorld(private val test: TestScope, folder: File, vararg accounts: 
         override fun getFilesDir(): File = folder
         override fun getApplicationContext(): Context = this
     }
-    private val menu = MessageMenu(context, test.backgroundScope)
-    val drafts = DraftStores(MemoryStore(StoredDrafts()), context, test.backgroundScope, isAppVisible, dispatcher)
+    private val menu = oldMenu ?: MessageMenu(context, test.backgroundScope)
+    val drafts = DraftStores(savedDrafts, context, test.backgroundScope, isAppVisible, dispatcher)
 
     val files = object : LiveSessions.Files {
         override suspend fun deleteAllExcept(keep: List<Account>) = Unit
         override suspend fun open(account: Account, generation: Int, isVisible: Flow<Boolean>): SessionState.LoggedIn {
+            if (account.key == slow?.key) delay(SLOW)
             events += "open ${account.apiKey}"
             val scope = CoroutineScope(SupervisorJob(test.backgroundScope.coroutineContext.job) + dispatcher)
             val api = ZulipApi(clientFor(dispatcher, servers.getValue(TwoAccounts.all.first { it.key == account.key })), account.credentials)
@@ -66,6 +80,14 @@ class SessionsWorld(private val test: TestScope, folder: File, vararg accounts: 
 
         override suspend fun onScreen() = Unit
     }
+
+    /** What starts after the app ended at once, right after [change] was saved: with the same files, and nothing done about the change yet. */
+    suspend fun restartedAfter(folder: File, change: suspend (AccountStore) -> Unit): SessionsWorld {
+        val copy = MemoryStore(saved.data.value)
+        change(AccountStore(copy))
+        return SessionsWorld(test, folder, copy, MemoryStore(savedDrafts.data.value), menu)
+    }
+
     val sessions = LiveSessions(store, test.backgroundScope, files, isAppVisible)
 
     fun show(account: Account): Job = test.backgroundScope.launch {
@@ -78,4 +100,8 @@ class SessionsWorld(private val test: TestScope, folder: File, vararg accounts: 
 
     /** Whether the server has someone waiting for news. */
     fun isConnected(account: Account) = servers.getValue(account).listening > 0
+
+    companion object {
+        val SLOW = 3.seconds
+    }
 }
