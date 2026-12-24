@@ -87,16 +87,14 @@ class MessageMenu @Inject constructor(@ApplicationContext context: Context, @App
     /** Goes up when the reactions may have changed. */
     private val refreshes = MutableStateFlow(0)
 
-    init {
-        scope.launch {
-            val saved = try {
-                store.data.first()
-            } catch (_: IOException) {
-                return@launch // the defaults
-            }
-            QuickReactions.entries.find { it.id == saved[REACTIONS] }?.let { _reactions.value = it }
-            saved[TILES]?.let { _tiles.value = parseTiles(it) }
+    val loading = scope.launch {
+        val saved = try {
+            store.data.first()
+        } catch (_: IOException) {
+            return@launch // the defaults
         }
+        QuickReactions.entries.find { it.id == saved[REACTIONS] }?.let { _reactions.value = it }
+        saved[TILES]?.let { _tiles.value = parseTiles(it) }
     }
 
     fun choose(reactions: QuickReactions) {

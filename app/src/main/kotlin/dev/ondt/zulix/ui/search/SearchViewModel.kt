@@ -49,7 +49,9 @@ class SearchViewModel @Inject constructor(
     private val login = sessions.requireLogin()
     private val session = login.session
     val realm = session.state
-    val recent = recentSearches.of(login.account).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Null until read. */
+    val recent = recentSearches.of(login.account).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** The people and channels to pick from. Null until worked out. */
     val choices = states.picker(login)

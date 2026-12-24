@@ -119,7 +119,7 @@ class MessageFonts @Inject constructor(@ApplicationContext context: Context, @Ap
     private val _chosen = MutableStateFlow(MessageFont.ROBOTO)
     val chosen: StateFlow<MessageFont> = _chosen.asStateFlow()
 
-    private val loading = scope.launch {
+    val loading = scope.launch {
         try {
             if (store.data.first()[IS_SOURCE_SANS] == true) _chosen.value = MessageFont.SOURCE_SANS
         } catch (_: IOException) {

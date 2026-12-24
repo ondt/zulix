@@ -48,7 +48,7 @@ class ChannelSquares @Inject constructor(@ApplicationContext context: Context, @
     private val _isOn = MutableStateFlow(true)
     val isOn: StateFlow<Boolean> = _isOn.asStateFlow()
 
-    private val loading = scope.launch {
+    val loading = scope.launch {
         try {
             store.data.first()[IS_ON]?.let { _isOn.value = it }
         } catch (_: IOException) {

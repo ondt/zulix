@@ -7,9 +7,11 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.core.app.ActivityCompat
 import androidx.core.content.LocusIdCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -25,6 +27,7 @@ import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.ui.LaunchRequest
 import dev.ondt.zulix.ui.ZulixApp
 import dev.ondt.zulix.ui.components.showNavigationButtonsPlainly
+import dev.ondt.zulix.ui.theme.SavedLooks
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -35,6 +38,8 @@ class ZulixActivity : ComponentActivity() {
 
     @Inject lateinit var launcherIcons: LauncherIcons
 
+    @Inject lateinit var savedLooks: SavedLooks
+
     private var request by mutableStateOf<LaunchRequest?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -43,11 +48,18 @@ class ZulixActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         window.showNavigationButtonsPlainly()
-        splash.setKeepOnScreenCondition { sessions.state.value == SessionState.Loading }
+        // Until a frame has them. The state alone would let one with the old ones through.
+        var hasLooks = savedLooks.areRead
+        splash.setKeepOnScreenCondition { !hasLooks || sessions.state.value == SessionState.Loading }
         // After a restart the saved screens already include whatever this intent asked for.
         if (savedInstanceState == null) request = read(intent)
         setContent {
             val state by sessions.state.collectAsStateWithLifecycle()
+            LaunchedEffect(Unit) {
+                savedLooks.awaitRead()
+                withFrameNanos {}
+                hasLooks = true
+            }
             ZulixApp(state, request, onRequestHandled = { request = null })
         }
         StartTimes.watchFirstFrame(this)

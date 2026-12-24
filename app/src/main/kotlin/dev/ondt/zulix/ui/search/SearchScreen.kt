@@ -291,7 +291,7 @@ private fun SearchContent(
                         onSearch = ::search,
                         onForget = { viewModel.forget(listOf(it)) },
                         onClear = { cleared ->
-                            val before = recent
+                            val before = recent.orEmpty()
                             viewModel.forget(cleared)
                             offerUndo(R.string.search_recent_cleared) { viewModel.restore(before) }
                         },

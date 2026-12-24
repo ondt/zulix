@@ -60,7 +60,7 @@ class SearchLooks @Inject constructor(@ApplicationContext context: Context, @App
     private val _results = MutableStateFlow(SearchResults.CARDS)
     val results: StateFlow<SearchResults> = _results.asStateFlow()
 
-    private val loading = scope.launch {
+    val loading = scope.launch {
         try {
             val saved = store.data.first()
             SearchStart.entries.find { it.name == saved[START] }?.let { _start.value = it }

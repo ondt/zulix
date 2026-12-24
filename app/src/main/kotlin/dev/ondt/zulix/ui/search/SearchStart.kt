@@ -31,7 +31,8 @@ import dev.ondt.zulix.ui.components.TextAction
 @Composable
 internal fun StartPage(
     look: SearchStart,
-    recent: List<Search>,
+    /** Null until read. */
+    recent: List<Search>?,
     /** Where the search looks already. */
     scope: List<SearchTerm>,
     realm: RealmState,
@@ -41,6 +42,8 @@ internal fun StartPage(
     onNarrow: (NarrowWay) -> Unit,
     modifier: Modifier = Modifier,
 ) = Column(modifier.verticalScroll(rememberScrollState()).navigationBarsPadding()) {
+    // They come above the rest, which would go down for them.
+    if (recent == null) return@Column
     val (here, others) = remember(recent, scope) {
         if (scope.isEmpty()) {
             emptyList<Search>() to recent

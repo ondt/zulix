@@ -41,7 +41,7 @@ class SwitchLooks @Inject constructor(@ApplicationContext context: Context, @App
     private val _look = MutableStateFlow(SwitchLook.NAME)
     val look: StateFlow<SwitchLook> = _look.asStateFlow()
 
-    private val loading = scope.launch {
+    val loading = scope.launch {
         try {
             store.data.first()[LOOK]?.let { name -> SwitchLook.entries.find { it.name == name } }?.let { _look.value = it }
         } catch (_: IOException) {

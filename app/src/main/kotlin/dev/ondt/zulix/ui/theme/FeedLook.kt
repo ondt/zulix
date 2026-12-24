@@ -104,7 +104,7 @@ class FeedLooks @Inject constructor(@ApplicationContext context: Context, @AppSc
     private val _chosen = MutableStateFlow(FeedLook.MESSAGES)
     val chosen: StateFlow<FeedLook> = _chosen.asStateFlow()
 
-    private val loading = scope.launch {
+    val loading = scope.launch {
         try {
             val saved = store.data.first()[LOOK]
             FeedLook.entries.find { it.name == saved }?.let { _chosen.value = it }

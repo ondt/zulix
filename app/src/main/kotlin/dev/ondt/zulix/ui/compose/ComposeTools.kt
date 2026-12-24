@@ -130,18 +130,16 @@ class ComposeSettings @Inject constructor(@ApplicationContext private val contex
     /** The height the keyboard last had, in dp, by the phone's orientation. */
     private val keyboardHeights = HashMap<Int, Int>()
 
-    init {
-        scope.launch {
-            val saved = try {
-                store.data.first()
-            } catch (_: IOException) {
-                return@launch // the defaults
-            }
-            _tools.value = ToolTab.entries.associateWith { Tool.ordered(it, saved[orderKey(it)]) }
-            _enterSends.value = saved[ENTER_SENDS] ?: false
-            EmojiPicking.entries.find { it.name == saved[EMOJI_PICKING] }?.let { _emojiPicking.value = it }
-            for (orientation in ORIENTATIONS) saved[heightKey(orientation)]?.let { keyboardHeights.putIfAbsent(orientation, it) }
+    val loading = scope.launch {
+        val saved = try {
+            store.data.first()
+        } catch (_: IOException) {
+            return@launch // the defaults
         }
+        _tools.value = ToolTab.entries.associateWith { Tool.ordered(it, saved[orderKey(it)]) }
+        _enterSends.value = saved[ENTER_SENDS] ?: false
+        EmojiPicking.entries.find { it.name == saved[EMOJI_PICKING] }?.let { _emojiPicking.value = it }
+        for (orientation in ORIENTATIONS) saved[heightKey(orientation)]?.let { keyboardHeights.putIfAbsent(orientation, it) }
     }
 
     fun setOrder(tab: ToolTab, tools: List<Tool>) {

@@ -41,7 +41,7 @@ class ResolvedChecks @Inject constructor(@ApplicationContext context: Context, @
     private val _place = MutableStateFlow(ResolvedCheck.AT_END)
     val place: StateFlow<ResolvedCheck> = _place.asStateFlow()
 
-    private val loading = scope.launch {
+    val loading = scope.launch {
         try {
             store.data.first()[PLACE]?.let { name -> ResolvedCheck.entries.find { it.name == name } }?.let { _place.value = it }
         } catch (_: IOException) {

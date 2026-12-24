@@ -35,12 +35,7 @@ import dev.ondt.zulix.data.VideoFrameKeyer
 import dev.ondt.zulix.data.debug.NetworkSimulation
 import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.push.PushConfig
-import dev.ondt.zulix.ui.channel.ResolvedChecks
-import dev.ondt.zulix.ui.channel.SwitchLooks
-import dev.ondt.zulix.ui.components.ChannelSquares
-import dev.ondt.zulix.ui.search.SearchLooks
-import dev.ondt.zulix.ui.theme.FeedLooks
-import dev.ondt.zulix.ui.theme.MessageFonts
+import dev.ondt.zulix.ui.theme.SavedLooks
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -71,17 +66,7 @@ class ZulixApplication :
     @Inject lateinit var debugOptions: DebugOptions
 
     /** Likewise, so that the first screen has the right look. */
-    @Inject lateinit var channelSquares: ChannelSquares
-
-    @Inject lateinit var messageFonts: MessageFonts
-
-    @Inject lateinit var feedLooks: FeedLooks
-
-    @Inject lateinit var switchLooks: SwitchLooks
-
-    @Inject lateinit var resolvedChecks: ResolvedChecks
-
-    @Inject lateinit var searchLooks: SearchLooks
+    @Inject lateinit var savedLooks: SavedLooks
 
     @Inject @field:AppScope
     lateinit var appScope: CoroutineScope
