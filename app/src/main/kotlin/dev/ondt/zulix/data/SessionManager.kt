@@ -165,6 +165,7 @@ class SessionManager @Inject constructor(
                 scope.launch { messageMenu.follow(session, account) }
                 scope.launch { channelLooks.keep(session) }
                 scope.launch { peopleNames.keep(session, onChange = notifications::renameShortcuts) }
+                scope.launch(Dispatchers.IO) { notifications.redrawShortcuts(session, account.realmUrl) }
                 scope.launch { session.reportPresence(isVisible(), userInput.happened) }
                 scope.launch {
                     debugLogs.whileOn {

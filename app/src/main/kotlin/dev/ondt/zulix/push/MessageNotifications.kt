@@ -12,17 +12,22 @@ import android.content.pm.ShortcutManager
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.graphics.Bitmap
+import android.graphics.BitmapShader
 import android.graphics.Canvas
+import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.Icon
 import android.os.Build
+import android.os.PersistableBundle
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.StyleSpan
 import android.util.Log
 import androidx.annotation.DrawableRes
 import androidx.annotation.RequiresApi
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationChannelGroupCompat
@@ -35,6 +40,7 @@ import androidx.core.content.LocusIdCompat
 import androidx.core.content.getSystemService
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.graphics.applyCanvas
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.IconCompat
 import androidx.core.net.toUri
@@ -45,9 +51,7 @@ import coil3.network.httpHeaders
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
-import coil3.request.transformations
 import coil3.toBitmap
-import coil3.transform.CircleCropTransformation
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.ondt.zulix.BubbleActivity
 import dev.ondt.zulix.R
@@ -57,17 +61,22 @@ import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.RESOLVED_TOPIC_PREFIX
 import dev.ondt.zulix.core.session.GENERAL_CHAT
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.data.AvatarStore
 import dev.ondt.zulix.data.debug.NetworkSimulation
 import dev.ondt.zulix.ui.components.channelSymbol
 import dev.ondt.zulix.ui.theme.DarkColors
 import dev.ondt.zulix.ui.theme.LightColors
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import androidx.compose.ui.graphics.Color as ComposeColor
@@ -194,7 +203,7 @@ class MessageNotifications @Inject constructor(
             val activeReason = active?.let { NotificationReason.of(it.channelId) }
             val oldReason = activeReason?.takeIf { style.messages.isNotEmpty() }
             val reason = listOfNotNull(oldReason, newReason).min()
-            style.add(payload, messageId, sender)
+            style.add(payload, messageId, sender.person)
             if (activeReason != null && reason != activeReason) manager.cancel(tag, ID)
             pushShortcut(payload, sender)
             val isSilent = oldReason != null && newReason > oldReason
@@ -221,7 +230,7 @@ class MessageNotifications @Inject constructor(
                     .build(),
             )
             val style = activeStyle(tag)?.copy { it.extras.getLong(EXTRA_MESSAGE_ID) != messageId } ?: newStyle()
-            style.add(payload, messageId, sender)
+            style.add(payload, messageId, sender.person)
             pushShortcut(payload, sender)
             post(tag, conversation, build(style, conversation, TEST_CHANNEL_ID, isSilent = false))
         }
@@ -240,11 +249,18 @@ class MessageNotifications @Inject constructor(
         return channel?.importance?.takeUnless { isGroupOff } ?: NotificationManagerCompat.IMPORTANCE_NONE
     }
 
-    private suspend fun sender(payload: PushPayload) = Person.Builder()
-        .setName(payload.senderName)
-        .setKey(payload.senderId.toString())
-        .setIcon(avatar(payload)?.let(IconCompat::createWithBitmap))
-        .build()
+    private class Sender(val person: Person, val picture: Bitmap?)
+
+    private suspend fun sender(payload: PushPayload): Sender {
+        val picture = avatar(payload.realmUrl, payload.senderAvatarUrl)
+        val person = Person.Builder()
+            .setName(payload.senderName)
+            .setKey(payload.senderId.toString())
+            // Round, as Android would otherwise show it square.
+            .setIcon(picture?.let { IconCompat.createWithBitmap(round(it)) })
+            .build()
+        return Sender(person, picture)
+    }
 
     private fun NotificationCompat.MessagingStyle.add(payload: PushPayload, messageId: Long, sender: Person) {
         val conversation = payload.conversation
@@ -572,7 +588,7 @@ class MessageNotifications @Inject constructor(
      * where a missing second one becomes a blank figure.
      */
     private fun conversationIcon(conversation: Conversation, style: NotificationCompat.MessagingStyle): Icon? =
-        symbol(conversation)?.let { Icon.createWithBitmap(it.draw()) }
+        symbol(conversation)?.let { Icon.createWithBitmap(round(it)) }
             ?: style.messages.last().person?.icon?.toIcon(context)
 
     /**
@@ -580,10 +596,11 @@ class MessageNotifications @Inject constructor(
      * shortcut's icon and label. The launcher lists the latest in its menu for Zulix too. A group's
      * is only for the launcher, as its notification has one of its own ([withGroupShortcut]).
      */
-    private fun pushShortcut(payload: PushPayload, sender: Person) {
+    private fun pushShortcut(payload: PushPayload, sender: Sender) {
         val conversation = payload.conversation
         val title = title(payload)
         val symbol = symbol(conversation)
+        val picture = sender.picture.takeIf { symbol == null }
         val shortcut = ShortcutInfoCompat.Builder(context, tag(conversation))
             .setShortLabel(title.short.ifBlank { context.getString(R.string.app_name) })
             // Launchers show it where it fits, and the short one elsewhere. Always set for a group, as
@@ -593,14 +610,10 @@ class MessageNotifications @Inject constructor(
             .setLocusId(locusId(conversation))
             .setIntent(openIntent(conversation))
             .apply {
-                if (symbol != null) {
-                    // A plain round bitmap, as Android masks an adaptive one to the launcher's
-                    // icon shape, which is a rounded square on some phones.
-                    setIcon(IconCompat.createWithBitmap(symbol.draw()))
-                } else {
-                    setPerson(sender)
-                    sender.icon?.let(::setIcon)
-                }
+                if (symbol == null) setPerson(sender.person)
+                setIcon(IconCompat.createWithAdaptiveBitmap(picture?.let(::filling) ?: filling(symbol ?: noPicture())))
+                // Without the picture, the next start of the app tries again.
+                if (symbol != null || picture != null) setExtras(PersistableBundle().apply { putInt(EXTRA_LOOK, LOOK) })
             }
             .build()
         runCatching { ShortcutManagerCompat.pushDynamicShortcut(context, shortcut) }
@@ -624,7 +637,8 @@ class MessageNotifications @Inject constructor(
             .setLongLived(true)
             .setLocusId(locusId(conversation))
             .setIntent(openIntent(conversation))
-            .setIcon(symbol(conversation)?.let { IconCompat.createWithBitmap(it.draw()) })
+            .setIcon(IconCompat.createWithAdaptiveBitmap(filling(symbol(conversation)!!)))
+            .setExtras(PersistableBundle().apply { putInt(EXTRA_LOOK, LOOK) })
             .build()
         runCatching { ShortcutManagerCompat.pushDynamicShortcut(context, shortcut) }
             .onFailure { Log.w("MessageNotifications", "Couldn't add a group's shortcut: ${it::class.simpleName}") }
@@ -637,18 +651,13 @@ class MessageNotifications @Inject constructor(
 
     /**
      * Gives the shortcuts of direct conversations the names people have now, also those on the home
-     * screen, which a new message may never come for. A group's gets its icon again with them, as
-     * the ones older versions made have another.
+     * screen, which a new message may never come for.
      *
      * Returns false if Android refused: while the app isn't on screen, it may only do this ten times a day.
      */
     fun renameShortcuts(): Boolean = synchronized(this) {
         runCatching {
-            val renamed = ShortcutManagerCompat.getShortcuts(
-                context,
-                ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or ShortcutManagerCompat.FLAG_MATCH_PINNED or
-                    ShortcutManagerCompat.FLAG_MATCH_CACHED,
-            ).distinctBy { it.id }.mapNotNull(::renamed)
+            val renamed = shortcuts().mapNotNull(::renamed)
             renamed.isEmpty() || context.getSystemService<ShortcutManager>()!!.updateShortcuts(renamed)
         }.getOrElse {
             Log.w("MessageNotifications", "Couldn't rename the conversations' shortcuts: ${it::class.simpleName}")
@@ -665,11 +674,50 @@ class MessageNotifications @Inject constructor(
         if (shortcut.shortLabel.toString() == title.short && shortcut.longLabel?.toString() == long) return null
         return ShortcutInfo.Builder(context, shortcut.id)
             .setShortLabel(title.short)
-            .apply {
-                if (long != null) setLongLabel(long)
-                symbol(conversation)?.let { setIcon(Icon.createWithBitmap(it.draw())) }
-            }
+            .apply { if (long != null) setLongLabel(long) }
             .build()
+    }
+
+    /** All there are: in the launcher's menu, on the home screen, and those Android keeps for notifications and bubbles. */
+    private fun shortcuts() = ShortcutManagerCompat.getShortcuts(
+        context,
+        ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or ShortcutManagerCompat.FLAG_MATCH_PINNED or ShortcutManagerCompat.FLAG_MATCH_CACHED,
+    ).distinctBy { it.id }
+
+    /**
+     * Draws the icons of shortcuts again that an earlier version made, or that had to do without the person's
+     * picture. Those whose picture can't be had now, or that Android refuses to change, wait for the next start.
+     */
+    suspend fun redrawShortcuts(session: ZulipSession, realmUrl: String) {
+        val realm = session.state.filterNotNull().first()
+        try {
+            val redrawn = shortcuts().filter { it.extras?.getInt(EXTRA_LOOK) != LOOK }.mapNotNull { shortcut ->
+                val conversation = conversation(shortcut.intent) ?: return@mapNotNull null
+                val symbol = symbol(conversation)
+                val icon = if (symbol != null) {
+                    filling(symbol)
+                } else {
+                    val person = realm.users[(conversation as Conversation.Direct).otherUserIds.firstOrNull() ?: realm.selfUserId]
+                    awaitSharpAvatar(realmUrl, person?.avatarUrl)
+                    avatar(realmUrl, person?.avatarUrl)?.let(::filling) ?: return@mapNotNull null
+                }
+                ShortcutInfo.Builder(context, shortcut.id)
+                    .setIcon(Icon.createWithAdaptiveBitmap(icon))
+                    // Replaces all of them, and some versions of Android have more in there.
+                    .setExtras(PersistableBundle(shortcut.extras ?: PersistableBundle()).apply { putInt(EXTRA_LOOK, LOOK) })
+                    .build()
+            }
+            synchronized(this) {
+                if (redrawn.isNotEmpty()) context.getSystemService<ShortcutManager>()!!.updateShortcuts(redrawn)
+                // Left in the launcher if the app ended while posting.
+                val left = shortcuts().filter { it.isDynamic && it.id.startsWith(GROUP_SHORTCUT) }.map { it.id }
+                if (left.isNotEmpty()) ShortcutManagerCompat.removeDynamicShortcuts(context, left)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("MessageNotifications", "Couldn't redraw the conversations' shortcuts: ${e::class.simpleName}")
+        }
     }
 
     fun clearAll() = manager.cancelAll()
@@ -688,15 +736,16 @@ class MessageNotifications @Inject constructor(
     }
 
     /**
-     * A symbol on a tinted circle, in the colors of the system's light or dark theme as it is when posted.
-     * [raisedPx] moves it up from the middle, for one that's heavier at the bottom.
+     * A symbol on a tinted background, in the colors of the system's light or dark theme as it is when posted.
+     * It takes up [share] of the circle, and [raised], a part of its own size, moves it up from the middle, for
+     * one that's heavier at the bottom.
      */
     private class Symbol(
         @param:DrawableRes val id: Int,
         val color: ComposeColor,
         val fill: ComposeColor,
-        val sizePx: Int,
-        val raisedPx: Int = 0,
+        val share: Float = 0.6f,
+        val raised: Float = 0f,
     )
 
     /**
@@ -713,19 +762,17 @@ class MessageNotifications @Inject constructor(
                     channelSymbol(isPrivate = look?.isPrivate == true, isWebPublic = look?.isWebPublic == true),
                     color = colors.channelIcon(color),
                     fill = colors.recipientBar(color),
-                    sizePx = 104,
                 )
             }
 
-            // 0.6 of the circle. The people's shoulders are wide and their heads narrow, which puts the
+            // The people's shoulders are wide and their heads narrow, which puts the
             // middle of what's drawn about 4.5% of its size below the middle of the picture.
             conversation.isGroup ->
                 Symbol(
                     R.drawable.ic_symbol_group,
                     colors.dmPartnersIcon,
                     colors.iconShade(colors.dmPartnersIcon),
-                    sizePx = ICON_PX * 3 / 5,
-                    raisedPx = ICON_PX * 3 / 5 * 45 / 1000,
+                    raised = 0.045f,
                 )
 
             else -> null
@@ -735,20 +782,75 @@ class MessageNotifications @Inject constructor(
     private fun isSystemDark() =
         Resources.getSystem().configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
 
-    /** The symbol centered on a filled circle of [ICON_PX], with clear corners. */
-    private fun Symbol.draw(): Bitmap {
-        val bitmap = createBitmap(ICON_PX, ICON_PX)
-        val canvas = Canvas(bitmap)
-        val half = ICON_PX / 2f
-        canvas.drawCircle(half, half, half, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fill.toArgb() })
-        val start = (ICON_PX - sizePx) / 2
-        val top = start - raisedPx
-        context.getDrawable(id)!!.mutate().apply {
-            setTint(color.toArgb())
-            setBounds(start, top, start + sizePx, top + sizePx)
-        }.draw(canvas)
-        return bitmap
+    /** For someone without a picture, or while it can't be had: the app's gray square, with a person. */
+    private fun noPicture(): Symbol {
+        val colors = if (isSystemDark()) DarkColors else LightColors
+        return Symbol(
+            R.drawable.ic_symbol_person,
+            colors.textStrong.copy(alpha = 0.5f),
+            colors.code.compositeOver(colors.messageBackground),
+        )
     }
+
+    /** A circle of [ICON_PX] with clear corners, for a notification's large icon. */
+    private fun round(symbol: Symbol): Bitmap = createBitmap(ICON_PX, ICON_PX).applyCanvas {
+        val half = ICON_PX / 2f
+        drawCircle(half, half, half, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = symbol.fill.toArgb() })
+        draw(symbol, ICON_PX)
+    }
+
+    private fun round(picture: Bitmap): Bitmap = createBitmap(ICON_PX, ICON_PX).applyCanvas {
+        val half = ICON_PX / 2f
+        drawCircle(half, half, half, picturePaint(picture, ICON_PX))
+    }
+
+    /** For an adaptive icon, which fills the shape that the launcher, or Android in a notification, cuts out of it. */
+    private fun filling(symbol: Symbol): Bitmap = adaptive { side ->
+        drawColor(symbol.fill.toArgb())
+        draw(symbol, side)
+    }
+
+    /** The whole picture is within the part that's shown. Its edges go on outside, where only an animation gets to. */
+    private fun filling(picture: Bitmap): Bitmap = adaptive { side ->
+        drawColor((if (isSystemDark()) DarkColors else LightColors).messageBackground.toArgb()) // some pictures are partly clear
+        drawPaint(picturePaint(picture, side))
+    }
+
+    /** [draw] gets the size of the part that's shown, the middle 72 of an adaptive icon's 108 dp, and draws from its corner. */
+    private fun adaptive(draw: Canvas.(side: Int) -> Unit): Bitmap {
+        val side = shortcutPixels
+        val margin = side / 4
+        return createBitmap(side + 2 * margin, side + 2 * margin).applyCanvas {
+            translate(margin.toFloat(), margin.toFloat())
+            draw(side)
+        }
+    }
+
+    private fun Canvas.draw(symbol: Symbol, side: Int) {
+        val size = (side * symbol.share).roundToInt()
+        val start = (side - size) / 2
+        val top = start - (size * symbol.raised).roundToInt()
+        context.getDrawable(symbol.id)!!.mutate().apply {
+            setTint(symbol.color.toArgb())
+            setBounds(start, top, start + size, top + size)
+        }.draw(this)
+    }
+
+    /** Fills a square of [side] with the middle of [picture], and everything around it with the color at its edge. */
+    private fun picturePaint(picture: Bitmap, side: Int) = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+        val scale = side.toFloat() / minOf(picture.width, picture.height)
+        shader = BitmapShader(picture, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+            setLocalMatrix(
+                Matrix().apply {
+                    setScale(scale, scale)
+                    postTranslate((side - picture.width * scale) / 2, (side - picture.height * scale) / 2)
+                },
+            )
+        }
+    }
+
+    /** As sharp as launchers draw icons. */
+    private val shortcutPixels get() = maxOf(ICON_PX, (SHORTCUT_DP * context.resources.displayMetrics.density).roundToInt())
 
     private fun openIntent(conversation: Conversation?): Intent {
         val intent = Intent(context, ZulixActivity::class.java)
@@ -792,26 +894,35 @@ class MessageNotifications @Inject constructor(
         active(tag)?.let(NotificationCompat.MessagingStyle::extractMessagingStyleFromNotification)
 
     /**
-     * Round, as Android would otherwise show it square. The sharp one ([AvatarStore]) if it's on the
-     * phone, else the usual one, and then the sharp one is fetched for the next notification. A late
-     * avatar isn't worth a late notification.
+     * The sharp one ([AvatarStore]) if it's on the phone, else the usual one, and then the sharp one is
+     * fetched for the next notification. A late avatar isn't worth a late notification.
      */
-    private suspend fun avatar(payload: PushPayload): Bitmap? {
-        val url = payload.senderAvatarUrl?.let { resolveRealmUrl(payload.realmUrl, it) }
+    private suspend fun avatar(realmUrl: String, avatarUrl: String?): Bitmap? {
+        val url = avatarUrl?.let { resolveRealmUrl(realmUrl, it) } ?: return null
         val avatars = AvatarStore.get(context)
-        val sharp = avatars.sharp(url, ICON_PX)
+        val sharp = avatars.sharp(url, shortcutPixels)
         if (sharp != null) {
-            withTimeoutOrNull(500.milliseconds) { if (avatars.isStored(sharp)) round(sharp, avatars.loader) else null }?.let { return it }
+            withTimeoutOrNull(500.milliseconds) { if (avatars.isStored(sharp)) picture(sharp, avatars.loader) else null }?.let { return it }
             avatars.fetchAhead(sharp)
         }
-        return withTimeoutOrNull(2.seconds) { round(url, SingletonImageLoader.get(context)) }
+        return withTimeoutOrNull(2.seconds) { picture(url, SingletonImageLoader.get(context)) }
     }
 
-    private suspend fun round(picture: Any?, loader: ImageLoader): Bitmap? {
-        val request = ImageRequest.Builder(context).data(picture).size(ICON_PX).allowHardware(false)
+    /** Gives the sharp one time to be fetched, where data is free. Nobody waits for a shortcut's icon to be redrawn. */
+    private suspend fun awaitSharpAvatar(realmUrl: String, avatarUrl: String?) {
+        val avatars = AvatarStore.get(context)
+        val sharp = avatars.sharp(avatarUrl?.let { resolveRealmUrl(realmUrl, it) }, shortcutPixels) ?: return
+        withTimeoutOrNull(10.seconds) {
+            avatars.isUnmetered.first { it }
+            avatars.fetch(sharp)
+        }
+    }
+
+    private suspend fun picture(data: Any, loader: ImageLoader): Bitmap? {
+        val request = ImageRequest.Builder(context).data(data).size(shortcutPixels).allowHardware(false)
             // Not held up by a network the debug page only simulates.
             .httpHeaders(NetworkHeaders.Builder().set(NetworkSimulation.EXEMPT, "1").build())
-            .transformations(CircleCropTransformation()).build()
+            .build()
         return (loader.execute(request) as? SuccessResult)?.image?.toBitmap()
     }
 
@@ -825,6 +936,15 @@ class MessageNotifications @Inject constructor(
         const val TEST_CHANNEL_ID = "test"
         private const val ID = 1
         private const val ICON_PX = AvatarStore.NOTIFICATION_PIXELS
+
+        /** The size of an app's icon on most home screens. */
+        private const val SHORTCUT_DP = 60
+
+        /** Which way of drawing a shortcut's icon is from, [LOOK] being this version's. */
+        private const val EXTRA_LOOK = "look"
+        private const val LOOK = 1
+
+        private const val GROUP_SHORTCUT = "group:"
 
         /**
          * How many people a group's short label names. Android asks for about 10 characters, which one
@@ -861,8 +981,13 @@ class MessageNotifications @Inject constructor(
          * The shortcut a conversation's notification refers to, by which Android also keeps the settings for it.
          * The launcher's shortcut is always the one called [tag].
          */
-        private fun shortcutId(conversation: Conversation) =
-            if (conversation is Conversation.Direct && conversation.otherUserIds.size > 1) "group:${tag(conversation)}" else tag(conversation)
+        private fun shortcutId(conversation: Conversation) = if (conversation is Conversation.Direct &&
+            conversation.otherUserIds.size > 1
+        ) {
+            GROUP_SHORTCUT + tag(conversation)
+        } else {
+            tag(conversation)
+        }
 
         private fun testTag(conversation: Conversation) = "test:${tag(conversation)}"
 
