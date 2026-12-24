@@ -18,6 +18,7 @@ import dev.ondt.zulix.core.session.canReport
 import dev.ondt.zulix.core.session.canToggleLinkPreviews
 import dev.ondt.zulix.core.session.canViewEditHistory
 import dev.ondt.zulix.core.session.canViewReadReceipts
+import dev.ondt.zulix.core.session.canWriteIn
 import dev.ondt.zulix.data.DebugOption
 import dev.ondt.zulix.data.DebugSettings
 import dev.ondt.zulix.ui.Screen
@@ -31,12 +32,12 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * Everything the menu of a message can do, in the menu's order, which is the web app's
  * (web/templates/popovers/message_actions_popover.hbs at 13.5). What the web app has elsewhere or
- * not at all (Star, Copy text) has a place of its own. [MessageActionsSheet] shows the ones chosen
+ * not at all (Reply here, Star, Copy text) has a place of its own. [MessageActionsSheet] shows the ones chosen
  * in Settings as tiles and the rest as a list, and Settings offers all but the debug one as
  * tiles, so an action is here only once it works.
  *
  * To add one:
- * 1. Add an entry at its place in the full order: quote, forward; edit, move, delete, report;
+ * 1. Add an entry at its place in the full order: reply, quote, forward; edit, move, delete, report;
  *    star; mark_unread, remind, link_previews, collapse; view_source, read_receipts, edit_history,
  *    copy_link; copy_text, select_text. Its [id] is what Settings saves, so it never changes.
  * 2. Port its condition from get_actions_popover_content_context (web/src/popover_menus_data.ts)
@@ -56,6 +57,15 @@ enum class MessageAction(
     val isShown: MessageActionTarget.() -> Boolean = { true },
     val run: suspend MessageActionScope.() -> Unit,
 ) {
+    /** The web app has it as a click on the message. In a conversation, the text box goes there anyway. */
+    REPLY(
+        "reply",
+        Group.REPLY,
+        Look(R.string.action_reply, R.drawable.ic_symbol_reply, R.string.notification_reply),
+        isShown = { !isInConversation && realm.canWriteIn(message.conversation) },
+        run = { viewModel.writing.reply(message.conversation) },
+    ),
+
     QUOTE(
         "quote",
         Group.REPLY,
@@ -314,6 +324,8 @@ class MessageActionTarget(
     val debugOptions: DebugSettings,
     /** Whether it's from someone you muted, and not revealed. */
     val isHidden: Boolean = false,
+    /** Whether the feed has nothing but its conversation. */
+    val isInConversation: Boolean = true,
 ) {
     /**
      * The web app's should_display_add_reaction_option, but for its hover button, which a phone hasn't

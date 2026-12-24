@@ -263,6 +263,8 @@ fun MessageActionsSheet(
     text: String,
     quickReactions: List<Emoji>,
     tiles: List<MessageAction>,
+    /** Whether the feed has nothing but the message's conversation. */
+    isInConversation: Boolean,
     onReact: (Emoji) -> Unit,
     /** Makes the emoji picker, as a sheet. */
     newEmojiPicker: () -> @Composable (dismiss: () -> Unit) -> Unit,
@@ -378,7 +380,7 @@ fun MessageActionsSheet(
             }
             TurningContent(sheet, onDismiss) {
                 MenuContent(
-                    pressed, realm, quickReactions, tiles,
+                    pressed, realm, quickReactions, tiles, isInConversation,
                     onReact = { choose { onReact(it) } },
                     onTouchMoreEmoji = prepareEmoji,
                     onMoreEmoji = {
@@ -635,6 +637,7 @@ private fun MenuContent(
     realm: RealmState,
     quickReactions: List<Emoji>,
     chosenTiles: List<MessageAction>,
+    isInConversation: Boolean,
     onReact: (Emoji) -> Unit,
     onTouchMoreEmoji: () -> Unit,
     onMoreEmoji: () -> Unit,
@@ -647,7 +650,7 @@ private fun MenuContent(
     val debugOptions = LocalDebugOptions.current
     val target = remember {
         val isHidden = message.senderId in realm.mutedUserIds && !pressed.changes.isRevealed
-        MessageActionTarget(message, realm, Instant.now(), pressed.length.isCutShort, debugOptions, isHidden)
+        MessageActionTarget(message, realm, Instant.now(), pressed.length.isCutShort, debugOptions, isHidden, isInConversation)
     }
     val shown = remember { MessageAction.entries.filter { it.isShown(target) } }
     val tiles = remember { chosenTiles.filter { it in shown } }

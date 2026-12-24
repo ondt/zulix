@@ -577,6 +577,8 @@
     <string name="action_test_notification">Show test notification</string>
     <string name="action_copy_link">Copy link to message</string>
     <string name="action_copy_link_short">Copy link</string>
+    <!-- In feeds of several conversations: to write in this message's one. -->
+    <string name="action_reply">Reply here</string>
     <string name="action_quote">Quote message</string>
     <string name="action_quote_short">Quote</string>
     <string name="action_forward">Forward message</string>

@@ -324,6 +324,7 @@ fun FeedScreen(
                 text = text,
                 quickReactions = remember(current) { viewModel.menu.quickReactions.value },
                 tiles = remember(current) { viewModel.menu.tiles.value },
+                isInConversation = viewModel.conversation != null,
                 onReact = { viewModel.toggleReaction(message, it) },
                 newEmojiPicker = { viewModel.emojiPicker(message, realm) },
                 onAction = { action ->

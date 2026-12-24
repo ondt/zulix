@@ -234,16 +234,19 @@ class FeedWriting(
         if (written.isBlank()) show(drafts.drafts.value.restorable(conversation))
     }
 
+    /** Opens the keyboard to write to [conversation], with what's written so far. */
+    fun reply(conversation: Conversation) {
+        writeTo(conversation)
+        tell(FeedEffect.Write(""))
+    }
+
     /** Opens the sheet that asks where the text goes, in [channelId] at first if there's no conversation yet. */
     fun chooseRecipient(channelId: Int? = null) =
         ask { chosen -> forms.create(scope, to, (to as? Conversation.Topic)?.channelId ?: channelId, onChoose = chosen) }
 
     private fun ask(form: (onChoose: (Conversation) -> Unit) -> SendToForm) {
         sendTo?.close()
-        sendTo = form {
-            writeTo(it)
-            tell(FeedEffect.Write(""))
-        }
+        sendTo = form(::reply)
     }
 
     fun closeSendTo() {
