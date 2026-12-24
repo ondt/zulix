@@ -26,11 +26,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
 
-/** What shows in the keyboard's place. */
-enum class Panel { TOOLS, EMOJI }
-
 /**
- * The room under the message box, for the keyboard or a [Panel] of the same height, so that the box stays
+ * The room under the message box, for the keyboard or the tray at the same height, so that the box stays
  * where it is as one takes the other's place.
  */
 @Stable
@@ -41,46 +38,37 @@ class KeyboardRoom(
     private val navigationBars: WindowInsets,
     /** What of the bottom of the screen the box is above already: the tabs of the home screen, or the keyboard in a search. */
     private val above: WindowInsets,
-    private val height: () -> Int?,
+    private val savedHeight: () -> Int?,
     private val onHeight: (Int) -> Unit,
 ) {
-    /** How much the panel holds open by itself, in pixels. */
+    /** How much the tray holds open by itself, in pixels. */
     private val held = Animatable(0f)
 
-    /** The panel in the room, also while it's still going away. */
-    var shown by mutableStateOf<Panel?>(null)
+    /** Whether the tray is in the room, also while it's still going away. */
+    var hasTray by mutableStateOf(false)
         private set
 
     private val below get() = above.getBottom(density)
 
     val hasKeyboard by derivedStateOf { imeTarget.getBottom(density) > 0 }
 
-    /** The panel's height, with the navigation bar under it. */
-    private val panelHeight get() = imeTarget.getBottom(density).takeIf { it > navigationBars.getBottom(density) + SMALLEST_KEYBOARD }
-        ?: with(density) { (height()?.dp ?: FirstHeight).roundToPx() }
+    /** The height of the keyboard, open or not, with the navigation bar under it. */
+    private val keyboardHeight get() = imeTarget.getBottom(density).takeIf { it > navigationBars.getBottom(density) + SMALLEST_KEYBOARD }
+        ?: with(density) { (savedHeight()?.dp ?: FirstHeight).roundToPx() }
 
-    /** The room's height now. With [extra], the panel has that much above the keyboard. */
-    fun height(extra: Int): Int {
-        val keyboard = ime.getBottom(density)
-        val fromBottom = maxOf(
-            navigationBars.getBottom(density),
-            held.value.roundToInt(),
-            if (extra > 0 && keyboard > 0) keyboard + extra else keyboard,
-        )
-        return (fromBottom - below).coerceAtLeast(0)
-    }
+    /** The room's height now. */
+    fun height() = (maxOf(navigationBars.getBottom(density), held.value.roundToInt(), ime.getBottom(density)) - below).coerceAtLeast(0)
 
-    /** How much of [height] is above the keyboard, for the panel to show in. */
-    fun aboveKeyboard(height: Int, isFinding: Boolean) =
-        if (isFinding) height - (ime.getBottom(density) - below).coerceAtLeast(0) else height
+    /** The room's height once the keyboard is open. */
+    fun fullHeight() = (keyboardHeight - below).coerceAtLeast(0)
 
     fun navigationBar() = (navigationBars.getBottom(density) - below).coerceAtLeast(0)
 
-    /** Makes room for [panel], or takes it away. Then the keyboard is opening in its place if [toKeyboard]. */
-    suspend fun show(panel: Panel?, toKeyboard: Boolean) {
-        if (panel != null) {
-            shown = panel
-            val height = panelHeight.toFloat()
+    /** Makes room for the tray, or takes it away. Then the keyboard is opening in its place if [toKeyboard]. */
+    suspend fun showTray(shows: Boolean, toKeyboard: Boolean) {
+        if (shows) {
+            hasTray = true
+            val height = keyboardHeight.toFloat()
             if (ime.getBottom(density) > navigationBars.getBottom(density)) held.snapTo(height) else held.animateTo(height)
             return
         }
@@ -93,7 +81,7 @@ class KeyboardRoom(
         val keyboard = ime.getBottom(density).toFloat()
         if (held.value > keyboard) held.animateTo(maxOf(keyboard, navigationBars.getBottom(density).toFloat()))
         held.snapTo(0f)
-        shown = null
+        hasTray = false
     }
 
     /** Remembers the keyboard's height, and calls [onOpened] when it opens. */
@@ -140,10 +128,10 @@ fun rememberKeyboardRoom(state: MessageBoxState, settings: ComposeSettings): Key
             { settings.setKeyboardHeight(orientation, it) },
         )
     }
-    LaunchedEffect(room, state.panel) { room.show(state.panel, state.isOpeningKeyboard) }
+    LaunchedEffect(room, state.hasTray) { room.showTray(state.hasTray, state.isOpeningKeyboard) }
     LaunchedEffect(room, state) {
-        // A tap in the text opens it over the panel.
-        room.follow { if (!state.isFindingEmoji) state.close(toKeyboard = true) }
+        // A tap in the text opens it over the tray.
+        room.follow { state.closeTray(toKeyboard = true) }
     }
     return room
 }

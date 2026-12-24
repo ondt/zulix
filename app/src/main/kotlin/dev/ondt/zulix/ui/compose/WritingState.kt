@@ -113,8 +113,11 @@ class WritingHelp(private val message: MessageText) : InputTransformation {
     internal var pasting: Pair<String, String>? = null
 
     override fun TextFieldBuffer.transformInput() {
-        if (marksFile(message)) return
+        if (marksFile(message) || dropsEnter(message)) return
         message.marked = null
+        val isDone = removesPicked(message)
+        message.picked = null
+        if (isDone) return
         pasting?.let { (pasted, written) ->
             pasting = null
             if (changes.changeCount == 1) {

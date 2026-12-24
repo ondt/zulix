@@ -111,6 +111,7 @@ class BaselineProfileGenerator {
         device.find(By.desc("Add emoji")).click()
         device.find(By.text("Find an emoji"))
         device.waitForIdle()
+        device.find(By.desc("Back to the message")).click()
         device.find(By.desc("Send")).click()
         device.waitForIdle()
         backTo(CHANNEL_SWITCH)

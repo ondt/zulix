@@ -96,6 +96,19 @@ enum class Tool(
     }
 }
 
+/**
+ * What happens after an emoji was picked for a message.
+ *
+ * TODO: Only one of these will stay. Then this, its row in the settings and what [EmojiFinding] does for the other go.
+ */
+enum class EmojiPicking {
+    /** The message is back. */
+    ONE,
+
+    /** The next one can be found. */
+    SEVERAL,
+}
+
 /** How the message box works on this phone, where that's kept. */
 @Singleton
 class ComposeSettings @Inject constructor(@ApplicationContext private val context: Context, @AppScope private val scope: CoroutineScope) {
@@ -111,6 +124,9 @@ class ComposeSettings @Inject constructor(@ApplicationContext private val contex
     /** Whether the keyboard's Enter sends the message instead of starting a new line. */
     val enterSends: StateFlow<Boolean> = _enterSends.asStateFlow()
 
+    private val _emojiPicking = MutableStateFlow(EmojiPicking.ONE)
+    val emojiPicking: StateFlow<EmojiPicking> = _emojiPicking.asStateFlow()
+
     /** The height the keyboard last had, in dp, by the phone's orientation. */
     private val keyboardHeights = HashMap<Int, Int>()
 
@@ -123,6 +139,7 @@ class ComposeSettings @Inject constructor(@ApplicationContext private val contex
             }
             _tools.value = ToolTab.entries.associateWith { Tool.ordered(it, saved[orderKey(it)]) }
             _enterSends.value = saved[ENTER_SENDS] ?: false
+            EmojiPicking.entries.find { it.name == saved[EMOJI_PICKING] }?.let { _emojiPicking.value = it }
             for (orientation in ORIENTATIONS) saved[heightKey(orientation)]?.let { keyboardHeights.putIfAbsent(orientation, it) }
         }
     }
@@ -142,6 +159,11 @@ class ComposeSettings @Inject constructor(@ApplicationContext private val contex
         scope.launch { store.edit { it[ENTER_SENDS] = on } }
     }
 
+    fun setEmojiPicking(picking: EmojiPicking) {
+        _emojiPicking.value = picking
+        scope.launch { store.edit { it[EMOJI_PICKING] = picking.name } }
+    }
+
     /** The time a message was scheduled for last, for the next one. Only while the app runs. */
     @Volatile var lastScheduled: Instant? = null
 
@@ -154,6 +176,7 @@ class ComposeSettings @Inject constructor(@ApplicationContext private val contex
 
     private companion object {
         val ENTER_SENDS = booleanPreferencesKey("enter_sends")
+        val EMOJI_PICKING = stringPreferencesKey("emoji_picking")
         val ORIENTATIONS = listOf(Configuration.ORIENTATION_PORTRAIT, Configuration.ORIENTATION_LANDSCAPE)
 
         fun orderKey(tab: ToolTab) = stringPreferencesKey("tools_" + tab.name.lowercase())
@@ -169,4 +192,8 @@ class MessageBoxSettingsViewModel @Inject constructor(private val settings: Comp
     val tools: StateFlow<Map<ToolTab, List<Tool>>> = settings.tools
 
     fun resetOrder() = settings.resetOrder()
+
+    val emojiPicking: StateFlow<EmojiPicking> = settings.emojiPicking
+
+    fun setEmojiPicking(picking: EmojiPicking) = settings.setEmojiPicking(picking)
 }

@@ -9,10 +9,13 @@ import dev.ondt.zulix.core.content.topicLinkMarkdown
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
+import dev.ondt.zulix.core.model.EmojiCategory
 import dev.ondt.zulix.core.model.EmojiChoice
+import dev.ondt.zulix.core.model.EmojiSection
 import dev.ondt.zulix.core.model.ProfileField
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.model.UserGroup
+import dev.ondt.zulix.core.model.allChoices
 import dev.ondt.zulix.core.model.memberCount
 import dev.ondt.zulix.core.model.search
 import dev.ondt.zulix.core.session.RealmState
@@ -376,14 +379,25 @@ private fun RealmState.suggestTopicLinks(query: Query, source: SuggestionSource)
     }
 }
 
-private fun suggestEmoji(query: Query, source: SuggestionSource): List<Suggestion> {
-    val wanted = query.text.lowercase().replace(' ', '_')
-    return source.emoji.search(wanted, source.frequentEmoji).take(MAX_SUGGESTIONS).map { (emoji, names) ->
-        // The name that fits, as it's also what you get.
-        val name = names.find { it == wanted } ?: names.find { it.startsWith(wanted) } ?: names.find { wanted in it } ?: emoji.name
-        Suggestion.AnEmoji(Emoji(emoji.type, emoji.code, name), ":$name: ")
+private fun suggestEmoji(query: Query, source: SuggestionSource): List<Suggestion> =
+    source.emoji.find(query.text.replace(' ', '_'), source.frequentEmoji).take(MAX_SUGGESTIONS).map {
+        Suggestion.AnEmoji(it, ":${it.name}: ")
+    }
+
+/** The emoji that [typed] finds, the best first, each with the name that fits, as it's also what you get. */
+internal fun List<EmojiChoice>.find(typed: String, frequent: Set<Emoji>): List<Emoji> {
+    val words = typed.trim().trim(':').lowercase()
+    val wanted = words.replace(' ', '_')
+    return search(words, frequent).map { (emoji, names) ->
+        val name = names.find { it == wanted } ?: names.find { it.startsWith(wanted) } ?: names.find { wanted in it }
+            ?: names.find { name -> words.split(' ').all { it in name } } ?: emoji.name
+        Emoji(emoji.type, emoji.code, name)
     }
 }
+
+/** The same in what a picker has. */
+internal fun List<EmojiSection>.find(typed: String): List<Emoji> =
+    allChoices().find(typed, find { it.category == EmojiCategory.FREQUENT }?.choices.orEmpty().mapTo(HashSet()) { it.emoji })
 
 /**
  * The topics among [topics] that fit what's typed for one's name, as the web app's composebox_typeahead.ts

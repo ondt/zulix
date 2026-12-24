@@ -41,8 +41,9 @@ import dev.ondt.zulix.ui.theme.messageTextStyle
 /** One thing leaves before the other comes, or their words would lie over each other. */
 private const val OUT_BY = 0.35f
 
-private fun leaving(part: Float) = (1f - part / OUT_BY).coerceIn(0f, 1f)
-private fun coming(part: Float) = ((part - OUT_BY) / (1f - OUT_BY)).coerceIn(0f, 1f)
+/** How much shows of what leaves and of what comes, on the way from 0 to 1. */
+internal fun leaving(part: Float) = (1f - part / OUT_BY).coerceIn(0f, 1f)
+internal fun coming(part: Float) = ((part - OUT_BY) / (1f - OUT_BY)).coerceIn(0f, 1f)
 
 /** The way between what's written in a box and its preview, which show in the same place. */
 @Stable

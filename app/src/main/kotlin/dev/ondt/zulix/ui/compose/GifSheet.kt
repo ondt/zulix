@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -186,7 +187,7 @@ internal fun GifSheet(picker: GifPicker, onPick: (Gif) -> Unit, onDismiss: () ->
                 stringResource(R.string.search_clear),
                 isActive = picker.words.text.isNotEmpty(),
                 Modifier.fillMaxWidth().padding(horizontal = GroupMargin).padding(bottom = 8.dp),
-                imeAction = ImeAction.Search,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             ) { AppIcon(R.drawable.ic_symbol_search) }
             Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
                 val gifs = picker.gifs

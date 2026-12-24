@@ -225,7 +225,7 @@ internal fun ComposeBox(
         // It may have been changed since the question came.
         if (isScheduling || !realm.isComplete(text)) return@checkNotices
         if (question.purpose == Purpose.SCHEDULE) return@checkNotices schedule(question.at)
-        state.close()
+        state.closeTray()
         send()
     }
     val unscheduled = (text.notice as? BoxNotice.Unscheduled)?.let { notice ->

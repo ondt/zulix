@@ -48,6 +48,7 @@ import dev.ondt.zulix.ui.components.NoSidePadding
 import dev.ondt.zulix.ui.components.PlainChoice
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.errorMessage
+import dev.ondt.zulix.ui.compose.EmojiPicking
 import dev.ondt.zulix.ui.compose.MessageBoxSettingsViewModel
 import dev.ondt.zulix.ui.compose.isReordered
 import dev.ondt.zulix.ui.home.ChannelAction
@@ -173,6 +174,7 @@ fun AppSettingsScreen(
     messageBox: MessageBoxSettingsViewModel = hiltViewModel(),
 ) {
     val tools by messageBox.tools.collectAsStateWithLifecycle()
+    val emojiPicking by messageBox.emojiPicking.collectAsStateWithLifecycle()
     val searchStart by searchLooks.start.collectAsStateWithLifecycle()
     val searchResults by searchLooks.results.collectAsStateWithLifecycle()
     val launcherIcon by launcherIcons.chosen.collectAsStateWithLifecycle()
@@ -203,6 +205,8 @@ fun AppSettingsScreen(
         searchLooks::choose,
         searchResults,
         searchLooks::choose,
+        emojiPicking,
+        messageBox::setEmojiPicking,
         launcherIcon,
         launcherIcons::choose,
         onResetTools = messageBox::resetOrder.takeIf { tools.isReordered() },
@@ -231,6 +235,8 @@ fun AppSettingsContent(
     onChooseSearchStart: (SearchStart) -> Unit = {},
     searchResults: SearchResults = SearchResults.CARDS,
     onChooseSearchResults: (SearchResults) -> Unit = {},
+    emojiPicking: EmojiPicking = EmojiPicking.ONE,
+    onChooseEmojiPicking: (EmojiPicking) -> Unit = {},
     launcherIcon: LauncherIcon? = LauncherIcon.ZULIX,
     onChooseLauncherIcon: (LauncherIcon) -> Unit = {},
     /** Null while the message box has its tools in the order they come in. */
@@ -262,6 +268,7 @@ fun AppSettingsContent(
         ResolvedCheckRow(resolvedCheck, onSetResolvedCheck)
         SearchStartRow(searchStart, onChooseSearchStart)
         SearchResultsRow(searchResults, onChooseSearchResults)
+        EmojiPickingRow(emojiPicking, onChooseEmojiPicking)
     }
 
     Group {
@@ -418,6 +425,23 @@ private fun ResolvedCheckRow(selected: ResolvedCheck, onSelect: (ResolvedCheck) 
             when (it) {
                 ResolvedCheck.AT_END -> R.string.settings_resolved_check_end
                 ResolvedCheck.BEFORE_NAME -> R.string.settings_resolved_check_before
+            },
+        )
+    },
+    onSelect,
+)
+
+/** The same for what comes after an emoji was picked for a message. */
+@Composable
+private fun EmojiPickingRow(selected: EmojiPicking, onSelect: (EmojiPicking) -> Unit) = DialogChoiceRow(
+    stringResource(R.string.settings_emoji_picking),
+    selected,
+    EmojiPicking.entries,
+    name = {
+        stringResource(
+            when (it) {
+                EmojiPicking.ONE -> R.string.settings_emoji_picking_one
+                EmojiPicking.SEVERAL -> R.string.settings_emoji_picking_several
             },
         )
     },

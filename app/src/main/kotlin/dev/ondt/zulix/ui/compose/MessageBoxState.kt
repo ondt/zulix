@@ -11,11 +11,11 @@ import dev.ondt.zulix.ui.components.TimeChoice
 /** How a message box shows, apart from what's written in it. A view model holds it, so it stays as the screen turns. */
 @Stable
 class MessageBoxState {
-    /** What's in the keyboard's place. */
-    var panel by mutableStateOf<Panel?>(null)
+    /** Whether the tray is in the keyboard's place. */
+    var hasTray by mutableStateOf(false)
         private set
 
-    /** Whether the panel went away for the keyboard. */
+    /** Whether the tray went away for the keyboard. */
     internal var isOpeningKeyboard = false
         private set
 
@@ -27,8 +27,8 @@ class MessageBoxState {
     /** The message as it will look, in place of its text. */
     var preview by mutableStateOf<ServerContent<MessageContent>?>(null)
 
-    /** The field that finds an emoji has the keyboard. */
-    internal var isFindingEmoji by mutableStateOf(false)
+    /** The emoji being found for the message, in place of its text. */
+    internal var finding by mutableStateOf<EmojiFinding?>(null)
 
     /** Suggestions show for what's right before the cursor even though nothing of it is typed yet: see [findQuery]. */
     internal var asksToGoOn by mutableStateOf(false)
@@ -60,17 +60,17 @@ class MessageBoxState {
 
     /** Something of the box is open besides the text. */
     internal val isInUse: Boolean
-        get() = panel != null || isExpanded || preview != null || form != null || time.step != null || snippets != null ||
+        get() = hasTray || finding != null || isExpanded || preview != null || form != null || time.step != null || snippets != null ||
             gifs != null || schedule != null
 
-    fun open(panel: Panel, tab: ToolTab = this.tab) {
+    fun openTray(tab: ToolTab = this.tab) {
         this.tab = tab
-        this.panel = panel
+        hasTray = true
     }
 
-    fun close(toKeyboard: Boolean = false) {
+    fun closeTray(toKeyboard: Boolean = false) {
         isOpeningKeyboard = toKeyboard
-        panel = null
+        hasTray = false
     }
 
     /** Back to the text in a small box. */
@@ -81,7 +81,8 @@ class MessageBoxState {
 
     /** Back to a box with nothing open. */
     fun collapse() {
-        close()
+        closeTray()
+        finding = null
         shrink()
     }
 }

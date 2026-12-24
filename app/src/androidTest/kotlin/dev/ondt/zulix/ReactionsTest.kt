@@ -161,10 +161,13 @@ class ReactionsTest {
         tap(hasContentDescription("Custom"))
         waitFor(hasContentDescription("party_fox"))
         shoot("picker")
+        tap(hasContentDescription("Find an emoji"))
+        waitFor(hasSetTextAction() and hasAnyAncestor(isDialog()))
         compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput("slow")
         waitForGone(hasContentDescription("party_fox"))
         shoot("picker_search")
-        tap(hasContentDescription("snail"))
+        // The name it's found by, not its own.
+        tap(hasText("slow") and !hasSetTextAction())
         waitFor(hasContentDescription("snail, 1 reaction"))
         assertEquals(listOf("POST" to "snail"), reactionRequests())
     }

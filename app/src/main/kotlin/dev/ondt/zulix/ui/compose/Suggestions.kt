@@ -26,6 +26,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -43,6 +44,7 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.compose.SPOILER
 import dev.ondt.zulix.core.model.Conversation
+import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.EmojiCategory
 import dev.ondt.zulix.core.model.EmojiSection
 import dev.ondt.zulix.core.model.User
@@ -258,9 +260,7 @@ private fun SuggestionRow(suggestion: Suggestion, typed: String, realm: RealmSta
             Line(AnnotatedString(suggestion.channel.name) + if (name == null) AnnotatedString("") else AnnotatedString(" > ") + name)
         }
 
-        is Suggestion.AnEmoji -> Item(onClick, lead = { EmojiView(suggestion.emoji, realm, EmojiSize) }) {
-            Line(suggestion.emoji.name.marked(typed.replace(' ', '_')))
-        }
+        is Suggestion.AnEmoji -> EmojiRow(suggestion.emoji, typed, realm, onClick)
 
         is Suggestion.Do -> {
             val (icon, about) = when (suggestion.command) {
@@ -292,6 +292,19 @@ private fun SuggestionRow(suggestion: Suggestion, typed: String, realm: RealmSta
     }
 }
 
+/** An emoji with its name, which has [typed] in bold. Enter takes one that [takesEnter]. */
+@Composable
+internal fun EmojiRow(emoji: Emoji, typed: String, realm: RealmState, onClick: () -> Unit, takesEnter: Boolean = false) = Item(
+    onClick,
+    end = if (takesEnter) {
+        { AppIcon(R.drawable.ic_symbol_keyboard_return, tint = MaterialTheme.colorScheme.onSecondaryContainer) }
+    } else {
+        null
+    },
+    lead = { EmojiView(emoji, realm, EmojiSize) },
+    isMarked = takesEnter,
+) { Line(emoji.name.marked(typed.trim().replace(' ', '_'))) }
+
 /** A person's name with [typed] in bold, and as in the web app's typeahead_list_item.hbs, the status emoji, then the bot icon. */
 @Composable
 internal fun PersonLine(user: User, typed: String, realm: RealmState) = Row(verticalAlignment = Alignment.CenterVertically) {
@@ -312,11 +325,13 @@ private fun Item(
     below: (@Composable () -> Unit)? = null,
     end: (@Composable () -> Unit)? = null,
     lead: (@Composable () -> Unit)? = icon?.let { { AppIcon(it) } },
+    isMarked: Boolean = false,
     content: @Composable () -> Unit,
 ) = GroupRow(
     onClick = onClick,
     // The field it belongs to.
-    container = pillFieldColor(isActive = true),
+    container = if (isMarked) MaterialTheme.colorScheme.secondaryContainer else pillFieldColor(isActive = true),
+    color = if (isMarked) MaterialTheme.colorScheme.onSecondaryContainer else Color.Unspecified,
     // There's little room between the messages and the keyboard.
     contentPadding = ItemPadding,
     lead = lead,

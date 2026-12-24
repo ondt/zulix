@@ -89,7 +89,7 @@ fun PillField(
     clearLabel: String,
     isActive: Boolean,
     modifier: Modifier = Modifier,
-    imeAction: ImeAction = ImeAction.Done,
+    keyboardOptions: KeyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
     onKeyboardAction: KeyboardActionHandler? = null,
     end: (@Composable () -> Unit)? = null,
     start: @Composable () -> Unit,
@@ -113,7 +113,7 @@ fun PillField(
         },
         textStyle = MaterialTheme.typography.bodyLarge,
         lineLimits = TextFieldLineLimits.SingleLine,
-        keyboardOptions = KeyboardOptions(imeAction = imeAction),
+        keyboardOptions = keyboardOptions,
         onKeyboardAction = onKeyboardAction,
         shape = CircleShape,
         // With large text the field grows, and keeps the text off its edges.

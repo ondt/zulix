@@ -1,5 +1,6 @@
 package dev.ondt.zulix.ui.compose
 
+import android.os.SystemClock
 import androidx.compose.foundation.text.input.TextFieldBuffer
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
@@ -203,6 +204,31 @@ class MessageText(val uploads: FileUploads, markdown: String = "") {
     /** Adds [markdown] at the end on its own lines, with the cursor after it. */
     fun insertBlock(markdown: String) = field.insertBlock(withFiles(markdown))
 
+    /** The emoji that was put in last, as it's written, until the text is changed otherwise. */
+    internal var picked: String? = null
+    private var pickedAt = 0L
+
+    /** Puts `:name:` where the cursor is (emoji_picker.ts handle_status_emoji_clicked and its like in compose). */
+    internal fun insertEmoji(name: String) {
+        val written = ":$name: "
+        field.edit {
+            val start = selection.min
+            val before = if (start > 0 && !asCharSequence()[start - 1].isWhitespace()) " " else ""
+            replace(start, selection.max, before + written)
+            selection = TextRange(start + before.length + written.length)
+        }
+        picked = written
+        pickedAt = SystemClock.uptimeMillis()
+    }
+
+    /** Takes out [name], if that's right before the cursor. */
+    internal fun takeOutEmoji(name: String) {
+        if (field.text.substring(0, field.selection.min).endsWith(":$name: ")) field.backspace()
+    }
+
+    /** An Enter in the moment after an emoji was picked with it was for the emoji too: a second one, or it's still held. */
+    internal fun isEnterForEmoji(pressedAt: Long = SystemClock.uptimeMillis()) = pressedAt < pickedAt + ENTER_PAUSE
+
     /** As backspace on the keyboard. Returns whether holding it goes on: there's more to delete, and this wasn't at a file. */
     fun backspace(): Boolean {
         val at = field.selection
@@ -271,6 +297,30 @@ class MessageText(val uploads: FileUploads, markdown: String = "") {
 
 internal val AttachedFile.isTooBig get() = tooBig != null
 private val AttachedFile.tooBig get() = (state as? UploadState.Failed)?.problem as? UploadProblem.TooBig
+
+/** In milliseconds. */
+private const val ENTER_PAUSE = 500L
+
+/** Removes the whole emoji that has just been picked, at the first backspace. */
+internal fun TextFieldBuffer.removesPicked(text: MessageText): Boolean {
+    val picked = text.picked ?: return false
+    if (changes.changeCount != 1 || changes.getRange(0).length > 0 || !originalSelection.collapsed) return false
+    val gone = changes.getOriginalRange(0)
+    if (gone.length != 1 || gone.max != originalSelection.min || !originalText.substring(0, gone.max).endsWith(picked)) return false
+    val start = gone.max - picked.length
+    replace(start, gone.min, "")
+    selection = TextRange(start)
+    return true
+}
+
+/** Leaves out the new line of an Enter that was for an emoji. */
+internal fun TextFieldBuffer.dropsEnter(text: MessageText): Boolean {
+    if (changes.changeCount != 1 || changes.getOriginalRange(0).length > 0 || !text.isEnterForEmoji()) return false
+    val new = changes.getRange(0)
+    if (asCharSequence().substring(new.min, new.max) != "\n") return false
+    revertAllChanges()
+    return true
+}
 
 /** Removes the file before the cursor at the second backspace only, as pills in the search field. */
 internal fun TextFieldBuffer.marksFile(text: MessageText): Boolean {

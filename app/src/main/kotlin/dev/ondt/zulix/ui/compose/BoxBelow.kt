@@ -226,7 +226,10 @@ fun BoxBelow(isOpen: Boolean, opening: BoxOpening, isExpanded: Boolean, box: @Co
 internal val LocalAboveBox = staticCompositionLocalOf { WindowInsets(0) }
 
 /** On its way out, there's nothing in it to press. */
-private fun Modifier.closing() = clearAndSetSemantics {}.pointerInput(Unit) {
+private fun Modifier.closing() = clearAndSetSemantics {}.untouchable()
+
+/** Takes the touches and does nothing with them. */
+internal fun Modifier.untouchable() = pointerInput(Unit) {
     awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.fastForEach { it.consume() } }
 }
 

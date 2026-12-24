@@ -353,7 +353,7 @@ class FeedWriting(
 
     private fun leave() {
         // A whole page goes with everything in it.
-        if (boxState.isExpanded) boxState.close() else boxState.collapse()
+        if (boxState.isExpanded) boxState.closeTray() else boxState.collapse()
         isClosing = true
         // The box of the feed's own conversation stays.
         if (home() != null) onBoxGone()
