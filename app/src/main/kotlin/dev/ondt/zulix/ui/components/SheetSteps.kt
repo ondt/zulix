@@ -39,6 +39,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -63,7 +64,6 @@ import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.person.SheetPeople
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -72,8 +72,9 @@ import kotlin.time.Duration.Companion.milliseconds
 /*
  * There's only ever one sheet. What a sheet leads to is a step in it: an [AppBottomSheet] in the content of another one.
  *
- * - Going to a step, the sheet stays where it is. Its content goes to the left as a screen does, the step's comes in from the
- *   right, and the top edge moves to the height the step needs. Back does the reverse.
+ * - Going to a step, the sheet stays where it is. Its content fades out while the step's fades in, and the top edge moves to the
+ *   height the step needs. Back is the same. Both contents stand still on the screen, each where it is when the sheet is at it,
+ *   and only the edge passes over them.
  * - Back calls a step's onDismissRequest, which takes it out of the composition, and so does the step itself once
  *   something is chosen in it. Hiding the sheet with the state from [rememberFullSheetState] closes all of it, as a swipe down and
  *   a tap outside do. Then every step's onDismissRequest is called, the last one's first.
@@ -130,14 +131,13 @@ internal open class SheetSteps(
     protected class Move(
         val from: Step,
         val to: Step,
-        val isBack: Boolean,
         /** A finger moves it, with a back gesture. */
         val isFollowing: Boolean,
         val fromAlpha: Float,
         val toAlpha: Float,
-        val fromX: Float,
-        val toX: Float,
         val height: Int,
+        /** The height at which the sheet is at [from]. */
+        val fromHeight: Int,
     ) {
         var isDone by mutableStateOf(from === to)
     }
@@ -148,12 +148,11 @@ internal open class SheetSteps(
     /** Changes with each move, for [play]. */
     val playing: Any get() = move
 
-    /** How much of [move] is done of the slide, the fades and the height, from 0 to 1. */
-    protected var slid by mutableFloatStateOf(1f)
+    /** How much of [move] is done, from 0 to 1. */
+    protected var done by mutableFloatStateOf(1f)
         private set
-    private var faded by mutableFloatStateOf(1f)
 
-    /** It stops where it is as the sheet closes: the way down would start over with each change. */
+    /** The same for the height. It stops where it is as the sheet closes: the way down would start over with each change. */
     private var grown by mutableFloatStateOf(1f)
 
     var isRestoring by mutableStateOf(restored > 0)
@@ -182,23 +181,25 @@ internal open class SheetSteps(
 
     protected open fun onStart() = Unit
 
-    private fun stay(at: Step) = Move(at, at, isBack = false, isFollowing = false, 1f, 1f, 0f, 0f, 0)
+    private fun stay(at: Step) = Move(at, at, isFollowing = false, 1f, 1f, 0, 0)
 
     fun isTop(step: Step) = move.to === step
 
     fun alpha(step: Step): Float = when {
         isRestoring -> 0f
-        step === move.to -> lerp(move.toAlpha, 1f, faded)
-        step === move.from -> lerp(move.fromAlpha, 0f, faded)
+        step === move.to -> lerp(move.toAlpha, 1f, done)
+        step === move.from -> lerp(move.fromAlpha, 0f, done)
         else -> 0f
     }
 
-    /** How far to the side it is, in widths of the sheet. */
-    fun shift(step: Step): Float = when {
-        step === move.to -> lerp(move.toX, 0f, slid)
-        step === move.from -> lerp(move.fromX, if (move.isBack) ScreenMotion.SLIDE_FRACTION else -ScreenMotion.SLIDE_FRACTION, slid)
-        else -> 0f
-    }
+    /** The height of the content at the end of [move]. */
+    private val goal: Int get() = if (move.to === first) firstGoal else move.to.height.coerceAtLeast(0)
+
+    /** The height at which the sheet is at [step], one of those that show. */
+    private fun ownHeight(step: Step) = if (step === move.to) goal else move.fromHeight
+
+    /** Where [step] is in a content of [height], to stand still on the screen while that changes. */
+    fun topOf(step: Step, height: Int): Int = if (isMoving) height - ownHeight(step) else 0
 
     /** What doesn't show keeps the size it had, whatever the keyboard does meanwhile. */
     fun isLaidOut(step: Step) = isRestoring || step === top || step.isWaiting || step.height < 0 || shows(step)
@@ -209,7 +210,6 @@ internal open class SheetSteps(
      * of that and the next composition, and a sheet that stood half way would take a lower height then for its full one.
      */
     fun height(isStepped: Boolean): Int {
-        val goal = if (move.to === first) firstGoal else move.to.height.coerceAtLeast(0)
         val height = if (!isStepped) {
             first.height
         } else if (move.isDone) {
@@ -236,17 +236,14 @@ internal open class SheetSteps(
 
     private fun before(step: Step): Step = later.subList(0, later.indexOf(step).coerceAtLeast(0)).lastOrNull { it.isLive } ?: first
 
-    private fun start(to: Step, isBack: Boolean, isFollowing: Boolean = false) {
+    private fun start(to: Step, isFollowing: Boolean = false) {
         // Halfway back with a finger, it's on its way to that step already.
         val from = if (to === move.to) move.from else move.to
-        val isComing = alpha(to) == 0f
-        val side = if (isBack) -ScreenMotion.SLIDE_FRACTION else ScreenMotion.SLIDE_FRACTION
         // It starts as tall as what shows of it.
         val height = if (isStepped) contentHeight else firstShown
         onStart()
-        move = Move(from, to, isBack, isFollowing, alpha(from), alpha(to), shift(from), if (isComing) side else shift(to), height)
-        slid = 0f
-        faded = 0f
+        move = Move(from, to, isFollowing, alpha(from), alpha(to), height, if (isMoving) ownHeight(from) else height)
+        done = 0f
         grown = 0f
         isStepped = true
     }
@@ -258,23 +255,17 @@ internal open class SheetSteps(
             move = stay(to)
             return
         }
-        val isBack = move.isFollowing || later.indexOf(to) < later.indexOf(move.to)
-        if (isBack) leaveFields()
-        start(to, isBack)
+        if (move.isFollowing || later.indexOf(to) < later.indexOf(move.to)) leaveFields()
+        start(to)
     }
 
     /** Plays [move] to its end, unless a finger does. */
-    suspend fun play(edge: FiniteAnimationSpec<Float>) {
+    suspend fun play(spec: FiniteAnimationSpec<Float>) {
         val move = move
         if (move.isDone || move.isFollowing) return
-        coroutineScope {
-            suspend fun run(spec: FiniteAnimationSpec<Float>, go: (Float) -> Unit) = animate(0f, 1f, animationSpec = spec) { value, _ ->
-                // Another move ends this one only with the next composition.
-                if (move === this@SheetSteps.move) go(value.coerceIn(0f, 1f))
-            }
-            launch { run(ScreenMotion.SharedAxisSlide) { slid = it } }
-            launch { run(ScreenMotion.SharedAxisFade) { faded = it } }
-            launch { run(edge) { if (!isClosing) grown = it } }
+        animate(0f, 1f, animationSpec = spec) { value, _ ->
+            // Another move ends this one only with the next composition.
+            if (move === this.move) go(value.coerceIn(0f, 1f))
         }
         // A finger may still keep it from closing.
         snapshotFlow { isClosing }.first { !it }
@@ -285,6 +276,11 @@ internal open class SheetSteps(
         if (move.to !== first) return
         snapshotFlow { isBackInPlace }.first { it }
         if (move === this.move) isStepped = false
+    }
+
+    private fun go(part: Float) {
+        done = part
+        if (!isClosing) grown = part
     }
 
     /** Ends [isRestoring] once every step is back, or doesn't seem to come. */
@@ -299,15 +295,11 @@ internal open class SheetSteps(
     /** Back, on any step but the first. The back button only ever completes it. */
     val back = object : NavigationEventHandler<NavigationEventInfo>(NavigationEventInfo.None, false) {
         override fun onBackStarted(event: NavigationEvent) {
-            if (!isClosing) start(before(top), isBack = true, isFollowing = true)
+            if (!isClosing) start(before(top), isFollowing = true)
         }
 
         override fun onBackProgressed(event: NavigationEvent) {
-            if (!move.isFollowing) return
-            val part = ScreenMotion.GestureEasing.transform(event.progress)
-            slid = part
-            faded = part
-            if (!isClosing) grown = part
+            if (move.isFollowing) go(ScreenMotion.GestureEasing.transform(event.progress))
         }
 
         override fun onBackCompleted() {
@@ -317,12 +309,12 @@ internal open class SheetSteps(
             scope.launch {
                 repeat(FRAMES_TO_LEAVE) { withFrameNanos {} }
                 // It didn't go.
-                if (move.isFollowing && !isClosing && step === top) start(step, isBack = false)
+                if (move.isFollowing && !isClosing && step === top) start(step)
             }
         }
 
         override fun onBackCancelled() {
-            if (move.isFollowing) start(move.from, isBack = false)
+            if (move.isFollowing) start(move.from)
         }
     }
 
@@ -486,12 +478,12 @@ internal fun SheetContent(
     // What's in any of the steps opens other screens the way the screen below would.
     val outside = LocalContentEnvironment.current
     val focus = LocalFocusManager.current
-    val edge = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    val motion = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     val top = steps.top
     LaunchedEffect(steps) { steps.restore() }
     LaunchedEffect(steps) { steps.awaitHidden() }
     LaunchedEffect(steps, top, steps.isRestoring, steps.isClosing) { steps.goTo(top) { focus.clearFocus() } }
-    LaunchedEffect(steps, steps.playing) { steps.play(edge) }
+    LaunchedEffect(steps, steps.playing) { steps.play(motion) }
 
     val owner = checkNotNull(LocalNavigationEventDispatcherOwner.current) { "No back dispatcher" }
     // Added after the sheet's own, so that it comes before that.
@@ -538,7 +530,7 @@ internal fun SheetContent(
                 }
             }
         },
-        modifier.nestedScroll(remember { FlickStop() }),
+        modifier.clipToBounds().nestedScroll(remember { FlickStop() }),
     ) { measurables, constraints ->
         // Below the status bar, the sheet has as much more room as that is high, and loses it again on its way to the top. A step
         // that fills the sheet doesn't get it: a list scrolled to its end would lose its place.
@@ -561,14 +553,13 @@ internal fun SheetContent(
                 null
             }
         }
-        layout(constraints.maxWidth, steps.height(isStepped)) {
+        val height = steps.height(isStepped)
+        layout(constraints.maxWidth, height) {
             laidOut.fastForEach { (step, content) ->
                 // The one that comes is on top, where touches go.
                 if (steps.shows(step)) {
-                    content.placeWithLayer(0, 0, zIndex = if (steps.isTop(step)) 1f else 0f) {
-                        alpha = steps.alpha(step)
-                        translationX = steps.shift(step) * size.width
-                    }
+                    val top = if (isStepped) steps.topOf(step, height) else 0
+                    content.placeWithLayer(0, top, zIndex = if (steps.isTop(step)) 1f else 0f) { alpha = steps.alpha(step) }
                 }
             }
         }

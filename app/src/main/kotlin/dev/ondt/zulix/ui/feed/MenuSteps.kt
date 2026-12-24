@@ -67,7 +67,7 @@ internal class MenuSteps(scope: CoroutineScope, val menuState: SheetState, stepS
         }
 
     /** A sheet that was still opening gets the rest of the way as it goes to the first step. */
-    private val stepLift get() = lerp(startLift, 1f, slid)
+    private val stepLift get() = lerp(startLift, 1f, done)
     private var startLift = 1f
 
     /** How much of the sheet is below the window. */
