@@ -263,13 +263,19 @@ class DraftStore @Inject constructor(
 
     fun onTopicMoved(from: Conversation.Topic, to: Conversation.Topic) = change { it.moved(from, to) }
 
-    /** Deletes them, and returns them for [restore]. */
+    /** Deletes them, and returns them for [restore], or else for [forget]. */
     fun delete(ids: Set<String>): List<Draft> {
         val deleted = _drafts.value.all.filter { it.id in ids }
         change { it.without(ids) }
         // They go on if it's restored and opened.
         for (draft in deleted) FileUploads.pendingIn(draft.text).forEach { uploads.pause(it.second) }
         return deleted
+    }
+
+    /** The [deleted] ones don't come back, nor do the files they waited for, unless another text has them now. */
+    fun forget(deleted: List<Draft>) {
+        val used = _drafts.value.all.flatMapTo(HashSet()) { draft -> FileUploads.pendingIn(draft.text).map { it.second } }
+        for (draft in deleted) for ((_, id) in FileUploads.pendingIn(draft.text)) if (id !in used) uploads.forget(id)
     }
 
     fun restore(deleted: List<Draft>) = change { deleted.fold(it, Drafts::with) }

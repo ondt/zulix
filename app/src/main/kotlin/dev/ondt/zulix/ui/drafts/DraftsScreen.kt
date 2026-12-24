@@ -75,6 +75,7 @@ import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.Draft
+import dev.ondt.zulix.data.FileUploads
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.AppIconButton
@@ -145,16 +146,22 @@ fun DraftsScreen(
         onDelete = { ids ->
             val deleted = viewModel.delete(ids)
             scope.launch {
-                snackbar.currentSnackbarData?.dismiss()
-                val result = snackbar.showSnackbar(
-                    resources.getQuantityString(R.plurals.drafts_deleted, deleted.size, deleted.size),
-                    actionLabel = resources.getString(R.string.undo),
-                    duration = SnackbarDuration.Long,
-                )
-                if (result == SnackbarResult.ActionPerformed) viewModel.restore(deleted)
+                var isBack = false
+                try {
+                    snackbar.currentSnackbarData?.dismiss()
+                    val result = snackbar.showSnackbar(
+                        resources.getQuantityString(R.plurals.drafts_deleted, deleted.size, deleted.size),
+                        actionLabel = resources.getString(R.string.undo),
+                        duration = SnackbarDuration.Long,
+                    )
+                    isBack = result == SnackbarResult.ActionPerformed
+                } finally {
+                    // Leaving the screen ends the offer too.
+                    if (isBack) viewModel.restore(deleted) else viewModel.forget(deleted)
+                }
             }
         },
-        onDeleteAll = { viewModel.delete(drafts.mapTo(HashSet()) { it.id }) },
+        onDeleteAll = { viewModel.forget(viewModel.delete(drafts.mapTo(HashSet()) { it.id })) },
         onCopied = { say(resources.getString(R.string.copied)) },
         snackbar = snackbar,
         rendered = viewModel::rendered,
@@ -442,7 +449,7 @@ private fun DraftItem(
                     stringResource(R.string.draft_copy),
                     {
                         scope.launch {
-                            clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, draft.text)))
+                            clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, FileUploads.withoutPending(draft.text))))
                             // Android 13 and later show what was copied.
                             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) onCopied()
                         }

@@ -65,6 +65,7 @@ class DraftsViewModel @Inject constructor(sessions: SessionManager, private val 
     fun openLater(draft: Draft) = store.openLater(draft.id)
     fun delete(ids: Set<String>): List<Draft> = store.delete(ids)
     fun restore(drafts: List<Draft>) = store.restore(drafts)
+    fun forget(drafts: List<Draft>) = store.forget(drafts)
 
     private companion object {
         /** Anything but words with ordinary punctuation, a dot inside a word (a link), or an indented line (code). */
