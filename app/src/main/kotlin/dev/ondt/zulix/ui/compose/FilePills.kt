@@ -94,6 +94,7 @@ import dev.ondt.zulix.data.UploadState
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.FloatingElevation
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /** Has nothing to see. The character of every file and emoji in it is as wide as it's high. */
@@ -133,8 +134,16 @@ internal class PillSizes(
         )
     }
 
-    /** That of an emoji, as in a sent message. */
-    val emojiWidth: Float = with(density) { text.fontSize.toPx() } * EmojiImages.EMOJI_EM
+    /** That of an emoji's picture, as in a sent message. */
+    val emojiWidth: Int = (with(density) { text.fontSize.toPx() } * EmojiImages.EMOJI_EM).roundToInt()
+
+    /**
+     * That of the text field's cursor, which it draws from its place on, over the start of what follows. Many pictures
+     * fill their whole square, and some have the cursor's color, so each has this much room before it.
+     */
+    val cursorWidth: Int = with(density) { ceil(CursorWidth.toPx()).toInt() }
+
+    private val emojiRoom = (cursorWidth + emojiWidth).toFloat()
 
     /** For the character of an emoji written by its name. */
     val emojiSpace = lineHeight.let {
@@ -142,7 +151,7 @@ internal class PillSizes(
             Color.Transparent,
             with(density) { it.toSp() },
             fontFamily = FileSpace,
-            textGeometricTransform = TextGeometricTransform(scaleX = emojiWidth / it),
+            textGeometricTransform = TextGeometricTransform(scaleX = emojiRoom / it),
         )
     }
 
@@ -155,7 +164,7 @@ internal class PillSizes(
         SpanStyle(
             Color.Transparent,
             letterSpacing = 0.sp,
-            textGeometricTransform = if (own > 0) TextGeometricTransform(scaleX = emojiWidth / own) else null,
+            textGeometricTransform = if (own > 0) TextGeometricTransform(scaleX = emojiRoom / own) else null,
         )
     }
 

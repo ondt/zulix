@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.util.fastForEach
 import androidx.compose.ui.util.fastForEachIndexed
 import dev.ondt.zulix.core.compose.findEmojiCharacters
@@ -47,7 +48,8 @@ internal class EmojiInText(context: Context) {
 
 /**
  * The emoji in the text of [message], each drawn where that is as it will be in the sent message: those among its
- * characters, for which [emoji] looks, and those that are one character for a name. Taps are for the text below.
+ * characters, for which [emoji] looks, and those that are one character for a name. They belong under the text field, which
+ * draws its cursor and what's selected over them.
  */
 @Composable
 internal fun EmojiPictures(
@@ -67,9 +69,9 @@ internal fun EmojiPictures(
     }
 
     val context = LocalContext.current
-    val pixels = sizes.emojiWidth.roundToInt()
+    val pixels = sizes.emojiWidth
     val pictures = remember(context, pixels) { Pictures(context, pixels) }
-    val emojiPlaces = remember(sizes) { EmojiPlaces(pixels) }
+    val emojiPlaces = remember(sizes) { EmojiPlaces(sizes) }
     val urls = remember(realm.settings.emojiset) { HashMap<String, String?>() }
 
     /** The picture that comes with the app, if that's the one to draw. */
@@ -124,19 +126,24 @@ internal fun EmojiPictures(
 }
 
 /**
- * Where pictures [pixels] square are, for a text of one width. A layout measures the whole line for each, which takes
+ * Where the pictures are, for a text of one width. A layout measures the whole line for each, which takes
  * most of a frame with a hundred of them. As typing changes only a line or two, what's known of the others stays.
  */
-private class EmojiPlaces(private val pixels: Int) {
+private class EmojiPlaces(private val sizes: PillSizes) {
+    private val pixels = sizes.emojiWidth
     private val byLine = HashMap<Pair<String, ResolvedTextDirection>, HashMap<Int, Float>>()
 
-    /** That of what starts at [at]: in the middle of its room and of the line. On whole pixels, to stay sharp. */
+    /** That of what starts at [at]: after the room for the cursor and in the middle of the line. On whole pixels, to stay sharp. */
     fun of(at: Int, layout: TextLayoutResult): Offset {
         val line = layout.getLineForOffset(at)
         val start = layout.getLineStart(line)
         val text = layout.layoutInput.text.text.substring(start, layout.getLineEnd(line))
 
-        fun left() = layout.getBoundingBox(at).let { room -> ((room.left + room.right - pixels) / 2).roundToInt().toFloat() }
+        val isRtl = layout.layoutInput.layoutDirection == LayoutDirection.Rtl
+
+        fun left() = layout.getBoundingBox(at).let { room ->
+            (if (isRtl) room.right - sizes.cursorWidth - pixels else room.left + sizes.cursorWidth).roundToInt().toFloat()
+        }
         // A file's name can get another width.
         val left = if (text.any { it in FILE_CHARACTERS }) {
             left()
@@ -144,7 +151,13 @@ private class EmojiPlaces(private val pixels: Int) {
             if (byLine.size > MOST_LINES) byLine.clear()
             byLine.getOrPut(text to layout.getParagraphDirection(at)) { HashMap() }.getOrPut(at - start, ::left)
         }
-        return Offset(left, ((layout.getLineTop(line) + layout.getLineBottom(line) - pixels) / 2).roundToInt().toFloat())
+        // The field keeps the cursor behind the last one of a full line inside, so that needs the room there.
+        val inside = if (isRtl) {
+            left.coerceAtLeast(sizes.cursorWidth.toFloat())
+        } else {
+            left.coerceAtMost((layout.size.width - sizes.cursorWidth - pixels).toFloat())
+        }
+        return Offset(inside, ((layout.getLineTop(line) + layout.getLineBottom(line) - pixels) / 2).roundToInt().toFloat())
     }
 
     private companion object {

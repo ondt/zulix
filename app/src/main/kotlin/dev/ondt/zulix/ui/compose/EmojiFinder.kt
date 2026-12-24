@@ -206,7 +206,8 @@ internal fun EmojiFindField(
         modifier.clipToBounds().drawBehind {
             val cursor = cursor() ?: return@drawBehind
             if (!isLit) return@drawBehind
-            val x = cursor.left.coerceAtMost(size.width - CursorWidth.toPx())
+            // From its place on, as the field's own.
+            val x = cursor.left.coerceAtMost(size.width - CursorWidth.toPx()) + CursorWidth.toPx() / 2
             drawLine(color, Offset(x, cursor.top - scroll.value), Offset(x, cursor.bottom - scroll.value), CursorWidth.toPx())
         },
     ) { measurables, constraints ->
@@ -253,5 +254,7 @@ internal fun Modifier.markFinding(finding: EmojiFinding?, layout: () -> TextLayo
 }
 
 private val MarkInset = 2.dp
-private val CursorWidth = 2.dp
+
+/** Also of the field's own, which doesn't say it. */
+internal val CursorWidth = 2.dp
 private val BLINK = 500.milliseconds

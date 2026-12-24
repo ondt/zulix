@@ -662,7 +662,6 @@ fun MessageBox(
                         scrollState = scroll,
                         decorator = { field ->
                             Box(Modifier.padding(padding).markFinding(state.finding, { layout?.invoke() }, scroll)) {
-                                field()
                                 EmojiPictures(
                                     message,
                                     emojiInText,
@@ -673,6 +672,8 @@ fun MessageBox(
                                     realm,
                                     Modifier.matchParentSize(),
                                 )
+                                // A text only as wide as it needs would keep the cursor at its end over its last emoji.
+                                Box(Modifier.fillMaxWidth(), propagateMinConstraints = true) { field() }
                                 FilePills(
                                     message,
                                     sizes,
