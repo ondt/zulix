@@ -55,8 +55,9 @@ class BaselineProfileGenerator {
     }
 
     /**
-     * The main screens, scrolled: Inbox, a long topic, a channel's topics, the media viewer, sending, the
-     * tabs. It reaches topics through the Channels tab, because reading them takes them out of the Inbox.
+     * The main screens, scrolled: Inbox, a long topic, a channel's topics, the media viewer, a message's menu,
+     * the message box with its tray and emoji picker, sending, the tabs, a View sheet, choosing where a
+     * message goes. It reaches topics through the Channels tab, because reading them takes them out of the Inbox.
      */
     @Test
     fun c_journey() = rule.collect(PACKAGE, maxIterations = 8) {
@@ -80,27 +81,38 @@ class BaselineProfileGenerator {
         // Its row's text goes on with "Followed", for the icon behind the name.
         device.find(By.textStartsWith("markdown showcase")).click()
         device.find(TEXT_BOX)
-        repeat(6) {
-            scrollList(Direction.UP)
-            device.findObject(By.desc("left"))?.let { image ->
-                image.click()
-                device.find(By.desc("Open in browser"))
-                device.pressBack()
-                device.find(TEXT_BOX)
-            }
-        }
-        // Writing and sending, to the local server.
-        device.find(By.textStartsWith("Message #")).click()
-        device.find(By.clazz(EDIT_TEXT)).text = "Profile run"
-        device.find(By.desc("Send")).click()
+        jumpToNewest()
+        // An image near the end, in the media viewer.
+        device.find(By.desc("right")).click()
+        device.find(By.desc("Open in browser"))
         device.waitForIdle()
+        backTo(TEXT_BOX)
+        // The menu of the last message. One just sent would still be moving.
+        device.find(By.textStartsWith("bold, italic")).longClick()
+        device.find(By.text("Copy text"))
+        device.waitForIdle()
+        backTo(TEXT_BOX)
+        repeat(3) { scrollList(Direction.UP) }
         backTo(CHANNEL_SWITCH)
 
         // A poll.
         device.find(By.text("lunch on friday")).click()
         device.find(TEXT_BOX)
-        device.findObject(By.desc("Jump to the newest message"))?.click()
+        jumpToNewest()
         device.wait(Until.hasObject(By.textStartsWith("Where do we go for lunch")), TIMEOUT_MS)
+
+        // Writing with the tray of tools and the emoji picker open, and sending, to the local server.
+        device.find(By.textStartsWith("Message #")).click()
+        // The poll has a text field too.
+        device.find(By.clazz(EDIT_TEXT).focused(true)).text = "Profile run"
+        device.find(TEXT_BOX).click()
+        device.find(By.text("Format")).click()
+        device.find(By.text("Bold"))
+        device.find(By.desc("Add emoji")).click()
+        device.find(By.text("Find an emoji"))
+        device.waitForIdle()
+        device.find(By.desc("Send")).click()
+        device.waitForIdle()
         backTo(CHANNEL_SWITCH)
 
         // A whole channel as one feed, switched to in place: back leaves the channel.
@@ -113,6 +125,11 @@ class BaselineProfileGenerator {
 
         tab("Recent")
         scrollList()
+        device.find(By.desc("View")).click()
+        device.find(By.text("Only unread"))
+        device.waitForIdle()
+        backTo(By.text("Direct"))
+        device.waitForIdle()
         tab("Direct")
         device.find(By.textContains("Alice Nováková, Bob Dvořák")).click()
         device.find(TEXT_BOX)
@@ -123,7 +140,17 @@ class BaselineProfileGenerator {
         device.wait(Until.gone(By.text("Settings")), TIMEOUT_MS)
         device.waitForIdle()
         scrollList(Direction.UP)
-        backTo(By.text("Combined feed"))
+        // Its text box says where a message goes, which can be changed.
+        device.find(By.desc("Write a message")).click()
+        device.find(TEXT_BOX).click()
+        device.find(By.text("More")).click()
+        device.find(By.text("Send to…")).click()
+        device.find(By.text("Send to"))
+        device.waitForIdle()
+        device.pressBack()
+        device.wait(Until.gone(By.text("Send to")), TIMEOUT_MS)
+        // Not the feed's name, which is in its top bar too.
+        backTo(By.text("Settings"))
 
         device.find(By.text("Search")).click()
         device.find(By.clazz(EDIT_TEXT)).text = "cache"
@@ -143,6 +170,14 @@ class BaselineProfileGenerator {
             .maxByOrNull { it.visibleBounds.height() } ?: return
         list.setGestureMargin(device.displayWidth / 10)
         list.fling(direction)
+        device.waitForIdle()
+    }
+
+    /** A topic opens at its first unread message, which can be its oldest. */
+    private fun MacrobenchmarkScope.jumpToNewest() {
+        val button = By.desc("Jump to the newest message")
+        device.findObject(button)?.click()
+        device.wait(Until.gone(button), TIMEOUT_MS)
         device.waitForIdle()
     }
 
