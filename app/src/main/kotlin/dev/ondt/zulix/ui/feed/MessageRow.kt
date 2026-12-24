@@ -582,7 +582,7 @@ fun OutgoingRow(
     val colors = ZulixTheme.colors
     val error = message.error
     Row(
-        modifier.fillMaxWidth().background(colors.messageBackground)
+        modifier.fillMaxWidth().background(colors.messageBackground).padding(top = if (item.isBelowBar) BelowBarSpace else 0.dp)
             .padding(MessagePadding),
     ) {
         val alpha = if (error == null) 0.55f else 1f

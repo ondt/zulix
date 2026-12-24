@@ -39,7 +39,7 @@ enum class SearchStart {
  *
  * TODO: Only one of these will stay. Then this enum, its half of [SearchLooks] and SearchResultsRow in the settings go.
  *  Without FEED, so do FeedItem.Posted.hasLineAbove and what [dev.ondt.zulix.ui.feed.FoundFeed] does in MessageList.
- *  Without CARDS, so do FoundCards.kt, Excerpt.kt in the core and Screen.Feed.opensAtNewest.
+ *  Without CARDS, so do FoundCards.kt and Excerpt.kt in the core.
  */
 enum class SearchResults {
     /** Like a feed, the newest at the bottom, with one topic bar for neighbors of the same conversation. */

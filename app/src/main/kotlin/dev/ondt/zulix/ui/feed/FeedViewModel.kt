@@ -103,8 +103,8 @@ sealed interface FeedEffect {
     /** What was written for [conversation] was put away. Null if that wasn't chosen yet. */
     data class SavedAsDraft(val conversation: Conversation?) : FeedEffect
 
-    /** A message went to a [conversation] that this isn't the feed of. */
-    data class SentElsewhere(val conversation: Conversation) : FeedEffect
+    /** The message [localId] is on its way to [conversation]. */
+    data class Sent(val conversation: Conversation, val localId: String) : FeedEffect
 
     /** There's no quoting where you may not post. */
     data object CannotReply : FeedEffect
@@ -131,6 +131,7 @@ class FeedViewModel @AssistedInject constructor(
     val menu: MessageMenu,
     private val composeSettings: ComposeSettings,
     private val sendToForms: SendToForms,
+    val sentNotes: SentNotes,
     private val testNotification: TestNotification,
     private val unseenFailures: UnseenFailures,
 ) : ViewModel() {
@@ -181,7 +182,7 @@ class FeedViewModel @AssistedInject constructor(
         val (opening, feed) = opened
         val items = feedItems(
             messages = feed.messages.map(realm::withSender),
-            outgoing = if (feed.isLoaded && feed.hasNewest) outgoing else emptyList(),
+            outgoing = if (feed.isLoaded && feed.hasNewest) outgoing.filter { realm.showsHere(it.conversation) } else emptyList(),
             showRecipients = conversation == null,
             realm = realm,
             saving = saving,
@@ -191,7 +192,10 @@ class FeedViewModel @AssistedInject constructor(
         return FeedUiState(realm, feed, lastItems, typing, opening)
     }
 
-    private fun outgoingHere(outgoing: List<OutgoingMessage>) = outgoing.filter { it.conversation == conversation }
+    /** Whether what's written to [to] shows here, however the feed is narrowed. */
+    private fun RealmState.showsHere(to: Conversation): Boolean =
+        conversation.let { if (it == null) !screen.isFound && showsAllOf(to, narrow) else it == to }
+
     private fun typingHere(typing: Map<Conversation, Set<Int>>) = conversation?.let(typing::get).orEmpty()
     private fun savingIds(edits: List<MessageEdit>) = edits.filter { it.isSaving }.mapTo(HashSet()) { it.message.id }
 
@@ -202,7 +206,7 @@ class FeedViewModel @AssistedInject constructor(
         return buildState(
             realm,
             openFeed.value.opening to feed,
-            outgoingHere(session.outgoing.value),
+            session.outgoing.value,
             typingHere(session.typing.value),
             savingIds(session.edits.all.value),
         )
@@ -212,7 +216,7 @@ class FeedViewModel @AssistedInject constructor(
     val uiState: StateFlow<FeedUiState?> = combine(
         session.state.filterNotNull(),
         openFeed.flatMapLatest { open -> open.feed.state.map { open.opening to it } },
-        session.outgoing.map(::outgoingHere),
+        session.outgoing,
         session.typing.map(::typingHere),
         session.edits.all.map(::savingIds).distinctUntilChanged(),
         ::buildState,
@@ -283,6 +287,7 @@ class FeedViewModel @AssistedInject constructor(
         drafts,
         composeSettings,
         sendToForms,
+        sentNotes,
         viewModelScope,
         home = { conversation },
         messages = { openFeed.value.feed.state.value.messages },
@@ -360,6 +365,44 @@ class FeedViewModel @AssistedInject constructor(
 
     /** Takes back a message just scheduled. */
     fun unschedule(message: ScheduledMessage) = attempt { writing.unschedule(message) }
+
+    /** What sending a message leads to, as far as this feed goes. */
+    enum class After {
+        /** Its conversation opens. */
+        OPENS,
+
+        /** It shows, at the end. */
+        SHOWN,
+
+        /** It belongs here, but only older messages are loaded. */
+        BELOW,
+
+        /** This feed is about something else. */
+        ELSEWHERE,
+    }
+
+    /** What to do after a message went [to] somewhere (compose_notifications.ts notify_local_mixes). */
+    fun after(to: Conversation): After {
+        val realm = session.state.value
+        return when {
+            to != conversation && realm?.settings?.goesToSentMessage != false -> {
+                if (realm != null && STEP_OPENED in realm.onboardingSteps) sentNotes.add(SentNote.Opened(to))
+                After.OPENS
+            }
+
+            realm?.showsHere(to) != true -> After.ELSEWHERE
+
+            windowNow.hasNewest -> After.SHOWN
+
+            else -> After.BELOW
+        }
+    }
+
+    /** Why the message [localId] couldn't be sent, or null once it was. */
+    suspend fun failure(localId: String): Throwable? =
+        session.outgoing.map { all -> all.find { it.localId == localId } }.first { it == null || it.error != null }?.error
+
+    fun unmute(topic: Conversation.Topic) = attempt { writing.unmute(topic) }
 
     fun retrySend(localId: String) = session.retrySend(localId)
 

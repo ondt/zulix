@@ -67,6 +67,7 @@ fun AccountSettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hil
     val realm by viewModel.realm.collectAsStateWithLifecycle()
     val emojisetError by viewModel.emojisetError.collectAsStateWithLifecycle()
     val pushesWhileOnlineError by viewModel.pushesWhileOnlineError.collectAsStateWithLifecycle()
+    val goesToSentError by viewModel.goesToSentError.collectAsStateWithLifecycle()
     AccountSettingsContent(
         realm,
         onBack,
@@ -74,6 +75,8 @@ fun AccountSettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hil
         onSetEmojiset = viewModel::setEmojiset,
         pushesWhileOnlineError = pushesWhileOnlineError,
         onSetPushesWhileOnline = viewModel::setPushesWhileOnline,
+        goesToSentError = goesToSentError,
+        onSetGoesToSent = viewModel::setGoesToSentMessage,
     )
 }
 
@@ -85,6 +88,8 @@ fun AccountSettingsContent(
     onSetEmojiset: (String) -> Unit = {},
     pushesWhileOnlineError: Throwable? = null,
     onSetPushesWhileOnline: (Boolean) -> Unit = {},
+    goesToSentError: Throwable? = null,
+    onSetGoesToSent: (Boolean) -> Unit = {},
 ) = SettingsPage(stringResource(R.string.settings_account), onBack) {
     GroupNote(stringResource(R.string.settings_account_note))
     if (realm == null) {
@@ -101,6 +106,10 @@ fun AccountSettingsContent(
     Group { GroupSwitch(stringResource(R.string.settings_pushes_while_online), isOn, onSetPushesWhileOnline) }
     pushesWhileOnlineError?.let { ErrorNote(stringResource(R.string.settings_pushes_while_online_error, errorMessage(it))) }
     if (!isOn) GroupNote(stringResource(R.string.settings_pushes_while_online_off))
+
+    GroupHeading(stringResource(R.string.settings_navigation))
+    Group { GroupSwitch(stringResource(R.string.settings_goes_to_sent), realm.settings.goesToSentMessage, onSetGoesToSent) }
+    goesToSentError?.let { ErrorNote(stringResource(R.string.settings_goes_to_sent_error, errorMessage(it))) }
 
     GroupNote(stringResource(R.string.settings_account_follows))
 }

@@ -1098,6 +1098,18 @@
     <string name="everyone_yes_schedule">Yes, schedule</string>
     <string name="everyone_yes_save">Yes, save</string>
 
+    <!-- After sending a message that doesn't show -->
+    <string name="sent_opened">You are in the conversation you wrote to</string>
+    <string name="sent_back">Back</string>
+    <string name="sent_below">Your message is below</string>
+    <string name="sent_scroll">Scroll down</string>
+    <string name="sent_elsewhere">Sent to <xliff:g id="place">%s</xliff:g></string>
+    <string name="not_sent_elsewhere">Not sent to <xliff:g id="place">%1$s</xliff:g>: <xliff:g id="reason">%2$s</xliff:g></string>
+    <string name="sent_go">Go there</string>
+    <!-- The topic is set to that because you wrote in it. -->
+    <string name="sent_followed">Now following <xliff:g id="topic">%s</xliff:g></string>
+    <string name="sent_unmuted">Unmuted <xliff:g id="topic">%s</xliff:g></string>
+
     <!-- Send to: where a message goes -->
     <string name="send_to_title">Send to</string>
     <string name="send_to_channel">Channel</string>
@@ -1199,6 +1211,10 @@
     <string name="settings_open_android">Open Android settings</string>
     <string name="settings_send_test">Send a test notification</string>
     <string name="settings_test_sent">Test sent. It should arrive in a moment.</string>
+    <!-- The web app's names for this group and this setting. -->
+    <string name="settings_navigation">Navigation</string>
+    <string name="settings_goes_to_sent">Automatically go to conversation where you sent a message</string>
+    <string name="settings_goes_to_sent_error">Couldn\'t change where sending a message leads: <xliff:g id="reason">%s</xliff:g></string>
     <string name="settings_pushes_while_online">Send mobile notifications even if I\'m online</string>
     <string name="settings_pushes_while_online_off">While this is off, notifications may be delayed by a few minutes after you leave Zulix.</string>
     <string name="settings_pushes_while_online_error">Couldn\'t change this setting: <xliff:g id="reason">%s</xliff:g></string>

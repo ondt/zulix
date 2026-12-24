@@ -39,6 +39,7 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.model.MarkReadOnScroll
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.data.Account
 import dev.ondt.zulix.data.AccountStore
 import dev.ondt.zulix.data.AppScope
@@ -105,16 +106,23 @@ class SettingsViewModel @Inject constructor(
     /** Why the last change to notifications while online failed, if it did. */
     val pushesWhileOnlineError = MutableStateFlow<Throwable?>(null)
 
+    /** Why the last change to where sending leads failed, if it did. */
+    val goesToSentError = MutableStateFlow<Throwable?>(null)
+
+    fun setPushesWhileOnline(enabled: Boolean) = set(pushesWhileOnlineError) { setPushesWhileOnline(enabled) }
+
+    fun setGoesToSentMessage(enabled: Boolean) = set(goesToSentError) { setGoesToSentMessage(enabled) }
+
     /** Shows at once; the session takes it back if the server refuses. */
-    fun setPushesWhileOnline(enabled: Boolean) {
-        pushesWhileOnlineError.value = null
+    private fun set(error: MutableStateFlow<Throwable?>, change: suspend ZulipSession.() -> Unit) {
+        error.value = null
         viewModelScope.launch {
             try {
-                sessions.requireLogin().session.setPushesWhileOnline(enabled)
+                sessions.requireLogin().session.change()
             } catch (e: IOException) {
-                pushesWhileOnlineError.value = e
+                error.value = e
             } catch (e: ZulipException) {
-                pushesWhileOnlineError.value = e
+                error.value = e
             }
         }
     }

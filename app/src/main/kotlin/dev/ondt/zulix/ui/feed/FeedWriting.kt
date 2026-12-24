@@ -39,6 +39,7 @@ import dev.ondt.zulix.ui.compose.SuggestionData
 import dev.ondt.zulix.ui.compose.forwarded
 import dev.ondt.zulix.ui.compose.quoted
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
@@ -74,6 +75,7 @@ class FeedWriting(
     private val drafts: DraftStore,
     private val settings: ComposeSettings,
     private val forms: SendToForms,
+    private val notes: SentNotes,
     private val scope: CoroutineScope,
     /** The feed's own conversation, or null for a feed of several. */
     private val home: () -> Conversation?,
@@ -307,12 +309,15 @@ class FeedWriting(
         // Until the server has the message, so that the text survives if it can't be sent.
         drafts.send(draftId, conversation, text, localId)
         draftId = null
+        // Before it's sent, so that no answer is missed.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val sent = session.sent.first { it.localId == localId }
+            session.state.value?.noteOf(sent)?.let(notes::add)
+        }
         session.send(text, conversation, localId)
         session.state.value?.let { guestsIn(conversation, it) }?.let { this.text.closed += it }
-        if (elsewhere != null) {
-            leave()
-            tell(FeedEffect.SentElsewhere(conversation))
-        }
+        if (elsewhere != null) leave()
+        tell(FeedEffect.Sent(conversation, localId))
     }
 
     private suspend fun schedule(text: String, at: Instant) {
@@ -342,7 +347,8 @@ class FeedWriting(
     /** Takes back that [topic] is resolved. One without messages only gets another name here. */
     suspend fun unresolve(topic: Conversation.Topic) {
         val message = messages().lastOrNull { it.conversation == topic }?.id
-            ?: session.api.messages(Narrow.InConversation(topic), account.userId, Anchor.Newest, before = 1, after = 0).messages.lastOrNull()?.id
+            ?: session.api.messages(Narrow.InConversation(topic), account.userId, Anchor.Newest, before = 1, after = 0)
+                .messages.lastOrNull()?.id
         if (message != null) {
             session.api.moveMessages(message, PropagateMode.ALL, topic.unresolved().topic)
         } else if (to == topic) {

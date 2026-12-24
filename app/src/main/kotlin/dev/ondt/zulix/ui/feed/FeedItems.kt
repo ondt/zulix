@@ -13,8 +13,14 @@ import java.time.LocalDate
 sealed interface FeedItem {
     val key: Any
 
-    data class Recipient(val conversation: Conversation, val date: LocalDate, val firstMessageId: Long) : FeedItem {
-        override val key get() = "recipient$firstMessageId"
+    /** [firstMessageId] is null above messages that are still on their way, the first of which is [firstLocalId]. */
+    data class Recipient(
+        val conversation: Conversation,
+        val date: LocalDate,
+        val firstMessageId: Long?,
+        val firstLocalId: String? = null,
+    ) : FeedItem {
+        override val key get() = "recipient${firstMessageId ?: firstLocalId}"
     }
 
     /**
@@ -48,7 +54,7 @@ sealed interface FeedItem {
     ) : FeedItem {
         override val key get() = message.id
     }
-    data class Outgoing(val message: OutgoingMessage, val showSender: Boolean) : FeedItem {
+    data class Outgoing(val message: OutgoingMessage, val showSender: Boolean, val isBelowBar: Boolean = false) : FeedItem {
         override val key get() = message.localId
     }
 }
@@ -98,12 +104,15 @@ fun feedItems(
     }
     outgoing.forEachIndexed { index, message ->
         // The same rule as above, so nothing moves once the server confirms the message.
-        val showSender = if (index > 0) {
+        val before = if (index > 0) outgoing[index - 1].conversation else previous?.conversation
+        val isNewRecipient = showRecipients && before != message.conversation
+        val showSender = isNewRecipient || if (index > 0) {
             outgoing[index - 1].isMeMessage
         } else {
             previous?.senderId != realm.selfUserId || previous.isMeMessage
         }
-        items += FeedItem.Outgoing(message, showSender)
+        if (isNewRecipient) items += FeedItem.Recipient(message.conversation, LocalDate.now(), null, message.localId)
+        items += FeedItem.Outgoing(message, showSender, isNewRecipient)
     }
     return items.asReversed()
 }

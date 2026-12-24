@@ -3,6 +3,7 @@ package dev.ondt.zulix.ui.feed
 import androidx.activity.compose.LocalActivity
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -69,6 +71,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -112,6 +115,7 @@ import dev.ondt.zulix.ui.components.MenuAction
 import dev.ondt.zulix.ui.components.NoticeMargin
 import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.TextAction
+import dev.ondt.zulix.ui.components.TopicSnackbar
 import dev.ondt.zulix.ui.components.TopicSnackbarHost
 import dev.ondt.zulix.ui.components.barTitleLines
 import dev.ondt.zulix.ui.components.behindGestureBar
@@ -121,9 +125,11 @@ import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.hasNotice
 import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.noticeRoom
+import dev.ondt.zulix.ui.components.withTopicCheck
 import dev.ondt.zulix.ui.components.withoutBottom
 import dev.ondt.zulix.ui.compose.BoxBelow
 import dev.ondt.zulix.ui.compose.SendToSheet
+import dev.ondt.zulix.ui.compose.composeTarget
 import dev.ondt.zulix.ui.compose.insertWord
 import dev.ondt.zulix.ui.compose.offerBack
 import dev.ondt.zulix.ui.compose.scheduledTime
@@ -218,7 +224,46 @@ fun FeedScreen(
                     if (result == SnackbarResult.ActionPerformed) onNavigate(Screen.Drafts(effect.conversation))
                 }
 
-                is FeedEffect.SentElsewhere -> onNavigate(effect.conversation.toScreen())
+                is FeedEffect.Sent -> {
+                    val conversation = effect.conversation
+                    // At the message, like the web app.
+                    val open = { onNavigate(Screen.Feed(Narrow.InConversation(conversation), opensAtNewest = true)) }
+                    when (viewModel.after(conversation)) {
+                        FeedViewModel.After.OPENS -> open()
+
+                        FeedViewModel.After.SHOWN -> Unit
+
+                        FeedViewModel.After.BELOW -> launch {
+                            val result = snackbar.showSnackbar(
+                                resources.getString(R.string.sent_below),
+                                resources.getString(R.string.sent_scroll),
+                                duration = SnackbarDuration.Long,
+                            )
+                            if (result == SnackbarResult.ActionPerformed) viewModel.jumpToNewest()
+                        }
+
+                        FeedViewModel.After.ELSEWHERE -> launch {
+                            val realm = viewModel.uiState.value?.realm ?: return@launch
+                            suspend fun offerToGo(text: String) {
+                                val result = snackbar.showSnackbar(
+                                    TopicSnackbar(
+                                        text.withTopicCheck((conversation as? Conversation.Topic)?.topic),
+                                        resources.getString(R.string.sent_go),
+                                        SnackbarDuration.Long,
+                                    ),
+                                )
+                                if (result == SnackbarResult.ActionPerformed) open()
+                            }
+                            val target = composeTarget(conversation, realm)
+                            val error = viewModel.failure(effect.localId)
+                            if (error == null) {
+                                offerToGo(resources.getString(R.string.sent_elsewhere, target))
+                            } else {
+                                offerToGo(resources.getString(R.string.not_sent_elsewhere, target, resources.errorMessage(error)))
+                            }
+                        }
+                    }
+                }
 
                 FeedEffect.CannotReply -> launch { snackbar.showSnackbar(resources.getString(R.string.cannot_reply)) }
 
@@ -255,6 +300,7 @@ fun FeedScreen(
         }
     }
     TellMoves(viewModel, snackbar, onNavigate)
+    TellSent(viewModel, snackbar, onBack)
     if (page != null) SideEffect { page.onMarkAllRead = viewModel::markAllRead }
     val activity = LocalActivity.current as? ZulixActivity
     LifecycleResumeEffect(viewModel, activity) {
@@ -459,6 +505,10 @@ private fun FeedScaffold(
     /** There's a text box below it, with the keyboard and the navigation bar under that. */
     hasBox: Boolean,
 ) {
+    // The buttons over the messages make room for a snackbar.
+    var snackbarHeight by remember { mutableIntStateOf(0) }
+    val snackbarRoom by animateDpAsState(with(LocalDensity.current) { snackbarHeight.toDp() }, label = "snackbar room")
+    val measured = Modifier.onSizeChanged { snackbarHeight = it.height }
     var showsInfo by rememberSaveable { mutableStateOf(false) }
     if (showsInfo && channel != null && state != null) ChannelInfoSheet(channel, state.realm) { showsInfo = false }
     Scaffold(
@@ -477,7 +527,7 @@ private fun FeedScaffold(
             )
         },
         snackbarHost = {
-            if (!hasBox) TopicSnackbarHost(snackbar)
+            if (!hasBox) TopicSnackbarHost(snackbar, measured)
         },
         // The search has a background of its own.
         containerColor = if (found == null) MaterialTheme.colorScheme.surface else Color.Transparent,
@@ -566,7 +616,7 @@ private fun FeedScaffold(
                             barHeight = barHeight,
                             noticeHeight = if (!status.hasNotice) 0 else noticeHeight.takeIf { it > 0 } ?: noticeRoom,
                             writing,
-                            buttonPadding = if (!hasBox) padding.bottomBehind(bars) else 0.dp,
+                            buttonPadding = { snackbarRoom + if (!hasBox) padding.bottomBehind(bars) else 0.dp },
                             pencil,
                         )
                     }
@@ -582,7 +632,7 @@ private fun FeedScaffold(
                     )
                 }
                 // Above the text box and the keyboard, rather than on or behind them.
-                if (hasBox) TopicSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+                if (hasBox) TopicSnackbarHost(snackbar, measured.align(Alignment.BottomCenter))
             }
         }
     }
@@ -705,7 +755,7 @@ private fun MessageList(
     noticeHeight: Int,
     writing: FeedWriting?,
     /** Below the buttons over the messages. */
-    buttonPadding: Dp,
+    buttonPadding: () -> Dp,
     /** The button that opens the text box, if it isn't there. */
     pencil: @Composable () -> Unit,
 ) = BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -893,6 +943,7 @@ private fun MessageList(
                         realm.users[realm.selfUserId],
                         onRetry = { actions.retrySend(item.message.localId) },
                         onDiscard = { actions.discard(item.message.localId) },
+                        Modifier.fadedUnless(item.message.conversation),
                         statusEmoji = realm.statusEmojiOf(realm.selfUserId),
                     )
 
@@ -931,7 +982,7 @@ private fun MessageList(
 
     val isAwayFromNewest by remember(feed.hasNewest) { derivedStateOf { !feed.hasNewest || list.firstVisibleItemIndex > 3 } }
     Column(
-        Modifier.align(Alignment.BottomEnd).padding(FloatingMargin).padding(bottom = buttonPadding),
+        Modifier.align(Alignment.BottomEnd).padding(FloatingMargin).offset { IntOffset(0, -buttonPadding().roundToPx()) },
         Arrangement.spacedBy(12.dp),
         Alignment.CenterHorizontally,
     ) {
@@ -1114,6 +1165,7 @@ private fun MarkSeen(
     }
 }
 
+/** Once you subscribe to the channel, new messages come by themselves, after one more look for those that came until then. */
 @Composable
 private fun LoadAtEdges(list: LazyListState, actions: FeedActions) {
     LaunchedEffect(list) {
