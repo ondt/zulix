@@ -1223,7 +1223,7 @@
     <string name="settings_about_summary">Source code and licenses</string>
     <string name="settings_source_code">Source code</string>
     <string name="licenses">Open source licenses</string>
-    <string name="licenses_summary">Credits and full license texts of the icons, fonts, emoji and libraries in the app</string>
+    <string name="licenses_summary">Credits and full license texts</string>
     <string name="licenses_texts">Full license texts</string>
     <string name="credits_independent">This is an independent app, not made by the Zulip project.</string>
     <string name="credits_icons">Icons</string>
