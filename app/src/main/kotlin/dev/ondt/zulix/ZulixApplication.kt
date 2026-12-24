@@ -4,6 +4,8 @@ import android.animation.ValueAnimator
 import android.app.Application
 import android.os.Build
 import android.os.StrictMode
+import androidx.compose.foundation.ComposeFoundationFlags
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.material3.ComposeMaterial3Flags
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.hilt.work.HiltWorkerFactory
@@ -84,6 +86,7 @@ class ZulixApplication :
             )
         }
         useNewestLooks()
+        keepLinksToTheirText()
         super.onCreate()
         appScope.launch { crashes.checkAtStart() }
         notifications.createChannels()
@@ -104,6 +107,15 @@ class ZulixApplication :
                     .build(),
             )
         }
+    }
+
+    /**
+     * Compose makes the touch area of a link in a text larger, over whatever else is in the text, and for a link on two
+     * lines it's the box around both. Texts do that themselves instead, see [dev.ondt.zulix.ui.content.opensNearLinks].
+     */
+    @OptIn(ExperimentalFoundationApi::class)
+    private fun keepLinksToTheirText() {
+        ComposeFoundationFlags.isLinkMinimumTouchTargetSizeZeroEnabled = true
     }
 
     /** The Material 3 look of checkboxes and snackbars, which this version of the library has but doesn't use until told to. Later ones do. */

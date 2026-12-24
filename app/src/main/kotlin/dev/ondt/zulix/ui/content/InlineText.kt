@@ -10,6 +10,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,6 +31,8 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.Placeholder
@@ -46,6 +49,8 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -125,15 +130,35 @@ fun InlineText(
     val pictures = pictureContent(inlines, style)
     val lineStyle = if (pictures.isEmpty()) style else style.copy(lineHeight = TextUnit.Unspecified)
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
-    Text(
-        written.text.selectable(copySeparator, owner = inlines),
-        modifier.drawMarks(written) { layout }.opensPeople(written) { layout },
-        inlineContent = inlineContent + pictures,
-        style = math.lineStyle(lineStyle),
-        maxLines = maxLines,
-        overflow = overflow,
-        onTextLayout = { layout = it },
-    )
+    val usual = LocalViewConfiguration.current
+    val hasLinks = LocalSelectable.current == null && written.text.hasLinkAnnotations(0, written.text.length)
+    val wider = remember(usual, hasLinks) { if (hasLinks) RoomForLinks(usual) { layout } else usual }
+    CompositionLocalProvider(LocalViewConfiguration provides wider) {
+        Text(
+            written.text.selectable(copySeparator, owner = inlines),
+            modifier.drawMarks(written) { layout }.takesTaps(written) { layout },
+            inlineContent = inlineContent + pictures.mapValues { (_, picture) -> picture.withTouchArea(usual) },
+            style = math.lineStyle(lineStyle),
+            maxLines = maxLines,
+            overflow = overflow,
+            onTextLayout = { layout = it },
+        )
+    }
+}
+
+/** Lets a text take taps above its first line and below its last one, as far as those lines would alone, for the links on them. */
+private class RoomForLinks(private val usual: ViewConfiguration, private val layout: () -> TextLayoutResult?) : ViewConfiguration by usual {
+    override val minimumTouchTargetSize: DpSize
+        get() {
+            val size = usual.minimumTouchTargetSize
+            val text = layout() ?: return size
+            val others = text.getLineTop(text.lineCount - 1) - text.getLineTop(0)
+            return DpSize(size.width, size.height + with(text.layoutInput.density) { others.toDp() })
+        }
+}
+
+private fun InlineTextContent.withTouchArea(configuration: ViewConfiguration) = InlineTextContent(placeholder) { text ->
+    CompositionLocalProvider(LocalViewConfiguration provides configuration) { children(text) }
 }
 
 private val Inline.key get() = when (this) {
@@ -730,36 +755,78 @@ private fun Modifier.drawMarks(written: Written, layout: () -> TextLayoutResult?
 /**
  * A tap on a mention opens the person's card, in a message of a feed. A long press opens the
  * message's menu as anywhere on it, which a link would keep for itself, so a mention isn't one.
+ * A tap beside mentions and links counts for the nearest one, unless it's on another pill.
  */
 @Composable
-private fun Modifier.opensPeople(written: Written, layout: () -> TextLayoutResult?): Modifier {
+private fun Modifier.takesTaps(written: Written, layout: () -> TextLayoutResult?): Modifier {
+    if (LocalSelectable.current != null) return this
     val conversation = LocalMessageContext.current.conversation
-    if (written.people.isEmpty() || conversation == null || LocalSelectable.current != null) return this
+    val people = if (conversation == null) emptyList() else written.people
+    if (people.isEmpty() && !written.text.hasLinkAnnotations(0, written.text.length)) return this
     val open = LocalContentEnvironment.current.onOpenPerson
-    val slop = with(LocalDensity.current) { MentionSlop.toPx() }
-    return quietTap { at -> layout()?.personAt(at, written, slop)?.let { { open(it, conversation) } } }
+    val density = LocalDensity.current
+    return quietTap { at ->
+        val text = layout()?.takeIf { it.layoutInput.text.text == written.text.text } ?: return@quietTap null
+        val (person, distance) = people.map { it to text.distance(at, it.start, it.end) }.minByOrNull { it.second }
+            ?: (null to Float.POSITIVE_INFINITY)
+        val isOnPill = written.marks.any { it is Background && it.radius > 0f && text.distance(at, it.start, it.end) == 0f }
+        if (isOnPill && distance > 0f) return@quietTap null
+        val link = text.linkNear(at, density)
+        val isMention = distance < with(density) { MentionSlop.toPx() } && (link == null || distance <= link.second)
+        if (person != null && isMention) ({ open(person.userId, conversation) }) else link?.let { { it.first.open() } }
+    }
+}
+
+/**
+ * A tap close to a link in the text opens it. Compose's own larger touch area is off
+ * (see [dev.ondt.zulix.ZulixApplication]): it also takes the taps on what else is in the text.
+ */
+@Composable
+internal fun Modifier.opensNearLinks(layout: () -> TextLayoutResult?): Modifier {
+    val density = LocalDensity.current
+    return quietTap { at -> layout()?.linkNear(at, density)?.first?.let { { it.open() } } }
 }
 
 /** How far beside a mention a tap still counts as on it. Lines are too close for the usual 48dp. */
 private val MentionSlop = 10.dp
 
-/** Whose mention is at [at], or the nearest one within [slop]. */
-private fun TextLayoutResult.personAt(at: Offset, written: Written, slop: Float): Int? {
-    if (layoutInput.text.text != written.text.text) return null
-    var nearest: Int? = null
-    var distance = slop
-    for (person in written.people) {
-        forEachPiece(person.start, person.end) { line, left, right, _, _ ->
-            val beside = maxOf(left - at.x, at.x - right, 0f)
-            val above = maxOf(getLineTop(line) - at.y, at.y - getLineBottom(line), 0f)
-            if (maxOf(beside, above) < distance) {
-                distance = maxOf(beside, above)
-                nearest = person.userId
-            }
+/** Material's smallest touch area. */
+private val LinkTouchSize = 48.dp
+
+private fun LinkAnnotation.open() {
+    linkInteractionListener?.onClick(this)
+}
+
+/** The nearest link that has [at] in its touch area, and how far it is. Each line of a link has an area of its own. */
+private fun TextLayoutResult.linkNear(at: Offset, density: Density): Pair<LinkAnnotation, Float>? {
+    val size = with(density) { LinkTouchSize.toPx() }
+    val text = layoutInput.text
+    var nearest: Pair<LinkAnnotation, Float>? = null
+    for (link in text.getLinkAnnotations(0, text.length)) {
+        forEachPiece(link.start, link.end) { line, left, right, _, _ ->
+            val (beside, above) = outside(at, line, left, right)
+            val isNear =
+                beside <= maxOf(size - (right - left), 0f) / 2 && above <= maxOf(size - (getLineBottom(line) - getLineTop(line)), 0f) / 2
+            val distance = maxOf(beside, above)
+            if (isNear && distance < (nearest?.second ?: Float.POSITIVE_INFINITY)) nearest = link.item to distance
         }
     }
     return nearest
 }
+
+/** How far [at] is from the text from [start] to [end], 0 if it's on it. */
+private fun TextLayoutResult.distance(at: Offset, start: Int, end: Int): Float {
+    var distance = Float.POSITIVE_INFINITY
+    forEachPiece(start, end) { line, left, right, _, _ ->
+        val (beside, above) = outside(at, line, left, right)
+        distance = minOf(distance, maxOf(beside, above))
+    }
+    return distance
+}
+
+/** How far [at] is beside the piece from [left] to [right] of a line, and how far above or below it. */
+private fun TextLayoutResult.outside(at: Offset, line: Int, left: Float, right: Float): Offset =
+    Offset(maxOf(left - at.x, at.x - right, 0f), maxOf(getLineTop(line) - at.y, at.y - getLineBottom(line), 0f))
 
 private fun rounded(rect: Rect, radius: Float, left: Boolean, right: Boolean) = Path().apply {
     val round = CornerRadius(radius)
