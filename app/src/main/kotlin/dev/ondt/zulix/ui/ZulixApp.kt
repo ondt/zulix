@@ -171,7 +171,9 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
     val messageFont by hiltViewModel<MessageFontViewModel>().chosen.collectAsStateWithLifecycle()
     val feedLook by hiltViewModel<FeedLookViewModel>().chosen.collectAsStateWithLifecycle()
     val realm by state.session.state.collectAsStateWithLifecycle()
-    val backStack = rememberNavBackStack(bubble?.conversation?.toScreen() ?: Screen.Home)
+    // Starts with what a notification opens, rather than showing the home screen first.
+    val asked = if (bubble == null) request?.let { it.screen ?: it.conversation?.toScreen() } else bubble.conversation.toScreen()
+    val backStack = rememberNavBackStack(*listOfNotNull(Screen.Home.takeIf { bubble == null }, asked).toTypedArray<NavKey>())
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val transforms = remember { ContainerTransform() }
@@ -207,8 +209,11 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
         if (screen == null && conversation == null) return@LaunchedEffect
         // Earlier versions' shortcuts spell out the display name of the empty topic, so this needs the server's settings first.
         val emptyName = realm?.emptyTopicName ?: return@LaunchedEffect
-        while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
-        navigate(screen ?: conversation!!.withEmptyTopic(emptyName).toScreen())
+        val target = screen ?: conversation!!.withEmptyTopic(emptyName).toScreen()
+        if (backStack.lastOrNull() != target) {
+            while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+            navigate(target)
+        }
         onRequestHandled()
     }
 
