@@ -103,9 +103,14 @@ class EmojiPreloader @Inject constructor(
         }
         launch {
             customDone.await()
-            // Again once uploads have come in, as cells then ask for their copies instead.
-            combine(isVisible, customUrls, originals.stored.debounce(WARM_AGAIN_AFTER)) { visible, _, _ -> visible }.filter { it }
-                .collectLatest { warmPicker(session, ::absolute) }
+            // Again once uploads have come in, as cells then ask for their copies instead, and after a reaction of
+            // yours, which counts for Frequently used.
+            combine(
+                isVisible,
+                customUrls,
+                originals.stored.debounce(WARM_AGAIN_AFTER),
+                session.emojiPicks.debounce(WARM_AGAIN_AFTER),
+            ) { visible, _, _, _ -> visible }.filter { it }.collectLatest { warmPicker(session, ::absolute) }
         }
         launch {
             customDone.await()
@@ -172,7 +177,7 @@ class EmojiPreloader @Inject constructor(
     private suspend fun warmPicker(session: ZulipSession, absolute: (String) -> String) {
         val columns = EmojiImages.pickerColumns(context)
         val sections = try {
-            session.emojiSections(columns, EmojiImages.PICKER_FREQUENT_ROWS)
+            session.pickerEmoji(columns, EmojiImages.PICKER_FREQUENT_ROWS)
         } catch (e: Exception) {
             Log.w(TAG, "No emoji list", e)
             return

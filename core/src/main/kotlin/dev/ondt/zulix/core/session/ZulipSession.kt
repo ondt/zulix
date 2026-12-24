@@ -2308,15 +2308,21 @@ class ZulipSession(
         val picks = _emojiPicks.value
         withContext(dispatcher) {
             emojiSections(names, custom, frequentEmoji(reactionsToCount(realm, picks), realm.selfUserId, picks, rowLength, rows))
-        }.also { lastEmojiSections = it }
+        }
     }
 
     /**
-     * What [emojiSections] last answered, for the picker to show from its first frame while it
-     * asks again, as reading the history's reactions takes a moment.
+     * [emojiSections] as long as the picker's, kept as [lastPickerEmoji]. Other lengths aren't kept, or the picker would
+     * grow right after it opens.
+     */
+    suspend fun pickerEmoji(rowLength: Int, rows: Int): List<EmojiSection> = emojiSections(rowLength, rows).also { lastPickerEmoji = it }
+
+    /**
+     * What [pickerEmoji] last answered, for the picker to show from its first frame, as reading the history's reactions
+     * takes a moment.
      */
     @Volatile
-    var lastEmojiSections: List<EmojiSection>? = null
+    var lastPickerEmoji: List<EmojiSection>? = null
         private set
 
     // endregion

@@ -130,17 +130,28 @@ import kotlin.time.Duration.Companion.seconds
 private class Picker(val realm: RealmState, val yours: Set<Emoji>, val onPick: (Emoji) -> Unit, val onShowName: (Emoji) -> Unit)
 
 /**
- * What an emoji picker shows, from its first frame if the session has worked that out before. A
- * view model holds it while the picker is open.
+ * What an emoji picker shows, from its first frame if the session has worked that out before. Then it stays that way
+ * while the picker is open: with a newer order of Frequently used, a tap would land on another emoji. A view model holds
+ * it, and calls [renew] before it opens a picker again.
  */
 @Stable
-class EmojiChoices(session: ZulipSession, scope: CoroutineScope) {
+class EmojiChoices(private val session: ZulipSession, private val scope: CoroutineScope) {
     private var rowLength = 0
-    val sections = ServerContent(scope, session.status, session.lastEmojiSections) {
-        session.emojiSections(rowLength, EmojiImages.PICKER_FREQUENT_ROWS)
+    var sections by mutableStateOf(latest())
+        private set
+
+    private fun latest(): ServerContent<List<EmojiSection>> {
+        val last = session.lastPickerEmoji
+        return ServerContent(scope, session.status, last) { last ?: session.pickerEmoji(rowLength, EmojiImages.PICKER_FREQUENT_ROWS) }
     }
 
-    /** Loads [sections], with Frequently used counted in rows of [rowLength], as long as the picker's. */
+    /** Takes the order the session has by now. */
+    fun renew() {
+        sections.close()
+        sections = latest()
+    }
+
+    /** Loads [sections] if they aren't there, with Frequently used counted in rows of [rowLength], as long as the picker's. */
     fun load(rowLength: Int) {
         this.rowLength = rowLength
         sections.load()

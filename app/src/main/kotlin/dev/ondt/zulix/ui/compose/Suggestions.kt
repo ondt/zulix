@@ -88,7 +88,7 @@ class SuggestionData(
     internal val presence = session.presence
     private val subscribers = mutableStateMapOf<Int, Set<Int>>()
     private val topics = mutableStateMapOf<Int, ShownTopics>()
-    private var sections by mutableStateOf<List<EmojiSection>?>(session.lastEmojiSections)
+    private var sections by mutableStateOf<List<EmojiSection>?>(session.lastPickerEmoji)
     private val fetched = HashSet<Any>()
 
     /** Starts to fetch what [query] needs and isn't there yet. */

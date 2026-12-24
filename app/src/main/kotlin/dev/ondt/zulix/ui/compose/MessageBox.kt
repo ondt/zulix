@@ -237,6 +237,7 @@ fun MessageBox(
     }
 
     fun findEmoji() {
+        emoji.renew()
         // Where the keyboard leaves no room, it's the sheet that reactions have.
         if (with(density) { roomAbove.height - room.fullHeight() < LeastPicker.roundToPx() }) {
             showsEmojiSheet = true
