@@ -1,6 +1,5 @@
 package dev.ondt.zulix.ui.home
 
-import android.content.ClipData
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -13,8 +12,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.ClipEntry
-import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
@@ -32,6 +29,7 @@ import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.SheetDivider
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
+import dev.ondt.zulix.ui.components.rememberCopy
 import dev.ondt.zulix.ui.components.rememberNotYet
 import dev.ondt.zulix.ui.components.topicNameText
 import kotlinx.coroutines.launch
@@ -53,7 +51,7 @@ internal fun TopicSheet(
     onDismiss: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val clipboard = LocalClipboard.current
+    val copy = rememberCopy(R.string.link_copied)
     val notYet = rememberNotYet()
     fun close(then: suspend () -> Unit = {}) {
         scope.launch {
@@ -99,7 +97,12 @@ internal fun TopicSheet(
                         icon = R.drawable.ic_symbol_mark_chat_read,
                     )
                 }
-                if (topic != null) TopicActions(topic, realm, isOpen, link, notYet) { text -> close { clipboard.setClipEntry(text) } }
+                if (topic != null) {
+                    TopicActions(topic, realm, isOpen, link, notYet) {
+                        copy(it)
+                        close()
+                    }
+                }
             }
         }
     }
@@ -115,7 +118,7 @@ private fun TopicActions(
     isOpen: Boolean,
     link: String?,
     notYet: () -> Unit,
-    onCopy: (ClipEntry) -> Unit,
+    onCopy: (String) -> Unit,
 ) {
     // The web app offers it for any topic but the general chat, which has no name to put the check on.
     if (isOpen && topic.topic.isNotEmpty()) {
@@ -128,7 +131,7 @@ private fun TopicActions(
     if (link != null) {
         PlainRow(
             stringResource(R.string.copy_link_to_topic),
-            { onCopy(ClipEntry(ClipData.newPlainText(null, link))) },
+            { onCopy(link) },
             icon = R.drawable.ic_symbol_link,
         )
     }
