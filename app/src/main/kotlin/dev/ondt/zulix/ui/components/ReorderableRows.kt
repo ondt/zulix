@@ -20,7 +20,7 @@ import sh.calvin.reorderable.ReorderableColumn
 import androidx.compose.ui.semantics.onClick as onClickAction
 
 /**
- * Rows of a [Group] to reorder and remove. Drag a handle, or tap it for the same moves in a menu. A
+ * Rows of a [Group] to reorder, and to remove unless [canRemove] is false. Drag a handle, or tap it for the same moves in a menu. A
  * screen reader has them as actions of the row too.
  */
 @Composable
@@ -29,6 +29,7 @@ fun <T> ReorderableRows(
     onChange: (List<T>) -> Unit,
     name: @Composable (T) -> String,
     lead: @Composable (T) -> Unit,
+    canRemove: Boolean = true,
     /** Whether the last one can be removed too. */
     canBeEmpty: Boolean = true,
     onClickLabel: String? = null,
@@ -64,14 +65,16 @@ fun <T> ReorderableRows(
             elevation = if (isDragging) 6.dp else 0.dp,
             verticalAlignment = IconAlignment,
             buttons = {
-                AppIconButton(
-                    R.drawable.ic_symbol_do_not_disturb_on,
-                    stringResource(R.string.remove_tab, title),
-                    { onChange(rows - row) },
-                    enabled = canBeEmpty || rows.size > 1,
-                    tint = ZulixTheme.colors.textMuted,
-                    iconSize = 24.dp,
-                )
+                if (canRemove) {
+                    AppIconButton(
+                        R.drawable.ic_symbol_do_not_disturb_on,
+                        stringResource(R.string.remove_tab, title),
+                        { onChange(rows - row) },
+                        enabled = canBeEmpty || rows.size > 1,
+                        tint = ZulixTheme.colors.textMuted,
+                        iconSize = 24.dp,
+                    )
+                }
                 Box {
                     var isOpen by remember { mutableStateOf(false) }
                     AppIconButton(

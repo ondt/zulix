@@ -16,9 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -40,6 +38,7 @@ import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.IconAlignment
 import dev.ondt.zulix.ui.components.ReorderableRows
+import dev.ondt.zulix.ui.feed.CustomReaction
 import dev.ondt.zulix.ui.feed.EmojiChoices
 import dev.ondt.zulix.ui.feed.EmojiPickerSheet
 import dev.ondt.zulix.ui.feed.EmojiView
@@ -48,8 +47,12 @@ import dev.ondt.zulix.ui.feed.MessageMenu
 import dev.ondt.zulix.ui.feed.QuickReactions
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import java.util.Collections
 import javax.inject.Inject
 
 @HiltViewModel
@@ -60,31 +63,31 @@ class MessageMenuViewModel @Inject constructor(private val menu: MessageMenu, se
     val reactions = menu.reactions
     val tiles = menu.tiles
 
-    /** What each choice gives now, once counted. [QuickReactions.CUSTOM] is left out until it's first chosen. */
-    val previews: StateFlow<Map<QuickReactions, List<Emoji>>> = menu.custom.map { custom ->
-        (QuickReactions.entries - setOfNotNull(QuickReactions.CUSTOM.takeIf { custom == null })).associateWith { menu.emoji(it, session) }
+    private val organizations = session.state.filterNotNull().map { it.customEmoji }.distinctUntilChanged()
+
+    /** The emoji of [QuickReactions.CUSTOM], empty until they're read. */
+    val custom: StateFlow<List<CustomReaction>> = combine(menu.custom.filterNotNull(), organizations) { chosen, _ ->
+        menu.customReactions(chosen, session)
+    }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+
+    /** What each of the other choices gives now, once counted. */
+    val previews: StateFlow<Map<QuickReactions, List<Emoji>>> = organizations.map {
+        (QuickReactions.entries - QuickReactions.CUSTOM).associateWith { menu.emoji(it, session) }
     }.stateIn(viewModelScope, SharingStarted.Lazily, emptyMap())
 
-    fun choose(reactions: QuickReactions) {
-        // Your own list starts from what the row shows now.
-        if (reactions == QuickReactions.CUSTOM && menu.custom.value == null) {
-            chooseCustom(previews.value[menu.reactions.value] ?: menu.quickReactions.value)
-        }
-        menu.choose(reactions)
-    }
-
+    fun choose(reactions: QuickReactions) = menu.choose(reactions)
     fun chooseCustom(emoji: List<Emoji>) = menu.chooseCustom(emoji, login.account)
     fun chooseTiles(tiles: List<MessageAction>) = menu.chooseTiles(tiles)
 
     /** Set while the emoji picker is open. */
     var picking by mutableStateOf<Picking?>(null)
 
-    /** Opens the emoji picker for another emoji in the place of [replaced], or one more. */
-    fun pick(replaced: Emoji?) {
-        picking = Picking(replaced, EmojiChoices(session, viewModelScope))
+    /** Opens the emoji picker for another emoji at [index] of [custom]. */
+    fun pick(index: Int) {
+        picking = Picking(index, EmojiChoices(session, viewModelScope))
     }
 
-    class Picking(val replaced: Emoji?, val choices: EmojiChoices)
+    class Picking(val index: Int, val choices: EmojiChoices)
 }
 
 /** What the menu of a message shows first: its quick reactions and its tiles. */
@@ -94,12 +97,13 @@ fun MessageMenuScreen(onBack: () -> Unit, viewModel: MessageMenuViewModel = hilt
     val reactions by viewModel.reactions.collectAsStateWithLifecycle()
     val previews by viewModel.previews.collectAsStateWithLifecycle()
     val tiles by viewModel.tiles.collectAsStateWithLifecycle()
-    val custom = previews[QuickReactions.CUSTOM].orEmpty()
+    val custom by viewModel.custom.collectAsStateWithLifecycle()
 
     MessageMenuContent(
         realm,
         reactions,
         previews,
+        custom,
         tiles,
         onBack,
         viewModel::choose,
@@ -112,26 +116,21 @@ fun MessageMenuScreen(onBack: () -> Unit, viewModel: MessageMenuViewModel = hilt
         if (now != null) {
             EmojiPickerSheet(
                 now,
-                custom.toSet(),
+                custom.map { it.shown }.toSet(),
                 picking.choices,
-                { viewModel.chooseCustom(custom.with(it, picking.replaced)) },
+                { viewModel.chooseCustom(custom.with(it, picking.index)) },
                 { viewModel.picking = null },
             )
         }
     }
 }
 
-/** With [emoji] in the place of [replaced], or at the end. One that's there already trades places with it. */
-private fun List<Emoji>.with(emoji: Emoji, replaced: Emoji?) = if (replaced == null) {
-    (this + emoji).distinct()
-} else {
-    map {
-        when (it) {
-            replaced -> emoji
-            emoji -> replaced
-            else -> it
-        }
-    }
+/** The chosen ones with [emoji] at [index]. One that's there already trades places with the one it replaces. */
+private fun List<CustomReaction>.with(emoji: Emoji, index: Int): List<Emoji> {
+    val chosen = map { it.chosen }.toMutableList()
+    val before = indexOfFirst { it.shown == emoji }
+    if (before == -1) chosen[index] = emoji else Collections.swap(chosen, before, index)
+    return chosen
 }
 
 @Composable
@@ -139,12 +138,13 @@ fun MessageMenuContent(
     realm: RealmState?,
     reactions: QuickReactions,
     previews: Map<QuickReactions, List<Emoji>>,
+    custom: List<CustomReaction>,
     tiles: List<MessageAction>,
     onBack: () -> Unit,
     onChoose: (QuickReactions) -> Unit,
     onChooseCustom: (List<Emoji>) -> Unit,
-    /** Opens the emoji picker for one to replace, or for one more. */
-    onPickCustom: (Emoji?) -> Unit,
+    /** Opens the emoji picker for the one to replace at this index of [custom]. */
+    onPickCustom: (Int) -> Unit,
     onChooseTiles: (List<MessageAction>) -> Unit,
 ) = SettingsPage(stringResource(R.string.message_menu), onBack) {
     GroupHeading(stringResource(R.string.quick_reactions))
@@ -157,13 +157,11 @@ fun MessageMenuContent(
                 below = {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         choice.summary?.let { Text(stringResource(it)) }
-                        val emoji = previews[choice].orEmpty()
+                        val emoji = if (choice == QuickReactions.CUSTOM) custom.map { it.shown } else previews[choice].orEmpty()
                         val names = emoji.joinToString { it.name }
                         val size = EmojiImages.QUICK_REACTION_DP.dp
-                        if (choice != QuickReactions.CUSTOM || emoji.isNotEmpty()) {
-                            Row(Modifier.heightIn(min = size).semantics { contentDescription = names }, Arrangement.spacedBy(8.dp)) {
-                                if (realm != null) emoji.forEach { EmojiView(it, realm, size) }
-                            }
+                        Row(Modifier.heightIn(min = size).semantics { contentDescription = names }, Arrangement.spacedBy(8.dp)) {
+                            if (realm != null) emoji.forEach { EmojiView(it, realm, size) }
                         }
                     }
                 },
@@ -171,30 +169,22 @@ fun MessageMenuContent(
         }
     }
     val help = if (reactions == QuickReactions.CUSTOM) {
-        stringResource(R.string.quick_reactions_custom_help, QuickReactions.COUNT)
+        stringResource(R.string.quick_reactions_custom_help)
     } else {
         stringResource(R.string.quick_reactions_note)
     }
     GroupNote(help)
-    val custom = previews[QuickReactions.CUSTOM]
-    if (reactions == QuickReactions.CUSTOM && realm != null && custom != null) {
+    if (reactions == QuickReactions.CUSTOM && realm != null) {
         Group {
             ReorderableRows(
                 custom,
-                onChooseCustom,
-                name = { it.name },
-                lead = { EmojiView(it, realm, 24.dp) },
+                { onChooseCustom(it.map(CustomReaction::chosen)) },
+                name = { it.shown.name },
+                lead = { EmojiView(it.shown, realm, 24.dp) },
+                canRemove = false,
                 onClickLabel = stringResource(R.string.quick_reactions_replace),
-                onClick = onPickCustom,
+                onClick = { onPickCustom(custom.indexOf(it)) },
             )
-            if (custom.size < QuickReactions.COUNT) {
-                GroupRow(
-                    stringResource(R.string.quick_reactions_add),
-                    Modifier.semantics { role = Role.Button },
-                    icon = R.drawable.ic_symbol_add_circle,
-                    onClick = { onPickCustom(null) },
-                )
-            }
         }
     }
 

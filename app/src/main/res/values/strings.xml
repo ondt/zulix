@@ -868,8 +868,7 @@
     <string name="quick_reactions_everyone_summary">In downloaded messages only</string>
     <string name="quick_reactions_custom">Custom</string>
     <string name="quick_reactions_custom_summary">The ones you choose, in your order</string>
-    <string name="quick_reactions_custom_help">Up to <xliff:g id="count">%d</xliff:g>. Tap one to replace it.</string>
-    <string name="quick_reactions_add">Add an emoji</string>
+    <string name="quick_reactions_custom_help">Tap one to replace it.</string>
     <string name="quick_reactions_replace">replace it</string>
     <string name="quick_reactions_note">The default set fills up the most used ones when there are too few.</string>
     <string name="quick_actions">Quick actions</string>

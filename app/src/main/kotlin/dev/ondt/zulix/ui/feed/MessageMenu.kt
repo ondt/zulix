@@ -51,8 +51,15 @@ enum class QuickReactions(val id: String, @param:StringRes val title: Int, @para
     companion object {
         /** With the button for all emoji, what fits in one row on a phone 360 dp wide. */
         const val COUNT = 6
+
+        /** What [CUSTOM] shows where nothing was chosen: the keycaps 1 to [COUNT], by their names on the server. */
+        val placeholders = listOf("one", "two", "three", "four", "five", "six")
+            .mapIndexed { i, name -> Emoji(Emoji.UNICODE, "003${i + 1}-20e3", name) }
     }
 }
+
+/** One of the [QuickReactions.CUSTOM] ones: [shown] is a placeholder while the organization doesn't have the [chosen] one. */
+data class CustomReaction(val chosen: Emoji, val shown: Emoji)
 
 /** What the menu of a message shows first. Kept on this phone. */
 @Singleton
@@ -69,7 +76,7 @@ class MessageMenu @Inject constructor(@ApplicationContext context: Context, @App
 
     private val _custom = MutableStateFlow<List<Emoji>?>(null)
 
-    /** The emoji chosen for [QuickReactions.CUSTOM] in this account, or null if none ever were. */
+    /** The emoji chosen for [QuickReactions.CUSTOM] in this account, always [QuickReactions.COUNT], or null until they're read. */
     val custom: StateFlow<List<Emoji>?> = _custom.asStateFlow()
 
     private val _quickReactions = MutableStateFlow(Emoji.popular)
@@ -102,22 +109,33 @@ class MessageMenu @Inject constructor(@ApplicationContext context: Context, @App
         scope.launch { store.edit { it[TILES] = _tiles.value.joinToString(",") { tile -> tile.id } } }
     }
 
-    /** Chooses the emoji of [QuickReactions.CUSTOM] for [account]. */
+    /** Chooses the emoji of [QuickReactions.CUSTOM] for [account]. Placeholders fill them up if there are too few. */
     fun chooseCustom(emoji: List<Emoji>, account: Account) {
-        _custom.value = emoji.distinct().take(QuickReactions.COUNT)
+        _custom.value = filledUp(emoji)
         scope.launch { store.edit { it[customKey(account)] = Json.encodeToString(_custom.value.orEmpty().map(::SavedEmoji)) } }
     }
 
-    /**
-     * What the row shows for [reactions]. The default set fills up the most used ones, but not the
-     * ones you chose, unless you never did.
-     */
+    /** What the row shows for [reactions]. The default set fills up the most used ones, placeholders the ones you chose. */
     suspend fun emoji(reactions: QuickReactions, session: ZulipSession): List<Emoji> = when (reactions) {
         QuickReactions.DEFAULT -> Emoji.popular
         QuickReactions.YOURS -> row(session.mostUsedEmoji(everyone = false))
         QuickReactions.EVERYONES -> row(session.mostUsedEmoji(everyone = true))
-        QuickReactions.CUSTOM -> (_custom.value?.let { session.usableEmoji(it) } ?: Emoji.popular).distinct().take(QuickReactions.COUNT)
+        QuickReactions.CUSTOM -> customReactions(_custom.value ?: QuickReactions.placeholders, session).map { it.shown }
     }
+
+    /**
+     * What to show for the [chosen] ones. One the organization doesn't have stays chosen, as [session] may
+     * only not know it yet.
+     */
+    suspend fun customReactions(chosen: List<Emoji>, session: ZulipSession): List<CustomReaction> {
+        val usable = session.usableEmoji(chosen).associateBy { it }
+        // By code, so that each keeps its placeholder when they're reordered.
+        val standIns = (chosen - usable.keys).sortedBy { it.code }.zip(QuickReactions.placeholders - usable.keys).toMap()
+        return chosen.map { CustomReaction(it, usable[it] ?: standIns.getValue(it)) }
+    }
+
+    private fun filledUp(custom: List<Emoji>) =
+        (custom.distinct().take(QuickReactions.COUNT) + QuickReactions.placeholders).distinct().take(QuickReactions.COUNT)
 
     private fun row(mostUsed: List<Emoji>) = (mostUsed + Emoji.popular).distinct().take(QuickReactions.COUNT)
 
@@ -130,13 +148,14 @@ class MessageMenu @Inject constructor(@ApplicationContext context: Context, @App
      * at most once in [COUNT_AGAIN], a moment after what asked for it. Runs until cancelled.
      */
     suspend fun follow(session: ZulipSession, account: Account) = try {
-        _custom.value = try {
+        val custom = try {
             store.data.first()[customKey(account)]?.let { Json.decodeFromString<List<SavedEmoji>>(it) }?.map { it.emoji }
         } catch (_: IOException) {
             null
         } catch (_: SerializationException) {
             null // from a version that kept them differently
         }
+        _custom.value = filledUp(custom.orEmpty())
         var counted = try {
             store.data.first()[countedKey(account)]?.let { Json.decodeFromString<Counted>(it) }
         } catch (_: IOException) {
