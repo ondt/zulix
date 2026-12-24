@@ -54,7 +54,7 @@ internal val ART_VANDELAY = MadeUpPerson(
         deliveryEmail = "art@example.com",
         timeZone = "America/New_York",
         profile = mapOf(
-            1 to ProfileValue("Importer, exporter", "<p>Importer, exporter</p>"),
+            1 to ProfileValue("Importer/exporter", "<p>Importer/exporter</p>"),
             2 to ProfileValue("Vandelay Industries", "<p>Vandelay Industries</p>"),
         ),
     ),
