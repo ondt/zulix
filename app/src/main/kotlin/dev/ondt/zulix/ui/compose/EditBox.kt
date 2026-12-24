@@ -88,6 +88,7 @@ fun EditBox(
         // Those it notified already don't count again (message_edit.ts save_message_row_edit).
         val isNew = remember(edit.source) { mentionOfEveryone(edit.source.orEmpty()) == null }
         val obstacle = realm.obstacle(to, written, isKnownEmpty = false).takeIf { isNew && it == Obstacle.MAY_NOT_MENTION_EVERYONE }
+        val isSendable = isLoaded && !edit.isSaving && !edit.isDeleted && timeLeft != Duration.ZERO
         MessageBoxOrPreview(
             text,
             MessageBoxUse(
@@ -111,7 +112,7 @@ fun EditBox(
                 },
                 onSend = { onSave(text.markdown) },
                 waitsFor = obstacle?.let { stringResource(it.text) },
-                isSendable = isLoaded && !edit.isSaving && !edit.isDeleted && timeLeft != Duration.ZERO,
+                isSendable = isSendable,
                 drafts = drafts,
                 isReadOnly = !isLoaded || edit.isSaving,
                 sendIcon = {
@@ -131,6 +132,8 @@ fun EditBox(
             header = { EditBanner(edit, timeLeft, text, onCancel, onRetry) },
             notices = checkNotices(text, to, realm, parts.checks, obstacle) {
                 text.question = null
+                // It may have been changed since the question came.
+                if (!isSendable || !realm.isComplete(text)) return@checkNotices
                 parts.state.collapse()
                 onSave(text.markdown)
             },

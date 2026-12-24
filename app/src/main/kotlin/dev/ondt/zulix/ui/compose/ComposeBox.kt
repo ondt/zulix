@@ -106,15 +106,13 @@ internal fun MessageBoxOrPreview(
             },
             onBack = { state.preview = null },
             onSend = {
-                if (!text.hasAllFiles) {
-                    text.explainFiles()
-                } else if (use.isReadyTo(use.purpose)) {
+                if (realm.isComplete(text) && use.isReadyTo(use.purpose)) {
                     state.collapse()
                     keyboard?.hide()
                     use.onSend()
                 }
             },
-            use.isSendable,
+            use.isSendable && realm.charactersLeft(text.markdown) >= 0,
             use.sendIcon,
             waitsFor = whyNotSendable(text) ?: use.waitsFor,
             headers,
@@ -224,13 +222,15 @@ internal fun ComposeBox(
 
     val checked = checkNotices(text, to, realm, parts.checks, obstacle) { question ->
         text.question = null
+        // It may have been changed since the question came.
+        if (!realm.isComplete(text)) return@checkNotices
         if (question.purpose == Purpose.SCHEDULE) return@checkNotices schedule(question.at)
         state.collapse()
         send()
     }
     val unscheduled = (text.notice as? BoxNotice.Unscheduled)?.let { notice ->
         unscheduledNotice(notice.at, isBusy = state.schedule?.isRunning == true, { text.notice = null }) { at ->
-            if (isReadyTo(Purpose.SCHEDULE, at)) schedule(at)
+            if (realm.isComplete(text) && isReadyTo(Purpose.SCHEDULE, at)) schedule(at)
         }
     }
     MessageBoxOrPreview(

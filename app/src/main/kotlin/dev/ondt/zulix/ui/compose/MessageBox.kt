@@ -82,7 +82,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEach
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.compose.Format
-import dev.ondt.zulix.core.compose.characterCount
 import dev.ondt.zulix.core.compose.format
 import dev.ondt.zulix.core.compose.hasListItem
 import dev.ondt.zulix.core.compose.indent
@@ -173,7 +172,7 @@ fun MessageBox(
     val isShort = isShortWindow()
     val navigationBar = with(LocalDensity.current) { room.navigationBar().toDp() }
     val isExpanded = state.isExpanded
-    val left = realm.maxMessageLength - message.markdown.characterCount()
+    val left = realm.charactersLeft(message.markdown)
     val isSendable = use.isSendable && left >= 0
     val suggested = if (use.isReadOnly) null else rememberSuggested(text, state, realm, suggestions)
     var lines by remember { mutableIntStateOf(1) }
@@ -199,8 +198,7 @@ fun MessageBox(
     }
 
     fun send() {
-        if (!isSendable) return
-        if (!message.hasAllFiles) return message.explainFiles()
+        if (!isSendable || !realm.isComplete(message)) return
         if (!use.isReadyTo(use.purpose)) return
         state.isExpanded = false
         use.onSend()
@@ -288,11 +286,7 @@ fun MessageBox(
             Tool.SCHEDULE -> if (isSendable) {
                 state.close()
                 keyboard?.hide()
-                if (!message.hasAllFiles) {
-                    message.explainFiles()
-                } else if (use.isReadyTo(Purpose.SCHEDULE)) {
-                    use.onSchedule?.invoke()
-                }
+                if (realm.isComplete(message) && use.isReadyTo(Purpose.SCHEDULE)) use.onSchedule?.invoke()
             }
 
             Tool.SEND_TO -> {

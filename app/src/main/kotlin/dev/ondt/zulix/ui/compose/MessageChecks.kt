@@ -12,6 +12,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.api.ZulipException
+import dev.ondt.zulix.core.compose.characterCount
 import dev.ondt.zulix.core.compose.mentionOfEveryone
 import dev.ondt.zulix.core.compose.mentions
 import dev.ondt.zulix.core.model.Channel
@@ -93,6 +94,16 @@ internal fun RealmState.asksAboutEveryone(to: Conversation?, text: String): Bool
 
 /** The web app's wildcard_mention_threshold. */
 private const val MANY = 15
+
+/** How many more characters a message with [text] could have. */
+internal fun RealmState.charactersLeft(text: String): Int = maxMessageLength - text.characterCount()
+
+/** Whether the text of [message] can go as it is: not too long, and with all its files. If those are missing, the box says so. */
+internal fun RealmState.isComplete(message: MessageText): Boolean {
+    if (charactersLeft(message.markdown) < 0) return false
+    if (!message.hasAllFiles) message.explainFiles()
+    return message.hasAllFiles
+}
 
 /** Finds out who won't see a message, and does what the notices about it offer. A view model holds it. */
 @Stable
