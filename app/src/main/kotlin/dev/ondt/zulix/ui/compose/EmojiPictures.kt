@@ -20,7 +20,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.util.fastForEach
 import androidx.compose.ui.util.fastForEachIndexed
 import dev.ondt.zulix.core.compose.findEmojiCharacters
@@ -50,6 +49,8 @@ internal class EmojiInText(context: Context) {
  * The emoji in the text of [message], each drawn where that is as it will be in the sent message: those among its
  * characters, for which [emoji] looks, and those that are one character for a name. They belong under the text field, which
  * draws its cursor and what's selected over them.
+ *
+ * Drawn by hand as Compose's text fields have no inline content. DrawAnnotation could do it once they take it.
  */
 @Composable
 internal fun EmojiPictures(
@@ -139,11 +140,7 @@ private class EmojiPlaces(private val sizes: PillSizes) {
         val start = layout.getLineStart(line)
         val text = layout.layoutInput.text.text.substring(start, layout.getLineEnd(line))
 
-        val isRtl = layout.layoutInput.layoutDirection == LayoutDirection.Rtl
-
-        fun left() = layout.getBoundingBox(at).let { room ->
-            (if (isRtl) room.right - sizes.cursorWidth - pixels else room.left + sizes.cursorWidth).roundToInt().toFloat()
-        }
+        fun left() = sizes.leftOf(at, pixels, layout).roundToInt().toFloat()
         // A file's name can get another width.
         val left = if (text.any { it in FILE_CHARACTERS }) {
             left()
@@ -151,13 +148,7 @@ private class EmojiPlaces(private val sizes: PillSizes) {
             if (byLine.size > MOST_LINES) byLine.clear()
             byLine.getOrPut(text to layout.getParagraphDirection(at)) { HashMap() }.getOrPut(at - start, ::left)
         }
-        // The field keeps the cursor behind the last one of a full line inside, so that needs the room there.
-        val inside = if (isRtl) {
-            left.coerceAtLeast(sizes.cursorWidth.toFloat())
-        } else {
-            left.coerceAtMost((layout.size.width - sizes.cursorWidth - pixels).toFloat())
-        }
-        return Offset(inside, ((layout.getLineTop(line) + layout.getLineBottom(line) - pixels) / 2).roundToInt().toFloat())
+        return Offset(left, ((layout.getLineTop(line) + layout.getLineBottom(line) - pixels) / 2).roundToInt().toFloat())
     }
 
     private companion object {

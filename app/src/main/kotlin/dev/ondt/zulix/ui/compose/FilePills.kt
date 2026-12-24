@@ -77,6 +77,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -120,8 +121,8 @@ internal class PillSizes(
     fun widthOf(file: AttachedFile): Float = with(density) {
         val label = measurer.measure(file.label, style, maxLines = 1, softWrap = false).size.width
         val whole = label + 1 + PillIcon.toPx() + PillGap.toPx() + PillStart.toPx() + PillEnd.toPx()
-        // Longer ones end in dots.
-        if (width > 0) whole.coerceAtMost(width - 1f) else whole
+        // Longer ones end in dots. The cursor has room before and after them.
+        if (width > 0) whole.coerceAtMost(width - cursorWidth * 2f) else whole
     }
 
     fun space(file: AttachedFile, isAlone: Boolean): SpanStyle {
@@ -130,7 +131,7 @@ internal class PillSizes(
             Color.Transparent,
             with(density) { height.toSp() },
             fontFamily = FileSpace,
-            textGeometricTransform = TextGeometricTransform(scaleX = widthOf(file) / height),
+            textGeometricTransform = TextGeometricTransform(scaleX = (cursorWidth + widthOf(file)) / height),
         )
     }
 
@@ -139,9 +140,20 @@ internal class PillSizes(
 
     /**
      * That of the text field's cursor, which it draws from its place on, over the start of what follows. Many pictures
-     * fill their whole square, and some have the cursor's color, so each has this much room before it.
+     * fill their whole square, and some have the cursor's color, so each has this much room before it, and so has a file.
      */
     val cursorWidth: Int = with(density) { ceil(CursorWidth.toPx()).toInt() }
+
+    /** Where what's drawn for the character [at] starts, if it's this [wide]: after the room for the cursor. */
+    fun leftOf(at: Int, wide: Int, layout: TextLayoutResult): Float {
+        val room = layout.getBoundingBox(at)
+        // The field keeps the cursor behind the last one of a full line inside, so that needs the room there.
+        return if (layout.layoutInput.layoutDirection == LayoutDirection.Rtl) {
+            (room.right - cursorWidth - wide).coerceAtLeast(cursorWidth.toFloat())
+        } else {
+            (room.left + cursorWidth).coerceAtMost((layout.size.width - cursorWidth - wide).toFloat())
+        }
+    }
 
     private val emojiRoom = (cursorWidth + emojiWidth).toFloat()
 
@@ -286,7 +298,7 @@ internal fun FilePills(
                     val actions = fileActions(message, character)
                     val name = fileDescription(file, index, files.size)
                     val state = stateDescription(file)
-                    val corner by rememberUpdatedState { corner(layout(), character, message, scroll) }
+                    val corner by rememberUpdatedState { corner(layout(), character, message, sizes, scroll) }
                     Box(
                         Modifier.alpha(if (dragged?.character == character) 0.38f else 1f)
                             .pointerInput(character, isEnabled) {
@@ -372,7 +384,7 @@ internal fun FilePills(
         }
         layout(constraints.maxWidth, constraints.maxHeight) {
             pills.fastForEachIndexed { index, pill ->
-                val corner = corner(result, files[index].first, message, scroll) ?: return@fastForEachIndexed
+                val corner = corner(result, files[index].first, message, sizes, scroll) ?: return@fastForEachIndexed
                 pill.place(corner.x.roundToInt(), corner.y.roundToInt())
             }
             dragged?.let { now ->
@@ -383,11 +395,12 @@ internal fun FilePills(
 }
 
 /** Where the pill of [character] starts, in what's seen of the text. */
-private fun corner(result: TextLayoutResult?, character: Char, message: MessageText, scroll: ScrollState): Offset? {
-    if (result == null || message.file(character) == null) return null
+private fun corner(result: TextLayoutResult?, character: Char, message: MessageText, sizes: PillSizes, scroll: ScrollState): Offset? {
+    val file = message.file(character)
+    if (result == null || file == null) return null
     val at = result.layoutInput.text.text.indexOf(character)
     if (at < 0) return null
-    return Offset(result.getBoundingBox(at).left, result.getLineTop(result.getLineForOffset(at)) - scroll.value)
+    return Offset(sizes.leftOf(at, sizes.widthOf(file).toInt(), result), result.getLineTop(result.getLineForOffset(at)) - scroll.value)
 }
 
 /** Between two lines near their edges, or else between the words under the finger. */
