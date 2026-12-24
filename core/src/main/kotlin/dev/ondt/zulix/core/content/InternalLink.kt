@@ -150,9 +150,10 @@ private fun encodeOperand(operand: String): String =
  * [url] made absolute against your server, as a browser on its pages does: the server writes
  * "user_uploads/…" without a leading slash. The base gets a "/" path first, because Android's
  * java.net.URI resolves against "https://host" by gluing the two ("https://hostuser_uploads/…").
+ * It never names a login, see [withoutLogin].
  */
 fun resolveRealmUrl(realmUrl: String, url: String): String =
-    runCatching { URI(realmUrl.trimEnd('/') + "/").resolve(url).toString() }.getOrDefault(url)
+    runCatching { URI(realmUrl.trimEnd('/') + "/").resolve(url).toString() }.getOrDefault(url).withoutLogin()
 
 fun isSameOrigin(a: String, b: String): Boolean = runCatching { origin(a) == origin(b) }.getOrDefault(false)
 

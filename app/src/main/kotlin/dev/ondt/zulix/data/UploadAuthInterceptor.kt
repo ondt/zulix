@@ -17,7 +17,7 @@ import javax.inject.Inject
 class UploadAuthInterceptor @Inject constructor(private val accounts: AccountStore) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
-        val userId = loginIn(request.url.fragment) ?: return chain.proceed(request)
+        val userId = loginIn(request.url.encodedFragment) ?: return chain.proceed(request)
         val account = runBlocking { accounts.all() } // in memory
             .find { it.userId == userId && !it.hasEnded && sendsLoginTo(request.url.toString(), it.realmUrl) }
             ?: return chain.proceed(request)

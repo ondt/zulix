@@ -1,5 +1,6 @@
 package dev.ondt.zulix.data
 
+import dev.ondt.zulix.core.content.resolveRealmUrl
 import dev.ondt.zulix.core.content.withLoginOf
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -71,8 +72,23 @@ class UploadAuthTest {
     @Test fun `a message can't have the login sent to another server`() {
         // Its writer may know how addresses name logins.
         val foreign = greenhouse.realmUrl + upload + addressFor(onCall).substringAfter(upload)
-        assertEquals(foreign, withLoginOf(foreign, acme.realmUrl, acme.userId))
+        assertEquals(greenhouse.realmUrl + upload, withLoginOf(foreign, acme.realmUrl, acme.userId))
         assertNull(loginSeen(foreign, greenhouseServer))
+    }
+
+    @Test fun `a message in one organization can't use the login of another`() {
+        val foreign = addressFor(greenhouse)
+        val ways = listOf(foreign, foreign.replace("login-of", "login%2Dof"), foreign.replace("login-of", "log\tin-of"), foreign.replace("#", "#\n"))
+        for (address in ways) {
+            val resolved = resolveRealmUrl(acme.realmUrl, address)
+            assertNull(address, loginSeen(resolved, greenhouseServer))
+            assertNull(address, loginSeen(withLoginOf(resolved, acme.realmUrl, acme.userId), greenhouseServer))
+        }
+        // Nor on its own server that of someone else.
+        val own = withLoginOf(resolveRealmUrl(acme.realmUrl, "$upload#login-of-${onCall.userId}"), acme.realmUrl, acme.userId)
+        assertEquals(acme.header, loginSeen(own, acmeServer))
+        // Any other place in a page stays.
+        assertEquals("https://example.com/page#part", resolveRealmUrl(acme.realmUrl, "https://example.com/page#part"))
     }
 
     @Test fun `the login doesn't follow a redirect to another server`() {

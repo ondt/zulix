@@ -82,9 +82,18 @@ fun sendsLoginTo(url: String, realmUrl: String): Boolean {
  * which the caches of pictures tell the two apart.
  */
 fun withLoginOf(url: String, realmUrl: String, userId: Int): String =
-    if (sendsLoginTo(url, realmUrl)) "${url.substringBefore('#')}#$LOGIN$userId" else url
+    if (sendsLoginTo(url, realmUrl)) "${url.substringBefore('#')}#$LOGIN$userId" else url.withoutLogin()
 
-/** The user ID that [withLoginOf] put into an address with this [fragment], or null. */
+/**
+ * Without the part after # if that could name a login. Only the app itself may say whose login to use, never an address that a server
+ * or a message has. Parsers of addresses drop line breaks and tabs, so those don't hide it.
+ */
+fun String.withoutLogin(): String {
+    val fragment = substringAfter('#', "")
+    return if (LOGIN in fragment.filterNot { it.isWhitespace() || it.isISOControl() }) substringBefore('#') else this
+}
+
+/** The user ID that [withLoginOf] put into an address with this [fragment], as it's written there, or null. */
 fun loginIn(fragment: String?): Int? = fragment?.takeIf { it.startsWith(LOGIN) }?.removePrefix(LOGIN)?.toIntOrNull()
 
 private const val LOGIN = "login-of-"
