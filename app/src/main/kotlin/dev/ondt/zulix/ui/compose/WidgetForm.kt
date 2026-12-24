@@ -24,7 +24,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,7 +34,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -52,6 +50,7 @@ import dev.ondt.zulix.core.compose.todoMessage
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.AppMenu
+import dev.ondt.zulix.ui.components.DraggableColumn
 import dev.ondt.zulix.ui.components.FormField
 import dev.ondt.zulix.ui.components.JoinedFields
 import dev.ondt.zulix.ui.components.MainButton
@@ -59,11 +58,9 @@ import dev.ondt.zulix.ui.components.MenuAction
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.TextAction
-import dev.ondt.zulix.ui.components.holdScroll
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
-import sh.calvin.reorderable.ReorderableColumn
 
 /** What a [WidgetForm] makes, with the words for it. */
 enum class Widget(
@@ -99,11 +96,6 @@ class WidgetForm(val widget: Widget) {
 
         /** Only a task has one. */
         val description = TextFieldState()
-        internal val focus = FocusRequester()
-        internal var isInUse = false
-
-        /** A moved row is a new one for the screen, which has to get the keyboard again. */
-        internal var takesFocus = false
 
         val lacksName get() = name.text.isBlank() && description.text.isNotBlank()
     }
@@ -122,9 +114,9 @@ class WidgetForm(val widget: Widget) {
             Widget.TODO_LIST -> todoMessage(title.text.toString(), rows.map { it.name.text.toString() to it.description.text.toString() })
         }
 
-    fun move(from: Int, to: Int) {
-        rows.forEach { it.takesFocus = it.isInUse }
-        rows.add(to, rows.removeAt(from))
+    fun reorder(order: List<Row>) {
+        rows.clear()
+        rows += order
     }
 
     fun remove(row: Row) {
@@ -132,11 +124,8 @@ class WidgetForm(val widget: Widget) {
         if (rows.isEmpty()) rows += Row()
     }
 
-    /** Whether the row at [index] can be anywhere else. The last one stays the last while it's empty, for the next one to write. */
-    fun canMove(index: Int, to: Int = index): Boolean {
-        val last = if (rows.last().name.text.isEmpty()) rows.lastIndex - 1 else rows.lastIndex
-        return index in 0..last && to in 0..last && last > 0
-    }
+    /** How many rows can change places. The last one stays the last while it's empty, for the next one to write. */
+    val movable get() = if (rows.last().name.text.isEmpty()) rows.size - 1 else rows.size
 }
 
 /** Asks for a poll or a to-do list, which [onAdd] then gets as the message for it. */
@@ -207,62 +196,50 @@ internal fun FormButtons(action: String, onAct: () -> Unit, isEnabled: Boolean, 
 }
 
 @Composable
-private fun Rows(form: WidgetForm) = ReorderableColumn(
-    form.rows.toList(),
-    onSettle = { from, to -> if (form.canMove(from)) form.move(from, if (form.canMove(from, to)) to else to - 1) },
-    Modifier.fillMaxWidth(),
-    verticalArrangement = Arrangement.spacedBy(RowGap),
-) { index, row, _ ->
-    key(row) {
-        LaunchedEffect(row) {
-            snapshotFlow { row.name.text.toString() }.drop(1).collect {
-                if (it.isNotEmpty() && row === form.rows.lastOrNull()) form.rows += WidgetForm.Row()
-            }
+private fun Rows(form: WidgetForm) = DraggableColumn(form.rows.toList(), form::reorder, RowGap, form.movable) { index, row ->
+    LaunchedEffect(row) {
+        snapshotFlow { row.name.text.toString() }.drop(1).collect {
+            if (it.isNotEmpty() && row === form.rows.lastOrNull()) form.rows += WidgetForm.Row()
         }
-        LaunchedEffect(row) {
-            if (row.takesFocus) row.focus.requestFocus()
-            row.takesFocus = false
+    }
+    val name = stringResource(form.widget.row, index + 1)
+    val canMove = form.movable > 1 && index < form.movable
+    val moves = listOf(
+        Triple(stringResource(R.string.move_up), R.drawable.ic_symbol_arrow_upward, index - 1),
+        Triple(stringResource(R.string.move_down), R.drawable.ic_symbol_arrow_downward, index + 1),
+    )
+    val actions = moves.filter { (_, _, to) -> canMove && to in 0..<form.movable }.map { (label, _, to) ->
+        CustomAccessibilityAction(label) {
+            moveTo(to)
+            true
         }
-        val name = stringResource(form.widget.row, index + 1)
-        val moves = listOf(
-            Triple(stringResource(R.string.move_up), R.drawable.ic_symbol_arrow_upward, index - 1),
-            Triple(stringResource(R.string.move_down), R.drawable.ic_symbol_arrow_downward, index + 1),
-        )
-        val actions = moves.filter { (_, _, to) -> form.canMove(index, to) }.map { (label, _, to) ->
-            CustomAccessibilityAction(label) {
-                form.move(index, to)
-                true
-            }
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = SheetMargin - ButtonInset)) {
+        Box(Modifier.height(FieldHeight), Alignment.Center) {
+            var isOpen by remember { mutableStateOf(false) }
+            AppIconButton(
+                R.drawable.ic_symbol_drag_indicator,
+                stringResource(R.string.move_action, name),
+                { isOpen = true },
+                Modifier.dragHandle(canMove),
+                enabled = canMove,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            AppMenu(
+                isOpen,
+                { isOpen = false },
+                moves.map { (label, icon, to) -> MenuAction(label, icon, to in 0..<form.movable) { moveTo(to) } },
+            )
         }
-        ReorderableItem {
-            Row(Modifier.fillMaxWidth().padding(horizontal = SheetMargin - ButtonInset)) {
-                Box(Modifier.height(FieldHeight), Alignment.Center) {
-                    var isOpen by remember { mutableStateOf(false) }
-                    AppIconButton(
-                        R.drawable.ic_symbol_drag_indicator,
-                        stringResource(R.string.move_action, name),
-                        { isOpen = true },
-                        Modifier.holdScroll(isHandle = true).draggableHandle(),
-                        enabled = form.canMove(index),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    AppMenu(
-                        isOpen,
-                        { isOpen = false },
-                        moves.map { (label, icon, to) -> MenuAction(label, icon, form.canMove(index, to)) { form.move(index, to) } },
-                    )
-                }
-                Column(Modifier.weight(1f)) { RowFields(form, row, name, actions) }
-                Box(Modifier.height(FieldHeight), Alignment.Center) {
-                    AppIconButton(
-                        R.drawable.ic_symbol_delete,
-                        stringResource(R.string.remove_tab, name),
-                        { form.remove(row) },
-                        enabled = form.rows.size > 1 || row.name.text.isNotEmpty(),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+        Column(Modifier.weight(1f)) { RowFields(form, row, name, actions) }
+        Box(Modifier.height(FieldHeight), Alignment.Center) {
+            AppIconButton(
+                R.drawable.ic_symbol_delete,
+                stringResource(R.string.remove_tab, name),
+                { form.remove(row) },
+                enabled = form.rows.size > 1 || row.name.text.isNotEmpty(),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -274,7 +251,7 @@ private fun RowFields(form: WidgetForm, row: WidgetForm.Row, name: String, actio
         FormField(
             row.name,
             label = null,
-            Modifier.fillMaxWidth().focusRequester(row.focus).onFocusChanged { row.isInUse = it.isFocused }.semantics {
+            Modifier.fillMaxWidth().semantics {
                 contentDescription = name
                 customActions = actions
             },

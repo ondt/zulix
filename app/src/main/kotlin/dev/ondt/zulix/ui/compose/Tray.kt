@@ -127,7 +127,7 @@ private fun Tiles(
                     isDragging,
                     interactions,
                     { onUse(tool) },
-                    Modifier.holdScroll(isHandle = false).longPressDraggableHandle(
+                    Modifier.holdScroll().longPressDraggableHandle(
                         onDragStarted = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
                         onDragStopped = { onOrder(tools) },
                         interactionSource = interactions,
