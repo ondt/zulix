@@ -179,9 +179,9 @@ class AppTest {
         start()
         tap("Channels")
         tap("engineering")
-        waitFor(hasContentDescription("Feed"))
+        waitFor(hasContentDescription("View"))
         shoot("topics")
-        compose.onNodeWithContentDescription("Feed").performClick()
+        compose.onNodeWithContentDescription("View").performClick()
         waitFor("Found it.")
         shoot("channel_feed")
         val lowest = compose.onAllNodes(hasAnyAncestor(isList)).let { nodes ->
@@ -195,8 +195,8 @@ class AppTest {
         start()
         tap("Channels")
         tap("engineering")
-        waitFor(hasContentDescription("Feed"))
-        compose.onNodeWithContentDescription("Feed").performClick()
+        waitFor(hasContentDescription("View"))
+        compose.onNodeWithContentDescription("View").performClick()
         waitFor("Found it.")
         assumeTrue(covered(Type.tappableElement()).bottom > 0)
         assertEquals((screen.bottom - navigationBar).value, bounds(isList).bottom.value, 1f)
@@ -280,8 +280,9 @@ class AppTest {
         compose.onNodeWithText("production").assertDoesNotExist() // muted channel
         // The text itself: in the merged tree these would be whole rows, which all start at the edge.
         fun start(name: String) = compose.onAllNodesWithText(name, useUnmergedTree = true).onFirst().getUnclippedBoundsInRoot().left.value
-        assertEquals(start("engineering"), start("flaky CI"), 0.5f)
         assertEquals(start("engineering"), start("Aaron Novák"), 0.5f)
+        // Topics start at the margin, like their channel's icon.
+        assertTrue(start("flaky CI") < start("engineering"))
     }
 
     @Test fun everyTabOpens() {
@@ -386,9 +387,9 @@ class AppTest {
         waitFor("flaky CI")
         tap("Channels")
         tap("engineering")
-        waitFor(hasContentDescription("Feed"))
+        waitFor(hasContentDescription("View"))
         shoot("topics")
-        compose.onNodeWithContentDescription("Feed").performClick()
+        compose.onNodeWithContentDescription("View").performClick()
         waitFor("Found it.")
         shoot("channel_feed")
     }
@@ -804,9 +805,9 @@ class AppTest {
 
     private fun press(description: String) = compose.onNodeWithContentDescription(description).performClick()
 
-    /** From left to right. */
+    /** Their names from left to right. The number of unread messages comes after the name. */
     private fun tabs() = compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).fetchSemanticsNodes()
-        .sortedBy { it.positionInRoot.x }.map { it.config[SemanticsProperties.Text].last().text }
+        .sortedBy { it.positionInRoot.x }.map { it.config[SemanticsProperties.Text].first().text }
 
     private fun openCustomizeTabs() {
         tap("More")
