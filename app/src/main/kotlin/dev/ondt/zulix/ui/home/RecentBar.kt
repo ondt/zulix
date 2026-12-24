@@ -76,7 +76,7 @@ private fun setFilters(ui: RecentUiState, viewModel: RecentViewModel): List<SetF
         if (filters.folder != FolderFilter.Any) {
             add(SetFilter(R.drawable.ic_symbol_folder, folderName(filters.folder, ui.realm)) { viewModel.setFolder(FolderFilter.Any) })
         } else if (filters.includeDms) {
-            add(SetFilter(R.drawable.ic_symbol_chat, stringResource(R.string.recent_with_dms)) { viewModel.setIncludeDms(false) })
+            add(SetFilter(R.drawable.ic_symbol_group, stringResource(R.string.recent_with_dms)) { viewModel.setIncludeDms(false) })
         }
         if (filters.participated) {
             add(SetFilter(R.drawable.ic_symbol_person, stringResource(R.string.recent_took_part)) { viewModel.setParticipated(false) })

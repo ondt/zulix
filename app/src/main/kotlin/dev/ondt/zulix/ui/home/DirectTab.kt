@@ -173,7 +173,7 @@ internal fun DirectTab(
                 when {
                     query.isNotEmpty() -> NothingHere(R.drawable.ic_symbol_filter_alt, R.string.direct_none_found)
                     isOnlyUnread -> NothingHere(R.drawable.ic_symbol_done_all, R.string.direct_nothing_unread)
-                    else -> NothingHere(R.drawable.ic_symbol_chat, R.string.direct_empty)
+                    else -> NothingHere(R.drawable.ic_symbol_group, R.string.direct_empty)
                 }
             }
         }

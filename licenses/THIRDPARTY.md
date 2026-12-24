@@ -211,7 +211,7 @@ Copyright: Google LLC
 License: Apache-2.0 (Apache-2.0.txt)
 Comment: Paths unchanged. The file is named after the symbol: add_circle, add_reaction, alarm,
  alternate_email, arrow_back, arrow_downward, arrow_drop_down, arrow_upward, attach_file,
- bug_report, calendar_today, chat, chat_bubble, chat_paste_go, check, chevron_right, close,
+ bug_report, calendar_today, chat_bubble, chat_paste_go, check, chevron_right, close,
  cloud_off, content_copy, contract, database, dataset_linked, delete, description,
  directions_car, do_not_disturb_on, done_all, download, drag_indicator, eco, edit, edit_note,
  edit_square, error, filter_alt, flag, folder, format_align_left, format_quote, group, history,
@@ -227,7 +227,7 @@ Files: app/src/main/res/drawable/ic_symbol_*_selected.xml, ic_symbol_*_filled.xm
 Source: Material Symbols Rounded (https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsrounded/<name>/fill1/24px.svg, or wght600 in place of fill1)
 Copyright: Google LLC
 License: Apache-2.0 (Apache-2.0.txt)
-Comment: Paths unchanged. Filled: add_reaction, chat, inbox, pause, play_arrow, schedule, send, star, topic.
+Comment: Paths unchanged. Filled: add_reaction, group, inbox, pause, play_arrow, schedule, send, star, topic.
   Weight 600: alternate_email, edit_note, format_align_left, menu, search, tag.
 ```
 

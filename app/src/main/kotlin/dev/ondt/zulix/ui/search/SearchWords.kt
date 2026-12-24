@@ -145,8 +145,7 @@ internal val OpenOperator.icon: Int
         "channel", "channels" -> R.drawable.ic_symbol_tag
         "topic" -> R.drawable.ic_symbol_topic
         "sender" -> R.drawable.ic_symbol_person
-        "dm" -> R.drawable.ic_symbol_chat
-        "dm-including" -> R.drawable.ic_symbol_group
+        "dm", "dm-including" -> R.drawable.ic_symbol_group
         "mentions" -> R.drawable.ic_symbol_alternate_email
         "date" -> R.drawable.ic_symbol_calendar_today
         else -> R.drawable.ic_symbol_search
@@ -162,7 +161,7 @@ internal val HasKind.icon: Int
 
 @DrawableRes
 internal fun IsKind.icon(isNegated: Boolean): Int = when (this) {
-    IsKind.DM -> R.drawable.ic_symbol_chat
+    IsKind.DM -> R.drawable.ic_symbol_group
     IsKind.STARRED -> R.drawable.ic_symbol_star
     IsKind.MENTIONED -> R.drawable.ic_symbol_alternate_email
     IsKind.FOLLOWED -> R.drawable.ic_follow

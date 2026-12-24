@@ -206,7 +206,7 @@ private fun PickPerson(realm: RealmState, viewModel: SearchViewModel, onPick: (L
                     ),
                     PickerChoice(
                         if (isSelf) R.string.search_self_direct else R.string.search_person_direct,
-                        R.drawable.ic_symbol_chat,
+                        R.drawable.ic_symbol_group,
                         SearchTerm.Dm(listOf(person)),
                     ),
                     PickerChoice(R.string.search_person_group, R.drawable.ic_symbol_group, SearchTerm.DmIncluding(listOf(person)))

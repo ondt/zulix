@@ -327,7 +327,7 @@ private fun InboxDirectHeader(
 ) = InboxHeader(
     stringResource(R.string.section_direct),
     modifier.foldState(isFolded).clickable(onClickLabel = foldLabel(isFolded), onClick = onFold),
-    icon = { AppIcon(R.drawable.ic_symbol_chat, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+    icon = { AppIcon(R.drawable.ic_symbol_group, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
     arrow = { FoldArrow(isFolded, onFold = null) },
 ) {
     if (rows.any { it.hasMention }) MentionMark()
