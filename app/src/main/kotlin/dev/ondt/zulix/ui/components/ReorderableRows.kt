@@ -1,5 +1,7 @@
 package dev.ondt.zulix.ui.components
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.ListItemDefaults
@@ -10,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
@@ -79,7 +82,7 @@ fun <T> ReorderableRows(
                         R.drawable.ic_symbol_drag_indicator,
                         stringResource(R.string.move_action, title),
                         { isOpen = true },
-                        Modifier.draggableHandle(),
+                        Modifier.holdScroll(isHandle = true).draggableHandle(),
                         enabled = rows.size > 1,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -93,6 +96,31 @@ fun <T> ReorderableRows(
                 }
             },
         )
+    }
+}
+
+/**
+ * Goes before the modifier that makes something draggable inside a list that scrolls, and keeps the list still until the finger
+ * is up. Without it the list scrolls at once by all the way the finger has gone: Compose's drag detector doesn't consume events
+ * in which the finger rests, and a list takes over a drag whose events nobody consumes.
+ *
+ * With [isHandle], which is for what's dragged without a long press, the list can't be scrolled from here at all. Rows that change
+ * while a finger is on a handle end its drag, or keep it from beginning.
+ */
+fun Modifier.holdScroll(isHandle: Boolean) = pointerInput(isHandle) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        var isHeld = false
+        do {
+            val changes = awaitPointerEvent().changes
+            // The modifier after this one gets each event first. It consumes the one its drag begins with, as soon as the finger
+            // has gone far enough, and gives up if anything is consumed before that.
+            isHeld = isHeld || changes.any {
+                it.isConsumed ||
+                    (isHandle && it.id == down.id && (it.position - down.position).getDistance() > viewConfiguration.touchSlop)
+            }
+            if (isHeld) changes.forEach { it.consume() }
+        } while (changes.any { it.pressed })
     }
 }
 

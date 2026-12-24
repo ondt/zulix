@@ -59,6 +59,7 @@ import dev.ondt.zulix.ui.components.MenuAction
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.TextAction
+import dev.ondt.zulix.ui.components.holdScroll
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
@@ -241,7 +242,7 @@ private fun Rows(form: WidgetForm) = ReorderableColumn(
                         R.drawable.ic_symbol_drag_indicator,
                         stringResource(R.string.move_action, name),
                         { isOpen = true },
-                        Modifier.draggableHandle(),
+                        Modifier.holdScroll(isHandle = true).draggableHandle(),
                         enabled = form.canMove(index),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

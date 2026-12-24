@@ -49,6 +49,7 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.ChoiceGroup
 import dev.ondt.zulix.ui.components.FloatingElevation
+import dev.ondt.zulix.ui.components.holdScroll
 import dev.ondt.zulix.ui.components.isLargeFont
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyGridState
@@ -126,7 +127,7 @@ private fun Tiles(
                     isDragging,
                     interactions,
                     { onUse(tool) },
-                    Modifier.longPressDraggableHandle(
+                    Modifier.holdScroll(isHandle = false).longPressDraggableHandle(
                         onDragStarted = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
                         onDragStopped = { onOrder(tools) },
                         interactionSource = interactions,
