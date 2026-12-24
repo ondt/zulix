@@ -14,10 +14,12 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TimeInput
+import androidx.compose.material3.TimeInputDefaults
 import androidx.compose.material3.TimePicker
-import androidx.compose.material3.TimePickerDialog
+import androidx.compose.material3.TimePickerDefaults
 import androidx.compose.material3.TimePickerDialogDefaults
 import androidx.compose.material3.TimePickerDisplayMode
+import androidx.compose.material3.VibrantTimePickerDialog
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,6 +30,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
@@ -53,15 +56,16 @@ import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.SmallSpinner
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.errorMessage
+import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.components.windowHeight
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.home.loadingSemantics
+import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
-import kotlinx.coroutines.delay
 
 /** What you've filled in to be reminded of [message]. */
 @Stable
@@ -207,7 +211,7 @@ private fun PickTime(form: ReminderForm, now: Instant, onPick: (Instant) -> Unit
     val mode = if (showsClock && hasRoomForClock) TimePickerDisplayMode.Picker else TimePickerDisplayMode.Input
     val at = date.atTime(state.hour, state.minute).atZone(ZoneId.systemDefault()).toInstant()
     val isTooSoon = at < now + SuggestedTime.MINIMUM_DELAY
-    TimePickerDialog(
+    VibrantTimePickerDialog(
         onDismissRequest = { form.picking = null },
         confirmButton = {
             TextAction(stringResource(R.string.remind_ok), {
@@ -215,7 +219,6 @@ private fun PickTime(form: ReminderForm, now: Instant, onPick: (Instant) -> Unit
                 onPick(at)
             }, enabled = !isTooSoon)
         },
-        title = { TimePickerDialogDefaults.Title(mode) },
         modeToggleButton = if (hasRoomForClock) {
             { TimePickerDialogDefaults.DisplayModeToggle({ showsClock = !showsClock }, mode) }
         } else {
@@ -228,14 +231,20 @@ private fun PickTime(form: ReminderForm, now: Instant, onPick: (Instant) -> Unit
             })
         },
     ) {
-        if (mode == TimePickerDisplayMode.Picker) TimePicker(state) else TimeInput(state)
-        if (isTooSoon) {
-            Text(
-                stringResource(R.string.remind_too_soon, SuggestedTime.MINIMUM_DELAY.toMinutes()),
-                Modifier.widthIn(max = 256.dp).padding(bottom = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall,
-            )
+        // The dialog is as wide as this, and without AM and PM that's too narrow for the buttons in large text.
+        Column(Modifier.widthIn(min = if (isLargeFont()) 256.dp else 0.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            when (mode) {
+                TimePickerDisplayMode.Picker -> TimePicker(state, TimePickerDefaults.shapes())
+                else -> TimeInput(state, TimeInputDefaults.shapes())
+            }
+            if (isTooSoon) {
+                Text(
+                    stringResource(R.string.remind_too_soon, SuggestedTime.MINIMUM_DELAY.toMinutes()),
+                    Modifier.widthIn(max = 256.dp).padding(bottom = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
         }
     }
 }
