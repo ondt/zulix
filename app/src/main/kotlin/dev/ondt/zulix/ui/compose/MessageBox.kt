@@ -49,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.GraphicsLayerScope
@@ -523,7 +524,10 @@ fun MessageBox(
             CompositionLocalProvider(LocalClipboard provides remember(clipboard, message) { MessageClipboard(clipboard, message) }) {
                 BasicTextField(
                     text,
-                    Modifier.focusRequester(focus).contentReceiver(receiver)
+                    Modifier.focusRequester(focus)
+                        // Something else wants to write in the message, such as an answer. What's typed must not go there unseen.
+                        .onFocusChanged { if (it.isFocused) state.finding = null }
+                        .contentReceiver(receiver)
                         .onPreviewKeyEvent { event ->
                             val isEnter = event.key == Key.Enter || event.key == Key.NumPadEnter
                             (isEnter && message.isEnterForEmoji(event.nativeKeyEvent.downTime)) ||
