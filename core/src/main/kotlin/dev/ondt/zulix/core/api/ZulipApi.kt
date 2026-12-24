@@ -1,6 +1,7 @@
 package dev.ondt.zulix.core.api
 
 import dev.ondt.zulix.core.content.resolveRealmUrl
+import dev.ondt.zulix.core.model.CallProvider
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.Narrow
@@ -77,6 +78,12 @@ open class ZulipException(val code: String, override val message: String, val ht
         const val EXPECTATION_MISMATCH = "EXPECTATION_MISMATCH"
         const val TOPIC_WILDCARD_MENTION_NOT_ALLOWED = "TOPIC_WILDCARD_MENTION_NOT_ALLOWED"
         const val STREAM_WILDCARD_MENTION_NOT_ALLOWED = "STREAM_WILDCARD_MENTION_NOT_ALLOWED"
+
+        /** Zulip isn't connected to your account with the provider of calls, or not any more. */
+        const val NO_CALL_ACCOUNT = "INVALID_VIDEO_CALL_PROVIDER_TOKEN"
+
+        /** The organization's Zoom account has nobody with your email address. */
+        const val UNKNOWN_ZOOM_USER = "UNKNOWN_ZOOM_USER"
     }
 }
 
@@ -701,6 +708,37 @@ class ZulipApi(
         url.takeFrom(credentials.realmUrl.trimEnd('/') + path)
         basicAuth(credentials.email, credentials.apiKey)
         header("Tus-Resumable", "1.0.0")
+    }
+
+    /**
+     * Has [provider] make a new call, and returns its address, which can be one on the Zulip server. Those that name their
+     * calls get it after [place], where the link is written (compose_call_ui.ts). Jitsi's are made without the server.
+     */
+    suspend fun createCall(provider: CallProvider, isVoice: Boolean, place: String): String {
+        @Serializable
+        class Result(val url: String)
+
+        suspend fun create(path: String, vararg fields: Pair<String, String>) =
+            call<Result>(HttpMethod.Post, "calls/$path/create") { form(*fields) }.url
+        val isVideo = "is_video_call" to "${!isVoice}"
+        return when (provider) {
+            CallProvider.JITSI -> throw IllegalArgumentException("Needs no server")
+
+            CallProvider.ZOOM, CallProvider.ZOOM_FOR_ALL -> create("zoom", isVideo)
+
+            CallProvider.WEBEX -> create("webex", isVideo)
+
+            CallProvider.GOOGLE_MEET -> create("google_meet", isVideo)
+
+            CallProvider.CONSTRUCTOR_GROUPS -> create("constructorgroups")
+
+            CallProvider.NEXTCLOUD_TALK -> create("nextcloud_talk", "room_name" to "$place conversation".trimStart())
+
+            CallProvider.BIG_BLUE_BUTTON -> call<Result>(HttpMethod.Get, "calls/bigbluebutton/create") {
+                parameter("meeting_name", "$place meeting".trimStart())
+                parameter("voice_only", isVoice)
+            }.url
+        }
     }
 
     suspend fun registerClientDevice(): Int {

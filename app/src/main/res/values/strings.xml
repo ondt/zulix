@@ -990,6 +990,15 @@
     <string name="gif_none">No GIFs found</string>
     <string name="gif_failed">Couldn\'t load GIFs</string>
 
+    <!-- Links to calls. The first two are in the message, as the web app writes them. -->
+    <string name="call_join_video">Join video call.</string>
+    <string name="call_join_voice">Join voice call.</string>
+    <string name="call_making">Getting a link from <xliff:g id="service">%s</xliff:g>…</string>
+    <string name="call_failed">Couldn\'t get a link to a call: <xliff:g id="reason">%s</xliff:g></string>
+    <string name="call_no_account">Your <xliff:g id="service">%s</xliff:g> account isn\'t connected to Zulip yet. That works only in the web app: add a call to a message there once, then try again here.</string>
+    <string name="call_open_web">Open the web app</string>
+    <string name="call_unknown_zoom_user"><xliff:g id="email">%s</xliff:g> isn\'t linked to this organization\'s Zoom account.</string>
+
     <!-- Editing a message in the compose box -->
     <string name="edit_banner">Editing message</string>
     <string name="edit_message_field">Edit message</string>

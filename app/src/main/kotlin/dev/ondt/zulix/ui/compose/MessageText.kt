@@ -62,6 +62,9 @@ class MessageText(val uploads: FileUploads, markdown: String = "") {
     /** Asks about notifying many people, before it does what was pressed. */
     internal var question by mutableStateOf<EveryoneQuestion?>(null)
 
+    /** The link to a call being made for it. */
+    internal var call by mutableStateOf<CallLink?>(null)
+
     /** The keys of notices that were read and closed. */
     internal var closed by mutableStateOf<Set<Any>>(emptySet())
 
@@ -109,6 +112,7 @@ class MessageText(val uploads: FileUploads, markdown: String = "") {
         notice = null
         warnings = emptyList()
         question = null
+        dropCall()
         // Who the guests are stays known.
         closed = closed.filterTo(HashSet()) { it is GuestsSeen }
         hiddenFailures = emptySet()
@@ -189,6 +193,12 @@ class MessageText(val uploads: FileUploads, markdown: String = "") {
 
     /** Puts [markdown] in place of what's selected, on lines of its own, and goes on below them. */
     internal fun insertLines(markdown: String) = field.write(field.writing.insertLines(markdown))
+
+    /** Does without the link to a call, or closes what was said about it. */
+    internal fun dropCall() {
+        call?.cancel()
+        call = null
+    }
 
     /** Adds [markdown] at the end on its own lines, with the cursor after it. */
     fun insertBlock(markdown: String) = field.insertBlock(withFiles(markdown))

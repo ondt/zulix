@@ -96,7 +96,6 @@ import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.DateTimePicker
 import dev.ondt.zulix.ui.components.TooSoon
 import dev.ondt.zulix.ui.components.pillFieldColor
-import dev.ondt.zulix.ui.components.rememberNotYet
 import dev.ondt.zulix.ui.feed.EmojiChoices
 import dev.ondt.zulix.ui.feed.EmojiPanel
 import dev.ondt.zulix.ui.feed.EmojiPickerSheet
@@ -161,6 +160,7 @@ fun MessageBox(
     focus: FocusRequester,
     onAddFiles: (List<FileSource>) -> Unit,
     onFindGif: () -> Unit,
+    onCall: (isVoice: Boolean) -> Unit,
     modifier: Modifier = Modifier,
     /** Above the pill. */
     header: @Composable () -> Unit = {},
@@ -228,14 +228,16 @@ fun MessageBox(
     }
 
     val canUpload = realm.uploadLimit > 0
-    val notYet = rememberNotYet()
     val hasGifs = realm.gifs.source != null
-    val shownTools = remember(tools, canUpload, pickers.camera != null, hasGifs) {
+    val calls = realm.calls.provider
+    val shownTools = remember(tools, canUpload, pickers.camera != null, hasGifs, calls) {
         tools.mapValues { (_, all) ->
             all.filter {
                 when (it) {
                     Tool.CAMERA -> canUpload && pickers.camera != null
                     Tool.GIF -> hasGifs
+                    Tool.VIDEO_CALL -> calls != null
+                    Tool.VOICE_CALL -> calls?.hasVoice == true
                     else -> canUpload || !it.isFile
                 }
             }
@@ -276,6 +278,12 @@ fun MessageBox(
                 state.close()
                 keyboard?.hide()
                 onFindGif()
+            }
+
+            Tool.VIDEO_CALL, Tool.VOICE_CALL -> {
+                state.close(toKeyboard = true)
+                openKeyboard()
+                onCall(tool == Tool.VOICE_CALL)
             }
 
             Tool.POLL -> openForm(Widget.POLL)
@@ -328,7 +336,8 @@ fun MessageBox(
                 use.onOpen(BoxPage.HELP)
             }
 
-            else -> notYet()
+            // Those with a format.
+            else -> Unit
         }
     }
 

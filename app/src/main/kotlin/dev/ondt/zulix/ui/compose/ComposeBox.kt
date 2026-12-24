@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -77,6 +78,8 @@ internal fun MessageBoxOrPreview(
     use: MessageBoxUse,
     parts: MessageBoxParts,
     realm: RealmState,
+    /** Where the message goes, if that's known. */
+    to: Conversation?,
     focus: FocusRequester,
     header: @Composable () -> Unit = {},
     notices: List<Notice> = emptyList(),
@@ -94,7 +97,7 @@ internal fun MessageBoxOrPreview(
             val conversion = PasteConversion(realm, huge.pasted, huge.html, text.field.writing, text.uploads.realmUrl)
             parts.scope.launch { text.paste(conversion.await() ?: huge.pasted) }
         }
-        Notices(notices + others)
+        Notices(notices + others + listOfNotNull(callNotice(text, parts.api.credentials.email)))
         recipient()
     }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -144,6 +147,7 @@ internal fun MessageBoxOrPreview(
             },
         ) { state.gifs = null }
     }
+    val resources = LocalResources.current
     val tools by parts.settings.tools.collectAsStateWithLifecycle()
     val entersSend by parts.settings.enterSends.collectAsStateWithLifecycle()
     MessageBox(
@@ -162,6 +166,7 @@ internal fun MessageBoxOrPreview(
         onFindGif = {
             realm.gifs.source?.let { state.gifs = GifPicker(it, parts.gifs, realm.settings.language, parts.scope) }
         },
+        onCall = { isVoice -> addCall(text, isVoice, to, realm, parts, resources) },
         header = headers,
     )
     if (goesOn) {
@@ -286,6 +291,7 @@ internal fun ComposeBox(
         ),
         parts,
         realm,
+        to,
         focus,
         header = {
             if (scheduled > 0 && !state.isExpanded) ScheduledHere(scheduled) { onOpen(BoxPage.SCHEDULED) }

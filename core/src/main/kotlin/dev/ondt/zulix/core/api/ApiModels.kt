@@ -165,6 +165,9 @@ data class InitialSnapshot(
     @SerialName("tenor_api_key") val tenorKey: String = "",
     @SerialName("klipy_api_key") val klipyKey: String = "",
     @SerialName("giphy_api_key") val giphyKey: String = "",
+    @SerialName("realm_video_chat_provider") val callProvider: Int = 0,
+    @SerialName("realm_jitsi_server_url") val jitsiUrl: String? = null,
+    @SerialName("server_jitsi_server_url") val serverJitsiUrl: String? = null,
     @SerialName("server_report_message_types") val reportTypes: List<ApiReportType> = emptyList(),
     @SerialName("max_reminder_note_length") val maxReminderNoteLength: Int = 0,
 ) {

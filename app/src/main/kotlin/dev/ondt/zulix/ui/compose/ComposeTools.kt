@@ -35,21 +35,20 @@ enum class ToolTab(@param:StringRes val title: Int, @param:DrawableRes val icon:
     MORE(R.string.tray_more, R.drawable.ic_symbol_more_horiz),
 }
 
-/** What's in the tray, in the order it has at first. [id] is what's saved. One that [isBuilt] isn't only says so. */
+/** What's in the tray, in the order it has at first. [id] is what's saved. */
 enum class Tool(
     val id: String,
     val tab: ToolTab,
     @param:DrawableRes val icon: Int,
     @param:StringRes val label: Int,
     val format: Format? = null,
-    val isBuilt: Boolean = true,
 ) {
     PHOTOS("photos", ToolTab.ADD, R.drawable.ic_symbol_image, R.string.tool_photos),
     CAMERA("camera", ToolTab.ADD, R.drawable.ic_symbol_photo_camera, R.string.tool_camera),
     FILES("files", ToolTab.ADD, R.drawable.ic_symbol_attach_file, R.string.tool_files),
     GIF("gif", ToolTab.ADD, R.drawable.ic_symbol_gif_box, R.string.tool_gif),
-    VIDEO_CALL("video_call", ToolTab.ADD, R.drawable.ic_symbol_videocam, R.string.tool_video_call, isBuilt = false),
-    VOICE_CALL("voice_call", ToolTab.ADD, R.drawable.ic_symbol_call, R.string.tool_voice_call, isBuilt = false),
+    VIDEO_CALL("video_call", ToolTab.ADD, R.drawable.ic_symbol_videocam, R.string.tool_video_call),
+    VOICE_CALL("voice_call", ToolTab.ADD, R.drawable.ic_symbol_call, R.string.tool_voice_call),
     TIME("time", ToolTab.ADD, R.drawable.ic_symbol_schedule, R.string.tool_time),
     SNIPPETS("snippets", ToolTab.ADD, R.drawable.ic_symbol_chat, R.string.tool_snippets),
     POLL("poll", ToolTab.ADD, R.drawable.ic_symbol_bar_chart, R.string.tool_poll),

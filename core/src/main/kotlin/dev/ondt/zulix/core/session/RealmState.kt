@@ -5,6 +5,7 @@ import dev.ondt.zulix.core.api.Event
 import dev.ondt.zulix.core.api.InitialSnapshot
 import dev.ondt.zulix.core.content.CodePlayground
 import dev.ondt.zulix.core.content.Linkifier
+import dev.ondt.zulix.core.model.CallSettings
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.ChannelFolder
 import dev.ondt.zulix.core.model.ColorScheme
@@ -136,6 +137,7 @@ data class RealmState(
     /** The explanations you haven't seen yet in any Zulip app, by the server's names for them. */
     val onboardingSteps: Set<String> = emptySet(),
     val gifs: GifSettings = GifSettings(),
+    val calls: CallSettings = CallSettings(),
 ) {
     /** The reminders you have for a message, the next one first. */
     fun remindersFor(messageId: Long): List<Reminder> = reminders.values.filter { it.messageId == messageId }.sortedBy { it.at }
@@ -297,6 +299,7 @@ data class RealmState(
                 guestWarning = guestWarning,
                 onboardingSteps = onboardingSteps.mapTo(LinkedHashSet()) { it.name },
                 gifs = gifSettings(),
+                calls = CallSettings(callProvider, jitsiUrl, serverJitsiUrl),
             ).withUserGroups(userGroups.map { it.toUserGroup() }.associateBy { it.id }.toPersistentHashMap())
         }
     }
@@ -661,6 +664,8 @@ private fun RealmState.withRealmSetting(name: String, value: JsonElement): Realm
     "max_file_upload_size_mib" -> copy(maxUploadSize = value.int ?: maxUploadSize)
     "media_preview_size" -> copy(mediaPreviewSize = value.int ?: mediaPreviewSize)
     "gif_rating_policy" -> copy(gifs = gifs.copy(policy = value.int ?: gifs.policy))
+    "video_chat_provider" -> copy(calls = calls.copy(providerId = value.int ?: calls.providerId))
+    "jitsi_server_url" -> copy(calls = calls.copy(jitsiUrl = value.string))
     else -> messageRules.with(name, value).let { if (it === messageRules) this else copy(messageRules = it) }
 }
 

@@ -128,6 +128,7 @@ fun EditBox(
             ),
             parts,
             realm,
+            to,
             focus,
             header = { EditBanner(edit, timeLeft, text, onCancel, onRetry) },
             notices = checkNotices(text, to, realm, parts.checks, obstacle) {
