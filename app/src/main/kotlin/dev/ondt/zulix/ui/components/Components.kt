@@ -124,9 +124,11 @@ fun AppIconButton(
  *
  * Drawn larger than the server's usual 100 px, it changes to a sharper one ([AvatarStore]) once that's
  * in memory, with the usual one there until then.
+ *
+ * With a [square], the picture is a little smaller, on that color. Choose it before giving the [url], or the picture moves.
  */
 @Composable
-fun Avatar(url: String?, size: Dp, modifier: Modifier = Modifier) {
+fun Avatar(url: String?, size: Dp, modifier: Modifier = Modifier, square: Color? = null) {
     val context = LocalPlatformContext.current
     val pixels = with(LocalDensity.current) { size.roundToPx() }
     // A known size lets Coil find the picture in memory before the first layout. Inexact, so a
@@ -159,7 +161,11 @@ fun Avatar(url: String?, size: Dp, modifier: Modifier = Modifier) {
         modifier = modifier
             .size(size)
             .clip(RoundedCornerShape(size / 8))
-            .drawBehind { if (cover > 0f) drawRect(placeholder, alpha = cover) },
+            .drawBehind {
+                if (square != null) drawRect(square)
+                if (cover > 0f) drawRect(placeholder, alpha = cover)
+            }
+            .padding(if (square == null) 0.dp else size / 10),
         onState = { state ->
             if (state is AsyncImagePainter.State.Success) {
                 val source = state.result.dataSource

@@ -54,7 +54,6 @@ import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.content.resolveRealmUrl
 import dev.ondt.zulix.data.LoginException
 import dev.ondt.zulix.data.LoginRepository
-import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.FormField
 import dev.ondt.zulix.ui.components.JoinedFields
 import dev.ondt.zulix.ui.components.MainButton
@@ -242,7 +241,7 @@ private fun MethodStep(
     val refusal = (state.error as? ZulipException).takeUnless { usedBrowser }?.let { errorMessage(it) }
     BackHandler { if (usesApiKey) usesApiKey = false else onChangeServer() }
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Avatar(server.realmIcon?.let { resolveRealmUrl(server.realmUrl, it) }, 52.dp)
+        OrganizationPicture(server.realmIcon?.let { resolveRealmUrl(server.realmUrl, it) }, 52.dp)
         Column {
             if (server.realmName.isVisible()) Text(server.realmName, style = MaterialTheme.typography.headlineSmall)
             Text(server.realmUrl.removePrefix("https://"), color = MaterialTheme.colorScheme.onSurfaceVariant)

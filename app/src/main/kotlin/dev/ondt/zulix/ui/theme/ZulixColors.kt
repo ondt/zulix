@@ -10,6 +10,8 @@ import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sin
 
 /**
@@ -164,10 +166,10 @@ private fun lightenedUntilVisible(color: Color, behind: Color): Color {
     return Color.White
 }
 
-private fun contrast(a: Color, b: Color): Float {
-    val (light, dark) = a.luminance().let { la -> b.luminance().let { lb -> if (la > lb) la to lb else lb to la } }
-    return (light + 0.05f) / (dark + 0.05f)
-}
+private fun contrast(a: Color, b: Color): Float = contrast(a.luminance(), b.luminance())
+
+/** The contrast of two colors by their luminance, from 1 to 21. */
+internal fun contrast(a: Float, b: Float): Float = (max(a, b) + 0.05f) / (min(a, b) + 0.05f)
 
 /** Keeps very pale and very dark channel colors within a visible lightness, as the web app does. */
 private fun readable(hex: String): Color {
