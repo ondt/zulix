@@ -837,7 +837,7 @@ private fun MessageList(
 
     HoldPlace(list, items, rowsBefore, viewport)
     MarkSeen(list, stuckBar, items, isPaused = pressed != null || found?.isReading == false, page, actions.onSeen)
-    LoadAtEdges(list, actions)
+    LoadAtEdges(list, isSubscribed = narrow.channelId?.let { it in state.realm.channels } == true, actions)
     FollowNewest(list, items, feed.hasNewest, viewport)
     ShowNote(list, noteRows)
     if (writing != null) TellNearest(list, items, rowsBefore, writing::onNearest)
@@ -1167,8 +1167,8 @@ private fun MarkSeen(
 
 /** Once you subscribe to the channel, new messages come by themselves, after one more look for those that came until then. */
 @Composable
-private fun LoadAtEdges(list: LazyListState, actions: FeedActions) {
-    LaunchedEffect(list) {
+private fun LoadAtEdges(list: LazyListState, isSubscribed: Boolean, actions: FeedActions) {
+    LaunchedEffect(list, isSubscribed) {
         snapshotFlow {
             val info = list.layoutInfo
             val last = info.visibleItemsInfo.lastOrNull()?.index ?: 0
@@ -1194,14 +1194,17 @@ private const val MANY_AT_ONCE = 6
 @Composable
 private fun FollowNewest(list: LazyListState, items: List<FeedItem>, hasNewest: Boolean, viewport: FeedViewport) {
     val newest = items.firstOrNull()
-    var previousKey by remember { mutableStateOf(newest?.key) }
+    var previous by remember { mutableStateOf(newest) }
     LaunchedEffect(newest?.key) {
-        if (newest?.key == previousKey) return@LaunchedEffect
-        val arrived = items.indexOfFirst { it.key == previousKey }
-        previousKey = newest?.key
-        if (newest !is FeedItem.Outgoing && (arrived > MANY_AT_ONCE || viewport.isAtBroughtUp)) return@LaunchedEffect
+        val before = previous
+        if (newest?.key == before?.key) return@LaunchedEffect
+        val arrived = items.indexOfFirst { it.key == before?.key }
+        previous = newest
+        // Once the server has the message you sent, that's another row in its place, maybe before the list got there.
+        val isSent = newest is FeedItem.Outgoing || (before is FeedItem.Outgoing && arrived < 0)
+        if (!isSent && (arrived > MANY_AT_ONCE || viewport.isAtBroughtUp)) return@LaunchedEffect
         // The list holds its place by key, so an item that was at the bottom is now just above it.
-        if (hasNewest && (newest is FeedItem.Outgoing || list.firstVisibleItemIndex <= 3)) list.animateScrollToItem(0)
+        if (hasNewest && (isSent || list.firstVisibleItemIndex <= 3)) list.animateScrollToItem(0)
     }
 }
 
