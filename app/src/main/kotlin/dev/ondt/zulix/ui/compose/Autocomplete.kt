@@ -376,8 +376,9 @@ private fun RealmState.suggestTopicLinks(query: Query, source: SuggestionSource)
         .sortedBy { (_, name) -> if (name == wanted) -1 else rank(name, wanted) ?: 2 }
     return buildList {
         if (query.text.isEmpty()) add(Suggestion.InTopic(channel, null, false, channelLinkMarkdown(channel.id, channel.name) + " "))
-        if (isUnknown) add(suggestion(query.text.trim(), isNew = shown?.isFromHistory == false))
         fitting.mapTo(this) { (topic, _) -> suggestion(topic) }
+        // After the best of those there are, unlike in the web app: half of a name would link to a topic that doesn't exist.
+        if (isUnknown && shown != null) add(minOf(size, 1), suggestion(query.text.trim(), isNew = !shown.isFromHistory))
     }
 }
 

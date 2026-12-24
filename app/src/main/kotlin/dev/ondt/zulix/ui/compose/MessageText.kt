@@ -23,6 +23,7 @@ import dev.ondt.zulix.data.FileSource
 import dev.ondt.zulix.data.FileUploads
 import dev.ondt.zulix.data.UploadProblem
 import dev.ondt.zulix.data.UploadState
+import dev.ondt.zulix.ui.components.ENTER_PAUSE
 
 /** The characters that stand for files. The font file_space.ttf has them all, with nothing to see. */
 internal val FILE_CHARACTERS = '\uE100'..'\uE1FF'
@@ -225,6 +226,11 @@ class MessageText(val uploads: FileUploads, markdown: String = "") {
             selection = TextRange(start + before.length + written.length)
         }
         picked = written
+        pickedNow()
+    }
+
+    /** Something was picked, maybe with Enter. */
+    internal fun pickedNow() {
         pickedAt = SystemClock.uptimeMillis()
     }
 
@@ -233,8 +239,8 @@ class MessageText(val uploads: FileUploads, markdown: String = "") {
         if (field.text.substring(0, field.selection.min).endsWith(":$name: ")) field.backspace()
     }
 
-    /** An Enter in the moment after an emoji was picked with it was for the emoji too: a second one, or it's still held. */
-    internal fun isEnterForEmoji(pressedAt: Long = SystemClock.uptimeMillis()) = pressedAt < pickedAt + ENTER_PAUSE
+    /** An Enter in the moment after something was picked with it was for that too: a second one, or it's still held. */
+    internal fun isEnterForPick(pressedAt: Long = SystemClock.uptimeMillis()) = pressedAt < pickedAt + ENTER_PAUSE
 
     /** As backspace on the keyboard. Returns whether holding it goes on: there's more to delete, and this wasn't at a file. */
     fun backspace(): Boolean {
@@ -305,9 +311,6 @@ class MessageText(val uploads: FileUploads, markdown: String = "") {
 internal val AttachedFile.isTooBig get() = tooBig != null
 private val AttachedFile.tooBig get() = (state as? UploadState.Failed)?.problem as? UploadProblem.TooBig
 
-/** In milliseconds. */
-private const val ENTER_PAUSE = 500L
-
 /** Removes the whole emoji that has just been picked, at the first backspace. */
 internal fun TextFieldBuffer.removesPicked(text: MessageText): Boolean {
     val picked = text.picked ?: return false
@@ -320,9 +323,25 @@ internal fun TextFieldBuffer.removesPicked(text: MessageText): Boolean {
     return true
 }
 
-/** Leaves out the new line of an Enter that was for an emoji. */
+/**
+ * Leaves out the new line of an Enter that [takesEnter] says is for a suggestion, with what the keyboard corrected in the
+ * word before it.
+ */
+internal fun TextFieldBuffer.leavesEnter(takesEnter: () -> Boolean): Boolean {
+    if (changes.changeCount != 1 || !originalSelection.collapsed) return false
+    val was = changes.getOriginalRange(0)
+    val now = changes.getRange(0).let { asCharSequence().substring(it.min, it.max) }
+    if (!now.endsWith('\n') || '\n' in now.dropLast(1) || was.max != originalSelection.min) return false
+    // More than Enter was pasted.
+    if (was.collapsed && now.length > 1) return false
+    if (!takesEnter()) return false
+    revertAllChanges()
+    return true
+}
+
+/** Leaves out the new line of an Enter that was for something picked. */
 internal fun TextFieldBuffer.dropsEnter(text: MessageText): Boolean {
-    if (changes.changeCount != 1 || changes.getOriginalRange(0).length > 0 || !text.isEnterForEmoji()) return false
+    if (changes.changeCount != 1 || changes.getOriginalRange(0).length > 0 || !text.isEnterForPick()) return false
     val new = changes.getRange(0)
     if (asCharSequence().substring(new.min, new.max) != "\n") return false
     revertAllChanges()

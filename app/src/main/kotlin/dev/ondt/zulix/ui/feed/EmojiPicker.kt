@@ -104,14 +104,18 @@ import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.data.EmojiImages
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.components.EnterMark
 import dev.ondt.zulix.ui.components.FadeVisibility
 import dev.ondt.zulix.ui.components.FastScrollbar
-import dev.ondt.zulix.ui.components.FilterField
 import dev.ondt.zulix.ui.components.FloatingElevation
+import dev.ondt.zulix.ui.components.FoundList
+import dev.ondt.zulix.ui.components.PickField
 import dev.ondt.zulix.ui.components.ServerContent
 import dev.ondt.zulix.ui.components.ServerContentView
 import dev.ondt.zulix.ui.components.SheetMargin
+import dev.ondt.zulix.ui.components.rememberEnterMark
 import dev.ondt.zulix.ui.components.rememberFullSheetState
+import dev.ondt.zulix.ui.compose.EmojiFinding
 import dev.ondt.zulix.ui.compose.EmojiRow
 import dev.ondt.zulix.ui.compose.find
 import kotlinx.coroutines.CoroutineScope
@@ -188,23 +192,25 @@ private fun EmojiPicker(realm: RealmState, yours: Set<Emoji>, choices: EmojiChoi
         fun pickFound(found: Emoji) {
             choices.sections.value?.allChoices()?.find { it.emoji == found }?.let { onPick(it.emoji) }
         }
+        val all = choices.sections.value
+        val found = remember(all, typed) { if (typed.isBlank()) emptyList() else all?.find(typed).orEmpty() }
+        val mark = rememberEnterMark(typed)
         Column(Modifier.fillMaxSize()) {
-            FilterField(
+            PickField(
                 field,
                 stringResource(R.string.emoji_filter_label),
+                found,
+                mark,
+                ::pickFound,
                 Modifier.padding(horizontal = SheetMargin).padding(bottom = 8.dp),
                 EmojiNameKeyboard,
-                onKeyboardAction = { closeKeyboard ->
-                    val name = field.text.toString()
-                    if (name.isBlank()) closeKeyboard() else choices.sections.value?.find(name)?.firstOrNull()?.let(::pickFound)
-                },
             )
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 ServerContentView(choices.sections, Modifier.fillMaxSize()) { sections ->
                     if (typed.isBlank()) {
                         EmojiCatalog(sections, grid, picker)
                     } else {
-                        FoundEmoji(sections, typed, realm, ::pickFound)
+                        FoundEmoji(found, typed, mark, realm, ::pickFound)
                     }
                 }
                 EmojiName(named, realm, Modifier.align(Alignment.BottomCenter), onDone = { named = null })
@@ -215,10 +221,11 @@ private fun EmojiPicker(realm: RealmState, yours: Set<Emoji>, choices: EmojiChoi
 /** For the names of emoji, which aren't words that the keyboard knows. Enter takes the first one found. */
 internal val EmojiNameKeyboard = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Done)
 
-/** The same above the field that finds an emoji for a message, where [typed] is. */
+/** The same above the field that finds an emoji for a message. */
 @Composable
-internal fun EmojiPickerAbove(realm: RealmState, choices: EmojiChoices, typed: String, onPick: (Emoji) -> Unit) =
+internal fun EmojiPickerAbove(realm: RealmState, choices: EmojiChoices, finding: EmojiFinding, onPick: (Emoji) -> Unit) =
     BoxWithConstraints(Modifier.fillMaxSize()) {
+        val typed = finding.field.text.toString()
         val columns = columnsFor(maxWidth)
         var named by remember { mutableStateOf<Emoji?>(null) }
         LaunchedEffect(choices, columns) { choices.load(columns) }
@@ -236,21 +243,19 @@ internal fun EmojiPickerAbove(realm: RealmState, choices: EmojiChoices, typed: S
             if (typed.isBlank()) {
                 EmojiCatalog(it, grid, picker)
             } else {
-                FoundEmoji(it, typed, realm, onPick, isAboveField = true)
+                FoundEmoji(remember(it, typed) { it.find(typed) }, typed, finding.mark, realm, onPick, isAboveField = true)
             }
         }
         // Not over the emoji, which are few here.
         EmojiName(named, realm, Modifier.align(Alignment.TopCenter), onDone = { named = null })
     }
 
-/**
- * What [typed] finds, the best first, in the rows that a message's suggestions have. Few of them stand right on the field
- * if they're [isAboveField].
- */
+/** What was [found] for what's [typed], in the rows that a message's suggestions have. */
 @Composable
 private fun FoundEmoji(
-    sections: List<EmojiSection>,
+    found: List<Emoji>,
     typed: String,
+    mark: EnterMark,
     realm: RealmState,
     onPick: (Emoji) -> Unit,
     isAboveField: Boolean = false,
@@ -259,45 +264,26 @@ private fun FoundEmoji(
     if (isAboveField) {
         Modifier.fillMaxSize().padding(horizontal = 8.dp).padding(top = 8.dp)
     } else {
-        Modifier.fillMaxSize().padding(
-            horizontal = SheetMargin,
-        )
+        Modifier.fillMaxSize().padding(horizontal = SheetMargin)
     },
     if (isAboveField) Alignment.BottomCenter else Alignment.TopCenter,
 ) {
-    val found = remember(sections, typed) { sections.find(typed) }
-    // A new one starts at the best result. The old one would stay with the row that was the first.
-    val list = remember(found) { LazyListState() }
-    val count = if (found.isEmpty()) {
-        stringResource(R.string.emoji_none)
-    } else {
-        pluralStringResource(
-            R.plurals.emoji_found,
-            found.size,
-            found.size,
-        )
-    }
-    val said = Modifier.semantics {
-        liveRegion = LiveRegionMode.Polite
-        contentDescription = count
-    }
     if (found.isEmpty()) {
         Text(
-            count,
-            said.padding(horizontal = 12.dp, vertical = 16.dp),
+            stringResource(R.string.emoji_none),
+            Modifier.semantics { liveRegion = LiveRegionMode.Polite }.padding(horizontal = 12.dp, vertical = 16.dp),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyMedium,
         )
     } else {
-        LazyColumn(
-            said.fillMaxWidth().clip(MaterialTheme.shapes.large),
-            list,
-            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
-        ) {
-            itemsIndexed(found, key = { _, emoji -> "${emoji.type} ${emoji.code}" }) { index, emoji ->
-                EmojiRow(emoji, typed, realm, { onPick(emoji) }, takesEnter = index == 0)
-            }
-        }
+        FoundList(
+            found,
+            typed,
+            mark,
+            pluralStringResource(R.plurals.emoji_found, found.size, found.size),
+            isAboveField,
+            key = { "${it.type} ${it.code}" },
+        ) { emoji, takesEnter -> EmojiRow(emoji, typed, realm, takesEnter) { onPick(emoji) } }
     }
 }
 

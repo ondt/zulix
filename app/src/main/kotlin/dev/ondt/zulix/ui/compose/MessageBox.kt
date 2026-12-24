@@ -109,10 +109,12 @@ import dev.ondt.zulix.data.AttachedFile
 import dev.ondt.zulix.data.FileSource
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
+import dev.ondt.zulix.ui.components.BackBeforeKeyboard
 import dev.ondt.zulix.ui.components.DateTimePicker
 import dev.ondt.zulix.ui.components.LoadingSpinner
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.TooSoon
+import dev.ondt.zulix.ui.components.backBeforeKeyboard
 import dev.ondt.zulix.ui.components.pillFieldColor
 import dev.ondt.zulix.ui.feed.EmojiChoices
 import dev.ondt.zulix.ui.feed.EmojiPickerAbove
@@ -120,6 +122,7 @@ import dev.ondt.zulix.ui.feed.EmojiPickerSheet
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -201,13 +204,8 @@ fun MessageBox(
     val isSendable = use.isSendable && left >= 0
     val isPreviewing = state.preview != null
     val turn = rememberPreviewTurn(state.preview)
-    val suggested = if (use.isReadOnly || isPreviewing ||
-        state.finding != null
-    ) {
-        null
-    } else {
-        rememberSuggested(text, state, realm, suggestions)
-    }
+    val suggesting = rememberSuggesting(text, state, realm, suggestions)
+    val suggested = suggesting.shown.takeUnless { use.isReadOnly || isPreviewing || state.finding != null }
     var lines by remember { mutableIntStateOf(1) }
     var asksForLink by remember { mutableStateOf(false) }
     var showsEmojiSheet by remember { mutableStateOf(false) }
@@ -260,7 +258,7 @@ fun MessageBox(
         val finding = state.finding ?: return
         val typed = finding.field.text.toString()
         if (typed.isNotBlank()) {
-            emoji.sections.value?.find(typed)?.firstOrNull()?.let(::pickEmoji)
+            emoji.sections.value?.find(typed)?.getOrNull(finding.mark.index)?.let(::pickEmoji)
         } else if (!finding.hasJustPicked) {
             stopFinding()
         }
@@ -293,6 +291,27 @@ fun MessageBox(
     fun pickTime(query: Query?) {
         state.timeQuery = query
         state.time.start()
+    }
+
+    fun pickSuggestion(query: Query, it: Suggestion) {
+        val widget = ((it as? Suggestion.Do)?.command)?.widget
+        if (it == Suggestion.Time) {
+            pickTime(query)
+        } else if (widget != null && use.sendIcon == null && text.text.substring(query.end).isBlank()) {
+            openForm(widget)
+        } else {
+            text.complete(query, it)
+            checks.onPicked(message, it)
+            state.asksToGoOn = it is Suggestion.InChannel
+        }
+    }
+
+    /** What Enter does while a suggestion is marked. Returns whether one was. */
+    fun pickMarked(): Boolean {
+        val (query, marked) = suggesting.takeIf { suggested != null }?.marked() ?: return false
+        pickSuggestion(query, marked)
+        message.pickedNow()
+        return true
     }
 
     val canUpload = realm.uploadLimit > 0
@@ -416,6 +435,7 @@ fun MessageBox(
     BackHandler(isExpanded) { state.isExpanded = false }
     BackHandler(state.hasTray) { state.closeTray() }
     BackHandler(state.finding != null, ::stopFinding)
+    if (suggested != null) BackBeforeKeyboard(suggesting::close)
     LaunchedEffect(staysClosed, state.finding == null) { if (staysClosed && state.finding == null) focus.requestFocus() }
     LaunchedEffect(room.hasKeyboard) { if (room.hasKeyboard) staysClosed = false }
     // Turned or left, the screen has the message again.
@@ -495,19 +515,7 @@ fun MessageBox(
         },
         suggestions = {
             if (suggested != null) {
-                SuggestionList(suggested, realm, suggestions, onPick = {
-                    val query = suggested.query
-                    val widget = ((it as? Suggestion.Do)?.command)?.widget
-                    if (it == Suggestion.Time) {
-                        pickTime(query)
-                    } else if (widget != null && use.sendIcon == null && text.text.substring(query.end).isBlank()) {
-                        openForm(widget)
-                    } else {
-                        text.complete(query, it)
-                        checks.onPicked(message, it)
-                        state.asksToGoOn = it is Suggestion.InChannel
-                    }
-                })
+                SuggestionList(suggested, realm, suggestions, isAboveField = !isExpanded, onPick = { pickSuggestion(suggested.query, it) })
             }
         },
         pill = { Box(Modifier.background(fill, RoundedCornerShape(PillHeight / 2))) },
@@ -521,11 +529,15 @@ fun MessageBox(
             val scroll = rememberSaveable(message, message.blocks, saver = ScrollState.Saver) {
                 ScrollState(if (message.blocks > 0) Int.MAX_VALUE else 0)
             }
-            val help = remember(message) { WritingHelp(message) }
+            val scope = rememberCoroutineScope()
+            val pickOnEnter by rememberUpdatedState {
+                // The text can't change again while it's being changed.
+                (suggested != null && suggesting.marked() != null).also { if (it) scope.launch { pickMarked() } }
+            }
+            val help = remember(message) { WritingHelp(message) { pickOnEnter() } }
             val realmNow by rememberUpdatedState(realm)
             val addFiles by rememberUpdatedState(onAddFiles)
-            val pasting = rememberCoroutineScope()
-            val receiver = remember(message, help) { PasteReceiver(message, help, { realmNow }, pasting) { addFiles(it) } }
+            val receiver = remember(message, help) { PasteReceiver(message, help, { realmNow }, scope) { addFiles(it) } }
             val fileCount = message.shownFiles.size
             val files = if (fileCount == 0) null else pluralStringResource(R.plurals.files_in_text, fileCount, fileCount)
             val clipboard = LocalClipboard.current
@@ -537,9 +549,11 @@ fun MessageBox(
                         // Something else wants to write in the message, such as an answer. What's typed must not go there unseen.
                         .onFocusChanged { if (it.isFocused) state.finding = null }
                         .contentReceiver(receiver)
+                        .backBeforeKeyboard(suggested != null, suggesting::close)
                         .onPreviewKeyEvent { event ->
                             val isEnter = event.key == Key.Enter || event.key == Key.NumPadEnter
-                            (isEnter && message.isEnterForEmoji(event.nativeKeyEvent.downTime)) ||
+                            (isEnter && message.isEnterForPick(event.nativeKeyEvent.downTime)) ||
+                                (suggested != null && suggesting.takeKey(event, isAboveField = !isExpanded, ::pickMarked)) ||
                                 text.takeKey(event, entersSend, ::use, ::send) { use.isReadOnly }
                         }
                         .semantics {
@@ -557,7 +571,7 @@ fun MessageBox(
                     onKeyboardAction = { default ->
                         if (!entersSend) {
                             default()
-                        } else if (!message.isEnterForEmoji()) {
+                        } else if (!message.isEnterForPick() && !pickMarked()) {
                             send()
                         }
                     },
@@ -693,7 +707,7 @@ fun MessageBox(
         picker = {
             if (finding != null) {
                 Box(whileThere.background(MaterialTheme.colorScheme.surface).semantics { isTraversalGroup = true }) {
-                    EmojiPickerAbove(realm, emoji, finding.field.text.toString(), ::pickEmoji)
+                    EmojiPickerAbove(realm, emoji, finding, ::pickEmoji)
                     HorizontalDivider()
                 }
             }
@@ -705,7 +719,7 @@ fun MessageBox(
                     isTraversalGroup = true
                     traversalIndex = -1f
                 }
-                Box(whileThere.then(first)) { EmojiFindField(finding, message, realm, ::enterEmoji, ::stopFinding) }
+                Box(whileThere.then(first)) { EmojiFindField(finding, message, realm, emoji, ::enterEmoji, ::stopFinding) }
             }
         },
         preview = { turn.preview?.takeIf { turn.hasPreview }?.let { PreviewText(it, isExpanded) } },
@@ -1052,13 +1066,16 @@ private fun BoxLayout(
     val textHeight: Int
     val pillHeight: Int
     val list: List<Placeable>
+    val listRoom: Int
     val listMax = SuggestionHeight.roundToPx()
     if (isExpanded) {
         textHeight = least
         pillHeight = lerp(least, finderHeight, open)
         val rest = (height - taken - pillHeight).coerceAtLeast(0)
-        list = lists.measureAll(Constraints(maxWidth = pillWidth, maxHeight = minOf(listMax, rest / 2)))
-        val listRoom = if (list.isEmpty()) 0 else list.sumHeight() + margin
+        val most = minOf(listMax, rest / 2)
+        list = lists.measureAll(Constraints(maxWidth = pillWidth, maxHeight = most))
+        // Below the text, its best row is at the top, and keeps its place there however many there are.
+        listRoom = if (list.isEmpty()) 0 else most + margin
         val page = Constraints.fixed(width, (rest - listRoom).coerceAtLeast(0))
         fieldNow = fields.firstOrNull()?.measure(page)
         previewNow = previews.measureAll(page)
@@ -1076,10 +1093,10 @@ private fun BoxLayout(
         pillHeight = lerp(writtenHeight, finderHeight, open)
         val rest = (height - taken - pillHeight - margin).coerceAtLeast(0)
         list = lists.measureAll(Constraints(maxWidth = pillWidth, maxHeight = minOf(listMax, rest)))
+        listRoom = if (list.isEmpty()) 0 else list.sumHeight() + margin
     }
-    val listHeight = if (list.isEmpty()) 0 else list.sumHeight() + margin
     val pillNow = pills.measureAll(Constraints.fixed(pillWidth, pillHeight))
-    val total = if (isExpanded) height else (taken + pillHeight + listHeight).coerceAtMost(height)
+    val total = if (isExpanded) height else (taken + pillHeight + listRoom).coerceAtMost(height)
 
     layout(width, total) {
         var y = total - room
@@ -1143,7 +1160,7 @@ private fun BoxLayout(
                 }
             }
         }
-        y -= pickerShown + listHeight
+        y -= pickerShown + listRoom
         list.fastForEach { it.place(margin, y) }
         y -= head.sumHeight()
         if (isExpanded) {

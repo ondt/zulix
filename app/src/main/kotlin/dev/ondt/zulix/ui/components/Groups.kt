@@ -179,7 +179,7 @@ fun GroupRow(
     buttons = buttons,
 ) { Text(title, if (buttons == null) Modifier else Modifier.padding(ButtonsContentPadding)) }
 
-/** Any other row: [content] with something before, [below] and after it. */
+/** Any other row: [content] with something before, [below] and after it. It's marked if it [takesEnter] from the field above or below. */
 @Composable
 fun GroupRow(
     modifier: Modifier = Modifier,
@@ -193,6 +193,7 @@ fun GroupRow(
     color: Color = Color.Unspecified,
     elevation: Dp = 0.dp,
     contentPadding: PaddingValues? = null,
+    takesEnter: Boolean = false,
     verticalAlignment: Alignment.Vertical = RowAlignment,
     lead: (@Composable () -> Unit)? = null,
     below: (@Composable () -> Unit)? = null,
@@ -200,10 +201,25 @@ fun GroupRow(
     buttons: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    val colors = groupColors(container, color.takeOrElse { MaterialTheme.colorScheme.onSurface })
+    val colors = with(MaterialTheme.colorScheme) {
+        if (takesEnter) groupColors(secondaryContainer, onSecondaryContainer) else groupColors(container, color.takeOrElse { onSurface })
+    }
     val padding = contentPadding ?: if (buttons == null) ListItemDefaults.ContentPadding else ButtonsPadding
     val leading = if (buttons == null || lead == null) lead else ({ Box(Modifier.padding(ButtonsContentPadding)) { lead() } })
-    val trailing = if (buttons == null) end else ({ Row(content = buttons) })
+    val trailing: (@Composable () -> Unit)? = when {
+        buttons != null -> (
+            {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (takesEnter) EnterIcon()
+                    buttons()
+                }
+            }
+            )
+
+        takesEnter -> endWithEnter(end)
+
+        else -> end
+    }
     if (onClick == null) {
         SegmentedListItem(
             shapes,

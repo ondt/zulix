@@ -1,16 +1,11 @@
 package dev.ondt.zulix.ui.compose
 
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,14 +20,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -56,6 +50,8 @@ import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.ChannelSquare
+import dev.ondt.zulix.ui.components.EnterMark
+import dev.ondt.zulix.ui.components.FoundList
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.PresenceDot
 import dev.ondt.zulix.ui.components.pillFieldColor
@@ -143,75 +139,150 @@ class SuggestionData(
     }
 }
 
-/** What there is to suggest for [query]. */
-internal class Suggested(val query: Query, val list: List<Suggestion>)
+/** What there is to suggest for [query], and which of it Enter takes. */
+internal class Suggested(val query: Query, val list: List<Suggestion>, val mark: EnterMark)
 
-/** The suggestions for what's being typed in [text], or null while there are none. */
-@Composable
-internal fun rememberSuggested(text: TextFieldState, state: MessageBoxState, realm: RealmState, data: SuggestionData): Suggested? {
-    var suggested by remember(text) { mutableStateOf<Suggested?>(null) }
-    val latestRealm by rememberUpdatedState(realm)
-    val directory by rememberUpdatedState(LocalContentEnvironment.current.directory)
-    LaunchedEffect(text, data) {
-        snapshotFlow {
-            val query = text.selection.takeIf { it.collapsed }?.let { findQuery(text.text, it.start, state.asksToGoOn) }
-            query?.let { Triple(it, latestRealm, data.source(it.kind, directory)) }
-        }.collectLatest { current ->
-            if (current == null) {
+/** The suggestions for what's being typed in a message's [text]. */
+@Stable
+internal class Suggesting(private val text: TextFieldState, private val state: MessageBoxState) {
+    /** Null while there are none. */
+    var shown by mutableStateOf<Suggested?>(null)
+        private set
+
+    /** What they were closed for. */
+    private var closedFor: Query? = null
+
+    /** What finds them. */
+    private var find: ((Query) -> List<Suggestion>)? = null
+
+    private fun query(): Query? = text.selection.takeIf { it.collapsed }?.let { findQuery(text.text, it.start, state.asksToGoOn) }
+
+    /** Until more is typed. */
+    fun close() {
+        closedFor = query()
+        state.asksToGoOn = false
+        shown = null
+    }
+
+    suspend fun follow(realm: () -> RealmState, data: SuggestionData, directory: () -> ContentDirectory) {
+        find = { realm().suggest(it, data.source(it.kind, directory())) }
+        snapshotFlow { query()?.let { Triple(it, realm(), data.source(it.kind, directory())) } }.collectLatest { current ->
+            if (current?.first != closedFor) closedFor = null
+            if (current == null || current.first == closedFor) {
                 state.asksToGoOn = false
-                suggested = null
+                shown = null
                 return@collectLatest
             }
             val (query, now, source) = current
             data.prepare(query, now)
             // There may be thousands of people.
             val list = withContext(Dispatchers.Default) { now.suggest(query, source) }
-            suggested = Suggested(query, list).takeIf { list.isNotEmpty() }
+            // Otherwise it's from before the last letter, and those for that come next.
+            if (query() == query) shown = suggested(query, list)
         }
     }
-    return suggested
+
+    private fun suggested(query: Query, list: List<Suggestion>): Suggested? {
+        val best = list.firstOrNull() ?: return null
+        val before = shown?.takeIf { it.query == query }
+            ?: return Suggested(query, list, EnterMark(if (isMissing(text.text, query, best)) 0 else EnterMark.NONE))
+        // Now that more is known, the rest comes after them: the one about to be picked stays where it is.
+        val kept = before.list.filter(list.toSet()::contains)
+        return Suggested(query, kept + (list - kept.toSet()), if (before.mark.index < list.size) before.mark else EnterMark())
+    }
+
+    /** Whether [event] of a real keyboard was for them. [pickMarked] returns whether one was marked. */
+    fun takeKey(event: KeyEvent, isAboveField: Boolean, pickMarked: () -> Boolean): Boolean {
+        val shown = shown ?: return false
+        if (event.key == Key.Escape && event.type == KeyEventType.KeyDown) {
+            close()
+            return true
+        }
+        return shown.mark.takeKey(event, shown.list.size, isAboveField, pickMarked)
+    }
+
+    /** The one that Enter takes, for what's typed now: the last letter may be newer than what's [shown]. */
+    fun marked(): Pair<Query, Suggestion>? {
+        val shown = shown ?: return null
+        val query = query() ?: return null
+        val now = if (query == shown.query) shown else find?.let { suggested(query, it(query)) }
+        return now?.list?.getOrNull(now.mark.index)?.let { query to it }
+    }
 }
 
-/** A group of rows above the message box. */
+/**
+ * Whether Enter takes [best] for the [query] in [text]. It's for the message in a new code block, which can do without a
+ * language, and where all of it is typed already. After a link to a channel it takes that as it is, with a space after it.
+ */
+internal fun isMissing(text: CharSequence, query: Query, best: Suggestion): Boolean {
+    val typed = text.substring(query.start, query.end)
+    return when (best) {
+        is Suggestion.Language -> query.text.isNotEmpty() && (typed != best.insertion.trimEnd() || best.closing.isNotEmpty())
+        is Suggestion.AnEmoji -> typed != best.insertion.trimEnd()
+        Suggestion.Time -> !typed.endsWith('>')
+        else -> true
+    }
+}
+
+@Composable
+internal fun rememberSuggesting(text: TextFieldState, state: MessageBoxState, realm: RealmState, data: SuggestionData): Suggesting {
+    val suggesting = remember(text, state) { Suggesting(text, state) }
+    val latestRealm by rememberUpdatedState(realm)
+    val directory by rememberUpdatedState(LocalContentEnvironment.current.directory)
+    LaunchedEffect(suggesting, data) { suggesting.follow({ latestRealm }, data) { directory } }
+    return suggesting
+}
+
+/** The suggestions with the best one right at the text: above it, or below it where that takes the whole page. */
 @Composable
 internal fun SuggestionList(
     suggested: Suggested,
     realm: RealmState,
     data: SuggestionData,
+    isAboveField: Boolean,
     onPick: (Suggestion) -> Unit,
     modifier: Modifier = Modifier,
 ) = Column(modifier) {
-    val count = pluralStringResource(R.plurals.suggestion_count, suggested.list.size, suggested.list.size)
-    Column(
-        Modifier.weight(1f, fill = false).fillMaxWidth().clip(MaterialTheme.shapes.large).verticalScroll(rememberScrollState())
-            .semantics {
-                liveRegion = LiveRegionMode.Polite
-                contentDescription = count
-            },
-        Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
-    ) {
-        for (suggestion in suggested.list) SuggestionRow(suggestion, suggested.query.text, realm, data) { onPick(suggestion) }
-    }
-    if (suggested.query.kind == Query.Kind.SILENT_MENTION) {
-        Text(
-            stringResource(R.string.suggest_silent),
-            Modifier.padding(start = 8.dp, top = 8.dp),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall,
-        )
-    }
+    val (query, list) = suggested.query to suggested.list
+    val isSilent = query.kind == Query.Kind.SILENT_MENTION
+    if (isSilent && isAboveField) SilentNote(Modifier.padding(bottom = 8.dp))
+    FoundList(
+        list,
+        query.text,
+        suggested.mark,
+        pluralStringResource(R.plurals.suggestion_count, list.size, list.size),
+        isAboveField,
+        Modifier.weight(1f, fill = false),
+    ) { suggestion, takesEnter -> SuggestionRow(suggestion, query.text, realm, data, takesEnter) { onPick(suggestion) } }
+    if (isSilent && !isAboveField) SilentNote(Modifier.padding(top = 8.dp))
 }
 
 @Composable
-private fun SuggestionRow(suggestion: Suggestion, typed: String, realm: RealmState, data: SuggestionData, onClick: () -> Unit) {
+private fun SilentNote(modifier: Modifier) = Text(
+    stringResource(R.string.suggest_silent),
+    modifier.padding(start = 8.dp),
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+    style = MaterialTheme.typography.bodySmall,
+)
+
+@Composable
+private fun SuggestionRow(
+    suggestion: Suggestion,
+    typed: String,
+    realm: RealmState,
+    data: SuggestionData,
+    takesEnter: Boolean,
+    onClick: () -> Unit,
+) {
     when (suggestion) {
         is Suggestion.Person -> {
             val user = suggestion.user
             val presence = data.presence.collectAsStateWithLifecycle(null)
             Item(
                 onClick,
+                takesEnter,
                 below = suggestion.detail?.let { { Line(it.marked(typed)) } },
-                end = { PresenceDot(remember(user) { { presence.value?.of(user) } }, pillFieldColor(isActive = true)) },
+                end = { PresenceDot(remember(user) { { presence.value?.of(user) } }, itemColor(takesEnter)) },
                 lead = { Avatar(user.avatarUrl?.let { absoluteUrl(it) }, PictureSize) },
             ) {
                 PersonLine(user, typed, realm)
@@ -220,6 +291,7 @@ private fun SuggestionRow(suggestion: Suggestion, typed: String, realm: RealmSta
 
         is Suggestion.Group -> Item(
             onClick,
+            takesEnter,
             icon = R.drawable.ic_symbol_group,
             below = { Line(AnnotatedString(pluralStringResource(R.plurals.suggest_group, suggestion.size, suggestion.size))) },
         ) { Line(suggestion.name.marked(typed)) }
@@ -230,7 +302,7 @@ private fun SuggestionRow(suggestion: Suggestion, typed: String, realm: RealmSta
                 suggestion.isTopic -> R.string.suggest_everyone_topic
                 else -> R.string.suggest_everyone_channel
             }
-            Item(onClick, icon = R.drawable.ic_symbol_campaign, below = { Line(AnnotatedString(stringResource(about))) }) {
+            Item(onClick, takesEnter, icon = R.drawable.ic_symbol_campaign, below = { Line(AnnotatedString(stringResource(about))) }) {
                 Line(suggestion.word.marked(typed))
             }
         }
@@ -243,6 +315,7 @@ private fun SuggestionRow(suggestion: Suggestion, typed: String, realm: RealmSta
             ).joinToString(" · ")
             Item(
                 onClick,
+                takesEnter,
                 below = if (about.isEmpty()) null else ({ Line(about.marked(typed)) }),
                 lead = { ChannelSquare(channel, PictureSize) },
             ) { Line(channel.name.marked(typed)) }
@@ -250,6 +323,7 @@ private fun SuggestionRow(suggestion: Suggestion, typed: String, realm: RealmSta
 
         is Suggestion.InTopic -> Item(
             onClick,
+            takesEnter,
             icon = R.drawable.ic_symbol_topic,
             end = if (suggestion.isNew) ({ Note(stringResource(R.string.suggest_new)) }) else null,
         ) {
@@ -258,7 +332,7 @@ private fun SuggestionRow(suggestion: Suggestion, typed: String, realm: RealmSta
             Line(AnnotatedString(suggestion.channel.name) + if (name == null) AnnotatedString("") else AnnotatedString(" > ") + name)
         }
 
-        is Suggestion.AnEmoji -> EmojiRow(suggestion.emoji, typed, realm, onClick)
+        is Suggestion.AnEmoji -> EmojiRow(suggestion.emoji, typed, realm, takesEnter, onClick)
 
         is Suggestion.Do -> {
             val (icon, about) = when (suggestion.command) {
@@ -266,13 +340,14 @@ private fun SuggestionRow(suggestion: Suggestion, typed: String, realm: RealmSta
                 Command.POLL -> R.drawable.ic_symbol_bar_chart to R.string.suggest_poll
                 Command.TODO -> R.drawable.ic_symbol_checklist to R.string.suggest_todo
             }
-            Item(onClick, icon = icon, below = { Line(AnnotatedString(stringResource(about))) }) {
+            Item(onClick, takesEnter, icon = icon, below = { Line(AnnotatedString(stringResource(about))) }) {
                 Line(AnnotatedString(suggestion.insertion))
             }
         }
 
         is Suggestion.Language -> Item(
             onClick,
+            takesEnter,
             icon = if (suggestion.name == SPOILER) R.drawable.ic_symbol_top_panel_open else R.drawable.ic_symbol_code,
             below = if (suggestion.name ==
                 PLAIN_TEXT
@@ -284,24 +359,16 @@ private fun SuggestionRow(suggestion: Suggestion, typed: String, realm: RealmSta
             end = if (suggestion.isDefault) ({ Note(stringResource(R.string.suggest_default)) }) else null,
         ) { Line(suggestion.name.marked(typed)) }
 
-        Suggestion.Time -> Item(onClick, icon = R.drawable.ic_symbol_schedule) {
+        Suggestion.Time -> Item(onClick, takesEnter, icon = R.drawable.ic_symbol_schedule) {
             Line(AnnotatedString(stringResource(R.string.suggest_time)))
         }
     }
 }
 
-/** An emoji with its name, which has [typed] in bold. Enter takes one that [takesEnter]. */
+/** An emoji with its name, which has [typed] in bold. */
 @Composable
-internal fun EmojiRow(emoji: Emoji, typed: String, realm: RealmState, onClick: () -> Unit, takesEnter: Boolean = false) = Item(
-    onClick,
-    end = if (takesEnter) {
-        { AppIcon(R.drawable.ic_symbol_keyboard_return, tint = MaterialTheme.colorScheme.onSecondaryContainer) }
-    } else {
-        null
-    },
-    lead = { EmojiView(emoji, realm, EmojiSize) },
-    isMarked = takesEnter,
-) { Line(emoji.name.marked(typed.trim().replace(' ', '_'))) }
+internal fun EmojiRow(emoji: Emoji, typed: String, realm: RealmState, takesEnter: Boolean, onClick: () -> Unit) =
+    Item(onClick, takesEnter, lead = { EmojiView(emoji, realm, EmojiSize) }) { Line(emoji.name.marked(typed.trim().replace(' ', '_'))) }
 
 /** A person's name with [typed] in bold, and as in the web app's typeahead_list_item.hbs, the status emoji, then the bot icon. */
 @Composable
@@ -319,24 +386,27 @@ private const val PLAIN_TEXT = "text"
 @Composable
 private fun Item(
     onClick: () -> Unit,
+    takesEnter: Boolean,
     @DrawableRes icon: Int? = null,
     below: (@Composable () -> Unit)? = null,
     end: (@Composable () -> Unit)? = null,
     lead: (@Composable () -> Unit)? = icon?.let { { AppIcon(it) } },
-    isMarked: Boolean = false,
     content: @Composable () -> Unit,
 ) = GroupRow(
     onClick = onClick,
-    // The field it belongs to.
-    container = if (isMarked) MaterialTheme.colorScheme.secondaryContainer else pillFieldColor(isActive = true),
-    color = if (isMarked) MaterialTheme.colorScheme.onSecondaryContainer else Color.Unspecified,
+    container = itemColor(isMarked = false),
     // There's little room between the messages and the keyboard.
     contentPadding = ItemPadding,
+    takesEnter = takesEnter,
     lead = lead,
     below = below,
     end = end,
     content = content,
 )
+
+/** Otherwise that of the field it belongs to. */
+@Composable
+private fun itemColor(isMarked: Boolean) = if (isMarked) MaterialTheme.colorScheme.secondaryContainer else pillFieldColor(isActive = true)
 
 private val ItemPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
 

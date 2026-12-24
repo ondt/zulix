@@ -105,15 +105,15 @@ private val WHOLE_CHANNEL = Regex("""#\*\*[^*>\n]+\*\*$""")
 
 /**
  * What Enter does in a list, > right after a link to a channel, which then goes on with a topic, an address
- * pasted over selected words, which makes them a link, and backspace after one of [message]'s files. It looks at the
- * text rather than at keys, as the phone's own keyboard has none.
+ * pasted over selected words, which makes them a link, and backspace after one of [message]'s files. Enter that [takesEnter]
+ * wants for a suggestion writes nothing. It looks at the text rather than at keys, as the phone's own keyboard has none.
  */
-class WritingHelp(private val message: MessageText) : InputTransformation {
+class WritingHelp(private val message: MessageText, private val takesEnter: () -> Boolean = { false }) : InputTransformation {
     /** Text about to be pasted, and what to write for it: this way undoing takes it back in one step. */
     internal var pasting: Pair<String, String>? = null
 
     override fun TextFieldBuffer.transformInput() {
-        if (marksFile(message) || dropsEnter(message)) return
+        if (marksFile(message) || dropsEnter(message) || (pasting == null && leavesEnter(takesEnter))) return
         message.marked = null
         val isDone = removesPicked(message)
         message.picked = null

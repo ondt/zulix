@@ -14,6 +14,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -41,7 +43,9 @@ import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.BackspaceInterceptor
+import dev.ondt.zulix.ui.components.EnterMark
 import dev.ondt.zulix.ui.components.PillField
+import dev.ondt.zulix.ui.feed.EmojiChoices
 import dev.ondt.zulix.ui.feed.EmojiNameKeyboard
 import dev.ondt.zulix.ui.feed.EmojiView
 
@@ -49,6 +53,9 @@ import dev.ondt.zulix.ui.feed.EmojiView
 @Stable
 internal class EmojiFinding(private val picking: EmojiPicking) {
     val field = TextFieldState()
+
+    /** Which of what's typed finds Enter takes. */
+    val mark by derivedStateOf { EnterMark(if (field.text.isBlank()) EnterMark.NONE else 0) }
 
     /** Those the message has got from here, when there can be several. */
     val picks = mutableStateListOf<Emoji>()
@@ -89,7 +96,14 @@ private const val PAUSE = 500L
 /** The field that finds an emoji, in the place of the message's text. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-internal fun EmojiFindField(finding: EmojiFinding, message: MessageText, realm: RealmState, onEnter: () -> Unit, onDone: () -> Unit) {
+internal fun EmojiFindField(
+    finding: EmojiFinding,
+    message: MessageText,
+    realm: RealmState,
+    choices: EmojiChoices,
+    onEnter: () -> Unit,
+    onDone: () -> Unit,
+) {
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(finding) {
@@ -112,7 +126,13 @@ internal fun EmojiFindField(finding: EmojiFinding, message: MessageText, realm: 
                         // Held, it has picked one already.
                         Key.Enter, Key.NumPadEnter -> event.nativeKeyEvent.repeatCount > 0
 
-                        else -> false
+                        else -> {
+                            val typed = finding.field.text.toString()
+                            typed.isNotBlank() && finding.mark.takeKey(event, choices.sections.value?.find(typed).orEmpty().size, true) {
+                                onEnter()
+                                true
+                            }
+                        }
                     }
                 },
                 EmojiNameKeyboard,
