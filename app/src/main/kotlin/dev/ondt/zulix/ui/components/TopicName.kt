@@ -1,6 +1,7 @@
 package dev.ondt.zulix.ui.components
 
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -23,9 +24,6 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.OffsetMapping
-import androidx.compose.ui.text.input.TransformedText
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.RESOLVED_TOPIC_PREFIX
@@ -66,9 +64,10 @@ val TopicCheckOutput = OutputTransformation {
     if (asCharSequence().startsWith(RESOLVED_TOPIC_PREFIX)) addStyle(checkStyle(), 0, 1)
 }
 
-/** [TopicCheckOutput] for the text fields that take a value. */
-val TopicCheckTransformation = VisualTransformation {
-    TransformedText(if (it.startsWith(RESOLVED_TOPIC_PREFIX)) it.text.withTopicCheck(it.text) else it, OffsetMapping.Identity)
+/** Takes no more than the server does for a topic's name. */
+@Composable
+fun rememberTopicLimit(realm: RealmState) = remember(realm.maxTopicLength) {
+    InputTransformation { if (Character.codePointCount(asCharSequence(), 0, length) > realm.maxTopicLength) revertAllChanges() }
 }
 
 /** A snackbar's text with a topic's name in it, for [TopicSnackbarHost]. */

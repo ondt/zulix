@@ -18,15 +18,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedSecureTextField
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -60,17 +57,19 @@ import dev.ondt.zulix.core.content.resolveRealmUrl
 import dev.ondt.zulix.data.LoginException
 import dev.ondt.zulix.data.LoginRepository
 import dev.ondt.zulix.ui.components.Avatar
+import dev.ondt.zulix.ui.components.FormField
 import dev.ondt.zulix.ui.components.MainButton
 import dev.ondt.zulix.ui.components.PlainSwitch
 import dev.ondt.zulix.ui.components.RequestError
+import dev.ondt.zulix.ui.components.SecretField
 import dev.ondt.zulix.ui.components.ServerRequest
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.TextActionInset
 import dev.ondt.zulix.ui.components.errorMessage
+import javax.inject.Inject
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 data class LoginUiState(val server: ServerSettings? = null, val isBusy: Boolean = false, val error: Throwable? = null)
 
@@ -192,24 +191,27 @@ fun LoginContent(
 
 @Composable
 private fun ServerStep(state: LoginUiState, wasRevoked: Boolean, onFindServer: (String) -> Unit) {
-    var address by rememberSaveable { mutableStateOf("") }
+    val address = rememberTextFieldState()
     fun submit() {
-        if (address.isNotBlank()) onFindServer(address)
+        if (address.text.isNotBlank()) onFindServer(address.text.toString())
     }
     Text(stringResource(R.string.login_title), style = MaterialTheme.typography.headlineMedium)
     if (wasRevoked && state.error == null) Text(stringResource(R.string.login_revoked))
-    OutlinedTextField(
-        address, { address = it }, Modifier.fillMaxWidth(),
-        label = { Text(stringResource(R.string.login_server)) }, placeholder = { Text(stringResource(R.string.login_server_hint)) },
-        supportingText = state.error?.let { { RequestError(errorMessage(it)) } }, isError = state.error != null, singleLine = true,
+    FormField(
+        address,
+        stringResource(R.string.login_server),
+        Modifier.fillMaxWidth(),
+        placeholder = { Text(stringResource(R.string.login_server_hint)) },
+        supportingText = state.error?.let { { RequestError(errorMessage(it)) } },
+        isError = state.error != null,
         keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, KeyboardType.Uri, ImeAction.Go),
-        keyboardActions = KeyboardActions(onGo = { submit() }),
+        onKeyboardAction = { submit() },
     )
     MainButton(
         stringResource(R.string.login_continue),
         ::submit,
         Modifier.fillMaxWidth(),
-        enabled = address.isNotBlank(),
+        enabled = address.text.isNotBlank(),
         isBusy = state.isBusy,
     )
 }
@@ -319,24 +321,22 @@ private fun CredentialsForm(
     @StringRes secretLabel: Int,
     onSubmit: (String, String) -> Unit,
 ) {
-    var name by rememberSaveable { mutableStateOf("") }
+    val name = rememberTextFieldState()
     val secret = rememberTextFieldState()
-    val isComplete = name.isNotBlank() && secret.text.isNotBlank()
+    val isComplete = name.text.isNotBlank() && secret.text.isNotBlank()
     fun submit() {
-        if (isComplete) onSubmit(name, secret.text.toString())
+        if (isComplete) onSubmit(name.text.toString(), secret.text.toString())
     }
-    OutlinedTextField(
+    FormField(
         name,
-        { name = it },
+        stringResource(nameLabel),
         Modifier.fillMaxWidth().semantics { contentType = ContentType.Username + ContentType.EmailAddress },
-        label = { Text(stringResource(nameLabel)) },
-        singleLine = true,
         keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, KeyboardType.Email, ImeAction.Next),
     )
-    OutlinedSecureTextField(
+    SecretField(
         secret,
+        stringResource(secretLabel),
         Modifier.fillMaxWidth().semantics { contentType = ContentType.Password },
-        label = { Text(stringResource(secretLabel)) },
         supportingText = refusal?.let { { RequestError(it) } },
         isError = refusal != null,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),

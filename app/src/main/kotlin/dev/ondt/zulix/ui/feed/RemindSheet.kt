@@ -12,7 +12,6 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TimeInput
 import androidx.compose.material3.TimePicker
@@ -44,6 +43,7 @@ import dev.ondt.zulix.core.model.SuggestedTime
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppDatePicker
+import dev.ondt.zulix.ui.components.FormField
 import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.ServerRequest
@@ -57,11 +57,11 @@ import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.components.windowHeight
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.home.loadingSemantics
-import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
+import kotlinx.coroutines.delay
 
 /** What you've filled in to be reminded of [message]. */
 @Stable
@@ -141,11 +141,11 @@ fun RemindSheet(form: ReminderForm, maxNoteLength: Int, viewModel: FeedViewModel
 }
 
 @Composable
-private fun Note(form: ReminderForm, tooLongBy: Int) = OutlinedTextField(
+private fun Note(form: ReminderForm, tooLongBy: Int) = FormField(
     form.note,
+    stringResource(R.string.remind_note),
     Modifier.fillMaxWidth().padding(horizontal = SheetMargin).padding(bottom = 12.dp),
     readOnly = form.request.isRunning,
-    label = { Text(stringResource(R.string.remind_note)) },
     isError = tooLongBy > 0,
     supportingText = if (tooLongBy > 0) {
         { Text(pluralStringResource(R.plurals.message_too_long, tooLongBy, tooLongBy)) }

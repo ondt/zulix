@@ -13,14 +13,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.InputChipDefaults
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,7 +40,6 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -68,11 +66,13 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.ChannelSquare
 import dev.ondt.zulix.ui.components.FilterField
+import dev.ondt.zulix.ui.components.FormField
 import dev.ondt.zulix.ui.components.NoMatches
 import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.TextAction
-import dev.ondt.zulix.ui.components.TopicCheckTransformation
+import dev.ondt.zulix.ui.components.TopicCheckOutput
+import dev.ondt.zulix.ui.components.rememberTopicLimit
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.compose.folded
 import dev.ondt.zulix.ui.feed.StatusEmoji
@@ -246,13 +246,11 @@ fun NewConversationContent(
     var pickedIds by rememberSaveable { mutableStateOf(emptyList<Int>()) }
     // As in the web app, a forwarded message starts with the topic it's from. Selected, so typing replaces it.
     val suggested = (forwarding?.from as? Conversation.Topic)?.topic.orEmpty()
-    var topic by rememberSaveable(channel?.id, stateSaver = TextFieldValue.Saver) {
-        mutableStateOf(TextFieldValue(suggested, TextRange(0, suggested.length)))
-    }
+    val topic = rememberSaveable(channel?.id, saver = TextFieldState.Saver) { TextFieldState(suggested, TextRange(0, suggested.length)) }
     val target = when {
         channel == null -> if (pickedIds.isEmpty()) null else Conversation.Direct.of(pickedIds, realm.selfUserId)
         !realm.canPostIn(channel) || (topic.text.isBlank() && realm.mandatoryTopics) -> null
-        else -> Conversation.Topic(channel.id, topic.text.trim())
+        else -> Conversation.Topic(channel.id, topic.text.trim().toString())
     }
     val start = { target?.let(onStart) }
     Scaffold(
@@ -276,7 +274,7 @@ fun NewConversationContent(
     ) { padding ->
         Column(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize().imePadding()) {
             if (channel != null) {
-                TopicForm(channel, realm, topic, { topic = it }, suggested, { start() }, onStart, forwarding)
+                TopicForm(channel, realm, topic, suggested, { start() }, onStart, forwarding)
             } else {
                 RecipientPicker(
                     realm,
@@ -302,15 +300,14 @@ fun NewConversationContent(
 private fun TopicForm(
     channel: Channel,
     realm: RealmState,
-    field: TextFieldValue,
-    onChange: (TextFieldValue) -> Unit,
+    field: TextFieldState,
     /** What was in the field at first. */
     suggested: String,
     onDone: () -> Unit,
     onStart: (Conversation) -> Unit,
     forwarding: Forwarding?,
 ) {
-    val topic = field.text
+    val topic = field.text.toString()
     val canPost = realm.canPostIn(channel)
     // Until you type, all of them.
     val topics = forwarding?.let { topicChoices(channel, it, if (topic == suggested) "" else topic) }.orEmpty().takeIf { canPost }.orEmpty()
@@ -319,15 +316,17 @@ private fun TopicForm(
         item(key = "form") {
             val focus = remember { FocusRequester() }
             LaunchedEffect(Unit) { focus.requestFocus() }
-            OutlinedTextField(
-                field, { if (it.text.codePointCount(0, it.text.length) <= realm.maxTopicLength) onChange(it) },
+            FormField(
+                field,
+                stringResource(R.string.new_conversation_topic),
                 Modifier.padding(16.dp).fillMaxWidth().focusRequester(focus),
-                label = { Text(stringResource(R.string.new_conversation_topic)) },
                 placeholder = { if (!realm.mandatoryTopics) Text(realm.emptyTopicName, fontStyle = FontStyle.Italic) },
                 supportingText = if (canPost) null else ({ Text(stringResource(R.string.cannot_post)) }),
-                isError = !canPost, singleLine = true, visualTransformation = TopicCheckTransformation,
+                isError = !canPost,
+                inputTransformation = rememberTopicLimit(realm),
+                outputTransformation = TopicCheckOutput,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(onGo = { onDone() }),
+                onKeyboardAction = { onDone() },
             )
         }
         if (topics.isNotEmpty()) item(key = "topics") { SectionTitle(stringResource(R.string.forward_topics)) }

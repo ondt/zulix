@@ -22,8 +22,6 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.InputTransformation
-import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -34,11 +32,9 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextFieldLabelPosition
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -55,7 +51,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -89,6 +84,7 @@ import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.ChannelSquare
 import dev.ondt.zulix.ui.components.ConfirmDialog
 import dev.ondt.zulix.ui.components.FilterField
+import dev.ondt.zulix.ui.components.FormField
 import dev.ondt.zulix.ui.components.MenuGroup
 import dev.ondt.zulix.ui.components.NoMatches
 import dev.ondt.zulix.ui.components.PageTopBar
@@ -101,6 +97,7 @@ import dev.ondt.zulix.ui.components.ServerRequest
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.TopicCheckOutput
 import dev.ondt.zulix.ui.components.errorMessage
+import dev.ondt.zulix.ui.components.rememberTopicLimit
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.components.withTopicCheck
 import dev.ondt.zulix.ui.compose.composeTarget
@@ -233,24 +230,18 @@ private fun ChannelField(channel: Channel?, isEnabled: Boolean, problem: String?
     val name = channel?.name ?: stringResource(R.string.move_channel_choose)
     Box {
         // The look only: it's one button, which lies over it.
-        OutlinedTextField(
-            name,
-            {},
+        FormField(
+            remember(name) { TextFieldState(name) },
+            label,
             Modifier.fillMaxWidth().focusProperties { canFocus = false }.clearAndSetSemantics {},
             enabled = isEnabled,
             readOnly = true,
-            label = { Text(label) },
             leadingIcon = channel?.let { { ChannelSquare(it, 28.dp, plainSize = 20.dp) } },
             trailingIcon = { AppIcon(R.drawable.ic_symbol_arrow_drop_down) },
             supportingText = problem?.let { { Text(it, color = MaterialTheme.colorScheme.error) } },
-            singleLine = true,
         )
         Box(
-            // The field begins in the middle of its label.
-            Modifier.matchParentSize().padding(
-                top = with(LocalDensity.current) { MaterialTheme.typography.bodySmall.lineHeight.toDp() / 2 },
-            )
-                .clip(OutlinedTextFieldDefaults.shape).clickable(isEnabled, role = Role.DropdownList) { isOpen = true }
+            Modifier.matchParentSize().clip(TextFieldDefaults.roundedShape).clickable(isEnabled, role = Role.DropdownList) { isOpen = true }
                 .semantics { contentDescription = listOfNotNull(label, name, problem).joinToString() },
         )
     }
@@ -328,13 +319,13 @@ private fun TopicField(
     LaunchedEffect(suggestions.isNotEmpty()) { if (suggestions.isNotEmpty()) bringIntoView.bringIntoView() }
 
     Column(Modifier.bringIntoViewRequester(bringIntoView)) {
-        OutlinedTextField(
+        FormField(
             state,
+            label,
             Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { isFocused = it.isFocused },
             enabled = canType,
-            label = { Text(label) },
-            // Else the label would be in place of the name an empty topic has.
-            labelPosition = TextFieldLabelPosition.Cutout(isAlwaysMinimized = true),
+            // An empty topic has a name too.
+            keepsLabelSmall = true,
             placeholder = {
                 when {
                     !check.allowsGeneralChat -> Unit
@@ -354,11 +345,8 @@ private fun TopicField(
             },
             supportingText = problem?.let { { RequestError(it) } },
             isError = problem != null,
-            inputTransformation = remember(realm.maxTopicLength) {
-                InputTransformation { if (Character.codePointCount(asCharSequence(), 0, length) > realm.maxTopicLength) revertAllChanges() }
-            },
+            inputTransformation = rememberTopicLimit(realm),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-            lineLimits = TextFieldLineLimits.SingleLine,
             outputTransformation = TopicCheckOutput,
         )
         if (suggestions.isNotEmpty()) {

@@ -20,7 +20,6 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,6 +49,7 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.ContainerTransform
 import dev.ondt.zulix.ui.LocalContainerTransform
 import dev.ondt.zulix.ui.Times
+import dev.ondt.zulix.ui.components.FormField
 import dev.ondt.zulix.ui.components.FullScreenDialog
 import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.components.PlainChoice
@@ -199,21 +199,18 @@ private fun Types(types: List<ReportType>, chosen: String, onChoose: (String) ->
 }
 
 @Composable
-private fun Explanation(report: MessageReport) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    val question = stringResource(R.string.report_description)
-    Question(question)
-    OutlinedTextField(
-        report.description,
-        Modifier.fillMaxWidth().semantics { contentDescription = question },
-        readOnly = report.request.isRunning,
-        isError = report.isTooLong,
-        supportingText = {
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text(if (report.lacksExplanation) stringResource(R.string.report_needs_explanation) else "", Modifier.weight(1f))
-                Text(stringResource(R.string.report_length, report.length, ReportType.MAX_DESCRIPTION_LENGTH))
-            }
-        },
-        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-        lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 4, maxHeightInLines = 8),
-    )
-}
+private fun Explanation(report: MessageReport) = FormField(
+    report.description,
+    stringResource(R.string.report_description),
+    Modifier.fillMaxWidth(),
+    readOnly = report.request.isRunning,
+    isError = report.isTooLong,
+    supportingText = {
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text(if (report.lacksExplanation) stringResource(R.string.report_needs_explanation) else "", Modifier.weight(1f))
+            Text(stringResource(R.string.report_length, report.length, ReportType.MAX_DESCRIPTION_LENGTH))
+        }
+    },
+    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+    lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 4, maxHeightInLines = 8),
+)
