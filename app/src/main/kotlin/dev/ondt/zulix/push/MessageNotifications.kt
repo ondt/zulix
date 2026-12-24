@@ -300,13 +300,19 @@ class MessageNotifications @Inject constructor(
     private class Title(val full: String, val short: String = full)
 
     private fun title(payload: PushPayload, areNamesShort: Boolean): Title = when (val conversation = payload.conversation) {
-        is Conversation.Topic -> Title(title(conversation, payload.channelName))
+        is Conversation.Topic -> topicTitle(conversation, payload.channelName)
 
         is Conversation.Direct -> title(conversation, areNamesShort, payload)
             ?: Title(if (conversation.isGroup) context.getString(R.string.notification_group_dm) else payload.senderName)
     }
 
     private fun title(topic: Conversation.Topic, channelName: String?) = "#${channelName ?: "channel"} > ${shownTopic(topic.topic)}"
+
+    /**
+     * Below an icon on the home screen there's only room for the topic's name. Android has the long label everywhere
+     * else, as the title of the topic's notification too, except where it doesn't fit in the launcher's menu.
+     */
+    private fun topicTitle(topic: Conversation.Topic, channelName: String?) = Title(title(topic, channelName), shownTopic(topic.topic))
 
     /** Messages with yourself, which no push is about, are called as in the Direct tab. */
     private fun titleWithYourself(name: String) = Title("$name ${context.getString(R.string.you_marker)}")
@@ -639,9 +645,9 @@ class MessageNotifications @Inject constructor(
         val picture = person?.picture.takeIf { symbol == null }
         return ShortcutInfoCompat.Builder(context, launcherId(conversation))
             .setShortLabel(title.short.ifBlank { context.getString(R.string.app_name) })
-            // Launchers show it where it fits, and the short one elsewhere. Always set for a group, as
+            // Launchers show it where it fits, and the short one elsewhere. Always set for a group or topic, as
             // Android can change it later, but not take it away.
-            .apply { if (conversation.isGroup) setLongLabel(title.full) }
+            .apply { if (conversation.isGroup || conversation is Conversation.Topic) setLongLabel(title.full) }
             .setLongLived(true)
             .setLocusId(locusId(conversation))
             .setIntent(openIntent(conversation))
@@ -688,10 +694,11 @@ class MessageNotifications @Inject constructor(
     fun onTopicMoved(move: TopicMove, realm: RealmState?): Unit = synchronized(this) {
         if (!move.isWhole) return
         runCatching {
-            val label = title(move.to, realm?.channel(move.to.channelId)?.name)
+            val title = topicTitle(move.to, realm?.channel(move.to.channelId)?.name)
             val moved = shortcuts().filter { conversation(it.intent) == move.from }.map {
                 ShortcutInfo.Builder(context, it.id)
-                    .setShortLabel(label)
+                    .setShortLabel(title.short)
+                    .setLongLabel(title.full)
                     .setIntent(openIntent(move.to))
                     .setIcon(Icon.createWithAdaptiveBitmap(filling(symbol(move.to)!!)))
                     .build()
@@ -713,7 +720,7 @@ class MessageNotifications @Inject constructor(
         val user = (conversation as? Conversation.Direct)?.recipientIds(realm.selfUserId)?.singleOrNull()?.let { realm.users[it] }
         val person = user?.let { sender(it.id, it.name, realmUrl, it.avatarUrl) }
         val title = when (conversation) {
-            is Conversation.Topic -> Title(title(conversation, realm.channel(conversation.channelId)?.name))
+            is Conversation.Topic -> topicTitle(conversation, realm.channel(conversation.channelId)?.name)
 
             is Conversation.Direct -> if (conversation.otherUserIds.isEmpty()) {
                 titleWithYourself(realm.userName(realm.selfUserId))
@@ -892,11 +899,14 @@ class MessageNotifications @Inject constructor(
     private fun followChannel(shortcut: ShortcutInfoCompat, realm: RealmState): ShortcutInfo? {
         val topic = conversation(shortcut.intent) as? Conversation.Topic
         val channel = realm.channel(topic?.channelId ?: channelId(shortcut.intent) ?: return null) ?: return null
-        val label = if (topic == null) channel.name else title(topic, channel.name)
+        val title = if (topic == null) Title(channel.name) else topicTitle(topic, channel.name)
+        val long = title.full.takeIf { topic != null }
         val look = channel.look()
-        if (shortcut.shortLabel.toString() == label && shortcut.extras?.getString(EXTRA_CHANNEL_LOOK) == look.toString()) return null
+        val isNamed = shortcut.shortLabel.toString() == title.short && shortcut.longLabel?.toString() == long
+        if (isNamed && shortcut.extras?.getString(EXTRA_CHANNEL_LOOK) == look.toString()) return null
         return ShortcutInfo.Builder(context, shortcut.id)
-            .setShortLabel(label)
+            .setShortLabel(title.short)
+            .apply { if (long != null) setLongLabel(long) }
             .setIcon(Icon.createWithAdaptiveBitmap(filling(symbol(look))))
             .setExtras(drawnExtras(look, shortcut.extras))
             .build()
