@@ -65,6 +65,7 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.TopicPlace
 import dev.ondt.zulix.core.session.canSubscribeOthers
 import dev.ondt.zulix.ui.Screen
+import dev.ondt.zulix.ui.channel.RestOfTopics
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.ChannelField
@@ -86,6 +87,7 @@ import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.components.withTopicCheck
 import dev.ondt.zulix.ui.compose.composeTarget
 import dev.ondt.zulix.ui.compose.suggestTopics
+import dev.ondt.zulix.ui.feed.LoadingMore
 import dev.ondt.zulix.ui.home.ConversationPath
 
 /**
@@ -142,7 +144,16 @@ fun MoveMessagesScreen(
             },
             { shape ->
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TopicField(viewModel.form.topic, viewModel.from.topic, check, isEnabled = !isBusy, viewModel.topicNames, realm, shape)
+                    TopicField(
+                        viewModel.form.topic,
+                        viewModel.from.topic,
+                        check,
+                        isEnabled = !isBusy,
+                        viewModel.topicNames,
+                        viewModel.restOfTopics,
+                        realm,
+                        shape,
+                    )
                     if (check.merges) Warning(stringResource(R.string.move_merges))
                 }
             },
@@ -216,6 +227,7 @@ private fun TopicField(
     check: MoveCheck,
     isEnabled: Boolean,
     topics: List<String>,
+    rest: RestOfTopics?,
     realm: RealmState,
     shape: Shape,
 ) {
@@ -235,12 +247,9 @@ private fun TopicField(
         MoveProblem.TOPIC_TIME_UP -> stringResource(R.string.move_topic_time_up)
         MoveProblem.CHANNEL_TIME_UP, null -> null
     }
-    val suggestions = remember(topics, text, isFocused, canType, settled, mustExist, realm.emptyTopicName) {
-        if (!isFocused || !canType || (text == settled && !mustExist) || (text.isBlank() && !mustExist)) {
-            emptyList()
-        } else {
-            realm.suggestTopics(topics, text)
-        }
+    val isChoosing = isFocused && canType && (mustExist || (text != settled && text.isNotBlank()))
+    val suggestions = remember(topics, text, isChoosing, realm.emptyTopicName) {
+        if (isChoosing) realm.suggestTopics(topics, text) else emptyList()
     }
     val bringIntoView = remember { BringIntoViewRequester() }
     LaunchedEffect(suggestions.isNotEmpty()) { if (suggestions.isNotEmpty()) bringIntoView.bringIntoView() }
@@ -293,6 +302,7 @@ private fun TopicField(
                 }
             }
         }
+        if (isChoosing && rest != null) LoadingMore(rest.text)
     }
 }
 

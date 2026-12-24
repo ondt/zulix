@@ -495,6 +495,11 @@
     <string name="new_topic">New topic</string>
     <string name="topics_empty">No topics yet</string>
     <string name="topics_no_match">No topics match your filters</string>
+    <!-- While some of the channel's topics aren't known yet. -->
+    <string name="topics_no_match_yet">No topics match so far</string>
+    <string name="topics_loading">Loading more topics…</string>
+    <string name="topics_missing">Some topics may be missing.</string>
+    <string name="topics_missing_offline">Some topics may be missing until you\'re connected again.</string>
     <string name="topics_reset_view">Show all topics</string>
     <string name="topics_new">New</string>
     <string name="topics_last_week">Last 7 days</string>

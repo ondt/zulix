@@ -22,6 +22,7 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.canMention
 import dev.ondt.zulix.core.session.canMentionMany
 import dev.ondt.zulix.core.session.canRead
+import dev.ondt.zulix.core.store.ShownTopics
 import java.text.Normalizer
 
 /** Something to finish what's being typed with. */
@@ -189,8 +190,8 @@ class SuggestionSource(
     val recentSenders: List<Int> = emptyList(),
     /** Who is in its channel. Empty until that's known. */
     val subscribers: Set<Int> = emptySet(),
-    /** The topics of a channel, the newest first. */
-    val topics: (channelId: Int) -> List<String> = { emptyList() },
+    /** The topics known of a channel, the newest first. */
+    val topics: (channelId: Int) -> ShownTopics? = { null },
     val emoji: List<EmojiChoice> = emptyList(),
     val frequentEmoji: Set<Emoji> = emptySet(),
     /** What a group is called, which for the built-in ones isn't their name. */
@@ -368,13 +369,14 @@ private fun RealmState.suggestTopicLinks(query: Query, source: SuggestionSource)
     )
     if (channel.isGeneralChatOnly) return listOf(suggestion(""))
     val wanted = query.text.replace('\u00A0', ' ').folded()
-    val known = source.topics(channel.id)
-    val isNew = query.text.isNotBlank() && known.none { it.equals(query.text, ignoreCase = true) }
+    val shown = source.topics(channel.id)
+    val known = shown?.topics.orEmpty().map { it.name }
+    val isUnknown = query.text.isNotBlank() && known.none { it.equals(query.text, ignoreCase = true) }
     val fitting = known.map { it to topicName(it).folded() }.filter { (_, name) -> fits(name, wanted) }
         .sortedBy { (_, name) -> if (name == wanted) -1 else rank(name, wanted) ?: 2 }
     return buildList {
         if (query.text.isEmpty()) add(Suggestion.InTopic(channel, null, false, channelLinkMarkdown(channel.id, channel.name) + " "))
-        if (isNew) add(suggestion(query.text.trim(), isNew = true))
+        if (isUnknown) add(suggestion(query.text.trim(), isNew = shown?.isFromHistory == false))
         fitting.mapTo(this) { (topic, _) -> suggestion(topic) }
     }
 }

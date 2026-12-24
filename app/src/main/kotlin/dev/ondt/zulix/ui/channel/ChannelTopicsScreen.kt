@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -23,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -32,6 +34,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -55,6 +59,7 @@ import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.canPostIn
+import dev.ondt.zulix.core.store.ShownTopics
 import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.AppIcon
@@ -74,6 +79,7 @@ import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.noticeRoom
 import dev.ondt.zulix.ui.components.noticeRoomOnceShown
 import dev.ondt.zulix.ui.fabLook
+import dev.ondt.zulix.ui.feed.LoadingMore
 import dev.ondt.zulix.ui.home.ConversationRow
 import dev.ondt.zulix.ui.home.TopicSheet
 import dev.ondt.zulix.ui.home.key
@@ -81,6 +87,7 @@ import dev.ondt.zulix.ui.morphSpot
 import dev.ondt.zulix.ui.rememberMorphSpot
 import dev.ondt.zulix.ui.toScreen
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -101,11 +108,13 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 import java.io.IOException
 import java.time.Instant
 import java.time.LocalDate
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 data class ChannelTopicsUiState(
     val realm: RealmState,
@@ -116,24 +125,41 @@ data class ChannelTopicsUiState(
     val view: TopicView = TopicView(),
     /** The text to find, as [groups] have it. */
     val query: String = "",
-    /** Shown as a thin bar: the server's list is on its way where the shown one is incomplete, or you asked again. */
+    /** How it goes with the topics that [groups] may lack, or null if they have all. */
+    val rest: RestOfTopics? = null,
+    /** Shown as a thin bar: the [rest] is awaited, you asked again, or it takes long to bring the list up to date. */
     val isFetching: Boolean = false,
-    /** Why the list couldn't be fetched last time. */
+    /** Why the list couldn't be fetched last time, unless the notice about the connection says so. */
     val error: Throwable? = null,
 )
 
 /** How fetching the list goes, and whether you asked for that. */
-private data class Refresh(val isRunning: Boolean, val isAsked: Boolean, val error: Throwable?)
+private data class Refresh(
+    val isRunning: Boolean,
+    val isAsked: Boolean,
+    val error: Throwable?,
+    val status: ConnectionStatus,
+    val isLong: Boolean = false,
+) {
+    /** Whether the connection was lost, and nobody needs to know: the notice says so, or it's back and the list is being fetched again. */
+    val isErrorOver get() = error is IOException && (status != ConnectionStatus.LIVE || (isRunning && !isAsked))
+}
 
 /** The channel's topics, or null while there are none to show, and whether any message is saved that tells how old they are. */
-private data class ListedRows(val realm: RealmState, val rows: List<ConversationRow>?, val isFromHistory: Boolean, val hasTimes: Boolean)
+private data class ListedRows(val realm: RealmState, val rows: List<ConversationRow>?, val shown: ShownTopics, val hasTimes: Boolean)
 
 /** Which topics to show, when it is, and for which time the list was opened. */
 private data class Viewed(val view: TopicView, val query: String, val today: LocalDate, val opened: Int)
 
 private const val PAGE = 30
 
-@OptIn(FlowPreview::class)
+/** A list that's only brought up to date does so quietly for this long. */
+private val QUIET = 1.seconds
+
+/** It takes a few seconds without an answer until the connection counts as lost. */
+private val UNTIL_LOST = 5.seconds
+
+@OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
 @HiltViewModel(assistedFactory = ChannelTopicsViewModel.Factory::class)
 class ChannelTopicsViewModel @AssistedInject constructor(
     @Assisted private val channelId: Int,
@@ -154,8 +180,8 @@ class ChannelTopicsViewModel @AssistedInject constructor(
     private var isAsked by mutableStateOf(false)
     private var isWaiting by mutableStateOf(false)
 
-    /** Only that the server's list is here: the topics themselves are the session's, which keeps them current. */
-    private val list = ServerContent(viewModelScope, status) {
+    /** Only how fetching the server's list goes: the topics themselves are the session's, which keeps them current. */
+    private val list = ServerContent(viewModelScope, status, initial = Unit) {
         // With topics to show meanwhile, the notice about the connection says that they may be out of date.
         if (!isAsked && status.value != ConnectionStatus.LIVE && session.shownTopics(channelId).first().topics.isNotEmpty()) {
             isWaiting = true
@@ -165,7 +191,27 @@ class ChannelTopicsViewModel @AssistedInject constructor(
         session.refreshTopicList(channelId)
     }
 
-    private val refresh = snapshotFlow { Refresh(list.isLoading && !isWaiting, isAsked, list.error) }
+    private val refresh =
+        combine(snapshotFlow { Triple(list.isLoading && !isWaiting, isAsked, list.error) }, status) { (running, asked, error), status ->
+            Refresh(running, asked, error, status)
+        }.transformLatest {
+            when {
+                it.isRunning -> {
+                    emit(it)
+                    delay(QUIET)
+                    emit(it.copy(isLong = true))
+                }
+
+                // Whether it's only the connection isn't known at once. What you asked for has its answer.
+                it.error is IOException && it.status == ConnectionStatus.LIVE && !it.isAsked -> {
+                    emit(it.copy(error = null))
+                    delay(UNTIL_LOST)
+                    emit(it)
+                }
+
+                else -> emit(it)
+            }
+        }
 
     /** The text in the View sheet's field, which isn't kept, as in Recent. */
     val field = TextFieldState()
@@ -201,7 +247,7 @@ class ChannelTopicsViewModel @AssistedInject constructor(
             ->
             val rows = shown.takeUnless { it.isFromHistory && it.topics.isEmpty() }
                 ?.let { realm.topicRows(channelId, it.topics, saved.orEmpty(), previews) }
-            ListedRows(realm, rows, shown.isFromHistory, hasTimes = !saved.isNullOrEmpty())
+            ListedRows(realm, rows, shown, hasTimes = !saved.isNullOrEmpty())
         }
 
     // The saved list shows at once, and is fetched again quietly where events may not have kept it current.
@@ -210,14 +256,17 @@ class ChannelTopicsViewModel @AssistedInject constructor(
         if (seenIn != viewed.opened) seen.clear()
         seenIn = viewed.opened
         rows?.let(seen::update)
+        val error = refresh.error.takeUnless { if (rows == null) refresh.isRunning else refresh.isErrorOver }
+        val rest = topics.shown.rest(refresh.status, error.takeUnless { refresh.isRunning })
         ChannelTopicsUiState(
             realm,
             groups = rows?.let { realm.topicGroups(it, viewed.view, viewed.query, seen, viewed.today, topics.hasTimes) },
             hasTopics = !rows.isNullOrEmpty(),
             view = viewed.view,
             query = viewed.query,
-            isFetching = refresh.isRunning && (topics.isFromHistory || refresh.isAsked),
-            error = refresh.error,
+            rest = rest,
+            isFetching = rest?.isAwaited == true || (refresh.isRunning && (refresh.isAsked || refresh.isLong)),
+            error = error,
         )
     }.flowOn(Dispatchers.Default).stateIn(
         viewModelScope,
@@ -234,6 +283,11 @@ class ChannelTopicsViewModel @AssistedInject constructor(
         // Something events can't fix happened to it, such as a topic's newest message going: again, quietly.
         viewModelScope.launch {
             session.topicList(channelId).map { it?.isStale == true }.distinctUntilChanged().filter { it }.collect { load() }
+        }
+        // What failed only for want of a connection.
+        viewModelScope.launch {
+            status.map { it == ConnectionStatus.LIVE }.distinctUntilChanged().drop(1).filter { it }
+                .collect { if (list.error is IOException) load() }
         }
         // Topics older than the saved history: fetch their newest messages near what's on screen.
         viewModelScope.launch {
@@ -411,11 +465,19 @@ private fun ChannelTopicsContent(
     ) { padding ->
         val bars = padding.behindGestureBar()
         val hasList = state?.groups != null
-        val error = state?.error
+        val error = state?.error?.takeIf { hasList && !shown.isGone }
+        // A frame later than the rows, which hold what's on screen in place on their own when they change.
+        val failure by produceState(error, error) { value = error }
+        val failureHeight = remember { intArrayOf(0) }
         Column(Modifier.padding(bars).fillMaxSize()) {
             // Above the list rather than in it: the list holds its place by key, so a row put above
             // the first one shown would stay out of view.
-            if (hasList && error != null && !shown.isGone) RefreshFailed(error, onRetry, isRetrying = state.isFetching)
+            Box(
+                Modifier.onSizeChanged {
+                    listState.holdBelow(it.height - failureHeight[0])
+                    failureHeight[0] = it.height
+                },
+            ) { failure?.let { RefreshFailed(it, onRetry, isRetrying = state?.isFetching == true) } }
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 val bottom = padding.bottomBehind(bars)
                 if (shown.isGone) {
@@ -475,7 +537,8 @@ private fun ChannelTopicsList(
 
         groups.isEmpty() -> EmptyState(
             R.drawable.ic_symbol_filter_alt,
-            stringResource(R.string.topics_no_match),
+            stringResource(if (state.rest == null) R.string.topics_no_match else R.string.topics_no_match_yet),
+            text = state.rest?.let { stringResource(it.text) },
             action = stringResource(R.string.topics_reset_view),
             onAction = onResetView,
             bottomPadding = bottomPadding,
@@ -491,6 +554,8 @@ private fun ChannelTopicsList(
             val times = rememberTopicTimes(state.realm, now)
             val check by hiltViewModel<ResolvedCheckViewModel>().place.collectAsStateWithLifecycle()
             KeepPlace(listState, groups)
+            // Once the line about the rest was there, its room stays: at the end of the list, the rows would move down into it.
+            var restHeight by remember { mutableIntStateOf(0) }
             LazyColumn(Modifier.fillMaxSize(), listState, contentPadding = PaddingValues(top = 4.dp, bottom = bottomPadding)) {
                 for ((section, rows) in groups) {
                     item(key = section, contentType = "heading") {
@@ -515,6 +580,14 @@ private fun ChannelTopicsList(
                         )
                     }
                 }
+                if (state.rest != null || restHeight > 0) {
+                    item(key = "rest", contentType = "rest") {
+                        val asTall = with(LocalDensity.current) { restHeight.toDp() }
+                        Box(Modifier.onSizeChanged { restHeight = it.height }.heightIn(min = asTall), Alignment.Center) {
+                            state.rest?.let { LoadingMore(it.text) }
+                        }
+                    }
+                }
             }
         }
     }
@@ -533,13 +606,20 @@ private val TopicSection.title
         TopicSection.OTHERS -> R.string.topics_others
     }
 
+/** Keeps the rows where they are as what's above the list gets taller by [change] pixels. At its very top, the list stays there. */
+private fun LazyListState.holdBelow(change: Int) {
+    if (change == 0 || (firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0)) return
+    requestScrollToItem(firstVisibleItemIndex, firstVisibleItemScrollOffset + change)
+}
+
 /** Where a topic is in the list, and what moves it. */
 private data class Place(val index: Int, val section: TopicSection, val newestId: Long?)
 
 /**
  * Holds what's on screen in place while topics move. The list itself follows the key of the first row
  * shown, so it would go to the top along with that one when it gets a message; this takes the first one that
- * stayed where it was. Scrolled to the very top, the list stays there instead, so what's new shows.
+ * stayed where it was. The list also loses that row when more than about 100 come above it at once. Scrolled
+ * to the very top, it stays there instead, so what's new shows.
  */
 @Composable
 private fun KeepPlace(list: LazyListState, groups: List<TopicGroup>) {
@@ -567,7 +647,8 @@ private fun KeepPlace(list: LazyListState, groups: List<TopicGroup>) {
             return before.section == after.section && before.newestId == after.newestId
         }
         val visible = list.layoutInfo.visibleItemsInfo
-        if (visible.isEmpty() || stayed(visible.first().key)) return@withoutReadObservation
+        val first = visible.firstOrNull() ?: return@withoutReadObservation
+        if (stayed(first.key) && places.getValue(first.key).index - first.index < 100) return@withoutReadObservation
         val anchor = visible.find { stayed(it.key) } ?: return@withoutReadObservation
         list.requestScrollToItem(places.getValue(anchor.key).index, -anchor.offset)
     }

@@ -28,11 +28,12 @@ import dev.ondt.zulix.core.session.TopicPlace
 import dev.ondt.zulix.core.session.checkMove
 import dev.ondt.zulix.core.session.moveTargets
 import dev.ondt.zulix.core.session.nextMoveLimit
-import dev.ondt.zulix.core.store.ShownTopics
 import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.UnseenFailures
-import kotlinx.coroutines.coroutineScope
+import dev.ondt.zulix.ui.channel.KnownTopics
+import dev.ondt.zulix.ui.channel.RestOfTopics
+import dev.ondt.zulix.ui.channel.knownTopics
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -102,7 +103,7 @@ class MoveMessagesViewModel @AssistedInject constructor(
     /** Null until it's known what to suggest. */
     val mode: PropagateMode? get() = form.mode ?: place?.suggested
 
-    private var topics by mutableStateOf<Pair<Int, ShownTopics>?>(null)
+    private var topics by mutableStateOf<Pair<Int, KnownTopics>?>(null)
 
     /** The time as of the last limit that passed. */
     private var now by mutableStateOf(Instant.now())
@@ -140,17 +141,8 @@ class MoveMessagesViewModel @AssistedInject constructor(
         }
     }
 
-    private suspend fun followTopics(channelId: Int) = coroutineScope {
-        launch {
-            try {
-                session.refreshTopicList(channelId, learn = false)
-            } catch (_: IOException) {
-                // The saved ones do for suggestions, and the server has the last word.
-            } catch (_: ZulipException) {
-            }
-        }
-        session.shownTopics(channelId).collect { topics = channelId to it }
-    }
+    /** Those that are known do for suggestions, and the server has the last word. */
+    private suspend fun followTopics(channelId: Int) = session.knownTopics(channelId).collect { topics = channelId to it }
 
     private suspend fun followMessage() {
         fun movedTo(to: Conversation?) {
@@ -192,12 +184,15 @@ class MoveMessagesViewModel @AssistedInject constructor(
     }
 
     /** The names of the topics in the chosen channel, the newest first. */
-    val topicNames: List<String> get() = topicsHere?.topics.orEmpty().map { it.name }
+    val topicNames: List<String> get() = topicsHere?.shown?.topics.orEmpty().map { it.name }
 
-    private val topicsHere: ShownTopics? get() = topics?.takeIf { it.first == form.channelId }?.second
+    /** How it goes with those that may be missing in [topicNames]. */
+    val restOfTopics: RestOfTopics? get() = topicsHere?.rest
+
+    private val topicsHere: KnownTopics? get() = topics?.takeIf { it.first == form.channelId }?.second
 
     fun check(realm: RealmState): MoveCheck =
-        realm.checkMove(from, sentAt, form.channelId, form.topic.text.toString(), mode ?: PropagateMode.ONE, topicsHere, now)
+        realm.checkMove(from, sentAt, form.channelId, form.topic.text.toString(), mode ?: PropagateMode.ONE, topicsHere?.shown, now)
 
     fun targets(realm: RealmState): List<Channel> = realm.moveTargets(from, sentAt, now, moves::hasGeneralChat)
 

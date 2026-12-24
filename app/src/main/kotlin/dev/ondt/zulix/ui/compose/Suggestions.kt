@@ -51,6 +51,7 @@ import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.model.allChoices
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.ZulipSession
+import dev.ondt.zulix.core.store.ShownTopics
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
@@ -68,8 +69,6 @@ import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -88,7 +87,7 @@ class SuggestionData(
 ) {
     internal val presence = session.presence
     private val subscribers = mutableStateMapOf<Int, Set<Int>>()
-    private val topics = mutableStateMapOf<Int, List<String>>()
+    private val topics = mutableStateMapOf<Int, ShownTopics>()
     private var sections by mutableStateOf<List<EmojiSection>?>(session.lastEmojiSections)
     private val fetched = HashSet<Any>()
 
@@ -103,8 +102,7 @@ class SuggestionData(
         Query.Kind.TOPIC -> realm.topicChannel(query, conversation())?.let { channel ->
             if (fetched.add(channel.id)) {
                 scope.launch {
-                    session.shownTopics(channel.id).map { shown -> shown.topics.map { it.name } }.flowOn(Dispatchers.Default)
-                        .collect { topics[channel.id] = it }
+                    session.shownTopics(channel.id).collect { topics[channel.id] = it }
                 }
             }
             fetch("topics ${channel.id}") { session.refreshTopicList(channel.id) }
@@ -137,7 +135,7 @@ class SuggestionData(
             conversation,
             recentSenders = if (isMention) recentSenders() else emptyList(),
             subscribers = (conversation as? Conversation.Topic)?.let { subscribers[it.channelId] }.orEmpty(),
-            topics = topics.toMap()::get.let { known -> { known(it).orEmpty() } },
+            topics = topics.toMap()::get,
             emoji = emoji.allChoices(),
             frequentEmoji = emoji.find { it.category == EmojiCategory.FREQUENT }?.choices.orEmpty().mapTo(HashSet()) { it.emoji },
             groupName = directory::groupName,

@@ -64,7 +64,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ondt.zulix.R
-import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.User
@@ -78,6 +77,8 @@ import dev.ondt.zulix.core.session.topicProblem
 import dev.ondt.zulix.core.session.topicToSend
 import dev.ondt.zulix.data.SessionState
 import dev.ondt.zulix.ui.absoluteUrl
+import dev.ondt.zulix.ui.channel.RestOfTopics
+import dev.ondt.zulix.ui.channel.knownTopics
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
@@ -99,6 +100,7 @@ import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.components.rememberTopicLimit
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
+import dev.ondt.zulix.ui.feed.LoadingMore
 import dev.ondt.zulix.ui.feed.StatusEmojiView
 import dev.ondt.zulix.ui.feed.statusEmojiOf
 import dev.ondt.zulix.ui.home.ConversationPath
@@ -113,8 +115,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -126,7 +126,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
-import java.io.IOException
 import javax.inject.Inject
 
 /** Makes the forms that ask where a message goes. */
@@ -146,8 +145,8 @@ class SendToForms @Inject constructor(private val states: HomeStates) {
     ) = SendToForm(login, states, scope, to as? Conversation.Direct, channelId, topic, except, onChoose)
 }
 
-/** A channel's topics, the newest first, and whether they're all it has. */
-internal class KnownTopics(val channelId: Int, val names: List<Choice<String>>, val isComplete: Boolean)
+/** A channel's topics, the newest first, how it goes with the [rest] of them, and whether they're surely all it has. */
+internal class TopicChoices(val channelId: Int, val names: List<Choice<String>>, val rest: RestOfTopics?, val isComplete: Boolean)
 
 /** Where a message goes, while that's being chosen. */
 @Stable
@@ -177,7 +176,7 @@ class SendToForm internal constructor(
     /** What's typed to find someone. */
     val person = TextFieldState()
 
-    internal var topics by mutableStateOf<KnownTopics?>(null)
+    internal var topics by mutableStateOf<TopicChoices?>(null)
         private set
 
     /** The conversations you may write in, the newest first. As they were when the form opened, so nothing moves under a finger. */
@@ -192,20 +191,11 @@ class SendToForm internal constructor(
         this.scope.launch { snapshotFlow { this@SendToForm.channelId }.collectLatest { if (it != null) followTopics(it) } }
     }
 
-    private suspend fun followTopics(channelId: Int): Unit = coroutineScope {
-        val isFresh = MutableStateFlow(false)
-        launch {
-            try {
-                session.refreshTopicList(channelId, learn = false)
-                isFresh.value = true
-            } catch (_: IOException) {
-                // The saved ones do, and the server has the last word.
-            } catch (_: ZulipException) {
-            }
-        }
+    private suspend fun followTopics(channelId: Int) {
         val emptyName = session.state.filterNotNull().map { it.emptyTopicName }.distinctUntilChanged()
-        combine(session.shownTopics(channelId), emptyName, isFresh) { shown, empty, fresh ->
-            KnownTopics(channelId, shown.topics.map { Choice(it.name, it.name.ifEmpty { empty }.folded()) }, fresh && !shown.isFromHistory)
+        combine(session.knownTopics(channelId), emptyName) { known, empty ->
+            val names = known.shown.topics.map { Choice(it.name, it.name.ifEmpty { empty }.folded()) }
+            TopicChoices(channelId, names, known.rest, isComplete = known.isCurrent)
         }.flowOn(Dispatchers.Default).collect { topics = it }
     }
 
@@ -304,6 +294,7 @@ fun SendToSheet(form: SendToForm, realm: RealmState, onDismiss: () -> Unit) {
     val target = form.target(realm)
     val rows = if (form.isDirect) peopleRows(form, realm) else topicRows(form, channel, realm)
     val typed = (if (form.isDirect) form.person else form.topic).text.toString()
+    val rest = form.topics?.takeIf { !form.isDirect && it.channelId == channel?.id && channel.isListed(realm) }?.rest
     AppBottomSheet(
         {
             form.close()
@@ -343,8 +334,19 @@ fun SendToSheet(form: SendToForm, realm: RealmState, onDismiss: () -> Unit) {
                         is Offer.NewTopic -> GroupRow(
                             onClick = { choose(target) },
                             shapes = shapes,
-                            lead = { AppIcon(R.drawable.ic_symbol_add, tint = MaterialTheme.colorScheme.primary) },
-                            end = { Text(stringResource(R.string.send_to_new_topic), style = MaterialTheme.typography.labelMedium) },
+                            lead = {
+                                if (rest == null) {
+                                    AppIcon(R.drawable.ic_symbol_add, tint = MaterialTheme.colorScheme.primary)
+                                } else {
+                                    AppIcon(R.drawable.ic_symbol_topic)
+                                }
+                            },
+                            // It may be one of those that aren't known yet.
+                            end = if (rest != null) {
+                                null
+                            } else {
+                                { Text(stringResource(R.string.send_to_new_topic), style = MaterialTheme.typography.labelMedium) }
+                            },
                         ) { Text(row.name, maxLines = 2, overflow = TextOverflow.Ellipsis) }
 
                         is Offer.InTopic -> GroupRow(
@@ -380,6 +382,7 @@ fun SendToSheet(form: SendToForm, realm: RealmState, onDismiss: () -> Unit) {
                         ) { Line(row.name.marked(typed)) }
                     }
                 }
+                if (rest != null) item(key = "rest") { LoadingMore(rest.text) }
             }
             Box(Modifier.fillMaxWidth().padding(horizontal = GroupMargin, vertical = 8.dp), Alignment.CenterEnd) {
                 MainButton(stringResource(R.string.send_to_write), { choose(target) }, enabled = target != null)
@@ -400,10 +403,13 @@ private fun PersonRow(user: User, typed: String, realm: RealmState, form: SendTo
     ) { PersonLine(user, typed, realm) }
 }
 
+/** Whether its topics are offered. */
+private fun Channel.isListed(realm: RealmState) = !isGeneralChatOnly && realm.canPostIn(this)
+
 @Composable
 private fun topicRows(form: SendToForm, channel: Channel?, realm: RealmState): List<Offer> {
     if (channel == null) return remember(form.recent) { form.recent.take(MAX_RECENT).map { Offer.Recent(it.value) } }
-    if (channel.isGeneralChatOnly || !realm.canPostIn(channel)) return emptyList()
+    if (!channel.isListed(realm)) return emptyList()
     val choices by form.choices.collectAsStateWithLifecycle()
     val typed = form.topic.text.trim().toString()
     // Until you type, all of them.

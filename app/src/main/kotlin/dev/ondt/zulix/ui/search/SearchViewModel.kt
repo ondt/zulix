@@ -21,6 +21,8 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.RecentSearches
 import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.ui.Screen
+import dev.ondt.zulix.ui.channel.RestOfTopics
+import dev.ondt.zulix.ui.channel.knownTopics
 import dev.ondt.zulix.ui.home.HomeStates
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -146,20 +148,15 @@ class SearchViewModel @Inject constructor(
     /** A topic with the time of its newest message, if that's saved. */
     class TopicChoice(val name: String, val lastAt: Instant?)
 
-    /** The channel's topics, newest first. */
-    fun topics(channelId: Int): Flow<List<TopicChoice>> = combine(session.shownTopics(channelId), session.store.newest) { shown, newest ->
-        shown.topics.map { topic ->
+    /** The channel's topics, newest first, and how it goes with those that aren't known yet. */
+    class TopicChoices(val list: List<TopicChoice>, val rest: RestOfTopics?)
+
+    fun topics(channelId: Int): Flow<TopicChoices> = combine(session.knownTopics(channelId), session.store.newest) { known, newest ->
+        val choices = known.shown.topics.map { topic ->
             val last = newest?.get(Conversation.Topic(channelId, topic.name))?.takeIf { it.id >= topic.maxId }
             TopicChoice(topic.name, last?.sentAt)
         }
-    }
-
-    suspend fun refreshTopics(channelId: Int) = try {
-        session.refreshTopicList(channelId, learn = false)
-    } catch (_: IOException) {
-        // The saved ones have to do.
-    } catch (_: ZulipException) {
-        // The same.
+        TopicChoices(choices, known.rest)
     }
 
     override fun onCleared() {

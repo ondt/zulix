@@ -21,7 +21,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +47,7 @@ import dev.ondt.zulix.ui.components.AppDatePicker
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.ChannelSquare
+import dev.ondt.zulix.ui.components.EmptyMessage
 import dev.ondt.zulix.ui.components.FilterField
 import dev.ondt.zulix.ui.components.FirstDay
 import dev.ondt.zulix.ui.components.Group
@@ -59,6 +59,7 @@ import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.compose.folded
+import dev.ondt.zulix.ui.feed.LoadingMore
 import dev.ondt.zulix.ui.feed.StatusEmojiView
 import dev.ondt.zulix.ui.feed.statusEmojiOf
 import dev.ondt.zulix.ui.home.nameStyle
@@ -265,11 +266,11 @@ private fun PickChannel(realm: RealmState, viewModel: SearchViewModel, onPick: (
 @Composable
 private fun Topics(channel: Channel, realm: RealmState, viewModel: SearchViewModel, onBack: () -> Unit, onPick: (String) -> Unit) {
     val query = rememberTextFieldState()
-    LaunchedEffect(channel.id) { viewModel.refreshTopics(channel.id) }
-    val topics by remember(channel.id) { viewModel.topics(channel.id) }.collectAsStateWithLifecycle(emptyList())
+    val topics by remember(channel.id) { viewModel.topics(channel.id) }.collectAsStateWithLifecycle(null)
+    val rest = topics?.rest
     val words = rememberWords(query)
     val shown = remember(topics, words) {
-        topics.filter { topic -> realm.topicName(topic.name).folded().let { name -> words.all { it in name } } }
+        topics?.list.orEmpty().filter { topic -> realm.topicName(topic.name).folded().let { name -> words.all { it in name } } }
     }
     val now = remember { Instant.now() }
     val use24Hour = use24HourTime(realm.settings)
@@ -290,7 +291,18 @@ private fun Topics(channel: Channel, realm: RealmState, viewModel: SearchViewMod
                 )
             }
         }
-        if (shown.isEmpty() && words.isNotEmpty()) item { NoMatches() }
+        if (shown.isEmpty() && words.isNotEmpty() && topics != null) {
+            item {
+                if (rest ==
+                    null
+                ) {
+                    NoMatches()
+                } else {
+                    EmptyMessage(R.drawable.ic_symbol_filter_alt, stringResource(R.string.topics_no_match_yet))
+                }
+            }
+        }
+        if (rest != null) item { LoadingMore(rest.text) }
     }
 }
 
