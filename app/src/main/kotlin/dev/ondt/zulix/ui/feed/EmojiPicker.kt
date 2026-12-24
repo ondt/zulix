@@ -40,6 +40,8 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.systemGestureExclusion
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -53,6 +55,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
@@ -66,6 +69,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
@@ -99,6 +103,7 @@ import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.data.EmojiImages
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.FastScrollbar
 import dev.ondt.zulix.ui.components.FilterField
 import dev.ondt.zulix.ui.components.FloatingElevation
@@ -188,6 +193,71 @@ private fun EmojiPicker(realm: RealmState, yours: Set<Emoji>, choices: EmojiChoi
                 }
                 EmojiName(named, realm, Modifier.align(Alignment.BottomCenter), onDone = { named = null })
             }
+        }
+    }
+
+/**
+ * The same in the keyboard's place, to write several one after another. While one [isFinding], the keyboard
+ * is open, and this is what's left above it.
+ */
+@Composable
+fun EmojiPanel(
+    realm: RealmState,
+    choices: EmojiChoices,
+    onPick: (Emoji) -> Unit,
+    onBackspace: () -> Unit,
+    isFinding: Boolean,
+    onFinding: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) = BoxWithConstraints(modifier.fillMaxSize()) {
+    val columns = columnsFor(maxWidth)
+    val field = rememberTextFieldState()
+    val query = field.text.toString()
+    var named by remember { mutableStateOf<Emoji?>(null) }
+    LaunchedEffect(choices, columns) { choices.load(columns) }
+    LaunchedEffect(query) { named = null }
+    DisposableEffect(Unit) { onDispose { onFinding(false) } }
+    val picker = Picker(
+        realm,
+        emptySet(),
+        onPick = {
+            onPick(it)
+            // For the next one.
+            field.clearText()
+        },
+        onShowName = { named = it },
+    )
+    val grid = rememberLazyGridState()
+    // The next touch or scroll takes the name of the one that was held away.
+    val untilTouched = Modifier.pointerInput(Unit) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            named = null
+        }
+    }
+    Column(Modifier.fillMaxSize().then(untilTouched)) {
+        EmojiPanelBar(field, isFinding, onFinding, onBackspace)
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            ServerContentView(choices.sections, Modifier.fillMaxSize()) {
+                if (query.isBlank() && !isFinding) EmojiCatalog(it, grid, picker) else SearchResults(it, query, picker)
+            }
+            EmojiName(named, realm, Modifier.align(Alignment.BottomCenter), onDone = { named = null })
+        }
+    }
+}
+
+/** What's above the emoji: the field that finds one, and what takes away the last one written. */
+@Composable
+private fun EmojiPanelBar(field: TextFieldState, isFinding: Boolean, onFinding: (Boolean) -> Unit, onBackspace: () -> Unit) =
+    Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        FilterField(field, stringResource(R.string.emoji_filter_label), Modifier.weight(1f).onFocusChanged { onFinding(it.isFocused) })
+        if (!isFinding) {
+            AppIconButton(
+                R.drawable.ic_symbol_backspace,
+                stringResource(R.string.compose_backspace),
+                onBackspace,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 

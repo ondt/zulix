@@ -1,0 +1,133 @@
+package dev.ondt.zulix.ui.compose
+
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.OutputTransformation
+import androidx.compose.foundation.text.input.TextFieldBuffer
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
+import dev.ondt.zulix.core.compose.Writing
+import dev.ondt.zulix.core.compose.newLineInList
+
+/** The message as it's sent, kept as a draft, copied and counted. Everything that needs that takes it from here. */
+val TextFieldState.markdown: String get() = text.toString()
+
+val TextFieldState.writing: Writing get() = Writing(text.toString(), selection.min, selection.max)
+
+/** Changes the text to [new], touching only what's different, and selects what it says. */
+fun TextFieldState.write(new: Writing) = edit { write(new) }
+
+private fun TextFieldBuffer.write(new: Writing) {
+    val old = asCharSequence().toString()
+    val start = old.commonPrefixWith(new.text).length
+    val end = old.substring(start).commonSuffixWith(new.text.substring(start)).length
+    if (old != new.text) replace(start, old.length - end, new.text.substring(start, new.text.length - end))
+    selection = TextRange(new.start, new.end)
+}
+
+/** Adds [text] where the cursor is, with a space on either side of it where there's none (compose_ui.ts insert_syntax_and_focus). */
+fun TextFieldState.insertWord(text: String) = edit {
+    val before = if (selection.min > 0 && !asCharSequence()[selection.min - 1].isWhitespace()) " " else ""
+    val after = if (selection.max < length && asCharSequence()[selection.max].isWhitespace()) "" else " "
+    val start = selection.min
+    replace(start, selection.max, before + text + after)
+    // Past the space after it.
+    selection = TextRange((start + before.length + text.length + 1).coerceAtMost(length))
+}
+
+/** Adds a block of text on its own lines, with the cursor after it. */
+fun TextFieldState.insertBlock(block: String) = edit {
+    val before = if (length > 0 && asCharSequence().last() != '\n') "\n" else ""
+    append(before + block)
+    selection = TextRange(length)
+}
+
+/** Removes what's selected, or what's before the cursor: a whole `:emoji:`, or else one character. */
+fun TextFieldState.backspace() = edit {
+    val until = selection.max
+    val text = asCharSequence()
+    val from = when {
+        !selection.collapsed -> selection.min
+        until == 0 -> return@edit
+        else -> EMOJI_BEFORE.find(text.substring(0, until))?.range?.first ?: Character.offsetByCodePoints(text, until, -1)
+    }
+    replace(from, until, "")
+    selection = TextRange(from)
+}
+
+/** With the space that picking an emoji puts after it. */
+private val EMOJI_BEFORE = Regex(""":[^\s:]+: ?$""")
+
+/** Puts what [suggestion] has in place of [query]. */
+fun TextFieldState.complete(query: Query, suggestion: Suggestion) = edit {
+    val text = asCharSequence()
+    val isEmoji = suggestion is Suggestion.AnEmoji
+    val before = if (isEmoji && query.start > 0 && !text[query.start - 1].isWhitespace()) " " else ""
+    val closing = suggestion.closing.replace(FENCE_MARK, text.substring(0, query.start).trimEnd().takeLast(FENCE_LENGTH))
+    val written = before + suggestion.insertion
+    replace(query.start, query.end, written + closing)
+    val end = query.start + written.length
+    val placeholder = suggestion.placeholder
+    selection =
+        if (placeholder.isEmpty()) {
+            TextRange(end)
+        } else {
+            (query.start + written.lastIndexOf(placeholder)).let {
+                TextRange(it, it + placeholder.length)
+            }
+        }
+}
+
+private const val FENCE_LENGTH = 3
+
+private val WHOLE_CHANNEL = Regex("""#\*\*[^*>\n]+\*\*$""")
+
+/** An address on its own. */
+internal val ADDRESS = Regex("""(https?|zulip)://\S+|mailto:\S+""")
+
+/**
+ * What Enter does in a list, > right after a link to a channel, which then goes on with a topic, and an
+ * address pasted over selected words, which makes them a link. It looks at the text rather than at keys, as
+ * the phone's own keyboard has none.
+ */
+object WritingHelp : InputTransformation {
+    override fun TextFieldBuffer.transformInput() {
+        if (changes.changeCount != 1 || !selection.collapsed) return
+        val range = changes.getRange(0)
+        val was = originalText.substring(changes.getOriginalRange(0).min, changes.getOriginalRange(0).max)
+        val now = asCharSequence().substring(range.min, range.max)
+        val isOverSelection =
+            !originalSelection.collapsed && changes.getOriginalRange(0) == originalSelection.let { TextRange(it.min, it.max) }
+        if (isOverSelection && ADDRESS.matches(now.trim()) && isLinkable(was) && !originalText.startsWith("](", range.min - 2)) {
+            val link = "[$was](${now.trim()})"
+            replace(range.min, range.max, link)
+            selection = TextRange(range.min + link.length)
+            return
+        }
+        // Keyboards may write the last word again with it.
+        if (now.length != was.length + 1 || !now.startsWith(was) || selection.max != range.max) return
+        val typedAt = range.max - 1
+        val before = asCharSequence().toString().removeRange(typedAt, typedAt + 1)
+        when (now.last()) {
+            '\n' -> Writing(before, typedAt).newLineInList()?.let { write(it) }
+
+            '>' -> if (WHOLE_CHANNEL.containsMatchIn(before.substring(0, typedAt))) {
+                write(Writing(before.substring(0, typedAt - 2) + ">" + before.substring(typedAt), typedAt - 1))
+            }
+        }
+    }
+}
+
+/** Whether [text] can be a link's description (compose_paste.ts can_paste_url_over_range). */
+private fun isLinkable(text: String) =
+    text.isNotBlank() && text.none { it == '\n' || it == '[' || it == ']' } && !ADDRESS.matches(text.trim())
+
+private val NAMED = Regex("""@_?\*\*[^*\n]+\*\*|@_?\*[^*\n]+\*|#\*\*[^*\n]+\*\*|\[[^\[\]\n]*]\([^()\s]+\)""")
+
+/** Shows mentions and links in [color] while they're written. */
+data class ColoredNames(val color: Color) : OutputTransformation {
+    override fun TextFieldBuffer.transformOutput() {
+        for (match in NAMED.findAll(asCharSequence())) addStyle(SpanStyle(color), match.range.first, match.range.last + 1)
+    }
+}

@@ -112,8 +112,13 @@ fun topicLinkMarkdown(channelId: Int, channelName: String, topic: String, topicN
 }
 
 /** A link to a channel in a message's Markdown (topic_link_util.ts get_stream_link_syntax). */
-fun channelLinkMarkdown(channelId: Int, channelName: String): String =
-    if (BREAKS_TOPIC_LINK !in channelName) "#**$channelName**" else "[#${escapeMarkdown(channelName)}](#narrow/channel/${channelOperand(channelId, channelName)})"
+fun channelLinkMarkdown(channelId: Int, channelName: String): String = if (BREAKS_TOPIC_LINK !in
+    channelName
+) {
+    "#**$channelName**"
+} else {
+    "[#${escapeMarkdown(channelName)}](#narrow/channel/${channelOperand(channelId, channelName)})"
+}
 
 private val BREAKS_TOPIC_LINK = Regex("[`>*&\\[\\]]|\\$\\$")
 

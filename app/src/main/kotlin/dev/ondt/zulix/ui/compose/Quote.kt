@@ -48,12 +48,15 @@ private fun quoteBlock(source: String): String {
     return "${fence}quote\n${source.trim()}\n$fence\n"
 }
 
-/** people.ts get_mention_syntax: with the ID where the name alone doesn't say who it is. */
-fun RealmState.mention(userId: Int, isSilent: Boolean): String {
+/** people.ts get_mention_syntax: with the ID where the name alone doesn't say who it is, as when it [isShared]. */
+fun RealmState.mention(
+    userId: Int,
+    isSilent: Boolean,
+    isShared: Boolean = userName(userId).let { name -> users.values.count { it.name == name } > 1 },
+): String {
     val name = userName(userId)
-    val isAmbiguous = userId !in users || name in WILDCARDS || users.values.count { it.name == name } > 1
     val start = if (isSilent) "@_**" else "@**"
-    return if (isAmbiguous) "$start$name|$userId**" else "$start$name**"
+    return if (isShared || userId !in users || name in WILDCARDS) "$start$name|$userId**" else "$start$name**"
 }
 
 private val WILDCARDS = setOf("all", "everyone", "stream", "channel", "topic")

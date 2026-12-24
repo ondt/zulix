@@ -44,7 +44,7 @@ import java.time.Instant
 import kotlin.time.Duration
 
 /**
- * The compose box while it edits a message you sent, in place of the one for new messages: the
+ * The message box while it edits a message you sent, in place of the one for new messages: the
  * web app's message_edit_form.hbs, laid out for a phone.
  */
 @Composable
@@ -53,6 +53,11 @@ fun EditBox(
     /** What you typed. Until the message's Markdown is here, it's empty and can't be changed. */
     text: TextFieldState,
     realm: RealmState,
+    title: @Composable () -> Unit,
+    parts: MessageBoxParts,
+    drafts: Int,
+    onOpenDrafts: () -> Unit,
+    onOpenHelp: () -> Unit,
     /** Whether you just chose to edit it, once: then the keyboard opens. Coming back to an open edit leaves it closed. */
     takeFocus: () -> Boolean,
     onSave: (String) -> Unit,
@@ -71,47 +76,54 @@ fun EditBox(
         focus.requestFocus()
         keyboard?.show()
     }
+    val saving = stringResource(R.string.edit_saving)
     // Another edit has another undo history, scroll position and cursor.
     key(edit.id, isLoaded) {
-        ComposeArea(
-            state = text,
-            label = stringResource(R.string.edit_message_field),
-            // Saving nothing makes the server write "(deleted)", as in the web app.
-            placeholder = AnnotatedString(
-                when {
-                    isLoaded -> stringResource(R.string.edit_empty_hint)
-                    edit.error == null -> stringResource(R.string.edit_loading)
-                    else -> ""
+        MessageBoxOrPreview(
+            text,
+            MessageBoxUse(
+                label = stringResource(R.string.edit_message_field),
+                // Saving nothing makes the server write "(deleted)", as in the web app.
+                placeholder = AnnotatedString(
+                    when {
+                        isLoaded -> stringResource(R.string.edit_empty_hint)
+                        edit.error == null -> stringResource(R.string.edit_loading)
+                        else -> ""
+                    },
+                ),
+                title = title,
+                onSend = { onSave(text.markdown) },
+                isSendable = isLoaded && !edit.isSaving && !edit.isDeleted && timeLeft != Duration.ZERO,
+                drafts = drafts,
+                isReadOnly = !isLoaded || edit.isSaving,
+                sendIcon = {
+                    if (edit.isSaving) {
+                        SmallSpinner(Modifier.semantics { contentDescription = saving }, MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        AppIcon(R.drawable.ic_symbol_check, contentDescription = stringResource(R.string.save))
+                    }
                 },
+                onPreview = { parts.state.preview = parts.preview(text.markdown) },
+                onOpenDrafts = onOpenDrafts,
+                onOpenHelp = onOpenHelp,
+                onStartNew = null,
             ),
-            realm = realm,
-            readOnly = !isLoaded || edit.isSaving,
-            focus = focus,
+            parts,
+            realm,
+            focus,
             header = { EditBanner(edit, timeLeft, onCancel, onRetry) },
-        ) { isTooLong ->
-            val saving = stringResource(R.string.edit_saving)
-            ComposeButton(
-                onClick = { onSave(text.text.toString()) },
-                enabled = isLoaded && !isTooLong && !edit.isSaving && !edit.isDeleted && timeLeft != Duration.ZERO,
-            ) {
-                if (edit.isSaving) {
-                    SmallSpinner(Modifier.semantics { contentDescription = saving }, MaterialTheme.colorScheme.onSurfaceVariant)
-                } else {
-                    AppIcon(R.drawable.ic_symbol_check, contentDescription = stringResource(R.string.save))
-                }
-            }
-        }
+        )
     }
 }
 
 @Composable
 private fun EditBanner(edit: MessageEdit, timeLeft: Duration?, onCancel: () -> Unit, onRetry: () -> Unit) = Row(
-    Modifier.fillMaxWidth().padding(start = AreaTextStart, end = AreaPadding),
+    Modifier.fillMaxWidth().padding(start = 28.dp, end = 12.dp),
     horizontalArrangement = Arrangement.spacedBy(12.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     val small = MaterialTheme.typography.bodySmall
-    AppIcon(R.drawable.ic_symbol_edit_square, size = 18.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    AppIcon(R.drawable.ic_symbol_edit_square, size = 20.dp, tint = MaterialTheme.colorScheme.primary)
     Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
         Text(
             stringResource(R.string.edit_banner),

@@ -44,7 +44,10 @@ import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.GroupSwitch
 import dev.ondt.zulix.ui.components.NoSidePadding
 import dev.ondt.zulix.ui.components.PlainChoice
+import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.errorMessage
+import dev.ondt.zulix.ui.compose.MessageBoxSettingsViewModel
+import dev.ondt.zulix.ui.compose.isReordered
 import dev.ondt.zulix.ui.home.ChannelAction
 import dev.ondt.zulix.ui.home.ChannelTouch
 import dev.ondt.zulix.ui.home.ChannelTouches
@@ -155,7 +158,9 @@ fun AppSettingsScreen(
     resolvedChecks: ResolvedCheckViewModel = hiltViewModel(),
     searchLooks: SearchLookViewModel = hiltViewModel(),
     launcherIcons: LauncherIconViewModel = hiltViewModel(),
+    messageBox: MessageBoxSettingsViewModel = hiltViewModel(),
 ) {
+    val tools by messageBox.tools.collectAsStateWithLifecycle()
     val searchStart by searchLooks.start.collectAsStateWithLifecycle()
     val searchResults by searchLooks.results.collectAsStateWithLifecycle()
     val launcherIcon by launcherIcons.chosen.collectAsStateWithLifecycle()
@@ -185,6 +190,7 @@ fun AppSettingsScreen(
         searchLooks::choose,
         launcherIcon,
         launcherIcons::choose,
+        onResetTools = messageBox::resetOrder.takeIf { tools.isReordered() },
     )
 }
 
@@ -210,6 +216,8 @@ fun AppSettingsContent(
     onChooseSearchResults: (SearchResults) -> Unit = {},
     launcherIcon: LauncherIcon? = LauncherIcon.ZULIX,
     onChooseLauncherIcon: (LauncherIcon) -> Unit = {},
+    /** Null while the message box has its tools in the order they come in. */
+    onResetTools: (() -> Unit)? = null,
 ) = SettingsPage(stringResource(R.string.settings_app), onBack) {
     GroupNote(stringResource(R.string.settings_app_note))
 
@@ -257,6 +265,17 @@ fun AppSettingsContent(
             summary = stringResource(R.string.message_menu_summary),
             onClick = { onNavigate(Screen.MessageMenuSettings) },
         )
+    }
+
+    if (onResetTools != null) {
+        GroupHeading(stringResource(R.string.settings_message_box))
+        Group {
+            GroupRow(
+                stringResource(R.string.settings_tool_order),
+                summary = stringResource(R.string.settings_tool_order_summary),
+                buttons = { TextAction(stringResource(R.string.settings_tool_order_reset), onResetTools) },
+            )
+        }
     }
 }
 

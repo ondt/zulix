@@ -1,0 +1,706 @@
+package dev.ondt.zulix.ui.compose
+
+import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconToggleButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.fastForEach
+import dev.ondt.zulix.R
+import dev.ondt.zulix.core.compose.Format
+import dev.ondt.zulix.core.compose.characterCount
+import dev.ondt.zulix.core.compose.format
+import dev.ondt.zulix.core.compose.hasListItem
+import dev.ondt.zulix.core.compose.indent
+import dev.ondt.zulix.core.compose.newLineInList
+import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.components.AppIconButton
+import dev.ondt.zulix.ui.components.pillFieldColor
+import dev.ondt.zulix.ui.components.rememberNotYet
+import dev.ondt.zulix.ui.feed.EmojiChoices
+import dev.ondt.zulix.ui.feed.EmojiPanel
+import dev.ondt.zulix.ui.feed.EmojiPickerSheet
+import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.milliseconds
+
+/** What a message box is used for, and what it needs for that. */
+class MessageBoxUse(
+    /** For TalkBack. */
+    val label: String,
+    val placeholder: AnnotatedString,
+    /** Over the text of an expanded box: the conversation it goes to. */
+    val title: @Composable () -> Unit,
+    val onSend: () -> Unit,
+    val isSendable: Boolean,
+    val drafts: Int,
+    /** The text can't be changed now. */
+    val isReadOnly: Boolean = false,
+    /** Changing a message you sent. Null while writing a new one. */
+    val sendIcon: (@Composable () -> Unit)? = null,
+    val onPreview: () -> Unit,
+    val onOpenDrafts: () -> Unit,
+    val onOpenHelp: () -> Unit,
+    /** Keeps the text as a draft and starts a new message. Null where there's none to keep. */
+    val onStartNew: (() -> Unit)?,
+)
+
+/**
+ * The box to write a message in: a pill with the text, and in the keyboard's place a tray of tools or
+ * emoji. It can also take the whole screen. The text field stays the same one in every size, so that what's
+ * selected, the keyboard and what can be undone stay too.
+ */
+@Composable
+fun MessageBox(
+    text: TextFieldState,
+    use: MessageBoxUse,
+    state: MessageBoxState,
+    settings: ComposeSettings,
+    tools: Map<ToolTab, List<Tool>>,
+    entersSend: Boolean,
+    realm: RealmState,
+    suggestions: SuggestionData,
+    emoji: EmojiChoices,
+    focus: FocusRequester,
+    modifier: Modifier = Modifier,
+    /** Above the pill. */
+    header: @Composable () -> Unit = {},
+) {
+    val room = rememberKeyboardRoom(state, settings)
+    val keyboard = LocalSoftwareKeyboardController.current
+    val notYet = rememberNotYet()
+    val isShort = isShortWindow()
+    val navigationBar = with(LocalDensity.current) { room.navigationBar().toDp() }
+    val isExpanded = state.isExpanded
+    val left = realm.maxMessageLength - text.markdown.characterCount()
+    val isSendable = use.isSendable && left >= 0
+    val suggested = if (use.isReadOnly) null else rememberSuggested(text, state, realm, suggestions)
+    var lines by remember { mutableIntStateOf(1) }
+    var asksForLink by remember { mutableStateOf(false) }
+    var showsEmojiSheet by remember { mutableStateOf(false) }
+
+    fun openKeyboard() {
+        focus.requestFocus()
+        keyboard?.show()
+    }
+
+    fun toggle(panel: Panel) {
+        if (state.panel == panel) {
+            state.close(toKeyboard = true)
+            openKeyboard()
+        } else {
+            state.open(panel)
+            keyboard?.hide()
+        }
+    }
+
+    fun send() {
+        if (!isSendable) return
+        state.isExpanded = false
+        use.onSend()
+    }
+
+    fun use(tool: Tool) {
+        if (tool.format != null) {
+            val before = text.writing
+            val after = before.format(tool.format)
+            text.write(after)
+            // For its language.
+            if (tool.format == Format.CODE && after.start == after.end &&
+                after.text.length > before.text.length + INLINE_CODE
+            ) {
+                state.asksToGoOn = true
+            }
+            return
+        }
+        when (tool) {
+            Tool.LINK -> asksForLink = true
+
+            Tool.INDENT -> text.write(text.writing.indent(out = false))
+
+            Tool.OUTDENT -> text.write(text.writing.indent(out = true))
+
+            Tool.PREVIEW -> {
+                state.close()
+                keyboard?.hide()
+                use.onPreview()
+            }
+
+            Tool.NEW_MESSAGE -> {
+                state.close(toKeyboard = true)
+                use.onStartNew?.invoke()
+            }
+
+            Tool.DRAFTS -> {
+                state.close()
+                use.onOpenDrafts()
+            }
+
+            Tool.ENTER_SENDS -> settings.setEnterSends(!entersSend)
+
+            Tool.HELP -> {
+                state.close()
+                keyboard?.hide()
+                use.onOpenHelp()
+            }
+
+            else -> notYet()
+        }
+    }
+
+    BackHandler(isExpanded) { state.isExpanded = false }
+    BackHandler(state.panel != null) { state.close() }
+
+    val hasRow = rememberHasSelection(text) && room.hasKeyboard && state.panel == null && !isExpanded
+    val showsSend = use.sendIcon != null || text.text.isNotBlank() || room.hasKeyboard || state.panel != null || isExpanded
+    val typed = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface)
+    val fill = if (left <
+        0
+    ) {
+        MaterialTheme.colorScheme.errorContainer
+    } else {
+        pillFieldColor(room.hasKeyboard || state.panel != null || isExpanded)
+    }
+
+    BoxLayout(
+        isExpanded = isExpanded,
+        isShort = isShort,
+        lineHeight = { typed.lineHeight.toDp() },
+        roomHeight = { room.height(if (state.isFindingEmoji) FindingHeight.roundToPx() else 0) },
+        modifier = modifier.background(MaterialTheme.colorScheme.surface),
+        header = header,
+        topBar = {
+            if (isExpanded && isShort) {
+                Spacer(Modifier.statusBarsPadding())
+            } else if (isExpanded) {
+                ExpandedTopBar(
+                    use.title,
+                    onCollapse = { state.isExpanded = false },
+                    onPreview = { use(Tool.PREVIEW) }.takeIf { text.text.isNotBlank() },
+                )
+            }
+        },
+        suggestions = {
+            if (suggested != null) {
+                SuggestionList(suggested, realm, suggestions, onPick = {
+                    if (it == Suggestion.Time) {
+                        notYet()
+                    } else {
+                        text.complete(suggested.query, it)
+                        state.asksToGoOn = it is Suggestion.InChannel
+                    }
+                })
+            }
+        },
+        pill = { Box(Modifier.background(fill, RoundedCornerShape(PillHeight / 2))) },
+        field = {
+            val primary = MaterialTheme.colorScheme.primary
+            BasicTextField(
+                text,
+                Modifier.focusRequester(focus)
+                    // From the field that finds an emoji.
+                    .onFocusChanged { if (it.isFocused && state.panel != null && room.hasKeyboard) state.close(toKeyboard = true) }
+                    .onPreviewKeyEvent { event ->
+                        text.takeKey(event, entersSend, ::use, ::send) { use.isReadOnly }
+                    }
+                    .semantics { contentDescription = use.label },
+                readOnly = use.isReadOnly,
+                inputTransformation = WritingHelp,
+                textStyle = typed,
+                keyboardOptions = KeyboardOptions(
+                    KeyboardCapitalization.Sentences,
+                    imeAction = if (entersSend) ImeAction.Send else ImeAction.Default,
+                ),
+                onKeyboardAction = { default -> if (entersSend) send() else default() },
+                lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = if (isExpanded) Int.MAX_VALUE else MAX_LINES),
+                onTextLayout = { result -> result()?.let { lines = it.lineCount } },
+                cursorBrush = SolidColor(if (left < 0) MaterialTheme.colorScheme.error else primary),
+                outputTransformation = remember(primary) { ColoredNames(primary) },
+                decorator = { field ->
+                    val padding = if (isExpanded) {
+                        PaddingValues(horizontal = 20.dp, vertical = 8.dp)
+                    } else {
+                        PaddingValues(
+                            vertical = TextPadding,
+                        )
+                    }
+                    Box(Modifier.padding(padding)) {
+                        field()
+                        if (text.text.isEmpty()) {
+                            Text(
+                                use.placeholder,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = typed,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                },
+            )
+        },
+        start = {
+            PanelButton(R.drawable.ic_symbol_add, stringResource(R.string.compose_tools), state.panel == Panel.TOOLS, !use.isReadOnly) {
+                toggle(Panel.TOOLS)
+            }
+            if (isExpanded) {
+                AppIconButton(
+                    R.drawable.ic_symbol_match_case,
+                    stringResource(R.string.compose_formatting),
+                    {
+                        state.open(Panel.TOOLS, ToolTab.FORMAT)
+                        keyboard?.hide()
+                    },
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    enabled = !use.isReadOnly,
+                )
+            }
+        },
+        end = {
+            PanelButton(
+                R.drawable.ic_symbol_sentiment_satisfied,
+                stringResource(R.string.compose_emoji),
+                state.panel == Panel.EMOJI,
+                !use.isReadOnly,
+            ) {
+                // Under a keyboard that leaves no room, it's the sheet that reactions have.
+                if (isShort) showsEmojiSheet = true else toggle(Panel.EMOJI)
+            }
+            if (isExpanded && !isShort) PictureButton(R.drawable.ic_symbol_image, R.string.tool_photos, notYet)
+        },
+        arrows = {
+            if (isShort || (!isExpanded && lines >= LINES_TO_EXPAND)) {
+                AppIconButton(
+                    if (isExpanded) R.drawable.ic_symbol_close_fullscreen else R.drawable.ic_symbol_open_in_full,
+                    stringResource(if (isExpanded) R.string.compose_collapse else R.string.compose_expand),
+                    { state.isExpanded = !isExpanded },
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        send = {
+            if (showsSend) {
+                SendButton(::send, isSendable, use.sendIcon)
+            } else {
+                PictureButton(R.drawable.ic_symbol_photo_camera, R.string.tool_camera, notYet)
+            }
+        },
+        below = {
+            if (left <= SHOWN_FROM) LengthNote(left)
+            AnimatedVisibility(hasRow) {
+                FormatRow(tools.getValue(ToolTab.FORMAT), ::use) {
+                    state.open(Panel.TOOLS, ToolTab.FORMAT)
+                    keyboard?.hide()
+                }
+            }
+        },
+        panel = {
+            when (room.shown) {
+                Panel.TOOLS -> Tray(
+                    tools,
+                    state.tab,
+                    onTab = { state.tab = it },
+                    onOrder = settings::setOrder,
+                    onUse = ::use,
+                    toolState = { toolState(it, text, use, entersSend) },
+                    Modifier.padding(bottom = navigationBar),
+                )
+
+                Panel.EMOJI -> EmojiPanel(
+                    realm,
+                    emoji,
+                    onPick = { text.insertEmoji(it.name) },
+                    onBackspace = text::backspace,
+                    isFinding = state.isFindingEmoji,
+                    onFinding = { state.isFindingEmoji = it },
+                    Modifier.padding(
+                        bottom = if (state.isFindingEmoji && room.hasKeyboard) 0.dp else navigationBar,
+                    ),
+                )
+
+                null -> Unit
+            }
+        },
+        panelHeight = { room.aboveKeyboard(it, state.isFindingEmoji) },
+    )
+
+    if (asksForLink) {
+        LinkForm(text) {
+            asksForLink = false
+            if (state.panel == null) openKeyboard()
+        }
+    }
+    if (showsEmojiSheet) {
+        EmojiPickerSheet(realm, emptySet(), emoji, { text.insertEmoji(it.name) }) { showsEmojiSheet = false }
+    }
+}
+
+/** The backquotes around code in a line. More was added for a block. */
+private const val INLINE_CODE = 2
+
+/** Whether a tool can be used now, and what its tile says about it. */
+class ToolState(val isEnabled: Boolean = true, val label: String? = null)
+
+@Composable
+private fun toolState(tool: Tool, text: TextFieldState, use: MessageBoxUse, entersSend: Boolean): ToolState {
+    val isWritten = text.text.isNotBlank()
+    val isEditing = use.sendIcon != null
+    return when (tool) {
+        // They are a message of their own.
+        Tool.POLL, Tool.TODO_LIST -> ToolState(!isWritten && !isEditing)
+
+        Tool.INDENT, Tool.OUTDENT -> ToolState(text.writing.hasListItem)
+
+        Tool.PREVIEW -> ToolState(isWritten)
+
+        Tool.SCHEDULE -> ToolState(isWritten && !isEditing)
+
+        Tool.SEND_TO -> ToolState(!isEditing)
+
+        Tool.NEW_MESSAGE -> ToolState(use.onStartNew != null)
+
+        Tool.DRAFTS -> ToolState(use.drafts > 0, if (use.drafts > 0) stringResource(R.string.tool_drafts, use.drafts) else null)
+
+        Tool.ENTER_SENDS -> ToolState(
+            label = stringResource(if (entersSend) R.string.tool_enter_sends_on else R.string.tool_enter_sends_off),
+        )
+
+        else -> ToolState()
+    }
+}
+
+/** With a keyboard that has keys, the web app's: Enter by the setting, and formatting (compose_ui.ts handle_keydown). */
+private fun TextFieldState.takeKey(
+    event: KeyEvent,
+    entersSend: Boolean,
+    use: (Tool) -> Unit,
+    send: () -> Unit,
+    isReadOnly: () -> Boolean,
+): Boolean {
+    if (isReadOnly()) return false
+    val isCommand = event.isCtrlPressed || event.isMetaPressed
+    val hasModifier = isCommand || event.isAltPressed || event.isShiftPressed
+    if (event.key == Key.Enter || event.key == Key.NumPadEnter) {
+        val sends = if (entersSend) !hasModifier else isCommand || event.isAltPressed
+        if (!sends && !(entersSend && (isCommand || event.isAltPressed))) return false
+        if (event.type == KeyEventType.KeyDown) {
+            if (sends) send() else writing.let { write(it.newLineInList() ?: it.replaceSelected("\n")) }
+        }
+        return true
+    }
+    if (!isCommand || event.isAltPressed) return false
+    val tool = when (event.key) {
+        Key.B -> Tool.BOLD.takeIf { !event.isShiftPressed }
+        Key.I -> Tool.ITALIC.takeIf { !event.isShiftPressed }
+        Key.L -> Tool.LINK.takeIf { event.isShiftPressed }
+        Key.C -> Tool.CODE.takeIf { event.isShiftPressed }
+        Key.LeftBracket -> Tool.OUTDENT
+        Key.RightBracket -> Tool.INDENT
+        else -> null
+    } ?: return false
+    if (event.type == KeyEventType.KeyDown) use(tool)
+    return true
+}
+
+/** Whether text is selected, once that has settled: the box would move under a finger that's still selecting. */
+@Composable
+private fun rememberHasSelection(text: TextFieldState): Boolean {
+    var has by remember(text) { mutableStateOf(false) }
+    val selection = text.selection
+    LaunchedEffect(text, selection) {
+        delay(if (selection.collapsed) 100.milliseconds else 300.milliseconds)
+        has = !selection.collapsed
+    }
+    return has
+}
+
+/** Opens a [Panel], and while it's open, the keyboard in its place. Its color and shape while it's open are the library's. */
+@Composable
+private fun PanelButton(@DrawableRes icon: Int, label: String, isOpen: Boolean, isEnabled: Boolean, onToggle: () -> Unit) =
+    IconToggleButton(
+        isOpen,
+        { onToggle() },
+        IconButtonDefaults.toggleableShapes(),
+        enabled = isEnabled,
+        colors = IconButtonDefaults.iconToggleButtonColors(
+            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+            checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        ),
+    ) {
+        AppIcon(
+            if (isOpen) R.drawable.ic_symbol_keyboard else icon,
+            contentDescription = if (isOpen) stringResource(R.string.compose_keyboard) else label,
+        )
+    }
+
+@Composable
+private fun PictureButton(@DrawableRes icon: Int, label: Int, onClick: () -> Unit) =
+    AppIconButton(icon, stringResource(label), onClick, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+
+/** In the violet of [dev.ondt.zulix.ui.components.MainButton]. */
+@Composable
+internal fun SendButton(onClick: () -> Unit, isEnabled: Boolean, icon: (@Composable () -> Unit)? = null) = FilledIconButton(
+    onClick,
+    IconButtonDefaults.shapes(),
+    enabled = isEnabled,
+    colors = IconButtonDefaults.filledIconButtonColors(
+        containerColor = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+    ),
+) { if (icon == null) AppIcon(R.drawable.ic_symbol_send_filled, contentDescription = stringResource(R.string.send)) else icon() }
+
+/** How many characters fit yet, or how many are too many. TalkBack says it at a few numbers only. */
+@Composable
+private fun LengthNote(left: Int) {
+    val text = if (left < 0) {
+        pluralStringResource(R.plurals.message_too_long, -left, -left)
+    } else {
+        pluralStringResource(R.plurals.characters_left, left, left)
+    }
+    Box(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 8.dp), Alignment.CenterEnd) {
+        Text(
+            text,
+            if (left in SAID_AT) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier,
+            color = if (left < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+}
+
+/** From here on the length shows, as in the web app (compose_validate.ts check_overflow_text). */
+private const val SHOWN_FROM = 900
+private val SAID_AT = setOf(900, 100, 10, 0, -1)
+
+/** The tools to format what's selected, the first ones of the tray. */
+@Composable
+private fun FormatRow(tools: List<Tool>, onUse: (Tool) -> Unit, onMore: () -> Unit) = Row(
+    Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+    Arrangement.SpaceBetween,
+) {
+    for (tool in tools.take(TOOLS_IN_ROW)) {
+        AppIconButton(tool.icon, stringResource(tool.label), { onUse(tool) }, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    AppIconButton(
+        R.drawable.ic_symbol_more_vert,
+        stringResource(R.string.compose_formatting),
+        onMore,
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+private const val TOOLS_IN_ROW = 6
+
+/** Adds `:name:` at the cursor (emoji_picker.ts handle_status_emoji_clicked and its like in compose). */
+private fun TextFieldState.insertEmoji(name: String) = edit {
+    val start = selection.min
+    val before = if (start > 0 && !asCharSequence()[start - 1].isWhitespace()) " " else ""
+    val added = "$before:$name: "
+    replace(start, selection.max, added)
+    selection = TextRange(start + added.length)
+}
+
+private const val MAX_LINES = 8
+private const val LINES_TO_EXPAND = 3
+
+/** Of the pill with one line. Its ends are half circles, and stay as round with more. */
+private val PillHeight = 56.dp
+private val PillMargin = 8.dp
+private val PillInset = 4.dp
+private val TextPadding = 16.dp
+private val ButtonSize = 48.dp
+private val SuggestionHeight = 230.dp
+
+/** What the emoji panel has above the keyboard while one is being found: the field and a row of emoji. */
+private val FindingHeight = 156.dp
+
+/** The parts of the box, and where they go when it's a pill and when it takes the whole screen. */
+@Composable
+private fun BoxLayout(
+    isExpanded: Boolean,
+    isShort: Boolean,
+    lineHeight: Density.() -> Dp,
+    roomHeight: Density.() -> Int,
+    modifier: Modifier,
+    topBar: @Composable () -> Unit,
+    header: @Composable () -> Unit,
+    suggestions: @Composable () -> Unit,
+    pill: @Composable () -> Unit,
+    start: @Composable () -> Unit,
+    field: @Composable () -> Unit,
+    end: @Composable () -> Unit,
+    arrows: @Composable () -> Unit,
+    send: @Composable () -> Unit,
+    below: @Composable () -> Unit,
+    panel: @Composable () -> Unit,
+    panelHeight: (Int) -> Int,
+) = Layout(
+    listOf(topBar, header, suggestions, pill, start, field, end, arrows, send, { Column { below() } }, panel),
+    modifier,
+) { (topBars, headers, lists, pills, starts, fields, ends, arrowButtons, sends, belows, panels), constraints ->
+    val width = constraints.maxWidth
+    val height = constraints.maxHeight
+    val wide = Constraints(minWidth = width, maxWidth = width)
+    fun List<Measurable>.measureAll(constraints: Constraints) = map { it.measure(constraints) }
+    fun List<Placeable>.sumHeight() = sumOf { it.height }
+
+    val margin = PillMargin.roundToPx()
+    val inset = PillInset.roundToPx()
+    val button = ButtonSize.roundToPx()
+    val least = PillHeight.roundToPx()
+    val room = roomHeight().coerceAtMost((height - least - margin * 2).coerceAtLeast(0))
+
+    val bar = topBars.measureAll(wide)
+    val head = headers.measureAll(wide)
+    val foot = belows.measureAll(wide)
+    val panelNow = panels.measureAll(Constraints.fixed(width, panelHeight(room).coerceIn(0, room)))
+    val any = Constraints()
+    val startButtons = starts.measureAll(any)
+    val endButtons = ends.measureAll(any)
+    val arrowButton = arrowButtons.measureAll(any)
+    val sendButton = sends.measureAll(any)
+
+    // A row of its own for the arrows only where the pill is high enough. A short window shows them beside the others.
+    val inRow = startButtons + endButtons + if (isShort) arrowButton else emptyList()
+    val taken = bar.sumHeight() + head.sumHeight() + foot.sumHeight() + room + margin * 2
+    val pillWidth = width - margin * 2
+    val fieldWidth = if (isExpanded) width else (pillWidth - inset * 2 - (inRow.size + 1) * button).coerceAtLeast(0)
+    val fieldNow: Placeable?
+    val pillHeight: Int
+    val list: List<Placeable>
+    val listMax = SuggestionHeight.roundToPx()
+    if (isExpanded) {
+        pillHeight = least
+        val rest = (height - taken - pillHeight).coerceAtLeast(0)
+        list = lists.measureAll(Constraints(maxWidth = pillWidth, maxHeight = minOf(listMax, rest / 2)))
+        val listRoom = if (list.isEmpty()) 0 else list.sumHeight() + margin
+        fieldNow = fields.firstOrNull()?.measure(Constraints.fixed(width, (rest - listRoom).coerceAtLeast(0)))
+    } else {
+        // Large text leaves the messages half of what's above the keyboard. A short window has no such half.
+        val most = (height - taken).let { if (isShort) it else minOf(it, (height - room) / 2) }.coerceAtLeast(least)
+        fieldNow = fields.firstOrNull()?.measure(Constraints(minWidth = fieldWidth, maxWidth = fieldWidth, maxHeight = most))
+        pillHeight = maxOf(least, fieldNow?.height ?: 0)
+        val rest = (height - taken - pillHeight - margin).coerceAtLeast(0)
+        list = lists.measureAll(Constraints(maxWidth = pillWidth, maxHeight = minOf(listMax, rest)))
+    }
+    val listHeight = if (list.isEmpty()) 0 else list.sumHeight() + margin
+    val pillNow = pills.measureAll(Constraints.fixed(pillWidth, pillHeight))
+    val total = if (isExpanded) height else (taken + pillHeight + listHeight).coerceAtMost(height)
+
+    layout(width, total) {
+        var y = total - room
+        panelNow.fastForEach { it.place(0, y) }
+        y -= foot.sumHeight()
+        foot.fastForEach { it.place(0, y) }
+        y -= margin + pillHeight
+        val pillTop = y
+        pillNow.fastForEach { it.place(margin, pillTop) }
+        // On the last line's middle.
+        val lineCenter = if (isExpanded) pillHeight / 2 else (TextPadding + lineHeight() / 2).roundToPx()
+        val buttonTop = pillTop + pillHeight - lineCenter - button / 2
+        var x = margin + inset
+        startButtons.fastForEach {
+            it.placeRelative(x, buttonTop)
+            x += button
+        }
+        if (isExpanded) {
+            (endButtons + if (isShort) arrowButton else emptyList()).fastForEach {
+                it.placeRelative(x, buttonTop)
+                x += button
+            }
+        }
+        x = width - margin - inset - button
+        sendButton.fastForEach { it.placeRelative(x, buttonTop) }
+        if (!isExpanded) {
+            if (!isShort) arrowButton.fastForEach { it.placeRelative(x, pillTop + lineCenter - button / 2) }
+            (endButtons + if (isShort) arrowButton else emptyList()).asReversed().fastForEach {
+                x -= button
+                it.placeRelative(x, buttonTop)
+            }
+            fieldNow?.placeRelative(margin + inset + button * startButtons.size, pillTop + (pillHeight - fieldNow.height) / 2)
+        }
+        y -= listHeight
+        list.fastForEach { it.place(margin, y) }
+        y -= head.sumHeight()
+        if (isExpanded) {
+            y = 0
+            bar.fastForEach {
+                it.place(0, y)
+                y += it.height
+            }
+        } else {
+            y -= margin
+        }
+        head.fastForEach { it.place(0, y) }
+        if (isExpanded) fieldNow?.place(0, y + head.sumHeight())
+    }
+}
+
+private operator fun <T> List<T>.component6() = this[5]
+private operator fun <T> List<T>.component7() = this[6]
+private operator fun <T> List<T>.component8() = this[7]
+private operator fun <T> List<T>.component9() = this[8]
+private operator fun <T> List<T>.component10() = this[9]
+private operator fun <T> List<T>.component11() = this[10]

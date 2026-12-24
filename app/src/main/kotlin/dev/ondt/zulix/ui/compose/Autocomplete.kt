@@ -1,68 +1,377 @@
 package dev.ondt.zulix.ui.compose
 
+import dev.ondt.zulix.core.compose.CodeLanguages
+import dev.ondt.zulix.core.compose.SPOILER
+import dev.ondt.zulix.core.compose.SPOILER_HEADER
+import dev.ondt.zulix.core.content.channelLinkMarkdown
+import dev.ondt.zulix.core.content.topicLinkMarkdown
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Conversation
+import dev.ondt.zulix.core.model.Emoji
+import dev.ondt.zulix.core.model.EmojiChoice
+import dev.ondt.zulix.core.model.ProfileField
 import dev.ondt.zulix.core.model.User
+import dev.ondt.zulix.core.model.UserGroup
+import dev.ondt.zulix.core.model.memberCount
+import dev.ondt.zulix.core.model.search
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.core.session.canMention
+import dev.ondt.zulix.core.session.canMentionMany
+import dev.ondt.zulix.core.session.canRead
 import java.text.Normalizer
 
+/** Something to finish what's being typed with. */
 sealed interface Suggestion {
-    data class Person(val user: User, override val insertion: String) : Suggestion
+    /** Replaces what's typed. */
+    val insertion: String
+
+    /** The words of [insertion] only standing in for your own, which are selected after it. */
+    val placeholder: String get() = ""
+
+    /** Goes after the cursor. */
+    val closing: String get() = ""
+
+    data class Person(val user: User, val detail: String?, override val insertion: String) : Suggestion
+    data class Group(val group: UserGroup, val name: String, val size: Int, override val insertion: String) : Suggestion
+
+    /** Everyone in the conversation, by one of the words for them. */
+    data class Everyone(val word: String, val isDirect: Boolean, override val insertion: String) : Suggestion {
+        val isTopic get() = word == TOPIC
+    }
+
     data class InChannel(val channel: Channel, override val insertion: String) : Suggestion
 
-    val insertion: String
+    /** With a null [topic], just the channel. */
+    data class InTopic(val channel: Channel, val topic: String?, val isNew: Boolean, override val insertion: String) : Suggestion
+    data class AnEmoji(val emoji: Emoji, override val insertion: String) : Suggestion
+    data class Do(val command: Command) : Suggestion {
+        override val insertion get() = "/${command.word} ${command.hint}"
+        override val placeholder get() = command.hint
+    }
+
+    data class Language(val name: String, val isDefault: Boolean, override val insertion: String, override val closing: String) :
+        Suggestion {
+        override val placeholder get() = if (name == SPOILER) SPOILER_HEADER else ""
+    }
+
+    /** Opens a picker instead of writing something. */
+    data object Time : Suggestion {
+        override val insertion get() = ""
+    }
 }
 
-/** A name being typed, such as "@aar", from its sigil to the cursor. */
-data class Query(val start: Int, val end: Int, val sigil: Char, val text: String)
+/** What a message can start with to be something else. [hint] is what to write after it, in English like the web app's. */
+enum class Command(val word: String, val hint: String) { ME("me", "is …"), POLL("poll", "Question"), TODO("todo", "Task list") }
 
-private const val MAX_QUERY = 30
-private const val MAX_SUGGESTIONS = 8
+/** What's being typed, from [start] to the cursor at [end], such as "@aar". [text] is what to look for. */
+data class Query(
+    val start: Int,
+    val end: Int,
+    val kind: Kind,
+    val text: String,
+    val channel: ChannelRef? = null,
+    val hasMoreAfter: Boolean = false,
+) {
+    enum class Kind { MENTION, SILENT_MENTION, CHANNEL, TOPIC, EMOJI, COMMAND, LANGUAGE, TIME }
 
-/** Finds an unfinished @mention or #channel right before the cursor. */
-fun findQuery(text: CharSequence, cursor: Int): Query? {
-    for (index in cursor - 1 downTo (cursor - MAX_QUERY).coerceAtLeast(0)) {
-        when (val char = text[index]) {
-            '\n', '*' -> return null
+    /** The channel whose topic is being typed: its name, or null for the one being written in. */
+    data class ChannelRef(val name: String?)
+}
 
-            '@', '#' -> {
-                // "me@example.com" isn't a mention.
-                if (index > 0 && (text[index - 1].isLetterOrDigit() || text[index - 1] == char)) return null
-                val query = text.substring(index + 1, cursor)
-                return if (query.startsWith(' ')) null else Query(index, cursor, char, query)
+/** The longest name of a channel or topic, and what's around it. */
+private const val MAX_QUERY = 86
+private const val MAX_SUGGESTIONS = 20
+
+private const val ENDS = ",.;?!()[]> \u00A0\"'\n\t"
+private const val STARTS = "\"'(/<[{"
+private val EMOTICON = Regex("^:-.?$|^:[^+a-z]?$")
+private val TIME = Regex("<time(?::[^>]*>?)?$")
+
+private val TYPED_TOPIC = Regex("""#\*\*([^*>]+)>([^*\n]*)$""")
+private val TOPIC_HERE = Regex("""#>([^*\n]*)$""")
+private val TOPIC_OF_LINK = Regex("""\[#([^*>]+)]\(#[^)]*\)>([^*\n]*)$""")
+private val WHOLE_CHANNEL = Regex("""#\*\*([^*>]+)\*\*((?!\s)[^*>\n]*)$""")
+private val WHOLE_CHANNEL_LINK = Regex("""\[#([^*>]+)]\(#[^)]*\)((?!\s)[^*>\n]*)$""")
+
+/** Where the last thing before the cursor that suggestions may finish starts, or -1 (composebox_typeahead.ts tokenize_compose_str). */
+private fun tokenStart(before: CharSequence): Int {
+    for (index in before.length - 1 downTo (before.length - MAX_QUERY).coerceAtLeast(0)) {
+        val isAtStart = index == 0 || before[index - 1].let { it.isWhitespace() || it in STARTS }
+        when (before[index]) {
+            // The third of a fence at the start of a line.
+            '`', '~' -> if (index == 2 || (index > 2 && before[index - 3] == '\n')) return index - 2
+
+            '/' -> if (index == 0) return 0
+
+            '#', '@', ':', '_' -> if (isAtStart) return index
+
+            '<' -> if (before.startsWith("<time", index)) return index
+        }
+    }
+    return -1
+}
+
+/**
+ * What's being typed right before the cursor, as composebox_typeahead.ts get_candidates. [isAsked] says that
+ * suggestions were asked for, or have just been given: then a code block needs no letter yet, and a whole
+ * link to a channel can go on with a topic.
+ */
+fun findQuery(text: CharSequence, cursor: Int, isAsked: Boolean = false): Query? {
+    // The cursor is inside of something finished.
+    if (cursor < text.length && text[cursor] !in ENDS) return null
+    val before = text.substring(0, cursor)
+    val start = tokenStart(before)
+    if (start < 0) return null
+    val token = before.substring(start)
+    fun query(kind: Query.Kind, name: String, from: Int = start, channel: Query.ChannelRef? = null) =
+        Query(from, cursor, kind, name, channel, hasMoreAfter = cursor < text.length)
+
+    if (token.startsWith("```") || token.startsWith("~~~")) {
+        val typed = token.drop(3)
+        if (typed == " " || (typed.isEmpty() && !isAsked) || '\n' in typed) return null
+        val name = typed.removePrefix(" ")
+        return query(Query.Kind.LANGUAGE, name, from = cursor - name.length)
+    }
+    when (token[0]) {
+        ':' -> return if (EMOTICON.matches(token) || token.startsWith(": ")) null else query(Query.Kind.EMOJI, token.drop(1))
+
+        '@' -> {
+            val isSilent = token.startsWith("@_")
+            val name = token.drop(if (isSilent) 2 else 1).removePrefix("*").removePrefix("*")
+            if ('*' in name || name.startsWith(' ') || '\n' in name) return null
+            return query(if (isSilent) Query.Kind.SILENT_MENTION else Query.Kind.MENTION, name)
+        }
+
+        '/' -> return query(Query.Kind.COMMAND, token.drop(1))
+    }
+    val whole = if (isAsked) WHOLE_CHANNEL.find(before) ?: WHOLE_CHANNEL_LINK.find(before) else null
+    val match = TYPED_TOPIC.find(before) ?: TOPIC_HERE.find(before) ?: TOPIC_OF_LINK.find(before)
+        ?: whole?.takeUnless { ENDS_TOPIC.containsMatchIn(it.groupValues.last()) }
+    if (match != null) {
+        val typed = match.groupValues.last()
+        if (typed.startsWith(' ')) return null
+        val name = match.groupValues[1].takeIf { match.groupValues.size > 2 }
+        return query(Query.Kind.TOPIC, typed, match.range.first, Query.ChannelRef(name?.let(::unescaped)))
+    }
+    if (token[0] == '#') {
+        val name = token.drop(1).removePrefix("**")
+        return if (token.length == 1 || name.startsWith(' ') || '\n' in name) null else query(Query.Kind.CHANNEL, name)
+    }
+    return if (TIME.containsMatchIn(before)) query(Query.Kind.TIME, "") else null
+}
+
+/** Punctuation right after a link to a channel isn't the start of a topic. */
+private val ENDS_TOPIC = Regex("""^\p{P}""")
+
+private val ENTITY = Regex("&#(\\d+);")
+
+/** The name of a channel as [channelLinkMarkdown] wrote it. */
+private fun unescaped(name: String) = ENTITY.replace(name) { it.groupValues[1].toInt().toChar().toString() }
+
+/** What suggestions need to know besides the organization. */
+class SuggestionSource(
+    /** Where the message goes. */
+    val conversation: Conversation? = null,
+    /** Who wrote there, the last first. */
+    val recentSenders: List<Int> = emptyList(),
+    /** Who is in its channel. Empty until that's known. */
+    val subscribers: Set<Int> = emptySet(),
+    /** The topics of a channel, the newest first. */
+    val topics: (channelId: Int) -> List<String> = { emptyList() },
+    val emoji: List<EmojiChoice> = emptyList(),
+    val frequentEmoji: Set<Emoji> = emptySet(),
+    /** What a group is called, which for the built-in ones isn't their name. */
+    val groupName: (UserGroup) -> String = { it.name },
+)
+
+/** What could finish [query], the best first. */
+fun RealmState.suggest(query: Query, source: SuggestionSource = SuggestionSource()): List<Suggestion> = when (query.kind) {
+    Query.Kind.MENTION -> suggestMentions(query.text, isSilent = false, source)
+
+    Query.Kind.SILENT_MENTION -> suggestMentions(query.text, isSilent = true, source)
+
+    Query.Kind.CHANNEL -> suggestChannels(query.text, source.conversation)
+
+    Query.Kind.TOPIC -> suggestTopicLinks(query, source)
+
+    Query.Kind.EMOJI -> suggestEmoji(query, source)
+
+    Query.Kind.COMMAND -> Command.entries.filter { query.text.lowercase() in it.word }
+        .sortedBy { !it.word.startsWith(query.text.lowercase()) }.map(Suggestion::Do)
+
+    Query.Kind.LANGUAGE -> {
+        val custom = codePlaygrounds.map { it.pygmentsLanguage }
+        CodeLanguages.find(query.text, defaultCodeLanguage, custom).take(MAX_SUGGESTIONS).map { name ->
+            val header = if (name == SPOILER) " $SPOILER_HEADER" else ""
+            // The end of the block, unless something is there that may have it.
+            Suggestion.Language(
+                name,
+                isDefault = name == defaultCodeLanguage,
+                insertion = name + header + if (query.hasMoreAfter) "" else "\n",
+                closing = if (query.hasMoreAfter) "" else "\n" + FENCE_MARK,
+            )
+        }
+    }
+
+    Query.Kind.TIME -> listOf(Suggestion.Time)
+}.take(MAX_SUGGESTIONS)
+
+/** In [Suggestion.closing], the fence that the block started with. */
+internal const val FENCE_MARK = "\uE000"
+
+/** 0 for a name that starts with [wanted], 1 for one with a word that does, null for others. Both are [folded]. */
+private fun rank(name: String, wanted: String): Int? = when {
+    name.startsWith(wanted) -> 0
+    name.indices.any { it > 0 && name[it - 1] in " _/-" && name.startsWith(wanted, it) } -> 1
+    else -> null
+}
+
+/** A query of one word may be anywhere in [name], one of several has to start at a word. */
+private fun fits(name: String, wanted: String) = if (' ' in wanted) name.startsWith(wanted) || " $wanted" in name else wanted in name
+
+private const val TOPIC = "topic"
+
+/** More people than this only some may mention at once (compose_validate.ts wildcard_mention_threshold). */
+private const val MANY = 15
+
+/**
+ * People, groups and everyone, in the web app's order (typeahead_helper.ts sort_recipients): those whose
+ * name fits, groups, bots, people whose address fits, and the rest.
+ */
+private fun RealmState.suggestMentions(typed: String, isSilent: Boolean, source: SuggestionSource): List<Suggestion> {
+    val wanted = typed.replace('\u00A0', ' ').folded()
+    val conversation = source.conversation
+    val matching = profileFields.filter { it.findsPeople }
+
+    class Found(val tier: Int, val connection: Int, val order: Int, val name: String, val suggestion: () -> Suggestion)
+
+    val found = ArrayList<Found>()
+
+    val newestDirect = HashMap<Int, Long>()
+    for ((direct, id) in recentDirect) for (user in direct.otherUserIds) newestDirect.merge(user, id, ::maxOf)
+    val directOrder = newestDirect.entries.sortedByDescending { it.value }.withIndex().associate { it.value.key to it.index }
+    val senderOrder = source.recentSenders.withIndex().associate { it.value to it.index }
+    val other = (conversation as? Conversation.Direct)?.otherUserIds?.singleOrNull()
+    // Two people can share a name. The ID says which one is meant.
+    val names = users.values.filter { it.isActive }.groupingBy { it.name }.eachCount()
+
+    for (user in users.values) {
+        // People you muted aren't offered.
+        if (!user.isActive || user.id in mutedUserIds) continue
+        val name = user.name.folded()
+        val field = matching.firstNotNullOfOrNull { field -> user.profile[field.id]?.value?.takeIf { fits(it.folded(), wanted) } }
+        val hasAddress = user.deliveryEmail?.let { fits(it.lowercase(), wanted) } == true
+        if (!fits(name, wanted) && field == null && !hasAddress) continue
+        val tier = when {
+            rank(name, wanted) != null -> (if (user.isBot) 4 else 0) + rank(name, wanted)!!
+            rank(user.email.lowercase(), wanted) != null -> (if (user.isBot) 8 else 6) + rank(user.email.lowercase(), wanted)!!
+            else -> if (user.isBot) 12 else 10
+        }
+        val connection = when {
+            user.id in source.subscribers -> 0
+            user.id in senderOrder -> 1
+            user.id in directOrder -> 2
+            else -> 4
+        }
+        found += Found(tier, connection, senderOrder[user.id] ?: (senderOrder.size + (directOrder[user.id] ?: directOrder.size)), name) {
+            val pronouns = profileFields.firstOrNull { it.type == ProfileField.PRONOUNS }?.let { user.profile[it.id]?.value }
+            val address = user.deliveryEmail?.takeIf { field == null || hasAddress }
+            val detail = listOfNotNull(pronouns, address, field.takeIf { it != pronouns }).filter { it.isNotBlank() }.joinToString(" · ")
+            // Nobody needs a notification of a message that's to them alone, except bots, which often act on mentions.
+            val mention = mention(user.id, isSilent || (user.id == other && !user.isBot), isShared = names.getValue(user.name) > 1)
+            Suggestion.Person(user, detail.ifEmpty { null }, "$mention ")
+        }
+    }
+    for (group in userGroups.values.sortedBy { it.id }) {
+        val isOffered = if (isSilent) group.name != "role:internet" else !group.isSystemGroup && canMention(group)
+        if (group.isDeactivated || !isOffered) continue
+        val name = source.groupName(group)
+        if (wanted !in name.folded()) continue
+        val size = memberCount(userGroups, group).takeIf { it > 0 } ?: continue
+        found += Found(rank(name.folded(), wanted)?.plus(2) ?: 11, 0, 0, name.folded()) {
+            Suggestion.Group(group, name, size, (if (isSilent) "@_*" else "@*") + group.name + "* ")
+        }
+    }
+    if (!isSilent) {
+        val isDirect = conversation !is Conversation.Topic
+        val subscriberCount = (conversation as? Conversation.Topic)?.let { channel(it.channelId)?.subscriberCount } ?: 0
+        val words = when {
+            isDirect -> listOf("all", "everyone")
+            canMentionMany || subscriberCount <= MANY -> listOf("all", "everyone", "stream", "channel", TOPIC)
+            source.recentSenders.size <= MANY -> listOf(TOPIC)
+            else -> emptyList()
+        }.filter { fits(it, wanted) }
+        // They're the same, except for the topic.
+        for (word in listOfNotNull(words.firstOrNull { it != TOPIC }, TOPIC.takeIf { it in words })) {
+            found += Found(rank(word, wanted) ?: 10, 3, 0, word) {
+                Suggestion.Everyone(word, isDirect, "@**${if (word == "stream") "channel" else word}** ")
             }
         }
     }
-    return null
+    return found.sortedWith(compareBy({ it.tier }, { it.connection }, { it.order }, { it.name })).take(MAX_SUGGESTIONS)
+        .map { it.suggestion() }
 }
 
-/** Best matches first: start of the name, then start of another word. */
-fun RealmState.suggest(query: Query): List<Suggestion> {
-    val wanted = query.text.folded()
-    fun rank(name: String): Int? = name.folded().let {
-        when {
-            it.startsWith(wanted) -> 0
-            it.split(' ', '-', '_', '.').any { word -> word.startsWith(wanted) } -> 1
-            else -> null
-        }
+/** Those whose name fits, then those whose description does (typeahead_helper.ts sort_streams). */
+private fun RealmState.suggestChannels(typed: String, conversation: Conversation?): List<Suggestion> {
+    val wanted = typed.replace('\u00A0', ' ').folded()
+    val here = (conversation as? Conversation.Topic)?.channelId
+    return (channels.values + otherChannels.values.filter { canRead(it) }).mapNotNull { channel ->
+        val byName = rank(channel.name.folded(), wanted)
+        val byDescription = rank(channel.description.folded(), wanted)
+        val tier =
+            byName ?: byDescription?.plus(2)
+                ?: 4.takeIf { fits(channel.name.folded(), wanted) || (wanted.isNotEmpty() && fits(channel.description.folded(), wanted)) }
+        tier?.let { it to channel }
+    }.sortedWith(
+        compareBy<Pair<Int, Channel>> { it.first }
+            .thenBy { (_, channel) -> channel.id != here }
+            .thenBy { (_, channel) -> channel.isArchived }
+            .thenBy { (_, channel) -> channel.id !in channels }
+            .thenBy { (_, channel) -> !channel.isPinned }
+            .thenBy { (_, channel) -> !channel.isRecentlyActive }
+            .thenBy { (_, channel) -> channel.isMuted }
+            .thenBy { (_, channel) -> channel.name.lowercase() },
+    ).take(MAX_SUGGESTIONS).map { (_, channel) ->
+        // Its topics are offered next.
+        Suggestion.InChannel(channel, channelLinkMarkdown(channel.id, channel.name))
     }
-    return if (query.sigil == '#') {
-        channels.values.mapNotNull { channel -> rank(channel.name)?.let { it to channel } }
-            // Archived ones below the others that match as well (typeahead_helper.ts compare_by_activity).
-            .sortedWith(compareBy({ it.first }, { it.second.isArchived }, { it.second.name.lowercase() }))
-            .take(MAX_SUGGESTIONS)
-            .map { (_, channel) -> Suggestion.InChannel(channel, "#**${channel.name}** ") }
-    } else {
-        val active = users.values.filter { it.isActive }
-        // People you muted aren't offered, as in the web app.
-        active.filter { it.id !in mutedUserIds }.mapNotNull { user -> rank(user.name)?.let { it to user } }
-            .sortedWith(compareBy({ it.first }, { it.second.isBot }, { it.second.name.lowercase() }))
-            .take(MAX_SUGGESTIONS)
-            .map { (_, user) ->
-                // Two people can share a name. The ID says which one is meant.
-                val isAmbiguous = active.count { it.name == user.name } > 1
-                Suggestion.Person(user, if (isAmbiguous) "@**${user.name}|${user.id}** " else "@**${user.name}** ")
-            }
+}
+
+/** The channel of a [Query.Kind.TOPIC], which source.topics are needed for. */
+fun RealmState.topicChannel(query: Query, conversation: Conversation?): Channel? {
+    val ref = query.channel ?: return null
+    if (ref.name == null) return (conversation as? Conversation.Topic)?.let { channel(it.channelId) }
+    return channels.values.find { it.name == ref.name } ?: otherChannels.values.find { it.name == ref.name }
+}
+
+private fun RealmState.suggestTopicLinks(query: Query, source: SuggestionSource): List<Suggestion> {
+    val channel = topicChannel(query, source.conversation) ?: return emptyList()
+    fun suggestion(topic: String, isNew: Boolean = false) = Suggestion.InTopic(
+        channel,
+        topic,
+        isNew,
+        topicLinkMarkdown(channel.id, channel.name, topic, topicName(topic)) + " ",
+    )
+    if (channel.isGeneralChatOnly) return listOf(suggestion(""))
+    val wanted = query.text.replace('\u00A0', ' ').folded()
+    val known = source.topics(channel.id)
+    val isNew = query.text.isNotBlank() && known.none { it.equals(query.text, ignoreCase = true) }
+    val fitting = known.map { it to topicName(it).folded() }.filter { (_, name) -> fits(name, wanted) }
+        .sortedBy { (_, name) -> if (name == wanted) -1 else rank(name, wanted) ?: 2 }
+    return buildList {
+        if (query.text.isEmpty()) add(Suggestion.InTopic(channel, null, false, channelLinkMarkdown(channel.id, channel.name) + " "))
+        if (isNew) add(suggestion(query.text.trim(), isNew = true))
+        fitting.mapTo(this) { (topic, _) -> suggestion(topic) }
+    }
+}
+
+private fun suggestEmoji(query: Query, source: SuggestionSource): List<Suggestion> {
+    val wanted = query.text.lowercase().replace(' ', '_')
+    return source.emoji.search(wanted, source.frequentEmoji).take(MAX_SUGGESTIONS).map { (emoji, names) ->
+        // The name that fits, as it's also what you get.
+        val name = names.find { it == wanted } ?: names.find { it.startsWith(wanted) } ?: names.find { wanted in it } ?: emoji.name
+        Suggestion.AnEmoji(Emoji(emoji.type, emoji.code, name), ":$name: ")
     }
 }
 
@@ -83,9 +392,11 @@ fun RealmState.suggestTopics(topics: List<String>, typed: String): List<String> 
     }
     return topics.mapNotNull { topic -> rank(topicName(topic))?.let { it to topic } }
         .sortedBy { it.first }
-        .take(MAX_SUGGESTIONS)
+        .take(MAX_TOPICS)
         .map { it.second }
 }
+
+private const val MAX_TOPICS = 8
 
 private val ACCENTS = Regex("\\p{M}+")
 

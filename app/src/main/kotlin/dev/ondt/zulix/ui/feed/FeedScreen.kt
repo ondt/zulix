@@ -129,10 +129,10 @@ import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.noticeRoom
 import dev.ondt.zulix.ui.components.withTopicCheck
 import dev.ondt.zulix.ui.components.withoutBottom
+import dev.ondt.zulix.ui.compose.BoxBelow
 import dev.ondt.zulix.ui.compose.ComposeBox
 import dev.ondt.zulix.ui.compose.EditBox
 import dev.ondt.zulix.ui.compose.NoPostingNotice
-import dev.ondt.zulix.ui.compose.SendOptions
 import dev.ondt.zulix.ui.compose.composeTarget
 import dev.ondt.zulix.ui.compose.insertBlock
 import dev.ondt.zulix.ui.compose.insertWord
@@ -279,20 +279,24 @@ fun FeedScreen(
             onBack = onBack, onNavigate = onNavigate, page = page,
             onLongPress = { viewModel.pressed = PressedMessage(it, changes.of(it)) },
             pressed = viewModel.pressed, opened = screen, found = found,
+            isBoxExpanded = viewModel.conversation != null && viewModel.messageBox.state.isExpanded,
             composeBox = viewModel.conversation?.let { conversation ->
                 { realm ->
                     val edit by viewModel.edit.collectAsStateWithLifecycle()
                     val current = edit
+                    val drafts by viewModel.draftCount.collectAsStateWithLifecycle()
+                    val openDrafts = { onNavigate(Screen.Drafts(conversation)) }
+                    val openHelp = { onNavigate(Screen.FormattingHelp) }
+                    val title = @Composable { ConversationTitle(conversation, realm) }
                     when {
                         current == null && !realm.canWriteIn(conversation, state?.feed?.isKnownEmpty == true) -> {
-                            val count by viewModel.draftCount.collectAsStateWithLifecycle()
                             val problem = (conversation as? Conversation.Direct)?.let {
                                 realm.directProblem(it, state?.feed?.isKnownEmpty == true)
                             }
                             NoPostingNotice(
                                 stringResource(problem?.text ?: R.string.cannot_post),
-                                count,
-                                onViewDrafts = { onNavigate(Screen.Drafts(conversation)) },
+                                drafts,
+                                openDrafts,
                             )
                             LaunchedEffect(composeTakesFocus) { composeTakesFocus = false }
                         }
@@ -303,22 +307,19 @@ fun FeedScreen(
                             ComposeBox(
                                 composeState,
                                 composePlaceholder(conversation, realm),
+                                title,
+                                viewModel.messageBox,
                                 realm,
                                 viewModel::send,
-                                isQuoting = isQuoting,
+                                drafts,
+                                openDrafts,
+                                openHelp,
+                                onStartNew = {
+                                    viewModel.startNewMessage()
+                                    composeTakesFocus = true
+                                }.takeIf { viewModel.canStartNewMessage() },
                                 focus = composeFocus,
-                                options = {
-                                    val count by viewModel.draftCount.collectAsStateWithLifecycle()
-                                    SendOptions(
-                                        count,
-                                        canStartNew = viewModel::canStartNewMessage,
-                                        onViewDrafts = { onNavigate(Screen.Drafts(conversation)) },
-                                        onStartNew = {
-                                            viewModel.startNewMessage()
-                                            composeTakesFocus = true
-                                        },
-                                    )
-                                },
+                                isQuoting = isQuoting,
                             )
                             if (composeTakesFocus) {
                                 val keyboard = LocalSoftwareKeyboardController.current
@@ -337,6 +338,11 @@ fun FeedScreen(
                             current,
                             remember(current.id, current.source) { viewModel.editText(current) },
                             realm,
+                            title,
+                            viewModel.messageBox,
+                            drafts,
+                            openDrafts,
+                            openHelp,
                             takeFocus = { viewModel.takeEditFocus(current) },
                             onSave = { viewModel.saveEdit(current, it) },
                             onCancel = { viewModel.cancelEdit(current) },
@@ -472,17 +478,37 @@ fun FeedContent(
     opened: Screen.Feed? = null,
     found: FoundFeed? = null,
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
+    /** The text box is over the whole screen. */
+    isBoxExpanded: Boolean = false,
     composeBox: (@Composable (RealmState) -> Unit)? = null,
 ) {
     val shown = shownChannel(narrow.channelId, state?.realm, status)
     // The messages may still be on their way out.
     val isGone = shown.isGone && state?.items.isNullOrEmpty()
-    FeedScaffold(
-        narrow, state, status, shown.channel, isGone, changes, actions, onBack, onNavigate, onLongPress, page,
-        pressed, opened, found, snackbar,
-        // What you wrote is among the drafts.
-        composeBox.takeIf { !isGone },
-    )
+    // What you wrote is among the drafts.
+    val box = composeBox.takeIf { !isGone }
+    val feed = @Composable {
+        FeedScaffold(
+            narrow, state, status, shown.channel, isGone, changes, actions, onBack, onNavigate, onLongPress, page,
+            pressed, opened, found, snackbar, hasBox = box != null,
+        )
+    }
+    if (box == null) {
+        feed()
+    } else {
+        BoxBelow(
+            isBoxExpanded,
+            box = {
+                if (state != null) {
+                    Column {
+                        if (!isBoxExpanded) TypingNotice(state)
+                        box(state.realm)
+                    }
+                }
+            },
+            content = feed,
+        )
+    }
 }
 
 /** The channel a feed is about, or null for one of all channels or of direct messages. */
@@ -512,7 +538,8 @@ private fun FeedScaffold(
     opened: Screen.Feed?,
     found: FoundFeed?,
     snackbar: SnackbarHostState,
-    composeBox: (@Composable (RealmState) -> Unit)?,
+    /** There's a text box below it, with the keyboard and the navigation bar under that. */
+    hasBox: Boolean,
 ) {
     var showsInfo by rememberSaveable { mutableStateOf(false) }
     if (showsInfo && channel != null && state != null) ChannelInfoSheet(channel, state.realm) { showsInfo = false }
@@ -532,15 +559,15 @@ private fun FeedScaffold(
             )
         },
         snackbarHost = {
-            if (composeBox == null) TopicSnackbarHost(snackbar)
+            if (!hasBox) TopicSnackbarHost(snackbar)
         },
         // The search has a background of its own.
         containerColor = if (found == null) MaterialTheme.colorScheme.surface else Color.Transparent,
     ) { padding ->
-        // With a text box, the bottom is the box's to fill, in its own color.
-        val bars = if (composeBox != null) padding.withoutBottom() else padding.behindGestureBar()
-        Column(Modifier.padding(bars).consumeWindowInsets(bars).fillMaxSize().imePadding()) {
-            Box(Modifier.weight(1f).padding(top = if (found == null) 0.dp else FoundLineHeight)) {
+        val bars = if (hasBox) padding.withoutBottom() else padding.behindGestureBar()
+        val inside = Modifier.padding(bars).consumeWindowInsets(bars).fillMaxSize()
+        Box(if (hasBox) inside else inside.imePadding()) {
+            Box(Modifier.fillMaxSize().padding(top = if (found == null) 0.dp else FoundLineHeight)) {
                 // With its margins, once it has been shown.
                 var noticeHeight by remember { mutableIntStateOf(0) }
                 val noticeRoom = with(LocalDensity.current) { noticeRoom(hasButton = false).roundToPx() }
@@ -604,7 +631,7 @@ private fun FeedScaffold(
                             opened,
                             found,
                             page,
-                            bottomPadding = if (composeBox == null) padding.bottomBehind(bars) else 0.dp,
+                            bottomPadding = if (!hasBox) padding.bottomBehind(bars) else 0.dp,
                             // At the top end of a list from the bottom up, so nothing moves when it comes.
                             topPadding = if (noticeHeight > 0) roomAbove + barHeight else 0.dp,
                             barHeight = barHeight,
@@ -623,16 +650,7 @@ private fun FeedScaffold(
                     )
                 }
                 // Above the text box and the keyboard, rather than on or behind them.
-                if (composeBox != null) TopicSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
-            }
-            if (state != null && composeBox != null) {
-                TypingNotice(state)
-                composeBox(state.realm)
-                Spacer(
-                    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).windowInsetsBottomHeight(
-                        WindowInsets.navigationBars,
-                    ),
-                )
+                if (hasBox) TopicSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
             }
         }
     }
@@ -681,23 +699,30 @@ private fun FeedTitle(narrow: Narrow, realm: RealmState?, channel: Channel?, onN
                 is Conversation.Topic -> Modifier.clip(MaterialTheme.shapes.small)
                     .channelClickable(conversation.channelId, onNavigate, generalChatOnly = channel?.isGeneralChatOnly == true).tallTarget()
             }
-            val visibility = (conversation as? Conversation.Topic)?.takeIf { channel?.isArchived != true }?.let(realm::visibility)
-                ?: TopicVisibility.INHERIT
-            ConversationPath(
-                conversation,
-                realm,
-                opens ?: Modifier,
-                maxLines = barTitleLines,
-                channel = channel,
-                splits = isLargeFont(),
-                names = (conversation as? Conversation.Direct)?.let { AnnotatedString(conversationTitle(it, realm)) },
-                mark = if (visibility == TopicVisibility.INHERIT) null else ({ Mark(visibility.symbol, visibility.description) }),
-            )
+            ConversationTitle(conversation, realm, opens ?: Modifier)
         }
 
         // The search screen has it in its field instead.
         is Narrow.Search -> Unit
     }
+}
+
+/** The title of a top bar about a conversation. */
+@Composable
+private fun ConversationTitle(conversation: Conversation, realm: RealmState, modifier: Modifier = Modifier) {
+    val topic = conversation as? Conversation.Topic
+    val channel = topic?.let { realm.channel(it.channelId) }
+    val visibility = topic?.takeIf { channel?.isArchived != true }?.let(realm::visibility) ?: TopicVisibility.INHERIT
+    ConversationPath(
+        conversation,
+        realm,
+        modifier,
+        maxLines = barTitleLines,
+        channel = channel,
+        splits = isLargeFont(),
+        names = (conversation as? Conversation.Direct)?.let { AnnotatedString(conversationTitle(it, realm)) },
+        mark = if (visibility == TopicVisibility.INHERIT) null else ({ Mark(visibility.symbol, visibility.description) }),
+    )
 }
 
 /** What's in a top bar is as easy to hit as a button. */

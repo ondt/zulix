@@ -69,7 +69,7 @@ class BaselineProfileGenerator {
         tab("Channels")
         device.find(By.text("android")).click()
         device.find(By.text("baseline profiles")).click()
-        device.find(By.desc("Send"))
+        device.find(TEXT_BOX)
         repeat(4) { scrollList(Direction.UP) }
         scrollList()
         backTo(CHANNEL_SWITCH)
@@ -79,14 +79,14 @@ class BaselineProfileGenerator {
         device.find(By.text("general")).click()
         // Its row's text goes on with "Followed", for the icon behind the name.
         device.find(By.textStartsWith("markdown showcase")).click()
-        device.find(By.desc("Send"))
+        device.find(TEXT_BOX)
         repeat(6) {
             scrollList(Direction.UP)
             device.findObject(By.desc("left"))?.let { image ->
                 image.click()
                 device.find(By.desc("Open in browser"))
                 device.pressBack()
-                device.find(By.desc("Send"))
+                device.find(TEXT_BOX)
             }
         }
         // Writing and sending, to the local server.
@@ -98,7 +98,7 @@ class BaselineProfileGenerator {
 
         // A poll.
         device.find(By.text("lunch on friday")).click()
-        device.find(By.desc("Send"))
+        device.find(TEXT_BOX)
         device.findObject(By.desc("Jump to the newest message"))?.click()
         device.wait(Until.hasObject(By.textStartsWith("Where do we go for lunch")), TIMEOUT_MS)
         backTo(CHANNEL_SWITCH)
@@ -115,7 +115,7 @@ class BaselineProfileGenerator {
         scrollList()
         tab("Direct")
         device.find(By.textContains("Alice Nováková, Bob Dvořák")).click()
-        device.find(By.desc("Send"))
+        device.find(TEXT_BOX)
         scrollList(Direction.UP)
         backTo(By.text("Direct"))
         tab("More")
@@ -182,6 +182,9 @@ class BaselineProfileGenerator {
 
         /** The button in a channel's top bar that switches between its topics and its feed. */
         val CHANNEL_SWITCH: BySelector = By.desc("View")
+
+        /** In the text box, whether it's in use or not: a conversation is open. */
+        val TEXT_BOX: BySelector = By.desc("Tools")
         const val TIMEOUT_MS = 10_000L
         const val LOGIN_TIMEOUT_MS = 60_000L
     }

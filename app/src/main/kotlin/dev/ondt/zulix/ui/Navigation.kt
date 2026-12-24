@@ -102,6 +102,9 @@ sealed interface Screen : NavKey {
     /** What the menu of a message shows first. */
     @Serializable data object MessageMenuSettings : Screen
 
+    /** What can be written in a message, and what comes out. */
+    @Serializable data object FormattingHelp : Screen
+
     /** Tools for looking into the app itself, from Settings. */
     @Serializable data object Debug : Screen
 

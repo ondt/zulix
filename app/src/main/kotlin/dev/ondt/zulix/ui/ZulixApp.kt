@@ -42,6 +42,7 @@ import dev.ondt.zulix.data.SessionState
 import dev.ondt.zulix.ui.channel.ChannelScreen
 import dev.ondt.zulix.ui.components.ChannelSquaresViewModel
 import dev.ondt.zulix.ui.components.LocalChannelSquares
+import dev.ondt.zulix.ui.compose.FormattingHelpScreen
 import dev.ondt.zulix.ui.content.ContentEnvironment
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.rememberContentDirectory
@@ -385,6 +386,7 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
                             entry<Screen.CustomizeTabs> { CustomizeTabsScreen(::back) }
                             entry<Screen.ChannelTouchSettings> { ChannelTouchScreen(::back) }
                             entry<Screen.MessageMenuSettings> { MessageMenuScreen(::back) }
+                            entry<Screen.FormattingHelp> { FormattingHelpScreen(::back) }
                         },
                     )
                 }

@@ -19,6 +19,7 @@ import dev.ondt.zulix.core.api.Anchor
 import dev.ondt.zulix.core.api.ApiAttachment
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.content.messageLink
+import dev.ondt.zulix.core.content.parseMessageContent
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.Message
@@ -48,8 +49,13 @@ import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.UnseenFailures
 import dev.ondt.zulix.ui.components.ServerContent
 import dev.ondt.zulix.ui.components.ServerRequest
+import dev.ondt.zulix.ui.compose.ComposeSettings
+import dev.ondt.zulix.ui.compose.MessageBoxParts
+import dev.ondt.zulix.ui.compose.MessageBoxState
 import dev.ondt.zulix.ui.compose.QuotedMessage
+import dev.ondt.zulix.ui.compose.SuggestionData
 import dev.ondt.zulix.ui.compose.forward
+import dev.ondt.zulix.ui.compose.markdown
 import dev.ondt.zulix.ui.compose.quote
 import dev.ondt.zulix.ui.content.FeedChanges
 import dev.ondt.zulix.ui.widget.WidgetHost
@@ -76,6 +82,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
+import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.time.Instant
 import java.time.LocalDate
@@ -128,6 +135,7 @@ class FeedViewModel @AssistedInject constructor(
     private val openConversation: OpenConversation,
     private val notifications: MessageNotifications,
     val menu: MessageMenu,
+    composeSettings: ComposeSettings,
     private val testNotification: TestNotification,
     private val unseenFailures: UnseenFailures,
 ) : ViewModel() {
@@ -279,6 +287,25 @@ class FeedViewModel @AssistedInject constructor(
     /** What you're writing here. Saved in the draft [draftId] as you type. */
     val composeText = TextFieldState()
 
+    /** The box it's written in. */
+    val messageBox: MessageBoxParts by lazy {
+        MessageBoxParts(
+            MessageBoxState(),
+            composeSettings,
+            SuggestionData(session, conversation, viewModelScope) {
+                openFeed.value.feed.state.value.messages.asReversed().map { it.senderId }.distinct()
+            },
+            EmojiChoices(session, viewModelScope),
+            ::preview,
+        )
+    }
+
+    /** As the server formats it. The web app does most of it itself; Zulix has no Markdown of its own. */
+    private fun preview(text: String) = ServerContent(viewModelScope, status, drafts.rendered[text]) {
+        val html = session.api.render(text)
+        withContext(Dispatchers.Default) { parseMessageContent(html) }
+    }
+
     /** The draft in the compose box, once there's enough text for one. */
     private var draftId: String? = null
 
@@ -288,7 +315,7 @@ class FeedViewModel @AssistedInject constructor(
     init {
         conversation?.let { here ->
             if (!openChosenDraft(here)) show(drafts.drafts.value.restorable(here))
-            viewModelScope.launch(Dispatchers.Main) { snapshotFlow { composeText.text.toString() }.collect(::saveDraft) }
+            viewModelScope.launch(Dispatchers.Main) { snapshotFlow { composeText.markdown }.collect(::saveDraft) }
         }
         writePendingQuote()
     }
@@ -316,7 +343,7 @@ class FeedViewModel @AssistedInject constructor(
         val now = drafts.drafts.value
         if (open != null) {
             val draft = now.find(open)
-            if (draft?.text != composeText.text.toString()) show(draft)
+            if (draft?.text != composeText.markdown) show(draft)
         } else if (composeText.text.isBlank()) {
             now.restorable(here)?.takeIf { it.updatedAt > leftAt }?.let(::show)
         }
@@ -332,11 +359,11 @@ class FeedViewModel @AssistedInject constructor(
 
     private fun draftsHere(drafts: Drafts) = conversation?.let(drafts::count) ?: 0
 
-    fun canStartNewMessage() = drafts.isSavable(composeText.text)
+    fun canStartNewMessage() = drafts.isSavable(composeText.markdown)
 
     /** Leaves the text in its draft and empties the compose box. The draft comes back when the conversation opens again. */
     fun startNewMessage() {
-        saveDraft(composeText.text.toString())
+        saveDraft(composeText.markdown)
         show(null)
     }
 

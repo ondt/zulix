@@ -723,18 +723,109 @@
     <string name="compose_placeholder_self">Write yourself a note</string>
     <string name="send">Send</string>
     <plurals name="message_too_long">
-        <item quantity="one"><xliff:g id="count">%d</xliff:g> character over the limit</item>
-        <item quantity="other"><xliff:g id="count">%d</xliff:g> characters over the limit</item>
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> character too long</item>
+        <item quantity="other"><xliff:g id="count">%d</xliff:g> characters too long</item>
     </plurals>
 
-    <!-- Drafts, mostly in the web app's words -->
-    <string name="send_options">Send options</string>
-    <string name="draft_save_and_start_new">Save draft and start a new message</string>
-    <string name="view_drafts">View drafts</string>
-    <plurals name="drafts_for_conversation">
-        <item quantity="one"><xliff:g id="count">%d</xliff:g> draft for this conversation</item>
-        <item quantity="other"><xliff:g id="count">%d</xliff:g> drafts for this conversation</item>
+    <plurals name="characters_left">
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> character left</item>
+        <item quantity="other"><xliff:g id="count">%d</xliff:g> characters left</item>
     </plurals>
+    <string name="compose_tools">Tools</string>
+    <string name="compose_keyboard">Keyboard</string>
+    <string name="compose_formatting">Formatting</string>
+    <string name="compose_emoji">Add emoji</string>
+    <string name="compose_expand">Expand</string>
+    <string name="compose_collapse">Make smaller</string>
+    <string name="compose_backspace">Backspace</string>
+
+    <!-- The tray of tools under the text box -->
+    <string name="tray_add">Add</string>
+    <string name="tray_format">Format</string>
+    <string name="tray_more">More</string>
+    <string name="tool_photos">Photos</string>
+    <string name="tool_camera">Camera</string>
+    <string name="tool_files">Files</string>
+    <string name="tool_gif">GIF</string>
+    <string name="tool_video_call">Video call</string>
+    <string name="tool_voice_call">Voice call</string>
+    <string name="tool_time">Time</string>
+    <string name="tool_snippets">Snippets</string>
+    <string name="tool_poll">Poll</string>
+    <string name="tool_todo">To-do list</string>
+    <string name="tool_bold">Bold</string>
+    <string name="tool_italic">Italic</string>
+    <string name="tool_link">Link</string>
+    <string name="tool_code">Code</string>
+    <string name="tool_bullets">Bullets</string>
+    <string name="tool_quote">Quote</string>
+    <string name="tool_strike">Strike</string>
+    <string name="tool_numbers">Numbers</string>
+    <string name="tool_spoiler">Spoiler</string>
+    <string name="tool_math">Math</string>
+    <string name="tool_indent">Indent</string>
+    <string name="tool_outdent">Outdent</string>
+    <string name="tool_preview">Preview</string>
+    <string name="tool_schedule">Schedule</string>
+    <string name="tool_send_to">Send to…</string>
+    <string name="tool_new_message">New, keep draft</string>
+    <string name="tool_drafts">Drafts, <xliff:g id="count">%d</xliff:g></string>
+    <string name="tool_scheduled">Scheduled</string>
+    <string name="tool_enter_sends">Enter sends</string>
+    <string name="tool_enter_sends_on">Enter sends, on</string>
+    <string name="tool_enter_sends_off">Enter sends, off</string>
+    <string name="tool_help">Formatting</string>
+    <string name="tool_move_back">Move back</string>
+    <string name="tool_move_forward">Move forward</string>
+    <string name="tool_reset_order">Reset order</string>
+    <string name="tool_place"><xliff:g id="place">%1$d</xliff:g> of <xliff:g id="count">%2$d</xliff:g></string>
+    <string name="link_text">Text</string>
+    <string name="link_address">Address</string>
+    <string name="link_add">Add</string>
+    <string name="link_remove">Remove the link</string>
+
+    <!-- Suggestions while you type, in the web app's words where it has them -->
+    <plurals name="suggestion_count">
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> suggestion</item>
+        <item quantity="other"><xliff:g id="count">%d</xliff:g> suggestions</item>
+    </plurals>
+    <plurals name="suggest_group">
+        <item quantity="one">Group, <xliff:g id="count">%d</xliff:g> person</item>
+        <item quantity="other">Group, <xliff:g id="count">%d</xliff:g> people</item>
+    </plurals>
+    <string name="suggest_everyone_direct">Notify recipients</string>
+    <string name="suggest_everyone_topic">Notify participants in this conversation</string>
+    <string name="suggest_everyone_channel">Notify all channel subscribers</string>
+    <string name="suggest_silent">Silent mention. Nobody gets a notification.</string>
+    <string name="suggest_archived">Archived</string>
+    <string name="suggest_new">New</string>
+    <string name="suggest_me">Action message</string>
+    <string name="suggest_poll">Create a poll</string>
+    <string name="suggest_todo">Create a collaborative to-do list</string>
+    <string name="suggest_no_highlighting">No highlighting</string>
+    <string name="suggest_default">Default</string>
+    <string name="suggest_time">Mention a time-zone-aware time</string>
+
+    <!-- What can be written in a message -->
+    <string name="help_title">Message formatting</string>
+    <string name="help_channel">Links to a channel</string>
+    <string name="help_topic">Links to a topic</string>
+    <string name="help_mention">Notifies the person</string>
+    <string name="help_silent">Notifies nobody</string>
+    <string name="help_group">Notifies the group</string>
+    <string name="help_all">Notifies all recipients</string>
+    <string name="help_math">Math in a line</string>
+    <string name="help_math_block">Math on its own</string>
+    <string name="help_me">Your name, then what you do</string>
+    <string name="help_tables">You can also make tables, with | between the columns and a line of dashes under the heading.</string>
+
+    <string name="settings_message_box">Message box</string>
+    <string name="settings_tool_order">Order of the tools</string>
+    <string name="settings_tool_order_summary">You moved some of them.</string>
+    <string name="settings_tool_order_reset">Reset</string>
+
+    <!-- Drafts, mostly in the web app's words -->
+    <string name="view_drafts">View drafts</string>
     <string name="draft_kept">This content remains saved in your drafts.</string>
     <string name="drafts">Drafts</string>
     <plurals name="draft_count">
