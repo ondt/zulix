@@ -17,13 +17,12 @@ import dev.ondt.zulix.core.model.ScheduledMessage
 import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.model.unresolved
 import dev.ondt.zulix.core.session.TopicMove
-import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.core.session.canWriteIn
-import dev.ondt.zulix.data.Account
 import dev.ondt.zulix.data.Draft
 import dev.ondt.zulix.data.DraftStore
 import dev.ondt.zulix.data.Drafts
 import dev.ondt.zulix.data.FileUploads
+import dev.ondt.zulix.data.SessionState
 import dev.ondt.zulix.ui.components.ServerContent
 import dev.ondt.zulix.ui.components.ServerRequest
 import dev.ondt.zulix.ui.compose.BoxNotice
@@ -86,8 +85,7 @@ private class PendingQuote(val message: Message, val text: MessageText, val isFo
  */
 @Stable
 class FeedWriting(
-    private val session: ZulipSession,
-    private val account: Account,
+    private val login: SessionState.LoggedIn,
     private val drafts: DraftStore,
     private val settings: ComposeSettings,
     private val forms: SendToForms,
@@ -109,6 +107,9 @@ class FeedWriting(
     newRequest: (Int) -> ServerRequest,
     private val tell: (FeedEffect) -> Unit,
 ) {
+    private val session = login.session
+    private val account = login.account
+
     /** Saved in the draft [draftId] as you type. */
     val text = MessageText(uploads)
 
@@ -258,7 +259,8 @@ class FeedWriting(
 
     private fun saveDraft(text: String) {
         savedText = text
-        if (isOpen) draftId = drafts.save(draftId, to, text)
+        // Another login's drafts are none of its business.
+        if (isOpen && drafts.isFor(account)) draftId = drafts.save(draftId, to, text)
     }
 
     /** How many drafts there are for where the text goes, its own included. */
@@ -299,7 +301,7 @@ class FeedWriting(
      */
     fun writeTo(conversation: Conversation) {
         val written = text.markdown
-        if (written.isBlank()) saveDraft(written) else draftId = drafts.save(draftId, to, written)
+        saveDraft(written)
         draftId?.let { drafts.redirect(it, conversation) }
         elsewhere = Recipient(conversation).takeIf { conversation != home() }
         // A quote that's on its way isn't for the draft.
@@ -314,7 +316,7 @@ class FeedWriting(
 
     /** Opens the sheet that asks where the text goes, in [channelId] at first if there's no conversation yet. */
     fun chooseRecipient(channelId: Int? = null) =
-        ask { chosen -> forms.create(scope, to, (to as? Conversation.Topic)?.channelId ?: channelId, onChoose = chosen) }
+        ask { chosen -> forms.create(login, scope, to, (to as? Conversation.Topic)?.channelId ?: channelId, onChoose = chosen) }
 
     private fun ask(form: (onChoose: (Conversation) -> Unit) -> SendToForm) {
         sendTo?.close()
@@ -461,7 +463,7 @@ class FeedWriting(
         if (isOpen) startNew()
         elsewhere = Recipient(null)
         val topic = (message.conversation as? Conversation.Topic)?.topic.orEmpty()
-        ask { forms.create(scope, topic = topic, except = message.conversation, onChoose = it) }
+        ask { forms.create(login, scope, topic = topic, except = message.conversation, onChoose = it) }
         write(PendingQuote(message, text, isForward = true))
     }
 

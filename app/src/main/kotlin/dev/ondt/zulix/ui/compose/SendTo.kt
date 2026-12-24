@@ -76,7 +76,6 @@ import dev.ondt.zulix.core.session.canCreateTopics
 import dev.ondt.zulix.core.session.canPostIn
 import dev.ondt.zulix.core.session.topicProblem
 import dev.ondt.zulix.core.session.topicToSend
-import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.data.SessionState
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppBottomSheet
@@ -131,19 +130,20 @@ import java.io.IOException
 import javax.inject.Inject
 
 /** Makes the forms that ask where a message goes. */
-class SendToForms @Inject constructor(private val sessions: SessionManager, private val states: HomeStates) {
+class SendToForms @Inject constructor(private val states: HomeStates) {
     /**
-     * Starts at [to], or in [channelId] with [topic] written already, or with nothing chosen. [except] isn't among the recent
+     * For [login], whoever is logged in by now. Starts at [to], or in [channelId] with [topic] written already, or with nothing chosen. [except] isn't among the recent
      * conversations. [scope] ends it, unless it's closed before.
      */
     fun create(
+        login: SessionState.LoggedIn,
         scope: CoroutineScope,
         to: Conversation? = null,
         channelId: Int? = (to as? Conversation.Topic)?.channelId,
         topic: String = (to as? Conversation.Topic)?.topic.orEmpty(),
         except: Conversation? = null,
         onChoose: (Conversation) -> Unit,
-    ) = SendToForm(sessions.requireLogin(), states, scope, to as? Conversation.Direct, channelId, topic, except, onChoose)
+    ) = SendToForm(login, states, scope, to as? Conversation.Direct, channelId, topic, except, onChoose)
 }
 
 /** A channel's topics, the newest first, and whether they're all it has. */
@@ -213,7 +213,12 @@ class SendToForm internal constructor(
     internal fun problem(realm: RealmState): TopicProblem? {
         val channel = channelId?.let(realm::channel)?.takeIf { !isDirect && !it.isGeneralChatOnly } ?: return null
         val known = topics?.takeIf { it.channelId == channel.id }
-        return realm.topicProblem(channel, topicToSend(topic.text.toString()), known?.names.orEmpty().map { it.value }, known?.isComplete == true)
+        return realm.topicProblem(
+            channel,
+            topicToSend(topic.text.toString()),
+            known?.names.orEmpty().map { it.value },
+            known?.isComplete == true,
+        )
     }
 
     /** What's chosen, or null as long as a message can't go there. */

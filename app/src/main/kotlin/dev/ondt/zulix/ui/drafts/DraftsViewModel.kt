@@ -32,7 +32,8 @@ import javax.inject.Inject
 @HiltViewModel
 class DraftsViewModel @Inject constructor(sessions: SessionManager, private val store: DraftStore, private val forms: SendToForms) :
     ViewModel() {
-    private val session = sessions.requireLogin().session
+    private val login = sessions.requireLogin()
+    private val session = login.session
     val realm: StateFlow<RealmState?> = session.state
     val status: StateFlow<ConnectionStatus> = session.status
 
@@ -75,7 +76,7 @@ class DraftsViewModel @Inject constructor(sessions: SessionManager, private val 
     /** Asks where [draft] goes, and then calls [onOpen] to go on with it there. */
     fun chooseConversation(draft: Draft, onOpen: (Conversation) -> Unit) {
         sendTo?.close()
-        sendTo = forms.create(viewModelScope, topic = (draft.conversation as? Conversation.Topic)?.topic.orEmpty()) {
+        sendTo = forms.create(login, viewModelScope, topic = (draft.conversation as? Conversation.Topic)?.topic.orEmpty()) {
             store.redirect(draft.id, it)
             openLater(draft)
             onOpen(it)

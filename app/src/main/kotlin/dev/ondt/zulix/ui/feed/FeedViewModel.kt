@@ -143,8 +143,9 @@ class FeedViewModel @AssistedInject constructor(
         fun create(screen: Screen.Feed): FeedViewModel
     }
 
-    private val account = sessions.requireLogin().account
-    private val session = sessions.requireLogin().session
+    private val login = sessions.requireLogin()
+    private val account = login.account
+    private val session = login.session
     val narrow: Narrow = screen.narrow
     val status: StateFlow<ConnectionStatus> = session.status
 
@@ -285,8 +286,7 @@ class FeedViewModel @AssistedInject constructor(
 
     /** What's being written here. */
     val writing = FeedWriting(
-        session,
-        account,
+        login,
         drafts,
         composeSettings,
         sendToForms,
