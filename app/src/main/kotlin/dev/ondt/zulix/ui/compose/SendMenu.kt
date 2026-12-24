@@ -54,25 +54,28 @@ internal fun WithSendMenu(
 
     Box {
         button(Modifier.onHold(stringResource(R.string.send_options)) { isOpen = true })
-        val schedule = action(Tool.SCHEDULE, group = 0)
+        val schedule = action(Tool.SCHEDULE, group = 2)
         val again = last?.takeIf { it > currentMinute() }
         val onScheduleFor = use.onScheduleFor
         AppMenu(
             isOpen,
             { isOpen = false },
+            // What's used most is nearest to the button.
             listOfNotNull(
-                schedule,
-                if (again != null && onScheduleFor != null) {
-                    MenuAction(scheduleForLabel(again), R.drawable.ic_symbol_calendar_clock, schedule.isEnabled) { onScheduleFor(again) }
-                } else {
-                    null
-                },
-                action(Tool.NEW_MESSAGE, group = 0).takeIf { it.isEnabled },
+                action(Tool.ENTER_SENDS, group = 0, isChecked = entersSend),
                 action(Tool.SCHEDULED, group = 1) {
                     UnreadCount(scheduled, background = menuColor, description = R.plurals.scheduled_count)
                 },
                 action(Tool.DRAFTS, group = 1) { UnreadCount(use.drafts, background = menuColor, description = R.plurals.draft_count) },
-                action(Tool.ENTER_SENDS, group = 2, isChecked = entersSend),
+                schedule,
+                if (again != null && onScheduleFor != null) {
+                    MenuAction(scheduleForLabel(again), R.drawable.ic_symbol_calendar_clock, schedule.isEnabled, group = schedule.group) {
+                        onScheduleFor(again)
+                    }
+                } else {
+                    null
+                },
+                action(Tool.NEW_MESSAGE, group = 2).takeIf { it.isEnabled },
             ),
             isAbove = true,
         )

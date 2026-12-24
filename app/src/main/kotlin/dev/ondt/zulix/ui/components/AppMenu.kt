@@ -3,6 +3,7 @@ package dev.ondt.zulix.ui.components
 import android.view.WindowManager.LayoutParams
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -141,12 +142,14 @@ private fun MenuPopup(
     DropdownMenuPopup(
         isOpen,
         onDismiss,
-        Modifier.verticalScroll(rememberScrollState()),
         popupPositionProvider = MenuDefaults.rememberDropdownMenuPopupPositionProvider(position),
         // Beside a keyboard on a phone on its side there's no room for a menu.
         properties = if (isShortWindow()) MenuDefaults.DefaultMenuProperties else BesideKeyboard,
-        content = groups,
-    )
+    ) {
+        // Opens at the end that's at the button.
+        val scroll = rememberScrollState(if (position == MenuAnchorPosition.Above) Int.MAX_VALUE else 0)
+        Column(Modifier.verticalScroll(scroll), content = groups)
+    }
 }
 
 /**
