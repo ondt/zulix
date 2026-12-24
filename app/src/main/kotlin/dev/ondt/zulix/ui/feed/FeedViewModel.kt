@@ -1,10 +1,12 @@
 package dev.ondt.zulix.ui.feed
 
+import android.os.Bundle
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.assisted.Assisted
@@ -134,6 +136,7 @@ class FeedViewModel @AssistedInject constructor(
     val sentNotes: SentNotes,
     private val testNotification: TestNotification,
     private val unseenFailures: UnseenFailures,
+    saved: SavedStateHandle,
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
@@ -295,9 +298,14 @@ class FeedViewModel @AssistedInject constructor(
         isEditing = { editHere(session.edits.all.value) != null },
         edited = { editHere(session.edits.all.value)?.takeIf { it.source != null }?.let(drafts::editText) },
         uploads,
+        saved = saved.get<Bundle>(WRITING)?.getString(WRITING),
         ::dialogRequest,
         tell = { _effects.trySend(it) },
     )
+
+    init {
+        saved.setSavedStateProvider(WRITING) { Bundle().apply { putString(WRITING, writing.save()) } }
+    }
 
     private fun editHere(edits: List<MessageEdit>) = edits.lastOrNull { it.message.conversation == conversation && !it.isSaved }
 
@@ -554,6 +562,9 @@ class FeedViewModel @AssistedInject constructor(
         testNotification.show(message)?.let { _effects.send(FeedEffect.TestedNotification(it)) }
     }
 }
+
+/** What [FeedWriting.save] gives, in the state Android keeps. */
+private const val WRITING = "writing"
 
 /** How many saved messages the suggested days are chosen by: enough to tell the busy days, and quickly read. */
 private const val SAMPLE = 300

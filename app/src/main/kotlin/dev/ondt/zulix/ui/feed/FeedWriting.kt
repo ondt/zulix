@@ -53,10 +53,24 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import java.io.IOException
 import java.time.Instant
 import java.util.UUID
 import kotlin.time.Duration.Companion.milliseconds
+
+/** What's kept of a [FeedWriting] while Android has stopped the app, such as while another one takes a photo for it. */
+@Serializable
+private class SavedWriting(
+    val draftId: String?,
+    /** What's too short for a draft. */
+    val text: String,
+    /** Whether it goes elsewhere than to the feed's own conversation: [to] another, or one still to be chosen. */
+    val isElsewhere: Boolean,
+    val to: Conversation?,
+    val isPicked: Boolean,
+)
 
 /** Most quotes are there sooner, and saying so would only flicker. */
 private val QUOTING_SHOWN_AFTER = 500.milliseconds
@@ -90,6 +104,8 @@ class FeedWriting(
     /** The text of that edit, once it's there. */
     private val edited: () -> MessageText?,
     uploads: FileUploads,
+    /** What [save] gave before Android stopped the app, or null. */
+    saved: String?,
     newRequest: (Int) -> ServerRequest,
     private val tell: (FeedEffect) -> Unit,
 ) {
@@ -158,7 +174,14 @@ class FeedWriting(
     private var leftAt = Instant.MAX
 
     init {
-        home()?.let { if (!openChosenDraft(it)) show(drafts.drafts.value.restorable(it)) }
+        val here = home()
+        if (here == null || !openChosenDraft(here)) {
+            if (saved != null) {
+                restore(Json.decodeFromString(saved))
+            } else if (here != null) {
+                show(drafts.drafts.value.restorable(here))
+            }
+        }
         scope.launch(Dispatchers.Main) {
             snapshotFlow { text.markdown }.collect { text ->
                 // Finding out a file's name mustn't bring back a draft that was deleted meanwhile.
@@ -167,6 +190,22 @@ class FeedWriting(
             }
         }
         scope.launch(Dispatchers.Main) { drafts.topicMoves.collect(::follow) }
+    }
+
+    /** Which text is in the box and where it goes, or null without a box. */
+    fun save(): String? {
+        if (!isOpen) return null
+        if (text.markdown != savedText) saveDraft(text.markdown)
+        val short = if (draftId == null) text.markdown else ""
+        return Json.encodeToString(SavedWriting(draftId, short, isElsewhere = elsewhere != null, to, elsewhere?.isPicked != false))
+    }
+
+    private fun restore(saved: SavedWriting) {
+        val draft = saved.draftId?.let(drafts.drafts.value::find)
+        val to = draft?.conversation ?: saved.to
+        if (saved.isElsewhere) elsewhere = Recipient(to, saved.isPicked).takeIf { to == null || to != home() }
+        show(draft)
+        if (saved.text.isNotEmpty()) text.show(saved.text)
     }
 
     /** Where the text goes was moved: it goes along, as its draft does. */
