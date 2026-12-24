@@ -948,6 +948,7 @@
     <string name="scheduled_open">Edit or reschedule</string>
     <string name="scheduled_deleted">Scheduled message deleted</string>
     <string name="scheduled_too_late">Its time has passed. The message is in your drafts now.</string>
+    <string name="scheduled_uncertain"><xliff:g id="reason">%s</xliff:g> The message is in your drafts.</string>
     <string name="scheduled_no_channel">You can\'t open this channel anymore.</string>
     <string name="schedule_title">Schedule message</string>
     <string name="schedule_last">The last time you chose</string>

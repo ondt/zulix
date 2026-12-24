@@ -12,6 +12,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.ondt.zulix.core.api.ZulipApi
+import dev.ondt.zulix.core.api.ZulipException
+import dev.ondt.zulix.core.api.meansNotDone
 import dev.ondt.zulix.core.content.MessageContent
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Message
@@ -209,6 +211,7 @@ class DraftStore @Inject constructor(
         rendered.evictAll()
         opening = null
         unscheduled = null
+        uncertain.clear()
         writings.value = emptyMap()
         edits.clear()
         focusOnEditOf = null
@@ -319,15 +322,52 @@ class DraftStore @Inject constructor(
         opening = id
     }
 
+    /** The draft [draftId] of a message that was scheduled. With an [error], it may still be. */
+    class TakenBack(val draftId: String?, val error: Throwable? = null)
+
+    /** The drafts of messages that may or may not be scheduled any more, by the message's ID. */
+    private val uncertain = ConcurrentHashMap<Int, String>()
+
+    /**
+     * Has [request] tell the server that [message] isn't to be sent, and keeps it as a draft from before that on: the
+     * server's answer can get lost, and the message with it. Only if the message is surely still scheduled there's no draft.
+     */
+    suspend fun takeBack(message: ScheduledMessage, request: suspend () -> Unit): TakenBack {
+        val earlier = uncertain[message.id]?.takeIf { _drafts.value.find(it) != null }
+        val id = earlier ?: keep(message)
+        val error = try {
+            request()
+            uncertain -= message.id
+            return TakenBack(id)
+        } catch (e: IOException) {
+            e
+        } catch (e: ZulipException) {
+            e
+        }
+        if (earlier != null || id == null) return TakenBack(id, error)
+        if (error.meansNotDone) {
+            drop(id, message)
+            return TakenBack(null, error)
+        }
+        uncertain[message.id] = id
+        return TakenBack(id, error)
+    }
+
+    /** Saves [message] as a draft at once, and returns its ID. */
+    fun keep(message: ScheduledMessage): String? = save(null, message.conversation, message.content, evenShort = true).also { saveNow() }
+
+    /** Deletes the draft [id] that [message] was kept as, unless you changed it since. */
+    fun drop(id: String, message: ScheduledMessage) {
+        if (_drafts.value.find(id)?.text == message.content) delete(setOf(id))
+    }
+
     /** The draft of a message that was scheduled, and when it was to be sent. */
     @Volatile private var unscheduled: Pair<String, Instant>? = null
 
-    /** Puts [message], which isn't scheduled any more, in its conversation's compose box, the next time that opens. */
-    fun openUnscheduled(message: ScheduledMessage) {
-        val id = save(null, message.conversation, message.content, evenShort = true) ?: return
+    /** Puts the draft [id] of [message], which isn't scheduled any more, in its conversation's compose box, the next time that opens. */
+    fun openUnscheduled(id: String, message: ScheduledMessage) {
         unscheduled = id to message.at
         openLater(id)
-        saveNow() // the server doesn't have it any more
     }
 
     /** When the draft [id] was to be sent, if it was scheduled, once. */

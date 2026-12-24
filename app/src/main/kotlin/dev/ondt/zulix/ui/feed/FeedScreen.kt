@@ -147,18 +147,19 @@ import dev.ondt.zulix.ui.home.StartupTasks
 import dev.ondt.zulix.ui.home.conversationTitle
 import dev.ondt.zulix.ui.home.symbol
 import dev.ondt.zulix.ui.move.TellMoves
+import dev.ondt.zulix.ui.scheduled.scheduledError
 import dev.ondt.zulix.ui.search.SearchResults
 import dev.ondt.zulix.ui.search.searchHereAction
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.toScreen
 import dev.ondt.zulix.ui.widget.LocalWidgetHost
 import dev.ondt.zulix.ui.widget.copyText
+import java.time.LocalDate
+import kotlin.math.abs
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import java.time.LocalDate
-import kotlin.math.abs
 
 @Composable
 fun FeedScreen(
@@ -280,6 +281,10 @@ fun FeedScreen(
                         duration = SnackbarDuration.Long,
                     )
                     if (result == SnackbarResult.ActionPerformed) viewModel.unschedule(effect.message)
+                }
+
+                is FeedEffect.UnscheduleFailed -> launch {
+                    snackbar.showSnackbar(resources.scheduledError(effect.error, effect.isDraft))
                 }
 
                 is FeedEffect.ReminderScheduled -> launch {

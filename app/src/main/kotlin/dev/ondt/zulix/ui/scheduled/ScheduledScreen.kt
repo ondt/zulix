@@ -1,5 +1,6 @@
 package dev.ondt.zulix.ui.scheduled
 
+import android.content.res.Resources
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -81,7 +82,7 @@ fun ScheduledScreen(
                 is ScheduledEffect.Open -> latestOnOpen(effect.conversation)
                 is ScheduledEffect.Deleted -> say(resources.getString(R.string.scheduled_deleted)) { viewModel.restore(effect.message) }
                 ScheduledEffect.KeptAsDraft -> say(resources.getString(R.string.scheduled_too_late))
-                is ScheduledEffect.Failed -> say(resources.errorMessage(effect.error))
+                is ScheduledEffect.Failed -> say(resources.scheduledError(effect.error, effect.isDraft))
             }
         }
     }
@@ -103,6 +104,10 @@ fun ScheduledScreen(
         snackbar,
     )
 }
+
+/** Says why a scheduled message couldn't be changed, and if it [isDraft] by now. */
+fun Resources.scheduledError(error: Throwable, isDraft: Boolean): String =
+    errorMessage(error).let { if (isDraft) getString(R.string.scheduled_uncertain, it) else it }
 
 @Composable
 fun ScheduledContent(

@@ -41,7 +41,9 @@ sealed interface ScheduledEffect {
 
     /** Its time has passed, so instead of being scheduled again it's a draft. */
     data object KeptAsDraft : ScheduledEffect
-    class Failed(val error: Throwable) : ScheduledEffect
+
+    /** With [isDraft], there's a draft of the message, whatever became of it at the server. */
+    class Failed(val error: Throwable, val isDraft: Boolean) : ScheduledEffect
 }
 
 @HiltViewModel
@@ -72,49 +74,49 @@ class ScheduledViewModel @Inject constructor(sessions: SessionManager, private v
         private set
 
     /** As in the web app, it isn't scheduled any more while you change it (scheduled_messages_ui.ts edit_scheduled_message). */
-    fun open(message: ScheduledMessage) = delete(message) {
-        drafts.openUnscheduled(message)
+    fun open(message: ScheduledMessage) = takeBack(message) { draftId ->
+        drafts.openUnscheduled(draftId, message)
         ScheduledEffect.Open(message.conversation)
     }
 
-    fun delete(message: ScheduledMessage) = delete(message) { ScheduledEffect.Deleted(message) }
+    fun delete(message: ScheduledMessage) = takeBack(message) { draftId ->
+        drafts.drop(draftId, message)
+        ScheduledEffect.Deleted(message)
+    }
 
-    private fun delete(message: ScheduledMessage, onDone: () -> ScheduledEffect) {
+    private fun takeBack(message: ScheduledMessage, onDone: (draftId: String) -> ScheduledEffect) {
         if (message.id in busy) return
         busy += message.id
-        attempt {
-            try {
-                session.api.deleteScheduledMessage(message.id)
-                _effects.send(onDone())
-            } finally {
-                busy -= message.id
+        toTheEnd {
+            val taken = drafts.takeBack(message) { session.api.deleteScheduledMessage(message.id) }
+            busy -= message.id
+            val error = taken.error
+            when {
+                error != null -> _effects.send(ScheduledEffect.Failed(error, isDraft = taken.draftId != null))
+                taken.draftId != null -> _effects.send(onDone(taken.draftId))
             }
         }
     }
 
-    /** Schedules [message] again, which was just deleted. */
-    fun restore(message: ScheduledMessage) = attempt {
-        val self = checkNotNull(session.state.value).selfUserId
-        if (message.at > Instant.now()) {
-            session.api.scheduleMessage(message.conversation, message.content, message.at, self)
-        } else {
-            drafts.save(null, message.conversation, message.content, evenShort = true)
+    /** Schedules [message] again, which was just deleted. If that doesn't work, it's a draft. */
+    fun restore(message: ScheduledMessage) = toTheEnd {
+        val draftId = drafts.keep(message)
+        if (message.at <= Instant.now()) {
             _effects.send(ScheduledEffect.KeptAsDraft)
+            return@toTheEnd
+        }
+        try {
+            session.api.scheduleMessage(message.conversation, message.content, message.at, checkNotNull(session.state.value).selfUserId)
+            draftId?.let { drafts.drop(it, message) }
+        } catch (e: IOException) {
+            _effects.send(ScheduledEffect.Failed(e, isDraft = true))
+        } catch (e: ZulipException) {
+            _effects.send(ScheduledEffect.Failed(e, isDraft = true))
         }
     }
 
     /** Goes on if the screen is left. */
-    private fun attempt(action: suspend () -> Unit) {
-        viewModelScope.launch {
-            withContext(NonCancellable) {
-                try {
-                    action()
-                } catch (e: IOException) {
-                    _effects.send(ScheduledEffect.Failed(e))
-                } catch (e: ZulipException) {
-                    _effects.send(ScheduledEffect.Failed(e))
-                }
-            }
-        }
+    private fun toTheEnd(action: suspend () -> Unit) {
+        viewModelScope.launch { withContext(NonCancellable) { action() } }
     }
 }

@@ -115,6 +115,9 @@ sealed interface FeedEffect {
     /** The compose box shows a draft chosen to go on with. */
     data object OpenedDraft : FeedEffect
     data class Scheduled(val message: ScheduledMessage) : FeedEffect
+
+    /** The message may still be sent as scheduled. With [isDraft], there's a draft of it, too. */
+    data class UnscheduleFailed(val error: Throwable, val isDraft: Boolean) : FeedEffect
     data class ReminderScheduled(val at: Instant) : FeedEffect
     data class TestedNotification(val note: TestNotificationNote) : FeedEffect
 }

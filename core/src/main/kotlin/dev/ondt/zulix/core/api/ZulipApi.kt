@@ -57,7 +57,10 @@ import kotlinx.serialization.json.put
 import java.io.EOFException
 import java.io.IOException
 import java.io.InputStream
+import java.net.ConnectException
+import java.net.NoRouteToHostException
 import java.net.URI
+import java.net.UnknownHostException
 import java.security.MessageDigest
 import java.time.Instant
 import java.util.Base64
@@ -76,6 +79,16 @@ open class ZulipException(val code: String, override val message: String, val ht
         const val STREAM_WILDCARD_MENTION_NOT_ALLOWED = "STREAM_WILDCARD_MENTION_NOT_ALLOWED"
     }
 }
+
+/**
+ * Whether a request that ended with this surely changed nothing, as the server refused it or was never reached. Otherwise
+ * it may have been carried out, and only the answer got lost.
+ */
+val Throwable.meansNotDone: Boolean
+    get() = when (this) {
+        is ZulipException -> httpStatus in 400..499
+        else -> this is ConnectException || this is NoRouteToHostException || this is UnknownHostException
+    }
 
 /**
  * The server answered with success, but not with what was asked for: a field is missing, or it

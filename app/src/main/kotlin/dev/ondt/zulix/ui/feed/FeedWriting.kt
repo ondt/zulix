@@ -342,11 +342,10 @@ class FeedWriting(
 
     /** Takes back a message just scheduled, and goes on writing it. What's written since is a draft. */
     suspend fun unschedule(message: ScheduledMessage) {
-        session.api.deleteScheduledMessage(message.id)
-        drafts.openUnscheduled(message)
-        if (openChosenDraft(message.conversation)) return
+        val taken = drafts.takeBack(message) { session.api.deleteScheduledMessage(message.id) }
+        taken.error?.let { return tell(FeedEffect.UnscheduleFailed(it, isDraft = taken.draftId != null)) }
+        drafts.openUnscheduled(taken.draftId ?: return, message)
         saveDraft(text.markdown)
-        elsewhere = Recipient(message.conversation)
         openChosenDraft(message.conversation)
     }
 
