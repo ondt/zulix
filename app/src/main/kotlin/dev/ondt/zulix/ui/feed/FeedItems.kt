@@ -24,8 +24,9 @@ sealed interface FeedItem {
     }
 
     /**
-     * The line above the first message of a day, [below]. As in the web app it's a part of that message's row, and has its
-     * unread strip too, but not above the first of several unread ones ([followsUnread], message_row.css .recipient_row).
+     * The line above the first message of a day, [below]. As in the web app it has that message's unread strip too, but not
+     * above the first of several unread ones ([followsUnread], message_row.css .recipient_row). Its background is always a
+     * plain message's, also above a mention, unlike there.
      */
     data class Date(val date: LocalDate, val below: Posted, val followsUnread: Boolean) : FeedItem {
         val firstMessageId get() = below.message.id

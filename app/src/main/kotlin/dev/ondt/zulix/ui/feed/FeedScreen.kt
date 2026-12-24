@@ -1092,10 +1092,7 @@ private fun MessageList(
                         statusEmoji = realm.statusEmojiOf(realm.selfUserId),
                     )
 
-                    // With the background of the message below it, which one that's hidden doesn't have.
-                    is FeedItem.Date -> CompositionLocalProvider(LocalMessageChanges provides feedChanges.of(item.below.message)) {
-                        DateDivider(item, onClick = { actions.onDate(item.date) })
-                    }
+                    is FeedItem.Date -> DateDivider(item, onClick = { actions.onDate(item.date) })
 
                     is FeedItem.Recipient ->
                         feedBar(item.conversation, item.date, { item.firstMessageId }, Modifier.padding(top = RecipientBarGap))

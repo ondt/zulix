@@ -704,7 +704,7 @@ internal val RecipientBarText = MessageTypography.bodyLarge.copy(lineHeight = 20
 @Composable
 fun DateDivider(item: FeedItem.Date, onClick: () -> Unit) = Box {
     Row(
-        Modifier.fillMaxWidth().background(messageBackground(item.below)).padding(horizontal = Gutter),
+        Modifier.fillMaxWidth().background(ZulixTheme.colors.messageBackground).padding(horizontal = Gutter),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         HorizontalDivider(Modifier.weight(1f))
