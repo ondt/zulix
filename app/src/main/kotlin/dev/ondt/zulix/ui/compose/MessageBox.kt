@@ -33,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -314,7 +315,8 @@ fun MessageBox(
             val help = remember(message) { WritingHelp(message) }
             val realmNow by rememberUpdatedState(realm)
             val addFiles by rememberUpdatedState(onAddFiles)
-            val receiver = remember(message, help) { PasteReceiver(message, help, { realmNow }) { addFiles(it) } }
+            val pasting = rememberCoroutineScope()
+            val receiver = remember(message, help) { PasteReceiver(message, help, { realmNow }, pasting) { addFiles(it) } }
             val fileCount = message.shownFiles.size
             val files = if (fileCount == 0) null else pluralStringResource(R.plurals.files_in_text, fileCount, fileCount)
             val clipboard = LocalClipboard.current

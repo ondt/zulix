@@ -760,12 +760,13 @@
     <string name="file_unreadable">It can\'t be read any more.</string>
     <string name="file_phone_full">There\'s no space left on this phone.</string>
     <string name="file_too_big_reason">It is <xliff:g id="size">%1$s</xliff:g>. Files can have up to <xliff:g id="limit">%2$d</xliff:g> MB here.</string>
+    <string name="file_limit">Files can have up to <xliff:g id="limit">%d</xliff:g> MB here.</string>
+    <string name="file_too_big_unknown"><xliff:g id="name">%1$s</xliff:g> is too big. Files can have up to <xliff:g id="limit">%2$d</xliff:g> MB here.</string>
     <string name="file_too_big"><xliff:g id="name">%1$s</xliff:g> is <xliff:g id="size">%2$s</xliff:g>. Files can have up to <xliff:g id="limit">%3$d</xliff:g> MB here.</string>
     <plurals name="files_too_big">
         <item quantity="one"><xliff:g id="count">%1$d</xliff:g> file is too big. Files can have up to <xliff:g id="limit">%2$d</xliff:g> MB here.</item>
         <item quantity="other"><xliff:g id="count">%1$d</xliff:g> files are too big. Files can have up to <xliff:g id="limit">%2$d</xliff:g> MB here.</item>
     </plurals>
-    <string name="file_paste_unreadable">What you pasted can\'t be read.</string>
     <string name="file_uploads_off">Files can\'t be uploaded in this organization.</string>
     <string name="file_no_app">No app can do that.</string>
     <string name="files_uploading">Files are uploading. You can send when they are done.</string>

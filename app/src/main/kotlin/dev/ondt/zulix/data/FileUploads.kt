@@ -38,7 +38,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -80,7 +83,9 @@ sealed interface UploadProblem {
 
     /** There's no room on the phone to keep a copy of it until it's sent. */
     data object PhoneFull : UploadProblem
-    data class TooBig(val size: Long) : UploadProblem
+
+    /** [size] is null when the other app didn't say, and Zulix stopped reading it at the limit. */
+    data class TooBig(val size: Long?) : UploadProblem
 
     /** No connection, or the server refused. */
     data class Request(val error: Exception) : UploadProblem
@@ -91,14 +96,17 @@ sealed interface UploadProblem {
 class AttachedFile internal constructor(
     /** For one that isn't on the server yet, or null for a link that the text had. */
     val id: String?,
-    val type: String?,
+    type: String?,
     name: String,
     state: UploadState,
     link: FileLink? = null,
     text: String? = null,
 ) {
-    /** What it's called on the phone. */
+    /** What it's called on the phone. While it's only being read in, that may not be known yet. */
     var name by mutableStateOf(name)
+        internal set
+
+    var type by mutableStateOf(type)
         internal set
 
     /** What you called it, which for a picture is its description. */
@@ -135,8 +143,11 @@ sealed interface FileSource {
     /** From one of Android's pickers. */
     data class Picked(val uri: Uri) : FileSource
 
-    /** Pasted or from the keyboard, opened already, as the permission for it may be gone in a moment. */
-    class Opened(val name: String, val type: String?, val file: AssetFileDescriptor) : FileSource
+    /**
+     * Pasted, dropped or from the keyboard. Zulix may read it only for a while, and never again later. The [permission]
+     * is what it came with: Android may take the right to read it back once nothing refers to that any more.
+     */
+    class Pasted(val uri: Uri, val type: String?, internal val permission: Any) : FileSource
     class Text(val name: String, val text: String) : FileSource
     data class Taken(val photo: Photo) : FileSource
 }
@@ -179,7 +190,22 @@ class FileUploads @Inject constructor(@ApplicationContext private val context: C
 
     private class Upload(val file: AttachedFile, @Volatile var info: Info) {
         var job: Job? = null
+
+        /** Finds out what it is, and copies it if Zulix can't read it later. That goes on even while it's not in the text. */
+        var reading: Job? = null
+
+        /** Only the [Clip] still has it. */
+        var isForgotten = false
+
+        /** One message has it now, on screen or in a draft. */
+        var isInText = true
+
+        /** There's something to send. */
+        val isRead get() = info.size >= 0
     }
+
+    /** Text that was cut or copied with files in it that aren't on the server yet: by their characters in the [text]. */
+    class Clip(val id: String, val text: String, val files: Map<Char, AttachedFile>)
 
     @Volatile private var login: Login? = null
     private val uploads = ConcurrentHashMap<String, Upload>()
@@ -189,6 +215,12 @@ class FileUploads @Inject constructor(@ApplicationContext private val context: C
 
     /** As many at once as in the web app (upload.ts). */
     private val turns = Semaphore(5)
+
+    /** Files that can still be pasted belong to the login too, and stay until something else is copied. */
+    private var clip: Clip? = null
+
+    /** Not too many big ones at once. */
+    private val readers = Semaphore(3)
 
     private val _finished = MutableSharedFlow<AttachedFile>(extraBufferCapacity = 64)
 
@@ -221,6 +253,7 @@ class FileUploads @Inject constructor(@ApplicationContext private val context: C
     fun close() {
         login?.scope?.cancel()
         login = null
+        clip = null
         uploads.clear()
         left.clear()
     }
@@ -237,84 +270,112 @@ class FileUploads @Inject constructor(@ApplicationContext private val context: C
         }
     }
 
-    /** What [add] made of its sources: the [files], and the names and sizes of those over the limit. */
-    class Added(val files: List<AttachedFile>, val tooBig: List<Pair<String, Long>>)
-
-    /** Starts uploading [sources], but for those with more than [limit] bytes. */
-    suspend fun add(sources: List<FileSource>, limit: Long): Added = withContext(Dispatchers.IO) {
-        val login = login ?: return@withContext Added(emptyList(), emptyList())
-        val tooBig = ArrayList<Pair<String, Long>>()
-        val files = sources.mapNotNull { source ->
+    /**
+     * Starts uploading [sources]. Each is there at once, before it's read in, which can take a while if it's from the
+     * internet. One with more than [limit] bytes fails.
+     */
+    fun add(sources: List<FileSource>, limit: Long): List<AttachedFile> {
+        val login = login ?: return emptyList()
+        return sources.map { source ->
             val id = (source as? FileSource.Taken)?.photo?.id ?: UUID.randomUUID().toString()
-            var problem: UploadProblem? = null
-            val info = try {
-                describe(source, id, login.account, limit)
-            } catch (e: IOException) {
-                problem = if (e.isFull()) UploadProblem.PhoneFull else UploadProblem.Unreadable
-                val name = when (source) {
-                    is FileSource.Picked -> nameAndSize(source.uri).first
-                    is FileSource.Opened -> source.name
-                    is FileSource.Text -> source.name
-                    is FileSource.Taken -> null
-                }
-                Info(login.account, name ?: context.getString(R.string.file_unnamed))
+            val (name, type) = when (source) {
+                is FileSource.Picked -> null to null
+                is FileSource.Pasted -> null to source.type
+                is FileSource.Text -> source.name to "text/plain"
+                is FileSource.Taken -> "IMG_${LocalDateTime.now().format(PHOTO_TIME)}.jpg" to "image/jpeg"
             }
-            if (info.size > limit) {
-                tooBig += info.name to info.size
-                delete(id, info)
-                return@mapNotNull null
-            }
-            val state = problem?.let(UploadState::Failed) ?: UploadState.Waiting
-            val file = AttachedFile(id, info.type, info.name, state)
-            uploads[id] = Upload(file, info)
-            saveInfo(id, info)
-            login.scope.launch { loadThumbnail(file, info) }
-            if (problem == null) start(file, limit)
+            val file = AttachedFile(id, type, name ?: context.getString(R.string.file_unnamed), UploadState.Waiting)
+            val upload = Upload(file, Info(login.account, file.name, type))
+            uploads[id] = upload
+            upload.reading = login.scope.launch(Dispatchers.IO) { read(upload, id, source, limit) }
+            start(file, limit)
             file
         }
-        Added(files, tooBig)
     }
 
-    private fun describe(source: FileSource, id: String, account: String, limit: Long): Info = when (source) {
-        is FileSource.Picked -> {
-            val type = context.contentResolver.getType(source.uri)
-            val (knownName, saidSize) = nameAndSize(source.uri)
-            val name = knownName ?: nameFor(type)
-            if (saidSize > limit) return Info(account, name, type, saidSize)
+    private suspend fun read(upload: Upload, id: String, source: FileSource, limit: Long) {
+        val file = upload.file
+        var opened: AssetFileDescriptor? = null
+        try {
+            var saidSize = -1L
+            if (source is FileSource.Pasted) {
+                // Before it waits for its turn, while Zulix may.
+                val type = source.type?.takeUnless { '*' in it } ?: context.contentResolver.getType(source.uri)
+                saidSize = describe(file, source.uri, type)
+                opened = open(source.uri)
+            }
+            readers.withPermit {
+                val size = when (source) {
+                    is FileSource.Picked -> readPicked(upload, id, source.uri, limit)
+
+                    is FileSource.Pasted -> checkNotNull(opened).let {
+                        copy(id, if (it.length >= 0) it.length else saidSize, limit, it::createInputStream)
+                    }
+
+                    is FileSource.Text -> source.text.encodeToByteArray().let { copy(id, it.size.toLong(), limit, it::inputStream) }
+
+                    is FileSource.Taken -> contentOf(id).length().also {
+                        if (it == 0L) throw FileNotFoundException()
+                        if (it > limit) throw TooBigException(it)
+                    }
+                }
+                currentCoroutineContext().ensureActive()
+                change(upload, id) { it.copy(name = file.name, type = file.type, size = size) }
+            }
+            login?.scope?.launch { loadThumbnail(file, upload.info) }
+        } catch (e: IOException) {
+            val uri = upload.info.uri
+            // Without a size, it stays the failed one it is.
+            change(upload, id) { it.copy(name = file.name, type = file.type, uri = null) }
+            if (uri != null) release(id, uri)
+            file.state = UploadState.Failed(
+                when {
+                    e is TooBigException -> UploadProblem.TooBig(e.size)
+                    e.isFull() -> UploadProblem.PhoneFull
+                    else -> UploadProblem.Unreadable
+                },
+            )
+        } finally {
+            opened?.close()
+        }
+    }
+
+    /** Returns its size. It's copied only if Zulix may not read it later. */
+    private suspend fun readPicked(upload: Upload, id: String, uri: Uri, limit: Long): Long {
+        // First, as the permission that comes with picking it ends with the screen.
+        val isKept = try {
+            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            true
+        } catch (_: SecurityException) {
+            false
+        }
+        if (isKept) synchronized(upload) { upload.info = upload.info.copy(uri = uri.toString()) }
+        val saidSize = describe(upload.file, uri, context.contentResolver.getType(uri))
+        if (saidSize > limit) throw TooBigException(saidSize)
+        val copied = open(uri).use { opened ->
             // What another app says may not be what it gives.
-            val size = sizeOf(source.uri)
-            val isKept = try {
-                context.contentResolver.takePersistableUriPermission(source.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                true
-            } catch (_: SecurityException) {
-                false
-            }
+            val size = opened.length
+            if (size > limit) throw TooBigException(size)
             // Without a size, only a copy tells it.
-            if (!isKept || size < 0) {
-                val copy = copy(id) { context.contentResolver.openInputStream(source.uri) ?: throw FileNotFoundException() }
-                Info(account, name, type, copy.length())
-            } else {
-                Info(account, name, type, size, source.uri.toString())
-            }
+            if (isKept && size >= 0) return size
+            copy(id, maxOf(size, saidSize), limit) { opened.createInputStream() }
         }
-
-        is FileSource.Opened -> {
-            val copy = copy(id) { source.file.createInputStream() }
-            Info(account, source.name, source.type, copy.length())
+        if (isKept) {
+            synchronized(upload) { upload.info = upload.info.copy(uri = null) }
+            release(id, uri.toString())
         }
-
-        is FileSource.Text -> {
-            val copy = copy(id) { source.text.encodeToByteArray().inputStream() }
-            Info(account, source.name, "text/plain", copy.length())
-        }
-
-        is FileSource.Taken -> {
-            val photo = contentOf(id)
-            if (photo.length() == 0L) throw FileNotFoundException()
-            val time = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"))
-            Info(account, "IMG_$time.jpg", "image/jpeg", photo.length())
-        }
+        return copied
     }
+
+    /** Fills in what's known of [file] before it's read, and returns how big it's said to be, or -1. */
+    private fun describe(file: AttachedFile, uri: Uri, type: String?): Long {
+        val (name, size) = nameAndSize(uri)
+        file.type = type
+        file.name = name ?: nameFor(type)
+        return size
+    }
+
+    private class TooBigException(val size: Long?) : IOException()
 
     private fun nameAndSize(uri: Uri): Pair<String?, Long> = try {
         context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
@@ -328,22 +389,10 @@ class FileUploads @Inject constructor(@ApplicationContext private val context: C
         null to -1L
     }
 
-    private fun sizeOf(uri: Uri): Long = try {
-        context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: throw FileNotFoundException()
+    private fun open(uri: Uri): AssetFileDescriptor = try {
+        context.contentResolver.openAssetFileDescriptor(uri, "r") ?: throw FileNotFoundException()
     } catch (e: RuntimeException) {
         throw FileNotFoundException(e.javaClass.simpleName)
-    }
-
-    /** Opens a pasted file, while Zulix may read it. Null if it can't. */
-    fun openPasted(uri: Uri, type: String?): FileSource.Opened? = try {
-        val known = type?.takeUnless { '*' in it } ?: context.contentResolver.getType(uri)
-        context.contentResolver.openAssetFileDescriptor(uri, "r")?.let {
-            FileSource.Opened(nameAndSize(uri).first ?: nameFor(known), known, it)
-        }
-    } catch (_: IOException) {
-        null
-    } catch (_: RuntimeException) {
-        null
     }
 
     /** As browsers name pasted pictures. */
@@ -352,16 +401,31 @@ class FileUploads @Inject constructor(@ApplicationContext private val context: C
         return type.orEmpty().substringBefore('/').ifEmpty { "file" } + extension?.let { ".$it" }.orEmpty()
     }
 
-    private fun copy(id: String, open: () -> InputStream): File = contentOf(id).also { copy ->
+    /** Copies what [open] gives and returns its size. It stops at [limit], whatever [saidSize] was, which is -1 if unknown. */
+    private suspend fun copy(id: String, saidSize: Long, limit: Long, open: () -> InputStream): Long {
+        if (saidSize > limit) throw TooBigException(saidSize)
+        val copy = contentOf(id)
+        var size = 0L
         try {
             Files.createDirectories(checkNotNull(copy.parentFile).toPath())
-            open().use { from -> copy.outputStream().use { from.copyTo(it) } }
-        } catch (e: RuntimeException) {
-            throw FileNotFoundException(e.javaClass.simpleName)
-        } catch (e: IOException) {
+            open().use { from ->
+                copy.outputStream().use { to ->
+                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                    while (true) {
+                        val count = from.read(buffer)
+                        if (count < 0) break
+                        currentCoroutineContext().ensureActive()
+                        size += count
+                        if (size > limit) throw TooBigException(null)
+                        to.write(buffer, 0, count)
+                    }
+                }
+            }
+            return size
+        } catch (e: Exception) {
             // What there is of it only takes up space.
             copy.delete()
-            throw e
+            throw if (e is RuntimeException && e !is CancellationException) FileNotFoundException(e.javaClass.simpleName) else e
         }
     }
 
@@ -390,7 +454,11 @@ class FileUploads @Inject constructor(@ApplicationContext private val context: C
         uploads[id]?.let { return it.file }
         val info = left.remove(id) ?: return AttachedFile(id, null, name, UploadState.Failed(UploadProblem.Unreadable))
         val link = info.url?.let { uploadedLink(info.text ?: info.name, it, info.type) }
-        val state = if (link == null) UploadState.Waiting else UploadState.Done
+        val state = when {
+            link != null -> UploadState.Done
+            info.size < 0 -> UploadState.Failed(UploadProblem.Unreadable)
+            else -> UploadState.Waiting
+        }
         val file = AttachedFile(id, info.type, info.name, state, link, info.text)
         uploads[id] = Upload(file, info)
         login?.scope?.launch { loadThumbnail(file, info) }
@@ -406,9 +474,19 @@ class FileUploads @Inject constructor(@ApplicationContext private val context: C
             if (file.link == null) file.state = UploadState.Failed(UploadProblem.Unreadable)
             return
         }
+        upload.isInText = true
+        upload.isForgotten = false
         if (file.link != null || upload.job?.isActive == true) return
+        val reading = upload.reading?.takeIf { it.isActive }
+        if (reading == null && !upload.isRead) {
+            // Trying again can't help.
+            if (file.state !is UploadState.Failed) file.state = UploadState.Failed(UploadProblem.Unreadable)
+            return
+        }
         file.state = UploadState.Waiting
         upload.job = login.scope.launch {
+            reading?.join()
+            if (!upload.isRead) return@launch
             turns.withPermit {
                 file.state = UploadState.Running(0f)
                 file.state = try {
@@ -435,7 +513,8 @@ class FileUploads @Inject constructor(@ApplicationContext private val context: C
         val upload = file.id?.let(uploads::get) ?: return
         upload.job?.cancel()
         upload.job = null
-        if (file.link == null) file.state = UploadState.Waiting
+        upload.isInText = false
+        if (file.link == null && (upload.isRead || upload.reading?.isActive == true)) file.state = UploadState.Waiting
     }
 
     fun pause(id: String) {
@@ -444,15 +523,27 @@ class FileUploads @Inject constructor(@ApplicationContext private val context: C
 
     /** The file doesn't come back to the message. */
     fun forget(file: AttachedFile) {
-        val id = file.id ?: return
-        if (file.link != null) return
-        pause(file)
-        val upload = uploads.remove(id)
+        if (file.link == null) file.id?.let(::forget)
+    }
+
+    fun forget(id: String) {
+        val upload = uploads[id]
+        if (upload != null) {
+            pause(upload.file)
+            if (clip?.files?.values?.contains(upload.file) == true) {
+                upload.isForgotten = true
+                return
+            }
+            uploads -= id
+        }
+        val info = upload?.info ?: left.remove(id) ?: return
         val login = login
         appScope.launch(Dispatchers.IO) {
-            val path = upload?.info?.upload
-            delete(id, upload?.info)
-            if (path != null && login != null) cancel(login.api, path)
+            upload?.reading?.cancelAndJoin()
+            // As it is once nothing changes it any more.
+            val last = upload?.info ?: info
+            delete(id, last)
+            if (last.upload != null && last.url == null && login != null) cancel(login.api, last.upload)
         }
     }
 
@@ -463,6 +554,24 @@ class FileUploads @Inject constructor(@ApplicationContext private val context: C
             // The server drops unfinished uploads itself after a while.
         }
     }
+
+    /** Keeps [files] for pasting, in place of those before, and returns the clip's ID. */
+    fun keepClip(text: String, files: Map<Char, AttachedFile>): String =
+        Clip(UUID.randomUUID().toString(), text, files).also(::replaceClip).id
+
+    /** Something else was copied. */
+    fun dropClip() = replaceClip(null)
+
+    private fun replaceClip(new: Clip?) {
+        val old = clip
+        clip = new
+        for (file in old?.files?.values.orEmpty()) if (file.id?.let(uploads::get)?.isForgotten == true) forget(file)
+    }
+
+    fun findClip(id: String?): Clip? = clip?.takeIf { it.id == id }
+
+    /** Whether [file] can go into a text: it's in no other one, as only one can wait for it. */
+    fun isFree(file: AttachedFile): Boolean = file.link != null || file.id?.let(uploads::get)?.isInText == false
 
     /** Gives [file] another name, or a picture another description. */
     fun rename(file: AttachedFile, text: String) {
@@ -608,8 +717,11 @@ class FileUploads @Inject constructor(@ApplicationContext private val context: C
 
     private fun deleteContent(id: String, info: Info?) {
         contentOf(id).delete()
-        val uri = info?.uri ?: return
-        // Not while another upload needs the same one.
+        if (info?.uri != null) release(id, info.uri)
+    }
+
+    /** Gives up the permission to read [uri], unless another upload than [id] needs it. */
+    private fun release(id: String, uri: String) {
         val others = left.filterKeys { it != id }.values + uploads.filterKeys { it != id }.values.map { it.info }
         if (others.any { it.uri == uri && it.url == null }) return
         try {
@@ -629,6 +741,7 @@ class FileUploads @Inject constructor(@ApplicationContext private val context: C
         private const val TAG = "FileUploads"
         private const val HOUR = 3_600_000L
         private const val THUMBNAIL_SIZE = 144
+        private val PHOTO_TIME = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")
         private val json = Json { ignoreUnknownKeys = true }
 
         /** The server doesn't know the upload any more. */
@@ -645,5 +758,8 @@ class FileUploads @Inject constructor(@ApplicationContext private val context: C
         /** The files in a draft's [text] that weren't on the server when it was saved: where, the ID and the name. */
         fun pendingIn(text: String): List<Triple<IntRange, String, String>> =
             PENDING.findAll(text).map { Triple(it.range, it.groupValues[2], it.groupValues[1]) }.toList()
+
+        /** A draft's [text] for copying: only one message can wait for a file. */
+        fun withoutPending(text: String): String = PENDING.replace(text, "")
     }
 }

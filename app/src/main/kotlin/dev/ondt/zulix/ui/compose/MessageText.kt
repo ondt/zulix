@@ -19,6 +19,7 @@ import dev.ondt.zulix.core.compose.linkText
 import dev.ondt.zulix.data.AttachedFile
 import dev.ondt.zulix.data.FileSource
 import dev.ondt.zulix.data.FileUploads
+import dev.ondt.zulix.data.UploadProblem
 import dev.ondt.zulix.data.UploadState
 
 /** The characters that stand for files. The font file_space.ttf has them all, with nothing to see. */
@@ -127,13 +128,29 @@ class MessageText(val uploads: FileUploads, markdown: String = "") {
         return character
     }
 
-    /** Uploads [sources] and adds them at the cursor, but for those with more than [limit] bytes. */
-    suspend fun add(sources: List<FileSource>, limit: Long) {
-        val turn = turn
-        val added = uploads.add(sources, limit)
-        if (turn != this.turn) return added.files.forEach(uploads::forget)
-        notice = if (added.tooBig.isEmpty()) null else BoxNotice.TooBig(added.tooBig)
-        if (added.files.isNotEmpty()) add(added.files)
+    /** Uploads [sources], which can have up to [limit] bytes each, and adds them at the cursor. */
+    fun add(sources: List<FileSource>, limit: Long) {
+        notice = null
+        val characters = uploads.add(sources, limit).mapNotNull { file ->
+            characterFor(file).also { if (it == null) uploads.forget(file) }
+        }
+        if (characters.isEmpty()) return
+        // Each on a line of its own, as in the web app (upload.ts).
+        field.write(field.writing.insertFiles(characters.joinToString("")))
+        added++
+    }
+
+    /** Files in the text that turned out to be too big. */
+    internal val tooBig: List<Pair<Char, AttachedFile>> get() = shownFiles.filter { it.second.isTooBig }
+
+    /** Takes out the files that are too big, and says so. */
+    internal fun dropTooBig() {
+        val files = tooBig
+        if (files.isEmpty()) return
+        for ((character, _) in files) remove(character)
+        val earlier = (notice as? BoxNotice.TooBig)?.files.orEmpty()
+        notice = BoxNotice.TooBig(earlier + files.map { (_, file) -> file.label to file.tooBig?.size })
+        for ((_, file) in files) uploads.forget(file)
     }
 
     internal fun retry(files: List<AttachedFile>, limit: Long) {
@@ -153,6 +170,9 @@ class MessageText(val uploads: FileUploads, markdown: String = "") {
         if (shownFiles.any { it.second.isUnderWay }) notice = BoxNotice.Uploading
     }
 
+    /** Puts [markdown] in place of what's selected. */
+    internal fun paste(markdown: String) = field.write(field.writing.replaceSelected(withFiles(markdown)))
+
     /** Adds [markdown] on its own lines, with the cursor after it. */
     fun insertBlock(markdown: String) = field.insertBlock(withFiles(markdown))
 
@@ -171,11 +191,27 @@ class MessageText(val uploads: FileUploads, markdown: String = "") {
         selection = TextRange.Zero
     }
 
-    /** Adds [added] at the cursor, each on a line of its own, as in the web app (upload.ts). */
-    private fun add(added: List<AttachedFile>) {
-        val characters = added.mapNotNull { characterFor(it) }.joinToString("")
-        field.write(field.writing.insertFiles(characters))
-        this.added++
+    /**
+     * The text of [clip] with characters for its files here. One that waits for a file only gets it if no other text has
+     * it now.
+     */
+    internal fun textOf(clip: FileUploads.Clip): String = buildString {
+        for (character in clip.text) {
+            val file = clip.files[character]
+            val link = file?.link
+            when {
+                file == null -> append(character)
+
+                link != null -> characterFor(linked(link), this)?.let(::append)
+
+                !uploads.isFree(file) || clip.files.any { (other, same) -> other in this && same === file } -> Unit
+
+                // The one it had here, which undoing knows it by.
+                files[character] === file && character !in field.text -> append(character)
+
+                else -> characterFor(file, this)?.let(::append)
+            }
+        }
     }
 
     /** Takes the file out, with its line if that was all in it. */
@@ -203,6 +239,9 @@ class MessageText(val uploads: FileUploads, markdown: String = "") {
     /** Whether everything in it is on the server, so that it can be sent. */
     val hasAllFiles: Boolean get() = shownFiles.all { it.second.link != null }
 }
+
+internal val AttachedFile.isTooBig get() = tooBig != null
+private val AttachedFile.tooBig get() = (state as? UploadState.Failed)?.problem as? UploadProblem.TooBig
 
 /** Removes the file before the cursor at the second backspace only, as pills in the search field. */
 internal fun TextFieldBuffer.marksFile(text: MessageText): Boolean {

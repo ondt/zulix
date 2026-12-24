@@ -53,19 +53,25 @@ sealed interface BoxNotice {
 
     class Problem(@param:StringRes val text: Int) : BoxNotice
 
-    /** Names and sizes. They aren't in the text. */
-    data class TooBig(val files: List<Pair<String, Long>>) : BoxNotice
+    /** Names and sizes, if those are known. They aren't in the text any more. */
+    data class TooBig(val files: List<Pair<String, Long?>>) : BoxNotice
 
     /** Long text that was pasted, and can become a file: the text [before] it, and [after]. */
     class LongPaste(val pasted: String, val before: Writing, val after: String) : BoxNotice
 
-    /** Text too long to paste without asking, and what to write if it's to be text. */
-    class HugePaste(val pasted: String, val written: String) : BoxNotice
+    /** Text too long to paste without asking, and its [html]. */
+    class HugePaste(val pasted: String, val html: String?) : BoxNotice
 }
 
 /** What [message]'s files and pasted text ask for. [limit] is in MiB. */
 @Composable
-internal fun BoxNotices(message: MessageText, limit: Int, onAdd: (FileSource) -> Unit, onRetry: (List<AttachedFile>) -> Unit) {
+internal fun BoxNotices(
+    message: MessageText,
+    limit: Int,
+    onAdd: (FileSource) -> Unit,
+    onRetry: (List<AttachedFile>) -> Unit,
+    onPaste: (BoxNotice.HugePaste) -> Unit,
+) {
     val failed = message.shownFiles.filter { (character, file) -> file.state is UploadState.Failed && character !in message.hiddenFailures }
     if (failed.isNotEmpty()) {
         FailedFiles(failed.map { it.second }, limit, onRetry) { message.hiddenFailures = message.hiddenFailures + failed.map { it.first } }
@@ -106,8 +112,8 @@ internal fun BoxNotices(message: MessageText, limit: Int, onAdd: (FileSource) ->
                     onAdd(FileSource.Text(file, notice.pasted))
                 },
                 stringResource(R.string.paste_as_text) to {
-                    message.field.write(message.field.writing.replaceSelected(notice.written))
                     close()
+                    onPaste(notice)
                 },
             ),
         )
@@ -175,17 +181,19 @@ private fun reasonFor(problem: UploadProblem, limit: Int): String = when (proble
 
     UploadProblem.PhoneFull -> stringResource(R.string.file_phone_full)
 
-    is UploadProblem.TooBig -> stringResource(R.string.file_too_big_reason, sizeText(problem.size), limit)
+    is UploadProblem.TooBig -> problem.size?.let { stringResource(R.string.file_too_big_reason, sizeText(it), limit) }
+        ?: stringResource(R.string.file_limit, limit)
 
     is UploadProblem.Request ->
         if (problem.error is ZulipException) errorMessage(problem.error) else stringResource(R.string.file_no_connection)
 }
 
 @Composable
-private fun TooBigFiles(files: List<Pair<String, Long>>, limit: Int, onClose: () -> Unit) {
+private fun TooBigFiles(files: List<Pair<String, Long?>>, limit: Int, onClose: () -> Unit) {
     val (name, size) = files.first()
     val text = if (files.size == 1) {
-        named(stringResource(R.string.file_too_big, name, sizeText(size), limit), name)
+        val said = size?.let { stringResource(R.string.file_too_big, name, sizeText(it), limit) }
+        named(said ?: stringResource(R.string.file_too_big_unknown, name, limit), name)
     } else {
         AnnotatedString(pluralStringResource(R.plurals.files_too_big, files.size, files.size, limit))
     }

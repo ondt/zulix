@@ -315,13 +315,25 @@ class FeedViewModel @AssistedInject constructor(
     /** The draft in the compose box, once there's enough text for one. */
     private var draftId: String? = null
 
+    /** Runs while this is on screen. */
+    private var writings: Job? = null
+
+    /** What [saveDraft] was given last. */
+    private var savedText = ""
+
     /** When this feed was last on screen. */
     private var leftAt = Instant.MAX
 
     init {
         conversation?.let { here ->
             if (!openChosenDraft(here)) show(drafts.drafts.value.restorable(here))
-            viewModelScope.launch(Dispatchers.Main) { snapshotFlow { composeText.markdown }.collect(::saveDraft) }
+            viewModelScope.launch(Dispatchers.Main) {
+                snapshotFlow { composeText.markdown }.collect { text ->
+                    // Finding out a file's name mustn't bring back a draft that was deleted meanwhile.
+                    val isGone = draftId?.let { drafts.drafts.value.find(it) == null } == true
+                    if (writings != null || !isGone) saveDraft(text) else savedText = text
+                }
+            }
         }
         writePendingQuote()
     }
@@ -329,6 +341,7 @@ class FeedViewModel @AssistedInject constructor(
     private fun show(draft: Draft?): Boolean {
         draftId = draft?.id
         composeText.show(draft?.text.orEmpty())
+        savedText = composeText.markdown
         return draft != null
     }
 
@@ -345,6 +358,8 @@ class FeedViewModel @AssistedInject constructor(
     private fun catchUpWithDrafts() {
         val here = conversation ?: return
         if (openChosenDraft(here)) return
+        // Files just chosen come before the screen is back.
+        if (composeText.markdown != savedText) return saveDraft(composeText.markdown)
         val open = draftId
         val now = drafts.drafts.value
         if (open != null) {
@@ -356,6 +371,7 @@ class FeedViewModel @AssistedInject constructor(
     }
 
     private fun saveDraft(text: String) {
+        savedText = text
         draftId = drafts.save(draftId, conversation ?: return, text)
     }
 
@@ -429,11 +445,10 @@ class FeedViewModel @AssistedInject constructor(
         open(Anchor.Newest, old.opening + 1)
     }
 
-    private var writings: Job? = null
-
     fun setOnScreen(isOnScreen: Boolean) {
         openConversation.set(this, conversation.takeIf { isOnScreen })
         writings?.cancel()
+        writings = null
         if (isOnScreen) {
             conversation?.let(notifications::clear)
             catchUpWithDrafts()

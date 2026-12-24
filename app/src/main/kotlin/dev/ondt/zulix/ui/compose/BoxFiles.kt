@@ -6,6 +6,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.PersistableBundle
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityManager
 import android.widget.Toast
@@ -52,7 +53,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.compose.HUGE_PASTE
 import dev.ondt.zulix.core.compose.LONG_PASTE
-import dev.ondt.zulix.core.compose.pasted
+import dev.ondt.zulix.core.compose.Writing
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.AttachedFile
 import dev.ondt.zulix.data.FileSource
@@ -65,6 +66,7 @@ import dev.ondt.zulix.ui.components.FormField
 import dev.ondt.zulix.ui.components.MenuAction
 import dev.ondt.zulix.ui.content.ContentEnvironment
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -122,6 +124,9 @@ private const val DELETING_GOES_ON = 1000L
 @Composable
 internal fun FollowFiles(message: MessageText, limit: Long, onRemoved: (RemovedFiles) -> Unit) {
     val tell by rememberUpdatedState(onRemoved)
+    LaunchedEffect(message) {
+        snapshotFlow { message.tooBig }.collect { message.dropTooBig() }
+    }
     LaunchedEffect(message, limit) {
         var turn = message.turn
         var writing = message.field.writing
@@ -130,7 +135,8 @@ internal fun FollowFiles(message: MessageText, limit: Long, onRemoved: (RemovedF
         snapshotFlow { Triple(message.turn, message.field.writing, message.shownFiles.toMap()) }.collect { (newTurn, now, shown) ->
             if (now != writing) message.marked = null
             if (now.text != writing.text) message.leaveNotice(now.text)
-            val gone = files - shown.keys
+            // Those too big say so themselves.
+            val gone = (files - shown.keys).filterValues { !it.isTooBig }
             // Held down, backspace takes one after another, which come back together.
             val time = SystemClock.uptimeMillis()
             if (newTurn != turn || now.text.length > writing.text.length || time - deletedAt > DELETING_GOES_ON) message.removed = null
@@ -172,21 +178,24 @@ internal class PasteReceiver(
     private val message: MessageText,
     private val help: WritingHelp,
     private val realm: () -> RealmState,
+    private val scope: CoroutineScope,
     private val onFiles: (List<FileSource>) -> Unit,
 ) : ReceiveContentListener {
     override fun onReceive(transferableContent: TransferableContent): TransferableContent? {
         val description = transferableContent.clipMetadata.clipDescription
+        message.uploads.findClip(description.extras?.getString(CLIP_ID))?.let { clip ->
+            message.field.write(message.field.writing.replaceSelected(message.textOf(clip)))
+            return null
+        }
         val canUpload = realm().uploadLimit > 0
         val files = ArrayList<FileSource>()
         val rest = transferableContent.consume { item ->
             val uri = item.uri?.takeIf { it.scheme == "content" } ?: return@consume false
-            // Opened at once, as another app's permission for it may end with this.
             val type = if (description.mimeTypeCount == 1) description.getMimeType(0) else null
-            val file = if (canUpload) message.uploads.openPasted(uri, type) else null
-            if (file != null) {
-                files += file
+            if (canUpload) {
+                files += FileSource.Pasted(uri, type, permission = transferableContent)
             } else {
-                message.notice = BoxNotice.Problem(if (canUpload) R.string.file_paste_unreadable else R.string.file_uploads_off)
+                message.notice = BoxNotice.Problem(R.string.file_uploads_off)
             }
             true
         }
@@ -197,20 +206,37 @@ internal class PasteReceiver(
         val before = message.field.writing
         // The characters that stand for files mean nothing outside this box.
         val text = pasted.filter { it !in FILE_CHARACTERS }
-        val written = message.withFiles(
-            realm().pasted(text, items.singleOrNull()?.htmlText, before, message.uploads.realmUrl) ?: text,
-        )
+        val html = items.singleOrNull()?.htmlText
         if (canUpload && text.length >= HUGE_PASTE) {
-            message.notice = BoxNotice.HugePaste(text, written)
+            message.notice = BoxNotice.HugePaste(text, html)
             return null
         }
-        if (canUpload && text.length >= LONG_PASTE) {
-            message.notice = BoxNotice.LongPaste(text, before, before.replaceSelected(written).text)
+        val conversion = PasteConversion(realm(), text, html, before, message.uploads.realmUrl)
+        val isQuick = conversion.ifQuick { converted ->
+            val written = message.withFiles(converted ?: text)
+            offerFile(text, before, before.replaceSelected(written).text)
+            // The field puts it in itself, so that it can be undone.
+            help.pasting = if (written == pasted) null else pasted to written
         }
-        help.pasting = if (written == pasted) null else pasted to written
-        return rest
+        if (isQuick) return rest
+        val turn = message.turn
+        scope.launch {
+            val converted = conversion.await()
+            if (message.turn != turn) return@launch
+            val now = message.field.writing
+            message.paste(converted ?: text)
+            offerFile(text, now, message.field.text.toString())
+        }
+        return null
+    }
+
+    private fun offerFile(pasted: String, before: Writing, after: String) {
+        if (realm().uploadLimit > 0 && pasted.length >= LONG_PASTE) message.notice = BoxNotice.LongPaste(pasted, before, after)
     }
 }
+
+/** What marks a clip in this app's own clipboard entries: the ID of a [dev.ondt.zulix.data.FileUploads.Clip]. */
+private const val CLIP_ID = "dev.ondt.zulix.clip"
 
 /**
  * Copies files as their Markdown, which can be pasted anywhere. It has to be an [AndroidClipboard], as selecting text
@@ -225,8 +251,14 @@ internal class MessageClipboard(private val clipboard: Clipboard, private val me
     override suspend fun setClipEntry(clipEntry: ClipEntry?) {
         val clip = clipEntry?.clipData
         val text = clip?.takeIf { it.itemCount == 1 }?.getItemAt(0)?.text
-        val copied = if (text != null && text.any { message.file(it) != null }) {
-            ClipData.newPlainText(clip.description.label, message.copied(text)).toClipEntry()
+        val files = (text ?: "").mapNotNull { character -> message.file(character)?.let { character to it } }.toMap()
+        // Where they're pasted, those on their way go on if they were cut here.
+        val id = if (files.values.any { it.link == null }) message.uploads.keepClip(text.toString(), files) else null
+        if (id == null) message.uploads.dropClip()
+        val copied = if (text != null && files.isNotEmpty()) {
+            val copy = ClipData.newPlainText(clip.description.label, message.copied(text))
+            if (id != null) copy.description.extras = PersistableBundle().apply { putString(CLIP_ID, id) }
+            copy.toClipEntry()
         } else {
             clipEntry
         }
