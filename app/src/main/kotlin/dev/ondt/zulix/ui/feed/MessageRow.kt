@@ -9,6 +9,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -44,15 +45,14 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -117,6 +117,9 @@ private val IconSize @Composable get() = with(LocalDensity.current) { 16.sp.toDp
 
 /** To the middle of the first line. */
 private val StarTop @Composable get() = with(LocalDensity.current) { 3.sp.toDp() }
+
+/** Before EDITED or MOVED beside a name or text. */
+private val NoticeGap = 4.5.dp
 
 /** Before the star of a message without a sender line. */
 private val StarGap = 6.dp
@@ -413,7 +416,7 @@ private fun EditNotice(@StringRes text: Int, actions: EditNoticeActions?, modifi
  * would need a column of its own, and on a phone the text needs that width more.
  *
  * Where it was edited or moved, "EDITED" or "MOVED" goes where the web app puts it (message_body.hbs,
- * message_row.css): next to the sender's name, or below it with large text ([SenderLine]); after the text of a /me message; and for a
+ * message_row.css): next to the sender's name; after the text of a /me message; and for a
  * message without a sender line, in the avatar's column, in the middle of its first line.
  */
 @Composable
@@ -455,16 +458,17 @@ private fun MessageLayout(
         CompositionLocalProvider(LocalTextStyle provides messageTextStyle.copy(color = MaterialTheme.colorScheme.onSurface)) {
             Column(Modifier.weight(1f)) {
                 if (showSender || meMessage != null) {
-                    val meNameWidth = if (meMessage != null) boldWidth(name) else 0
-                    SenderLine(
-                        if (meMessage != null) Modifier.padding(top = meMessageTop()).bodyTop() else Modifier,
-                        name = {
-                            if (meMessage != null) {
+                    Row(if (meMessage != null) Modifier.padding(top = meMessageTop()).bodyTop() else Modifier) {
+                        if (meMessage != null) {
+                            MeLine(notice, noticeActions, Modifier.weight(1f).alignByBaseline()) {
                                 Box(Modifier.alpha(meAlpha)) { MessageContentView(meMessage.withoutMeCommand(name)) }
-                            } else {
+                            }
+                        } else {
+                            // The name gets what the rest leaves, down to nothing: the picture opens the person's card too.
+                            Row(Modifier.weight(1f).alignByBaseline()) {
                                 Text(
                                     name,
-                                    opensSender,
+                                    Modifier.weight(1f, fill = false).alignByBaseline().then(opensSender),
                                     fontWeight = FontWeight.Bold,
                                     // The web app's .user-name.muted.
                                     color = if (isMuted) colors.textStrong.copy(alpha = 0.5f) else colors.textStrong,
@@ -475,35 +479,38 @@ private fun MessageLayout(
                                     // Beside a sender the web app adds 3px to the emoji's own (.sender_name's column-gap).
                                     StatusEmojiView(
                                         statusEmoji,
-                                        Modifier.padding(start = 3.5.dp),
+                                        Modifier.align(Alignment.CenterVertically).padding(start = 3.5.dp),
                                         fontSize = messageTextStyle.fontSize * messageTextStyle.webEm,
                                     )
                                 }
-                                if (isBot) AppIcon(R.drawable.ic_bot, Modifier.padding(start = 5.5.dp), IconSize, colors.botIcon)
+                                if (isBot) {
+                                    AppIcon(
+                                        R.drawable.ic_bot,
+                                        Modifier.align(Alignment.CenterVertically).padding(start = 5.5.dp),
+                                        IconSize,
+                                        colors.botIcon,
+                                    )
+                                }
+                                if (notice != null) EditNotice(notice, noticeActions, Modifier.padding(start = NoticeGap).alignByBaseline())
                             }
-                        },
-                        notice = { if (notice != null) EditNotice(notice, noticeActions, Modifier) },
-                        star = {
-                            if (isStarred) {
-                                AppIcon(
-                                    R.drawable.ic_star_filled,
-                                    Modifier.padding(top = StarTop),
-                                    IconSize,
-                                    colors.star,
-                                    stringResource(R.string.starred),
-                                )
-                            }
-                        },
-                        time = {
-                            Text(
-                                time,
-                                maxLines = 1,
-                                style = ZulixTheme.messageFont.time,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        }
+                        if (isStarred) {
+                            AppIcon(
+                                R.drawable.ic_star_filled,
+                                Modifier.padding(start = 8.dp, top = StarTop),
+                                IconSize,
+                                colors.star,
+                                stringResource(R.string.starred),
                             )
-                        },
-                        nameWidth = { if (meMessage != null) meNameWidth else it.maxIntrinsicWidth(Constraints.Infinity) },
-                    )
+                        }
+                        Text(
+                            time,
+                            Modifier.padding(start = 8.dp).alignByBaseline(),
+                            maxLines = 1,
+                            style = ZulixTheme.messageFont.time,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
                 if (hasRoomForStar && isStarred) {
                     Column(Modifier.padding(end = IconSize + StarGap)) { content() }
@@ -531,12 +538,25 @@ private fun meMessageTop(): Dp {
     return AvatarTop + ((AvatarSize - line) / 2).coerceAtLeast(0.dp)
 }
 
-/** How wide [text] is in the current style in bold, in pixels. */
+/**
+ * The [text] of a /me message with its [notice] beside it. Where large text or a narrow window
+ * leaves few letters to a line, the notice goes below a [text] that needs the whole line, so that
+ * it doesn't squeeze it into a column of single words.
+ */
 @Composable
-private fun boldWidth(text: String): Int {
-    val style = LocalTextStyle.current.copy(fontWeight = FontWeight.Bold)
-    val measurer = rememberTextMeasurer(cacheSize = 1)
-    return remember(measurer, text, style) { measurer.measure(text, style, maxLines = 1, softWrap = false).size.width }
+private fun MeLine(@StringRes notice: Int?, noticeActions: EditNoticeActions?, modifier: Modifier, text: @Composable () -> Unit) {
+    val windowWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+    if (windowWidth < IconSize * 15) {
+        FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(NoticeGap)) {
+            Box(Modifier.alignByBaseline()) { text() }
+            if (notice != null) EditNotice(notice, noticeActions, Modifier.alignByBaseline())
+        }
+    } else {
+        Row(modifier) {
+            Box(Modifier.weight(1f, fill = false).alignByBaseline()) { text() }
+            if (notice != null) EditNotice(notice, noticeActions, Modifier.padding(start = NoticeGap).alignByBaseline())
+        }
+    }
 }
 
 /** "/me waves" reads as "**Name** waves". */
