@@ -242,10 +242,15 @@ data class RealmState(
     fun directName(conversation: Conversation.Direct): String = if (conversation.otherUserIds.isEmpty()) {
         userName(selfUserId)
     } else {
-        conversation.otherUserIds.map(::userName).sortedWith(String.CASE_INSENSITIVE_ORDER).joinToString(", ")
+        listNames(sortNames(conversation.otherUserIds.map(::userName)))
     }
 
     companion object {
+        /** The order the people of a direct conversation are named in, in lists of conversations. */
+        fun sortNames(names: List<String>): List<String> = names.sortedWith(String.CASE_INSENSITIVE_ORDER)
+
+        fun listNames(names: List<String>): String = names.joinToString(", ")
+
         fun from(snapshot: InitialSnapshot): RealmState = with(snapshot) {
             val accountUrls = externalAccounts.mapValues { it.value.urlPattern }
             val allUsers = crossRealmBots.map { it.toUser() } +

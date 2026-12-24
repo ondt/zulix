@@ -15,6 +15,7 @@ import dev.ondt.zulix.data.debug.StartLog
 import dev.ondt.zulix.data.debug.StartTimes
 import dev.ondt.zulix.push.ChannelLooks
 import dev.ondt.zulix.push.MessageNotifications
+import dev.ondt.zulix.push.PeopleNames
 import dev.ondt.zulix.push.PushRegistrar
 import dev.ondt.zulix.ui.feed.MessageMenu
 import io.ktor.client.HttpClient
@@ -77,6 +78,7 @@ class SessionManager @Inject constructor(
     private val userInput: UserInput,
     private val connectivity: AndroidConnectivity,
     private val channelLooks: ChannelLooks,
+    private val peopleNames: PeopleNames,
     private val notifications: MessageNotifications,
     private val okHttpClient: OkHttpClient,
     private val debugLogs: DebugLogs,
@@ -162,6 +164,7 @@ class SessionManager @Inject constructor(
                 scope.launch { emojiPicks.keep(session, account) }
                 scope.launch { messageMenu.follow(session, account) }
                 scope.launch { channelLooks.keep(session) }
+                scope.launch { peopleNames.keep(session, onChange = notifications::renameShortcuts) }
                 scope.launch { session.reportPresence(isVisible(), userInput.happened) }
                 scope.launch {
                     debugLogs.whileOn {

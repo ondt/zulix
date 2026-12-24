@@ -1596,6 +1596,14 @@
     <string name="test_notification_real_sound">A real one would only make a sound, not pop up</string>
     <string name="test_notification_real_silent">A real one would be silent and not pop up</string>
     <string name="test_notification_real_off">A real one wouldn\'t show: its kind is turned off in Android\'s settings</string>
+    <!-- A group conversation, of whose people only the names listed first are known. -->
+    <plurals name="notification_group_others">
+        <item quantity="one"><xliff:g id="names">%1$s</xliff:g> and %2$d other</item>
+        <item quantity="other"><xliff:g id="names">%1$s</xliff:g> and %2$d others</item>
+    </plurals>
+    <!-- The same where there's little room: the first names, and how many more people there are. -->
+    <string name="notification_group_short"><xliff:g id="names">%1$s</xliff:g> +%2$d</string>
+    <!-- A group conversation, if nobody's name is known. -->
     <string name="notification_group_dm">Group DM</string>
     <string name="notification_reply">Reply</string>
     <string name="notification_reply_retry">Try again</string>

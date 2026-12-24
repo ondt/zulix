@@ -7,6 +7,8 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.graphics.Bitmap
@@ -53,6 +55,7 @@ import dev.ondt.zulix.ZulixActivity
 import dev.ondt.zulix.core.content.resolveRealmUrl
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.RESOLVED_TOPIC_PREFIX
+import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.AvatarStore
 import dev.ondt.zulix.data.debug.NetworkSimulation
 import dev.ondt.zulix.ui.components.channelSymbol
@@ -115,6 +118,7 @@ class Posted(val reason: NotificationReason, val isSilent: Boolean = false)
 class MessageNotifications @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val channelLooks: ChannelLooks = ChannelLooks(context),
+    private val names: PeopleNames = PeopleNames(context),
 ) {
     private val manager = NotificationManagerCompat.from(context)
 
@@ -191,7 +195,7 @@ class MessageNotifications @Inject constructor(
             val reason = listOfNotNull(oldReason, newReason).min()
             style.add(payload, messageId, sender)
             if (activeReason != null && reason != activeReason) manager.cancel(tag, ID)
-            pushShortcut(conversation, (style.conversationTitle ?: payload.senderName).toString(), sender)
+            pushShortcut(payload, sender)
             val isSilent = oldReason != null && newReason > oldReason
             post(tag, build(style, conversation, reason.channelId, isSilent))
             return Posted(reason, isSilent)
@@ -217,7 +221,7 @@ class MessageNotifications @Inject constructor(
             )
             val style = activeStyle(tag)?.copy { it.extras.getLong(EXTRA_MESSAGE_ID) != messageId } ?: newStyle()
             style.add(payload, messageId, sender)
-            pushShortcut(conversation, (style.conversationTitle ?: payload.senderName).toString(), sender)
+            pushShortcut(payload, sender)
             post(tag, build(style, conversation, TEST_CHANNEL_ID, isSilent = false))
         }
     }
@@ -242,19 +246,51 @@ class MessageNotifications @Inject constructor(
         .build()
 
     private fun NotificationCompat.MessagingStyle.add(payload: PushPayload, messageId: Long, sender: Person) {
-        conversationTitle = when (val conversation = payload.conversation) {
-            is Conversation.Topic -> "#${payload.channelName ?: "channel"} > ${shownTopic(conversation.topic)}"
-
-            // Groups can't list everyone: the push only has the other people's IDs.
-            is Conversation.Direct ->
-                if (conversation.otherUserIds.size > 1) context.getString(R.string.notification_group_dm) else null
-        }
-        isGroupConversation = conversationTitle != null
+        val conversation = payload.conversation
+        isGroupConversation = conversation is Conversation.Topic || conversation.isGroup
+        // With one person, Android shows the sender's name.
+        conversationTitle = if (isGroupConversation) title(payload).full else null
         addMessage(
             NotificationCompat.MessagingStyle.Message(payload.content, payload.time * 1000, sender)
                 .apply { extras.putLong(EXTRA_MESSAGE_ID, messageId) },
         )
     }
+
+    /** What a conversation is called. [short] is for where [full] doesn't fit, if it can be much longer. */
+    private class Title(val full: String, val short: String = full)
+
+    private fun title(payload: PushPayload): Title = when (val conversation = payload.conversation) {
+        is Conversation.Topic -> Title("#${payload.channelName ?: "channel"} > ${shownTopic(conversation.topic)}")
+
+        is Conversation.Direct -> title(conversation, payload)
+            ?: Title(if (conversation.isGroup) context.getString(R.string.notification_group_dm) else payload.senderName)
+    }
+
+    /**
+     * The other people's full names, as the Direct tab lists them. Those whose names aren't known, as
+     * after the cache was cleared, are counted: "Aaron and 2 others". [payload] has the sender's. Null if no name is known.
+     */
+    private fun title(conversation: Conversation.Direct, payload: PushPayload? = null): Title? {
+        val others = conversation.otherUserIds
+        val known = RealmState.sortNames(
+            others.mapNotNull { id -> payload?.senderName?.takeIf { id == payload.senderId && it.isNotBlank() } ?: names.of(id) },
+        )
+        if (known.isEmpty()) return null
+        val list = RealmState.listNames(known)
+        if (others.size == 1) return Title(list)
+        val unknown = others.size - known.size
+        val full = if (unknown == 0) {
+            list
+        } else {
+            context.resources.getQuantityString(R.plurals.notification_group_others, unknown, list, unknown)
+        }
+        val first = known.take(SHORT_NAMES)
+        val rest = others.size - first.size
+        val short = RealmState.listNames(first)
+        return Title(full, if (rest == 0) short else context.getString(R.string.notification_group_short, short, rest))
+    }
+
+    private val Conversation.isGroup get() = this is Conversation.Direct && otherUserIds.size > 1
 
     /** Android draws notifications, with its own fonts only. Its lighter check is the closest to Zulip's icon. */
     private fun shownTopic(topic: String) =
@@ -536,10 +572,15 @@ class MessageNotifications @Inject constructor(
      * shortcut's icon. The launcher lists the latest in its menu for Zulix too: Android keeps
      * shortcuts hidden from it from working for notifications before Android 13.
      */
-    private fun pushShortcut(conversation: Conversation, label: String, sender: Person) {
+    private fun pushShortcut(payload: PushPayload, sender: Person) {
+        val conversation = payload.conversation
+        val title = title(payload)
         val symbol = symbol(conversation)
         val shortcut = ShortcutInfoCompat.Builder(context, tag(conversation))
-            .setShortLabel(label.ifBlank { context.getString(R.string.app_name) })
+            .setShortLabel(title.short.ifBlank { context.getString(R.string.app_name) })
+            // Launchers show it where it fits, and the short one elsewhere. Always set for a group, as
+            // Android can change it later, but not take it away.
+            .apply { if (conversation.isGroup) setLongLabel(title.full) }
             .setLongLived(true)
             .setLocusId(locusId(conversation))
             .setIntent(openIntent(conversation))
@@ -558,9 +599,45 @@ class MessageNotifications @Inject constructor(
             .onFailure { Log.w("MessageNotifications", "Couldn't add a conversation shortcut: ${it::class.simpleName}") }
     }
 
+    /**
+     * Gives the shortcuts of direct conversations the names people have now, also those on the home
+     * screen, which a new message may never come for. A group's gets its icon again with them, as
+     * the ones older versions made have another.
+     *
+     * Returns false if Android refused: while the app isn't on screen, it may only do this ten times a day.
+     */
+    fun renameShortcuts(): Boolean = synchronized(this) {
+        runCatching {
+            val renamed = ShortcutManagerCompat.getShortcuts(
+                context,
+                ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or ShortcutManagerCompat.FLAG_MATCH_PINNED or
+                    ShortcutManagerCompat.FLAG_MATCH_CACHED,
+            ).distinctBy { it.id }.mapNotNull(::renamed)
+            renamed.isEmpty() || context.getSystemService<ShortcutManager>()!!.updateShortcuts(renamed)
+        }.getOrElse {
+            Log.w("MessageNotifications", "Couldn't rename the conversations' shortcuts: ${it::class.simpleName}")
+            true // trying again wouldn't help
+        }
+    }
+
+    /** What to change of [shortcut], as Android leaves alone what isn't set. Null if its names are right. */
+    private fun renamed(shortcut: ShortcutInfoCompat): ShortcutInfo? {
+        val conversation = conversation(shortcut.intent) as? Conversation.Direct ?: return null
+        val title = title(conversation) ?: return null
+        val long = title.full.takeIf { conversation.isGroup }
+        if (shortcut.shortLabel.toString() == title.short && shortcut.longLabel?.toString() == long) return null
+        return ShortcutInfo.Builder(context, shortcut.id)
+            .setShortLabel(title.short)
+            .apply {
+                if (long != null) setLongLabel(long)
+                symbol(conversation)?.let { setIcon(Icon.createWithBitmap(it.draw())) }
+            }
+            .build()
+    }
+
     fun clearAll() = manager.cancelAll()
 
-    /** After logging out: no notification, shortcut or channel look of the account stays. */
+    /** After logging out: no notification, shortcut, channel look or name of the account stays. */
     fun forgetAccount() {
         manager.cancelAll()
         val shortcuts = ShortcutManagerCompat.getShortcuts(
@@ -570,6 +647,7 @@ class MessageNotifications @Inject constructor(
         if (shortcuts.isNotEmpty()) ShortcutManagerCompat.removeLongLivedShortcuts(context, shortcuts.map { it.id })
         ShortcutManagerCompat.removeAllDynamicShortcuts(context)
         channelLooks.clear()
+        names.clear()
     }
 
     /**
@@ -604,7 +682,7 @@ class MessageNotifications @Inject constructor(
 
             // 0.6 of the circle. The people's shoulders are wide and their heads narrow, which puts the
             // middle of what's drawn about 4.5% of its size below the middle of the picture.
-            conversation is Conversation.Direct && conversation.otherUserIds.size > 1 ->
+            conversation.isGroup ->
                 Symbol(
                     R.drawable.ic_symbol_group,
                     colors.dmPartnersIcon,
@@ -705,6 +783,12 @@ class MessageNotifications @Inject constructor(
         const val TEST_CHANNEL_ID = "test"
         private const val ID = 1
         private const val ICON_PX = AvatarStore.NOTIFICATION_PIXELS
+
+        /**
+         * How many people a group's short label names. Android asks for about 10 characters, which one
+         * full name fills already, but it takes two to tell groups with the same first person apart.
+         */
+        private const val SHORT_NAMES = 2
 
         /** The web app's color for a channel it knows nothing about. */
         private const val DEFAULT_CHANNEL_COLOR = "#c2c2c2"
