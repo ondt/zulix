@@ -16,7 +16,13 @@ sealed interface FeedItem {
     data class Recipient(val conversation: Conversation, val date: LocalDate, val firstMessageId: Long) : FeedItem {
         override val key get() = "recipient$firstMessageId"
     }
-    data class Date(val date: LocalDate, val firstMessageId: Long) : FeedItem {
+
+    /**
+     * The line above the first message of a day, [below]. As in the web app it's a part of that message's row, and has its
+     * unread strip too, but not above the first of several unread ones ([followsUnread], message_row.css .recipient_row).
+     */
+    data class Date(val date: LocalDate, val below: Posted, val followsUnread: Boolean) : FeedItem {
+        val firstMessageId get() = below.message.id
         override val key get() = "date$firstMessageId"
     }
 
@@ -63,16 +69,14 @@ fun feedItems(
 ): List<FeedItem> {
     val items = ArrayList<FeedItem>(messages.size + outgoing.size + 8)
     var previous: Message? = null
+    // Among the messages under the same bar.
+    var followsUnread = false
     for (message in messages) {
         val day = Times.day(message.sentAt)
         val isNewDay = previous == null || Times.day(previous.sentAt) != day
         val isNewRecipient = showRecipients && previous?.conversation != message.conversation
-        when {
-            isNewRecipient -> items += FeedItem.Recipient(message.conversation, day, message.id)
-            isNewDay -> items += FeedItem.Date(day, message.id)
-        }
         val showSender = separate || isNewDay || isNewRecipient || previous?.senderId != message.senderId || previous.isMeMessage
-        items += FeedItem.Posted(
+        val posted = FeedItem.Posted(
             message,
             showSender,
             message.reactionChips(realm),
@@ -83,6 +87,13 @@ fun feedItems(
             isFromMuted = message.senderId in realm.mutedUserIds,
             hasLineAbove = separate && !isNewDay && !isNewRecipient,
         )
+        if (isNewRecipient) followsUnread = false
+        when {
+            isNewRecipient -> items += FeedItem.Recipient(message.conversation, day, message.id)
+            isNewDay -> items += FeedItem.Date(day, posted, followsUnread)
+        }
+        items += posted
+        if (!message.isRead) followsUnread = true
         previous = message
     }
     outgoing.forEachIndexed { index, message ->

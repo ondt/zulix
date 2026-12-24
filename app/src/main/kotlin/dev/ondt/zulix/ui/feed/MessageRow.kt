@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -164,12 +165,6 @@ fun MessageRow(
 ) {
     val message = item.message
     val background = messageBackground(item)
-    // The web app's strip, in Zulip's violet instead of blue, fading once a message counts as read.
-    val marker by animateColorAsState(
-        if (message.isRead) Color.Transparent else MaterialTheme.colorScheme.primary,
-        tween(durationMillis = 800),
-        label = "unread",
-    )
     val line = if (item.hasLineAbove) Modifier.background(ZulixTheme.colors.topicBar).padding(top = 2.dp) else Modifier
     Box(modifier.fillMaxWidth().then(line)) {
         MessageRowContent(
@@ -177,13 +172,24 @@ fun MessageRow(
             history = history, onOpenReminder = onOpenReminder, length = length, onExpand = onExpand, canReact = canReact,
             opensPeople = true, onClick = onClick,
         )
-        // In a layer of its own, so the fade redraws only the strip and not the message.
-        Box(
-            Modifier.matchParentSize().graphicsLayer().drawBehind {
-                drawRect(marker, size = Size(3.dp.toPx(), size.height))
-            },
-        )
+        UnreadStrip(isShown = !message.isRead)
     }
+}
+
+/** The web app's strip, in Zulip's violet instead of blue, fading once a message counts as read. */
+@Composable
+private fun BoxScope.UnreadStrip(isShown: Boolean) {
+    val color by animateColorAsState(
+        if (isShown) MaterialTheme.colorScheme.primary else Color.Transparent,
+        tween(durationMillis = 800),
+        label = "unread",
+    )
+    // In a layer of its own, so the fade redraws only the strip and not the message.
+    Box(
+        Modifier.matchParentSize().graphicsLayer().drawBehind {
+            drawRect(color, size = Size(3.dp.toPx(), size.height))
+        },
+    )
 }
 
 @Composable
@@ -687,18 +693,21 @@ private fun Modifier.dateClickable(onClick: (() -> Unit)?): Modifier =
 internal val RecipientBarText = MessageTypography.bodyLarge.copy(lineHeight = 20.5.sp, fontWeight = FontWeight.SemiBold)
 
 @Composable
-fun DateDivider(date: LocalDate, background: Color, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) = Row(
-    modifier.fillMaxWidth().background(background).padding(horizontal = Gutter),
-    verticalAlignment = Alignment.CenterVertically,
-) {
-    HorizontalDivider(Modifier.weight(1f))
-    Text(
-        dayName(date),
-        Modifier.dateClickable(onClick).padding(horizontal = 10.dp, vertical = 10.dp),
-        style = MessageTypography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    HorizontalDivider(Modifier.weight(1f))
+fun DateDivider(item: FeedItem.Date, onClick: () -> Unit) = Box {
+    Row(
+        Modifier.fillMaxWidth().background(messageBackground(item.below)).padding(horizontal = Gutter),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        HorizontalDivider(Modifier.weight(1f))
+        Text(
+            dayName(item.date),
+            Modifier.dateClickable(onClick).padding(horizontal = 10.dp, vertical = 10.dp),
+            style = MessageTypography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        HorizontalDivider(Modifier.weight(1f))
+    }
+    UnreadStrip(isShown = item.followsUnread && !item.below.message.isRead)
 }
 
 @Composable
