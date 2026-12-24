@@ -14,6 +14,7 @@ dependencies {
     implementation(libs.ktor.client.content.negotiation)
     implementation(libs.ktor.serialization.json)
     implementation(libs.jsoup)
+    implementation(libs.re2j)
 
     // The contract tests of MessageDb, which the app's SQLite one runs too.
     testFixturesApi(libs.junit)

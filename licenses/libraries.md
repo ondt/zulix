@@ -300,7 +300,7 @@ each one's POM names. Made by tools/list-library-licenses.py.
 - org.jetbrains.kotlinx:kotlinx-serialization-json-io-jvm 1.13.0
 - org.jetbrains.kotlinx:kotlinx-serialization-json-jvm 1.13.0
 - org.jetbrains:annotations 23.0.0
-- org.jspecify:jspecify 1.0.0
+- org.jspecify:jspecify 1.0.1
 - sh.calvin.reorderable:reorderable 3.1.0
 - sh.calvin.reorderable:reorderable-android 3.1.0
 
@@ -313,6 +313,7 @@ each one's POM names. Made by tools/list-library-licenses.py.
 ## BSD 3-Clause License
 
 - androidx.datastore:datastore-preferences-external-protobuf 1.3.0 (Protocol Buffers by Google, protobuf-BSD-3-Clause.txt)
+- com.google.re2j:re2j 1.9 (re2j-BSD-3-Clause.txt)
 
 ## Mozilla Public License 2.0 (MPL-2.0.txt)
 

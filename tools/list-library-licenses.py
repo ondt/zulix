@@ -26,6 +26,7 @@ LICENSES = {
     "The MIT License": "MIT",
     "MIT": "MIT",
     "BSD-3-Clause": "BSD-3-Clause",
+    "Go License": "BSD-3-Clause",
     "Mozilla Public License, Version 2.0": "MPL-2.0",
     "Android Software Development Kit License": "Android-SDK",
     "LGPL-2.1-or-later": "LGPL-2.1-or-later",  # only JNA, which is also under Apache-2.0
@@ -44,6 +45,7 @@ NOTES = {
     "org.slf4j:slf4j-api": "slf4j-MIT.txt",
     "androidx.datastore:datastore-preferences-external-protobuf":
         "Protocol Buffers by Google, protobuf-BSD-3-Clause.txt",
+    "com.google.re2j:re2j": "re2j-BSD-3-Clause.txt",
     "com.goterl:lazysodium-android":
         "source at https://github.com/terl/lazysodium-android; it includes libsodium, libsodium-ISC.txt",
     "net.java.dev.jna:jna": "Apache-2.0 or LGPL-2.1-or-later; Zulix uses it under Apache-2.0",

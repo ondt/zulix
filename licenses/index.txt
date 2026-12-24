@@ -30,6 +30,7 @@ Checker Framework qualifiers | MIT License | checker-qual-MIT.txt
 jsoup | MIT License | jsoup-MIT.txt
 SLF4J | MIT License | slf4j-MIT.txt
 Protocol Buffers | BSD 3-Clause License | protobuf-BSD-3-Clause.txt | Protocol Buffers for Java (https://github.com/protocolbuffers/protobuf), as AndroidX DataStore repackages it in androidx.datastore:datastore-preferences-external-protobuf.
+RE2/J | BSD 3-Clause License | re2j-BSD-3-Clause.txt | RE2/J (https://github.com/google/re2j), which runs the organization's linkifiers.
 Lazysodium | Mozilla Public License 2.0 | MPL-2.0.txt | Lazysodium for Android by Terl. Its source: https://github.com/terl/lazysodium-android
 libsodium | ISC License | libsodium-ISC.txt
 JNA | Apache License 2.0 | Apache-2.0.txt | Java Native Access (https://github.com/java-native-access/jna), which is under Apache-2.0 or LGPL-2.1-or-later. Zulix uses it under Apache-2.0.
