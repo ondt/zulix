@@ -32,9 +32,10 @@ import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -557,6 +558,7 @@ private fun YourRow(realm: RealmState) {
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun FirstConnection(serverAddress: String, error: Throwable?) = Column(
     Modifier.fillMaxSize().padding(32.dp),
@@ -564,7 +566,7 @@ private fun FirstConnection(serverAddress: String, error: Throwable?) = Column(
     horizontalAlignment = Alignment.CenterHorizontally,
 ) {
     // TalkBack says "Loading" for it and the lines, which it doesn't read; the error it does.
-    CircularProgressIndicator(Modifier.loadingSemantics())
+    LoadingIndicator(Modifier.loadingSemantics())
     if (error != null) Text(errorMessage(error), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
     // The steps, if they're on, stay through an error: the next try is the same step.
     StartupTasks(fallback = if (error == null) stringResource(R.string.connecting, serverAddress) else null)

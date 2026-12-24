@@ -5,7 +5,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -159,6 +160,7 @@ fun <T : Any> ServerContentView(
  * Unless it's sure to be [isSlow], nothing shows at first: most answers take a moment, and a
  * spinner would flash. TalkBack reads it and what's [below] it as "Loading".
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LoadingSpinner(modifier: Modifier = Modifier, isSlow: Boolean = false, below: @Composable () -> Unit = {}) {
     var isShown by remember { mutableStateOf(isSlow) }
@@ -172,7 +174,7 @@ fun LoadingSpinner(modifier: Modifier = Modifier, isSlow: Boolean = false, below
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (isShown) {
-            CircularProgressIndicator()
+            LoadingIndicator()
             below()
         }
     }
