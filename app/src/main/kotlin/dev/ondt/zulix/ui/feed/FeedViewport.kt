@@ -48,6 +48,9 @@ internal class FeedViewport(
     /** An [edge] of the row with [key], [index]th in the list, and where it goes, as an offset in the list. */
     private class Held(val key: Any, val edge: PinnedEdge, var index: Int, val isBroughtUp: Boolean, val place: () -> Int)
 
+    /** Whether a message that changes its size is kept in its place right now. */
+    val isHolding get() = held != null
+
     /** The list itself, for places in it. */
     var coordinates: LayoutCoordinates? = null
 

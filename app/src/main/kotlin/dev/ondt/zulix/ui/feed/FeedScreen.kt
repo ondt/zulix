@@ -58,8 +58,10 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
@@ -473,10 +475,7 @@ fun FeedContent(
         isBoxExpanded,
         box = {
             if (state != null && (isBoxOpen || opening.isThere)) {
-                Column {
-                    if (!isBoxExpanded) TypingNotice(state)
-                    box(state.realm)
-                }
+                box(state.realm)
             }
         },
     ) {
@@ -604,7 +603,10 @@ private fun FeedScaffold(
 
                     state.items.isEmpty() && found != null -> found.empty(state.realm)
 
-                    state.items.isEmpty() -> EmptyState(R.drawable.ic_symbol_format_align_left, stringResource(R.string.feed_empty))
+                    state.items.isEmpty() -> {
+                        EmptyState(R.drawable.ic_symbol_format_align_left, stringResource(R.string.feed_empty))
+                        TypingNotice(state, Modifier.align(Alignment.BottomStart).padding(bottom = FeedPadding))
+                    }
 
                     found != null && found.look == SearchResults.CARDS -> key(state.opening) {
                         LaunchedEffect(state.items) { writing?.onNearest(state.items.nearestConversation(0)) }
@@ -807,13 +809,17 @@ private fun MessageList(
     // The rows before the newest message: the note that the channel is archived.
     val noteRows = if (feed.hasNewest && narrow.channelId?.let(realm::channel)?.isArchived == true) 1 else 0
 
+    // Who's typing shows below the newest message, in a line that's there all the time, so nothing moves for it.
+    val hasTyping = writing != null && found == null && narrow is Narrow.InConversation
+    val typingLine = with(LocalDensity.current) { MaterialTheme.typography.bodySmall.lineHeight.toDp() }
+    val endRoom = FeedPadding + if (hasTyping) typingLine else 0.dp
     val paddingNow = Snapshot.withoutReadObservation(bottomPadding)
     // Opens with the first unread message about a quarter of the way down, the newest at the bottom
     // otherwise. A message opened from another feed stays where it was there, unless the text box
     // would cover its start.
     val placedBottom = with(LocalDensity.current) {
         opened?.place?.takeIf { opened.messageId == feed.initialAnchor && it.top + 48.dp.toPx() <= constraints.maxHeight }
-            ?.let { it.bottom - constraints.maxHeight + (FeedPadding + paddingNow).roundToPx() }
+            ?.let { it.bottom - constraints.maxHeight + (endRoom + paddingNow).roundToPx() }
     }
     val anchorIndex = feed.initialAnchor
         ?.let { anchor -> items.indexOfFirst { it is FeedItem.Posted && it.message.id <= anchor } }?.coerceAtLeast(0)
@@ -824,7 +830,7 @@ private fun MessageList(
     val bar = with(LocalDensity.current) { barHeight.roundToPx() }
     val barGap = with(LocalDensity.current) { RecipientBarGap.roundToPx() }
     val height = constraints.maxHeight
-    val end = with(LocalDensity.current) { height - (FeedPadding + paddingNow).roundToPx() }
+    val end = with(LocalDensity.current) { height - (endRoom + paddingNow).roundToPx() }
     // With bars, exactly where the stuck one is, or right below it for a day further on in a conversation.
     val dateTop = when {
         bar == 0 || dateIndex == null -> null
@@ -853,6 +859,8 @@ private fun MessageList(
     val place = FeedPlace.remember(list)
     val viewport =
         remember(list, stuckBar, width) { FeedViewport(list, scope, feedChanges, shape, bar, { covered }, stuckBar?.interactions) }
+    val shownItems by rememberUpdatedState(items)
+    val sizes = remember(viewport) { SteadySizes(list, viewport, { covered }, has = { key -> shownItems.any { it.key == key } }) }
 
     // Back from the image viewer: at the message of the image it showed last, its end a third of
     // the way up, or further along where the image wouldn't be in view then.
@@ -918,7 +926,6 @@ private fun MessageList(
     }
     // An image opens with the others in the feed, to swipe through.
     val environment = LocalContentEnvironment.current
-    val shownItems by rememberUpdatedState(items)
     val feedEnvironment = remember(environment) {
         environment.copy(onOpenImage = { image -> openWithOthers(image, shownItems, environment) })
     }
@@ -926,9 +933,12 @@ private fun MessageList(
         LazyColumn(
             Modifier.fillMaxSize().background(background)
                 .onPlaced { viewport.coordinates = it }
-                .onGloballyPositioned { place.onLaidOut(scope) },
+                .onGloballyPositioned {
+                    place.onLaidOut(scope)
+                    sizes.onLaidOut()
+                }.then(sizes),
             list,
-            remember(topPadding, bottomPadding) { MovingPadding(FeedPadding + topPadding) { FeedPadding + bottomPadding() } },
+            remember(topPadding, bottomPadding, endRoom) { MovingPadding(FeedPadding + topPadding) { endRoom + bottomPadding() } },
             reverseLayout = true,
         ) {
             if (noteRows > 0) item(key = "archived") { ArchivedNote() }
@@ -1021,6 +1031,10 @@ private fun MessageList(
                 }
             }
         }
+    }
+
+    if (hasTyping && feed.hasNewest) {
+        Box(Modifier.fillMaxSize().clipToBounds()) { TypingNotice(state, Modifier.belowNewest(list)) }
     }
 
     if (stuckBar != null) {
@@ -1303,8 +1317,21 @@ private fun ShowNote(list: LazyListState, noteRows: Int) {
     }
 }
 
+/** Right below the newest row of the [list], and nowhere while that's out of view. */
+private fun Modifier.belowNewest(list: LazyListState) = layout { measurable, constraints ->
+    val content = measurable.measure(constraints.copy(minHeight = 0))
+    layout(constraints.maxWidth, constraints.maxHeight) {
+        val info = list.layoutInfo
+        val newest = info.visibleItemsInfo.firstOrNull()?.takeIf { it.index == 0 } ?: return@layout
+        // In a list from the bottom up, offsets count up from the padding below.
+        content.place(0, info.viewportSize.height - info.beforeContentPadding - newest.offset + TypingGap.roundToPx())
+    }
+}
+
+private val TypingGap = 2.dp
+
 @Composable
-private fun TypingNotice(state: FeedUiState) {
+private fun TypingNotice(state: FeedUiState, modifier: Modifier) {
     val typing = state.typing - state.realm.mutedUserIds
     if (typing.isEmpty()) return
     val names = typing.map(state.realm::userName).sorted()
@@ -1314,7 +1341,7 @@ private fun TypingNotice(state: FeedUiState) {
         } else {
             pluralStringResource(R.plurals.typing, names.size, names.joinToString(", "))
         },
-        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(start = 16.dp, end = 16.dp, top = 6.dp),
+        modifier.fillMaxWidth().padding(horizontal = 16.dp),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 1,
