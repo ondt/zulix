@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -66,7 +67,7 @@ import dev.ondt.zulix.ui.channel.description
 import dev.ondt.zulix.ui.components.AppFilterChip
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
-import dev.ondt.zulix.ui.components.ChannelSquare
+import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.FieldTopBar
 import dev.ondt.zulix.ui.components.GroupMargin
@@ -345,7 +346,7 @@ private fun InboxChannelHeader(
 ) = InboxHeader(
     item.channel.name,
     modifier.channelClickable(item.channel.id, onNavigate, touch, item.channel.isGeneralChatOnly, isFolded, onFold),
-    icon = { ChannelSquare(item.channel, 28.dp) },
+    icon = { ChannelIcon(item.channel, size = 22.dp) },
     arrow = {
         val foldsByTap = touch.tap == ChannelAction.FOLD && !item.channel.isGeneralChatOnly
         FoldArrow(isFolded, onFold.takeUnless { foldsByTap }, isSpoken = !touch.folds || item.channel.isGeneralChatOnly)
@@ -374,7 +375,8 @@ private fun InboxHeader(
     verticalAlignment = Alignment.CenterVertically,
 ) {
     val dimmed = if (isMuted) Modifier.alpha(MUTED) else Modifier
-    Box(dimmed.width(InboxTextStart - 16.dp).padding(end = InboxLeadGap), contentAlignment = Alignment.Center) { icon() }
+    Box(dimmed.width(InboxPicture), contentAlignment = Alignment.Center) { icon() }
+    Spacer(Modifier.width(InboxPictureGap))
     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
         Text(
             name,
@@ -424,10 +426,17 @@ private fun InboxRow(row: ConversationRow, realm: RealmState, modifier: Modifier
             .heightIn(min = InboxRowHeight).padding(horizontal = 16.dp, vertical = InboxRowPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(InboxTextStart - 16.dp)) {
-            if (row.conversation is Conversation.Direct) {
-                DirectAvatar(row.conversation, realm, 28)
+        when (val conversation = row.conversation) {
+            is Conversation.Direct -> {
+                if (conversation.otherUserIds.size > 1) {
+                    AppIcon(R.drawable.ic_symbol_group, size = InboxPicture, tint = colors.onSurfaceVariant)
+                } else {
+                    DirectAvatar(conversation, realm, InboxPicture.value.toInt())
+                }
+                Spacer(Modifier.width(InboxPictureGap))
             }
+
+            is Conversation.Topic -> Unit
         }
         val (name, statusEmoji) = conversationNameWithStatus(row.conversation, realm)
         Text(
@@ -459,10 +468,10 @@ private fun Modifier.lineBelow(color: Color) = drawBehind {
     drawRect(color, Offset(0f, size.height - height), Size(size.width, height))
 }
 
-/** Where all names start: after the margin, 28 dp for a picture or a channel's icon, and [InboxLeadGap]. */
-private val InboxTextStart = 58.dp
+/** Before the name of a channel or of people. Topics have none and start at the margin. */
+private val InboxPicture = 24.dp
 
-private val InboxLeadGap = 14.dp
+private val InboxPictureGap = 8.dp
 
 /** Headings and rows alike, unless a name wraps: Material's smallest target for a finger. */
 private val InboxRowHeight = 48.dp
