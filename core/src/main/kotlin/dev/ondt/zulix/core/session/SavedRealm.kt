@@ -97,6 +97,8 @@ internal class SavedRealm(
     private val defaultCodeLanguage: String,
     private val maxUploadSize: Int,
     private val linkifiers: List<Linkifier>,
+    private val guestWarning: Boolean,
+    private val onboardingSteps: Set<String>,
 ) {
     @Serializable
     class SavedVisibility(val channelId: Int, val topic: String, val visibility: TopicVisibility)
@@ -157,6 +159,8 @@ internal class SavedRealm(
             defaultCodeLanguage = defaultCodeLanguage,
             maxUploadSize = maxUploadSize,
             linkifiers = linkifiers,
+            guestWarning = guestWarning,
+            onboardingSteps = onboardingSteps,
         ).withUserGroups(userGroups.associateBy { it.id }.toPersistentHashMap())
     }
 
@@ -252,6 +256,8 @@ internal class SavedRealm(
                 defaultCodeLanguage = defaultCodeLanguage,
                 maxUploadSize = maxUploadSize,
                 linkifiers = linkifiers,
+                guestWarning = guestWarning,
+                onboardingSteps = onboardingSteps,
             )
         }
     }

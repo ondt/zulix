@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -27,6 +28,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -51,8 +53,8 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
@@ -61,12 +63,9 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -89,10 +88,8 @@ import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.Reminder
 import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.session.ConnectionStatus
-import dev.ondt.zulix.core.session.DirectProblem
 import dev.ondt.zulix.core.session.RealmState
-import dev.ondt.zulix.core.session.canWriteIn
-import dev.ondt.zulix.core.session.directProblem
+import dev.ondt.zulix.core.session.canPostIn
 import dev.ondt.zulix.data.debug.StartContentShown
 import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.ui.MessagePlace
@@ -105,6 +102,7 @@ import dev.ondt.zulix.ui.channel.shownChannel
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.AppMenu
+import dev.ondt.zulix.ui.components.BesideButton
 import dev.ondt.zulix.ui.components.ChannelBarTitle
 import dev.ondt.zulix.ui.components.ConnectionNotice
 import dev.ondt.zulix.ui.components.EmptyState
@@ -123,14 +121,9 @@ import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.hasNotice
 import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.noticeRoom
-import dev.ondt.zulix.ui.components.withTopicCheck
 import dev.ondt.zulix.ui.components.withoutBottom
 import dev.ondt.zulix.ui.compose.BoxBelow
-import dev.ondt.zulix.ui.compose.BoxPage
-import dev.ondt.zulix.ui.compose.ComposeBox
-import dev.ondt.zulix.ui.compose.EditBox
-import dev.ondt.zulix.ui.compose.NoPostingNotice
-import dev.ondt.zulix.ui.compose.composeTarget
+import dev.ondt.zulix.ui.compose.SendToSheet
 import dev.ondt.zulix.ui.compose.insertWord
 import dev.ondt.zulix.ui.compose.offerBack
 import dev.ondt.zulix.ui.compose.scheduledTime
@@ -145,9 +138,7 @@ import dev.ondt.zulix.ui.content.PictureToShow
 import dev.ondt.zulix.ui.content.viewerImages
 import dev.ondt.zulix.ui.home.ConversationPath
 import dev.ondt.zulix.ui.home.StartupTasks
-import dev.ondt.zulix.ui.home.composeDirectNames
 import dev.ondt.zulix.ui.home.conversationTitle
-import dev.ondt.zulix.ui.home.nameStyle
 import dev.ondt.zulix.ui.home.symbol
 import dev.ondt.zulix.ui.move.TellMoves
 import dev.ondt.zulix.ui.search.SearchResults
@@ -179,9 +170,8 @@ fun FeedScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val status by viewModel.status.collectAsStateWithLifecycle()
-    val composeState = viewModel.composeText
-    val composeFocus = remember { FocusRequester() }
-    var composeTakesFocus by remember { mutableStateOf(false) }
+    val written = viewModel.writing.text
+    var takesFocus by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val resources = LocalResources.current
     val context = LocalContext.current
@@ -195,15 +185,15 @@ fun FeedScreen(
                 // Into the text that shows.
                 is FeedEffect.InsertText -> {
                     val edit = viewModel.edit.value?.takeIf { it.source != null && !effect.intoDraft }
-                    (edit?.let(viewModel::editText) ?: composeState).insertBlock(effect.text)
+                    (edit?.let(viewModel::editText) ?: written).insertBlock(effect.text)
                     // Ready to add to, as in the web app.
-                    if (effect.intoDraft) composeTakesFocus = true
+                    if (effect.intoDraft) takesFocus = true
                 }
 
                 is FeedEffect.Write -> {
                     val edit = viewModel.edit.value?.takeIf { it.source != null }
-                    if (effect.mention.isNotEmpty()) (edit?.let(viewModel::editText) ?: composeState).field.insertWord(effect.mention)
-                    if (edit == null) composeTakesFocus = true
+                    if (effect.mention.isNotEmpty()) (edit?.let(viewModel::editText) ?: written).field.insertWord(effect.mention)
+                    if (edit == null) takesFocus = true
                 }
 
                 is FeedEffect.Failed -> launch {
@@ -219,11 +209,22 @@ fun FeedScreen(
 
                 FeedEffect.KeptAsDraft -> launch { snackbar.showSnackbar(resources.getString(R.string.draft_kept)) }
 
+                is FeedEffect.SavedAsDraft -> launch {
+                    val result = snackbar.showSnackbar(
+                        resources.getString(R.string.draft_saved),
+                        actionLabel = resources.getString(R.string.draft_saved_view),
+                        duration = SnackbarDuration.Short,
+                    )
+                    if (result == SnackbarResult.ActionPerformed) onNavigate(Screen.Drafts(effect.conversation))
+                }
+
+                is FeedEffect.SentElsewhere -> onNavigate(effect.conversation.toScreen())
+
                 FeedEffect.CannotReply -> launch { snackbar.showSnackbar(resources.getString(R.string.cannot_reply)) }
 
                 is FeedEffect.FilesRemoved -> launch { snackbar.offerBack(effect.text, effect.removed, resources) }
 
-                FeedEffect.OpenedDraft -> composeTakesFocus = true
+                FeedEffect.OpenedDraft -> takesFocus = true
 
                 is FeedEffect.Scheduled -> launch {
                     snackbar.currentSnackbarData?.dismiss()
@@ -290,82 +291,16 @@ fun FeedScreen(
             onBack = onBack, onNavigate = onNavigate, page = page,
             onLongPress = { viewModel.pressed = PressedMessage(it, changes.of(it)) },
             pressed = viewModel.pressed, opened = screen, found = found,
-            isBoxExpanded = viewModel.conversation != null && viewModel.messageBox.state.isExpanded,
-            composeBox = viewModel.conversation?.let { conversation ->
-                { realm ->
-                    val edit by viewModel.edit.collectAsStateWithLifecycle()
-                    val current = edit
-                    val drafts by viewModel.draftCount.collectAsStateWithLifecycle()
-                    val open = { page: BoxPage ->
-                        onNavigate(
-                            when (page) {
-                                BoxPage.DRAFTS -> Screen.Drafts(conversation)
-                                BoxPage.SCHEDULED -> Screen.Scheduled
-                                BoxPage.HELP -> Screen.FormattingHelp
-                            },
-                        )
-                    }
-                    val title = @Composable { ConversationTitle(conversation, realm) }
-                    when {
-                        current == null && !realm.canWriteIn(conversation, state?.feed?.isKnownEmpty == true) -> {
-                            val problem = (conversation as? Conversation.Direct)?.let {
-                                realm.directProblem(it, state?.feed?.isKnownEmpty == true)
-                            }
-                            NoPostingNotice(
-                                stringResource(problem?.text ?: R.string.cannot_post),
-                                drafts,
-                            ) { open(BoxPage.DRAFTS) }
-                            LaunchedEffect(composeTakesFocus) { composeTakesFocus = false }
-                        }
-
-                        // The draft stays in composeState during an edit, and shows again after it.
-                        current == null -> {
-                            val isQuoting by viewModel.isQuoting.collectAsStateWithLifecycle()
-                            ComposeBox(
-                                composeState,
-                                composePlaceholder(conversation, realm),
-                                title,
-                                viewModel.messageBox,
-                                realm,
-                                viewModel::send,
-                                drafts,
-                                remember(realm.scheduledMessages, conversation) { realm.scheduledIn(conversation).size },
-                                open,
-                                onStartNew = {
-                                    viewModel.startNewMessage()
-                                    composeTakesFocus = true
-                                }.takeIf { viewModel.canStartNewMessage() },
-                                focus = composeFocus,
-                                isQuoting = isQuoting,
-                            )
-                            if (composeTakesFocus) {
-                                val keyboard = LocalSoftwareKeyboardController.current
-                                val window = LocalWindowInfo.current
-                                LaunchedEffect(Unit) {
-                                    // A card or sheet that just closed has the keyboard until its window is gone.
-                                    snapshotFlow { window.isWindowFocused }.first { it }
-                                    composeFocus.requestFocus()
-                                    keyboard?.show()
-                                    composeTakesFocus = false
-                                }
-                            }
-                        }
-
-                        else -> EditBox(
-                            current,
-                            remember(current.id, current.source) { viewModel.editText(current) },
-                            realm,
-                            title,
-                            viewModel.messageBox,
-                            drafts,
-                            open,
-                            takeFocus = { viewModel.takeEditFocus(current) },
-                            onSave = { viewModel.saveEdit(current, it) },
-                            onCancel = { viewModel.cancelEdit(current) },
-                            onRetry = { viewModel.retryEdit(current) },
-                        )
-                    }
-                }
+            writing = viewModel.writing,
+            box = { realm ->
+                FeedBox(
+                    viewModel,
+                    realm,
+                    isKnownEmpty = state?.feed?.isKnownEmpty == true,
+                    onNavigate,
+                    takesFocus,
+                    onTakesFocus = { takesFocus = it },
+                )
             },
         )
     }
@@ -424,39 +359,6 @@ fun FeedScreen(
     }
 }
 
-/** In the web app's words. */
-private val DirectProblem.text: Int
-    get() = when (this) {
-        DirectProblem.DISABLED -> R.string.direct_disabled
-        DirectProblem.NOBODY_MAY -> R.string.direct_nobody_may
-        DirectProblem.MAY_NOT_START -> R.string.direct_may_not_start
-        DirectProblem.TO_DELETED -> R.string.direct_to_deleted
-        DirectProblem.TO_DEACTIVATED -> R.string.direct_to_deactivated
-    }
-
-/**
- * "Message #design > general chat", with the empty topic's name in italics like everywhere else.
- * To one other person with a status text, "Message Aaron (In a meeting)", to several "Message
- * Aaron, Bea, and Cleo" (see [composeDirectNames]), and to
- * yourself "Write yourself a note", as the web app's compose_ui.ts compute_placeholder_text.
- */
-@Composable
-private fun composePlaceholder(conversation: Conversation, realm: RealmState): AnnotatedString {
-    if (conversation is Conversation.Direct && conversation.otherUserIds.isEmpty()) {
-        return AnnotatedString(stringResource(R.string.compose_placeholder_self))
-    }
-    val status = (conversation as? Conversation.Direct)?.otherUserIds?.singleOrNull()?.let(realm::statusText).orEmpty()
-    val target = if (conversation is Conversation.Direct) composeDirectNames(conversation, realm) else composeTarget(conversation, realm)
-    val text = if (status.isNotEmpty()) {
-        stringResource(R.string.compose_placeholder_status, target, status)
-    } else {
-        stringResource(R.string.compose_placeholder, target)
-    }
-    val style = conversation.nameStyle ?: return text.withTopicCheck((conversation as? Conversation.Topic)?.topic)
-    val start = text.lastIndexOf(realm.emptyTopicName).takeIf { it >= 0 } ?: return AnnotatedString(text)
-    return AnnotatedString(text, listOf(AnnotatedString.Range(SpanStyle(fontStyle = style), start, start + realm.emptyTopicName.length)))
-}
-
 class FeedActions(
     val loadOlder: () -> Unit = {},
     val loadNewer: () -> Unit = {},
@@ -494,37 +396,34 @@ fun FeedContent(
     opened: Screen.Feed? = null,
     found: FoundFeed? = null,
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
-    /** The text box is over the whole screen. */
-    isBoxExpanded: Boolean = false,
-    composeBox: (@Composable (RealmState) -> Unit)? = null,
+    /** Null for a feed only to look at. */
+    writing: FeedWriting? = null,
+    box: @Composable (RealmState) -> Unit = {},
 ) {
     val shown = shownChannel(narrow.channelId, state?.realm, status)
     // The messages may still be on their way out.
     val isGone = shown.isGone && state?.items.isNullOrEmpty()
     // What you wrote is among the drafts.
-    val box = composeBox.takeIf { !isGone }
-    val feed = @Composable {
+    val isBoxOpen = writing?.isOpen == true && !isGone
+    val isBoxExpanded = isBoxOpen && writing.box.state.isExpanded
+    // Always around the feed, so that it stays the same list as the box opens and closes.
+    BoxBelow(
+        isBoxExpanded,
+        box = {
+            if (state != null && isBoxOpen) {
+                Column {
+                    if (!isBoxExpanded) TypingNotice(state)
+                    box(state.realm)
+                }
+            }
+        },
+    ) {
         FeedScaffold(
             narrow, state, status, shown.channel, isGone, changes, actions, onBack, onNavigate, onLongPress, page,
-            pressed, opened, found, snackbar, hasBox = box != null,
+            pressed, opened, found, snackbar, writing, isBoxOpen,
         )
     }
-    if (box == null) {
-        feed()
-    } else {
-        BoxBelow(
-            isBoxExpanded,
-            box = {
-                if (state != null) {
-                    Column {
-                        if (!isBoxExpanded) TypingNotice(state)
-                        box(state.realm)
-                    }
-                }
-            },
-            content = feed,
-        )
-    }
+    if (state != null) writing?.sendTo?.let { SendToSheet(it, state.realm, writing::closeSendTo) }
 }
 
 /** The channel a feed is about, or null for one of all channels or of direct messages. */
@@ -554,6 +453,7 @@ private fun FeedScaffold(
     opened: Screen.Feed?,
     found: FoundFeed?,
     snackbar: SnackbarHostState,
+    writing: FeedWriting?,
     /** There's a text box below it, with the keyboard and the navigation bar under that. */
     hasBox: Boolean,
 ) {
@@ -593,6 +493,12 @@ private fun FeedScaffold(
                 val barHeight = if (hasBars) RecipientBarHeight else 0.dp
                 val feed = state?.feed
                 val error = feed?.error
+                // A feed of one conversation always has its box.
+                val canOpenBox = writing != null && !hasBox && !isGone && feed?.isLoaded == true &&
+                    (channel == null || state.realm.canPostIn(channel))
+                val pencil = @Composable { if (canOpenBox) WriteButton { writing.open(narrow.channelId) } }
+                // Under it, the last message would be hard to read.
+                val pencilRoom = if (canOpenBox) BesideButton else 0.dp
                 if (feed?.isLoaded == true) StartContentShown()
                 when {
                     isGone -> EmptyState(R.drawable.ic_symbol_error, stringResource(R.string.channel_gone))
@@ -616,9 +522,13 @@ private fun FeedScaffold(
 
                     state.items.isEmpty() && found != null -> found.empty(state.realm)
 
-                    state.items.isEmpty() -> EmptyState(R.drawable.ic_symbol_format_align_left, stringResource(R.string.feed_empty))
+                    state.items.isEmpty() -> {
+                        EmptyState(R.drawable.ic_symbol_format_align_left, stringResource(R.string.feed_empty))
+                        Box(Modifier.align(Alignment.BottomEnd).padding(FloatingMargin)) { pencil() }
+                    }
 
                     found != null && found.look == SearchResults.CARDS -> key(state.opening) {
+                        LaunchedEffect(state.items) { writing?.onNearest(state.items.nearestConversation(0)) }
                         FoundCards(
                             narrow,
                             state,
@@ -630,8 +540,9 @@ private fun FeedScaffold(
                                 onNavigate(conversation.toScreen().copy(messageId = messageId))
                             },
                             topPadding = roomAbove,
-                            bottomPadding = padding.bottomBehind(bars),
+                            bottomPadding = padding.bottomBehind(bars) + pencilRoom,
                         )
+                        Box(Modifier.align(Alignment.BottomEnd).padding(FloatingMargin)) { pencil() }
                     }
 
                     // Opened again elsewhere, it scrolls from there.
@@ -647,11 +558,14 @@ private fun FeedScaffold(
                             opened,
                             found,
                             page,
-                            bottomPadding = if (!hasBox) padding.bottomBehind(bars) else 0.dp,
+                            bottomPadding = if (!hasBox) padding.bottomBehind(bars) + pencilRoom else 0.dp,
                             // At the top end of a list from the bottom up, so nothing moves when it comes.
                             topPadding = if (noticeHeight > 0) roomAbove + barHeight else 0.dp,
                             barHeight = barHeight,
                             noticeHeight = if (!status.hasNotice) 0 else noticeHeight.takeIf { it > 0 } ?: noticeRoom,
+                            writing,
+                            buttonPadding = if (!hasBox) padding.bottomBehind(bars) else 0.dp,
+                            pencil,
                         )
                     }
                 }
@@ -725,7 +639,7 @@ private fun FeedTitle(narrow: Narrow, realm: RealmState?, channel: Channel?, onN
 
 /** The title of a top bar about a conversation. */
 @Composable
-private fun ConversationTitle(conversation: Conversation, realm: RealmState, modifier: Modifier = Modifier) {
+internal fun ConversationTitle(conversation: Conversation, realm: RealmState, modifier: Modifier = Modifier) {
     val topic = conversation as? Conversation.Topic
     val channel = topic?.let { realm.channel(it.channelId) }
     val visibility = topic?.takeIf { channel?.isArchived != true }?.let(realm::visibility) ?: TopicVisibility.INHERIT
@@ -787,6 +701,11 @@ private fun MessageList(
     barHeight: Dp,
     /** How much of the feed the notice covers now, below that bar, in pixels. */
     noticeHeight: Int,
+    writing: FeedWriting?,
+    /** Below the buttons over the messages. */
+    buttonPadding: Dp,
+    /** The button that opens the text box, if it isn't there. */
+    pencil: @Composable () -> Unit,
 ) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val items = state.items
     val feed = state.feed
@@ -869,6 +788,10 @@ private fun MessageList(
     LoadAtEdges(list, actions)
     FollowNewest(list, items, feed.hasNewest, viewport)
     ShowNote(list, noteRows)
+    if (writing != null) TellNearest(list, items, rowsBefore, writing::onNearest)
+    // Other conversations than the one you're writing to, as the web app's compose_fade.ts.
+    val writingTo = writing?.takeIf { it.showsRecipient }?.to
+    fun Modifier.fadedUnless(conversation: Conversation) = if (writingTo == null || writingTo == conversation) this else alpha(FADED)
 
     // Short conversations sit at the bottom, so the space above should look like part of them.
     val isConversation = narrow is Narrow.InConversation && found == null
@@ -888,7 +811,8 @@ private fun MessageList(
             realm,
             showChannel = narrow !is Narrow.InChannel,
             onClick = { openAt(conversation, messageBelow()) },
-            modifier = modifier,
+            // Messages scroll under the one at the top, also while it's faded.
+            modifier = modifier.background(background).fadedUnless(conversation),
             onDateClick = { actions.onDate(date) },
             matches = if (feed.topicMatches.isEmpty()) emptyList() else feed.topicMatches[messageBelow()].orEmpty(),
         )
@@ -952,7 +876,7 @@ private fun MessageList(
                                         viewport.top + (stuckBar?.bottom ?: 0)
                                     }
                                 } else {
-                                    Modifier
+                                    Modifier.fadedUnless(item.message.conversation)
                                 },
                                 statusEmoji = realm.statusEmojiOf(item.message.senderId),
                                 history = editHistoryLink(item.message, realm, onNavigate),
@@ -1004,15 +928,54 @@ private fun MessageList(
     }
 
     val isAwayFromNewest by remember(feed.hasNewest) { derivedStateOf { !feed.hasNewest || list.firstVisibleItemIndex > 3 } }
-    AnimatedVisibility(
-        isAwayFromNewest,
-        Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = bottomPadding + 16.dp),
-        enter = fadeIn(),
-        exit = fadeOut(),
+    Column(
+        Modifier.align(Alignment.BottomEnd).padding(FloatingMargin).padding(bottom = buttonPadding),
+        Arrangement.spacedBy(12.dp),
+        Alignment.CenterHorizontally,
     ) {
-        FloatingActionButton(
-            onClick = { if (feed.hasNewest) scope.launch { list.animateScrollToItem(0) } else actions.jumpToNewest() },
-        ) { AppIcon(R.drawable.ic_symbol_keyboard_arrow_down, contentDescription = stringResource(R.string.jump_to_newest)) }
+        AnimatedVisibility(isAwayFromNewest, enter = fadeIn(), exit = fadeOut()) {
+            // Quieter than the button to write with, which it may be above.
+            SmallFloatingActionButton(
+                onClick = { if (feed.hasNewest) scope.launch { list.animateScrollToItem(0) } else actions.jumpToNewest() },
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.primary,
+            ) { AppIcon(R.drawable.ic_symbol_keyboard_arrow_down, contentDescription = stringResource(R.string.jump_to_newest)) }
+        }
+        pencil()
+    }
+}
+
+/** Opens the text box of a feed of several conversations. */
+@Composable
+private fun WriteButton(onClick: () -> Unit) = FloatingActionButton(onClick) {
+    AppIcon(R.drawable.ic_symbol_edit_square, contentDescription = stringResource(R.string.compose_write))
+}
+
+/** Around a button over the messages. */
+private val FloatingMargin = 16.dp
+
+/** The web app's message-fade (zulip.css). */
+private const val FADED = 0.4f
+
+/** The conversation of the newest message from the row [from] on. */
+private fun List<FeedItem>.nearestConversation(from: Int): Conversation? {
+    for (index in from.coerceAtLeast(0)..lastIndex) {
+        when (val item = this[index]) {
+            is FeedItem.Posted -> return item.message.conversation
+            is FeedItem.Outgoing -> return item.message.conversation
+            is FeedItem.Date, is FeedItem.Recipient -> Unit
+        }
+    }
+    return null
+}
+
+/** Tells the conversation nearest the bottom of the screen, where someone who starts writing most likely means to. */
+@Composable
+private fun TellNearest(list: LazyListState, items: List<FeedItem>, before: Int, onNearest: (Conversation?) -> Unit) {
+    val latestItems by rememberUpdatedState(items)
+    val rows by rememberUpdatedState(before)
+    LaunchedEffect(list) {
+        snapshotFlow { latestItems.nearestConversation(list.firstVisibleItemIndex - rows) }.collect(onNearest)
     }
 }
 

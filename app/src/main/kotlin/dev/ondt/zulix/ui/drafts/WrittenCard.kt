@@ -31,12 +31,14 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.components.Group
@@ -52,7 +54,8 @@ import dev.ondt.zulix.ui.theme.messageTextStyle
  */
 @Composable
 internal fun WrittenCard(
-    conversation: Conversation,
+    /** Null if it was still to be chosen. */
+    conversation: Conversation?,
     realm: RealmState,
     stamp: String,
     /** For TalkBack, in place of the content. */
@@ -72,7 +75,7 @@ internal fun WrittenCard(
 ) {
     val colors = MaterialTheme.colorScheme
     val background = if (isSelected == true) colors.secondaryContainer else colors.surfaceContainer
-    val name = composeTarget(conversation, realm)
+    val name = if (conversation == null) stringResource(R.string.draft_no_conversation) else composeTarget(conversation, realm)
     val touches = remember { MutableInteractionSource() }
     val part = Modifier.fillMaxWidth().clip(groupShapes().shape).background(background)
     Group(
@@ -96,8 +99,14 @@ internal fun WrittenCard(
         ) {
             if (isSelected != null) Checkbox(isSelected, onCheckedChange = null)
             CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
-                ConversationLine(conversation, realm, Modifier.weight(1f)) {
+                val time = @Composable {
                     Text(stamp, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                }
+                if (conversation == null) {
+                    Text(name.toString(), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                    time()
+                } else {
+                    ConversationLine(conversation, realm, Modifier.weight(1f)) { time() }
                 }
             }
         }

@@ -38,8 +38,11 @@ fun isUserInGroup(groups: Map<Int, UserGroup>, groupId: Int, userId: Int): Boole
 fun groupIdsOf(groups: Map<Int, UserGroup>, userId: Int): Set<Int> = groups.keys.filterTo(HashSet()) { isUserInGroup(groups, it, userId) }
 
 /** How many people are in [group], by its members and those of its subgroups. */
-fun memberCount(groups: Map<Int, UserGroup>, group: UserGroup): Int =
-    recursiveSubgroups(groups, group).orEmpty().flatMapTo(HashSet(group.members)) { it.members }.size
+fun memberCount(groups: Map<Int, UserGroup>, group: UserGroup): Int = allMembers(groups, group).size
+
+/** The members of [group] and of every group below it. */
+fun allMembers(groups: Map<Int, UserGroup>, group: UserGroup): Set<Int> =
+    recursiveSubgroups(groups, group).orEmpty().flatMapTo(HashSet(group.members)) { it.members }
 
 /** Every group below [group], each once, or null if one of them is unknown. */
 private fun recursiveSubgroups(groups: Map<Int, UserGroup>, group: UserGroup): Collection<UserGroup>? {

@@ -4,8 +4,8 @@ import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.session.OutgoingMessage
 import java.time.Instant
 
-/** A message you started writing. A conversation can have several. */
-data class Draft(val id: String, val conversation: Conversation, val text: String, val updatedAt: Instant) {
+/** A message you started writing, for a [conversation] or one still to be chosen. A conversation can have several. */
+data class Draft(val id: String, val conversation: Conversation?, val text: String, val updatedAt: Instant) {
     /** Keeps the text out of logs and crash reports. */
     override fun toString() = "Draft($id)"
 }

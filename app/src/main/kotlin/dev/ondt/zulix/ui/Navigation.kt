@@ -4,7 +4,6 @@ import androidx.navigation3.runtime.NavKey
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.data.StoragePart
-import dev.ondt.zulix.ui.compose.QuotedMessage
 import dev.ondt.zulix.ui.home.HomeView
 import kotlinx.serialization.Serializable
 import dev.ondt.zulix.core.model.Search as MessageSearch
@@ -41,8 +40,7 @@ sealed interface Screen : NavKey {
 
     @Serializable data class ChannelTopics(val channelId: Int) : Screen
 
-    /** With [forward], it chooses where to forward that message. */
-    @Serializable data class NewConversation(val channelId: Int? = null, val forward: QuotedMessage? = null) : Screen
+    @Serializable data class NewConversation(val channelId: Int? = null) : Screen
 
     /**
      * [images], in message order, starting at [index]. Opened from a [feed], it shows that feed's

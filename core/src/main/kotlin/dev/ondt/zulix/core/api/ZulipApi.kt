@@ -319,18 +319,20 @@ class ZulipApi(
         return call<Result>(HttpMethod.Post, "messages/render") { form("content" to content) }.rendered
     }
 
-    suspend fun sendMessage(to: Conversation, content: String, selfUserId: Int, queueId: String? = null, localId: String? = null): Long {
-        @Serializable
-        class Result(val id: Long)
-        return call<Result>(HttpMethod.Post, "messages") {
-            form(
-                *recipient(to, selfUserId),
-                "content" to content,
-                "queue_id" to queueId,
-                "local_id" to localId,
-                "read_by_sender" to "true",
-            )
-        }.id
+    suspend fun sendMessage(
+        to: Conversation,
+        content: String,
+        selfUserId: Int,
+        queueId: String? = null,
+        localId: String? = null,
+    ): SendMessageResult = call(HttpMethod.Post, "messages") {
+        form(
+            *recipient(to, selfUserId),
+            "content" to content,
+            "queue_id" to queueId,
+            "local_id" to localId,
+            "read_by_sender" to "true",
+        )
     }
 
     /** Has the server send a message at [at], which must be in the future. Returns the scheduled message's ID. */
@@ -423,6 +425,13 @@ class ZulipApi(
         @Serializable
         class Result(val subscribers: List<Int>)
         return call<Result>(HttpMethod.Get, "streams/$channelId/members").subscribers
+    }
+
+    /** Subscribes you to a channel, which the server only takes by its name. */
+    suspend fun subscribe(channelName: String) {
+        call<JsonObject>(HttpMethod.Post, "users/me/subscriptions") {
+            form("subscriptions" to JsonArray(listOf(buildJsonObject { put("name", channelName) })).toString())
+        }
     }
 
     /** Subscribes people to a channel, which the server only takes by its name. Notification Bot tells them. */
@@ -533,6 +542,11 @@ class ZulipApi(
     /** Changes your own settings, on every device. Each one's new value is sent the way the API documents it. */
     suspend fun updateSettings(vararg settings: Pair<String, String>) {
         call<JsonObject>(HttpMethod.Patch, "settings") { form(*settings) }
+    }
+
+    /** An explanation was read, and no Zulip app shows it again. */
+    suspend fun markOnboardingStepRead(name: String) {
+        call<JsonObject>(HttpMethod.Post, "users/me/onboarding_steps") { form("onboarding_step" to name) }
     }
 
     /** Every standard emoji: its code, and the names it can be found by. */
@@ -744,14 +758,14 @@ class ZulipApi(
             "subscription", "stream", "channel_folder", "realm_user", "user_topic", "muted_users",
             "user_settings", "typing", "reaction", "realm_emoji", "user_group", "submessage", "alert_words", "realm",
             "user_status", "realm_playgrounds", "realm_linkifiers", "reminders", "custom_profile_fields",
-            "scheduled_messages", "saved_snippets",
+            "scheduled_messages", "saved_snippets", "onboarding_steps",
         )
         private val FETCH_TYPES = listOf(
             "message", "update_message_flags", "subscription", "channel_folders",
             "realm", "realm_user", "user_topic", "muted_users", "user_settings", "recent_private_conversations",
             "realm_emoji", "starred_messages", "realm_user_groups", "alert_words",
             "user_status", "realm_playgrounds", "realm_linkifiers", "reminders", "custom_profile_fields", "stop_words",
-            "scheduled_messages", "saved_snippets",
+            "scheduled_messages", "saved_snippets", "onboarding_steps",
         )
     }
 }

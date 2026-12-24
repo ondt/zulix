@@ -1,8 +1,5 @@
 package dev.ondt.zulix.ui.search
 
-import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InputConnection
-import android.view.inputmethod.InputConnectionWrapper
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -61,9 +58,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.platform.PlatformTextInputInterceptor
-import androidx.compose.ui.platform.PlatformTextInputMethodRequest
-import androidx.compose.ui.platform.PlatformTextInputSession
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -94,6 +88,7 @@ import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.Avatar
+import dev.ondt.zulix.ui.components.BackspaceInterceptor
 import dev.ondt.zulix.ui.components.PillIconInset
 import dev.ondt.zulix.ui.components.pillFieldColor
 import dev.ondt.zulix.ui.components.topicNameText
@@ -337,26 +332,6 @@ private fun Words(state: SearchFieldState, wrong: TypedTerm?, hint: String?, onS
             },
         )
     }
-}
-
-/** Tells of a backspace before it deletes: with no text to delete, some keyboards send no key for it. */
-@OptIn(ExperimentalComposeUiApi::class)
-private class BackspaceInterceptor(private val onBackspace: () -> Boolean) : PlatformTextInputInterceptor {
-    override suspend fun interceptStartInputMethod(
-        request: PlatformTextInputMethodRequest,
-        nextHandler: PlatformTextInputSession,
-    ): Nothing = nextHandler.startInputMethod(
-        object : PlatformTextInputMethodRequest {
-            override fun createInputConnection(outAttributes: EditorInfo): InputConnection =
-                object : InputConnectionWrapper(request.createInputConnection(outAttributes), false) {
-                    override fun deleteSurroundingText(beforeLength: Int, afterLength: Int) =
-                        (beforeLength > 0 && onBackspace()) || super.deleteSurroundingText(beforeLength, afterLength)
-
-                    override fun deleteSurroundingTextInCodePoints(beforeLength: Int, afterLength: Int) =
-                        (beforeLength > 0 && onBackspace()) || super.deleteSurroundingTextInCodePoints(beforeLength, afterLength)
-                }
-        },
-    )
 }
 
 /**

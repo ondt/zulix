@@ -716,6 +716,12 @@
 
     <!-- Compose -->
     <string name="quoting">Quoting…</string>
+    <!-- While it's not known yet where the message goes. -->
+    <string name="compose_placeholder_unknown">Message</string>
+    <!-- For TalkBack: the button that opens the message box, and those beside where the message goes. -->
+    <string name="compose_write">Write a message</string>
+    <string name="compose_go">Go to conversation</string>
+    <string name="compose_close">Close and keep as draft</string>
     <string name="compose_placeholder">Message <xliff:g id="recipient">%s</xliff:g></string>
     <!-- As the web app, when writing to one other person who set a status text. -->
     <string name="compose_placeholder_status">Message <xliff:g id="recipient">%1$s</xliff:g> (<xliff:g id="status">%2$s</xliff:g>)</string>
@@ -900,6 +906,8 @@
 
     <!-- Drafts, mostly in the web app's words -->
     <string name="view_drafts">View drafts</string>
+    <string name="draft_saved">Saved as draft</string>
+    <string name="draft_saved_view">View</string>
     <string name="draft_kept">This content remains saved in your drafts.</string>
     <string name="drafts">Drafts</string>
     <plurals name="draft_count">
@@ -924,7 +932,8 @@
     <string name="drafts_delete_all">Delete all drafts</string>
     <string name="drafts_delete_all_title">Delete all drafts?</string>
     <string name="drafts_delete_all_text">This can\u2019t be undone.</string>
-    <string name="draft_no_channel">You can\'t open this channel anymore. You can still copy the draft.</string>
+    <!-- Of a draft, in place of the conversation. -->
+    <string name="draft_no_conversation">No conversation chosen</string>
 
     <!-- Messages for later, mostly in the web app's words -->
     <string name="scheduled">Scheduled messages</string>
@@ -1043,18 +1052,33 @@
     <string name="move_done">Messages moved to <xliff:g id="place">%s</xliff:g>.</string>
     <string name="move_done_open">Open</string>
 
+    <!-- Send to: where a message goes -->
+    <string name="send_to_title">Send to</string>
+    <string name="send_to_channel">Channel</string>
+    <string name="send_to_direct">Direct message</string>
+    <string name="send_to_people">To</string>
+    <!-- In the empty topic field. -->
+    <string name="send_to_skip">Skip for <xliff:g id="general_chat">%s</xliff:g></string>
+    <!-- Behind what was typed, which no topic is called yet. -->
+    <string name="send_to_new_topic">New topic</string>
+    <!-- Below a group's name. -->
+    <plurals name="send_to_adds">
+        <item quantity="one">Adds <xliff:g id="count">%d</xliff:g> person</item>
+        <item quantity="other">Adds <xliff:g id="count">%d</xliff:g> people</item>
+    </plurals>
+    <!-- In place of the conversation a message goes to. A button that asks for it. -->
+    <string name="send_to_choose">Choose a conversation</string>
+    <!-- Closes the sheet and opens the keyboard. -->
+    <string name="send_to_write">Write</string>
+    <string name="topic_required">Topics are required in this channel.</string>
+    <string name="topic_may_not_start">You may not start new topics here. Choose an existing one.</string>
+
     <!-- New conversation -->
     <string name="new_conversation_filter">Find a person or channel</string>
     <string name="new_conversation_people">People</string>
     <string name="new_conversation_topic">Topic</string>
     <string name="new_conversation_topic_in">New topic in <xliff:g id="channel">%s</xliff:g></string>
     <string name="new_conversation_start">Start</string>
-    <string name="forward_title">Forward message</string>
-    <string name="forward_to">Forward to <xliff:g id="channel">%s</xliff:g></string>
-    <string name="forward_filter">Find a conversation, person or channel</string>
-    <string name="forward_recent">Recent conversations</string>
-    <string name="forward_topics">Topics</string>
-    <string name="forward_continue">Continue</string>
     <string name="no_matches">No matches</string>
     <string name="remove_person">Remove <xliff:g id="name">%s</xliff:g></string>
 

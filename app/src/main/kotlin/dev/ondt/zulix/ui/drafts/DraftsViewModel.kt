@@ -1,16 +1,22 @@
 package dev.ondt.zulix.ui.drafts
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.content.MessageContent
 import dev.ondt.zulix.core.content.parseMessageContent
+import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.Draft
 import dev.ondt.zulix.data.DraftStore
 import dev.ondt.zulix.data.SessionManager
+import dev.ondt.zulix.ui.compose.SendToForm
+import dev.ondt.zulix.ui.compose.SendToForms
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -24,7 +30,8 @@ import java.io.IOException
 import javax.inject.Inject
 
 @HiltViewModel
-class DraftsViewModel @Inject constructor(sessions: SessionManager, private val store: DraftStore) : ViewModel() {
+class DraftsViewModel @Inject constructor(sessions: SessionManager, private val store: DraftStore, private val forms: SendToForms) :
+    ViewModel() {
     private val session = sessions.requireLogin().session
     val realm: StateFlow<RealmState?> = session.state
     val status: StateFlow<ConnectionStatus> = session.status
@@ -60,6 +67,19 @@ class DraftsViewModel @Inject constructor(sessions: SessionManager, private val 
         null
     } catch (_: ZulipException) {
         null
+    }
+
+    /** The sheet that asks where a draft goes whose conversation isn't there. */
+    var sendTo by mutableStateOf<SendToForm?>(null)
+
+    /** Asks where [draft] goes, and then calls [onOpen] to go on with it there. */
+    fun chooseConversation(draft: Draft, onOpen: (Conversation) -> Unit) {
+        sendTo?.close()
+        sendTo = forms.create(viewModelScope, topic = (draft.conversation as? Conversation.Topic)?.topic.orEmpty()) {
+            store.redirect(draft.id, it)
+            openLater(draft)
+            onOpen(it)
+        }
     }
 
     fun openLater(draft: Draft) = store.openLater(draft.id)

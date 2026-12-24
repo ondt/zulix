@@ -89,6 +89,8 @@ data class MessageRules(
     val canAddSubscribers: GroupSetting = GroupSetting.NOBODY,
     /** Who may mention everyone where that's many people. */
     val canMentionMany: GroupSetting = GroupSetting.NOBODY,
+    /** Who may mark topics as resolved, and take that back. */
+    val canResolveTopics: GroupSetting = GroupSetting.NOBODY,
     /** A direct message needs someone of these in the conversation. Null, on servers without the setting, is no limit. */
     val directMessagePermission: GroupSetting? = null,
     /** Who may start direct message conversations. Null is no limit here too. */
@@ -120,4 +122,5 @@ data class ChannelRules(
     val canSend: GroupSetting = GroupSetting.NOBODY,
     val canSubscribe: GroupSetting = GroupSetting.NOBODY,
     val canAddSubscribers: GroupSetting = GroupSetting.NOBODY,
+    val canResolveTopics: GroupSetting = GroupSetting.NOBODY,
 )

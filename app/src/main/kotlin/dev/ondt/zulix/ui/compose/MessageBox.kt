@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.onConsumedWindowInsetsChanged
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -127,6 +128,8 @@ class MessageBoxUse(
     val onOpen: (BoxPage) -> Unit,
     /** Asks when to send the text. Null where it can't be sent later. */
     val onSchedule: (() -> Unit)? = null,
+    /** Asks where the text goes. Null for one that stays where it is. */
+    val onSendTo: (() -> Unit)? = null,
     /** Keeps the text as a draft and starts a new message. Null where there's none to keep. */
     val onStartNew: (() -> Unit)?,
 )
@@ -158,6 +161,7 @@ fun MessageBox(
     val room = rememberKeyboardRoom(state, settings)
     val keyboard = LocalSoftwareKeyboardController.current
     val notYet = rememberNotYet()
+    val density = LocalDensity.current
     val isShort = isShortWindow()
     val navigationBar = with(LocalDensity.current) { room.navigationBar().toDp() }
     val isExpanded = state.isExpanded
@@ -278,6 +282,12 @@ fun MessageBox(
                 if (message.hasAllFiles) use.onSchedule?.invoke() else message.explainFiles()
             }
 
+            Tool.SEND_TO -> {
+                state.close()
+                keyboard?.hide()
+                use.onSendTo?.invoke()
+            }
+
             Tool.DRAFTS -> {
                 state.close()
                 use.onOpen(BoxPage.DRAFTS)
@@ -325,7 +335,8 @@ fun MessageBox(
         isShort = isShort,
         lineHeight = { typed.lineHeight.toDp() },
         roomHeight = { room.height(if (state.isFindingEmoji) FindingHeight.roundToPx() else 0) },
-        modifier = modifier.background(MaterialTheme.colorScheme.surface),
+        modifier = modifier.onConsumedWindowInsetsChanged { room.above = it }
+            .background(MaterialTheme.colorScheme.surface),
         header = header,
         topBar = {
             if (isExpanded && isShort) {
@@ -592,7 +603,7 @@ private fun toolState(
 
         Tool.SCHEDULE -> ToolState(use.onSchedule != null && isSendable)
 
-        Tool.SEND_TO -> ToolState(!isEditing)
+        Tool.SEND_TO -> ToolState(use.onSendTo != null)
 
         Tool.NEW_MESSAGE -> ToolState(use.onStartNew != null)
 

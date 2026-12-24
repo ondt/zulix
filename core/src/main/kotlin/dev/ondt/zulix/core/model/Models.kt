@@ -179,6 +179,8 @@ data class UserSettings(
     val emojisetChoices: List<Emojiset> = emptyList(),
     /** "always", "on_hover" or "never": whether moving images in messages move. */
     val animateImagePreviews: String = "on_hover",
+    /** Whether a message sent from elsewhere opens its conversation (web_navigate_to_sent_message). */
+    val goesToSentMessage: Boolean = true,
 )
 
 enum class ColorScheme(val apiValue: Int) { AUTOMATIC(1), DARK(2), LIGHT(3) }

@@ -5,7 +5,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.assisted.Assisted
@@ -17,7 +16,6 @@ import dev.ondt.zulix.core.api.Anchor
 import dev.ondt.zulix.core.api.ApiAttachment
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.content.messageLink
-import dev.ondt.zulix.core.content.parseMessageContent
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.Message
@@ -32,13 +30,9 @@ import dev.ondt.zulix.core.session.MessageEdit
 import dev.ondt.zulix.core.session.MessageMove
 import dev.ondt.zulix.core.session.OutgoingMessage
 import dev.ondt.zulix.core.session.RealmState
-import dev.ondt.zulix.core.session.canWriteIn
 import dev.ondt.zulix.core.store.StoredMessage
-import dev.ondt.zulix.data.Draft
 import dev.ondt.zulix.data.DraftStore
-import dev.ondt.zulix.data.Drafts
 import dev.ondt.zulix.data.FileUploads
-import dev.ondt.zulix.data.PendingQuote
 import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.push.OpenConversation
@@ -49,16 +43,10 @@ import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.UnseenFailures
 import dev.ondt.zulix.ui.components.ServerContent
 import dev.ondt.zulix.ui.components.ServerRequest
-import dev.ondt.zulix.ui.compose.BoxNotice
 import dev.ondt.zulix.ui.compose.ComposeSettings
-import dev.ondt.zulix.ui.compose.MessageBoxParts
-import dev.ondt.zulix.ui.compose.MessageBoxState
 import dev.ondt.zulix.ui.compose.MessageText
-import dev.ondt.zulix.ui.compose.QuotedMessage
 import dev.ondt.zulix.ui.compose.RemovedFiles
-import dev.ondt.zulix.ui.compose.SuggestionData
-import dev.ondt.zulix.ui.compose.forward
-import dev.ondt.zulix.ui.compose.quote
+import dev.ondt.zulix.ui.compose.SendToForms
 import dev.ondt.zulix.ui.content.FeedChanges
 import dev.ondt.zulix.ui.widget.WidgetHost
 import kotlinx.coroutines.CancellationException
@@ -68,7 +56,6 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -84,13 +71,10 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
-import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.util.UUID
-import kotlin.time.Duration.Companion.milliseconds
 
 data class FeedUiState(
     val realm: RealmState,
@@ -116,6 +100,12 @@ sealed interface FeedEffect {
     /** The message you just discarded is still a draft. */
     data object KeptAsDraft : FeedEffect
 
+    /** What was written for [conversation] was put away. Null if that wasn't chosen yet. */
+    data class SavedAsDraft(val conversation: Conversation?) : FeedEffect
+
+    /** A message went to a [conversation] that this isn't the feed of. */
+    data class SentElsewhere(val conversation: Conversation) : FeedEffect
+
     /** There's no quoting where you may not post. */
     data object CannotReply : FeedEffect
 
@@ -129,9 +119,6 @@ sealed interface FeedEffect {
     data class TestedNotification(val note: TestNotificationNote) : FeedEffect
 }
 
-/** Most quotes are there sooner, and saying so would only flicker. */
-private val QUOTING_SHOWN_AFTER = 500.milliseconds
-
 @HiltViewModel(assistedFactory = FeedViewModel.Factory::class)
 class FeedViewModel @AssistedInject constructor(
     @Assisted private val screen: Screen.Feed,
@@ -143,6 +130,7 @@ class FeedViewModel @AssistedInject constructor(
     private val notifications: MessageNotifications,
     val menu: MessageMenu,
     private val composeSettings: ComposeSettings,
+    private val sendToForms: SendToForms,
     private val testNotification: TestNotification,
     private val unseenFailures: UnseenFailures,
 ) : ViewModel() {
@@ -288,122 +276,22 @@ class FeedViewModel @AssistedInject constructor(
     private val _effects = Channel<FeedEffect>(Channel.BUFFERED)
     val effects = _effects.receiveAsFlow()
 
-    /** A quote's Markdown is taking a while to come. */
-    val isQuoting: StateFlow<Boolean> field = MutableStateFlow(false)
-
-    /** What you're writing here. Saved in the draft [draftId] as you type. */
-    val composeText = MessageText(uploads)
-
-    /** The box it's written in. */
-    val messageBox: MessageBoxParts by lazy {
-        MessageBoxParts(
-            MessageBoxState(),
-            composeSettings,
-            SuggestionData(session, conversation, viewModelScope) {
-                openFeed.value.feed.state.value.messages.asReversed().map { it.senderId }.distinct()
-            },
-            EmojiChoices(session, viewModelScope),
-            ::preview,
-            ::schedule,
-            session.api,
-            ::dialogRequest,
-            onFilesRemoved = { text, removed -> _effects.trySend(FeedEffect.FilesRemoved(text, removed)) },
-            viewModelScope,
-        )
-    }
-
-    /** As the server formats it. The web app does most of it itself; Zulix has no Markdown of its own. */
-    private fun preview(text: String) = ServerContent(viewModelScope, status, drafts.rendered[text]) {
-        val html = session.api.render(text)
-        withContext(Dispatchers.Default) { parseMessageContent(html) }
-    }
-
-    /** The draft in the compose box, once there's enough text for one. */
-    private var draftId: String? = null
-
-    /** Runs while this is on screen. */
-    private var writings: Job? = null
-
-    /** What [saveDraft] was given last. */
-    private var savedText = ""
-
-    /** When this feed was last on screen. */
-    private var leftAt = Instant.MAX
-
-    init {
-        conversation?.let { here ->
-            if (!openChosenDraft(here)) show(drafts.drafts.value.restorable(here))
-            viewModelScope.launch(Dispatchers.Main) {
-                snapshotFlow { composeText.markdown }.collect { text ->
-                    // Finding out a file's name mustn't bring back a draft that was deleted meanwhile.
-                    val isGone = draftId?.let { drafts.drafts.value.find(it) == null } == true
-                    if (writings != null || !isGone) saveDraft(text) else savedText = text
-                }
-            }
-        }
-        writePendingQuote()
-    }
-
-    private fun show(draft: Draft?): Boolean {
-        draftId = draft?.id
-        composeText.show(draft?.text.orEmpty())
-        savedText = composeText.markdown
-        return draft != null
-    }
-
-    /** Goes on with the draft chosen among all drafts, if it's from here. */
-    private fun openChosenDraft(here: Conversation): Boolean {
-        val chosen = drafts.takeOpening(here) ?: return false
-        // The message it couldn't be sent as would otherwise stay, to be sent a second time.
-        drafts.drafts.value.failedMessage(chosen.id)?.let(session::discardOutgoing)
-        _effects.trySend(FeedEffect.OpenedDraft)
-        show(chosen)
-        drafts.takeUnscheduled(chosen.id)?.let {
-            composeSettings.lastScheduled = it
-            composeText.notice = BoxNotice.Unscheduled(it)
-        }
-        return true
-    }
-
-    /** Brings the compose box up to date with what happened to its draft elsewhere: among all drafts, or in a bubble. */
-    private fun catchUpWithDrafts() {
-        val here = conversation ?: return
-        if (openChosenDraft(here)) return
-        // Files just chosen come before the screen is back.
-        if (composeText.markdown != savedText) return saveDraft(composeText.markdown)
-        val open = draftId
-        val now = drafts.drafts.value
-        if (open != null) {
-            val draft = now.find(open)
-            if (draft?.text != composeText.markdown) show(draft)
-        } else if (composeText.field.text.isBlank()) {
-            now.restorable(here)?.takeIf { it.updatedAt > leftAt }?.let(::show)
-        }
-    }
-
-    private fun saveDraft(text: String) {
-        savedText = text
-        draftId = drafts.save(draftId, conversation ?: return, text)
-    }
-
-    /** How many drafts this conversation has, the one in the compose box included. */
-    val draftCount: StateFlow<Int> = drafts.drafts.map(::draftsHere)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), draftsHere(drafts.drafts.value))
-
-    private fun draftsHere(drafts: Drafts) = conversation?.let(drafts::count) ?: 0
-
-    fun canStartNewMessage() = drafts.isSavable(composeText.markdown)
-
-    /** Leaves the text in its draft and empties the compose box. The draft comes back when the conversation opens again. */
-    fun startNewMessage() {
-        saveDraft(composeText.markdown)
-        show(null)
-    }
-
-    /** Writes what another screen left here to quote or forward. */
-    private fun writePendingQuote() {
-        conversation?.let(drafts::takeQuote)?.let(::write)
-    }
+    /** What's being written here. */
+    val writing = FeedWriting(
+        session,
+        account,
+        drafts,
+        composeSettings,
+        sendToForms,
+        viewModelScope,
+        home = { conversation },
+        messages = { openFeed.value.feed.state.value.messages },
+        isKnownEmpty = { windowNow.isKnownEmpty },
+        isEditing = { editHere(session.edits.all.value) != null },
+        uploads,
+        ::dialogRequest,
+        tell = { _effects.trySend(it) },
+    )
 
     private fun editHere(edits: List<MessageEdit>) = edits.lastOrNull { it.message.conversation == conversation && !it.isSaved }
 
@@ -458,20 +346,8 @@ class FeedViewModel @AssistedInject constructor(
 
     fun setOnScreen(isOnScreen: Boolean) {
         openConversation.set(this, conversation.takeIf { isOnScreen })
-        writings?.cancel()
-        writings = null
-        if (isOnScreen) {
-            conversation?.let(notifications::clear)
-            catchUpWithDrafts()
-            // Forwarding a message to the conversation it's in comes back to this screen.
-            writePendingQuote()
-            writings = conversation?.let { here ->
-                viewModelScope.launch { drafts.writingsIn(here).collect { _effects.send(FeedEffect.Write(it)) } }
-            }
-        } else {
-            leftAt = Instant.now()
-            drafts.saveNow()
-        }
+        if (isOnScreen) conversation?.let(notifications::clear)
+        writing.setOnScreen(isOnScreen)
     }
 
     /** After "mark as unread", looking at the messages must not mark them read again. */
@@ -482,34 +358,8 @@ class FeedViewModel @AssistedInject constructor(
         if (!isReadingPaused) session.markSeen(narrow, messageIds)
     }
 
-    fun send(text: String) {
-        val to = conversation ?: return
-        val localId = UUID.randomUUID().toString()
-        // Until the server has the message, so that the text survives if it can't be sent.
-        drafts.send(draftId, to, text, localId)
-        draftId = null
-        session.send(text, to, localId)
-    }
-
-    private suspend fun schedule(text: String, at: Instant) {
-        val to = conversation ?: return
-        val id = session.api.scheduleMessage(to, text, at, account.userId)
-        composeSettings.lastScheduled = at
-        // What was written meanwhile stays.
-        if (composeText.markdown.trim() == text) composeText.show("")
-        draftId?.takeIf { drafts.drafts.value.find(it)?.text?.trim() == text }?.let {
-            drafts.delete(setOf(it))
-            draftId = null
-        }
-        _effects.send(FeedEffect.Scheduled(ScheduledMessage(id, to, text, html = "", at)))
-    }
-
-    /** Takes back a message just scheduled. What's written since is a draft. */
-    fun unschedule(message: ScheduledMessage) = attempt {
-        session.api.deleteScheduledMessage(message.id)
-        drafts.openUnscheduled(message)
-        openChosenDraft(message.conversation)
-    }
+    /** Takes back a message just scheduled. */
+    fun unschedule(message: ScheduledMessage) = attempt { writing.unschedule(message) }
 
     fun retrySend(localId: String) = session.retrySend(localId)
 
@@ -623,39 +473,6 @@ class FeedViewModel @AssistedInject constructor(
         actionDialog = { ReminderSheet(reminder, request, this, it) }
     }
 
-    fun quote(message: Message) = write(PendingQuote(QuotedMessage(message)))
-
-    private fun write(quote: PendingQuote) {
-        viewModelScope.launch {
-            // It would go into a text that doesn't show, unless you're editing a message.
-            val here = conversation
-            val goesIntoDraft = quote.isForward || editHere(session.edits.all.value) == null
-            if (here != null && goesIntoDraft && !session.state.filterNotNull().first().canWriteIn(here, windowNow.isKnownEmpty)) {
-                _effects.send(FeedEffect.CannotReply)
-                return@launch
-            }
-            val slow = launch {
-                delay(QUOTING_SHOWN_AFTER)
-                isQuoting.value = true
-            }
-            try {
-                val message = quote.message
-                val source = quote.source ?: session.api.messageSource(message.id)
-                val realm = session.state.filterNotNull().first()
-                val link = messageLink(account.realmUrl, message.conversation, message.id, realm.selfUserId)
-                val text = if (quote.isForward) forward(message, source, link, realm) else quote(message, source, link)
-                _effects.send(FeedEffect.InsertText(text, intoDraft = quote.isForward))
-            } catch (e: IOException) {
-                _effects.send(FeedEffect.Failed(e, retry = { write(quote) }))
-            } catch (e: ZulipException) {
-                _effects.send(FeedEffect.Failed(e))
-            } finally {
-                slow.cancel()
-                isQuoting.value = false
-            }
-        }
-    }
-
     /** [message] as the phone keeps it, or null if it doesn't. */
     suspend fun saved(message: Message): StoredMessage? = try {
         session.store.message(message.id)
@@ -664,9 +481,6 @@ class FeedViewModel @AssistedInject constructor(
     } catch (_: Exception) {
         null // the saved messages can't be read
     }
-
-    /** Quotes [message] in its conversation's own compose box, for a feed without one. Open that conversation next. */
-    fun quoteInConversation(message: Message) = drafts.quoteLater(message.conversation, PendingQuote(QuotedMessage(message)))
 
     fun link(message: Message): String = messageLink(account.realmUrl, message.conversation, message.id, account.userId)
 

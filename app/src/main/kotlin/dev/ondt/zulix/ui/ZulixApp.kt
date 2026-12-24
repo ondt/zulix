@@ -341,9 +341,7 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
                             entry<Screen.NewConversation>(metadata = { ContainerTransform.metadata(it) }) { screen ->
                                 NewConversationScreen(screen, ::back, onStart = {
                                     back()
-                                    // Forwarded to the conversation it's in: that's the screen below.
-                                    val below = backStack.lastOrNull() as? Screen.Feed
-                                    if (below?.narrow != Narrow.InConversation(it)) navigate(it.toScreen())
+                                    navigate(it.toScreen())
                                 })
                             }
                             entry<Screen.ImageViewer>(metadata = { ContainerTransform.metadata(it) }) {

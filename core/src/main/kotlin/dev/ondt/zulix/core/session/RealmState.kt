@@ -129,6 +129,10 @@ data class RealmState(
     val maxUploadSize: Int = 25,
     /** What the organization makes links of in messages. */
     val linkifiers: List<Linkifier> = emptyList(),
+    /** Whether to say so when a direct message goes to a guest. */
+    val guestWarning: Boolean = true,
+    /** The explanations you haven't seen yet in any Zulip app, by the server's names for them. */
+    val onboardingSteps: Set<String> = emptySet(),
 ) {
     /** The reminders you have for a message, the next one first. */
     fun remindersFor(messageId: Long): List<Reminder> = reminders.values.filter { it.messageId == messageId }.sortedBy { it.at }
@@ -278,6 +282,8 @@ data class RealmState(
                 defaultCodeLanguage = defaultCodeLanguage.orEmpty(),
                 maxUploadSize = maxUploadSize,
                 linkifiers = linkifiers.map { it.toLinkifier() },
+                guestWarning = guestWarning,
+                onboardingSteps = onboardingSteps.mapTo(LinkedHashSet()) { it.name },
             ).withUserGroups(userGroups.map { it.toUserGroup() }.associateBy { it.id }.toPersistentHashMap())
         }
     }
@@ -492,6 +498,8 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
 
     is Event.RealmPlaygrounds -> copy(codePlaygrounds = event.playgrounds.map { it.toCodePlayground() })
 
+    is Event.OnboardingSteps -> copy(onboardingSteps = event.steps.mapTo(LinkedHashSet()) { it.name })
+
     is Event.RealmLinkifiers -> copy(linkifiers = event.linkifiers.map { it.toLinkifier() })
 
     is Event.RemindersAdded -> copy(reminders = reminders.putAll(event.reminders.map { it.toReminder() }.associateBy { it.id }))
@@ -622,12 +630,14 @@ private fun Channel.with(property: String, value: JsonElement): Channel = when (
     "can_send_message_group" -> copy(rules = rules.copy(canSend = GroupSetting.of(value)))
     "can_subscribe_group" -> copy(rules = rules.copy(canSubscribe = GroupSetting.of(value)))
     "can_add_subscribers_group" -> copy(rules = rules.copy(canAddSubscribers = GroupSetting.of(value)))
+    "can_resolve_topics_group" -> copy(rules = rules.copy(canResolveTopics = GroupSetting.of(value)))
     else -> this
 }
 
 /** Organization settings Zulix keeps, by their names in register (without "realm_") and in events. */
 private fun RealmState.withRealmSetting(name: String, value: JsonElement): RealmState = when (name) {
     "enable_guest_user_indicator" -> value.boolean?.let { copy(guestIndicator = it) } ?: this
+    "enable_guest_user_dm_warning" -> value.boolean?.let { copy(guestWarning = it) } ?: this
     "default_code_block_language" -> copy(defaultCodeLanguage = value.string.orEmpty())
     "max_file_upload_size_mib" -> copy(maxUploadSize = value.int ?: maxUploadSize)
     "media_preview_size" -> copy(mediaPreviewSize = value.int ?: mediaPreviewSize)
@@ -657,6 +667,8 @@ private fun MessageRules.with(name: String, value: JsonElement): MessageRules = 
     "can_add_subscribers_group" -> copy(canAddSubscribers = GroupSetting.of(value))
 
     "can_mention_many_users_group" -> copy(canMentionMany = GroupSetting.of(value))
+
+    "can_resolve_topics_group" -> copy(canResolveTopics = GroupSetting.of(value))
 
     "direct_message_permission_group" -> copy(directMessagePermission = GroupSetting.of(value))
 
@@ -695,6 +707,8 @@ private fun UserSettings.with(name: String, value: JsonElement): UserSettings = 
     "emojiset" -> copy(emojiset = value.string ?: emojiset)
 
     "web_animate_image_previews" -> copy(animateImagePreviews = value.string ?: animateImagePreviews)
+
+    "web_navigate_to_sent_message" -> copy(goesToSentMessage = value.boolean ?: goesToSentMessage)
 
     "emojiset_choices" -> copy(
         emojisetChoices = (value as? JsonArray)?.mapNotNull { choice ->

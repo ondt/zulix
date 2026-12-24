@@ -21,7 +21,6 @@ import dev.ondt.zulix.core.session.canViewReadReceipts
 import dev.ondt.zulix.data.DebugOption
 import dev.ondt.zulix.data.DebugSettings
 import dev.ondt.zulix.ui.Screen
-import dev.ondt.zulix.ui.compose.QuotedMessage
 import dev.ondt.zulix.ui.content.MessageLength
 import dev.ondt.zulix.ui.history.editHistory
 import dev.ondt.zulix.ui.history.editHistoryAction
@@ -61,21 +60,14 @@ enum class MessageAction(
         "quote",
         Group.REPLY,
         Look(R.string.action_quote, R.drawable.ic_symbol_format_quote, R.string.action_quote_short),
-        run = {
-            if (viewModel.conversation == message.conversation) {
-                viewModel.quote(message)
-            } else {
-                viewModel.quoteInConversation(message)
-                open(Screen.Feed(Narrow.InConversation(message.conversation), message.id))
-            }
-        },
+        run = { viewModel.writing.quote(message) },
     ),
 
     FORWARD(
         "forward",
         Group.REPLY,
         Look(R.string.action_forward, R.drawable.ic_symbol_chat_paste_go, R.string.action_forward_short),
-        run = { open(Screen.NewConversation(forward = QuotedMessage(message))) },
+        run = { viewModel.writing.forward(message) },
     ),
 
     EDIT(

@@ -49,6 +49,11 @@ class KeyboardRoom(
     var shown by mutableStateOf<Panel?>(null)
         private set
 
+    /** What of the bottom of the screen the box is above already: the tabs of the home screen, or the keyboard in a search. */
+    var above by mutableStateOf(WindowInsets(0))
+
+    private val below get() = above.getBottom(density)
+
     val hasKeyboard by derivedStateOf { imeTarget.getBottom(density) > 0 }
 
     /** The panel's height, with the navigation bar under it. */
@@ -58,17 +63,19 @@ class KeyboardRoom(
     /** The room's height now. With [extra], the panel has that much above the keyboard. */
     fun height(extra: Int): Int {
         val keyboard = ime.getBottom(density)
-        return maxOf(
+        val fromBottom = maxOf(
             navigationBars.getBottom(density),
             held.value.roundToInt(),
             if (extra > 0 && keyboard > 0) keyboard + extra else keyboard,
         )
+        return (fromBottom - below).coerceAtLeast(0)
     }
 
     /** How much of [height] is above the keyboard, for the panel to show in. */
-    fun aboveKeyboard(height: Int, isFinding: Boolean) = if (isFinding) height - ime.getBottom(density) else height
+    fun aboveKeyboard(height: Int, isFinding: Boolean) =
+        if (isFinding) height - (ime.getBottom(density) - below).coerceAtLeast(0) else height
 
-    fun navigationBar() = navigationBars.getBottom(density)
+    fun navigationBar() = (navigationBars.getBottom(density) - below).coerceAtLeast(0)
 
     /** Makes room for [panel], or takes it away. Then the keyboard is opening in its place if [toKeyboard]. */
     suspend fun show(panel: Panel?, toKeyboard: Boolean) {

@@ -96,6 +96,10 @@ fun RealmState.canMoveOutOf(channel: Channel): Boolean = !channel.isArchived &&
 /** Whether you may start a topic in [channel] (stream_data.ts can_create_new_topics_in_stream). */
 fun RealmState.canCreateTopics(channel: Channel): Boolean = !channel.isArchived && allows(channel.rules.canCreateTopic)
 
+/** Whether you may mark topics in [channel] as resolved, and take that back (stream_data.ts can_resolve_topics). */
+fun RealmState.canResolveTopics(channel: Channel): Boolean =
+    !channel.isArchived && (allows(messageRules.canResolveTopics) || allows(channel.rules.canResolveTopics))
+
 /**
  * Whether messages in [channel] may go to its general chat (stream_data.ts can_use_empty_topic).
  * [hasGeneralChat] says whether it has any messages yet: if not, it counts as a new topic.
@@ -103,6 +107,29 @@ fun RealmState.canCreateTopics(channel: Channel): Boolean = !channel.isArchived 
 fun RealmState.canUseGeneralChat(channel: Channel, hasGeneralChat: Boolean): Boolean {
     val policy = channel.topicsPolicy.takeUnless { it == TopicsPolicy.INHERIT } ?: messageRules.topicsPolicy
     return policy != TopicsPolicy.DISABLE_EMPTY && (hasGeneralChat || canCreateTopics(channel))
+}
+
+/** Why a message can't go to a topic of that name. */
+enum class TopicProblem {
+    /** It needs a name. */
+    REQUIRED,
+
+    /** There's none like it, and you may not start one. */
+    MAY_NOT_START,
+}
+
+/**
+ * What's wrong with writing to [topic] in [channel], or null if nothing is (compose_validate.ts
+ * validate_stream_message). [topics] are the ones it has, all of them if [isComplete]: until then, the server decides.
+ */
+fun RealmState.topicProblem(channel: Channel, topic: String, topics: Collection<String>, isComplete: Boolean): TopicProblem? {
+    val policy = channel.topicsPolicy.takeUnless { it == TopicsPolicy.INHERIT } ?: messageRules.topicsPolicy
+    return when {
+        topic.isEmpty() && policy == TopicsPolicy.DISABLE_EMPTY -> TopicProblem.REQUIRED
+        !isComplete || canCreateTopics(channel) || topics.any { it.equals(topic, ignoreCase = true) } -> null
+        topic.isEmpty() -> TopicProblem.REQUIRED
+        else -> TopicProblem.MAY_NOT_START
+    }
 }
 
 /** Whether you may post in [channel] (stream_data.ts can_post_messages_in_stream). */

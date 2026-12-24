@@ -1,0 +1,364 @@
+package dev.ondt.zulix.ui.feed
+
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import dev.ondt.zulix.core.api.ZulipException
+import dev.ondt.zulix.core.content.messageLink
+import dev.ondt.zulix.core.content.parseMessageContent
+import dev.ondt.zulix.core.model.Conversation
+import dev.ondt.zulix.core.model.Message
+import dev.ondt.zulix.core.model.ScheduledMessage
+import dev.ondt.zulix.core.session.ZulipSession
+import dev.ondt.zulix.core.session.canWriteIn
+import dev.ondt.zulix.data.Account
+import dev.ondt.zulix.data.Draft
+import dev.ondt.zulix.data.DraftStore
+import dev.ondt.zulix.data.Drafts
+import dev.ondt.zulix.data.FileUploads
+import dev.ondt.zulix.ui.components.ServerContent
+import dev.ondt.zulix.ui.components.ServerRequest
+import dev.ondt.zulix.ui.compose.BoxNotice
+import dev.ondt.zulix.ui.compose.ComposeSettings
+import dev.ondt.zulix.ui.compose.MessageBoxParts
+import dev.ondt.zulix.ui.compose.MessageBoxState
+import dev.ondt.zulix.ui.compose.MessageText
+import dev.ondt.zulix.ui.compose.QuotedMessage
+import dev.ondt.zulix.ui.compose.SendToForm
+import dev.ondt.zulix.ui.compose.SendToForms
+import dev.ondt.zulix.ui.compose.SuggestionData
+import dev.ondt.zulix.ui.compose.forwarded
+import dev.ondt.zulix.ui.compose.quoted
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.IOException
+import java.time.Instant
+import java.util.UUID
+import kotlin.time.Duration.Companion.milliseconds
+
+/** Most quotes are there sooner, and saying so would only flicker. */
+private val QUOTING_SHOWN_AFTER = 500.milliseconds
+
+/** A message to quote, or to forward. */
+private class PendingQuote(val message: QuotedMessage, val isForward: Boolean = false)
+
+/**
+ * What's being written below a feed: the text, its draft, and where it goes. In a conversation's own feed that's the
+ * conversation, unless you chose another. A feed of several conversations has a text only once you ask to write.
+ */
+@Stable
+class FeedWriting(
+    private val session: ZulipSession,
+    private val account: Account,
+    private val drafts: DraftStore,
+    private val settings: ComposeSettings,
+    private val forms: SendToForms,
+    private val scope: CoroutineScope,
+    /** The feed's own conversation, or null for a feed of several. */
+    private val home: () -> Conversation?,
+    /** The messages in the feed, the oldest first. */
+    private val messages: () -> List<Message>,
+    /** Whether the feed's own conversation surely has no messages. */
+    private val isKnownEmpty: () -> Boolean,
+    /** An edit shows in place of the text, for which this has the box, too. */
+    private val isEditing: () -> Boolean,
+    uploads: FileUploads,
+    newRequest: (Int) -> ServerRequest,
+    private val tell: (FeedEffect) -> Unit,
+) {
+    /** Saved in the draft [draftId] as you type. */
+    val text = MessageText(uploads)
+
+    /** With no [conversation], one has yet to be chosen. */
+    private class Recipient(val conversation: Conversation?, val isPicked: Boolean = true)
+
+    /** Null while the text goes to the feed's own conversation, or while there's no box. */
+    private var elsewhere by mutableStateOf<Recipient?>(null)
+
+    /** Where the text goes, or null if that's still to be chosen. */
+    val to: Conversation? get() = elsewhere.let { if (it == null) home() else it.conversation }
+
+    /** Whether there's a box to write in. */
+    val isOpen: Boolean get() = elsewhere != null || home() != null
+
+    /** Whether the box says where the text goes, as the feed doesn't. */
+    val showsRecipient: Boolean get() = elsewhere != null
+
+    /** The conversation nearest the end of what's on screen. */
+    private var nearest: Conversation? = null
+
+    /** The sheet that asks where the text goes. */
+    var sendTo by mutableStateOf<SendToForm?>(null)
+        private set
+
+    /** The box it's written in. */
+    val box: MessageBoxParts by lazy {
+        MessageBoxParts(
+            MessageBoxState(),
+            settings,
+            SuggestionData(session, { if (isEditing()) home() else to }, scope) {
+                messages().asReversed().map { it.senderId }.distinct()
+            },
+            EmojiChoices(session, scope),
+            ::preview,
+            ::schedule,
+            session.api,
+            newRequest,
+            onFilesRemoved = { text, removed -> tell(FeedEffect.FilesRemoved(text, removed)) },
+            scope,
+        )
+    }
+
+    /** As the server formats it. The web app does most of it itself; Zulix has no Markdown of its own. */
+    private fun preview(text: String) = ServerContent(scope, session.status, drafts.rendered[text]) {
+        val html = session.api.render(text)
+        withContext(Dispatchers.Default) { parseMessageContent(html) }
+    }
+
+    /** The draft of the text, once there's enough of it for one. */
+    private var draftId: String? = null
+
+    /** Runs while the feed is on screen. */
+    private var writings: Job? = null
+
+    /** What [saveDraft] was given last. */
+    private var savedText = ""
+
+    /** When the feed was last on screen. */
+    private var leftAt = Instant.MAX
+
+    init {
+        home()?.let { if (!openChosenDraft(it)) show(drafts.drafts.value.restorable(it)) }
+        scope.launch(Dispatchers.Main) {
+            snapshotFlow { text.markdown }.collect { text ->
+                // Finding out a file's name mustn't bring back a draft that was deleted meanwhile.
+                val isGone = draftId?.let { drafts.drafts.value.find(it) == null } == true
+                if (writings != null || !isGone) saveDraft(text) else savedText = text
+            }
+        }
+    }
+
+    private fun show(draft: Draft?): Boolean {
+        draftId = draft?.id
+        text.show(draft?.text.orEmpty())
+        savedText = text.markdown
+        return draft != null
+    }
+
+    /** Goes on with the draft chosen among all drafts, if it's one of the feed's own conversation [here]. */
+    private fun openChosenDraft(here: Conversation): Boolean {
+        val chosen = drafts.takeOpening(here) ?: return false
+        elsewhere = null
+        // The message it couldn't be sent as would otherwise stay, to be sent a second time.
+        drafts.drafts.value.failedMessage(chosen.id)?.let(session::discardOutgoing)
+        tell(FeedEffect.OpenedDraft)
+        show(chosen)
+        drafts.takeUnscheduled(chosen.id)?.let {
+            settings.lastScheduled = it
+            text.notice = BoxNotice.Unscheduled(it)
+        }
+        return true
+    }
+
+    /** Brings the text up to date with what happened to its draft elsewhere: among all drafts, or in a bubble. */
+    private fun catchUpWithDrafts() {
+        if (home()?.let(::openChosenDraft) == true || !isOpen) return
+        // Files just chosen come before the screen is back.
+        if (text.markdown != savedText) return saveDraft(text.markdown)
+        val open = draftId
+        val now = drafts.drafts.value
+        if (open != null) {
+            val draft = now.find(open)
+            if (draft?.text != text.markdown) show(draft)
+        } else if (text.field.text.isBlank()) {
+            to?.let(now::restorable)?.takeIf { it.updatedAt > leftAt }?.let(::show)
+        }
+    }
+
+    private fun saveDraft(text: String) {
+        savedText = text
+        if (isOpen) draftId = drafts.save(draftId, to, text)
+    }
+
+    /** How many drafts there are for where the text goes, its own included. */
+    val draftCount: StateFlow<Int> = combine(drafts.drafts, snapshotFlow { elsewhere }) { drafts, _ -> count(drafts) }
+        .stateIn(scope, SharingStarted.WhileSubscribed(5_000), count(drafts.drafts.value))
+
+    private fun count(drafts: Drafts) = to?.let(drafts::count) ?: 0
+
+    fun canStartNew() = drafts.isSavable(text.markdown)
+
+    /** Leaves the text in its draft and empties the box. The draft comes back when the conversation opens again. */
+    fun startNew() {
+        saveDraft(text.markdown)
+        show(null)
+    }
+
+    /** The conversation nearest the end of what's on screen is another. Until you type or choose, that's where the text goes. */
+    fun onNearest(conversation: Conversation?) {
+        nearest = conversation ?: return
+        if (elsewhere?.isPicked == false && text.field.text.isEmpty()) elsewhere = Recipient(conversation, isPicked = false)
+    }
+
+    /** Opens the box in a feed of several conversations. [channelId] is the one the feed is about, for one without messages. */
+    fun open(channelId: Int?) {
+        val conversation = nearest ?: return chooseRecipient(channelId)
+        elsewhere = Recipient(conversation, isPicked = false)
+        show(drafts.drafts.value.restorable(conversation))
+        tell(FeedEffect.Write(""))
+    }
+
+    /**
+     * What's written goes to [conversation] from now on, in the same draft. If nothing is written yet, a draft that was
+     * left there comes back.
+     */
+    fun writeTo(conversation: Conversation) {
+        val written = text.markdown
+        if (written.isBlank()) saveDraft(written) else draftId = drafts.save(draftId, to, written)
+        draftId?.let { drafts.redirect(it, conversation) }
+        elsewhere = Recipient(conversation).takeIf { conversation != home() }
+        if (written.isBlank()) show(drafts.drafts.value.restorable(conversation))
+    }
+
+    /** Opens the sheet that asks where the text goes, in [channelId] at first if there's no conversation yet. */
+    fun chooseRecipient(channelId: Int? = null) =
+        ask { chosen -> forms.create(scope, to, (to as? Conversation.Topic)?.channelId ?: channelId, onChoose = chosen) }
+
+    private fun ask(form: (onChoose: (Conversation) -> Unit) -> SendToForm) {
+        sendTo?.close()
+        sendTo = form {
+            writeTo(it)
+            tell(FeedEffect.Write(""))
+        }
+    }
+
+    fun closeSendTo() {
+        sendTo = null
+    }
+
+    /** Closes the box, or goes back to the feed's own conversation. The text stays a draft. */
+    fun close() {
+        val conversation = to
+        saveDraft(text.markdown)
+        val isKept = draftId != null
+        leave()
+        if (isKept) tell(FeedEffect.SavedAsDraft(conversation))
+    }
+
+    private fun leave() {
+        elsewhere = null
+        box.state.collapse()
+        show(home()?.let(drafts.drafts.value::restorable))
+    }
+
+    fun setOnScreen(isOnScreen: Boolean) {
+        writings?.cancel()
+        writings = null
+        if (isOnScreen) {
+            catchUpWithDrafts()
+            writings = scope.launch {
+                home()?.let { here -> drafts.writingsIn(here).collect { tell(FeedEffect.Write(it)) } }
+            }
+        } else {
+            leftAt = Instant.now()
+            drafts.saveNow()
+        }
+    }
+
+    fun send(text: String) {
+        val conversation = to ?: return
+        val localId = UUID.randomUUID().toString()
+        // Until the server has the message, so that the text survives if it can't be sent.
+        drafts.send(draftId, conversation, text, localId)
+        draftId = null
+        session.send(text, conversation, localId)
+        if (elsewhere != null) {
+            leave()
+            tell(FeedEffect.SentElsewhere(conversation))
+        }
+    }
+
+    private suspend fun schedule(text: String, at: Instant) {
+        val conversation = to ?: return
+        val id = session.api.scheduleMessage(conversation, text, at, account.userId)
+        settings.lastScheduled = at
+        // What was written meanwhile stays.
+        if (this.text.markdown.trim() == text) this.text.show("")
+        draftId?.takeIf { drafts.drafts.value.find(it)?.text?.trim() == text }?.let {
+            drafts.delete(setOf(it))
+            draftId = null
+        }
+        if (elsewhere != null && this.text.field.text.isEmpty()) leave()
+        tell(FeedEffect.Scheduled(ScheduledMessage(id, conversation, text, html = "", at)))
+    }
+
+    /** Takes back a message just scheduled, and goes on writing it. What's written since is a draft. */
+    suspend fun unschedule(message: ScheduledMessage) {
+        session.api.deleteScheduledMessage(message.id)
+        drafts.openUnscheduled(message)
+        if (openChosenDraft(message.conversation)) return
+        saveDraft(text.markdown)
+        elsewhere = Recipient(message.conversation)
+        openChosenDraft(message.conversation)
+    }
+
+    /** A quote's Markdown is taking a while to come. */
+    val isQuoting: StateFlow<Boolean> field = MutableStateFlow(false)
+
+    /** Adds [message] to what's written, or if that's nothing yet, starts an answer where [message] is. */
+    fun quote(message: Message) = write(PendingQuote(QuotedMessage(message)))
+
+    /** Writes a message with [message] in it. What was being written stays a draft, and a sheet asks where the new one goes. */
+    fun forward(message: Message) {
+        if (isOpen) startNew()
+        elsewhere = Recipient(null)
+        val topic = (message.conversation as? Conversation.Topic)?.topic.orEmpty()
+        ask { forms.create(scope, topic = topic, except = message.conversation, onChoose = it) }
+        write(PendingQuote(QuotedMessage(message), isForward = true))
+    }
+
+    private fun write(quote: PendingQuote) {
+        scope.launch {
+            val realm = session.state.filterNotNull().first()
+            val conversation = quote.message.conversation
+            // Into an edit, or with what's there already.
+            val isAnswer = !quote.isForward && !(isEditing() && home() == conversation) && text.field.text.isBlank()
+            if (isAnswer && !realm.canWriteIn(conversation, isKnownEmpty = home() == conversation && isKnownEmpty())) {
+                return@launch tell(FeedEffect.CannotReply)
+            }
+            if (isAnswer) writeTo(conversation)
+            val slow = launch {
+                delay(QUOTING_SHOWN_AFTER)
+                isQuoting.value = true
+            }
+            try {
+                val message = quote.message
+                val source = session.api.messageSource(message.id)
+                val link = messageLink(account.realmUrl, message.conversation, message.id, realm.selfUserId)
+                val text = if (quote.isForward) forwarded(message, source, link, realm) else quoted(message, source, link)
+                tell(FeedEffect.InsertText(text, intoDraft = quote.isForward || home() != conversation))
+            } catch (e: IOException) {
+                tell(FeedEffect.Failed(e, retry = { write(quote) }))
+            } catch (e: ZulipException) {
+                tell(FeedEffect.Failed(e))
+            } finally {
+                slow.cancel()
+                isQuoting.value = false
+            }
+        }
+    }
+}

@@ -3,7 +3,6 @@ package dev.ondt.zulix.core.session
 import dev.ondt.zulix.core.api.Anchor
 import dev.ondt.zulix.core.api.Event
 import dev.ondt.zulix.core.api.Progress
-import dev.ondt.zulix.core.api.UnreadableAnswerException
 import dev.ondt.zulix.core.api.ZulipApi
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.api.ZulipJson
@@ -53,8 +52,11 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -121,6 +123,9 @@ data class OutgoingMessage(
     val sentId: Long? = null,
     val error: Throwable? = null,
 )
+
+/** The server has a message you sent. [newVisibility] is what its topic is set to since, if writing there changed that. */
+data class SentMessage(val localId: String, val id: Long, val conversation: Conversation, val newVisibility: TopicVisibility?)
 
 /**
  * One logged-in account, kept live.
@@ -224,6 +229,11 @@ class ZulipSession(
 
     private val _outgoing = MutableStateFlow<List<OutgoingMessage>>(emptyList())
     val outgoing: StateFlow<List<OutgoingMessage>> = _outgoing.asStateFlow()
+
+    private val _sent = MutableSharedFlow<SentMessage>(extraBufferCapacity = 16)
+
+    /** Each message you send, once the server has it. */
+    val sent: SharedFlow<SentMessage> = _sent.asSharedFlow()
 
     private val _status = MutableStateFlow(ConnectionStatus.CONNECTING)
     val status: StateFlow<ConnectionStatus> = _status.asStateFlow()
@@ -1925,8 +1935,10 @@ class ZulipSession(
     private fun deliver(message: OutgoingMessage) = scope.launch(confined) {
         val self = _state.value?.selfUserId ?: return@launch
         try {
-            val id = api.sendMessage(message.conversation, message.content, self, queue?.id, message.localId)
+            val result = api.sendMessage(message.conversation, message.content, self, queue?.id, message.localId)
+            val id = result.id
             onSent(message.localId)
+            _sent.tryEmit(SentMessage(message.localId, id, message.conversation, result.newVisibility?.let(TopicVisibility::of)))
             // The event that replaces this entry usually arrives before this answer does.
             updateOutgoing(message.localId) { it.copy(sentId = id) }
             // Nor does any come for one sent before the queue was made: then the store has it by now, or tells once it does.
@@ -2200,6 +2212,13 @@ class ZulipSession(
      */
     suspend fun setPushesWhileOnline(enabled: Boolean) =
         changeSetting("enable_online_push_notifications", JsonPrimitive(enabled)) { JsonPrimitive(it.pushesWhileOnline) }
+
+    /**
+     * The web app's "Automatically go to conversation where you sent a message", on every device of yours, as
+     * [changeSetting] does.
+     */
+    suspend fun setGoesToSentMessage(enabled: Boolean) =
+        changeSetting("web_navigate_to_sent_message", JsonPrimitive(enabled)) { JsonPrimitive(it.goesToSentMessage) }
 
     /**
      * Mutes, unmutes or follows a topic, or sets it back to its channel's default, on every device of

@@ -123,6 +123,10 @@ data class InitialSnapshot(
     @SerialName("realm_playgrounds") val playgrounds: List<ApiRealmPlayground> = emptyList(),
     /** What the organization makes links of, such as "#123". */
     @SerialName("realm_linkifiers") val linkifiers: List<ApiLinkifier> = emptyList(),
+    /** Whether to say so when a direct message goes to a guest. */
+    @SerialName("realm_enable_guest_user_dm_warning") val guestWarning: Boolean = true,
+    /** The explanations you haven't seen yet, in any Zulip app. */
+    @SerialName("onboarding_steps") val onboardingSteps: List<ApiOnboardingStep> = emptyList(),
     /** What a code block without a language is in. Null and empty are none. */
     @SerialName("realm_default_code_block_language") val defaultCodeLanguage: String? = null,
     /** Your reminders that weren't sent yet. */
@@ -147,6 +151,7 @@ data class InitialSnapshot(
     @SerialName("realm_can_move_messages_between_channels_group") val canMoveBetweenChannels: JsonElement? = null,
     @SerialName("realm_can_add_subscribers_group") val canAddSubscribers: JsonElement? = null,
     @SerialName("realm_can_mention_many_users_group") val canMentionMany: JsonElement? = null,
+    @SerialName("realm_can_resolve_topics_group") val canResolveTopics: JsonElement? = null,
     @SerialName("realm_direct_message_permission_group") val directMessagePermission: JsonElement? = null,
     @SerialName("realm_direct_message_initiator_group") val directMessageInitiators: JsonElement? = null,
     @SerialName("realm_message_edit_history_visibility_policy") val editHistory: String = "none",
@@ -168,6 +173,7 @@ data class InitialSnapshot(
         canMoveBetweenChannels = GroupSetting.of(canMoveBetweenChannels),
         canAddSubscribers = GroupSetting.of(canAddSubscribers),
         canMentionMany = GroupSetting.of(canMentionMany),
+        canResolveTopics = GroupSetting.of(canResolveTopics),
         directMessagePermission = directMessagePermission?.let(GroupSetting::of),
         directMessageInitiators = directMessageInitiators?.let(GroupSetting::of),
         editHistory = EditHistoryVisibility.of(editHistory) ?: EditHistoryVisibility.NONE,
@@ -178,6 +184,16 @@ data class InitialSnapshot(
         maxReminderNoteLength = maxReminderNoteLength,
     )
 }
+
+@Serializable
+class SendMessageResult(
+    val id: Long,
+    /** What the topic is set to now, if your settings follow or unmute those you write in: see [dev.ondt.zulix.core.model.TopicVisibility]. */
+    @SerialName("automatic_new_visibility_policy") val newVisibility: Int? = null,
+)
+
+@Serializable
+data class ApiOnboardingStep(val name: String)
 
 @Serializable
 data class ApiReportType(val key: String, val name: String)
@@ -370,6 +386,7 @@ data class ApiSubscription(
     @SerialName("can_send_message_group") val canSend: JsonElement? = null,
     @SerialName("can_subscribe_group") val canSubscribe: JsonElement? = null,
     @SerialName("can_add_subscribers_group") val canAddSubscribers: JsonElement? = null,
+    @SerialName("can_resolve_topics_group") val canResolveTopics: JsonElement? = null,
     @SerialName("rendered_description") val renderedDescription: String? = null,
     @SerialName("creator_id") val creatorId: Int? = null,
     @SerialName("date_created") val createdAt: Long? = null,
@@ -390,6 +407,7 @@ data class ApiSubscription(
             canSend = GroupSetting.of(canSend),
             canSubscribe = GroupSetting.of(canSubscribe),
             canAddSubscribers = GroupSetting.of(canAddSubscribers),
+            canResolveTopics = GroupSetting.of(canResolveTopics),
         ),
         renderedDescription = renderedDescription,
         creatorId = creatorId,

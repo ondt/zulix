@@ -20,7 +20,6 @@ import dev.ondt.zulix.core.session.MessageEdit
 import dev.ondt.zulix.core.session.MessageEdits
 import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.ui.compose.MessageText
-import dev.ondt.zulix.ui.compose.QuotedMessage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -48,14 +47,11 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.time.Duration.Companion.milliseconds
 
-/** A message to quote, or to forward, and its Markdown if that's here already. */
-class PendingQuote(val message: QuotedMessage, val isForward: Boolean = false, val source: String? = null)
-
 /** The drafts of every account, by [Drafts.account]. */
 @Serializable
 private data class StoredDrafts(val accounts: Map<String, List<StoredDraft>> = emptyMap())
 
-/** In a channel's topic with [channelId] and [topic], or in a direct conversation with [userIds]. */
+/** For a channel's topic with [channelId] and [topic], or for a direct conversation with [userIds]. */
 @Serializable
 private data class StoredDraft(
     val id: String,
@@ -65,6 +61,8 @@ private data class StoredDraft(
     val topic: String = "",
     /** Without yourself. */
     val userIds: List<Int> = emptyList(),
+    /** Where it goes was still to be chosen. */
+    val hasNoConversation: Boolean = false,
 ) {
     /** Keeps the text out of logs. */
     override fun toString() = "StoredDraft($id)"
@@ -73,6 +71,7 @@ private data class StoredDraft(
 private fun Draft.toStored() = when (conversation) {
     is Conversation.Topic -> StoredDraft(id, text, updatedAt.toEpochMilli(), conversation.channelId, conversation.topic)
     is Conversation.Direct -> StoredDraft(id, text, updatedAt.toEpochMilli(), userIds = conversation.otherUserIds)
+    null -> StoredDraft(id, text, updatedAt.toEpochMilli(), hasNoConversation = true)
 }
 
 private object StoredDraftsSerializer : Serializer<StoredDrafts> {
@@ -142,7 +141,11 @@ class DraftStore @Inject constructor(
         val drafts = saved.accounts[account].orEmpty().filter { find(it.id) == null }.map {
             Draft(
                 it.id,
-                if (it.channelId != null) Conversation.Topic(it.channelId, it.topic) else Conversation.Direct.of(it.userIds, selfUserId),
+                when {
+                    it.hasNoConversation -> null
+                    it.channelId != null -> Conversation.Topic(it.channelId, it.topic)
+                    else -> Conversation.Direct.of(it.userIds, selfUserId)
+                },
                 it.text,
                 Instant.ofEpochMilli(it.updatedAt),
             )
@@ -202,7 +205,6 @@ class DraftStore @Inject constructor(
         rendered.evictAll()
         opening = null
         unscheduled = null
-        quotes.clear()
         writings.value = emptyMap()
         edits.clear()
         focusOnEditOf = null
@@ -218,9 +220,9 @@ class DraftStore @Inject constructor(
     /**
      * Keeps [text] in the draft [id], or in a new one for [conversation], and returns its ID. As in
      * the web app (drafts.ts update_draft), a new draft needs more than two characters, one you
-     * have can get shorter, and one left empty is deleted.
+     * have can get shorter, and one left empty is deleted. Without a [conversation], that's still to be chosen.
      */
-    fun save(id: String?, conversation: Conversation, text: String, evenShort: Boolean = false): String? {
+    fun save(id: String?, conversation: Conversation?, text: String, evenShort: Boolean = false): String? {
         val newId = UUID.randomUUID().toString()
         var savedId: String? = null
         change { now ->
@@ -248,6 +250,11 @@ class DraftStore @Inject constructor(
             }
         }
         return savedId
+    }
+
+    /** The draft [id] is for [conversation] from now on. */
+    fun redirect(id: String, conversation: Conversation) = change { now ->
+        now.find(id)?.takeIf { it.conversation != conversation }?.let { now.with(it.copy(conversation = conversation)) } ?: now
     }
 
     /** Whether [text] is long enough for a new draft. */
@@ -307,16 +314,6 @@ class DraftStore @Inject constructor(
     /** The draft to open in [conversation], once. */
     fun takeOpening(conversation: Conversation): Draft? =
         opening?.let(_drafts.value::find)?.takeIf { it.conversation == conversation }?.also { opening = null }
-
-    private val quotes = ConcurrentHashMap<Conversation, PendingQuote>()
-
-    /** Adds [quote] to the text in [conversation]'s compose box, the next time that opens. */
-    fun quoteLater(conversation: Conversation, quote: PendingQuote) {
-        quotes[conversation] = quote
-    }
-
-    /** The message to quote in [conversation], once. */
-    fun takeQuote(conversation: Conversation): PendingQuote? = quotes.remove(conversation)
 
     private val writings = MutableStateFlow<Map<Conversation, String>>(emptyMap())
 

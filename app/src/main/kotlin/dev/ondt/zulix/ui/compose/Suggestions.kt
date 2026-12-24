@@ -45,6 +45,7 @@ import dev.ondt.zulix.core.compose.SPOILER
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.EmojiCategory
 import dev.ondt.zulix.core.model.EmojiSection
+import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.model.allChoices
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.ZulipSession
@@ -78,12 +79,13 @@ import java.io.IOException
 @Stable
 class SuggestionData(
     private val session: ZulipSession,
-    private val conversation: Conversation?,
+    /** Where the message goes at the moment. */
+    private val conversation: () -> Conversation?,
     private val scope: CoroutineScope,
     private val recentSenders: () -> List<Int>,
 ) {
     internal val presence = session.presence
-    private var subscribers by mutableStateOf<Set<Int>?>(null)
+    private val subscribers = mutableStateMapOf<Int, Set<Int>>()
     private val topics = mutableStateMapOf<Int, List<String>>()
     private var sections by mutableStateOf<List<EmojiSection>?>(session.lastEmojiSections)
     private val fetched = HashSet<Any>()
@@ -91,12 +93,12 @@ class SuggestionData(
     /** Starts to fetch what [query] needs and isn't there yet. */
     internal fun prepare(query: Query, realm: RealmState) = when (query.kind) {
         Query.Kind.MENTION, Query.Kind.SILENT_MENTION -> {
-            (conversation as? Conversation.Topic)?.let {
-                fetch("subscribers") { subscribers = session.api.subscribers(it.channelId).toSet() }
+            (conversation() as? Conversation.Topic)?.let {
+                fetch("subscribers ${it.channelId}") { subscribers[it.channelId] = session.api.subscribers(it.channelId).toSet() }
             }
         }
 
-        Query.Kind.TOPIC -> realm.topicChannel(query, conversation)?.let { channel ->
+        Query.Kind.TOPIC -> realm.topicChannel(query, conversation())?.let { channel ->
             if (fetched.add(channel.id)) {
                 scope.launch {
                     session.shownTopics(channel.id).map { shown -> shown.topics.map { it.name } }.flowOn(Dispatchers.Default)
@@ -128,10 +130,11 @@ class SuggestionData(
     internal fun source(kind: Query.Kind, directory: ContentDirectory): SuggestionSource {
         val isMention = kind == Query.Kind.MENTION || kind == Query.Kind.SILENT_MENTION
         val emoji = sections.orEmpty().takeIf { kind == Query.Kind.EMOJI }.orEmpty()
+        val conversation = conversation()
         return SuggestionSource(
             conversation,
             recentSenders = if (isMention) recentSenders() else emptyList(),
-            subscribers = subscribers.orEmpty(),
+            subscribers = (conversation as? Conversation.Topic)?.let { subscribers[it.channelId] }.orEmpty(),
             topics = topics.toMap()::get.let { known -> { known(it).orEmpty() } },
             emoji = emoji.allChoices(),
             frequentEmoji = emoji.find { it.category == EmojiCategory.FREQUENT }?.choices.orEmpty().mapTo(HashSet()) { it.emoji },
@@ -211,24 +214,7 @@ private fun SuggestionRow(suggestion: Suggestion, typed: String, realm: RealmSta
                 end = { PresenceDot(remember(user) { { presence.value?.of(user) } }, pillFieldColor(isActive = true)) },
                 lead = { Avatar(user.avatarUrl?.let { absoluteUrl(it) }, PictureSize) },
             ) {
-                // As the web app's typeahead_list_item.hbs: the status emoji, then the bot icon.
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    val isGuest = realm.guestIndicator && user.isGuest
-                    val name = user.name.marked(typed)
-                    Line(
-                        if (isGuest) name + AnnotatedString(" " + stringResource(R.string.guest_marker)) else name,
-                        Modifier.weight(1f, fill = false),
-                    )
-                    realm.statusEmojiOf(user.id)?.let { StatusEmojiView(it) }
-                    if (user.isBot) {
-                        AppIcon(
-                            R.drawable.ic_bot,
-                            Modifier.padding(start = 6.dp),
-                            size = 16.dp,
-                            tint = ZulixTheme.colors.botIcon,
-                        )
-                    }
-                }
+                PersonLine(user, typed, realm)
             }
         }
 
@@ -306,6 +292,16 @@ private fun SuggestionRow(suggestion: Suggestion, typed: String, realm: RealmSta
     }
 }
 
+/** A person's name with [typed] in bold, and as in the web app's typeahead_list_item.hbs, the status emoji, then the bot icon. */
+@Composable
+internal fun PersonLine(user: User, typed: String, realm: RealmState) = Row(verticalAlignment = Alignment.CenterVertically) {
+    val isGuest = realm.guestIndicator && user.isGuest
+    val name = user.name.marked(typed)
+    Line(if (isGuest) name + AnnotatedString(" " + stringResource(R.string.guest_marker)) else name, Modifier.weight(1f, fill = false))
+    realm.statusEmojiOf(user.id)?.let { StatusEmojiView(it) }
+    if (user.isBot) AppIcon(R.drawable.ic_bot, Modifier.padding(start = 6.dp), size = 16.dp, tint = ZulixTheme.colors.botIcon)
+}
+
 /** Zulip's name for code without colors. */
 private const val PLAIN_TEXT = "text"
 
@@ -332,16 +328,16 @@ private fun Item(
 private val ItemPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
 
 @Composable
-private fun Line(text: AnnotatedString, modifier: Modifier = Modifier) =
+internal fun Line(text: AnnotatedString, modifier: Modifier = Modifier) =
     Text(text, modifier, maxLines = 1, overflow = TextOverflow.Ellipsis)
 
 @Composable
 private fun Note(text: String) = Text(text, style = MaterialTheme.typography.labelMedium)
 
 /** With the first place that has [typed] in bold. */
-private fun String.marked(typed: String) = AnnotatedString(this).marked(typed)
+internal fun String.marked(typed: String) = AnnotatedString(this).marked(typed)
 
-private fun AnnotatedString.marked(typed: String): AnnotatedString {
+internal fun AnnotatedString.marked(typed: String): AnnotatedString {
     val start = if (typed.isBlank()) -1 else text.indexOf(typed.trim(), ignoreCase = true)
     if (start < 0) return this
     return buildAnnotatedString {

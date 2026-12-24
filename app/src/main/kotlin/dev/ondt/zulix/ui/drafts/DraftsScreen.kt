@@ -68,6 +68,7 @@ import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.components.noticeRoomOnceShown
+import dev.ondt.zulix.ui.compose.SendToSheet
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.MessageContentView
 import dev.ondt.zulix.ui.home.rememberTabListState
@@ -103,14 +104,13 @@ fun DraftsScreen(
         drafts, realm, status, from, onBack,
         onOpen = { draft ->
             val conversation = draft.conversation
-            when {
-                conversation is Conversation.Topic && realm?.channel(conversation.channelId) == null ->
-                    say(resources.getString(R.string.draft_no_channel))
-
-                else -> {
-                    viewModel.openLater(draft)
-                    onOpen(conversation)
-                }
+            // The server doesn't say whether it was archived or you may not read it anymore.
+            val isGone = conversation is Conversation.Topic && realm?.channel(conversation.channelId) == null
+            if (conversation == null || isGone) {
+                viewModel.chooseConversation(draft, onOpen)
+            } else {
+                viewModel.openLater(draft)
+                onOpen(conversation)
             }
         },
         onDelete = { ids ->
@@ -137,6 +137,7 @@ fun DraftsScreen(
         rendered = viewModel::rendered,
         render = viewModel::render,
     )
+    realm?.let { now -> viewModel.sendTo?.let { SendToSheet(it, now) { viewModel.sendTo = null } } }
 }
 
 @Composable

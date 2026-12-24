@@ -16,14 +16,14 @@ data class QuotedMessage(val id: Long, val senderId: Int, val senderName: String
 }
 
 /** The same quote-and-reply text the web app writes. */
-fun quote(message: QuotedMessage, source: String, link: String): String = said(message, link) + ":\n" + quoteBlock(source)
+fun quoted(message: QuotedMessage, source: String, link: String): String = said(message, link) + ":\n" + quoteBlock(source)
 
 /**
  * The text the web app writes to forward a message (compose_reply.ts
  * generate_channel_message_quote_context and generate_private_message_quote_context): the quote,
  * and where the message is from.
  */
-fun forward(message: QuotedMessage, source: String, link: String, realm: RealmState): String {
+fun forwarded(message: QuotedMessage, source: String, link: String, realm: RealmState): String {
     val place = when (val conversation = message.conversation) {
         is Conversation.Topic -> realm.channel(conversation.channelId)?.let { channel ->
             " in " + topicLinkMarkdown(channel.id, channel.name, conversation.topic, realm.topicName(conversation.topic), message.id)

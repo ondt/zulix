@@ -69,6 +69,8 @@ internal fun MessageBoxOrPreview(
     realm: RealmState,
     focus: FocusRequester,
     header: @Composable () -> Unit = {},
+    /** Where the message goes, right above the text. */
+    recipient: @Composable () -> Unit = {},
 ) {
     val state = parts.state
     val preview = state.preview
@@ -81,6 +83,7 @@ internal fun MessageBoxOrPreview(
             val conversion = PasteConversion(realm, huge.pasted, huge.html, text.field.writing, text.uploads.realmUrl)
             parts.scope.launch { text.paste(conversion.await() ?: huge.pasted) }
         }
+        recipient()
     }
     val keyboard = LocalSoftwareKeyboardController.current
     var goesOn by remember { mutableStateOf(false) }
@@ -162,14 +165,20 @@ fun ComposeBox(
     title: @Composable () -> Unit,
     parts: MessageBoxParts,
     realm: RealmState,
+    /** Whether the message can go now. If not, this says why. */
+    isReady: () -> Boolean,
     onSend: (String) -> Unit,
     drafts: Int,
     /** The messages for later that go here. */
     scheduled: Int,
     onOpen: (BoxPage) -> Unit,
+    /** Asks where the message goes. */
+    onSendTo: () -> Unit,
     /** Null while there's no draft to keep. */
     onStartNew: (() -> Unit)?,
     focus: FocusRequester,
+    /** Where the message goes, if the screen doesn't say it. */
+    recipient: (@Composable () -> Unit)? = null,
     /** A message is being fetched to quote here. */
     isQuoting: Boolean = false,
 ) {
@@ -185,14 +194,18 @@ fun ComposeBox(
             placeholder = placeholder,
             title = title,
             onSend = {
-                onSend(text.markdown.trim())
-                text.show("")
+                if (isReady()) {
+                    val written = text.markdown.trim()
+                    text.show("")
+                    onSend(written)
+                }
             },
             isSendable = text.field.text.isNotBlank(),
             drafts = drafts,
             onPreview = { parts.state.preview = parts.preview(text.previewed) },
             onOpen = onOpen,
-            onSchedule = { newSchedule().isOpen = true },
+            onSchedule = { if (isReady()) newSchedule().isOpen = true },
+            onSendTo = onSendTo,
             onStartNew = onStartNew,
         ),
         parts,
@@ -203,11 +216,14 @@ fun ComposeBox(
             if (isQuoting) QuotingNotice()
             (text.notice as? BoxNotice.Unscheduled)?.let { notice ->
                 UnscheduledNotice(notice.at, isBusy = state.schedule?.isRunning == true, { text.notice = null }) { at ->
+                    if (!isReady()) return@UnscheduledNotice
                     val form = newSchedule()
                     if (at == null) form.isOpen = true else form.schedule(at)
                 }
             }
         },
+        // Expanded, the title says it.
+        recipient = { if (!state.isExpanded) recipient?.invoke() },
     )
     state.schedule?.let { form ->
         val close = {

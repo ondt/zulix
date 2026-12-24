@@ -133,7 +133,7 @@ internal val LocalIsInDialog = compositionLocalOf { false }
  * [PillField]. In a dialog only the brightest surface stands out, on dark and on light.
  */
 @Composable
-private fun formFieldColors(): TextFieldColors {
+internal fun formFieldColors(): TextFieldColors {
     val colors = TextFieldDefaults.tonalColors()
     val isInDialog = LocalIsInDialog.current
     val fill = if (isInDialog) MaterialTheme.colorScheme.surfaceBright else pillFieldColor(isActive = false)

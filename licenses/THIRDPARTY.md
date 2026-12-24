@@ -19,7 +19,7 @@ Apache-2.0, copyright Dropbox, Kandra Labs and contributors.
 | Lucide, through Zulip | 9 drawables, one of them also as a font | ISC (some icons derived from Feather, MIT) |
 | Feather, through Zulip | 5 drawables | MIT (Expat) |
 | Ionicons, through Zulip | 1 drawable | MIT (Expat) |
-| Material Icons and Symbols by Google | 138 drawables | Apache-2.0 |
+| Material Icons and Symbols by Google | 139 drawables | Apache-2.0 |
 | Source Sans 3 and Source Code Pro by Adobe | 3 fonts | OFL-1.1 |
 | Roboto by Google | 2 fonts | OFL-1.1 |
 | KaTeX fonts | 20 fonts | OFL-1.1 |
@@ -211,7 +211,7 @@ Source: Material Symbols Rounded (https://fonts.gstatic.com/s/i/short-term/relea
 Copyright: Google LLC
 License: Apache-2.0 (Apache-2.0.txt)
 Comment: Paths unchanged. The file is named after the symbol: add, add_circle, add_reaction,
- alarm, alternate_email, arrow_back, arrow_downward, arrow_drop_down, arrow_upward,
+ alarm, alternate_email, arrow_back, arrow_downward, arrow_drop_down, arrow_forward, arrow_upward,
  attach_file, backspace, bar_chart, bug_report, calendar_month, calendar_today, call, campaign,
  chat, chat_bubble, chat_paste_go, check, checklist, chevron_right, close, close_fullscreen,
  cloud_off, code, content_copy, contract, database, dataset_linked, delete, description,
