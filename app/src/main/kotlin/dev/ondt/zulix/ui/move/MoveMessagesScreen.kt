@@ -431,15 +431,17 @@ private fun UnsubscribedWarning(people: Unsubscribed, realm: RealmState, request
     val channel = realm.channel(people.channelId) ?: return
     val isFew = people.userIds.size <= FEW
     val names = people.userIds.map(realm::userName).sortedWith(String.CASE_INSENSITIVE_ORDER).joinToString()
+    val canSubscribe = realm.canSubscribeOthers(channel)
     Warning(
         when {
             people.mode == PropagateMode.ONE -> stringResource(R.string.move_sender_not_subscribed, names, channel.name)
             isFew -> stringResource(R.string.move_participants_not_subscribed, names, channel.name)
             else -> people.userIds.size.let { pluralStringResource(R.plurals.move_many_not_subscribed, it, it, channel.name) }
         },
+        endsInButton = canSubscribe,
     ) {
         request.error?.let { Problem(stringResource(R.string.move_subscribe_failed, errorMessage(it))) }
-        if (realm.canSubscribeOthers(channel)) {
+        if (canSubscribe) {
             RequestButton(
                 stringResource(if (isFew) R.string.move_subscribe_few else R.string.move_subscribe_all),
                 request.isRunning,
@@ -452,15 +454,18 @@ private fun UnsubscribedWarning(people: Unsubscribed, realm: RealmState, request
 
 /** Something to know before confirming. */
 @Composable
-private fun Warning(text: String, content: @Composable ColumnScope.() -> Unit = {}) = Card(Modifier.fillMaxWidth()) {
-    Row(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp)) {
-        AppIcon(R.drawable.ic_symbol_error, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
-            Text(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium)
-            content()
+private fun Warning(text: String, endsInButton: Boolean = false, content: @Composable ColumnScope.() -> Unit = {}) =
+    Card(Modifier.fillMaxWidth()) {
+        // A text button has empty space of its own around its label.
+        val bottom = if (endsInButton) 4.dp else 16.dp
+        Row(Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = bottom), Arrangement.spacedBy(12.dp)) {
+            AppIcon(R.drawable.ic_symbol_error, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
+                Text(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium)
+                content()
+            }
         }
     }
-}
 
 /** What went wrong in a [Warning]. */
 @Composable
