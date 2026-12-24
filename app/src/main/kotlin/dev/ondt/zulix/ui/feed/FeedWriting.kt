@@ -183,10 +183,10 @@ class FeedWriting(
         return draft != null
     }
 
-    /** Goes on with the draft chosen among all drafts, if it's one of the feed's own conversation [here]. */
-    private fun openChosenDraft(here: Conversation): Boolean {
-        val chosen = drafts.takeOpening(here) ?: return false
-        elsewhere = null
+    /** Goes on with the draft chosen among all drafts, if it's one for [conversation]. */
+    private fun openChosenDraft(conversation: Conversation): Boolean {
+        val chosen = drafts.takeOpening(conversation) ?: return false
+        elsewhere = Recipient(conversation).takeIf { conversation != home() }
         // The message it couldn't be sent as would otherwise stay, to be sent a second time.
         drafts.drafts.value.failedMessage(chosen.id)?.let(session::discardOutgoing)
         tell(FeedEffect.OpenedDraft)
