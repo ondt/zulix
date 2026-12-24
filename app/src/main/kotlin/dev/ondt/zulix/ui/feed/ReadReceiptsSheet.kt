@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -69,7 +70,8 @@ fun ReadReceiptsSheet(message: Message, realm: RealmState, readers: ServerConten
     // Opens in full, as the list's height is limited below.
     AppBottomSheet(::close, rememberFullSheetState()) {
         val ids = readers.value
-        SheetTitle(AnnotatedString(stringResource(R.string.read_receipts)), Modifier.animateContentSize(), below = {
+        val growing = Modifier.animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec())
+        SheetTitle(AnnotatedString(stringResource(R.string.read_receipts)), growing, below = {
             when {
                 note != null -> Text(note)
                 ids?.isEmpty() == true -> Text(stringResource(R.string.read_receipts_nobody))
@@ -80,7 +82,7 @@ fun ReadReceiptsSheet(message: Message, realm: RealmState, readers: ServerConten
             Box(Modifier.padding(bottom = SheetMargin))
         } else {
             // The sheet grows smoothly to the people's height as they come in.
-            Box(Modifier.animateContentSize()) {
+            Box(growing) {
                 ServerContentView(
                     readers,
                     Modifier.fillMaxWidth().heightIn(min = MinHeight),

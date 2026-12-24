@@ -2,10 +2,7 @@ package dev.ondt.zulix.ui.feed
 
 import androidx.activity.compose.LocalActivity
 import androidx.annotation.StringRes
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.DragInteraction
@@ -520,7 +517,11 @@ private fun FeedScaffold(
 ) {
     // The buttons over the messages make room for a snackbar.
     var snackbarHeight by remember { mutableIntStateOf(0) }
-    val snackbarRoom by animateDpAsState(with(LocalDensity.current) { snackbarHeight.toDp() }, label = "snackbar room")
+    val snackbarRoom by animateDpAsState(
+        with(LocalDensity.current) { snackbarHeight.toDp() },
+        MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "snackbar room",
+    )
     val measured = Modifier.onSizeChanged { snackbarHeight = it.height }
     var showsInfo by rememberSaveable { mutableStateOf(false) }
     if (showsInfo && channel != null && state != null) ChannelInfoSheet(channel, state.realm) { showsInfo = false }
@@ -1012,13 +1013,11 @@ private fun MessageList(
     }
 
     val isAwayFromNewest by remember(feed.hasNewest) { derivedStateOf { !feed.hasNewest || list.firstVisibleItemIndex > 3 } }
-    AnimatedVisibility(
+    FloatingButtonVisibility(
         isAwayFromNewest,
         Modifier.align(Alignment.BottomEnd).padding(FloatingMargin).offset { IntOffset(0, -buttonPadding().roundToPx()) }
             // Centered over the button to write with, which a conversation doesn't have.
             .widthIn(min = if (isConversation) 0.dp else FloatingButtonSize).wrapContentWidth(),
-        enter = fadeIn(),
-        exit = fadeOut(),
     ) {
         // Quieter than the button to write with, which it may be above.
         SmallFloatingActionButton(

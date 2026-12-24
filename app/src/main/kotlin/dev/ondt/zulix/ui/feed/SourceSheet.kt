@@ -54,7 +54,7 @@ fun SourceSheet(source: ServerContent<String>, copy: suspend (String) -> Unit, o
         SheetTitle(stringResource(R.string.source_title))
         // The buttons keep their place below a long text, which scrolls.
         // The sheet grows smoothly to its height as it comes in.
-        Box(Modifier.weight(1f, fill = false).animateContentSize()) {
+        Box(Modifier.weight(1f, fill = false).animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec())) {
             ServerContentView(source, Modifier.fillMaxWidth().heightIn(min = 96.dp), isCompact = true) { text ->
                 SelectionContainer(Modifier.verticalScroll(rememberScrollState())) {
                     Text(

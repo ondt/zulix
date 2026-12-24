@@ -81,6 +81,7 @@ import dev.ondt.zulix.ui.components.Mark
 import dev.ondt.zulix.ui.components.MentionMark
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.UnreadCount
+import dev.ondt.zulix.ui.components.animatedRow
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.groupShapes
 import dev.ondt.zulix.ui.components.isLargeFont
@@ -149,7 +150,7 @@ fun RecentList(
     @Composable
     fun LazyItemScope.Found(row: RecentConversation, index: Int, count: Int, leftOut: LeftOut? = null) = RecentRow(
         row, ui.realm, recentTime(row.lastMessage.sentAt, now, use24Hour), leftOut,
-        Modifier.animateItem().padding(
+        animatedRow().padding(
             start = GroupMargin,
             end = GroupMargin,
             bottom = if (index == count - 1) GroupMargin else ListItemDefaults.SegmentedGap,
@@ -180,7 +181,7 @@ fun RecentList(
             Found(row, index, ui.rows.size)
         }
         if (ui.leftOut.isNotEmpty()) {
-            item(key = "left out", contentType = "left out") { LeftOutHeading(ui.leftOut.size, Modifier.animateItem()) }
+            item(key = "left out", contentType = "left out") { LeftOutHeading(ui.leftOut.size, animatedRow()) }
             itemsIndexed(ui.leftOut, key = { _, it -> "c" + it.row.conversation.key() }, contentType = { _, _ -> "row" }) { index, it ->
                 Found(it.row, index, ui.leftOut.size, it.reason)
             }
@@ -189,7 +190,7 @@ fun RecentList(
             item(key = "saved only", contentType = "saved only") {
                 Text(
                     stringResource(R.string.recent_saved_only),
-                    Modifier.animateItem().fillMaxWidth().padding(16.dp),
+                    animatedRow().fillMaxWidth().padding(16.dp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall,
                     textAlign = TextAlign.Center,

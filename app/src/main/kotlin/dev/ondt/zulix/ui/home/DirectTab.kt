@@ -63,6 +63,7 @@ import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.PlainSwitch
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.ViewSheet
+import dev.ondt.zulix.ui.components.animatedRow
 import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.markSize
@@ -153,14 +154,14 @@ internal fun DirectTab(
             rows,
             key = { it.conversation.key() },
             contentType = { "row" },
-            modifier = { Modifier.animateItem() },
+            modifier = { animatedRow() },
         ) { row, shapes ->
             val time = row.lastMessageAt?.let { recentTime(it, now, use24Hour) }
             DirectRow(row, realm, time, shapes, presenceOf) { open(row.conversation) }
         }
         if (people.isNotEmpty()) {
-            item(key = "people", contentType = "heading") { GroupHeading(stringResource(R.string.direct_start), Modifier.animateItem()) }
-            groupItems(people, key = { "person${it.id}" }, contentType = { "person" }, modifier = { Modifier.animateItem() }) {
+            item(key = "people", contentType = "heading") { GroupHeading(stringResource(R.string.direct_start), animatedRow()) }
+            groupItems(people, key = { "person${it.id}" }, contentType = { "person" }, modifier = { animatedRow() }) {
                     person,
                     shapes,
                 ->

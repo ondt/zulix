@@ -36,6 +36,7 @@ import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.LoadingSpinner
 import dev.ondt.zulix.ui.components.NoticeMargin
 import dev.ondt.zulix.ui.components.PageTopBar
+import dev.ondt.zulix.ui.components.animatedRow
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.components.errorMessage
@@ -149,7 +150,7 @@ fun ScheduledContent(
                         message.content,
                         onClickLabel = stringResource(R.string.scheduled_open),
                         onClick = { onOpen(message) },
-                        Modifier.animateItem(),
+                        animatedRow(),
                         isEnabled = isEnabled,
                         error = if (message.hasFailed) stringResource(R.string.reminder_failed) else null,
                         buttons = {

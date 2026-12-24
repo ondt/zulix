@@ -65,6 +65,7 @@ import dev.ondt.zulix.ui.components.LoadingSpinner
 import dev.ondt.zulix.ui.components.MenuAction
 import dev.ondt.zulix.ui.components.NoticeMargin
 import dev.ondt.zulix.ui.components.PageTopBar
+import dev.ondt.zulix.ui.components.animatedRow
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.components.noticeRoomOnceShown
@@ -243,7 +244,7 @@ fun DraftsContent(
 }
 
 private fun LazyListScope.drafts(drafts: List<Draft>, row: @Composable (Draft, Modifier) -> Unit) =
-    items(drafts, key = { it.id }, contentType = { "draft" }) { row(it, Modifier.animateItem()) }
+    items(drafts, key = { it.id }, contentType = { "draft" }) { row(it, animatedRow()) }
 
 /**
  * [text] as a message, once [render] has it. If that comes while the text shows, it waits until

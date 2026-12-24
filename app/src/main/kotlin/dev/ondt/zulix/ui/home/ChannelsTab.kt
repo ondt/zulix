@@ -70,6 +70,7 @@ import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.Mark
 import dev.ondt.zulix.ui.components.MentionMark
 import dev.ondt.zulix.ui.components.UnreadCount
+import dev.ondt.zulix.ui.components.animatedRow
 import dev.ondt.zulix.ui.components.channelPresses
 import dev.ondt.zulix.ui.components.foldLabel
 import dev.ondt.zulix.ui.components.foldState
@@ -162,7 +163,7 @@ internal fun ChannelsTab(
                 val isFolded = hasHeading && query.isEmpty() && key in folded
                 if (hasHeading) {
                     item(key = key, contentType = "section") {
-                        SectionHeading(group, isFolded, canFold = query.isEmpty(), Modifier.animateItem()) {
+                        SectionHeading(group, isFolded, canFold = query.isEmpty(), animatedRow()) {
                             viewModel.setFolded(group.section, !isFolded)
                         }
                     }
@@ -180,7 +181,7 @@ internal fun ChannelsTab(
                 (if (canCreate) listOf(null) else emptyList()) + found,
                 key = { it?.id ?: "create" },
                 contentType = { if (it == null) "create" else "other" },
-                modifier = { Modifier.animateItem() },
+                modifier = { animatedRow() },
             ) { channel, shapes ->
                 when {
                     channel == null -> CreateRow(shapes, notYet)
@@ -219,7 +220,7 @@ private fun LazyListScope.channels(
         if (hidesInactive) group.active + null else group.active + group.inactive,
         key = { it?.channel?.id ?: "inactive ${group.section.key}" },
         contentType = { if (it == null) "inactive" else "channel" },
-        modifier = { Modifier.animateItem() },
+        modifier = { animatedRow() },
     ) { channel, shapes ->
         if (channel == null) InactiveRow(group.inactive.size, shapes, onExpand) else row(channel, shapes)
     }

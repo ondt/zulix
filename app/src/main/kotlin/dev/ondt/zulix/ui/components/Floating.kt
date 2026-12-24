@@ -25,7 +25,7 @@ val FloatingElevation = 6.dp
 /** Above and below what's in a [FloatingNote]. */
 val FloatingPadding = 8.dp
 
-/** The floating button grows from its middle where it [isShown], and shrinks away where not, as Material has it. */
+/** A floating button grows from its middle where it [isShown], and shrinks away where not, as Material has it. */
 @Composable
 fun FloatingButtonVisibility(isShown: Boolean, modifier: Modifier = Modifier, button: @Composable () -> Unit) {
     val motion = MaterialTheme.motionScheme

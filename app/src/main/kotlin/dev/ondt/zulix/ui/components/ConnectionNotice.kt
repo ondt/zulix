@@ -1,9 +1,6 @@
 package dev.ondt.zulix.ui.components
 
 import androidx.annotation.StringRes
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -66,7 +63,7 @@ fun ConnectionNotice(status: ConnectionStatus, modifier: Modifier = Modifier) {
             isShown = false
         }
     }
-    AnimatedVisibility(isShown, modifier, enter = fadeIn(), exit = fadeOut()) {
+    FadeVisibility(isShown, modifier) {
         // One thing to TalkBack. It says by itself when the connection is lost, but not at each start.
         FloatingNote(Modifier.semantics(mergeDescendants = true) { if (text != R.string.updating) liveRegion = LiveRegionMode.Polite }) {
             if (text == R.string.waiting_for_network) {

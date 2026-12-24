@@ -1,14 +1,15 @@
 package dev.ondt.zulix.ui.components
 
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -50,6 +51,7 @@ fun <T : Any> DraggableColumn(
     val state = remember { DraggableRows(rows, scope) { change(it) } }
     state.show(rows)
     state.movable = movable
+    state.motion = MaterialTheme.motionScheme.defaultSpatialSpec()
     state.gap = with(LocalDensity.current) { gap.roundToPx() }
     Column(verticalArrangement = Arrangement.spacedBy(gap)) {
         state.order.forEachIndexed { index, row ->
@@ -103,6 +105,9 @@ internal class DraggableRows<T : Any>(
         private set
     var movable = 0
     var gap = 0
+
+    /** How a row glides to its place. */
+    var motion: AnimationSpec<Float> = snap()
 
     /** What [onChange] got and [show] hasn't yet. */
     private val unsaved = mutableListOf<List<T>>()
@@ -186,7 +191,7 @@ internal class DraggableRows<T : Any>(
         shift = from
         this.isLanding = isLanding
         glide = scope.launch {
-            animate(from, 0f, animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) { value, _ -> shift = value }
+            animate(from, 0f, animationSpec = motion) { value, _ -> shift = value }
             this@glide.isLanding = false
         }
     }

@@ -78,6 +78,7 @@ import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.PlainSwitch
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.ViewSheet
+import dev.ondt.zulix.ui.components.animatedRow
 import dev.ondt.zulix.ui.components.channelClickable
 import dev.ondt.zulix.ui.components.foldLabel
 import dev.ondt.zulix.ui.components.foldState
@@ -190,20 +191,20 @@ internal fun InboxTab(
                 InboxDirectHeader(
                     inbox.direct,
                     isFolded,
-                    Modifier.animateItem(),
+                    animatedRow(),
                     onFold = { lists.onFold(setOf(DIRECT_KEY), !isFolded) },
                     onMarkRead = { viewModel.markRead(inbox.direct) },
                 )
             }
             items(if (isFolded) emptyList() else inbox.direct, key = { "c" + it.conversation.key() }, contentType = { "row" }) { row ->
-                InboxRow(row, state.realm, Modifier.animateItem(), { viewModel.markRead(listOf(row)) }) {
+                InboxRow(row, state.realm, animatedRow(), { viewModel.markRead(listOf(row)) }) {
                     onNavigate(row.conversation.toScreen())
                 }
             }
         }
         for ((section, channels) in inbox.sections) {
             if (inbox.direct.isNotEmpty() || inbox.sections.size > 1) {
-                item(key = "section$section", contentType = "section") { SectionTitle(sectionName(section), Modifier.animateItem()) }
+                item(key = "section$section", contentType = "section") { SectionTitle(sectionName(section), animatedRow()) }
             }
             for (channel in channels) {
                 val key = channel.foldKey
@@ -214,14 +215,14 @@ internal fun InboxTab(
                         channel,
                         lists.touches.inbox,
                         isFolded,
-                        Modifier.animateItem(),
+                        animatedRow(),
                         onFold = { lists.onFold(setOf(key), !isFolded) },
                         onMarkRead = { viewModel.markRead(channel.topics) },
                         onNavigate,
                     )
                 }
                 items(topics, key = { "c" + it.conversation.key() }, contentType = { "row" }) { row ->
-                    InboxRow(row, state.realm, Modifier.animateItem(), { viewModel.markRead(listOf(row)) }) {
+                    InboxRow(row, state.realm, animatedRow(), { viewModel.markRead(listOf(row)) }) {
                         onNavigate(row.conversation.toScreen())
                     }
                 }

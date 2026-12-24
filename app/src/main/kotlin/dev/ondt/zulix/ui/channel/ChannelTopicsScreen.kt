@@ -66,6 +66,7 @@ import dev.ondt.zulix.ui.components.LoadingSpinner
 import dev.ondt.zulix.ui.components.NoticeMargin
 import dev.ondt.zulix.ui.components.RefreshFailed
 import dev.ondt.zulix.ui.components.ServerContent
+import dev.ondt.zulix.ui.components.animatedRow
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.components.errorMessage
@@ -493,13 +494,13 @@ private fun ChannelTopicsList(
             LazyColumn(Modifier.fillMaxSize(), listState, contentPadding = PaddingValues(top = 4.dp, bottom = bottomPadding)) {
                 for ((section, rows) in groups) {
                     item(key = section, contentType = "heading") {
-                        GroupHeading(stringResource(section.title), Modifier.animateItem())
+                        GroupHeading(stringResource(section.title), animatedRow())
                     }
                     groupItems(
                         rows,
                         key = { it.conversation.key() },
                         contentType = { if (section == TopicSection.NEW) "new" else "read" },
-                        modifier = { Modifier.animateItem() },
+                        modifier = { animatedRow() },
                     ) { row, shapes ->
                         TopicRow(
                             row,

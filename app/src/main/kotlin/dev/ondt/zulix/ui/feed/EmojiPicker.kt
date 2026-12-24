@@ -2,12 +2,8 @@ package dev.ondt.zulix.ui.feed
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -104,6 +100,7 @@ import dev.ondt.zulix.data.EmojiImages
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
+import dev.ondt.zulix.ui.components.FadeVisibility
 import dev.ondt.zulix.ui.components.FastScrollbar
 import dev.ondt.zulix.ui.components.FilterField
 import dev.ondt.zulix.ui.components.FloatingElevation
@@ -350,7 +347,11 @@ private fun EmojiTabs(categories: List<EmojiCategory>, selected: Int, onSelect: 
                         interactionSource = interactions,
                     ) {
                         val pill = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
-                        val fading by animateColorAsState(pill, if (isDragging) snap() else spring(), label = "pill")
+                        val fading by animateColorAsState(
+                            pill,
+                            if (isDragging) snap() else MaterialTheme.motionScheme.defaultEffectsSpec(),
+                            label = "pill",
+                        )
                         Box(
                             Modifier.size(pillWidth, PILL_HEIGHT).clip(CircleShape)
                                 // A fade would trail behind the finger.
@@ -570,8 +571,8 @@ internal fun EmojiName(emoji: Emoji?, realm: RealmState, modifier: Modifier, onD
         delay(3.seconds)
         onDone()
     }
-    AnimatedVisibility(emoji != null, modifier.fillMaxWidth(), enter = fadeIn(), exit = fadeOut()) {
-        val shown = emoji ?: last ?: return@AnimatedVisibility
+    FadeVisibility(emoji != null, modifier.fillMaxWidth()) {
+        val shown = emoji ?: last ?: return@FadeVisibility
         Surface(color = MaterialTheme.colorScheme.surfaceContainerHighest, shadowElevation = FloatingElevation) {
             Row(
                 Modifier.heightIn(min = 56.dp).padding(horizontal = SheetMargin, vertical = 8.dp),

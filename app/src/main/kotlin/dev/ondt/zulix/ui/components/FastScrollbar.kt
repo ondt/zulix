@@ -1,8 +1,5 @@
 package dev.ondt.zulix.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -76,12 +73,7 @@ fun FastScrollbar(state: LazyGridState, label: (firstVisibleIndex: Int) -> Strin
         }
         val y = if (dragging) dragY else progress * track
 
-        AnimatedVisibility(
-            shown && scrollable,
-            Modifier.offset { IntOffset(0, y.roundToInt()) }.align(Alignment.TopEnd),
-            enter = fadeIn(),
-            exit = fadeOut(),
-        ) {
+        FadeVisibility(shown && scrollable, Modifier.offset { IntOffset(0, y.roundToInt()) }.align(Alignment.TopEnd)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
                 if (dragging) {
                     FloatingNote { Text(label(state.firstVisibleItemIndex), style = MaterialTheme.typography.titleSmall, maxLines = 1) }

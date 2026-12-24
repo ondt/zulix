@@ -49,6 +49,7 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.ChoiceGroup
 import dev.ondt.zulix.ui.components.FloatingElevation
+import dev.ondt.zulix.ui.components.animatedTile
 import dev.ondt.zulix.ui.components.holdScroll
 import dev.ondt.zulix.ui.components.isLargeFont
 import sh.calvin.reorderable.ReorderableItem
@@ -102,7 +103,7 @@ private fun Tiles(
         horizontalArrangement = Arrangement.spacedBy(TileGap),
     ) {
         items(tools, key = { it }) { tool ->
-            ReorderableItem(order, tool) { isDragging ->
+            ReorderableItem(order, tool, animateItemModifier = animatedTile()) { isDragging ->
                 val interactions = remember { MutableInteractionSource() }
                 val index = tools.indexOf(tool)
                 fun move(to: Int): Boolean {
@@ -153,7 +154,7 @@ private fun Tile(
     onClick: () -> Unit,
     modifier: Modifier,
 ) {
-    val scale by animateFloatAsState(if (isDragging) 1.08f else 1f, label = "lift")
+    val scale by animateFloatAsState(if (isDragging) 1.08f else 1f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "lift")
     val shape = MaterialTheme.shapes.large
     val colors = MaterialTheme.colorScheme
     Column(

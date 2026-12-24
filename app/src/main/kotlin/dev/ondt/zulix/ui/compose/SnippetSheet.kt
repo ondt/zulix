@@ -48,6 +48,7 @@ import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.ServerRequest
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
+import dev.ondt.zulix.ui.components.animatedRow
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.rememberFullSheetState
@@ -183,7 +184,7 @@ private fun SnippetList(
         GroupNote(stringResource(R.string.snippets_empty))
     }
     LazyColumn(Modifier.weight(1f, fill = false)) {
-        groupItems(shown, key = { it.id }, modifier = { Modifier.animateItem() }) { snippet, shapes ->
+        groupItems(shown, key = { it.id }, modifier = { animatedRow() }) { snippet, shapes ->
             GroupRow(
                 onClick = { onPick(snippet) },
                 onClickLabel = stringResource(R.string.snippet_insert),

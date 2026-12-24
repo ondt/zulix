@@ -64,7 +64,7 @@ fun <T> LazyListScope.groupItems(
     rows: List<T>,
     key: ((T) -> Any)? = null,
     contentType: (T) -> Any? = { null },
-    modifier: LazyItemScope.() -> Modifier = { Modifier },
+    modifier: @Composable LazyItemScope.() -> Modifier = { Modifier },
     row: @Composable (T, ListItemShapes) -> Unit,
 ) = itemsIndexed(rows, key?.let { { _, item -> it(item) } }, { _, item -> contentType(item) }) { index, item ->
     val below = if (index == rows.lastIndex) GroupMargin else ListItemDefaults.SegmentedGap

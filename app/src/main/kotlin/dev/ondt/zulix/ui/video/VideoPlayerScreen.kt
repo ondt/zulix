@@ -7,9 +7,6 @@ import android.content.Context
 import android.content.pm.ActivityInfo
 import android.util.Log
 import androidx.annotation.OptIn
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -72,6 +69,7 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.data.Media3
 import dev.ondt.zulix.data.MediaClient
 import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.components.FadeVisibility
 import dev.ondt.zulix.ui.image.ViewerButton
 import kotlinx.coroutines.delay
 import okhttp3.OkHttpClient
@@ -143,7 +141,7 @@ fun VideoPlayerScreen(url: String, title: String, onBack: () -> Unit, onOpenExte
             !model.isPrepared || model.isBuffering ->
                 CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
         }
-        AnimatedVisibility(controlsShown, Modifier.fillMaxSize(), enter = fadeIn(), exit = fadeOut()) {
+        FadeVisibility(controlsShown, Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize()) {
                 Row(
                     Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.5f))
