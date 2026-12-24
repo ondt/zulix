@@ -48,6 +48,7 @@ internal fun writingNotices(
             notices += if (realm.canRead(channel)) {
                 val checks = writing.box.checks
                 checks.offer(
+                    text,
                     key,
                     Notice.Kind.ERROR,
                     R.drawable.ic_symbol_notifications_off,
@@ -82,7 +83,7 @@ internal fun writingNotices(
         val icon = R.drawable.ic_symbol_check
         notices += if (channel != null && realm.canResolveTopics(channel)) {
             val label = R.string.notice_unresolve
-            writing.box.checks.offer(topic, Notice.Kind.WARNING, icon, resolved, label, R.string.unseen_unresolve, close) {
+            writing.box.checks.offer(text, topic, Notice.Kind.WARNING, icon, resolved, label, R.string.unseen_unresolve, close) {
                 writing.unresolve(topic)
             }
         } else {
@@ -128,7 +129,8 @@ internal fun writingNotices(
 
         is BoxNotice.SentToMuted -> if (notice.topic == to) {
             notices += writing.box.checks.offer(
-                "muted",
+                text,
+                "muted" to notice.topic,
                 Notice.Kind.WARNING,
                 R.drawable.ic_symbol_notifications_off,
                 AnnotatedString(stringResource(R.string.sent_to_muted)),

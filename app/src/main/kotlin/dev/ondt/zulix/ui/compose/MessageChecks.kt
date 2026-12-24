@@ -3,8 +3,10 @@ package dev.ondt.zulix.ui.compose
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -25,6 +27,7 @@ import dev.ondt.zulix.core.session.topicProblem
 import dev.ondt.zulix.ui.components.ServerRequest
 import dev.ondt.zulix.ui.components.errorMessage
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.io.IOException
 import java.time.Instant
@@ -100,17 +103,35 @@ class MessageChecks(
     private val scope: CoroutineScope,
     private val newRequest: (Int) -> ServerRequest,
 ) {
-    private val requests = mutableStateMapOf<Any, ServerRequest>()
+    private data class Offered(val message: MessageText, val key: Any)
 
-    /** Does what the notice [key] offers. [failure] is the text for when it fails after the screen was left. */
-    internal fun start(key: Any, @StringRes failure: Int, request: suspend () -> Unit) {
-        val shown = requests.getOrPut(key) { newRequest(failure) }
-        shown.reset()
-        shown.start(request)
+    private val requests = mutableStateMapOf<Offered, ServerRequest>()
+
+    /**
+     * Does what the notice [key] above [message] offers. [failure] is the text for when it fails after the screen was left,
+     * or once another text took the place of this one.
+     */
+    internal fun start(message: MessageText, key: Any, @StringRes failure: Int, request: suspend () -> Unit) {
+        val offered = Offered(message, key)
+        requests[offered]?.let {
+            it.reset()
+            return it.start(request)
+        }
+        newRequest(failure).also { requests[offered] = it }.start(request)
+        val turn = message.turn
+        scope.launch {
+            snapshotFlow { message.turn != turn }.first { it }
+            forget(message, key)
+        }
     }
 
-    internal fun isRunning(key: Any) = requests[key]?.isRunning == true
-    internal fun error(key: Any): Throwable? = requests[key]?.error
+    /** The notice [key] above [message] is gone, and what became of its request with it. */
+    internal fun forget(message: MessageText, key: Any) {
+        requests.remove(Offered(message, key))?.close()
+    }
+
+    internal fun isRunning(message: MessageText, key: Any) = requests[Offered(message, key)]?.isRunning == true
+    internal fun error(message: MessageText, key: Any): Throwable? = requests[Offered(message, key)]?.error
 
     internal suspend fun subscribe(channel: Channel) = session.api.subscribe(channel.name)
 
@@ -219,6 +240,7 @@ internal fun checkNotices(
                 val notice = stringResource(R.string.reader_not_subscribed, shown).withBold(name)
                 if (realm.canSubscribeOthers(channel)) {
                     checks.offer(
+                        message,
                         warning,
                         Notice.Kind.WARNING,
                         R.drawable.ic_symbol_person_off,
@@ -259,9 +281,10 @@ internal fun checkNotices(
     return notices
 }
 
-/** A notice with a button [label] for [request]. If that fails, the notice says why. */
+/** A notice above [message] with a button [label] for [request]. If that fails, the notice says why. */
 @Composable
 internal fun MessageChecks.offer(
+    message: MessageText,
     key: Any,
     kind: Notice.Kind,
     @DrawableRes icon: Int,
@@ -272,14 +295,23 @@ internal fun MessageChecks.offer(
     onClose: (() -> Unit)?,
     request: suspend () -> Unit,
 ): Notice {
-    val error = error(key)
+    // An error that was on the screen is over with its notice, also when that goes by itself.
+    DisposableEffect(message, key) {
+        onDispose { if (error(message, key) != null) forget(message, key) }
+    }
+    val error = error(message, key)
     return Notice(
         key,
         if (error == null) kind else Notice.Kind.ERROR,
         icon,
         error?.let { AnnotatedString(errorMessage(it)) } ?: text,
-        listOf(stringResource(label) to { start(key, failure, request) }),
-        isRunning(key),
-        onClose,
+        listOf(stringResource(label) to { start(message, key, failure, request) }),
+        isRunning(message, key),
+        onClose?.let { close ->
+            {
+                forget(message, key)
+                close()
+            }
+        },
     )
 }
