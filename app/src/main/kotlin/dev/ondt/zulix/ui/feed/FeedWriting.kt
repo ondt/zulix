@@ -37,6 +37,7 @@ import dev.ondt.zulix.ui.compose.QuotedMessage
 import dev.ondt.zulix.ui.compose.SendToForm
 import dev.ondt.zulix.ui.compose.SendToForms
 import dev.ondt.zulix.ui.compose.SuggestionData
+import dev.ondt.zulix.ui.compose.emojiNames
 import dev.ondt.zulix.ui.compose.forwarded
 import dev.ondt.zulix.ui.compose.quoted
 import kotlinx.coroutines.CoroutineScope
@@ -118,7 +119,7 @@ class FeedWriting(
     private val account = login.account
 
     /** Saved in the draft [draftId] as you type. */
-    val text = MessageText(uploads)
+    val text = MessageText(uploads) { session.emojiNames() }
 
     /** With no [conversation], one has yet to be chosen. */
     private class Recipient(val conversation: Conversation?, val isPicked: Boolean = true)

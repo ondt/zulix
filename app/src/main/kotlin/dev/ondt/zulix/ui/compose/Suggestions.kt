@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -73,6 +74,18 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
+/** As [SuggestionData.emojiNames], from what the session has without fetching anything. */
+internal fun ZulipSession.emojiNames(): Map<String, Emoji> =
+    lastPickerEmoji.orEmpty().standardByName() + state.value?.customByName().orEmpty()
+
+private fun List<EmojiSection>.standardByName(): Map<String, Emoji> =
+    allChoices().filter { it.emoji.type != Emoji.CUSTOM }.flatMap { choice ->
+        choice.names.map { it to Emoji(choice.emoji.type, choice.emoji.code, it) }
+    }.toMap()
+
+private fun RealmState.customByName(): Map<String, Emoji> =
+    customEmoji.values.filter { it.isActive }.associate { it.name to Emoji(Emoji.CUSTOM, it.id, it.name) }
+
 /**
  * What suggestions need from the server or the saved messages, fetched once they do. A view model holds it.
  * [recentSenders] are those who wrote in the conversation, the last first.
@@ -91,6 +104,17 @@ class SuggestionData(
     private var sections by mutableStateOf<List<EmojiSection>?>(session.lastPickerEmoji)
     private val fetched = HashSet<Any>()
 
+    /** The standard emoji by all their names. */
+    private val standardEmoji by derivedStateOf { sections.orEmpty().standardByName() }
+
+    internal val hasEmoji get() = sections != null
+
+    /** What the server takes for an emoji, by its name. Your organization's come before others with the same name. */
+    internal fun emojiNames(realm: RealmState): Map<String, Emoji> = standardEmoji + realm.customByName()
+
+    /** Fetches the names of standard emoji if they aren't there yet. */
+    internal fun loadEmoji() = fetch("emoji") { sections = session.emojiSections() }
+
     /** Starts to fetch what [query] needs and isn't there yet. */
     internal fun prepare(query: Query, realm: RealmState) = when (query.kind) {
         Query.Kind.MENTION, Query.Kind.SILENT_MENTION -> {
@@ -108,7 +132,7 @@ class SuggestionData(
             fetch("topics ${channel.id}") { session.refreshTopicList(channel.id) }
         }
 
-        Query.Kind.EMOJI -> fetch("emoji") { sections = session.emojiSections() }
+        Query.Kind.EMOJI -> loadEmoji()
 
         Query.Kind.CHANNEL, Query.Kind.COMMAND, Query.Kind.LANGUAGE, Query.Kind.TIME -> Unit
     }

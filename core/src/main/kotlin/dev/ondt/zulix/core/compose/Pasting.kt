@@ -27,7 +27,7 @@ fun RealmState.pasted(text: String, html: String?, into: Writing, realmUrl: Stri
     val address = text.trim()
     val isAddress = ADDRESS.matches(address)
     if (isAddress && (isAtLinkAddress(into.text, into.start) || into.selected.isNotBlank())) return null
-    if (isInCode(into.text, into.start) || isInCodeSpan(into.text, into.start)) return null
+    if (isCodeAt(into.text, into.start)) return null
     if (isAddress) return conversationSyntax(address, realmUrl)?.let { "$it " } ?: linkifiers.withoutAddresses(text)
     val formatted = if (html.isNullOrEmpty()) null else markdownFromHtml(html, text, realmUrl).ifEmpty { null }
     return linkifiers.withoutAddresses(formatted ?: text) ?: formatted?.takeIf { it != text }

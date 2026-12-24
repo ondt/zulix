@@ -40,7 +40,7 @@ fun findFileLinks(text: String, realmUrl: String): List<Pair<IntRange, FileLink>
         val (mark, label, url) = match.destructured
         val isUpload = url.startsWith(UPLOADS) ||
             (UPLOADS in url && url.substringBefore(UPLOADS).let { it.count { char -> char == '/' } == 2 && isSameOrigin(it, realmUrl) })
-        if (!isUpload || isInCode(text, match.range.first) || isInCodeSpan(text, match.range.first)) return@mapNotNull null
+        if (!isUpload || isCodeAt(text, match.range.first)) return@mapNotNull null
         match.range to FileLink(label, url, mark.isNotEmpty())
     }.toList()
 }

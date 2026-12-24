@@ -12,6 +12,12 @@ class Emoji(val type: String, val code: String, val name: String) {
     /** The characters to draw, or null for an emoji that's an image. */
     val text: String? get() = if (type == UNICODE) emojiText(code) else null
 
+    /**
+     * How it's written in a message: as its characters, which the server turns into the same emoji, or else as `:name:`.
+     * The asterisk's key starts with one that would make what's between two of them italic.
+     */
+    val written: String get() = text?.takeIf { code != ASTERISK_KEY } ?: ":$name:"
+
     override fun equals(other: Any?) = other is Emoji && other.type == type && other.code == code
     override fun hashCode() = 31 * type.hashCode() + code.hashCode()
     override fun toString() = ":$name:"
@@ -22,6 +28,8 @@ class Emoji(val type: String, val code: String, val name: String) {
 
         /** Just the Zulip logo, which comes with the server. */
         const val EXTRA = "zulip_extra_emoji"
+
+        private const val ASTERISK_KEY = "002a-20e3"
         val zulip = Emoji(EXTRA, "zulip", "zulip")
 
         /** The web app's short list. */
@@ -40,10 +48,37 @@ class Emoji(val type: String, val code: String, val name: String) {
 /** Turns "1f468-200d-1f4bb" into 👨‍💻, or null if it isn't a list of codepoints. */
 fun emojiText(code: String): String? {
     val codepoints = code.split('-').map { it.toIntOrNull(16)?.takeIf(Character::isValidCodePoint) ?: return null }
-    val text = buildString { codepoints.forEach(::appendCodePoint) }
-    // A lone symbol such as ❤ needs a variation selector, or the system may draw it as plain text.
-    return if (codepoints.size == 1 && codepoints[0] < 0x1F000) "$text\uFE0F" else text
+    return buildString {
+        codepoints.forEachIndexed { index, codepoint ->
+            appendCodePoint(codepoint)
+            val next = codepoints.getOrNull(index + 1)
+            // Without a variation selector it's plain text, to the phone's fonts and to the server alike. Zulip's codes leave it out.
+            if (next == KEYCAP || (codepoint in textByDefault && next !in SKIN_TONES)) append(EMOJI_LOOK)
+        }
+    }
 }
+
+private const val EMOJI_LOOK = '\uFE0F'
+private fun String.withoutLook() = replace("$EMOJI_LOOK", "")
+private const val KEYCAP = 0x20E3
+private val SKIN_TONES = 0x1F3FB..0x1F3FF
+
+/** The emoji that Unicode shows as text unless told otherwise (emoji-data.txt, those that aren't Emoji_Presentation). */
+private val textByDefault: Set<Int> by lazy {
+    TEXT_BY_DEFAULT.split(' ').flatMapTo(HashSet()) {
+        it.substringBefore('-').toInt(16)..it.substringAfter('-').toInt(16)
+    }
+}
+
+private const val TEXT_BY_DEFAULT =
+    "a9 ae 203c 2049 2122 2139 2194-2199 21a9-21aa 2328 23cf 23ed-23ef 23f1-23f2 23f8-23fa 24c2 25aa-25ab 25b6 25c0 " +
+        "25fb-25fc 2600-2604 260e 2611 2618 261d 2620 2622-2623 2626 262a 262e-262f 2638-263a 2640 2642 265f-2660 2663 " +
+        "2665-2666 2668 267b 267e 2692 2694-2697 2699 269b-269c 26a0 26a7 26b0-26b1 26c8 26cf 26d1 26d3 26e9 26f0-26f1 " +
+        "26f4 26f7-26f9 2702 2708-2709 270c-270d 270f 2712 2714 2716 271d 2721 2733-2734 2744 2747 2763-2764 27a1 " +
+        "2934-2935 2b05-2b07 3030 303d 3297 3299 1f170-1f171 1f17e-1f17f 1f202 1f237 1f321 1f324-1f32c 1f336 1f37d " +
+        "1f396-1f397 1f399-1f39b 1f39e-1f39f 1f3cb-1f3ce 1f3d4-1f3df 1f3f3 1f3f5 1f3f7 1f43f 1f441 1f4fd 1f549-1f54a " +
+        "1f56f-1f570 1f573-1f579 1f587 1f58a-1f58d 1f590 1f5a5 1f5a8 1f5b1-1f5b2 1f5bc 1f5c2-1f5c4 1f5d1-1f5d3 " +
+        "1f5dc-1f5de 1f5e1 1f5e3 1f5e8 1f5ef 1f5f3 1f5fa 1f6cb 1f6cd-1f6cf 1f6e0-1f6e5 1f6e9 1f6f0 1f6f3"
 
 /**
  * One of the looks the server offers for standard emoji, such as "google" or "twitter",
@@ -125,6 +160,7 @@ fun List<EmojiChoice>.search(query: String, preferred: Set<Emoji> = emptySet()):
     val cleaned = query.trim().trim(':').lowercase()
     if (cleaned.isEmpty()) return this
     val terms = cleaned.split(' ')
+    val characters = cleaned.withoutLook()
     val wanted = cleaned.replace(' ', '_')
 
     class Found(val choice: EmojiChoice, val name: String) {
@@ -132,8 +168,8 @@ fun List<EmojiChoice>.search(query: String, preferred: Set<Emoji> = emptySet()):
     }
     val found = flatMap { choice ->
         val byName = choice.names.firstOrNull { name -> terms.all { it in name } }?.let { Found(choice, it) }
-        val literal = choice.emoji.text?.removeSuffix("\uFE0F")
-        val byEmoji = Found(choice, choice.names.first()).takeIf { literal != null && literal in cleaned }
+        val literal = choice.emoji.text?.withoutLook()
+        val byEmoji = Found(choice, choice.names.first()).takeIf { literal != null && literal in characters }
         listOfNotNull(byName, byEmoji)
     }
 

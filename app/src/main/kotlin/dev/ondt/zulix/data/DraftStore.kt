@@ -16,6 +16,7 @@ import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.api.meansNotDone
 import dev.ondt.zulix.core.content.MessageContent
 import dev.ondt.zulix.core.model.Conversation
+import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.ScheduledMessage
 import dev.ondt.zulix.core.session.MessageEdit
@@ -396,10 +397,10 @@ class DraftStore @Inject constructor(
 
     private val edits = ConcurrentHashMap<Long, MessageText>()
 
-    /** What you typed in [edit], which starts as the message's Markdown. Every screen with the edit shares it. */
-    fun editText(edit: MessageEdit): MessageText {
+    /** What you typed in [edit], which starts as the message's Markdown, with the emoji of [emojiNames]. Every screen with the edit shares it. */
+    fun editText(edit: MessageEdit, emojiNames: () -> Map<String, Emoji>): MessageText {
         val source = edit.source ?: return MessageText(uploads)
-        return edits.getOrPut(edit.id) { MessageText(uploads, source) }
+        return edits.getOrPut(edit.id) { MessageText(uploads, source, emojiNames) }
     }
 
     /** Whether giving up [edit] loses nothing. */

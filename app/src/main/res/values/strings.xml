@@ -816,6 +816,8 @@
     <string name="compose_keyboard">Keyboard</string>
     <string name="compose_formatting">Formatting</string>
     <string name="compose_emoji">Add emoji</string>
+    <!-- For TalkBack, which can't read emoji that are pictures: which ones the text of the message has. -->
+    <string name="emoji_in_text">With the emoji <xliff:g id="names">%s</xliff:g></string>
     <string name="compose_expand">Expand</string>
     <string name="compose_collapse">Make smaller</string>
     <string name="compose_backspace">Backspace</string>

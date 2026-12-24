@@ -217,6 +217,12 @@ fun MessageBox(
     var openMenuOf by remember { mutableStateOf<Char?>(null) }
     var renamed by remember { mutableStateOf<AttachedFile?>(null) }
     val waitsFor = whyNotSendable(message) ?: use.waitsFor
+    val emojiNames = remember(suggestions, realm.customEmoji, suggestions.hasEmoji) { suggestions.emojiNames(realm) }
+    LaunchedEffect(message, emojiNames) { message.knowEmoji(emojiNames) }
+    LaunchedEffect(message, suggestions) {
+        snapshotFlow { ':' in text.text }.first { it }
+        suggestions.loadEmoji()
+    }
 
     fun openKeyboard() {
         staysClosed = false
@@ -254,7 +260,7 @@ fun MessageBox(
 
     fun pickEmoji(it: Emoji) {
         if (state.finding == null) return
-        message.insertEmoji(it.name)
+        message.insertEmoji(it)
         stopFinding()
     }
 
@@ -304,7 +310,7 @@ fun MessageBox(
         } else if (widget != null && use.sendIcon == null && text.text.substring(query.end).isBlank()) {
             openForm(widget)
         } else {
-            text.complete(query, it)
+            if (it is Suggestion.AnEmoji) message.insertEmoji(it.emoji, query.start, query.end) else text.complete(query, it)
             checks.onPicked(message, it)
             state.asksToGoOn = it is Suggestion.InChannel
         }
@@ -557,6 +563,9 @@ fun MessageBox(
             val fileCount = message.shownFiles.size
             val files = if (fileCount == 0) null else pluralStringResource(R.plurals.files_in_text, fileCount, fileCount)
             val clipboard = LocalClipboard.current
+            val pictures = message.shownEmoji.filter { it.emoji.text == null }.map { it.emoji.name }.distinct()
+            val pictureNames = if (pictures.isEmpty()) null else stringResource(R.string.emoji_in_text, pictures.joinToString())
+            val inText = listOfNotNull(files, pictureNames).joinToString().ifEmpty { null }
             ShowAddedFiles(message, { layout?.invoke() }, scroll)
             CompositionLocalProvider(LocalClipboard provides remember(clipboard, message) { MessageClipboard(clipboard, message) }) {
                 BasicTextField(
@@ -574,7 +583,7 @@ fun MessageBox(
                         }
                         .semantics {
                             contentDescription = use.label
-                            if (files != null) stateDescription = files
+                            if (inText != null) stateDescription = inText
                         },
                     readOnly = use.isReadOnly,
                     inputTransformation = help,
@@ -612,6 +621,15 @@ fun MessageBox(
                         }
                         Box(Modifier.padding(padding)) {
                             field()
+                            EmojiPictures(
+                                message,
+                                sizes,
+                                { layout?.invoke() },
+                                scroll,
+                                typed,
+                                realm,
+                                Modifier.matchParentSize(),
+                            )
                             FilePills(
                                 message,
                                 sizes,
@@ -777,7 +795,7 @@ fun MessageBox(
         stringResource(R.string.link_add),
     ) { text.insertTime(timeMarkdown(it), state.timeQuery) }
     if (showsEmojiSheet) {
-        EmojiPickerSheet(realm, emptySet(), emoji, { message.insertEmoji(it.name) }) { showsEmojiSheet = false }
+        EmojiPickerSheet(realm, emptySet(), emoji, { message.insertEmoji(it) }) { showsEmojiSheet = false }
     }
 }
 

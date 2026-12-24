@@ -93,16 +93,18 @@ import dev.ondt.zulix.ui.components.FloatingElevation
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import kotlin.math.roundToInt
 
-/** Has nothing to see. Every file's character in it is as wide as it's high. */
+/** Has nothing to see. The character of every file and emoji in it is as wide as it's high. */
 private val FileSpace = FontFamily(Font(R.font.file_space))
 
-/** How big the pills of files are, which the text has to know to leave room for them. */
+/** How big the pills of files and the emoji are, which the text has to know to leave room for them. */
 @Stable
 internal class PillSizes(
     private val density: Density,
     private val measurer: TextMeasurer,
     private val style: TextStyle,
-    private val lineHeight: Float,
+    val lineHeight: Float,
+    /** What the text looks like. */
+    private val text: TextStyle,
     /** Of the text. */
     private val width: Int,
 ) {
@@ -128,8 +130,23 @@ internal class PillSizes(
         )
     }
 
+    /** That of an emoji the phone draws, with the space it has on its sides. */
+    val emojiWidth: Float = measurer.measure("😀", text, maxLines = 1, softWrap = false).size.width.toFloat()
+
+    /** Of a picture beside those. */
+    val emojiSide = emojiWidth * PICTURE_PART
+
+    val emojiSpace = lineHeight.let {
+        SpanStyle(
+            Color.Transparent,
+            with(density) { it.toSp() },
+            fontFamily = FileSpace,
+            textGeometricTransform = TextGeometricTransform(scaleX = emojiWidth / it),
+        )
+    }
+
     override fun equals(other: Any?) = other is PillSizes && other.density == density && other.style == style &&
-        other.lineHeight == lineHeight && other.width == width
+        other.lineHeight == lineHeight && other.text == text && other.width == width
 
     override fun hashCode() = width
 }
@@ -140,12 +157,12 @@ internal fun rememberPillSizes(text: TextStyle, width: Int): PillSizes {
     val measurer = rememberTextMeasurer()
     val style = MaterialTheme.typography.labelLarge
     val lineHeight = with(density) { text.lineHeight.toPx() }
-    return remember(density, measurer, style, lineHeight, width) { PillSizes(density, measurer, style, lineHeight, width) }
+    return remember(density, measurer, style, lineHeight, text, width) { PillSizes(density, measurer, style, lineHeight, text, width) }
 }
 
 /**
- * Shows mentions and links in [color] while they're written, and leaves room for the files. It reads their [sizes] as
- * state, since a field with another look starts its input again, which opens the keyboard.
+ * Shows mentions and links in [color] while they're written, and leaves room for the files and emoji. It reads their
+ * [sizes] as state, since a field with another look starts its input again, which opens the keyboard.
  */
 internal class WrittenLook(private val message: MessageText, private val color: Color, private val sizes: () -> PillSizes) :
     OutputTransformation {
@@ -154,11 +171,15 @@ internal class WrittenLook(private val message: MessageText, private val color: 
         val text = asCharSequence()
         for (match in NAMED.findAll(text)) addStyle(SpanStyle(color), match.range.first, match.range.last + 1)
         for (index in text.indices) {
+            if (message.emoji(text[index]) != null) addStyle(sizes.emojiSpace, index, index + 1)
             val file = message.file(text[index]) ?: continue
             addStyle(sizes.space(file, isAloneOnLine(text, index)), index, index + 1)
         }
     }
 }
+
+/** The part of an emoji's width that the phone's font draws in. */
+private const val PICTURE_PART = 0.94f
 
 /** In sp, so that they grow with the text. */
 private val PillIcon = 20.sp

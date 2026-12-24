@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Writes app/src/main/res/font/file_space.ttf, the font that makes room for a file in the message box.
+"""Writes app/src/main/res/font/file_space.ttf, the font that makes room for files and emoji in the message box.
 
-Its private use characters U+E100 to U+E1FF, each standing for one file, all have the same empty glyph,
-exactly 1 em wide and 1 em high. The box sets its size and width, and draws the file there.
+Its private use characters U+E100 to U+E1FF, each standing for one file, and U+E200 to U+E2FF, each standing
+for one emoji, all have the same empty glyph, exactly 1 em wide and 1 em high. The box sets its size and
+width, and draws the file or emoji there.
 
 Needs fontTools:
     nix shell --impure --expr 'with (builtins.getFlake "nixpkgs").legacyPackages.${builtins.currentSystem};
@@ -19,7 +20,7 @@ ASCENT = 750
 
 font = FontBuilder(EM, isTTF=True)
 font.setupGlyphOrder([".notdef", "file"])
-font.setupCharacterMap({code: "file" for code in range(0xE100, 0xE200)})
+font.setupCharacterMap({code: "file" for code in range(0xE100, 0xE300)})
 font.setupGlyf({".notdef": Glyph(), "file": Glyph()})
 font.setupHorizontalMetrics({".notdef": (EM, 0), "file": (EM, 0)})
 font.setupHorizontalHeader(ascent=ASCENT, descent=ASCENT - EM, lineGap=0)

@@ -51,6 +51,7 @@ import dev.ondt.zulix.ui.compose.ComposeSettings
 import dev.ondt.zulix.ui.compose.MessageText
 import dev.ondt.zulix.ui.compose.RemovedFiles
 import dev.ondt.zulix.ui.compose.SendToForms
+import dev.ondt.zulix.ui.compose.emojiNames
 import dev.ondt.zulix.ui.content.FeedChanges
 import dev.ondt.zulix.ui.widget.WidgetHost
 import kotlinx.coroutines.CancellationException
@@ -306,7 +307,7 @@ class FeedViewModel @AssistedInject constructor(
         messages = { openFeed.value.feed.state.value.messages },
         isKnownEmpty = { windowNow.isKnownEmpty },
         isEditing = { editHere(session.edits.all.value) != null },
-        edited = { editHere(session.edits.all.value)?.takeIf { it.isWritable }?.let(drafts::editText) },
+        edited = { editHere(session.edits.all.value)?.takeIf { it.isWritable }?.let(::editText) },
         uploads,
         saved = saved.get<Bundle>(WRITING)?.getString(WRITING),
         ::dialogRequest,
@@ -342,7 +343,7 @@ class FeedViewModel @AssistedInject constructor(
         session.edits.start(message)
     }
 
-    fun editText(edit: MessageEdit): MessageText = drafts.editText(edit)
+    fun editText(edit: MessageEdit): MessageText = drafts.editText(edit) { session.emojiNames() }
     fun takeEditFocus(edit: MessageEdit): Boolean = drafts.takeEditFocus(edit)
     fun saveEdit(edit: MessageEdit, text: String) = session.edits.save(edit.id, text)
     fun cancelEdit(edit: MessageEdit) = session.edits.cancel(edit.id)

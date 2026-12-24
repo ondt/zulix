@@ -202,8 +202,8 @@ internal class PasteReceiver(
         val items = (0 until clip.itemCount).map(clip::getItemAt)
         val pasted = items.mapNotNull { it.text }.joinToString("\n").ifEmpty { return rest }
         val before = message.field.writing
-        // The characters that stand for files mean nothing outside this box.
-        val text = pasted.filter { it !in FILE_CHARACTERS }
+        // The characters that stand for files and emoji mean nothing outside this box.
+        val text = pasted.filter { it !in FILE_CHARACTERS && it !in EMOJI_CHARACTERS }
         val html = items.singleOrNull()?.htmlText
         if (canUpload && text.length >= HUGE_PASTE) {
             message.notice = BoxNotice.HugePaste(text, html)
@@ -251,9 +251,13 @@ internal class MessageClipboard(private val clipboard: Clipboard, private val me
         val text = clip?.takeIf { it.itemCount == 1 }?.getItemAt(0)?.text
         val files = (text ?: "").mapNotNull { character -> message.file(character)?.let { character to it } }.toMap()
         // Where they're pasted, those on their way go on if they were cut here.
-        val id = if (files.values.any { it.link == null }) message.uploads.keepClip(text.toString(), files) else null
+        val id = if (files.values.any { it.link == null }) {
+            message.uploads.keepClip(message.withEmojiWritten(text.toString()), files)
+        } else {
+            null
+        }
         if (id == null) message.uploads.dropClip()
-        val copied = if (text != null && files.isNotEmpty()) {
+        val copied = if (text != null && text.any { it in files || message.emoji(it) != null }) {
             val copy = ClipData.newPlainText(clip.description.label, message.copied(text))
             if (id != null) copy.description.extras = PersistableBundle().apply { putString(CLIP_ID, id) }
             copy.toClipEntry()

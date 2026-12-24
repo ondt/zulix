@@ -1,5 +1,6 @@
 package dev.ondt.zulix.ui.compose
 
+import android.graphics.Paint
 import android.os.SystemClock
 import androidx.compose.foundation.text.input.TextFieldBuffer
 import androidx.compose.foundation.text.input.TextFieldState
@@ -13,11 +14,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.TextRange
 import dev.ondt.zulix.core.compose.FileLink
 import dev.ondt.zulix.core.compose.Writing
+import dev.ondt.zulix.core.compose.findEmojiNames
 import dev.ondt.zulix.core.compose.findFileLinks
 import dev.ondt.zulix.core.compose.insertFiles
 import dev.ondt.zulix.core.compose.insertLines
 import dev.ondt.zulix.core.compose.isAloneOnLine
+import dev.ondt.zulix.core.compose.isCodeAt
 import dev.ondt.zulix.core.compose.linkText
+import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.data.AttachedFile
 import dev.ondt.zulix.data.FileSource
 import dev.ondt.zulix.data.FileUploads
@@ -28,21 +32,39 @@ import dev.ondt.zulix.ui.components.ENTER_PAUSE
 /** The characters that stand for files. The font file_space.ttf has them all, with nothing to see. */
 internal val FILE_CHARACTERS = '\uE100'..'\uE1FF'
 
+/** The same for emoji, but one that's there several times has the same character each time. */
+internal val EMOJI_CHARACTERS = '\uE200'..'\uE2FF'
+
+/** An emoji that is one character of the text, and what the message has in its place. */
+internal class PlacedEmoji(val emoji: Emoji, val written: String)
+
 /** Files that left the text in one go: the text [before] that and [after] it, and where the cursor was. */
 class RemovedFiles(val files: Map<Char, AttachedFile>, val before: Writing, val after: String)
 
 /**
  * A message being written. In [field], each of its files is one character, so that it's typed around, deleted, cut and
- * undone like any other, and everything else that works with the text can leave it alone. [markdown] is the message with
- * the files' links in their place: what's sent, kept as a draft, copied and counted. Everything that needs that takes it
- * from here.
+ * undone like any other, and everything else that works with the text can leave it alone. So is each emoji written as
+ * `:name:`. [markdown] is the message with the files' links and those names in their place: what's sent, kept as a draft,
+ * copied and counted. Everything that needs that takes it from here.
  */
 @Stable
-class MessageText(val uploads: FileUploads, markdown: String = "") {
+class MessageText(
+    val uploads: FileUploads,
+    markdown: String = "",
+    /** What [knowEmoji] gets later, as far as it's known by now, so that no name shows in the first frame. */
+    private val firstEmojiNames: () -> Map<String, Emoji> = { emptyMap() },
+) {
     val field = TextFieldState()
 
     /** By their character. Those that aren't in the text now are here too, as undoing brings them back. */
     private val files = mutableStateMapOf<Char, AttachedFile>()
+
+    private val emoji = mutableStateMapOf<Char, PlacedEmoji>()
+
+    private var knownEmoji: Map<String, Emoji>? = null
+
+    /** Those the server knows by their names. */
+    private val emojiNames get() = knownEmoji ?: firstEmojiNames()
 
     /** Counts the texts that took another's place, whose files didn't leave the message. */
     internal var turn by mutableIntStateOf(0)
@@ -83,6 +105,12 @@ class MessageText(val uploads: FileUploads, markdown: String = "") {
 
     fun file(character: Char): AttachedFile? = if (character in FILE_CHARACTERS) files[character] else null
 
+    internal fun emoji(character: Char): PlacedEmoji? = if (character in EMOJI_CHARACTERS) emoji[character] else null
+
+    /** The emoji in the text that are drawn over it, in its order. */
+    internal val shownEmoji: List<PlacedEmoji>
+        get() = if (emoji.isEmpty()) emptyList() else this.field.text.mapNotNull { emoji(it) }
+
     /** The files in the text, in its order. */
     val shownFiles: List<Pair<Char, AttachedFile>>
         get() = if (files.isEmpty()) emptyList() else this.field.text.mapNotNull { character -> file(character)?.let { character to it } }
@@ -102,14 +130,29 @@ class MessageText(val uploads: FileUploads, markdown: String = "") {
     internal fun copied(text: CharSequence): String = written(text) { file -> file.link?.markdown.orEmpty() }
 
     private fun written(text: CharSequence, markdown: (AttachedFile) -> String): String {
-        if (files.isEmpty() || text.none { it in FILE_CHARACTERS }) return text.toString()
+        if (text.none { it in FILE_CHARACTERS || it in EMOJI_CHARACTERS }) return text.toString()
         return buildString {
             for (character in text) {
                 val file = file(character)
-                if (file == null) append(character) else append(markdown(file))
+                val emoji = emoji(character)
+                when {
+                    file != null -> append(markdown(file))
+
+                    emoji != null -> {
+                        // The server would take its first colon for the end of a name before it, as in 10:30:tada:.
+                        if (emoji.written.startsWith(':') && OPEN_NAME.containsMatchIn(this)) append(' ')
+                        append(emoji.written)
+                    }
+
+                    else -> append(character)
+                }
             }
         }
     }
+
+    /** [text] with its emoji as they're written, but its files still as characters. */
+    internal fun withEmojiWritten(text: CharSequence): String =
+        text.toString().let { all -> all.map { emoji(it)?.written ?: it.toString() }.joinToString("") }
 
     /** Puts another message in place of this one. */
     fun show(markdown: String) {
@@ -126,18 +169,60 @@ class MessageText(val uploads: FileUploads, markdown: String = "") {
         field.setTextAndPlaceCursorAtEnd(withFiles(markdown))
     }
 
-    /** [markdown] with the characters of its files in place of their links. */
+    /** Shows the emoji among [names] that are in the text by their names already. What's written stays the same. */
+    internal fun knowEmoji(names: Map<String, Emoji>) {
+        if (names === knownEmoji) return
+        knownEmoji = names
+        val found = placeable(field.text.toString())
+        if (found.isEmpty()) return
+        field.edit { for ((range, character) in found.asReversed()) replace(range.first, range.last + 1, character.toString()) }
+    }
+
+    /** The names of emoji in [text], and the characters to put in their place. */
+    private fun placeable(text: String): List<Pair<IntRange, Char>> {
+        val found = findEmojiNames(text)
+        if (found.isEmpty()) return emptyList()
+        val names = emojiNames
+        return found.mapNotNull { (range, name) -> names[name]?.let { characterFor(it, ":$name:", text) }?.let { range to it } }
+    }
+
+    private fun withEmoji(text: String): String {
+        val result = StringBuilder(text)
+        for ((range, character) in placeable(text).asReversed()) {
+            result.replace(range.first, range.last + 1, character.toString())
+        }
+        return result.toString()
+    }
+
+    /** The character of [new] written as [written]. Of those that were never needed again, the first makes room. */
+    private fun characterFor(new: Emoji, written: String, other: CharSequence = ""): Char? {
+        emoji.entries.find { it.value.written == written && it.value.emoji == new }?.let { return it.key }
+        val character = EMOJI_CHARACTERS.firstOrNull { it !in emoji }
+            ?: EMOJI_CHARACTERS.firstOrNull { it !in field.text && it !in other } ?: return null
+        emoji[character] = PlacedEmoji(new, written)
+        return character
+    }
+
+    /** What stands for [new] in the text at [position]: its own characters, or one that it's drawn over. */
+    private fun textOf(new: Emoji, position: Int): String {
+        val written = new.written
+        val isDrawn = written == new.text && EmojiPaint.hasGlyph(written)
+        if (isDrawn || isCodeAt(field.text.toString(), position)) return written
+        return characterFor(new, written)?.toString() ?: written
+    }
+
+    /** [markdown] with the characters of its files and emoji in place of how they're written. */
     internal fun withFiles(markdown: String): String {
         val waiting = FileUploads.pendingIn(markdown).map { (range, id, name) -> range to uploads.find(id, name) }
         val links = findFileLinks(markdown, uploads.realmUrl).map { (range, link) -> range to linked(link) }
-        if (waiting.isEmpty() && links.isEmpty()) return markdown
+        if (waiting.isEmpty() && links.isEmpty()) return withEmoji(markdown)
         val text = StringBuilder(markdown)
         // From the end, so that the places of the others stay.
         for ((range, file) in (waiting + links).sortedByDescending { it.first.first }) {
             val character = characterFor(file, markdown) ?: continue
             text.replace(range.first, range.last + 1, character.toString())
         }
-        return text.toString()
+        return withEmoji(text.toString())
     }
 
     private fun linked(link: FileLink): AttachedFile {
@@ -212,21 +297,22 @@ class MessageText(val uploads: FileUploads, markdown: String = "") {
         blocks++
     }
 
-    /** The emoji that was put in last, as it's written, until the text is changed otherwise. */
-    internal var picked: String? = null
     private var pickedAt = 0L
 
-    /** Puts `:name:` where the cursor is (emoji_picker.ts handle_status_emoji_clicked and its like in compose). */
-    internal fun insertEmoji(name: String) {
-        val written = ":$name: "
+    /** Puts [emoji] in place of what's from [start] to [end]: what's selected, unless that's given. */
+    internal fun insertEmoji(emoji: Emoji, start: Int = field.selection.min, end: Int = field.selection.max) {
+        val text = textOf(emoji, start)
         field.edit {
-            val start = selection.min
-            val before = if (start > 0 && !asCharSequence()[start - 1].isWhitespace()) " " else ""
-            replace(start, selection.max, before + written)
-            selection = TextRange(start + before.length + written.length)
+            replace(start, end, text)
+            selection = TextRange(start + text.length)
         }
-        picked = written
         pickedNow()
+    }
+
+    /** What to put in place of the `:name:` that ends at [end] of [text], and where it starts, if that's an emoji. */
+    internal fun emojiNamedBefore(text: String, end: Int): Pair<Int, String>? {
+        val (range, name) = findEmojiNames(text.substring(0, end)).lastOrNull()?.takeIf { it.first.last == end - 1 } ?: return null
+        return emojiNames[name]?.let { range.first to textOf(it, range.first) }
     }
 
     /** Something was picked, maybe with Enter. */
@@ -258,7 +344,9 @@ class MessageText(val uploads: FileUploads, markdown: String = "") {
      * The text of [clip] with characters for its files here. One that waits for a file only gets it if no other text has
      * it now.
      */
-    internal fun textOf(clip: FileUploads.Clip): String = buildString {
+    internal fun textOf(clip: FileUploads.Clip): String = withEmoji(filesOf(clip))
+
+    private fun filesOf(clip: FileUploads.Clip): String = buildString {
         for (character in clip.text) {
             val file = clip.files[character]
             val link = file?.link
@@ -303,20 +391,14 @@ class MessageText(val uploads: FileUploads, markdown: String = "") {
     val hasAllFiles: Boolean get() = shownFiles.all { it.second.link != null }
 }
 
+/** The start of what the server would read as an emoji's name. */
+private val OPEN_NAME = Regex(""":[\p{L}\p{N}_+-]+$""")
+
+/** To ask whether the phone's fonts have an emoji. */
+internal val EmojiPaint = Paint()
+
 internal val AttachedFile.isTooBig get() = tooBig != null
 private val AttachedFile.tooBig get() = (state as? UploadState.Failed)?.problem as? UploadProblem.TooBig
-
-/** Removes the whole emoji that has just been picked, at the first backspace. */
-internal fun TextFieldBuffer.removesPicked(text: MessageText): Boolean {
-    val picked = text.picked ?: return false
-    if (changes.changeCount != 1 || changes.getRange(0).length > 0 || !originalSelection.collapsed) return false
-    val gone = changes.getOriginalRange(0)
-    if (gone.length != 1 || gone.max != originalSelection.min || !originalText.substring(0, gone.max).endsWith(picked)) return false
-    val start = gone.max - picked.length
-    replace(start, gone.min, "")
-    selection = TextRange(start)
-    return true
-}
 
 /**
  * Leaves out the new line of an Enter that [takesEnter] says is for a suggestion, with what the keyboard corrected in the

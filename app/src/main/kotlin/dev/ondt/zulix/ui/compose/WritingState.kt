@@ -51,21 +51,18 @@ fun TextFieldState.insertTime(time: String, query: Query?) {
     }
 }
 
-/** Removes what's selected, or what's before the cursor: a whole `:emoji:`, or else one character. */
+/** Removes what's selected, or what's before the cursor: one character, which for some emoji is several code points. */
 fun TextFieldState.backspace() = edit {
     val until = selection.max
     val text = asCharSequence()
     val from = when {
         !selection.collapsed -> selection.min
         until == 0 -> return@edit
-        else -> EMOJI_BEFORE.find(text.substring(0, until))?.range?.first ?: text.characterBefore(until)
+        else -> text.characterBefore(until)
     }
     replace(from, until, "")
     selection = TextRange(from)
 }
-
-/** With the space that picking an emoji puts after it. After a letter or digit it's something else, such as a time. */
-private val EMOJI_BEFORE = Regex("""(?<![\p{L}\p{N}]):[\w+-]+: ?$""")
 
 /** Where the character that ends at [end] starts. An emoji can have several code points. */
 private fun CharSequence.characterBefore(end: Int): Int {
@@ -82,10 +79,8 @@ private const val LONGEST_CHARACTER = 64
 /** Puts what [suggestion] has in place of [query]. */
 fun TextFieldState.complete(query: Query, suggestion: Suggestion) = edit {
     val text = asCharSequence()
-    val isEmoji = suggestion is Suggestion.AnEmoji
-    val before = if (isEmoji && query.start > 0 && !text[query.start - 1].isWhitespace()) " " else ""
     val closing = suggestion.closing.replace(FENCE_MARK, text.substring(0, query.start).trimEnd().takeLast(FENCE_LENGTH))
-    val written = before + suggestion.insertion
+    val written = suggestion.insertion
     replace(query.start, query.end, written + closing)
     // On to the code of a block that's there already.
     val isInBlock = suggestion is Suggestion.Language && closing.isEmpty()
@@ -115,8 +110,8 @@ private val WHOLE_CHANNEL = Regex("""#\*\*[^*>\n]+\*\*$""")
 
 /**
  * What Enter does in a list, > right after a link to a channel, which then goes on with a topic, an address
- * pasted over selected words, which makes them a link, and backspace after one of [message]'s files. Enter that [takesEnter]
- * wants for a suggestion writes nothing. It looks at the text rather than at keys, as the phone's own keyboard has none.
+ * pasted over selected words, which makes them a link, the colon that ends an emoji's name, and backspace after one of
+ * [message]'s files. Enter that [takesEnter] wants for a suggestion writes nothing. It looks at the text rather than at keys, as the phone's own keyboard has none.
  */
 class WritingHelp(private val message: MessageText, private val takesEnter: () -> Boolean = { false }) : InputTransformation {
     /** Text about to be pasted, and what to write for it: this way undoing takes it back in one step. */
@@ -125,9 +120,6 @@ class WritingHelp(private val message: MessageText, private val takesEnter: () -
     override fun TextFieldBuffer.transformInput() {
         if (marksFile(message) || dropsEnter(message) || (pasting == null && leavesEnter(takesEnter))) return
         message.marked = null
-        val isDone = removesPicked(message)
-        message.picked = null
-        if (isDone) return
         pasting?.let { (pasted, written) ->
             pasting = null
             if (changes.changeCount == 1) {
@@ -157,6 +149,11 @@ class WritingHelp(private val message: MessageText, private val takesEnter: () -
         val before = asCharSequence().toString().removeRange(typedAt, typedAt + 1)
         when (now.last()) {
             '\n' -> Writing(before, typedAt).newLineInList()?.let { write(it) }
+
+            ':' -> message.emojiNamedBefore(asCharSequence().toString(), range.max)?.let { (start, emoji) ->
+                replace(start, range.max, emoji)
+                selection = TextRange(start + emoji.length)
+            }
 
             '>' -> if (WHOLE_CHANNEL.containsMatchIn(before.substring(0, typedAt))) {
                 write(Writing(before.substring(0, typedAt - 2) + ">" + before.substring(typedAt), typedAt - 1))
