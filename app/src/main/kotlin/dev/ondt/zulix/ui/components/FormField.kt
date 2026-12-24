@@ -11,6 +11,7 @@ import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SecureTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
@@ -18,6 +19,7 @@ import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TextFieldLabelPosition
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
@@ -122,14 +124,23 @@ private fun joinedShape(joinsAbove: Boolean, joinsBelow: Boolean): Shape {
     return outer.copy(top.topStart, top.topEnd, bottom.bottomEnd, bottom.bottomStart)
 }
 
-/** Material's fill, surfaceContainer, is hard to see on a dark page and can't be told from a sheet, so it's that of a [PillField]. */
+/** Whether a form is in a dialog, whose color is the one that fields have elsewhere. */
+internal val LocalIsInDialog = compositionLocalOf { false }
+
+/**
+ * Material's fill, surfaceContainer, is hard to see on a dark page and can't be told from a sheet, so it's that of a
+ * [PillField]. In a dialog only the brightest surface stands out, on dark and on light.
+ */
 @Composable
 private fun formFieldColors(): TextFieldColors {
     val colors = TextFieldDefaults.tonalColors()
-    val fill = pillFieldColor(isActive = false)
+    val isInDialog = LocalIsInDialog.current
+    val fill = if (isInDialog) MaterialTheme.colorScheme.surfaceBright else pillFieldColor(isActive = false)
+    val focused = if (isInDialog) fill else pillFieldColor(isActive = true)
     return colors.copy(
-        focusedContainerColor = pillFieldColor(isActive = true),
+        focusedContainerColor = focused,
         unfocusedContainerColor = fill,
+        errorContainerColor = focused,
         disabledContainerColor = fill.copy(alpha = colors.disabledContainerColor.alpha),
     )
 }

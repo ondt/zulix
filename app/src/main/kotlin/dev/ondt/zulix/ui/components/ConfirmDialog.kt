@@ -9,6 +9,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -34,7 +35,13 @@ fun ConfirmDialog(
 ) = AlertDialog(
     onDismissRequest = onDismiss,
     title = { Text(title) },
-    text = text?.let { { Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp), content = it) } },
+    text = text?.let {
+        {
+            CompositionLocalProvider(LocalIsInDialog provides true) {
+                Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp), content = it)
+            }
+        }
+    },
     confirmButton = {
         val color = if (isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
         RequestButton(action, isBusy, onConfirm, color = color)
