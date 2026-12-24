@@ -58,15 +58,19 @@ import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.ChannelSquare
-import dev.ondt.zulix.ui.components.FilterField
 import dev.ondt.zulix.ui.components.FormField
 import dev.ondt.zulix.ui.components.NoMatches
 import dev.ondt.zulix.ui.components.PageTopBar
+import dev.ondt.zulix.ui.components.PickField
 import dev.ondt.zulix.ui.components.PlainRow
+import dev.ondt.zulix.ui.components.ShowMarked
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.TopicCheckOutput
+import dev.ondt.zulix.ui.components.rememberEnterMark
+import dev.ondt.zulix.ui.components.rememberFilteredListState
 import dev.ondt.zulix.ui.components.rememberTopicLimit
 import dev.ondt.zulix.ui.compose.folded
+import dev.ondt.zulix.ui.compose.rank
 import dev.ondt.zulix.ui.feed.StatusEmoji
 import dev.ondt.zulix.ui.feed.StatusEmojiView
 import dev.ondt.zulix.ui.feed.statusEmojiOf
@@ -209,15 +213,40 @@ private fun RecipientPicker(
     LaunchedEffect(Unit) { focus.requestFocus() }
 
     val words = remember(query) { filterWords(query) }
-    val channels = remember(choices, words) { choices.channels.filter { it.matches(words) }.map { it.value } }
-    val people = remember(choices, words, pickedIds) {
-        choices.people.filter { it.value.id !in pickedIds && it.matches(words) }.map { it.value }
+    val channels = remember(choices, words) { choices.channels.matching(words) }
+    val people = remember(choices, words, pickedIds) { choices.people.matching(words).filter { it.value.id !in pickedIds } }
+
+    fun pick(user: User) {
+        onPick(pickedIds + user.id)
+        field.clearText()
     }
 
+    // Once you've picked someone, this is a direct message to them.
+    val shownChannels = if (pickedIds.isEmpty()) channels else emptyList()
+
+    // The best match is at the top, whichever of the two it's in.
+    fun List<Choice<*>>.bestFit() = firstOrNull()?.let { fit(it.folded, words) } ?: Int.MAX_VALUE
+    val isPeopleFirst = words.isNotEmpty() && people.bestFit() < shownChannels.bestFit()
+    val sections = if (isPeopleFirst) listOf(people, shownChannels) else listOf(shownChannels, people)
+    val found = sections.flatten().map { it.value }
+    val mark = rememberEnterMark(query)
+    val marked = found.getOrNull(mark.index)
+    val list = rememberFilteredListState(query)
+    ShowMarked(mark, list, before = if (sections[0].isNotEmpty() && mark.index >= sections[0].size) 2 else 1)
+
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterField(
+        PickField(
             field,
             stringResource(R.string.new_conversation_filter),
+            found,
+            mark,
+            {
+                if (it is Channel) {
+                    onPickChannel(it)
+                } else if (it is User) {
+                    pick(it)
+                }
+            },
             Modifier.focusRequester(focus),
         )
         if (pickedIds.isNotEmpty()) {
@@ -244,26 +273,29 @@ private fun RecipientPicker(
             }
         }
     }
-    LazyColumn(Modifier.fillMaxSize()) {
-        // Once you've picked someone, this is a direct message to them.
-        if (channels.isNotEmpty() && pickedIds.isEmpty()) {
+    LazyColumn(Modifier.fillMaxSize(), list) {
+        fun showChannels() {
+            if (shownChannels.isEmpty()) return
             item(key = "channels") { SectionTitle(stringResource(R.string.section_channels)) }
-            items(channels, key = { "c${it.id}" }) { channel ->
-                PickerRow(channel.name, { onPickChannel(channel) }) { ChannelSquare(channel, 28.dp, plainSize = 20.dp) }
+            items(shownChannels, key = { "c${it.value.id}" }) { choice ->
+                val channel = choice.value
+                PickerRow(channel.name, { onPickChannel(channel) }, takesEnter = channel === marked) {
+                    ChannelSquare(channel, 28.dp, plainSize = 20.dp)
+                }
             }
         }
+        if (!isPeopleFirst) showChannels()
         if (people.isNotEmpty()) {
             item(key = "people") { SectionTitle(stringResource(R.string.new_conversation_people)) }
-            items(people, key = { "u${it.id}" }) { user ->
-                PickerRow(user.name, {
-                    onPick(pickedIds + user.id)
-                    field.clearText()
-                }, realm.statusEmojiOf(user.id)) {
+            items(people, key = { "u${it.value.id}" }) { choice ->
+                val user = choice.value
+                PickerRow(user.name, { pick(user) }, realm.statusEmojiOf(user.id), takesEnter = user === marked) {
                     Avatar(user.avatarUrl?.let { absoluteUrl(it) }, 28.dp)
                 }
             }
         }
-        if (people.isEmpty() && (channels.isEmpty() || pickedIds.isNotEmpty())) {
+        if (isPeopleFirst) showChannels()
+        if (found.isEmpty()) {
             item(key = "none") { NoMatches() }
         }
     }
@@ -274,12 +306,30 @@ internal fun filterWords(query: String): List<String> = query.folded().split(' '
 
 internal fun Choice<*>.matches(words: List<String>) = words.all { it in folded }
 
+/** How well a name that has all of [words] fits them: the one typed in full is before one that starts so, and lower is better. */
+internal fun fit(folded: String, words: List<String>): Int {
+    val typed = words.joinToString(" ")
+    return if (folded == typed) -1 else rank(folded, typed) ?: WITHIN
+}
+
+/** That it's only somewhere in a word. */
+private const val WITHIN = 2
+
+/** Those with all of [words] in their name, the best first, and otherwise in the order they were. */
+internal fun <T> List<Choice<T>>.matching(words: List<String>): List<Choice<T>> =
+    if (words.isEmpty()) this else filter { it.matches(words) }.sortedBy { fit(it.folded, words) }
+
 @Composable
-internal fun PickerRow(name: String, onClick: () -> Unit, status: StatusEmoji? = null, icon: @Composable () -> Unit) =
-    PlainRow(onClick, icon) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(name, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            // As in the web app's typeahead_list_item.hbs.
-            if (status != null) StatusEmojiView(status)
-        }
+internal fun PickerRow(
+    name: String,
+    onClick: () -> Unit,
+    status: StatusEmoji? = null,
+    takesEnter: Boolean = false,
+    icon: @Composable () -> Unit,
+) = PlainRow(onClick, icon, takesEnter = takesEnter) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(name, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // As in the web app's typeahead_list_item.hbs.
+        if (status != null) StatusEmojiView(status)
     }
+}

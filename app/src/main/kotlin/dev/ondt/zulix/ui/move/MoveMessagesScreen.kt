@@ -42,6 +42,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -71,6 +74,8 @@ import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.ChannelField
 import dev.ondt.zulix.ui.components.ChannelPicker
 import dev.ondt.zulix.ui.components.ConfirmDialog
+import dev.ondt.zulix.ui.components.EnterIcon
+import dev.ondt.zulix.ui.components.EnterMark
 import dev.ondt.zulix.ui.components.FormField
 import dev.ondt.zulix.ui.components.JoinedFields
 import dev.ondt.zulix.ui.components.MenuGroup
@@ -83,6 +88,7 @@ import dev.ondt.zulix.ui.components.RequestErrorBanner
 import dev.ondt.zulix.ui.components.ServerRequest
 import dev.ondt.zulix.ui.components.TopicCheckOutput
 import dev.ondt.zulix.ui.components.errorMessage
+import dev.ondt.zulix.ui.components.pickFrom
 import dev.ondt.zulix.ui.components.rememberTopicLimit
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.components.withTopicCheck
@@ -255,6 +261,12 @@ private fun TopicField(
     val suggestions = remember(topics, text, isChoosing, realm.emptyTopicName) {
         if (isChoosing) realm.suggestTopics(topics, text) else emptyList()
     }
+    val pick = { topic: String ->
+        settled = topic
+        typed.setTextAndPlaceCursorAtEnd(topic)
+    }
+    // What's typed is the name, also if another only starts with it. The arrow keys can still mark one.
+    val mark = remember(text, mustExist) { EnterMark(if (mustExist) 0 else EnterMark.NONE) }
     val bringIntoView = remember { BringIntoViewRequester() }
     LaunchedEffect(suggestions.isNotEmpty()) { if (suggestions.isNotEmpty()) bringIntoView.bringIntoView() }
 
@@ -262,7 +274,8 @@ private fun TopicField(
         FormField(
             state,
             label,
-            Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { isFocused = it.isFocused },
+            Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { isFocused = it.isFocused }
+                .onPreviewKeyEvent { it.key != Key.Tab && mark.takeKey(it, suggestions.size) { mark.pickFrom(suggestions, pick) } },
             enabled = canType,
             // An empty topic has a name too.
             keepsLabelSmall = true,
@@ -287,6 +300,7 @@ private fun TopicField(
             isError = problem != null,
             inputTransformation = rememberTopicLimit(realm),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+            onKeyboardAction = { closeKeyboard -> if (!mark.pickFrom(suggestions, pick)) closeKeyboard() },
             outputTransformation = TopicCheckOutput,
             shape = shape,
         )
@@ -295,12 +309,17 @@ private fun TopicField(
                 MenuGroup(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                     suggestions.forEachIndexed { index, topic ->
                         DropdownMenuItem(
-                            onClick = {
-                                settled = topic
-                                typed.setTextAndPlaceCursorAtEnd(topic)
-                            },
+                            onClick = { pick(topic) },
                             text = { Text(topicNameText(topic, realm), fontStyle = if (topic.isEmpty()) FontStyle.Italic else null) },
                             shape = MenuDefaults.itemShape(index, suggestions.size).shape,
+                            colors = with(MaterialTheme.colorScheme) {
+                                if (index == mark.index) {
+                                    MenuDefaults.itemColors().copy(textColor = onSecondaryContainer, containerColor = secondaryContainer)
+                                } else {
+                                    MenuDefaults.itemColors()
+                                }
+                            },
+                            trailingContent = if (index == mark.index) ({ EnterIcon() }) else null,
                         )
                     }
                 }

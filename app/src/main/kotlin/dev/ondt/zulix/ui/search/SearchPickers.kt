@@ -46,16 +46,19 @@ import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.ChannelSquare
 import dev.ondt.zulix.ui.components.EmptyMessage
-import dev.ondt.zulix.ui.components.FilterField
 import dev.ondt.zulix.ui.components.FirstDay
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.NoMatches
+import dev.ondt.zulix.ui.components.PickField
 import dev.ondt.zulix.ui.components.SheetTitle
+import dev.ondt.zulix.ui.components.ShowMarked
 import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.growingLater
+import dev.ondt.zulix.ui.components.rememberEnterMark
+import dev.ondt.zulix.ui.components.rememberFilteredListState
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.compose.folded
@@ -66,7 +69,7 @@ import dev.ondt.zulix.ui.home.nameStyle
 import dev.ondt.zulix.ui.home.recentTime
 import dev.ondt.zulix.ui.newconversation.Choice
 import dev.ondt.zulix.ui.newconversation.filterWords
-import dev.ondt.zulix.ui.newconversation.matches
+import dev.ondt.zulix.ui.newconversation.matching
 import dev.ondt.zulix.ui.newconversation.pickerChoices
 import dev.ondt.zulix.ui.use24HourTime
 import java.time.Instant
@@ -123,24 +126,32 @@ private fun rememberWords(state: TextFieldState): List<String> {
 private fun rememberChoices(realm: RealmState, viewModel: SearchViewModel) = viewModel.choices.collectAsStateWithLifecycle().value
     ?: remember(realm.users, realm.channels, realm.mutedUserIds) { realm.pickerChoices() }
 
-/** Those you'd likely want on top, then all of them, or only those that match what's typed. */
+/** Those you'd likely want on top, then all of them, or only those that match what's typed in the field with the [hint]. */
 @Composable
 private fun <T> ChoiceList(
+    query: TextFieldState,
+    @StringRes hint: Int,
     recent: List<T>,
     all: List<Choice<T>>,
-    words: List<String>,
     @StringRes allHeading: Int,
     key: (T) -> Int,
-    row: @Composable (T, ListItemShapes) -> Unit,
+    onPick: (T) -> Unit,
+    row: @Composable (T, ListItemShapes, takesEnter: Boolean) -> Unit,
 ) {
-    val shown = remember(all, words) { all.filter { it.matches(words) }.map { it.value } }
-    LazyColumn(contentPadding = PaddingValues(top = 4.dp)) {
+    val typed = query.text.toString()
+    val words = rememberWords(query)
+    val shown = remember(all, words) { all.matching(words).map { it.value } }
+    val mark = rememberEnterMark(typed)
+    val list = rememberFilteredListState(typed)
+    ShowMarked(mark, list)
+    PickField(query, stringResource(hint), shown, mark, onPick, FieldPlace)
+    LazyColumn(state = list, contentPadding = PaddingValues(top = 4.dp)) {
         if (words.isEmpty() && recent.isNotEmpty()) {
             item { GroupHeading(stringResource(R.string.search_picker_recent)) }
-            groupItems(recent, key = { "recent" + key(it) }, row = row)
+            groupItems(recent, key = { "recent" + key(it) }) { item, shapes -> row(item, shapes, false) }
             item { GroupHeading(stringResource(allHeading)) }
         }
-        groupItems(shown, key = { key(it) }, row = row)
+        groupItems(shown, key = { key(it) }) { item, shapes -> row(item, shapes, item === shown.getOrNull(mark.index)) }
         if (shown.isEmpty()) item { NoMatches() }
     }
 }
@@ -151,18 +162,20 @@ private fun PickPerson(realm: RealmState, viewModel: SearchViewModel, onPick: (L
     var pickedId by rememberSaveable { mutableStateOf<Int?>(null) }
     val query = rememberTextFieldState()
     PickerSheet(stringResource(R.string.search_person), onDismiss) {
-        FilterField(query, stringResource(R.string.search_filter_people), FieldPlace)
         val recent = remember { viewModel.recentPeople(realm) }
         ChoiceList(
+            query,
+            R.string.search_filter_people,
             recent,
             rememberChoices(realm, viewModel).people,
-            rememberWords(query),
             R.string.search_picker_everyone,
             key = { it.id },
-        ) { user, shapes ->
+            onPick = { pickedId = it.id },
+        ) { user, shapes, takesEnter ->
             GroupRow(
                 onClick = { pickedId = user.id },
                 shapes = shapes,
+                takesEnter = takesEnter,
                 lead = { Avatar(user.avatarUrl?.let { absoluteUrl(it) }, 28.dp) },
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -213,18 +226,20 @@ private fun PickChannel(realm: RealmState, viewModel: SearchViewModel, onPick: (
     val query = rememberTextFieldState()
     val channel = openedId?.let(realm::channel)
     PickerSheet(stringResource(R.string.search_channel), onDismiss) {
-        FilterField(query, stringResource(R.string.search_filter_channels), FieldPlace)
         val recent = remember { viewModel.recentChannels(realm) }
         ChoiceList(
+            query,
+            R.string.search_filter_channels,
             recent,
             rememberChoices(realm, viewModel).channels,
-            rememberWords(query),
             R.string.search_picker_channels,
             key = { it.id },
-        ) { choice, shapes ->
+            onPick = { onPick(listOf(SearchTerm.InChannel(it.id))) },
+        ) { choice, shapes, takesEnter ->
             GroupRow(
                 onClick = { onPick(listOf(SearchTerm.InChannel(choice.id))) },
                 shapes = shapes,
+                takesEnter = takesEnter,
                 lead = { ChannelSquare(choice, 28.dp, plainSize = 22.dp) },
                 buttons = {
                     VerticalDivider(Modifier.align(Alignment.CenterVertically).height(28.dp))
@@ -251,17 +266,21 @@ private fun Topics(channel: Channel, topics: SearchViewModel.TopicChoices?, real
     val query = rememberTextFieldState()
     val rest = topics?.rest
     val words = rememberWords(query)
-    val shown = remember(topics, words) {
-        topics?.list.orEmpty().filter { topic -> realm.topicName(topic.name).folded().let { name -> words.all { it in name } } }
-    }
+    val choices = remember(topics, realm.emptyTopicName) { topics?.list.orEmpty().map { Choice(it, realm.topicName(it.name).folded()) } }
+    val shown = remember(choices, words) { choices.matching(words).map { it.value } }
     val now = remember { Instant.now() }
     val use24Hour = use24HourTime(realm.settings)
-    FilterField(query, stringResource(R.string.search_filter_topics), FieldPlace)
-    LazyColumn(Modifier.growingLater(), contentPadding = PaddingValues(top = 4.dp)) {
+    val typed = query.text.toString()
+    val mark = rememberEnterMark(typed)
+    val list = rememberFilteredListState(typed)
+    ShowMarked(mark, list)
+    PickField(query, stringResource(R.string.search_filter_topics), shown, mark, { onPick(it.name) }, FieldPlace)
+    LazyColumn(Modifier.growingLater(), list, contentPadding = PaddingValues(top = 4.dp)) {
         groupItems(shown, key = { it.name }) { topic, shapes ->
             GroupRow(
                 onClick = { onPick(topic.name) },
                 shapes = shapes,
+                takesEnter = topic === shown.getOrNull(mark.index),
                 end = topic.lastAt?.let { { Text(recentTime(it, now, use24Hour), style = MaterialTheme.typography.bodySmall) } },
             ) {
                 Text(

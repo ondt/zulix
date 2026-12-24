@@ -38,7 +38,7 @@ import dev.ondt.zulix.ui.compose.folded
 import dev.ondt.zulix.ui.newconversation.Choice
 import dev.ondt.zulix.ui.newconversation.PickerRow
 import dev.ondt.zulix.ui.newconversation.filterWords
-import dev.ondt.zulix.ui.newconversation.matches
+import dev.ondt.zulix.ui.newconversation.matching
 import kotlinx.coroutines.launch
 
 /** A form's field for a [channel], for [onOpen] to show the [ChannelPicker]. */
@@ -81,21 +81,29 @@ fun ChannelPicker(channels: List<Channel>, onPick: (Channel) -> Unit, onDismiss:
         val field = rememberTextFieldState()
         val query = field.text.toString()
         val choices = remember(channels) { channels.map { Choice(it, it.name.folded()) } }
-        val shown = remember(choices, query) { filterWords(query).let { words -> choices.filter { it.matches(words) } } }
+        val shown = remember(choices, query) { choices.matching(filterWords(query)).map { it.value } }
+        val mark = rememberEnterMark(query)
+        val list = rememberFilteredListState(query)
+        ShowMarked(mark, list)
+        val pick = { channel: Channel ->
+            onPick(channel)
+            leave()
+        }
         // As tall whatever the filter leaves, so that the field stays where it is.
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.9f)) {
-            FilterField(
+            PickField(
                 field,
                 stringResource(R.string.move_channel_filter),
+                shown,
+                mark,
+                pick,
                 Modifier.padding(horizontal = SheetMargin).padding(bottom = 8.dp),
             )
-            LazyColumn(Modifier.fillMaxSize()) {
-                items(shown, key = { it.value.id }) { choice ->
-                    val channel = choice.value
-                    PickerRow(channel.name, {
-                        onPick(channel)
-                        leave()
-                    }) { ChannelSquare(channel, 28.dp, plainSize = 20.dp) }
+            LazyColumn(Modifier.fillMaxSize(), list) {
+                items(shown, key = { it.id }) { channel ->
+                    PickerRow(channel.name, { pick(channel) }, takesEnter = channel === shown.getOrNull(mark.index)) {
+                        ChannelSquare(channel, 28.dp, plainSize = 20.dp)
+                    }
                 }
                 if (shown.isEmpty()) item { NoMatches() }
             }

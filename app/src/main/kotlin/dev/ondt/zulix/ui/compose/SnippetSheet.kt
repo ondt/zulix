@@ -37,23 +37,29 @@ import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.ConfirmDialog
-import dev.ondt.zulix.ui.components.FilterField
 import dev.ondt.zulix.ui.components.FormField
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.JoinedFields
+import dev.ondt.zulix.ui.components.PickField
 import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.ServerRequest
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
+import dev.ondt.zulix.ui.components.ShowMarked
 import dev.ondt.zulix.ui.components.UnfinishedForms
 import dev.ondt.zulix.ui.components.animatedRow
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.putBack
+import dev.ondt.zulix.ui.components.rememberEnterMark
+import dev.ondt.zulix.ui.components.rememberFilteredListState
 import dev.ondt.zulix.ui.components.rememberFullSheetState
+import dev.ondt.zulix.ui.newconversation.Choice
+import dev.ondt.zulix.ui.newconversation.filterWords
+import dev.ondt.zulix.ui.newconversation.matching
 import kotlinx.coroutines.launch
 
 /** The sheet with your snippets, and what's open in it. */
@@ -193,24 +199,32 @@ private fun SnippetList(
     SheetTitle(stringResource(R.string.snippets_title))
     val filter = picker.filter.text.trim().toString()
     val shown = remember(snippets, filter) {
-        snippets.filter { it.title.contains(filter, ignoreCase = true) }.sortedBy { it.title.lowercase() }
+        val words = filterWords(filter)
+        snippets.sortedBy { it.title.lowercase() }.map { Choice(it, it.title.folded()) }.matching(words).map { it.value }
     }
+    val mark = rememberEnterMark(filter)
+    val list = rememberFilteredListState(filter)
+    ShowMarked(mark, list)
     if (snippets.isNotEmpty()) {
-        FilterField(
+        PickField(
             picker.filter,
             stringResource(R.string.snippets_find),
+            shown,
+            mark,
+            onPick,
             Modifier.padding(horizontal = GroupMargin).padding(bottom = GroupMargin),
         )
         if (shown.isEmpty()) GroupNote(stringResource(R.string.snippets_none_found))
     } else {
         GroupNote(stringResource(R.string.snippets_empty))
     }
-    LazyColumn(Modifier.weight(1f, fill = false)) {
+    LazyColumn(Modifier.weight(1f, fill = false), list) {
         groupItems(shown, key = { it.id }, modifier = { animatedRow() }) { snippet, shapes ->
             GroupRow(
                 onClick = { onPick(snippet) },
                 onClickLabel = stringResource(R.string.snippet_insert),
                 shapes = shapes,
+                takesEnter = snippet === shown.getOrNull(mark.index),
                 below = { Text(snippet.content.replace('\n', ' '), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 buttons = {
                     AppIconButton(

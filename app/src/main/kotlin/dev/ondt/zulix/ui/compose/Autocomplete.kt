@@ -234,7 +234,7 @@ fun RealmState.suggest(query: Query, source: SuggestionSource = SuggestionSource
 internal const val FENCE_MARK = "\uE000"
 
 /** 0 for a name that starts with [wanted], 1 for one with a word that does, null for others. Both are [folded]. */
-private fun rank(name: String, wanted: String): Int? = when {
+internal fun rank(name: String, wanted: String): Int? = when {
     name.startsWith(wanted) -> 0
     name.indices.any { it > 0 && name[it - 1] in " _/-" && name.startsWith(wanted, it) } -> 1
     else -> null

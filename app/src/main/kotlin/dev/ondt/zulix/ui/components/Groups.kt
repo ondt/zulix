@@ -210,7 +210,7 @@ fun GroupRow(
         buttons != null -> (
             {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (takesEnter) EnterIcon()
+                    if (takesEnter) Box(Modifier.padding(end = 8.dp)) { EnterIcon() }
                     buttons()
                 }
             }

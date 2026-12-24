@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.contextmenu.builder.item
@@ -87,6 +88,7 @@ import dev.ondt.zulix.ui.components.BackspaceInterceptor
 import dev.ondt.zulix.ui.components.ChannelField
 import dev.ondt.zulix.ui.components.ChannelPicker
 import dev.ondt.zulix.ui.components.ChoiceGroup
+import dev.ondt.zulix.ui.components.EnterMark
 import dev.ondt.zulix.ui.components.FormField
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupRow
@@ -94,14 +96,17 @@ import dev.ondt.zulix.ui.components.JoinedFields
 import dev.ondt.zulix.ui.components.MainButton
 import dev.ondt.zulix.ui.components.PresenceDot
 import dev.ondt.zulix.ui.components.SheetTitle
+import dev.ondt.zulix.ui.components.ShowMarked
 import dev.ondt.zulix.ui.components.TopicCheckOutput
 import dev.ondt.zulix.ui.components.UnfinishedForms
 import dev.ondt.zulix.ui.components.formFieldColors
 import dev.ondt.zulix.ui.components.groupItems
+import dev.ondt.zulix.ui.components.pickFrom
 import dev.ondt.zulix.ui.components.putBack
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.components.rememberSheetCloser
 import dev.ondt.zulix.ui.components.rememberTopicLimit
+import dev.ondt.zulix.ui.components.takesEnter
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.feed.LoadingMore
@@ -114,7 +119,7 @@ import dev.ondt.zulix.ui.home.annotatedStringResource
 import dev.ondt.zulix.ui.newconversation.Choice
 import dev.ondt.zulix.ui.newconversation.PickerChoices
 import dev.ondt.zulix.ui.newconversation.filterWords
-import dev.ondt.zulix.ui.newconversation.matches
+import dev.ondt.zulix.ui.newconversation.matching
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -339,10 +344,38 @@ fun SendToSheet(form: SendToForm, realm: RealmState, next: @Composable () -> Uni
             if (!form.goesOn) close {}
         }
         LaunchedEffect(form.isOver) { if (form.isOver) close {} }
+        fun pick(row: Offer) = when (row) {
+            is Offer.Recent -> choose(row.conversation)
+
+            is Offer.NewTopic -> choose(target)
+
+            is Offer.InTopic -> choose(channel?.let { Conversation.Topic(it.id, row.name) })
+
+            is Offer.Person -> if (form.isDirect) {
+                form.people += row.user.id
+                form.person.clearText()
+            } else {
+                choose(Conversation.Direct.of(listOf(row.user.id), realm.selfUserId))
+            }
+
+            is Offer.People -> {
+                form.people += row.added
+                form.person.clearText()
+            }
+        }
+
+        val best = bestOf(rows, form, target, typed)
+        val mark = remember(typed, best) { EnterMark(best) }
+        val marked = rows.getOrNull(mark.index)
+        val list = rememberLazyListState()
+        // Below the title, the choice and the fields.
+        ShowMarked(mark, list, before = 3)
+        val keys = Modifier.takesEnter(rows, mark, ::pick)
+        val onEnter = { if (!mark.pickFrom(rows, ::pick)) choose(target) }
         // As tall whatever there is to choose from, so that the fields stay where they are.
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f)) {
             // The fields scroll too: beside the keyboard in landscape there's no room for them and the list.
-            LazyColumn(Modifier.weight(1f)) {
+            LazyColumn(Modifier.weight(1f), list) {
                 item(key = "title") { SheetTitle(stringResource(R.string.send_to_title)) }
                 item(key = "kind") {
                     ChoiceGroup(
@@ -356,21 +389,22 @@ fun SendToSheet(form: SendToForm, realm: RealmState, next: @Composable () -> Uni
                 item(key = "fields ${form.isDirect}") {
                     Box(Modifier.padding(horizontal = GroupMargin).padding(bottom = 16.dp)) {
                         if (form.isDirect) {
-                            PeopleField(form, realm) { choose(target) }
+                            PeopleField(form, realm, keys, onEnter)
                         } else {
-                            TopicFields(form, channel, realm) { choose(target) }
+                            TopicFields(form, channel, realm, keys, onEnter)
                         }
                     }
                 }
                 groupItems(rows, key = { it.key }) { row, shapes ->
+                    val onClick = { pick(row) }
+                    val takesEnter = row === marked
                     when (row) {
-                        is Offer.Recent -> GroupRow(onClick = { choose(row.conversation) }, shapes = shapes) {
-                            ConversationPath(row.conversation, realm)
-                        }
+                        is Offer.Recent -> GroupRow(onClick = onClick, shapes = shapes) { ConversationPath(row.conversation, realm) }
 
                         is Offer.NewTopic -> GroupRow(
-                            onClick = { choose(target) },
+                            onClick = onClick,
                             shapes = shapes,
+                            takesEnter = takesEnter,
                             lead = {
                                 if (rest == null) {
                                     AppIcon(R.drawable.ic_symbol_add, tint = MaterialTheme.colorScheme.primary)
@@ -387,8 +421,9 @@ fun SendToSheet(form: SendToForm, realm: RealmState, next: @Composable () -> Uni
                         ) { Text(row.name, maxLines = 2, overflow = TextOverflow.Ellipsis) }
 
                         is Offer.InTopic -> GroupRow(
-                            onClick = { channel?.let { choose(Conversation.Topic(it.id, row.name)) } },
+                            onClick = onClick,
                             shapes = shapes,
+                            takesEnter = takesEnter,
                             lead = { AppIcon(R.drawable.ic_symbol_topic) },
                         ) {
                             Text(
@@ -399,21 +434,12 @@ fun SendToSheet(form: SendToForm, realm: RealmState, next: @Composable () -> Uni
                             )
                         }
 
-                        is Offer.Person -> PersonRow(row.user, typed, realm, form, shapes) {
-                            if (form.isDirect) {
-                                form.people += row.user.id
-                                form.person.clearText()
-                            } else {
-                                choose(Conversation.Direct.of(listOf(row.user.id), realm.selfUserId))
-                            }
-                        }
+                        is Offer.Person -> PersonRow(row.user, typed, realm, form, shapes, takesEnter, onClick)
 
                         is Offer.People -> GroupRow(
-                            onClick = {
-                                form.people += row.added
-                                form.person.clearText()
-                            },
+                            onClick = onClick,
                             shapes = shapes,
+                            takesEnter = takesEnter,
                             lead = { AppIcon(R.drawable.ic_symbol_group) },
                             below = { Text(pluralStringResource(R.plurals.send_to_adds, row.added.size, row.added.size)) },
                         ) { Line(row.name.marked(typed)) }
@@ -436,15 +462,37 @@ fun SendToSheet(form: SendToForm, realm: RealmState, next: @Composable () -> Uni
     }
 }
 
+/**
+ * The row that Enter takes. What's typed may be the name of a new topic, so it's a topic that only starts like that just
+ * where it can't be.
+ */
+private fun bestOf(rows: List<Offer>, form: SendToForm, target: Conversation?, typed: String): Int = when {
+    typed.isBlank() -> EnterMark.NONE
+    form.isDirect -> if (rows.isEmpty()) EnterMark.NONE else 0
+    typed.trim() == form.firstTopic.trim() -> EnterMark.NONE
+    target == null -> rows.indexOfFirst { it is Offer.InTopic }
+    else -> rows.indexOfFirst { it is Offer.NewTopic || (it is Offer.InTopic && it.name == (target as? Conversation.Topic)?.topic) }
+}
+
 @Composable
-private fun PersonRow(user: User, typed: String, realm: RealmState, form: SendToForm, shapes: ListItemShapes, onClick: () -> Unit) {
+private fun PersonRow(
+    user: User,
+    typed: String,
+    realm: RealmState,
+    form: SendToForm,
+    shapes: ListItemShapes,
+    takesEnter: Boolean,
+    onClick: () -> Unit,
+) {
     val presence = form.presence.collectAsStateWithLifecycle(null)
+    val background = with(MaterialTheme.colorScheme) { if (takesEnter) secondaryContainer else surfaceContainerHigh }
     GroupRow(
         onClick = onClick,
         shapes = shapes,
+        takesEnter = takesEnter,
         lead = { Avatar(user.avatarUrl?.let { absoluteUrl(it) }, 32.dp) },
         below = if (form.isDirect) null else ({ Text(stringResource(R.string.send_to_direct)) }),
-        end = { PresenceDot(remember(user) { { presence.value?.of(user) } }, MaterialTheme.colorScheme.surfaceContainerHigh) },
+        end = { PresenceDot(remember(user) { { presence.value?.of(user) } }, background) },
     ) { PersonLine(user, typed, realm) }
 }
 
@@ -466,9 +514,9 @@ private fun topicRows(form: SendToForm, channel: Channel?, realm: RealmState): L
         val isNew = topicToSend(query).isNotEmpty() && names.none { it.value.equals(query, ignoreCase = true) }
         buildList {
             if (isNew && topics != null && (!topics.isComplete || realm.canCreateTopics(channel))) add(Offer.NewTopic(query))
-            names.filter { it.matches(words) }.mapTo(this) { Offer.InTopic(it.value) }
+            names.matching(words).mapTo(this) { Offer.InTopic(it.value) }
             if (words.isNotEmpty()) {
-                choices?.people.orEmpty().filter { it.matches(words) }.take(MAX_PEOPLE).mapTo(this) {
+                choices?.people.orEmpty().matching(words).take(MAX_PEOPLE).mapTo(this) {
                     Offer.Person(it.value)
                 }
             }
@@ -489,7 +537,7 @@ private fun peopleRows(form: SendToForm, realm: RealmState): List<Offer> {
                     Offer.Recent(it)
                 }
             }
-            choices?.people.orEmpty().filter { it.value.id !in form.people && it.matches(words) }.mapTo(this) { Offer.Person(it.value) }
+            choices?.people.orEmpty().matching(words).filter { it.value.id !in form.people }.mapTo(this) { Offer.Person(it.value) }
             if (words.isNotEmpty()) {
                 for (group in realm.userGroups.values) {
                     if (group.isDeactivated || group.isSystemGroup) continue
@@ -506,7 +554,7 @@ private fun peopleRows(form: SendToForm, realm: RealmState): List<Offer> {
 
 /** The channel, and the topic in it. */
 @Composable
-private fun TopicFields(form: SendToForm, channel: Channel?, realm: RealmState, onDone: () -> Unit) {
+private fun TopicFields(form: SendToForm, channel: Channel?, realm: RealmState, keys: Modifier, onDone: () -> Unit) {
     val mayPost = channel == null || realm.canPostIn(channel)
     val problem = form.problem(realm)
     JoinedFields(
@@ -525,7 +573,7 @@ private fun TopicFields(form: SendToForm, channel: Channel?, realm: RealmState, 
             FormField(
                 form.topic,
                 stringResource(R.string.new_conversation_topic),
-                Modifier.fillMaxWidth(),
+                keys.fillMaxWidth(),
                 enabled = hasTopics,
                 keepsLabelSmall = channel != null,
                 placeholder = {
@@ -565,7 +613,7 @@ private fun TopicFields(form: SendToForm, channel: Channel?, realm: RealmState, 
 /** A field with the people chosen as chips, and what's typed to find another behind them. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
-private fun PeopleField(form: SendToForm, realm: RealmState, onDone: () -> Unit) {
+private fun PeopleField(form: SendToForm, realm: RealmState, keys: Modifier, onDone: () -> Unit) {
     val focus = remember { FocusRequester() }
     val window = LocalWindowInfo.current
     LaunchedEffect(Unit) {
@@ -584,7 +632,7 @@ private fun PeopleField(form: SendToForm, realm: RealmState, onDone: () -> Unit)
     InterceptPlatformTextInput(remember(form) { BackspaceInterceptor(::removeLast) }) {
         BasicTextField(
             form.person,
-            Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = label }
+            keys.fillMaxWidth().focusRequester(focus).semantics { contentDescription = label }
                 .onPreviewKeyEvent { it.key == Key.Backspace && it.type == KeyEventType.KeyDown && removeLast() },
             textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),

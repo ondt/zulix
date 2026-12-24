@@ -58,20 +58,24 @@ fun PlainRow(
     },
 ) { Text(title) }
 
-/** Any other row that opens or picks something: [content] with something before it, such as a picture, and [below] it. */
+/** Any other row that opens or picks something: [content] with something before it, such as a picture, and [below] it. It's marked if it [takesEnter] from the field above. */
 @Composable
 fun PlainRow(
     onClick: () -> Unit,
     lead: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
     below: (@Composable () -> Unit)? = null,
+    takesEnter: Boolean = false,
     content: @Composable () -> Unit,
 ) = ListItem(
     onClick,
     modifier.semantics { role = Role.Button },
     leadingContent = lead,
+    trailingContent = if (takesEnter) endWithEnter(null) else null,
     supportingContent = below,
-    colors = plainColors(),
+    colors = with(MaterialTheme.colorScheme) {
+        plainColors().let { if (takesEnter) it.copy(containerColor = secondaryContainer, contentColor = onSecondaryContainer) else it }
+    },
     content = content,
 )
 
