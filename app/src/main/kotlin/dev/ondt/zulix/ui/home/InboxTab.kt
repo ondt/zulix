@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.input.clearText
@@ -76,6 +75,7 @@ import dev.ondt.zulix.ui.components.MentionMark
 import dev.ondt.zulix.ui.components.PillField
 import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.PlainSwitch
+import dev.ondt.zulix.ui.components.SteadyColumn
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.ViewSheet
 import dev.ondt.zulix.ui.components.animatedRow
@@ -183,7 +183,7 @@ internal fun InboxTab(
         }
         return
     }
-    LazyColumn(Modifier.fillMaxSize().imePadding(), if (found == null) listState else foundState, listPadding) {
+    SteadyColumn(Modifier.fillMaxSize().imePadding(), if (found == null) listState else foundState, listPadding) {
         item(key = "chips", contentType = "chips") { InboxChips(state.inboxView, viewModel) }
         if (inbox.direct.isNotEmpty()) {
             val isFolded = DIRECT_KEY in folded

@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.InlineTextContent
@@ -78,6 +77,7 @@ import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.LoadingSpinner
 import dev.ondt.zulix.ui.components.Mark
 import dev.ondt.zulix.ui.components.MentionMark
+import dev.ondt.zulix.ui.components.SteadyColumn
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.animatedRow
@@ -170,7 +170,7 @@ fun RecentList(
     StartContentShown()
 
     // Above the keyboard, so that every match can be scrolled into view.
-    LazyColumn(Modifier.fillMaxSize().imePadding(), listState, listPadding) {
+    SteadyColumn(Modifier.fillMaxSize().imePadding(), listState, listPadding) {
         item(key = "chips", contentType = "chips") { RecentChips(ui, viewModel) }
         if (ui.rows.isEmpty() && ui.leftOut.isEmpty()) {
             item(key = "empty", contentType = "empty") { NothingLeft(ui, viewModel) }

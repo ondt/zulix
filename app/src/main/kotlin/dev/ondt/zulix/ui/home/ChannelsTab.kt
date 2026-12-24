@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -69,6 +68,7 @@ import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.Mark
 import dev.ondt.zulix.ui.components.MentionMark
+import dev.ondt.zulix.ui.components.SteadyColumn
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.animatedRow
 import dev.ondt.zulix.ui.components.channelPresses
@@ -153,7 +153,7 @@ internal fun ChannelsTab(
     }
     val found = remember(others, query) { if (query.isEmpty()) others else others.filter { it.name.hasWords(query) } }
 
-    LazyColumn(Modifier.fillMaxSize().imePadding(), listState, listPadding) {
+    SteadyColumn(Modifier.fillMaxSize().imePadding(), listState, listPadding) {
         item(key = "kinds", contentType = "kinds") { Kinds(kind) { viewModel.kind = it } }
         if (kind == ChannelKind.SUBSCRIBED) {
             for (group in groups) {

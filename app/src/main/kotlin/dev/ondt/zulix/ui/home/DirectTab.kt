@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
@@ -61,6 +60,7 @@ import dev.ondt.zulix.ui.components.Mark
 import dev.ondt.zulix.ui.components.MentionMark
 import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.PlainSwitch
+import dev.ondt.zulix.ui.components.SteadyColumn
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.ViewSheet
 import dev.ondt.zulix.ui.components.animatedRow
@@ -137,7 +137,7 @@ internal fun DirectTab(
         snapshotFlow { viewModel.finding.field.text.toString() }.drop(1).collect { listState.scrollToItem(0) }
     }
 
-    LazyColumn(Modifier.fillMaxSize().imePadding(), listState, listPadding) {
+    SteadyColumn(Modifier.fillMaxSize().imePadding(), listState, listPadding) {
         item(key = "chips", contentType = "chips") {
             // Never without a height: the list would take the first row for its top, and show this above it, out of view.
             Box(Modifier.fillMaxWidth().heightIn(min = 4.dp).padding(horizontal = GroupMargin)) {

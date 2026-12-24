@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -31,7 +30,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
@@ -71,6 +69,7 @@ import dev.ondt.zulix.ui.components.LoadingSpinner
 import dev.ondt.zulix.ui.components.NoticeMargin
 import dev.ondt.zulix.ui.components.RefreshFailed
 import dev.ondt.zulix.ui.components.ServerContent
+import dev.ondt.zulix.ui.components.SteadyColumn
 import dev.ondt.zulix.ui.components.animatedRow
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
@@ -553,10 +552,9 @@ private fun ChannelTopicsList(
             }
             val times = rememberTopicTimes(state.realm, now)
             val check by hiltViewModel<ResolvedCheckViewModel>().place.collectAsStateWithLifecycle()
-            KeepPlace(listState, groups)
             // Once the line about the rest was there, its room stays: at the end of the list, the rows would move down into it.
             var restHeight by remember { mutableIntStateOf(0) }
-            LazyColumn(Modifier.fillMaxSize(), listState, contentPadding = PaddingValues(top = 4.dp, bottom = bottomPadding)) {
+            SteadyColumn(Modifier.fillMaxSize(), listState, contentPadding = PaddingValues(top = 4.dp, bottom = bottomPadding)) {
                 for ((section, rows) in groups) {
                     item(key = section, contentType = "heading") {
                         GroupHeading(stringResource(section.title), animatedRow())
@@ -610,46 +608,4 @@ private val TopicSection.title
 private fun LazyListState.holdBelow(change: Int) {
     if (change == 0 || (firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0)) return
     requestScrollToItem(firstVisibleItemIndex, firstVisibleItemScrollOffset + change)
-}
-
-/** Where a topic is in the list, and what moves it. */
-private data class Place(val index: Int, val section: TopicSection, val newestId: Long?)
-
-/**
- * Holds what's on screen in place while topics move. The list itself follows the key of the first row
- * shown, so it would go to the top along with that one when it gets a message; this takes the first one that
- * stayed where it was. The list also loses that row when more than about 100 come above it at once. Scrolled
- * to the very top, it stays there instead, so what's new shows.
- */
-@Composable
-private fun KeepPlace(list: LazyListState, groups: List<TopicGroup>) {
-    val places = remember(groups) {
-        buildMap<Any, Place> {
-            for ((section, rows) in groups) {
-                put(section, Place(size, section, null))
-                for (row in rows) put(row.conversation.key(), Place(size, section, row.newestId))
-            }
-        }
-    }
-    val last = remember { arrayOf(places) }
-    val old = last[0]
-    if (old === places) return
-    last[0] = places
-    // As of the last layout, which still has the old rows.
-    Snapshot.withoutReadObservation {
-        if (list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0) {
-            list.requestScrollToItem(0)
-            return@withoutReadObservation
-        }
-        fun stayed(key: Any): Boolean {
-            val before = old[key] ?: return false
-            val after = places[key] ?: return false
-            return before.section == after.section && before.newestId == after.newestId
-        }
-        val visible = list.layoutInfo.visibleItemsInfo
-        val first = visible.firstOrNull() ?: return@withoutReadObservation
-        if (stayed(first.key) && places.getValue(first.key).index - first.index < 100) return@withoutReadObservation
-        val anchor = visible.find { stayed(it.key) } ?: return@withoutReadObservation
-        list.requestScrollToItem(places.getValue(anchor.key).index, -anchor.offset)
-    }
 }
