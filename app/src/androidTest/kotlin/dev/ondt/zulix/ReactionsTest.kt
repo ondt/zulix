@@ -161,8 +161,6 @@ class ReactionsTest {
         tap(hasContentDescription("Custom"))
         waitFor(hasContentDescription("party_fox"))
         shoot("picker")
-        tap(hasContentDescription("Find an emoji"))
-        waitFor(hasSetTextAction() and hasAnyAncestor(isDialog()))
         compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput("slow")
         waitForGone(hasContentDescription("party_fox"))
         shoot("picker_search")
@@ -178,7 +176,7 @@ class ReactionsTest {
         tap(hasContentDescription("More emoji"))
         listOf("Frequently used", "Smileys & Emotion", "People & Body", "Animals & Nature", "Food & Drink", "Objects", "Custom")
             .forEach { waitFor(hasContentDescription(it) and hasAnyAncestor(isDialog())) }
-        waitFor("Frequently used")
+        waitFor(hasSetTextAction() and hasText("Find an emoji"))
         shoot("picker_sections")
         tap(hasContentDescription("Custom"))
         waitFor(hasText("Custom"))

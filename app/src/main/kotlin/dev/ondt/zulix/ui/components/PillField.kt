@@ -124,12 +124,18 @@ fun PillField(
 
 /** A [PillField] that filters the list below it as you type. */
 @Composable
-fun FilterField(state: TextFieldState, hint: String, modifier: Modifier = Modifier, onKeyboardAction: KeyboardActionHandler? = null) =
-    PillField(
-        state,
-        hint,
-        stringResource(R.string.recent_clear_filter),
-        isActive = state.text.isNotEmpty(),
-        modifier.fillMaxWidth(),
-        onKeyboardAction = onKeyboardAction,
-    ) { AppIcon(R.drawable.ic_symbol_filter_alt) }
+fun FilterField(
+    state: TextFieldState,
+    hint: String,
+    modifier: Modifier = Modifier,
+    keyboardOptions: KeyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+    onKeyboardAction: KeyboardActionHandler? = null,
+) = PillField(
+    state,
+    hint,
+    stringResource(R.string.recent_clear_filter),
+    isActive = state.text.isNotEmpty(),
+    modifier.fillMaxWidth(),
+    keyboardOptions,
+    onKeyboardAction,
+) { AppIcon(R.drawable.ic_symbol_filter_alt) }

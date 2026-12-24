@@ -1,6 +1,5 @@
 package dev.ondt.zulix.ui.feed
 
-import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
@@ -41,9 +40,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItemDefaults
@@ -65,14 +62,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
@@ -104,18 +98,16 @@ import dev.ondt.zulix.core.model.EmojiCategory
 import dev.ondt.zulix.core.model.EmojiChoice
 import dev.ondt.zulix.core.model.EmojiSection
 import dev.ondt.zulix.core.model.allChoices
-import dev.ondt.zulix.core.model.search
 import dev.ondt.zulix.core.model.wholeRows
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.data.EmojiImages
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
-import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.FadeVisibility
 import dev.ondt.zulix.ui.components.FastScrollbar
+import dev.ondt.zulix.ui.components.FilterField
 import dev.ondt.zulix.ui.components.FloatingElevation
-import dev.ondt.zulix.ui.components.PillField
 import dev.ondt.zulix.ui.components.ServerContent
 import dev.ondt.zulix.ui.components.ServerContentView
 import dev.ondt.zulix.ui.components.SheetMargin
@@ -151,7 +143,7 @@ class EmojiChoices(session: ZulipSession, scope: CoroutineScope) {
     }
 }
 
-/** The web app's emoji picker, as a sheet: the sections below each other, a tab for each, and a button that finds one by its name. */
+/** The web app's emoji picker, as a sheet: a field that finds one by its name, a tab for each section, and the sections below each other. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EmojiPickerSheet(
@@ -186,43 +178,33 @@ private fun EmojiPicker(realm: RealmState, yours: Set<Emoji>, choices: EmojiChoi
         val columns = columnsFor(maxWidth)
         val field = rememberTextFieldState()
         val typed = field.text.toString()
-        var isFinding by rememberSaveable { mutableStateOf(false) }
         var named by remember { mutableStateOf<Emoji?>(null) }
         LaunchedEffect(choices, columns) { choices.load(columns) }
         LaunchedEffect(typed) { named = null }
         val picker = Picker(realm, yours, onPick, onShowName = { named = it })
-        val grid = rememberLazyGridState() // kept here, so clearing a search returns to where you were
-        val stopFinding = {
-            isFinding = false
-            field.clearText()
-        }
+        val grid = rememberLazyGridState() // kept here, so clearing the field returns to where you were
 
         // A reaction has the emoji's own name, whichever found it.
         fun pickFound(found: Emoji) {
             choices.sections.value?.allChoices()?.find { it.emoji == found }?.let { onPick(it.emoji) }
         }
-        // The first back closes the keyboard, which leaves more room for what was found.
-        BackHandler(isFinding, stopFinding)
         Column(Modifier.fillMaxSize()) {
-            if (isFinding) {
-                val focus = remember { FocusRequester() }
-                LaunchedEffect(Unit) { focus.requestFocus() }
-                PillField(
-                    field,
-                    stringResource(R.string.emoji_filter_label),
-                    stringResource(R.string.recent_clear_filter),
-                    isActive = true,
-                    Modifier.fillMaxWidth().padding(horizontal = SheetMargin).padding(bottom = 8.dp).focusRequester(focus),
-                    EmojiNameKeyboard,
-                    onKeyboardAction = { choices.sections.value?.find(field.text.toString())?.firstOrNull()?.let(::pickFound) },
-                ) { AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.recent_stop_finding), stopFinding) }
-            }
+            FilterField(
+                field,
+                stringResource(R.string.emoji_filter_label),
+                Modifier.padding(horizontal = SheetMargin).padding(bottom = 8.dp),
+                EmojiNameKeyboard,
+                onKeyboardAction = { closeKeyboard ->
+                    val name = field.text.toString()
+                    if (name.isBlank()) closeKeyboard() else choices.sections.value?.find(name)?.firstOrNull()?.let(::pickFound)
+                },
+            )
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 ServerContentView(choices.sections, Modifier.fillMaxSize()) { sections ->
-                    when {
-                        !isFinding -> EmojiCatalog(sections, grid, picker, onFind = { isFinding = true })
-                        typed.isBlank() -> FrequentEmoji(sections, picker)
-                        else -> FoundEmoji(sections, typed, realm, ::pickFound)
+                    if (typed.isBlank()) {
+                        EmojiCatalog(sections, grid, picker)
+                    } else {
+                        FoundEmoji(sections, typed, realm, ::pickFound)
                     }
                 }
                 EmojiName(named, realm, Modifier.align(Alignment.BottomCenter), onDone = { named = null })
@@ -233,7 +215,7 @@ private fun EmojiPicker(realm: RealmState, yours: Set<Emoji>, choices: EmojiChoi
 /** For the names of emoji, which aren't words that the keyboard knows. Enter takes the first one found. */
 internal val EmojiNameKeyboard = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Done)
 
-/** The same above the field that finds an emoji for a message, where [typed] is. Its categories are at the top. */
+/** The same above the field that finds an emoji for a message, where [typed] is. */
 @Composable
 internal fun EmojiPickerAbove(realm: RealmState, choices: EmojiChoices, typed: String, onPick: (Emoji) -> Unit) =
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -252,7 +234,7 @@ internal fun EmojiPickerAbove(realm: RealmState, choices: EmojiChoices, typed: S
         }
         ServerContentView(choices.sections, Modifier.fillMaxSize().then(untilTouched)) {
             if (typed.isBlank()) {
-                EmojiCatalog(it, grid, picker, onFind = null)
+                EmojiCatalog(it, grid, picker)
             } else {
                 FoundEmoji(it, typed, realm, onPick, isAboveField = true)
             }
@@ -319,92 +301,56 @@ private fun FoundEmoji(
     }
 }
 
-/** Before the first letter. */
+/** All of them, below the tabs. The first section has no heading, as its tab says what it is. */
 @Composable
-private fun FrequentEmoji(sections: List<EmojiSection>, picker: Picker) = BoxWithConstraints(Modifier.fillMaxSize()) {
-    val frequent = sections.find { it.category == EmojiCategory.FREQUENT }?.choices.orEmpty()
-    EmojiGrid(rememberLazyGridState(), columnsFor(maxWidth)) { emoji(frequent, EmojiCategory.FREQUENT, picker) }
-}
-
-/**
- * All of them. With [onFind] the tabs are at the bottom, near the thumb, and the current section's name stays at the top,
- * with a button that finds one. Without it the tabs are at the top and say themselves which section is the first.
- */
-@Composable
-private fun EmojiCatalog(all: List<EmojiSection>, grid: LazyGridState, picker: Picker, onFind: (() -> Unit)?) =
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val columns = columnsFor(maxWidth)
-        // Frequently used shows whole rows only, unless it has less than one.
-        val sections = remember(all, columns) {
-            all.map { if (it.category == EmojiCategory.FREQUENT) it.copy(choices = it.choices.wholeRows(columns)) else it }
-        }
-        val hasFirstHeading = onFind != null
-        val scope = rememberCoroutineScope()
-        // Every section is a heading followed by its emoji.
-        val starts = remember(sections, hasFirstHeading) {
-            sections.runningFold(if (hasFirstHeading) 0 else -1) { index, section -> index + 1 + section.choices.size }
-                .dropLast(1).map { it.coerceAtLeast(0) }
-        }
-        var picked by remember { mutableStateOf<PickedTab?>(null) }
-        val selected by remember(starts) {
-            derivedStateOf {
-                val tab = picked?.takeIf { it.landed == null || it.landed == grid.position }
-                if (tab != null) {
-                    tab.index.coerceAtMost(starts.lastIndex)
-                } else if (grid.canScrollBackward && !grid.canScrollForward) {
-                    // The last sections are too short to reach the top.
-                    starts.lastIndex
-                } else {
-                    starts.indexOfLast { it <= grid.firstVisibleItemIndex }.coerceAtLeast(0)
-                }
-            }
-        }
-        val titles = sections.map { stringResource(it.category.title) }
-        val tabs = @Composable {
-            EmojiTabs(sections.map { it.category }, selected) { index ->
-                val tab = PickedTab(index)
-                picked = tab
-                scope.launch {
-                    grid.scrollToItem(starts[index])
-                    if (picked === tab) picked = PickedTab(index, grid.position)
-                }
-            }
-        }
-        Column(Modifier.fillMaxSize()) {
-            if (onFind == null) {
-                tabs()
-                HorizontalDivider()
-            }
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                EmojiGrid(grid, columns) {
-                    sections.forEachIndexed { index, section ->
-                        if (onFind != null) {
-                            stickyHeading(section.category.title)
-                        } else if (index > 0) {
-                            heading(section.category.title)
-                        }
-                        emoji(section.choices, section.category, picker)
-                    }
-                }
-                Box(Modifier.padding(top = if (onFind == null) 0.dp else StickyHeight)) {
-                    FastScrollbar(grid, label = { index -> titles[starts.indexOfLast { it <= index }.coerceAtLeast(0)] })
-                }
-                if (onFind != null) {
-                    AppIconButton(
-                        R.drawable.ic_symbol_filter_alt,
-                        stringResource(R.string.emoji_filter_label),
-                        onFind,
-                        Modifier.align(Alignment.TopEnd).padding(end = GRID_PADDING),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            if (onFind != null) {
-                HorizontalDivider()
-                tabs()
+private fun EmojiCatalog(all: List<EmojiSection>, grid: LazyGridState, picker: Picker) = BoxWithConstraints(Modifier.fillMaxSize()) {
+    val columns = columnsFor(maxWidth)
+    // Frequently used shows whole rows only, unless it has less than one.
+    val sections = remember(all, columns) {
+        all.map { if (it.category == EmojiCategory.FREQUENT) it.copy(choices = it.choices.wholeRows(columns)) else it }
+    }
+    val scope = rememberCoroutineScope()
+    // Every section but the first is a heading followed by its emoji.
+    val starts = remember(sections) {
+        sections.runningFold(-1) { index, section -> index + 1 + section.choices.size }
+            .dropLast(1).map { it.coerceAtLeast(0) }
+    }
+    var picked by remember { mutableStateOf<PickedTab?>(null) }
+    val selected by remember(starts) {
+        derivedStateOf {
+            val tab = picked?.takeIf { it.landed == null || it.landed == grid.position }
+            if (tab != null) {
+                tab.index.coerceAtMost(starts.lastIndex)
+            } else if (grid.canScrollBackward && !grid.canScrollForward) {
+                // The last sections are too short to reach the top.
+                starts.lastIndex
+            } else {
+                starts.indexOfLast { it <= grid.firstVisibleItemIndex }.coerceAtLeast(0)
             }
         }
     }
+    val titles = sections.map { stringResource(it.category.title) }
+    Column(Modifier.fillMaxSize()) {
+        EmojiTabs(sections.map { it.category }, selected) { index ->
+            val tab = PickedTab(index)
+            picked = tab
+            scope.launch {
+                grid.scrollToItem(starts[index])
+                if (picked === tab) picked = PickedTab(index, grid.position)
+            }
+        }
+        HorizontalDivider()
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            EmojiGrid(grid, columns) {
+                sections.forEachIndexed { index, section ->
+                    if (index > 0) heading(section.category.title)
+                    emoji(section.choices, section.category, picker)
+                }
+            }
+            FastScrollbar(grid, label = { index -> titles[starts.indexOfLast { it <= index }.coerceAtLeast(0)] })
+        }
+    }
+}
 
 /**
  * The section chosen last, by its tab. It stays the current one until the list scrolls away from
@@ -629,25 +575,6 @@ private fun LazyGridScope.heading(@StringRes title: Int) =
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-
-/** The same, at the top as long as its section is there, on the sheet's own color. */
-@OptIn(ExperimentalMaterial3Api::class)
-private fun LazyGridScope.stickyHeading(@StringRes title: Int) = stickyHeader(key = title, contentType = "heading") {
-    Box(
-        Modifier.fillMaxWidth().height(StickyHeight).background(BottomSheetDefaults.ContainerColor).padding(horizontal = 10.dp),
-        Alignment.CenterStart,
-    ) {
-        Text(
-            stringResource(title),
-            Modifier.semantics { heading() },
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
-/** As high as the button beside it. */
-private val StickyHeight = 48.dp
 
 /** The same emoji can be in two sections, so [section] is part of the key. */
 private fun LazyGridScope.emoji(choices: List<EmojiChoice>, section: EmojiCategory?, picker: Picker) =
