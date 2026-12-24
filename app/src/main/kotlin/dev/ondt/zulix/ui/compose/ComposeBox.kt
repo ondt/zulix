@@ -87,7 +87,7 @@ internal fun MessageBoxOrPreview(
     val addFiles = { files: List<FileSource> -> text.add(files, limit) }
     val headers = @Composable {
         header()
-        val others = boxNotices(text, realm.maxUploadSize, { addFiles(listOf(it)) }, { text.retry(it, limit) }) { huge ->
+        val others = boxNotices(text, realm.maxUploadSize, use.purpose, { addFiles(listOf(it)) }, { text.retry(it, limit) }) { huge ->
             val conversion = PasteConversion(realm, huge.pasted, huge.html, text.field.writing, text.uploads.realmUrl)
             parts.scope.launch { text.paste(conversion.await() ?: huge.pasted) }
         }

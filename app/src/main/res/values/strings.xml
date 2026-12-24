@@ -778,6 +778,7 @@
     <string name="file_uploads_off">Files can\'t be uploaded in this organization.</string>
     <string name="file_no_app">No app can do that.</string>
     <string name="files_uploading">Files are uploading. You can send when they are done.</string>
+    <string name="files_uploading_save">Files are uploading. You can save when they are done.</string>
     <string name="files_uploading_short">Files are uploading</string>
     <string name="files_failed_short">Some files were not uploaded</string>
     <string name="file_removed"><xliff:g id="name">%s</xliff:g> removed</string>
