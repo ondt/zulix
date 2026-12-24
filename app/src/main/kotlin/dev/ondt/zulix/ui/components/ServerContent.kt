@@ -1,9 +1,11 @@
 package dev.ondt.zulix.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LoadingIndicator
@@ -116,8 +118,8 @@ class ServerContent<T : Any>(
 /**
  * Shows [from] with [content] once it's there, and starts fetching it. Until then there's a spinner,
  * or why it failed and a way to try again, with [failure] saying what failed if that isn't clear.
- * If only a later try fails, a line above the content says so. A sheet as low as its content is
- * [isCompact].
+ * If only a later try fails, a line below the content says so, where nothing moves for it. A sheet as
+ * low as its content is [isCompact].
  */
 @Composable
 fun <T : Any> ServerContentView(
@@ -132,8 +134,12 @@ fun <T : Any> ServerContentView(
     val error = from.error
     when {
         value != null -> Column(modifier) {
-            if (error != null) RefreshFailed(error, from::load, isRetrying = from.isLoading)
-            content(value)
+            Column(Modifier.weight(1f, fill = false)) { content(value) }
+            if (error != null) {
+                Box(if (isCompact) Modifier else Modifier.navigationBarsPadding()) {
+                    RefreshFailed(error, from::load, isRetrying = from.isLoading)
+                }
+            }
         }
 
         error == null -> LoadingSpinner(modifier, isSlow = from.hasFailed)

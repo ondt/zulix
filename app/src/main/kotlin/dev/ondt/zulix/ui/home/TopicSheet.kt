@@ -10,6 +10,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipEntry
@@ -64,6 +65,8 @@ internal fun TopicSheet(
     val topic = conversation as? Conversation.Topic
     val channel = topic?.let { realm.channel(it.channelId) }
     val isOpen = channel?.isArchived == false
+    // As it opened. The rows below would move as you go to touch them.
+    val hasUnread = remember(conversation) { realm.unreads.count(conversation) > 0 }
     AppBottomSheet(onDismiss, sheet) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
             SheetTitle { modifier ->
@@ -89,7 +92,7 @@ internal fun TopicSheet(
                 }
             }
             Column(Modifier.padding(top = 8.dp, bottom = 8.dp)) {
-                if (realm.unreads.count(conversation) > 0) {
+                if (hasUnread) {
                     PlainRow(
                         stringResource(R.string.mark_all_read),
                         { close(then = { onMarkRead() }) },

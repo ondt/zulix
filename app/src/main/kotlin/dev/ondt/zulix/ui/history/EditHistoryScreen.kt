@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -160,7 +161,7 @@ fun EditHistoryScreen(
         val bars = padding.behindGestureBar()
         ServerContentView(
             history,
-            Modifier.padding(if (history.value == null) padding else bars).fillMaxSize(),
+            (if (history.value == null) padding else bars).let { Modifier.padding(it).consumeWindowInsets(it) }.fillMaxSize(),
             failure = stringResource(R.string.edit_history_failed),
         ) { versions ->
             if (realm == null) return@ServerContentView

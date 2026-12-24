@@ -127,9 +127,8 @@ private fun ReportForm(report: MessageReport, realm: RealmState, onSubmit: () ->
         Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize().imePadding(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        report.request.error?.let { RequestErrorBanner(errorMessage(it)) }
         Column(
-            Modifier.verticalScroll(rememberScrollState()).widthIn(max = 640.dp).fillMaxWidth().padding(vertical = 16.dp),
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).widthIn(max = 640.dp).fillMaxWidth().padding(vertical = 16.dp),
             Arrangement.spacedBy(16.dp),
         ) {
             Text(stringResource(R.string.report_intro), FormMargin)
@@ -140,6 +139,7 @@ private fun ReportForm(report: MessageReport, realm: RealmState, onSubmit: () ->
             }
             Box(FormMargin) { Explanation(report) }
         }
+        report.request.error?.let { RequestErrorBanner(errorMessage(it)) }
     }
 }
 

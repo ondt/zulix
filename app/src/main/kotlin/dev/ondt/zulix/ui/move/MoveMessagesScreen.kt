@@ -147,9 +147,6 @@ fun MoveMessagesScreen(
                         shape,
                         channelProblem,
                     )
-                    unsubscribed?.let { people ->
-                        UnsubscribedWarning(people, realm, viewModel.subscribing) { viewModel.subscribe(people) }
-                    }
                 }
             },
             { shape ->
@@ -168,7 +165,7 @@ fun MoveMessagesScreen(
                 }
             },
             modifier = FormMargin,
-            isSplitAfter = { channelProblem != null || unsubscribed != null },
+            isSplitAfter = { channelProblem != null },
         )
         Column {
             WhichMessages(viewModel.mode, isEnabled = !isBusy, viewModel::choose)
@@ -178,6 +175,10 @@ fun MoveMessagesScreen(
             val form = viewModel.form
             PlainCheck(stringResource(R.string.move_notify_new), form.notifyNewTopic, { form.notifyNewTopic = it }, isEnabled = !isBusy)
             PlainCheck(stringResource(R.string.move_notify_old), form.notifyOldTopic, { form.notifyOldTopic = it }, isEnabled = !isBusy)
+        }
+        // The server is asked for them, so they come late. Last, they move nothing.
+        unsubscribed?.let { people ->
+            Box(FormMargin) { UnsubscribedWarning(people, realm, viewModel.subscribing) { viewModel.subscribe(people) } }
         }
     }
     viewModel.partly?.let { PartlyDialog(it, viewModel::confirmPartly, onDismiss = viewModel.moving::reset) }
@@ -204,11 +205,11 @@ private fun MoveScaffold(
         Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize().imePadding(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        if (error != null) RequestErrorBanner(error)
         Column(
-            Modifier.verticalScroll(rememberScrollState()).widthIn(max = 640.dp).fillMaxWidth().padding(vertical = 12.dp),
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).widthIn(max = 640.dp).fillMaxWidth().padding(vertical = 12.dp),
             Arrangement.spacedBy(16.dp),
         ) { content() }
+        if (error != null) RequestErrorBanner(error)
     }
 }
 
