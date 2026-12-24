@@ -526,6 +526,7 @@ private fun LengthToggle(isCondensed: Boolean, modifier: Modifier = Modifier, on
             .clip(shape)
             .background(Color.hsl(240f, 0.44f, 0.56f, if (dark) 0.15f else 0.08f))
             .tapArea(onClick)
+            .leavesLongPress()
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

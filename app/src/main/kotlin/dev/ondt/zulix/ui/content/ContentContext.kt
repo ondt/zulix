@@ -110,6 +110,6 @@ val LocalMessageContext = staticCompositionLocalOf { MessageContext() }
 /** What a long press on the message being drawn does, for links and media in it, which take the press. Null where it does nothing. */
 val LocalMessageLongPress = staticCompositionLocalOf<(() -> Unit)?> { null }
 
-/** Goes before the taps of something in a message. */
+/** Goes before the taps of something in a message, or around several such things. */
 @Composable
 internal fun Modifier.leavesLongPress(): Modifier = LocalMessageLongPress.current?.let { longPressOver(it) } ?: this

@@ -27,6 +27,7 @@ import dev.ondt.zulix.ui.components.tapArea
 import dev.ondt.zulix.ui.content.LocalMessageChanges
 import dev.ondt.zulix.ui.content.LocalMessageInFeed
 import dev.ondt.zulix.ui.content.em
+import dev.ondt.zulix.ui.content.leavesLongPress
 
 /** Whether a message shows neither who sent it nor what's in it, as you muted them and didn't reveal it. */
 @Composable
@@ -80,6 +81,7 @@ private fun RevealButton(text: Int, label: Int, icon: Int, reveals: Boolean, mod
         modifier
             .clip(RoundedCornerShape(4.dp))
             .tapArea(reveal)
+            .leavesLongPress()
             .clickable(role = Role.Button, onClick = reveal)
             .semantics { contentDescription = description }
             .padding(horizontal = 10.dp, vertical = 2.75.dp),

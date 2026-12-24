@@ -699,7 +699,7 @@ internal fun AudioPlayer(media: Block.Media) {
         fontFeatureSettings = "tnum",
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.leavesLongPress(), verticalAlignment = Alignment.CenterVertically) {
         Row(
             Modifier
                 .weight(1f, fill = false)

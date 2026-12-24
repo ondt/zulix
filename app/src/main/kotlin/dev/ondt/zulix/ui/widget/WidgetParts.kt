@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.content.InterelementSpace
+import dev.ondt.zulix.ui.content.leavesLongPress
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.messageTextStyle
 
@@ -234,7 +235,7 @@ internal fun WidgetHeader(
                 style = headerStyle(),
             )
             if (canEdit) {
-                IconButton(onEdit, Modifier.size(32.dp)) {
+                IconButton(onEdit, Modifier.size(32.dp).leavesLongPress()) {
                     AppIcon(R.drawable.ic_pencil, size = 16.dp, tint = widgetColors.action, contentDescription = editLabel)
                 }
             }
@@ -249,7 +250,7 @@ private fun SquareButton(@DrawableRes icon: Int, label: String, onClick: () -> U
         // 30.5px wide at 14px, so 35dp, and as tall as the field (flex: 0 0 30.5px; align-self: stretch).
         OutlinedIconButton(
             onClick,
-            Modifier.width(35.dp).heightIn(min = barHeight()).fillMaxHeight(),
+            Modifier.width(35.dp).heightIn(min = barHeight()).fillMaxHeight().leavesLongPress(),
             shape = RoundedCornerShape(4.dp),
             border = BorderStroke(1.dp, widgetColors.squareBorder),
             colors = IconButtonDefaults.outlinedIconButtonColors(widgetColors.button),
@@ -346,7 +347,7 @@ internal fun AddButton(text: String, enabled: Boolean, onClick: () -> Unit, modi
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
         OutlinedButton(
             onClick,
-            modifier.height(barHeight()),
+            modifier.height(barHeight()).leavesLongPress(),
             enabled = enabled,
             shape = RoundedCornerShape(4.dp),
             colors = ButtonDefaults.outlinedButtonColors(

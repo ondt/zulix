@@ -14,6 +14,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -430,6 +431,7 @@ private fun CodeButton(@DrawableRes icon: Int, tint: Color, label: String, isLas
     val gap = px * 3
     Box(
         (if (isLast) Modifier.height(40.dp) else Modifier.size(40.dp))
+            .leavesLongPress()
             .clickable(interaction, indication = null, onClickLabel = label, role = Role.Button, onClick = onClick)
             .padding(top = px * 4, end = if (isLast) px * 4 else gap / 2, start = if (isLast) gap / 2 else 0.dp),
         contentAlignment = Alignment.TopEnd,
@@ -630,9 +632,11 @@ private fun SpoilerBlock(block: Block.Spoiler) {
             Modifier
                 .fillMaxWidth()
                 .tapArea(toggle)
-                .clickable(
+                // Links and pictures in it, which take the press first, leave the long press to the message themselves.
+                .combinedClickable(
                     onClickLabel = stringResource(if (isOpen) R.string.spoiler_hide else R.string.spoiler_show),
                     role = Role.Button,
+                    onLongClick = LocalMessageLongPress.current,
                     onClick = toggle,
                 )
                 .padding(vertical = px * 8, horizontal = px * 5),
