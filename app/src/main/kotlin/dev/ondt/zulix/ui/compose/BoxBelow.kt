@@ -74,6 +74,30 @@ class BoxOpening(isOpen: Boolean) {
     /** The same without the keyboard. */
     internal var risen by mutableIntStateOf(0)
 
+    /** How far the box has come above what was at the bottom before it: the navigation bar, or a keyboard that was open already. */
+    private var lifted by mutableIntStateOf(0)
+
+    /** The box's own height once it's open. */
+    private var own by mutableIntStateOf(0)
+
+    /** What was at the bottom before the box. */
+    private var base = Int.MAX_VALUE
+
+    internal fun onMeasured(covered: Int, keys: Int, below: Int, own: Int) {
+        // Its own keyboard comes on top of that, and one that was there may go while the box is open.
+        base = if (part == 0f) below else minOf(base, below)
+        this.covered = covered
+        risen = (covered - keys).coerceAtLeast(0)
+        lifted = (covered - base).coerceAtLeast(0)
+        this.own = own
+    }
+
+    /**
+     * What a feed still needs to keep free of the [room] at its bottom, in pixels. The box takes that room first and
+     * pushes the messages up after, so they never go down on the way.
+     */
+    fun left(room: Int) = (lerp(room.toFloat(), minOf(room, own).toFloat(), part).roundToInt() - lifted).coerceAtLeast(0)
+
     /** [covered] as insets, for what's already above the box. */
     val insets = object : WindowInsets {
         override fun getLeft(density: Density, layoutDirection: LayoutDirection) = 0
@@ -204,8 +228,7 @@ fun BoxBelow(isOpen: Boolean, opening: BoxOpening, isExpanded: Boolean, box: @Co
             // The keyboard moves by itself. The box is above it all the time, and the navigation bar is part of the box.
             val hidden = (own + bar) * (1f - opening.part)
             small.height = if (isOpen || opening.isThere) (own + below - hidden).roundToInt().coerceIn(0, height) else 0
-            opening.covered = small.height
-            opening.risen = (small.height - keys).coerceAtLeast(0)
+            opening.onMeasured(small.height, keys, below, own)
         }
         val boxTop = if (isExpanded) bottom - boxSize else height - small.height
         val pageHeight = maxOf(bottom - boxTop, risen())

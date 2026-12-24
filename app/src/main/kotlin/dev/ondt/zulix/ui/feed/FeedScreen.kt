@@ -575,9 +575,11 @@ private fun FeedScaffold(
                 val canOpenBox = writing != null && !isGone && feed?.isLoaded == true && (found == null || state.items.isNotEmpty()) &&
                     (channel == null || state.realm.canPostIn(channel))
                 val barBehind = padding.bottomBehind(bars)
+                val density = LocalDensity.current
+                val left = remember(density, opening) { { room: Dp -> with(density) { opening.left(room.roundToPx()).toDp() } } }
                 // Under the button that opens the box, the last message would be hard to read.
-                val bottomPadding = remember(barBehind, canOpenBox, opening) {
-                    { (barBehind + if (canOpenBox) BesideButton else 0.dp) * (1f - opening.part) }
+                val bottomPadding = remember(barBehind, canOpenBox, left) {
+                    { left(barBehind + if (canOpenBox) BesideButton else 0.dp) }
                 }
                 if (feed?.isLoaded == true) StartContentShown()
                 when {
@@ -642,7 +644,7 @@ private fun FeedScaffold(
                             writing,
                             opening,
                             buttonPadding = {
-                                snackbarRoom + (barBehind + if (canOpenBox) FloatingButtonSize + ButtonGap else 0.dp) * (1f - opening.part)
+                                snackbarRoom + left(barBehind + if (canOpenBox) FloatingButtonSize + ButtonGap else 0.dp)
                             },
                         )
                     }
@@ -668,7 +670,7 @@ private fun FeedScaffold(
                 // Above the text box and the keyboard, rather than on or behind them.
                 TopicSnackbarHost(
                     snackbar,
-                    Modifier.align(Alignment.BottomCenter).offset { IntOffset(0, -(barBehind * (1f - opening.part)).roundToPx()) }.then(
+                    Modifier.align(Alignment.BottomCenter).offset { IntOffset(0, -left(barBehind).roundToPx()) }.then(
                         measured,
                     ),
                 )
