@@ -787,7 +787,7 @@ class AppTest {
         shoot("settings_app")
         back()
         open("About Zulix")
-        waitFor("Credits and licenses")
+        waitFor("Source code")
         shoot("settings_about")
         back()
         waitFor(DemoServer.EMAIL)

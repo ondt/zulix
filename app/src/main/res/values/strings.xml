@@ -1221,9 +1221,37 @@
     <string name="settings_app_note">Kept only on this phone, so these change Zulix here and nothing else.</string>
     <string name="settings_about">About Zulix</string>
     <string name="settings_about_summary">Version <xliff:g id="version">%s</xliff:g>, credits and licenses</string>
-    <string name="settings_about_credits">Credits and licenses</string>
+    <string name="settings_source_code">Source code</string>
     <string name="licenses">Open source licenses</string>
-    <string name="licenses_summary">Full license texts of the icons, fonts, emoji and libraries in the app</string>
+    <string name="licenses_summary">Credits and full license texts of the icons, fonts, emoji and libraries in the app</string>
+    <string name="licenses_texts">Full license texts</string>
+    <string name="credits_independent">This is an independent app, not made by the Zulip project.</string>
+    <string name="credits_icons">Icons</string>
+    <string-array name="credits_icons_texts">
+        <item>From Zulip, including the app icon\'s Z, and from Material Symbols by Google, under the Apache License 2.0.</item>
+        <item>From Lucide by Cole Bemis and Lucide Contributors, under the ISC License.</item>
+        <item>From Feather by Cole Bemis and Ionicons by Ionic, under the MIT License.</item>
+    </string-array>
+    <string name="credits_fonts">Fonts</string>
+    <string-array name="credits_fonts_texts">
+        <item>Roboto by Google, under the SIL Open Font License.</item>
+        <item>Fonts by Adobe and math fonts from KaTeX by Khan Academy and Design Science, under the SIL Open Font License.</item>
+    </string-array>
+    <string name="credits_emoji">Emoji</string>
+    <string-array name="credits_emoji_texts">
+        <item>Google\'s emoji from Noto Color Emoji by Google, under the SIL Open Font License.</item>
+        <item>Twitter\'s emoji are Twemoji by Twitter, Inc, Jason Sofonia, Justine De Caires and other contributors (github.com/jdecked/twemoji), under CC-BY 4.0 (creativecommons.org/licenses/by/4.0), drawn at 160 px with fewer colors.</item>
+        <item>The emoji order from emoji-datasource by Cal Henderson, under the MIT License.</item>
+    </string-array>
+    <string name="credits_math_and_code">Math and code</string>
+    <string-array name="credits_math_and_code_texts">
+        <item>Math layout rules from KaTeX, under the MIT License.</item>
+        <item>Code colors from Zulip\'s Pygments styles by Quansight Labs and the Pygments authors, under BSD licenses.</item>
+    </string-array>
+    <string name="credits_media">Videos and audio</string>
+    <string-array name="credits_media_texts">
+        <item>Played with AndroidX Media3 from the Android Open Source Project, under the Apache License 2.0.</item>
+    </string-array>
     <string name="crash_reports">Crash reports</string>
     <string name="crash_reports_summary">What went wrong when Zulix crashed, saved on this phone to copy or share</string>
     <string name="crash_reports_note">When Zulix crashes or stops responding, it saves what went wrong here, on this phone only. Nothing is sent anywhere: copy or share a report yourself to get help. The last 5 are kept.</string>
@@ -1590,7 +1618,6 @@
         <item quantity="one">And <xliff:g id="count">%1$s</xliff:g> more, <xliff:g id="size">%2$s</xliff:g></item>
         <item quantity="other">And <xliff:g id="count">%1$s</xliff:g> more, <xliff:g id="size">%2$s</xliff:g></item>
     </plurals>
-    <string name="settings_licenses">Icons from Zulip, including the app icon\'s Z, and from Material Symbols by Google, under the Apache License 2.0; from Lucide by Cole Bemis and Lucide Contributors, under the ISC License; and from Feather by Cole Bemis and Ionicons by Ionic, under the MIT License. Fonts by Adobe, math fonts from KaTeX by Khan Academy and Design Science, and Google\'s emoji from Noto Color Emoji by Google, under the SIL Open Font License. Twitter\'s emoji are Twemoji by Twitter, Inc, Jason Sofonia, Justine De Caires and other contributors (github.com/jdecked/twemoji), under CC-BY 4.0 (creativecommons.org/licenses/by/4.0), drawn at 160 px with fewer colors. Math layout rules from KaTeX and the emoji order from emoji-datasource by Cal Henderson are under the MIT License, and code colors from Zulip\'s Pygments styles by Quansight Labs and the Pygments authors under BSD licenses. Videos and audio play with AndroidX Media3 from the Android Open Source Project, under the Apache License 2.0. This is an independent app, not made by the Zulip project.</string>
 
     <!-- Notifications -->
     <string name="notification_group_messages">Messages</string>

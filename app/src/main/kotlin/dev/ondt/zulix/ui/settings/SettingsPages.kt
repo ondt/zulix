@@ -539,21 +539,30 @@ private val ChannelAction.title
 
 // region About
 
+private const val SOURCE_CODE_URL = "https://github.com/ondt/zulix"
+
 @Composable
 fun AboutScreen(
     onBack: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
     debug: DebugViewModel = hiltViewModel(),
+    onOpenLink: (String) -> Unit,
     onOpenLicenses: () -> Unit,
 ) {
     val realm by viewModel.realm.collectAsStateWithLifecycle()
     ReadLicenseIndexAhead()
     val onVersionClick = rememberDebugUnlock(isOn = { debug.effective.value.isOn }, turnOn = { debug.setOn(true) })
-    AboutContent(realm?.featureLevel, onBack, onVersionClick, onOpenLicenses)
+    AboutContent(realm?.featureLevel, onBack, onVersionClick, onOpenLink, onOpenLicenses)
 }
 
 @Composable
-fun AboutContent(featureLevel: Int?, onBack: () -> Unit, onVersionClick: () -> Unit, onOpenLicenses: () -> Unit) {
+fun AboutContent(
+    featureLevel: Int?,
+    onBack: () -> Unit,
+    onVersionClick: () -> Unit,
+    onOpenLink: (String) -> Unit,
+    onOpenLicenses: () -> Unit,
+) {
     SettingsPage(stringResource(R.string.settings_about), onBack) {
         Group {
             // All of it takes the taps meant for the version, which is a small line on its own.
@@ -567,8 +576,13 @@ fun AboutContent(featureLevel: Int?, onBack: () -> Unit, onVersionClick: () -> U
                 },
             ) { Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge) }
         }
-        GroupHeading(stringResource(R.string.settings_about_credits))
         Group {
+            GroupRow(
+                stringResource(R.string.settings_source_code),
+                icon = R.drawable.ic_symbol_code,
+                summary = SOURCE_CODE_URL.removePrefix("https://"),
+                onClick = { onOpenLink(SOURCE_CODE_URL) },
+            )
             GroupRow(
                 stringResource(R.string.licenses),
                 icon = R.drawable.ic_symbol_info,
@@ -576,7 +590,6 @@ fun AboutContent(featureLevel: Int?, onBack: () -> Unit, onVersionClick: () -> U
                 onClick = onOpenLicenses,
             )
         }
-        GroupNote(stringResource(R.string.settings_licenses))
     }
 }
 

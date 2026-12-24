@@ -418,7 +418,7 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
                             entry<Screen.AccountSettings> { AccountSettingsScreen(::back) }
                             entry<Screen.AppSettings> { AppSettingsScreen(::back, ::navigate) }
                             entry<Screen.About> {
-                                AboutScreen(::back) { navigate(Screen.Licenses) }
+                                AboutScreen(::back, onOpenLink = links::open) { navigate(Screen.Licenses) }
                             }
                             entry<Screen.Debug> { DebugScreen(::back, ::navigate) }
                             entry<Screen.Memory> { MemoryScreen(::back) }

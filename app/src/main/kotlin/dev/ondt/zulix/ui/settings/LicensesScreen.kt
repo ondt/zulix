@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,6 +35,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Constraints
@@ -44,6 +46,8 @@ import dev.ondt.zulix.core.licenses.LicensedComponent
 import dev.ondt.zulix.core.licenses.formatLicenseFile
 import dev.ondt.zulix.core.licenses.licenseAsset
 import dev.ondt.zulix.core.licenses.parseLicenseIndex
+import dev.ondt.zulix.ui.components.GroupHeading
+import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.components.behindGestureBar
@@ -75,12 +79,29 @@ fun ReadLicenseIndexAhead() {
     LaunchedEffect(assets) { assets.licenseIndex() }
 }
 
-/** The parts of the app that others made, with their licenses; a tap shows the full text. */
+/** Who made what, by kind: a heading and its paragraphs. */
+private val Credits = listOf(
+    R.string.credits_icons to R.array.credits_icons_texts,
+    R.string.credits_fonts to R.array.credits_fonts_texts,
+    R.string.credits_emoji to R.array.credits_emoji_texts,
+    R.string.credits_math_and_code to R.array.credits_math_and_code_texts,
+    R.string.credits_media to R.array.credits_media_texts,
+)
+
+/** The credits, then the parts of the app that others made, with their licenses; a tap shows the full text. */
 @Composable
 fun LicensesScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
     val assets = LocalContext.current.assets
     val components by produceState(readIndex.orEmpty()) { value = assets.licenseIndex() }
     LicensePage(stringResource(R.string.licenses), onBack) {
+        item { GroupNote(stringResource(R.string.credits_independent)) }
+        items(Credits) { (heading, texts) ->
+            Column {
+                GroupHeading(stringResource(heading))
+                stringArrayResource(texts).forEach { GroupNote(it) }
+            }
+        }
+        item { GroupHeading(stringResource(R.string.licenses_texts)) }
         groupItems(components, key = { it.name }) { component, shapes ->
             GroupRow(component.name, summary = component.license, onClick = { onOpen(component.name) }, shapes = shapes)
         }
