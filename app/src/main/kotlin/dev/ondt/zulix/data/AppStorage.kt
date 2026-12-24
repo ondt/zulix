@@ -130,6 +130,7 @@ class AppStorage @Inject constructor(
         Place(StoragePart.ACCOUNT, looks.file),
         Place(StoragePart.ACCOUNT, AccountStore.file(context)),
         Place(StoragePart.DRAFTS, DraftStore.file(context)),
+        Place(StoragePart.DRAFTS, FileUploads.folder(context)),
         // The folders of every preferences file, whatever its name. The login and the drafts are in the first too.
         context.preferencesDataStoreFile("any").parentFile?.let { Place(StoragePart.SETTINGS, it) },
         Place(StoragePart.SETTINGS, File(context.dataDir, "shared_prefs")),

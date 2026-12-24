@@ -732,6 +732,10 @@
         <item quantity="other"><xliff:g id="count">%d</xliff:g> characters left</item>
     </plurals>
     <string name="compose_tools">Tools</string>
+
+    <!-- Files in a message being written -->
+    <string name="file_unnamed">File</string>
+
     <string name="compose_keyboard">Keyboard</string>
     <string name="compose_formatting">Formatting</string>
     <string name="compose_emoji">Add emoji</string>
