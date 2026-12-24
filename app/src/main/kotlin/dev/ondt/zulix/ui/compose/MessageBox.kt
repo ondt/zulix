@@ -12,11 +12,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.onConsumedWindowInsetsChanged
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -210,8 +211,6 @@ fun MessageBox(
     fun send() {
         if (!isSendable || !realm.isComplete(message)) return
         if (!use.isReadyTo(use.purpose)) return
-        state.isExpanded = false
-        state.preview = null
         use.onSend()
     }
 
@@ -392,12 +391,12 @@ fun MessageBox(
         turn = turn,
         lineHeight = { typed.lineHeight.toDp() },
         roomHeight = { room.height(if (state.isFindingEmoji) FindingHeight.roundToPx() else 0) },
-        modifier = modifier.onConsumedWindowInsetsChanged { room.above = it }
-            .background(MaterialTheme.colorScheme.surface),
+        modifier = modifier.background(MaterialTheme.colorScheme.surface),
         header = header,
         topBar = {
             if (isExpanded && isShort) {
-                Spacer(Modifier.statusBarsPadding())
+                // The bars it's over have taken it from the insets.
+                Spacer(Modifier.padding(WindowInsets.statusBars.asPaddingValues()))
             } else if (isExpanded) {
                 ExpandedTopBar(
                     use.title,

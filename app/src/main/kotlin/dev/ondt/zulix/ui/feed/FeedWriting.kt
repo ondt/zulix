@@ -352,7 +352,8 @@ class FeedWriting(
     }
 
     private fun leave() {
-        boxState.collapse()
+        // A whole page goes with everything in it.
+        if (boxState.isExpanded) boxState.close() else boxState.collapse()
         isClosing = true
         // The box of the feed's own conversation stays.
         if (home() != null) onBoxGone()
@@ -362,6 +363,7 @@ class FeedWriting(
     fun onBoxGone() {
         if (!isClosing) return
         isClosing = false
+        boxState.collapse()
         elsewhere = null
         answered = null
         show(home()?.let(drafts.drafts.value::restorable))
@@ -382,6 +384,8 @@ class FeedWriting(
     }
 
     fun send(text: String) {
+        // What was just sent is in the box until that has closed.
+        if (!isOpen) return
         val conversation = to ?: return
         val localId = UUID.randomUUID().toString()
         // Until the server has the message, so that the text survives if it can't be sent.
@@ -393,8 +397,13 @@ class FeedWriting(
             session.state.value?.noteOf(sent)?.let(notes::add)
         }
         session.send(text, conversation, localId)
+        if (elsewhere != null) {
+            leave()
+        } else {
+            boxState.shrink()
+            this.text.show("")
+        }
         session.state.value?.let { guestsIn(conversation, it) }?.let { this.text.closed += it }
-        if (elsewhere != null) leave()
         tell(FeedEffect.Sent(conversation, localId))
     }
 
@@ -406,12 +415,11 @@ class FeedWriting(
         settings.lastScheduled = at
         // What was written meanwhile stays.
         val isLeft = this.text.markdown.trim() == text
-        if (isLeft) this.text.show("")
         draft?.takeIf { drafts.drafts.value.find(it)?.text?.trim() == text }?.let {
             drafts.delete(setOf(it))
             if (draftId == it) draftId = null
         }
-        if (isLeft && elsewhere != null) leave()
+        if (isLeft) if (elsewhere != null) leave() else this.text.show("")
         tell(FeedEffect.Scheduled(ScheduledMessage(id, conversation, text, html = "", at)))
     }
 

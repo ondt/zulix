@@ -460,8 +460,8 @@ fun FeedContent(
     val isGone = shown.isGone && state?.items.isNullOrEmpty()
     // What you wrote is among the drafts.
     val isBoxOpen = writing?.isOpen == true && !isGone
-    val isBoxExpanded = isBoxOpen && writing.box.state.isExpanded
     val opening = rememberBoxOpening(isBoxOpen) { writing?.onBoxGone() }
+    val isBoxExpanded = (isBoxOpen || opening.isThere) && writing?.box?.state?.isExpanded == true
     // Always around the feed, so that it stays the same list as the box opens and closes.
     BoxBelow(
         isBoxOpen,

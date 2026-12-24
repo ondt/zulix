@@ -73,10 +73,15 @@ class MessageBoxState {
         panel = null
     }
 
+    /** Back to the text in a small box. */
+    fun shrink() {
+        isExpanded = false
+        preview = null
+    }
+
     /** Back to a box with nothing open. */
     fun collapse() {
         close()
-        isExpanded = false
-        preview = null
+        shrink()
     }
 }

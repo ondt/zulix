@@ -18,8 +18,11 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -27,12 +30,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -114,13 +119,41 @@ fun rememberBoxOpening(isOpen: Boolean, onGone: () -> Unit): BoxOpening {
 
 /**
  * A message [box] with [content] above it. The box comes up from the bottom as it [isOpen], and goes back down,
- * together with the keyboard. While it [isExpanded] over everything, the content keeps
- * the size it had, so that a feed is still where it was when the box is small again.
+ * together with the keyboard. While it [isExpanded] over everything, also the [BarsAround], the content keeps
+ * the size it had, so that a feed is still where it was when the box is small again. Closed from there, the whole page
+ * goes down.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BoxBelow(isOpen: Boolean, opening: BoxOpening, isExpanded: Boolean, box: @Composable () -> Unit, content: @Composable () -> Unit) {
     val expansion by animateFloatAsState(if (isExpanded) 1f else 0f, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "expansion")
+    // The bars around the feed, which the page goes over.
+    val bars = LocalBarsAround.current
+    var above by remember { mutableStateOf(WindowInsets(0)) }
+    var barAbove by remember { mutableIntStateOf(0) }
+    // A page that went down with the box is gone at once.
+    val covers by rememberUpdatedState(isExpanded || opening.isThere)
+    val part by remember { derivedStateOf { if (covers) expansion.coerceIn(0f, 1f) else 0f } }
+    val isPage by remember { derivedStateOf { part > 0f } }
+    val isWhole by remember { derivedStateOf { part == 1f && opening.part == 1f } }
+    if (bars != null && isPage) {
+        DisposableEffect(bars) {
+            bars.isCovered = true
+            onDispose { bars.isCovered = false }
+        }
+        DisposableEffect(bars, isWhole) {
+            bars.isHidden = isWhole
+            onDispose { bars.isHidden = false }
+        }
+    }
+    val aboveBox = remember {
+        object : WindowInsets {
+            override fun getLeft(density: Density, layoutDirection: LayoutDirection) = 0
+            override fun getTop(density: Density) = 0
+            override fun getRight(density: Density, layoutDirection: LayoutDirection) = 0
+            override fun getBottom(density: Density) = lerp(above.getBottom(density).toFloat(), 0f, part).roundToInt()
+        }
+    }
     // Written while measuring, so it isn't state.
     val small = remember { SmallBox() }
     val page = @Composable { Box(Modifier.background(MaterialTheme.colorScheme.surface)) }
@@ -135,30 +168,39 @@ fun BoxBelow(isOpen: Boolean, opening: BoxOpening, isExpanded: Boolean, box: @Co
                 .then(if (isOpen) Modifier else Modifier.closing()),
             propagateMinConstraints = true,
         ) {
-            box()
+            CompositionLocalProvider(LocalAboveBox provides aboveBox, box)
         }
     }
     val statusBar = WindowInsets.statusBars
     val navigationBar = WindowInsets.navigationBars
     val keyboard = WindowInsets.ime
-    var above by remember { mutableStateOf(WindowInsets(0)) }
-    // Down there may be the tabs, which the box comes from behind.
     Layout(
         listOf(content, page, besideBars),
-        Modifier.clipToBounds().onConsumedWindowInsetsChanged { above = it },
+        // Down there may be the tabs, which the box comes from behind.
+        Modifier.graphicsLayer { clip = !isPage }.onPlaced { barAbove = bars?.heightAbove(it) ?: 0 }
+            .onConsumedWindowInsetsChanged { above = it },
     ) { (contents, pages, boxes), constraints ->
         val width = constraints.maxWidth
         val height = constraints.maxHeight
-        val part = expansion.coerceIn(0f, 1f)
-        val most = if (isExpanded) lerp(small.height.toFloat(), height.toFloat(), part).roundToInt() else height - statusBar.getTop(this)
+        val bottom = height + above.getBottom(this) - aboveBox.getBottom(this)
+        val whole = barAbove + height + above.getBottom(this)
+
+        // From the small box up to the whole screen.
+        fun risen() = lerp(small.height.toFloat(), whole.toFloat(), part).roundToInt()
+        val most = if (isExpanded) risen() else height - statusBar.getTop(this)
         val boxNow = boxes.fastMap { it.measure(Constraints(minWidth = width, maxWidth = width, maxHeight = most)) }
         val boxSize = boxNow.sumOf { it.height }
-        if (!isExpanded) {
+        if (!isExpanded || !isOpen) {
             val bar = navigationBar.exclude(above).getBottom(this)
             val keys = keyboard.exclude(above).getBottom(this)
             val below = maxOf(bar, keys)
-            // As high as it was, also once its text is gone because it was sent.
-            val own = if (isOpen) boxSize - below else maxOf(boxSize - below, small.own)
+            val belowBox = maxOf(navigationBar.exclude(aboveBox).getBottom(this), keyboard.exclude(aboveBox).getBottom(this))
+            // As high as it was, also without the preview it had.
+            val own = when {
+                isExpanded -> small.own
+                isOpen -> boxSize - belowBox
+                else -> maxOf(boxSize - belowBox, small.own)
+            }
             if (isOpen) small.own = own
             // The keyboard moves by itself. The box is above it all the time, and the navigation bar is part of the box.
             val hidden = (own + bar) * (1f - opening.part)
@@ -166,17 +208,22 @@ fun BoxBelow(isOpen: Boolean, opening: BoxOpening, isExpanded: Boolean, box: @Co
             opening.covered = small.height
             opening.risen = (small.height - keys).coerceAtLeast(0)
         }
-        val shown = if (isExpanded) boxSize else small.height
-        val pageHeight = maxOf(shown, lerp(small.height.toFloat(), height.toFloat(), part).roundToInt()).coerceAtMost(height)
+        val boxTop = if (isExpanded) bottom - boxSize else height - small.height
+        val pageHeight = maxOf(bottom - boxTop, risen())
+        // The page goes as it is.
+        val down = if (isExpanded) ((1f - opening.part) * whole).roundToInt() else 0
         val pageNow = pages.fastMap { it.measure(Constraints.fixed(width, pageHeight)) }
         val contentNow = contents.fastMap { it.measure(Constraints.fixed(width, (height - small.height).coerceAtLeast(0))) }
         layout(width, height) {
-            if (part < 1f) contentNow.fastForEach { it.place(0, 0) }
-            pageNow.fastForEach { it.place(0, height - pageHeight) }
-            boxNow.fastForEach { it.place(0, height - shown) }
+            if (!isWhole) contentNow.fastForEach { it.place(0, 0) }
+            pageNow.fastForEach { it.place(0, bottom - pageHeight + down) }
+            boxNow.fastForEach { it.place(0, boxTop + down) }
         }
     }
 }
+
+/** What of the bottom of the screen a box is above already. The tabs aren't under one that takes the whole screen. */
+internal val LocalAboveBox = staticCompositionLocalOf { WindowInsets(0) }
 
 /** On its way out, there's nothing in it to press. */
 private fun Modifier.closing() = clearAndSetSemantics {}.pointerInput(Unit) {

@@ -2,7 +2,11 @@ package dev.ondt.zulix.ui.compose
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.ScrollIndicatorState
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -59,6 +63,9 @@ internal fun ExpandedTopBar(
     onPreview: (() -> Unit)?,
 ) = TopAppBar(
     title = title,
+    // It's at the top of the screen, whatever bars the feed is below.
+    modifier = Modifier.padding(WindowInsets.statusBars.asPaddingValues()),
+    windowInsets = WindowInsets(0),
     navigationIcon = { AppIconButton(R.drawable.ic_symbol_close_fullscreen, stringResource(R.string.compose_collapse), onCollapse) },
     actions = {
         Crossfade(isPreviewing, animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(), label = "preview") {

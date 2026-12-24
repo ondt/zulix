@@ -46,6 +46,11 @@ import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.AppMenu
 import dev.ondt.zulix.ui.components.ChannelBarTitle
 import dev.ondt.zulix.ui.components.MenuAction
+import dev.ondt.zulix.ui.compose.LocalBarsAround
+import dev.ondt.zulix.ui.compose.goneBehindBox
+import dev.ondt.zulix.ui.compose.overBars
+import dev.ondt.zulix.ui.compose.rememberBarsAround
+import dev.ondt.zulix.ui.compose.screenAround
 import dev.ondt.zulix.ui.feed.FeedScreen
 import dev.ondt.zulix.ui.search.searchHereAction
 import kotlinx.coroutines.flow.StateFlow
@@ -81,20 +86,27 @@ fun ChannelScreen(
         snapshotFlow { pager.currentPage }.first { it != start }
         hasBoth = true
     }
-    Scaffold(topBar = { ChannelBar(channelId, pager, pages, onBack, onNavigate) }) { padding ->
+    val bars = rememberBarsAround()
+    Scaffold(
+        Modifier.screenAround(bars),
+        topBar = { ChannelBar(channelId, pager, pages, onBack, onNavigate, Modifier.goneBehindBox(bars)) },
+    ) { padding ->
         // The views keep clear of the other edges themselves.
         val top = PaddingValues(top = padding.calculateTopPadding())
         HorizontalPager(
             pager,
-            Modifier.padding(top).consumeWindowInsets(top).fillMaxSize(),
+            Modifier.fillMaxSize().overBars(bars),
             beyondViewportPageCount = if (hasBoth) 1 else 0,
+            // The page to write on is the whole screen, with nothing beside it.
+            userScrollEnabled = !bars.isCovered,
             // There's nothing beside the two.
             overscrollEffect = null,
         ) { index ->
             val page = pages[index]
             val owner = rememberLifecycleOwner(if (page.isShown) Lifecycle.State.RESUMED else Lifecycle.State.CREATED)
-            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
-                Box(Modifier.nestedScroll(KeepSideways)) {
+            CompositionLocalProvider(LocalLifecycleOwner provides owner, LocalBarsAround provides bars) {
+                // The pager itself goes up to the top, as it cuts off what's outside it.
+                Box(Modifier.padding(top).consumeWindowInsets(top).nestedScroll(KeepSideways)) {
                     if (index == TOPICS) {
                         ChannelTopicsScreen(channelId, onNavigate, page)
                     } else {
@@ -115,6 +127,7 @@ private fun ChannelBar(
     pages: List<ChannelPage>,
     onBack: () -> Unit,
     onNavigate: (Screen) -> Unit,
+    modifier: Modifier,
     viewModel: ChannelBarViewModel = hiltViewModel(),
 ) {
     val realm by viewModel.realm.collectAsStateWithLifecycle()
@@ -126,6 +139,7 @@ private fun ChannelBar(
     var showsInfo by rememberSaveable { mutableStateOf(false) }
     realm?.let { if (showsInfo && channel != null) ChannelInfoSheet(channel, it) { showsInfo = false } }
     TopAppBar(
+        modifier = modifier,
         title = { ForBar { ChannelBarTitle(channel, page.filters) } },
         navigationIcon = { AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.back), onBack) },
         actions = {

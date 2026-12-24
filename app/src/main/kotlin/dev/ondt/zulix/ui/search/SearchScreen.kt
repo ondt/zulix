@@ -62,6 +62,12 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.FieldTopBar
 import dev.ondt.zulix.ui.components.MenuAction
+import dev.ondt.zulix.ui.compose.BarsAround
+import dev.ondt.zulix.ui.compose.LocalBarsAround
+import dev.ondt.zulix.ui.compose.goneBehindBox
+import dev.ondt.zulix.ui.compose.overBars
+import dev.ondt.zulix.ui.compose.rememberBarsAround
+import dev.ondt.zulix.ui.compose.screenAround
 import dev.ondt.zulix.ui.feed.FeedScreen
 import dev.ondt.zulix.ui.feed.FoundFeed
 import dev.ondt.zulix.ui.home.LocalTabReselected
@@ -206,8 +212,9 @@ private fun SearchContent(
         if (!field.isEmpty) snackbar.currentSnackbarData?.dismiss()
     }
     val problem = viewModel.problem?.takeIf { hasSearch }
-    Column(Modifier.fillMaxSize()) {
-        FieldTopBar {
+    val bars = rememberBarsAround()
+    Column(Modifier.fillMaxSize().screenAround(bars)) {
+        FieldTopBar(Modifier.goneBehindBox(bars)) {
             SearchField(
                 field,
                 realm,
@@ -244,7 +251,7 @@ private fun SearchContent(
             }
         }
         // The field already left room for the status bar and a camera hole.
-        Box(Modifier.fillMaxSize().consumeWindowInsets(TopAppBarDefaults.windowInsets).imePadding()) {
+        Box(Modifier.overBars(bars).fillMaxSize().consumeWindowInsets(TopAppBarDefaults.windowInsets).imePadding()) {
             Column(Modifier.fillMaxSize()) {
                 val suggestions = rememberSuggestions(pills, text.takeIf { isTyping }, realm, viewModel)
                 if (problem != null) {
@@ -262,17 +269,18 @@ private fun SearchContent(
                     })
                 } else if (hasSearch || startLook == SearchStart.CHIPS) {
                     // At the start of ROWS the ways to narrow are among the rows.
-                    FilterChips(onChoose = { way = it })
+                    FilterChips(onChoose = { way = it }, Modifier.goneBehindBox(bars))
                 }
                 if (hasSearch) {
                     Results(
                         viewModel,
+                        bars,
                         resultsLook,
                         isTyping,
                         onNavigate,
                         onKeep = { viewModel.keep(field.pills, field.text) },
                         onSearch = ::search,
-                        Modifier.weight(1f),
+                        Modifier.weight(1f).overBars(bars),
                     )
                 } else {
                     StartPage(
@@ -343,6 +351,7 @@ private fun List<SearchTerm>.with(added: List<SearchTerm>): List<SearchTerm> {
 @Composable
 private fun Results(
     viewModel: SearchViewModel,
+    bars: BarsAround,
     look: SearchResults,
     isTyping: Boolean,
     onNavigate: (Screen) -> Unit,
@@ -382,7 +391,7 @@ private fun Results(
         }
     }
     key(results.search.hashCode()) {
-        CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
+        CompositionLocalProvider(LocalViewModelStoreOwner provides owner, LocalBarsAround provides bars) {
             Box(Modifier.nestedScroll(endTyping)) {
                 FeedScreen(results.screen, onBack = null, onNavigate, onReplace = {}, found = found)
             }

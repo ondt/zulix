@@ -176,6 +176,7 @@ internal fun ComposeBox(
     obstacle: Obstacle?,
     /** What else there is to say about writing here. */
     notices: List<Notice>,
+    /** Also empties the box. */
     onSend: (String) -> Unit,
     drafts: Int,
     /** The messages for later that go here. */
@@ -193,11 +194,7 @@ internal fun ComposeBox(
 ) {
     val state = parts.state
     val isScheduling = state.schedule?.isRunning == true
-    fun send() {
-        val written = text.markdown.trim()
-        text.show("")
-        onSend(written)
-    }
+    fun send() = onSend(text.markdown.trim())
 
     fun schedule(at: Instant?) {
         val target = to ?: return
@@ -228,7 +225,7 @@ internal fun ComposeBox(
         // It may have been changed since the question came.
         if (isScheduling || !realm.isComplete(text)) return@checkNotices
         if (question.purpose == Purpose.SCHEDULE) return@checkNotices schedule(question.at)
-        state.collapse()
+        state.close()
         send()
     }
     val unscheduled = (text.notice as? BoxNotice.Unscheduled)?.let { notice ->

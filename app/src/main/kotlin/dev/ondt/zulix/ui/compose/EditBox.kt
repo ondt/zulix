@@ -110,7 +110,10 @@ fun EditBox(
                     }
                     false
                 },
-                onSend = { onSave(text.markdown) },
+                onSend = {
+                    parts.state.shrink()
+                    onSave(text.markdown)
+                },
                 waitsFor = obstacle?.let { stringResource(it.text) },
                 isSendable = isSendable,
                 drafts = drafts,

@@ -34,8 +34,13 @@ import dev.ondt.zulix.R
 /** A top bar that is a [PillField]. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FieldTopBar(start: @Composable RowScope.() -> Unit = {}, hasStart: Boolean = false, field: @Composable RowScope.() -> Unit) = Row(
-    Modifier.fillMaxWidth().windowInsetsPadding(TopAppBarDefaults.windowInsets)
+fun FieldTopBar(
+    modifier: Modifier = Modifier,
+    start: @Composable RowScope.() -> Unit = {},
+    hasStart: Boolean = false,
+    field: @Composable RowScope.() -> Unit,
+) = Row(
+    modifier.fillMaxWidth().windowInsetsPadding(TopAppBarDefaults.windowInsets)
         .heightIn(min = TopAppBarDefaults.TopAppBarExpandedHeight)
         .padding(start = if (hasStart) 4.dp else GroupMargin, end = GroupMargin, top = 4.dp, bottom = 4.dp),
     verticalAlignment = Alignment.CenterVertically,

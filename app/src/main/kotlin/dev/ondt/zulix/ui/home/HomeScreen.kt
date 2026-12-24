@@ -100,6 +100,11 @@ import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.noticeRoom
 import dev.ondt.zulix.ui.components.topicNameText
+import dev.ondt.zulix.ui.compose.LocalBarsAround
+import dev.ondt.zulix.ui.compose.goneBehindBox
+import dev.ondt.zulix.ui.compose.overBars
+import dev.ondt.zulix.ui.compose.rememberBarsAround
+import dev.ondt.zulix.ui.compose.screenAround
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.drafts.DraftsScreen
 import dev.ondt.zulix.ui.fabLook
@@ -198,10 +203,16 @@ fun HomeContent(
     val reselected = remember { MutableSharedFlow<HomeView>(extraBufferCapacity = 1) }
     val tabSwitch = rememberTabSwitch(view, backTo = start, enabled = backEnabled && view != start) { chosen = start }
     val snackbar = remember { SnackbarHostState() }
+    val bars = rememberBarsAround()
 
     if (view in WithoutList) StartContentShown()
     Scaffold(
-        bottomBar = { HomeNavigation(tabs, view, state) { tab -> if (tab == view) reselected.tryEmit(tab) else chosen = tab } },
+        Modifier.screenAround(bars),
+        bottomBar = {
+            HomeNavigation(tabs, view, state, Modifier.goneBehindBox(bars)) { tab ->
+                if (tab == view) reselected.tryEmit(tab) else chosen = tab
+            }
+        },
         floatingActionButton = {
             // Only the lists have it: it shrinks away on the others.
             FloatingButtonVisibility(state != null && view.narrow == null && view !in WithoutList) { NewMessageButton(onNavigate) }
@@ -212,10 +223,11 @@ fun HomeContent(
         val below = PaddingValues(bottom = padding.calculateBottomPadding())
         val direction = LocalLayoutDirection.current
         val sides = PaddingValues(start = padding.calculateStartPadding(direction), end = padding.calculateEndPadding(direction))
-        TabCrossfade(tabSwitch, MaterialTheme.colorScheme.surface, Modifier.padding(below).consumeWindowInsets(below)) { tab ->
+        val between = Modifier.overBars(bars).padding(below).consumeWindowInsets(below)
+        TabCrossfade(tabSwitch, MaterialTheme.colorScheme.surface, between) { tab ->
             val tabReselected = remember(tab) { reselected.filter { it == tab }.map { } }
             Box(Modifier.fillMaxSize()) {
-                CompositionLocalProvider(LocalTabReselected provides tabReselected) {
+                CompositionLocalProvider(LocalTabReselected provides tabReselected, LocalBarsAround provides bars) {
                     viewStates.SaveableStateProvider(tab) {
                         if (tab.narrow != null) {
                             feed(tab.narrow)
@@ -423,9 +435,15 @@ private fun CountBadge(count: Int) {
  * for that. Then each gets the room its label needs, as every label has to show in full.
  */
 @Composable
-private fun HomeNavigation(tabs: List<HomeView>, selected: HomeView, state: HomeUiState?, onSelect: (HomeView) -> Unit) {
+private fun HomeNavigation(
+    tabs: List<HomeView>,
+    selected: HomeView,
+    state: HomeUiState?,
+    modifier: Modifier,
+    onSelect: (HomeView) -> Unit,
+) {
     val labels = (tabs + HomeView.MORE).map { it to stringResource(it.label) }
-    BoxWithConstraints {
+    BoxWithConstraints(modifier) {
         val insets = ShortNavigationBarDefaults.windowInsets.asPaddingValues()
         val direction = LocalLayoutDirection.current
         val sides = insets.calculateStartPadding(direction) + insets.calculateEndPadding(direction)

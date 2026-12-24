@@ -39,6 +39,8 @@ class KeyboardRoom(
     private val ime: WindowInsets,
     private val imeTarget: WindowInsets,
     private val navigationBars: WindowInsets,
+    /** What of the bottom of the screen the box is above already: the tabs of the home screen, or the keyboard in a search. */
+    private val above: WindowInsets,
     private val height: () -> Int?,
     private val onHeight: (Int) -> Unit,
 ) {
@@ -48,9 +50,6 @@ class KeyboardRoom(
     /** The panel in the room, also while it's still going away. */
     var shown by mutableStateOf<Panel?>(null)
         private set
-
-    /** What of the bottom of the screen the box is above already: the tabs of the home screen, or the keyboard in a search. */
-    var above by mutableStateOf(WindowInsets(0))
 
     private val below get() = above.getBottom(density)
 
@@ -129,8 +128,17 @@ fun rememberKeyboardRoom(state: MessageBoxState, settings: ComposeSettings): Key
     val ime = WindowInsets.ime
     val target = WindowInsets.imeAnimationTarget
     val bars = WindowInsets.navigationBars
-    val room = remember(density, orientation, ime, target, bars) {
-        KeyboardRoom(density, ime, target, bars, { settings.keyboardHeight(orientation) }, { settings.setKeyboardHeight(orientation, it) })
+    val above = LocalAboveBox.current
+    val room = remember(density, orientation, ime, target, bars, above) {
+        KeyboardRoom(
+            density,
+            ime,
+            target,
+            bars,
+            above,
+            { settings.keyboardHeight(orientation) },
+            { settings.setKeyboardHeight(orientation, it) },
+        )
     }
     LaunchedEffect(room, state.panel) { room.show(state.panel, state.isOpeningKeyboard) }
     LaunchedEffect(room, state) {
