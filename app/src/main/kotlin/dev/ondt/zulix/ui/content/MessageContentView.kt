@@ -85,10 +85,10 @@ import dev.ondt.zulix.core.content.MessageContent
 import dev.ondt.zulix.core.content.Spacing
 import dev.ondt.zulix.core.content.leadingSpaces
 import dev.ondt.zulix.core.content.resolveRealmUrl
-import dev.ondt.zulix.core.content.withLoginOf
 import dev.ondt.zulix.core.content.spacingBeforeItem
 import dev.ondt.zulix.core.content.spacingBetween
 import dev.ondt.zulix.core.content.trailingSpaces
+import dev.ondt.zulix.core.content.withLoginOf
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emojiset
 import dev.ondt.zulix.data.EmojiImages

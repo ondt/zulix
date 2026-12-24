@@ -37,11 +37,9 @@ class UploadAuthTest {
     }
 
     private fun MockWebServer.address() = url("/").toString().trimEnd('/')
-    private fun clientOf(vararg accounts: Account) =
-        OkHttpClient.Builder().addInterceptor(UploadAuthInterceptor(accountStore(*accounts))).build()
+    private fun clientOf(vararg accounts: Account) = OkHttpClient.Builder().addInterceptor(UploadAuthInterceptor(accountStore(*accounts))).build()
 
-    private fun addressFor(account: Account, path: String = upload) =
-        withLoginOf(account.realmUrl + path, account.realmUrl, account.userId)
+    private fun addressFor(account: Account, path: String = upload) = withLoginOf(account.realmUrl + path, account.realmUrl, account.userId)
 
     /** Gets [url], and returns the login that [server] saw with it. */
     private fun loginSeen(url: String, server: MockWebServer, client: OkHttpClient = this.client): String? {

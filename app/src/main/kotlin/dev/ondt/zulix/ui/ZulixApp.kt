@@ -99,7 +99,7 @@ import kotlinx.coroutines.launch
 
 /**
  * What the activity was asked to show, until it has been shown: a [conversation] from a
- * notification or shortcut, or a [screen]: what a bubble sent here, or a channel's shortcut. [owner] is the account it's in, if it says so.
+ * notification or shortcut, or a [screen]: what a bubble sent here, or a channel's shortcut. Both are in the account [owner].
  */
 data class LaunchRequest(
     val conversation: Conversation? = null,
@@ -139,7 +139,7 @@ fun ZulixApp(state: SessionState, request: LaunchRequest?, onRequestHandled: () 
     var loginAddress by rememberSaveable { mutableStateOf("") }
     val account = (state as? SessionState.LoggedIn)?.account
     val asked = request?.owner
-    if (asked != null && state != SessionState.Loading && (account == null || !asked.isSameAccount(ShortcutOwner(account)))) {
+    if (asked != null && state != SessionState.Loading && (account == null || asked.account != account.key)) {
         val context = LocalContext.current
         val owner = remember(asked) { ShortcutOwner.ofShortcuts(context, asked) }
         if (owner == null) return LaunchedEffect(asked) { onRequestHandled() }

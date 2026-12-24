@@ -31,11 +31,8 @@ import java.io.IOException
 import javax.inject.Inject
 
 @HiltViewModel
-class DraftsViewModel @Inject constructor(
-    shown: ShownLogin,
-    private val sendToForms: SendToForms,
-    unfinished: UnfinishedForms,
-) : ViewModel() {
+class DraftsViewModel @Inject constructor(shown: ShownLogin, private val sendToForms: SendToForms, unfinished: UnfinishedForms) :
+    ViewModel() {
     private val login = shown.get()
     private val store = login.drafts
     private val forms = unfinished.of(login.account)

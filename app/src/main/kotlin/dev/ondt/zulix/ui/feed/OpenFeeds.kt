@@ -1,7 +1,7 @@
 package dev.ondt.zulix.ui.feed
 
-import dev.ondt.zulix.ui.Screen
 import dagger.hilt.android.scopes.ActivityRetainedScoped
+import dev.ondt.zulix.ui.Screen
 import javax.inject.Inject
 
 /**

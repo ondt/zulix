@@ -55,6 +55,8 @@ data class Account(
     val email: String,
     val apiKey: String,
     val userId: Int,
+    /** What the organization is called, or empty until that's known. */
+    val realmName: String = "",
     val push: PushRegistration? = null,
     /** When it was last opened, in milliseconds since 1970. */
     val openedAt: Long = 0,
@@ -62,6 +64,9 @@ data class Account(
     val hasEnded: Boolean = false,
 ) {
     @Transient val key = AccountKey(realmUrl, userId)
+
+    /** The organization's name, or while that isn't known, its address. */
+    val organization get() = realmName.ifBlank { serverAddress }
 
     val credentials get() = Credentials(realmUrl, email, apiKey)
 
@@ -90,7 +95,7 @@ data class PushRegistration(
 
 /** A browser login under way. Kept on disk because Android may stop the app meanwhile. */
 @Serializable
-data class PendingLogin(val realmUrl: String, val oneTimePad: String)
+data class PendingLogin(val realmUrl: String, val oneTimePad: String, val realmName: String = "")
 
 /** Stores the accounts encrypted. Excluded from backups in the manifest. */
 @Singleton
@@ -135,6 +140,8 @@ class AccountStore @Inject constructor(private val store: DataStore<StoredState>
         accounts = accounts.map { if (it.key == key) it.copy(openedAt = System.currentTimeMillis()) else it },
         openKey = key,
     )
+
+    suspend fun setRealmName(account: Account, name: String) = change(account) { it.copy(realmName = name) }
 
     /** The server doesn't accept the login of [account] any more. Does nothing if you logged in again meanwhile. */
     suspend fun end(account: Account) = change(account) { it.copy(apiKey = "", push = null, hasEnded = true) }

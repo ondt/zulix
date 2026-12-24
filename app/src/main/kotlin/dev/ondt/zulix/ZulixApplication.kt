@@ -24,6 +24,7 @@ import coil3.transition.Transition
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import dagger.hilt.android.HiltAndroidApp
+import dev.ondt.zulix.data.AccountStore
 import dev.ondt.zulix.data.AppScope
 import dev.ondt.zulix.data.CrashRecorder
 import dev.ondt.zulix.data.CrashStore
@@ -41,7 +42,9 @@ import dev.ondt.zulix.ui.AnimationSpeed
 import dev.ondt.zulix.ui.components.UntilShown
 import dev.ondt.zulix.ui.theme.SavedLooks
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -72,6 +75,8 @@ class ZulixApplication :
     /** Made here so that it's read as early as possible. */
     @Inject lateinit var debugOptions: DebugOptions
 
+    @Inject lateinit var accounts: AccountStore
+
     /** Likewise, so that the first screen has the right look. */
     @Inject lateinit var savedLooks: SavedLooks
 
@@ -94,7 +99,13 @@ class ZulixApplication :
         keepLinksToTheirText()
         super.onCreate()
         appScope.launch { crashes.checkAtStart() }
-        notifications.createChannels()
+        appScope.launch(Dispatchers.IO) {
+            accounts.all.distinctUntilChangedBy { all ->
+                all.map {
+                    listOf(it.key, it.hasEnded, it.email, it.realmName)
+                }
+            }.collect(notifications::follow)
+        }
         appScope.launch {
             debugOptions.loaded()
             debugOptions.effective.map { DebugOption.TEST_NOTIFICATION in it }.distinctUntilChanged().drop(1)

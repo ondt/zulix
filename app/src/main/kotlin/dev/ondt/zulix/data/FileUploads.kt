@@ -747,7 +747,11 @@ class FileUploads(
         /** Deletes all of [account], whose drafts are gone. */
         fun deleteAll(context: Context, account: AccountKey) {
             val kept = UploadFolders(context)
-            for (folder in kept.all()) kept.readInfo(folder.name)?.takeIf { it.account == account.name }?.let { kept.delete(folder.name, it) }
+            for (folder in kept.all()) {
+                kept.readInfo(folder.name)?.takeIf { it.account == account.name }?.let {
+                    kept.delete(folder.name, it)
+                }
+            }
         }
 
         private const val HOUR = 3_600_000L

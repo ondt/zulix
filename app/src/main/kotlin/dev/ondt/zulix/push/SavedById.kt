@@ -1,6 +1,7 @@
 package dev.ondt.zulix.push
 
-import android.content.Context
+import dev.ondt.zulix.data.AccountKey
+import dev.ondt.zulix.data.SavedAccounts
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -10,14 +11,14 @@ import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Something small about every channel or person, by their ids, from the last session, so that a push
- * that starts the app without one has it too. Kept in the cache folder. The account's whole saved
+ * that starts the app without one has it too. Kept with the account's saved state ([SavedAccounts]). The account's whole saved
  * state has all of it, but takes long to read, and an update of the app may not be able to.
  */
-internal class SavedById<T>(context: Context, fileName: String, value: KSerializer<T>) {
-    val file = File(context.cacheDir, fileName)
+internal class SavedById<T>(private val file: File, value: KSerializer<T>) {
 
     private val serializer = MapSerializer(Int.serializer(), value)
 
@@ -49,9 +50,22 @@ internal class SavedById<T>(context: Context, fileName: String, value: KSerializ
 
     private fun write(values: Map<Int, T>) {
         runCatching {
+            file.parentFile?.mkdirs()
             val temporary = File(file.path + ".new")
             temporary.writeText(Json.encodeToString(serializer, values))
             if (!temporary.renameTo(file)) temporary.delete()
         }
+    }
+}
+
+/** A [SavedById] for each account, in a file that ends with [name]. */
+internal class SavedByAccount<T>(private val folder: File, private val name: String, private val value: KSerializer<T>) {
+    private val all = ConcurrentHashMap<AccountKey, SavedById<T>>()
+
+    operator fun get(account: AccountKey): SavedById<T> = all.computeIfAbsent(account) { SavedById(File(folder, "${it.id}.$name"), value) }
+
+    /** Forgets those of every account but [keep]. */
+    fun clearAllExcept(keep: Set<AccountKey>) {
+        for (account in all.keys - keep) all.remove(account)?.clear()
     }
 }

@@ -51,6 +51,7 @@ import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.push.MessageNotifications
+import dev.ondt.zulix.push.ShortcutOwner
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.AppMenu
@@ -227,7 +228,9 @@ class ChannelBarViewModel @Inject constructor(
 
     fun addToHomeScreen(channel: Channel) {
         viewModelScope.launch {
-            val isAsked = withContext(Dispatchers.Default) { notifications.requestPin(channel) }
+            val isAsked = withContext(Dispatchers.Default) {
+                notifications.requestPin(ShortcutOwner(login.account.key, realm.value?.realmName.orEmpty()), channel)
+            }
             if (!isAsked) Toast.makeText(context, R.string.add_to_home_screen_failed, Toast.LENGTH_SHORT).show()
         }
     }

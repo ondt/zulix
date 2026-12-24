@@ -176,6 +176,9 @@ class FakeServer(
     /** While set, sending a message waits for it. */
     var holdSends: kotlinx.coroutines.CompletableDeferred<Unit>? = null
 
+    /** Uploads don't finish until this completes. */
+    var holdUploads: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
     /** While set, fetches by ID wait for it. */
     var holdIds: kotlinx.coroutines.CompletableDeferred<Unit>? = null
 
@@ -352,6 +355,13 @@ class FakeServer(
             "POST messages" -> {
                 holdSends?.await()
                 json("""{"id":500}""")
+            }
+
+            "POST tus/" -> respond("", HttpStatusCode.Created, headersOf(HttpHeaders.Location, "${credentials.realmUrl}/api/v1/tus/2/ab/plan.txt+1"))
+
+            "PATCH tus/2/ab/plan.txt+1" -> {
+                holdUploads?.await()
+                json("""{"url":"/user_uploads/2/ab/plan.txt","filename":"plan.txt"}""")
             }
 
             "POST messages/flags/narrow" -> json(

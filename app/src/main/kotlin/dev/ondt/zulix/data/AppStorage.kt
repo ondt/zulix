@@ -16,8 +16,6 @@ import coil3.SingletonImageLoader
 import coil3.disk.DiskCache
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.ondt.zulix.data.debug.DebugLogs
-import dev.ondt.zulix.push.ChannelLooks
-import dev.ondt.zulix.push.PeopleNames
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -85,8 +83,6 @@ class AppStorage @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val messages: MessageDatabases,
     private val accounts: SavedAccounts,
-    private val looks: ChannelLooks,
-    private val names: PeopleNames,
     private val avatars: AvatarStore,
 ) {
     private val _report = MutableStateFlow<StorageReport?>(null)
@@ -129,8 +125,6 @@ class AppStorage @Inject constructor(
         Place(StoragePart.VIDEO_FRAMES, VideoFrameFetcher.folder(context)),
         Place(StoragePart.ACCOUNT, accounts.folder),
         Place(StoragePart.ACCOUNT, accounts.unsentFolder),
-        Place(StoragePart.ACCOUNT, looks.file),
-        *names.files.map { Place(StoragePart.ACCOUNT, it) }.toTypedArray(),
         Place(StoragePart.ACCOUNT, AccountStore.file(context)),
         Place(StoragePart.DRAFTS, DraftStore.file(context)),
         Place(StoragePart.DRAFTS, FileUploads.folder(context)),

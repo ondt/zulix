@@ -1,29 +1,14 @@
 package dev.ondt.zulix.data
 
-import android.content.Context
-import android.content.ContextWrapper
 import dev.ondt.zulix.core.FakeServer
-import dev.ondt.zulix.core.api.ZulipApi
-import dev.ondt.zulix.core.clientFor
 import dev.ondt.zulix.core.model.Conversation
-import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.data.TwoAccounts.acme
 import dev.ondt.zulix.data.TwoAccounts.greenhouse
 import dev.ondt.zulix.data.TwoAccounts.onCall
-import dev.ondt.zulix.ui.feed.MessageMenu
-import dev.ondt.zulix.ui.feed.ReactionRow
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -37,7 +22,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.File
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -45,64 +29,8 @@ import kotlin.time.Duration.Companion.seconds
 class LiveSessionsTest {
     @get:Rule val folder = TemporaryFolder()
 
-    private inner class World(private val test: TestScope, vararg accounts: Account) {
-        val dispatcher = StandardTestDispatcher(test.testScheduler)
-        val servers = TwoAccounts.all.associateWith { FakeServer(dispatcher, test.testScheduler.timeSource, it.credentials) }
-        val store = accountStore(*accounts)
-        val isAppVisible = MutableStateFlow(true)
-        val opened = ArrayList<SessionState.LoggedIn>()
-        val events = ArrayList<String>()
-        private val context: Context = object : ContextWrapper(null) {
-            override fun getFilesDir(): File = folder.root
-            override fun getApplicationContext(): Context = this
-        }
-        private val menu = MessageMenu(context, test.backgroundScope)
-        private val drafts = DraftStores(MemoryStore(StoredDrafts()), context, test.backgroundScope, isAppVisible, dispatcher)
-
-        val files = object : LiveSessions.Files {
-            override suspend fun deleteAllExcept(keep: List<Account>) = Unit
-            override suspend fun open(account: Account, generation: Int, isVisible: Flow<Boolean>): SessionState.LoggedIn {
-                events += "open ${account.apiKey}"
-                val scope = CoroutineScope(SupervisorJob(test.backgroundScope.coroutineContext.job) + dispatcher)
-                val api = ZulipApi(clientFor(dispatcher, servers.getValue(TwoAccounts.all.first { it.key == account.key })), account.credentials)
-                val session = ZulipSession(api, scope, dispatcher, now = { test.testScheduler.currentTime })
-                val store = drafts.open(account.key, api)
-                scope.launch { store.keep(session) }
-                return SessionState.LoggedIn(account, session, store, ReactionRow(menu, session, account.key, scope), scope, generation).also { opened += it }
-            }
-
-            override suspend fun close(login: SessionState.LoggedIn) {
-                login.scope.coroutineContext.job.cancelAndJoin()
-                login.drafts.close()
-                events += "close ${login.account.apiKey}"
-            }
-
-            override suspend fun reset(account: Account) {
-                events += "reset ${account.apiKey}"
-            }
-
-            override suspend fun delete(account: AccountKey, loggedOut: Boolean) {
-                events += "delete ${account.realmUrl} ${account.userId} $loggedOut"
-            }
-
-            override suspend fun onScreen() = Unit
-        }
-        val sessions = LiveSessions(store, test.backgroundScope, files, isAppVisible)
-
-        fun show(account: Account): Job = test.backgroundScope.launch {
-            launch { sessions.state(account.key).collect {} }
-            sessions.show(account.key)
-        }
-
-        fun connections(account: Account) = servers.getValue(account).requests.count { it.first == "POST register" }
-        fun requests(account: Account) = servers.getValue(account).requests.map { it.first }
-
-        /** Whether the server has someone waiting for news. */
-        fun isConnected(account: Account) = servers.getValue(account).listening > 0
-    }
-
-    private fun world(vararg accounts: Account, test: suspend TestScope.(World) -> Unit) = runTest {
-        val world = World(this, *accounts)
+    private fun world(vararg accounts: Account, test: suspend TestScope.(SessionsWorld) -> Unit) = runTest {
+        val world = SessionsWorld(this, folder.root, *accounts)
         runCurrent()
         test(world)
     }
@@ -234,5 +162,24 @@ class LiveSessionsTest {
         assertEquals(listOf("open acme-key", "close acme-key", "reset acme-key", "open acme-key"), world.events)
         assertNotSame(world.opened[0].session, world.opened[1].session)
         assertEquals(1, world.opened[1].generation)
+    }
+
+    @Test fun `a tap on something of another account opens that one`() = world(acme, greenhouse, onCall) { world ->
+        val states = ArrayList<SessionState>()
+        backgroundScope.launch { world.sessions.open.collect { states += it } }
+        moment()
+        for (account in listOf(onCall, greenhouse, acme)) {
+            assertTrue(world.sessions.open(account.key))
+            moment()
+            assertEquals(account.key, (states.last() as SessionState.LoggedIn).account.key)
+            assertEquals(account.key, world.store.open()?.key)
+        }
+    }
+
+    @Test fun `a tap on something of an account that's logged out leaves the open one`() = world(acme, greenhouse) { world ->
+        assertFalse(world.sessions.open(onCall.key))
+        world.store.end(greenhouse)
+        assertFalse(world.sessions.open(greenhouse.key))
+        assertEquals(acme.key, world.store.open()?.key)
     }
 }

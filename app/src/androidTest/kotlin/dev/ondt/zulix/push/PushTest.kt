@@ -22,6 +22,7 @@ import dev.ondt.zulix.ZulixActivity
 import dev.ondt.zulix.core.api.zulipHttpClient
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.data.Account
+import dev.ondt.zulix.data.AccountKey
 import dev.ondt.zulix.data.AccountStore
 import dev.ondt.zulix.data.StoredState
 import dev.ondt.zulix.ui.theme.DarkColors
@@ -59,6 +60,7 @@ class PushTest {
 
     /** Newer Android versions drop notifications for messages from weeks ago. */
     private val now = System.currentTimeMillis() / 1000
+    private val names = AndroidNames(AccountKey(realm, 5))
     private val accounts = AccountStore(MemoryStore())
     private val notifications = MessageNotifications(app)
     private var isAppInFront = true
@@ -126,8 +128,7 @@ class PushTest {
 
     @Before fun setUp() {
         sodium.cryptoBoxKeypair(bouncerPublic, bouncerSecret)
-        notifications.createChannels()
-        notifications.clearAll()
+        notifications.follow(emptyList())
         waitForShown { isEmpty() }
     }
 
@@ -202,7 +203,7 @@ class PushTest {
         receiver.receive(message(2, "Or sushi?"))
         receiver.receive(message(2, "Or sushi?")) // Google may deliver twice
         receiver.receive(message(3, "Other topic", topic = "dinner"))
-        val lunch = waitForShown { size == 2 && any { it.texts() == listOf("Pizza?", "Or sushi?") } }.single { it.tag == "topic:7:lunch" }
+        val lunch = waitForShown { size == 2 && any { it.texts() == listOf("Pizza?", "Or sushi?") } }.single { it.tag == names.tag(Conversation.Topic(7, "lunch")) }
         val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(lunch.notification)!!
         assertEquals("#design > lunch", style.conversationTitle.toString())
     }
@@ -229,10 +230,10 @@ class PushTest {
         receiver.receive(message(3, "one"))
         receiver.receive(message(4, "two"))
         val shown = waitForShown { size == 3 && any { it.texts() == listOf("one", "two") } }
-        assertEquals(group, shown.single { it.tag == "dm:8,9" }.largeIconColor())
-        assertEquals(channel, shown.single { it.tag == "topic:7:lunch" }.largeIconColor())
+        assertEquals(group, shown.single { it.tag == names.tag(Conversation.Direct.of(listOf(8, 9), 5)) }.largeIconColor())
+        assertEquals(channel, shown.single { it.tag == names.tag(Conversation.Topic(7, "lunch")) }.largeIconColor())
         receiver.receive(push("""{"type":"remove","message_ids":[3]}"""))
-        val rebuilt = waitForShown { any { it.texts() == listOf("two") } }.single { it.tag == "topic:7:lunch" }
+        val rebuilt = waitForShown { any { it.texts() == listOf("two") } }.single { it.tag == names.tag(Conversation.Topic(7, "lunch")) }
         assertEquals(channel, rebuilt.largeIconColor())
     }
 
@@ -245,6 +246,29 @@ class PushTest {
         waitForShown { singleOrNull()?.texts() == listOf("two") }
         receiver.receive(push("""{"type":"remove","message_ids":[2]}"""))
         waitForShown { isEmpty() }
+    }
+
+    /** Two organizations have the same channels, topics and message numbers. */
+    @Test fun keepsAccountsApart() = runTest {
+        registeredReceiver()
+        val other = Account("https://greenhouse.example.com", "me@example.com", "k2", 5)
+        val lunch = Conversation.Topic(7, "lunch")
+        accounts.add(other)
+        notifications.follow(accounts.all())
+        fun payload(text: String) = PushPayload(
+            type = "message", realmUrl = realm, userId = 5, messageId = 1, time = now, content = text, senderId = 8,
+            senderName = "Aaron", channelId = 7, channelName = "design", topic = "lunch",
+        )
+        for (account in accounts.all()) notifications.show(account, payload(account.apiKey))
+        waitForShown { size == 2 && map { it.notification.channelId }.toSet().size == 2 }
+        notifications.clear(other, listOf(1L))
+        assertEquals(names.tag(lunch), waitForShown { size == 1 }.single().tag)
+        assertEquals(emptyList<Long>(), notifications.shownMessageIds(other.key, lunch))
+        assertEquals(listOf(1L), notifications.shownMessageIds(AccountKey(realm, 5), lunch))
+        notifications.follow(listOf(other))
+        waitForShown { isEmpty() }
+        val groups = app.getSystemService(NotificationManager::class.java).notificationChannelGroups.map { it.id }
+        assertEquals(listOf(other.key.id), groups)
     }
 
     /** Really taps it, and reads the intent the app's activity got. */
@@ -265,19 +289,20 @@ class PushTest {
         shade.wait(Until.findObject(By.text(text.toString())), 60_000).click()
         val opened = instrumentation.waitForMonitorWithTimeout(monitor, 60_000)
         assertEquals(Conversation.Direct.of(listOf(8), 5), MessageNotifications.conversation(opened.intent))
+        assertEquals(AccountKey(realm, 5), ShortcutOwner.of(opened.intent)?.account)
         opened.finish()
     }
 
     @Test fun staysQuietForTheConversationOnScreen() = runTest {
         registeredReceiver()
-        openConversation.set(this, Conversation.Topic(7, "Lunch"))
+        openConversation.set(this, AccountKey(realm, 5), Conversation.Topic(7, "Lunch"))
         receiver.receive(message(1, "seen already"))
         assertStaysEmpty()
     }
 
     @Test fun notifiesInTheBackgroundEvenForTheLastConversationOnScreen() = runTest {
         registeredReceiver()
-        openConversation.set(this, Conversation.Topic(7, "Lunch"))
+        openConversation.set(this, AccountKey(realm, 5), Conversation.Topic(7, "Lunch"))
         isAppInFront = false
         receiver.receive(message(1, "while away"))
         waitForShown { size == 1 }

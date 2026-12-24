@@ -59,7 +59,7 @@ class PushConditionsReader @Inject constructor(
             },
             areAllowed = notifications.areNotificationsEnabled(),
             importances = NotificationReason.entries.mapNotNull { reason ->
-                notifications.getNotificationChannelCompat(reason.channelId)?.let { reason to it.importance }
+                notifications.getNotificationChannelCompat(AndroidNames(account).channel(reason))?.let { reason to it.importance }
             }.toMap(),
             isDoNotDisturb = context.getSystemService(NotificationManager::class.java).currentInterruptionFilter !in
                 setOf(NotificationManager.INTERRUPTION_FILTER_ALL, NotificationManager.INTERRUPTION_FILTER_UNKNOWN),

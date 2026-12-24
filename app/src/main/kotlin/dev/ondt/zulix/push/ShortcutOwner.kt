@@ -3,23 +3,20 @@ package dev.ondt.zulix.push
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.pm.ShortcutManagerCompat
-import dev.ondt.zulix.core.content.isSameOrigin
 import dev.ondt.zulix.data.Account
+import dev.ondt.zulix.data.AccountKey
 
 /**
- * The account a shortcut is from. The shortcut says it itself, as one on the home screen outlives a logout, which
+ * The account that a shortcut or notification is from. A shortcut says it itself, as one on the home screen outlives a logout, which
  * takes everything else the app knows of the account. [realmName] is the organization's, or empty if it isn't known.
  */
-data class ShortcutOwner(val realmUrl: String, val userId: Int, val realmName: String = "") {
-    constructor(account: Account, realmName: String = "") : this(account.realmUrl, account.userId, realmName)
+data class ShortcutOwner(val account: AccountKey, val realmName: String = "") {
+    constructor(account: Account) : this(account.key, account.realmName)
 
-    val serverAddress get() = realmUrl.removePrefix("https://").trimEnd('/')
-
-    /** Whatever the organization is called by now. */
-    fun isSameAccount(other: ShortcutOwner) = userId == other.userId && isSameOrigin(realmUrl, other.realmUrl)
+    val serverAddress get() = account.realmUrl.removePrefix("https://").trimEnd('/')
 
     fun putInto(intent: Intent): Intent =
-        intent.putExtra(EXTRA_REALM_URL, realmUrl).putExtra(EXTRA_USER_ID, userId).putExtra(EXTRA_REALM_NAME, realmName)
+        intent.putExtra(EXTRA_REALM_URL, account.realmUrl).putExtra(EXTRA_USER_ID, account.userId).putExtra(EXTRA_REALM_NAME, realmName)
 
     companion object {
         private const val EXTRA_REALM_URL = "dev.ondt.zulix.REALM_URL"
@@ -34,13 +31,16 @@ data class ShortcutOwner(val realmUrl: String, val userId: Int, val realmName: S
             ShortcutManagerCompat.getShortcuts(
                 context,
                 ShortcutManagerCompat.FLAG_MATCH_PINNED or ShortcutManagerCompat.FLAG_MATCH_DYNAMIC,
-            ).firstNotNullOfOrNull { shortcut -> of(shortcut.intent)?.takeIf(owner::isSameAccount) }
+            ).firstNotNullOfOrNull { shortcut -> of(shortcut.intent)?.takeIf { it.account == owner.account } }
         }.getOrNull()
 
-        /** Null for a shortcut of an earlier version that wasn't updated. */
+        /** Null if it says none. */
         fun of(intent: Intent): ShortcutOwner? {
             val realmUrl = intent.getStringExtra(EXTRA_REALM_URL) ?: return null
-            return ShortcutOwner(realmUrl, intent.getIntExtra(EXTRA_USER_ID, 0), intent.getStringExtra(EXTRA_REALM_NAME).orEmpty())
+            return ShortcutOwner(
+                AccountKey(realmUrl, intent.getIntExtra(EXTRA_USER_ID, 0)),
+                intent.getStringExtra(EXTRA_REALM_NAME).orEmpty(),
+            )
         }
     }
 }

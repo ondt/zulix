@@ -12,8 +12,10 @@ import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import dev.ondt.zulix.core.api.ZulipApi
 import dev.ondt.zulix.core.model.Conversation
+import dev.ondt.zulix.data.AccountKey
 import dev.ondt.zulix.data.AccountStore
 import dev.ondt.zulix.data.AppScope
+import dev.ondt.zulix.data.LiveSessions
 import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.data.debug.StartTimes
 import io.ktor.client.HttpClient
@@ -42,6 +44,8 @@ class NotificationReplyReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         StartTimes.runsWithoutScreen()
         val conversation = MessageNotifications.conversation(intent) ?: return
+        // One that doesn't say whose it is goes nowhere.
+        val owner = ShortcutOwner.of(intent) ?: return
         val text = when (intent.action) {
             ACTION_REPLY -> RemoteInput.getResultsFromIntent(intent)?.getCharSequence(KEY_TEXT)?.toString()
             ACTION_RETRY -> intent.getStringExtra(EXTRA_TEXT)
@@ -52,7 +56,7 @@ class NotificationReplyReceiver : BroadcastReceiver() {
         val result = goAsync()
         dependencies.appScope().launch {
             try {
-                dependencies.replies().send(conversation, text)
+                dependencies.replies().send(owner, conversation, text)
             } finally {
                 result.finish()
             }
@@ -67,27 +71,49 @@ class NotificationReplyReceiver : BroadcastReceiver() {
     }
 }
 
-class NotificationReplies @Inject constructor(
+/** A notification that was replied to. */
+interface RepliedTo {
+    /** The messages from others that [conversation]'s notification shows, and a test one. */
+    fun shownMessageIds(account: AccountKey, conversation: Conversation): List<Long>
+
+    /**
+     * Adds a reply sent from the notification as yours, as Android asks of messaging apps, so
+     * you can reply again. One that failed stays in it with its text and a Try again button.
+     * A reply that went through doesn't bring back a notification closed meanwhile.
+     */
+    fun showReply(owner: ShortcutOwner, conversation: Conversation, text: String, isSent: Boolean)
+}
+
+class NotificationReplies(
     private val accounts: AccountStore,
     private val httpClient: HttpClient,
-    private val notifications: MessageNotifications,
-    private val sessions: Lazy<SessionManager>,
+    private val notifications: RepliedTo,
+    private val sessions: () -> LiveSessions,
 ) {
+    @Inject constructor(
+        accounts: AccountStore,
+        httpClient: HttpClient,
+        notifications: MessageNotifications,
+        sessions: Lazy<SessionManager>,
+    ) :
+        this(accounts, httpClient, notifications, { sessions.get().sessions })
+
     /**
-     * Sends [text] to [conversation], then marks the messages the notification showed as read,
-     * as you just read them there. Zulip then removes the notification on every device.
+     * Sends [text] to [conversation] with the login of [owner], whichever account is open, then marks the messages
+     * the notification showed as read, as you just read them there. Zulip then removes the notification on every
+     * device. Without that login, nothing is sent, and the notification says so.
      * Everything fits in the 10 seconds Android gives a foreground broadcast.
      */
-    suspend fun send(conversation: Conversation, text: String) {
-        val account = accounts.open()?.takeIf { !it.hasEnded }
+    suspend fun send(owner: ShortcutOwner, conversation: Conversation, text: String) {
+        val account = accounts.loggedIn(owner.account)
         if (account == null) {
-            notifications.showReply(conversation, text, isSent = false)
+            notifications.showReply(owner, conversation, text, isSent = false)
             return
         }
         val api = ZulipApi(httpClient, account.credentials)
-        val read = notifications.shownMessageIds(conversation)
+        val read = notifications.shownMessageIds(account.key, conversation)
         // It takes a moment to open what's saved, so it's ready once the reply is sent.
-        val sessions = sessions.get()
+        val sessions = sessions()
         val isSent = try {
             withTimeout(SEND_TIMEOUT) { api.sendMessage(conversation, text, account.userId) }
             true
@@ -101,7 +127,7 @@ class NotificationReplies @Inject constructor(
             Log.w(TAG, "Couldn't send a reply from a notification: ${e::class.simpleName}")
             false
         }
-        notifications.showReply(conversation, text, isSent)
+        notifications.showReply(owner, conversation, text, isSent)
         if (isSent && read.isNotEmpty()) {
             try {
                 withTimeoutOrNull(MARK_READ_TIMEOUT) { sessions.markReadOutside(account.key, read) }

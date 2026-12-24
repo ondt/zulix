@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.LocusIdCompat
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -43,6 +44,7 @@ import dev.ondt.zulix.data.FileUploads
 import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.push.OpenConversation
+import dev.ondt.zulix.push.ShortcutOwner
 import dev.ondt.zulix.push.TestNotification
 import dev.ondt.zulix.push.TestNotificationNote
 import dev.ondt.zulix.ui.Screen
@@ -172,6 +174,9 @@ class FeedViewModel @AssistedInject constructor(
     /** For what's typed in the sheets here. */
     val forms = unfinished.of(account)
     val narrow: Narrow = screen.narrow
+
+    /** For Android: see [MessageNotifications.locusId]. */
+    val locus: LocusIdCompat? get() = conversation?.let { MessageNotifications.locusId(account.key, it) }
     val status: StateFlow<ConnectionStatus> = session.status
     val presence: Flow<Presence?> = session.presence
 
@@ -413,8 +418,8 @@ class FeedViewModel @AssistedInject constructor(
     }
 
     fun setOnScreen(isOnScreen: Boolean) {
-        openConversation.set(this, conversation.takeIf { isOnScreen })
-        if (isOnScreen) conversation?.let(notifications::clear)
+        openConversation.set(this, account.key, conversation.takeIf { isOnScreen })
+        if (isOnScreen) conversation?.let { notifications.clear(account, it) }
         writing.setOnScreen(isOnScreen)
     }
 
@@ -488,9 +493,10 @@ class FeedViewModel @AssistedInject constructor(
                 val realm = session.state.filterNotNull().first()
                 val conversation = conversation
                 val isAsked = if (conversation != null) {
-                    notifications.requestPin(conversation, realm, account.realmUrl)
+                    notifications.requestPin(account, conversation, realm)
                 } else {
-                    channelId?.let(realm::channel)?.let(notifications::requestPin) == true
+                    channelId?.let(realm::channel)?.let { notifications.requestPin(ShortcutOwner(account.key, realm.realmName), it) } ==
+                        true
                 }
                 if (!isAsked) _effects.send(FeedEffect.CannotPin)
             }

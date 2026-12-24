@@ -79,10 +79,7 @@ data class RecentBase(
  * and channels, and are worked out at once.
  */
 @Singleton
-class HomeStates @Inject constructor(
-    private val inboxSettings: InboxSettings,
-    private val recentSettings: RecentSettings,
-) {
+class HomeStates @Inject constructor(private val inboxSettings: InboxSettings, private val recentSettings: RecentSettings) {
     private val lists = ConcurrentHashMap<SessionState.LoggedIn, Lists>()
 
     private fun lists(login: SessionState.LoggedIn): Lists = lists.computeIfAbsent(login, ::Lists).also {

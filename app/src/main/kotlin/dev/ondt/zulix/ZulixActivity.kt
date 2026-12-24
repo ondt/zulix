@@ -54,6 +54,9 @@ class ZulixActivity : ComponentActivity() {
 
     private var request by mutableStateOf<LaunchRequest?>(null)
 
+    /** A request whose account is being opened. */
+    private var coming by mutableStateOf<LaunchRequest?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         StartTimes.begin(this)
         val splash = installSplashScreen()
@@ -61,11 +64,12 @@ class ZulixActivity : ComponentActivity() {
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { sessions.showOpen() } }
         enableEdgeToEdge()
         window.showNavigationButtonsPlainly()
+        var hasShown = false
         // Until a frame has them. The state alone would let one with the old ones through.
         var hasLooks = savedLooks.areRead
-        splash.setKeepOnScreenCondition { !hasLooks || sessions.state.value == SessionState.Loading }
+        splash.setKeepOnScreenCondition { !hasLooks || sessions.state.value == SessionState.Loading || !hasShown }
         // After a restart the saved screens already include whatever this intent asked for, if it came that far.
-        if (savedInstanceState?.getBoolean(IS_REQUEST_OPEN) != false) request = read(intent)
+        if (savedInstanceState?.getBoolean(IS_REQUEST_OPEN) != false) read(intent)?.let(::handle)
         setContent(animationSpeed.recomposerFor(this)) {
             val state by sessions.state.collectAsStateWithLifecycle()
             (state as? SessionState.LoggedIn)?.let(shown::set)
@@ -74,6 +78,9 @@ class ZulixActivity : ComponentActivity() {
                 withFrameNanos {}
                 hasLooks = true
             }
+            // It starts with what was asked for, rather than show another account first.
+            if (!hasShown && coming != null) return@setContent
+            hasShown = true
             ZulixApp(state, request, onRequestHandled = { request = null })
         }
         StartTimes.watchFirstFrame(this)
@@ -118,7 +125,7 @@ class ZulixActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        outState.putBoolean(IS_REQUEST_OPEN, request != null)
+        outState.putBoolean(IS_REQUEST_OPEN, request != null || coming != null)
     }
 
     override fun onUserInteraction() {
@@ -129,19 +136,44 @@ class ZulixActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         // The intent that only names the task may come before the request of the one it follows was handled.
-        read(intent)?.let { request = it }
+        read(intent)?.let(::handle)
         nameTask()
+    }
+
+    /** Opens its account first. If that isn't logged in, [ZulixApp] says so. */
+    private fun handle(asked: LaunchRequest) {
+        val owner = asked.owner
+        if (owner == null) {
+            coming = null
+            request = asked
+            return
+        }
+        coming = asked
+        lifecycleScope.launch {
+            sessions.open(owner.account)
+            // Another one may have come meanwhile.
+            if (coming !== asked) return@launch
+            coming = null
+            request = asked
+        }
     }
 
     private fun read(intent: Intent): LaunchRequest? {
         // Reopening from the recent apps list repeats the original intent.
         if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return null
-        if (intent.action == BubbleActivity.ACTION_FROM_BUBBLE) return BubbleHandoff.take()?.let { LaunchRequest(screen = it) }
+        if (intent.action == BubbleActivity.ACTION_FROM_BUBBLE) return BubbleHandoff.take()
         val redirect = intent.data?.takeIf(LoginRepository::isLoginRedirect)
         val conversation = MessageNotifications.conversation(intent)
         val channel = MessageNotifications.channelId(intent)?.let { Screen.ChannelTopics(it) }
-        if (redirect == null && conversation == null && channel == null) return null
-        return LaunchRequest(conversation, redirect, channel, owner = ShortcutOwner.of(intent))
+        val owner = ShortcutOwner.of(intent)
+        return when {
+            redirect != null -> LaunchRequest(loginRedirect = redirect)
+
+            // Without an account, there's no telling whose it is.
+            owner == null || (conversation == null && channel == null) -> null
+
+            else -> LaunchRequest(conversation, screen = channel, owner = owner)
+        }
     }
 
     private companion object {

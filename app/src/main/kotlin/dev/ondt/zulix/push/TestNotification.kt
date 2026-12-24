@@ -65,8 +65,8 @@ class TestNotification @Inject constructor(
                 ?.let { (it.otherUserIds + account.userId).sorted() }
                 .orEmpty(),
         )
-        notifications.showAsTest(payload)
-        return note(notifications.importance(NotificationReason.of(payload, message.flags), message.conversation))
+        notifications.showAsTest(account, payload)
+        return note(notifications.importance(account.key, NotificationReason.of(payload, message.flags), message.conversation))
     }
 
     private fun note(realImportance: Int): TestNotificationNote? {

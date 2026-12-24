@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
@@ -154,6 +156,19 @@ class LiveSessions(
     /** The account stays in use while this is collected. [SessionState.LoggedOut] if there's no login for it, never another account. */
     fun state(key: AccountKey): StateFlow<SessionState> = slot(key).state
 
+    /** Of the open account, whichever it is, which stays in use while this is collected. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val open: Flow<SessionState> = accounts.open.map { it?.key }.distinctUntilChanged().flatMapLatest { key ->
+        if (key == null) flowOf(SessionState.LoggedOut()) else state(key)
+    }
+
+    /** Has the account be the open one. False if it isn't logged in: then what's open stays. */
+    suspend fun open(key: AccountKey): Boolean {
+        if (accounts.loggedIn(key) == null) return false
+        accounts.open(key)
+        return true
+    }
+
     /** Runs [block] with the session of the account, which starts just for this if need be. Null without a login. */
     suspend fun <T> use(key: AccountKey, block: suspend (SessionState.LoggedIn) -> T): T? = coroutineScope {
         val state = state(key)
@@ -163,6 +178,14 @@ class LiveSessions(
         } finally {
             staying.cancel()
         }
+    }
+
+    /**
+     * Marks messages of the account read that you saw outside the app. Returns once the server has it;
+     * if it can't be told now, the next start of the session tells it.
+     */
+    suspend fun markReadOutside(account: AccountKey, messageIds: Collection<Long>) {
+        use(account) { it.session.markReadOutside(messageIds) }
     }
 
     /** Says that a screen shows the account, until cancelled. */

@@ -20,7 +20,7 @@ import javax.inject.Singleton
  */
 @Singleton
 class SavedAccounts @Inject constructor(@ApplicationContext private val context: Context) {
-    val folder get() = File(context.cacheDir, "accounts")
+    val folder get() = folder(context)
 
     val unsentFolder get() = File(context.noBackupFilesDir, "unsent")
 
@@ -36,7 +36,9 @@ class SavedAccounts @Inject constructor(@ApplicationContext private val context:
 
     /** Deletes everything of [account]. */
     fun delete(account: AccountKey) {
-        for (part in SavedParts.Part.entries) Files(folder, unsentFolder, account.id).write(part, null)
+        for (file in listOf(folder, unsentFolder).flatMap { it.listFiles().orEmpty().asList() }) {
+            if (file.name.substringBefore('.') == account.id) file.delete()
+        }
     }
 
     /** Deletes what [account] looked like, but not what it hasn't told the server yet. */
@@ -68,5 +70,10 @@ class SavedAccounts @Inject constructor(@ApplicationContext private val context:
                 throw IOException("Couldn't replace ${file.name}")
             }
         }
+    }
+
+    companion object {
+        /** Files in it start with the account's id and a dot, by which they're deleted with it. */
+        fun folder(context: Context) = File(context.cacheDir, "accounts")
     }
 }

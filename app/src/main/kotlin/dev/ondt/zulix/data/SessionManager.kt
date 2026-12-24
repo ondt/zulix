@@ -17,7 +17,6 @@ import dev.ondt.zulix.push.ChannelLooks
 import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.push.PeopleNames
 import dev.ondt.zulix.push.PushRegistrar
-import dev.ondt.zulix.push.ShortcutOwner
 import dev.ondt.zulix.ui.feed.MessageMenu
 import dev.ondt.zulix.ui.feed.ReactionRow
 import dev.ondt.zulix.ui.feed.SentNotes
@@ -35,7 +34,10 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.dropWhile
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -95,7 +97,7 @@ class SessionManager @Inject constructor(
     private val debugOptions: DebugOptions,
     @AppScope private val appScope: CoroutineScope,
 ) {
-    private val sessions = LiveSessions(accounts, appScope, Files(), isVisible())
+    val sessions = LiveSessions(accounts, appScope, Files(), isVisible())
 
     private val _state = MutableStateFlow<SessionState>(SessionState.Loading)
 
@@ -104,25 +106,21 @@ class SessionManager @Inject constructor(
 
     init {
         appScope.launch {
-            accounts.open.map { it?.key }.distinctUntilChanged().collectLatest { key ->
-                if (key == null) return@collectLatest show(SessionState.LoggedOut())
-                sessions.state(key).collect { state ->
-                    when (state) {
-                        // What's on screen stays until there's something to replace it.
-                        SessionState.Loading -> Unit
+            sessions.open.collect { state ->
+                when (state) {
+                    // What's on screen stays until there's something to replace it.
+                    SessionState.Loading -> Unit
 
-                        // Without an account, another one opens in a moment.
-                        is SessionState.LoggedOut -> if (state.ended != null) show(state)
+                    // While another account is logged in, it opens in a moment.
+                    is SessionState.LoggedOut -> if (state.ended != null || accounts.open() == null) show(state)
 
-                        is SessionState.LoggedIn -> show(state)
-                    }
+                    is SessionState.LoggedIn -> show(state)
                 }
             }
         }
         appScope.launch {
             accounts.all.map { all -> all.any { !it.hasEnded } }.distinctUntilChanged().collect { isAnyLoggedIn ->
                 if (isAnyLoggedIn) return@collect
-                notifications.forgetAccount()
                 debugLogs.clear()
             }
         }
@@ -201,7 +199,7 @@ class SessionManager @Inject constructor(
             },
             onTopicMoved = { move ->
                 drafts.onTopicMoved(move)
-                scope.launch(Dispatchers.IO) { notifications.onTopicMoved(move, session.state.value) }
+                scope.launch(Dispatchers.IO) { notifications.onTopicMoved(account, move, session.state.value) }
             },
             onSent = drafts::onSent,
             savedParts = savedAccounts.open(account),
@@ -222,6 +220,11 @@ class SessionManager @Inject constructor(
         scope.launch { markReads.keep(session, account) }
         scope.launch { emojiPicks.keep(session, account) }
         scope.launch { reactions.follow() }
+        scope.launch {
+            session.state.mapNotNull { it?.realmName }.filter { it.isNotBlank() }.distinctUntilChanged().collect {
+                accounts.setRealmName(account, it)
+            }
+        }
         scope.launch { session.reportPresence(isVisible, userInput.happened) }
         scope.launch {
             // Another account can be in use too, but what follows is there once.
@@ -252,11 +255,11 @@ class SessionManager @Inject constructor(
 
     private fun CoroutineScope.whileOpen(login: SessionState.LoggedIn, isVisible: Flow<Boolean>) {
         val session = login.session
-        notifications.owner = ShortcutOwner(login.account)
-        launch { emojiPreloader.run(session, login.account.realmUrl, isVisible, login.reactions.now) }
-        launch { channelLooks.keep(session) }
-        launch { peopleNames.keep(session, onChange = notifications::renameShortcuts) }
-        launch(Dispatchers.IO) { notifications.refreshShortcuts(session, login.account) }
+        val account = login.account
+        launch { emojiPreloader.run(session, account.realmUrl, isVisible, login.reactions.now) }
+        launch { channelLooks.keep(account.key, session) }
+        launch { peopleNames.keep(account.key, session) { notifications.renameShortcuts(account.key) } }
+        launch(Dispatchers.IO) { notifications.refreshShortcuts(session, account) }
         launch {
             debugLogs.whileOn {
                 launch {
@@ -291,11 +294,14 @@ class SessionManager @Inject constructor(
         .map { it.isAtLeast(Lifecycle.State.STARTED) }
         .distinctUntilChanged()
 
-    /** See [LiveSessions.use]. */
-    suspend fun <T> use(account: AccountKey, block: suspend (SessionState.LoggedIn) -> T): T? = sessions.use(account, block)
-
     /** Says that a screen shows the open account, whichever it is, until cancelled. */
     suspend fun showOpen() = accounts.open.map { it?.key }.distinctUntilChanged().collectLatest { if (it != null) sessions.show(it) }
+
+    /** Opens the account, and returns once [state] is it. False if it isn't logged in: then what's open stays. */
+    suspend fun open(key: AccountKey): Boolean {
+        if (!sessions.open(key)) return false
+        return state.first { it is SessionState.LoggedOut || (it as? SessionState.LoggedIn)?.account?.key == key } is SessionState.LoggedIn
+    }
 
     suspend fun logIn(account: Account) {
         accounts.add(account)
@@ -319,14 +325,6 @@ class SessionManager @Inject constructor(
         sessions.reset(login.account.key)
         // Nothing waits for these. Without an answer, the server drops them after a while.
         appScope.launch { withTimeoutOrNull(10.seconds) { login.session.deleteQueues(queueIds) } }
-    }
-
-    /**
-     * Marks messages of [account] read that you saw outside the app. Returns once the server has it;
-     * if it can't be told now, the next start tells it.
-     */
-    suspend fun markReadOutside(account: AccountKey, messageIds: Collection<Long>) {
-        sessions.use(account) { it.session.markReadOutside(messageIds) }
     }
 
     /** Logs out here even if the server can't be reached. */

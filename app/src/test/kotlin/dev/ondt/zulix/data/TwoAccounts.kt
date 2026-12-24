@@ -8,9 +8,9 @@ import kotlin.io.encoding.Base64
 
 /** Two organizations that number their people, channels and messages alike, and a second login in the first. */
 object TwoAccounts {
-    val acme = Account("https://acme.example.com", "alex@example.com", "acme-key", 5, push(1))
-    val greenhouse = Account("https://greenhouse.example.com", "alex@example.com", "greenhouse-key", 5, push(2))
-    val onCall = Account("https://acme.example.com", "oncall@example.com", "oncall-key", 6, push(3))
+    val acme = Account("https://acme.example.com", "alex@example.com", "acme-key", 5, push = push(1))
+    val greenhouse = Account("https://greenhouse.example.com", "alex@example.com", "greenhouse-key", 5, push = push(2))
+    val onCall = Account("https://acme.example.com", "oncall@example.com", "oncall-key", 6, push = push(3))
     val all = listOf(acme, greenhouse, onCall)
 
     private fun push(number: Int) = PushRegistration(deviceId = 1, keyId = 100L + number, key = Base64.encode(byteArrayOf(number.toByte())))

@@ -8,6 +8,7 @@ import dev.ondt.zulix.core.api.ZulipJson
 import dev.ondt.zulix.core.content.isSameOrigin
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.data.Account
+import dev.ondt.zulix.data.AccountKey
 import dev.ondt.zulix.data.AccountStore
 import dev.ondt.zulix.data.debug.NetworkSimulation
 import dev.ondt.zulix.data.debug.PushEntry
@@ -36,13 +37,15 @@ class OpenConversation(private val isAppInFront: () -> Boolean) {
     })
 
     /** By the feed that shows each. */
-    private val shown = MutableStateFlow<Map<Any, Conversation>>(emptyMap())
+    private val shown = MutableStateFlow<Map<Any, Pair<AccountKey, Conversation>>>(emptyMap())
 
     /** What [feed] shows now, or null when it's off screen. */
-    fun set(feed: Any, conversation: Conversation?) = shown.update { if (conversation == null) it - feed else it + (feed to conversation) }
+    fun set(feed: Any, account: AccountKey, conversation: Conversation?) =
+        shown.update { if (conversation == null) it - feed else it + (feed to (account to conversation)) }
 
     /** Checks that the app is in front too, so a stale value can never hold back a notification. */
-    fun isShowing(conversation: Conversation): Boolean = conversation in shown.value.values && isAppInFront()
+    fun isShowing(account: AccountKey, conversation: Conversation): Boolean =
+        (account to conversation) in shown.value.values && isAppInFront()
 }
 
 /**
@@ -115,30 +118,30 @@ class PushReceiver @Inject constructor(
 
     /** Does what [payload] asks for. Returns [entry] with what came of it. */
     private suspend fun act(account: Account, payload: PushPayload, entry: PushEntry): PushEntry = when (payload.type) {
-        "message" -> if (openConversation.isShowing(payload.conversation)) {
+        "message" -> if (openConversation.isShowing(account.key, payload.conversation)) {
             entry.copy(what = PushEntry.What.HIDDEN_CONVERSATION_OPEN)
         } else {
-            val posted = notifications.show(payload) { flags?.reason(account, payload) ?: NotificationReason.of(payload) }
-            entry.copy(what = if (log?.isOn == true) outcome(posted) else PushEntry.What.SHOWN)
+            val posted = notifications.show(account, payload) { flags?.reason(account, payload) ?: NotificationReason.of(payload) }
+            entry.copy(what = if (log?.isOn == true) outcome(account, posted) else PushEntry.What.SHOWN)
         }
 
         "remove" -> {
-            val count = notifications.clear(payload.messageIds)
+            val count = notifications.clear(account, payload.messageIds)
             entry.copy(what = if (count > 0) PushEntry.What.REMOVED else PushEntry.What.NOTHING_TO_REMOVE, count = count)
         }
 
         "test" -> {
-            notifications.showTest()
-            entry.copy(what = if (log?.isOn == true) outcome(Posted(NotificationReason.DIRECT_MESSAGE)) else PushEntry.What.SHOWN)
+            notifications.showTest(account)
+            entry.copy(what = if (log?.isOn == true) outcome(account, Posted(NotificationReason.DIRECT_MESSAGE)) else PushEntry.What.SHOWN)
         }
 
         else -> entry.copy(what = PushEntry.What.UNKNOWN_KIND)
     }
 
-    private fun outcome(posted: Posted?) = when {
+    private fun outcome(account: Account, posted: Posted?) = when {
         posted == null -> PushEntry.What.DUPLICATE
         !notifications.areAllowed() -> PushEntry.What.BLOCKED_BY_ANDROID
-        notifications.isOff(posted.reason) -> PushEntry.What.CHANNEL_OFF
+        notifications.isOff(account.key, posted.reason) -> PushEntry.What.CHANNEL_OFF
         posted.isSilent -> PushEntry.What.SHOWN_QUIETLY
         else -> PushEntry.What.SHOWN
     }

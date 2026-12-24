@@ -19,6 +19,7 @@ import android.graphics.Paint
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.Icon
+import android.net.Uri
 import android.os.Build
 import android.os.PersistableBundle
 import android.text.SpannableStringBuilder
@@ -43,7 +44,6 @@ import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.applyCanvas
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.IconCompat
-import androidx.core.net.toUri
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.network.NetworkHeaders
@@ -67,6 +67,7 @@ import dev.ondt.zulix.core.session.TopicMove
 import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.core.session.shortNames
 import dev.ondt.zulix.data.Account
+import dev.ondt.zulix.data.AccountKey
 import dev.ondt.zulix.data.AvatarStore
 import dev.ondt.zulix.data.debug.NetworkSimulation
 import dev.ondt.zulix.ui.components.channelSymbol
@@ -105,7 +106,8 @@ enum class NotificationReason(val channelId: String) {
     ;
 
     companion object {
-        fun of(channelId: String?) = entries.find { it.channelId == channelId }
+        /** By the name an account's channel has ([AndroidNames.channel]). */
+        fun of(channel: String?) = entries.find { it.channelId == channel?.substringAfter(':') }
 
         /** What the push alone tells. Only the message's flags tell mentions of you apart. */
         fun of(payload: PushPayload) = when {
@@ -136,29 +138,55 @@ class MessageNotifications @Inject constructor(
     private val channelLooks: ChannelLooks = ChannelLooks(context),
     private val names: PeopleNames = PeopleNames(context),
     private val shortcutNames: ShortcutNames = ShortcutNames(context),
-) {
+) : RepliedTo {
     private val manager = NotificationManagerCompat.from(context)
 
-    /** The account logged in. Null until that's known, as when Android starts the app only for a notification's button. */
-    @Volatile var owner: ShortcutOwner? = null
-
-    private fun PushPayload.owner() = ShortcutOwner(realmUrl, userId, realmName)
-
     /**
-     * Direct messages and mentions pop up with a sound, the rest only sound. The single
-     * channel of earlier versions goes, with whatever was set for it.
+     * Brings what Android has in line with [accounts], whenever they change: only those logged in have
+     * notifications, shortcuts, and what's drawn on both, and each has channels of its own, under a heading
+     * that tells them apart where there are several. A login that has ended keeps its channels, with what you set for them.
+     *
+     * Android lets nobody but you take a shortcut off the home screen. Those stay and say that the account is logged out.
      */
-    fun createChannels() {
+    fun follow(accounts: List<Account>): Unit = synchronized(this) {
+        val loggedIn = accounts.filterNot { it.hasEnded }
+        val keys = loggedIn.mapTo(HashSet()) { it.key }
+        val names = keys.map(::AndroidNames)
+        for (status in context.getSystemService<NotificationManager>()!!.activeNotifications) {
+            if (names.none { it.isOwn(status.tag) }) manager.cancel(status.tag, status.id)
+        }
+        val gone = allShortcuts().filter { ShortcutOwner.of(it.intent)?.account !in keys }.map { it.id }
+        if (gone.isNotEmpty()) {
+            ShortcutManagerCompat.removeLongLivedShortcuts(context, gone)
+            ShortcutManagerCompat.removeDynamicShortcuts(context, gone)
+        }
+        channelLooks.clearAllExcept(keys)
+        this.names.clearAllExcept(keys)
+        val known = accounts.map { it.key.id }
+        for (channel in manager.notificationChannelsCompat) {
+            if (channel.id != TEST_CHANNEL_ID && channel.id.substringBefore(':') !in known) manager.deleteNotificationChannel(channel.id)
+        }
+        for (group in manager.notificationChannelGroupsCompat) if (group.id !in known) manager.deleteNotificationChannelGroup(group.id)
+        for (account in loggedIn) createChannels(account.key, heading(account, accounts))
+    }
+
+    private fun heading(account: Account, all: List<Account>): String = when {
+        all.size == 1 -> context.getString(R.string.notification_group_messages)
+        all.count { it.realmUrl == account.realmUrl } > 1 -> "${account.organization} (${account.email})"
+        else -> account.organization
+    }
+
+    /** Direct messages and mentions pop up with a sound, the rest only sound. */
+    private fun createChannels(account: AccountKey, heading: String) {
+        val names = AndroidNames(account)
         fun channel(reason: NotificationReason, importance: Int, name: Int, description: Int) =
-            NotificationChannelCompat.Builder(reason.channelId, importance)
-                .setGroup(GROUP_ID)
+            NotificationChannelCompat.Builder(names.channel(reason), importance)
+                .setGroup(names.account)
                 .setName(context.getString(name))
                 .setDescription(context.getString(description))
                 .build()
         // Under one heading in Android's settings, rather than "Other".
-        manager.createNotificationChannelGroup(
-            NotificationChannelGroupCompat.Builder(GROUP_ID).setName(context.getString(R.string.notification_group_messages)).build(),
-        )
+        manager.createNotificationChannelGroup(NotificationChannelGroupCompat.Builder(names.account).setName(heading).build())
         manager.createNotificationChannelsCompat(
             listOf(
                 channel(
@@ -187,7 +215,13 @@ class MessageNotifications @Inject constructor(
                 ),
             ),
         )
-        manager.deleteNotificationChannel(OLD_CHANNEL_ID)
+    }
+
+    /** A push can come before [follow] has made them. */
+    private fun needChannels(account: AccountKey) {
+        if (manager.getNotificationChannelGroupCompat(account.id) == null) {
+            createChannels(account, context.getString(R.string.notification_group_messages))
+        }
     }
 
     /**
@@ -198,17 +232,23 @@ class MessageNotifications @Inject constructor(
      *
      * Returns null if the message is in a notification already.
      */
-    suspend fun show(payload: PushPayload, reason: suspend () -> NotificationReason = { NotificationReason.of(payload) }): Posted? {
+    suspend fun show(
+        account: Account,
+        payload: PushPayload,
+        reason: suspend () -> NotificationReason = { NotificationReason.of(payload) },
+    ): Posted? {
         val messageId = payload.messageId ?: return null
-        owner = payload.owner()
+        val owner = ShortcutOwner(account)
+        val names = AndroidNames(account.key)
         val conversation = payload.conversation
-        val tag = tag(conversation)
+        val tag = names.tag(conversation)
         val (sender, newReason) = coroutineScope {
-            val sender = async { sender(payload) }
+            val sender = async { sender(account, payload) }
             reason().let { sender.await() to it }
         }
         val areNamesShort = shortcutNames.areShort.first()
         synchronized(this) {
+            needChannels(account.key)
             val active = active(tag)
             val activeStyle = active?.let(NotificationCompat.MessagingStyle::extractMessagingStyleFromNotification)
             if (activeStyle?.messages.orEmpty().any { it.extras.getLong(EXTRA_MESSAGE_ID) == messageId }) return null // delivered twice
@@ -219,9 +259,9 @@ class MessageNotifications @Inject constructor(
             val reason = listOfNotNull(oldReason, newReason).min()
             style.add(payload, messageId, sender.person)
             if (activeReason != null && reason != activeReason) manager.cancel(tag, ID)
-            pushShortcut(payload, sender, areNamesShort)
+            pushShortcut(owner, payload, sender, areNamesShort)
             val isSilent = oldReason != null && newReason > oldReason
-            post(tag, conversation, build(style, conversation, reason.channelId, isSilent))
+            post(owner, tag, conversation, build(owner, style, conversation, names.channel(reason), isSilent))
             return Posted(reason, isSilent)
         }
     }
@@ -231,12 +271,12 @@ class MessageNotifications @Inject constructor(
      * in [TEST_CHANNEL_ID], and apart from the conversation's real notification, which it leaves
      * as it is.
      */
-    suspend fun showAsTest(payload: PushPayload) {
+    suspend fun showAsTest(account: Account, payload: PushPayload) {
         val messageId = payload.messageId ?: return
-        owner = payload.owner()
+        val owner = ShortcutOwner(account)
         val conversation = payload.conversation
-        val tag = testTag(conversation)
-        val sender = sender(payload)
+        val tag = AndroidNames(account.key).testTag(conversation)
+        val sender = sender(account, payload)
         val areNamesShort = shortcutNames.areShort.first()
         synchronized(this) {
             manager.createNotificationChannel(
@@ -247,8 +287,8 @@ class MessageNotifications @Inject constructor(
             )
             val style = activeStyle(tag)?.copy { it.extras.getLong(EXTRA_MESSAGE_ID) != messageId } ?: newStyle()
             style.add(payload, messageId, sender.person)
-            pushShortcut(payload, sender, areNamesShort)
-            post(tag, conversation, build(style, conversation, TEST_CHANNEL_ID, isSilent = false))
+            pushShortcut(owner, payload, sender, areNamesShort)
+            post(owner, tag, conversation, build(owner, style, conversation, TEST_CHANNEL_ID, isSilent = false))
         }
     }
 
@@ -259,16 +299,16 @@ class MessageNotifications @Inject constructor(
     fun testImportance() = manager.getNotificationChannelCompat(TEST_CHANNEL_ID)?.importance ?: NotificationManagerCompat.IMPORTANCE_NONE
 
     /** The same for real ones for [reason] in [conversation], which can have settings of its own. */
-    fun importance(reason: NotificationReason, conversation: Conversation): Int {
-        val channel = manager.getNotificationChannelCompat(reason.channelId, shortcutId(conversation))
-        val isGroupOff = manager.getNotificationChannelGroupCompat(GROUP_ID)?.isBlocked == true
+    fun importance(account: AccountKey, reason: NotificationReason, conversation: Conversation): Int {
+        val channel = manager.getNotificationChannelCompat(AndroidNames(account).channel(reason), shortcutId(account, conversation))
+        val isGroupOff = manager.getNotificationChannelGroupCompat(account.id)?.isBlocked == true
         return channel?.importance?.takeUnless { isGroupOff } ?: NotificationManagerCompat.IMPORTANCE_NONE
     }
 
     private class Sender(val person: Person, val picture: Bitmap?)
 
-    private suspend fun sender(payload: PushPayload) =
-        sender(payload.senderId, payload.senderName, payload.realmUrl, payload.senderAvatarUrl)
+    private suspend fun sender(account: Account, payload: PushPayload) =
+        sender(payload.senderId, payload.senderName, account.realmUrl, payload.senderAvatarUrl)
 
     private suspend fun sender(userId: Int, name: String, realmUrl: String, avatarUrl: String?): Sender {
         val picture = avatar(realmUrl, avatarUrl)
@@ -299,12 +339,13 @@ class MessageNotifications @Inject constructor(
     /** What a conversation's shortcut in the launcher is called. [short] is for where [full] doesn't fit, if it can be much longer. */
     private class Title(val full: String, val short: String = full)
 
-    private fun title(payload: PushPayload, areNamesShort: Boolean): Title = when (val conversation = payload.conversation) {
-        is Conversation.Topic -> topicTitle(conversation, payload.channelName)
+    private fun title(account: AccountKey, payload: PushPayload, areNamesShort: Boolean): Title =
+        when (val conversation = payload.conversation) {
+            is Conversation.Topic -> topicTitle(conversation, payload.channelName)
 
-        is Conversation.Direct -> title(conversation, areNamesShort, payload)
-            ?: Title(if (conversation.isGroup) context.getString(R.string.notification_group_dm) else payload.senderName)
-    }
+            is Conversation.Direct -> title(account, conversation, areNamesShort, payload)
+                ?: Title(if (conversation.isGroup) context.getString(R.string.notification_group_dm) else payload.senderName)
+        }
 
     private fun title(topic: Conversation.Topic, channelName: String?) = "#${channelName ?: "channel"} > ${shownTopic(topic.topic)}"
 
@@ -322,11 +363,11 @@ class MessageNotifications @Inject constructor(
      * aren't known, as after the cache was cleared, are counted: "Aaron and 2 others". [payload] has the sender's.
      * Null if no name is known.
      */
-    private fun title(conversation: Conversation.Direct, areShort: Boolean, payload: PushPayload? = null): Title? {
+    private fun title(account: AccountKey, conversation: Conversation.Direct, areShort: Boolean, payload: PushPayload? = null): Title? {
         val others = conversation.otherUserIds
         val people = others.mapNotNull { id ->
-            val name = payload?.senderName?.takeIf { id == payload.senderId && it.isNotBlank() } ?: names.of(id)
-            name?.let { Named(it, names.isPerson(id)) }
+            val name = payload?.senderName?.takeIf { id == payload.senderId && it.isNotBlank() } ?: names.of(account, id)
+            name?.let { Named(it, names.isPerson(account, id)) }
         }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
         if (people.isEmpty()) return null
         val known = if (areShort && conversation.isGroup) shortNames(people) else people.map { it.name }
@@ -358,30 +399,29 @@ class MessageNotifications @Inject constructor(
     fun areAllowed() = manager.areNotificationsEnabled()
 
     /** Whether those for [reason] are turned off in Android's settings. */
-    fun isOff(reason: NotificationReason) =
-        manager.getNotificationChannelCompat(reason.channelId)?.importance == NotificationManagerCompat.IMPORTANCE_NONE
+    fun isOff(account: AccountKey, reason: NotificationReason) =
+        manager.getNotificationChannelCompat(AndroidNames(account).channel(reason))?.importance == NotificationManagerCompat.IMPORTANCE_NONE
 
-    /** The messages from others that [conversation]'s notification shows, and a test one. */
-    fun shownMessageIds(conversation: Conversation): List<Long> = listOf(tag(conversation), testTag(conversation))
+    override fun shownMessageIds(account: AccountKey, conversation: Conversation): List<Long> = tags(account, conversation)
         .flatMap { activeStyle(it)?.messages.orEmpty() }
         .filter { it.person != null && !it.extras.getBoolean(EXTRA_READ) }
         .map { it.extras.getLong(EXTRA_MESSAGE_ID) }
         .filter { it != 0L }
         .distinct()
 
-    /**
-     * Adds a reply sent from the notification as yours, as Android asks of messaging apps, so
-     * you can reply again. One that failed stays in it with its text and a Try again button.
-     * A reply that went through doesn't bring back a notification closed meanwhile.
-     */
-    fun showReply(conversation: Conversation, text: String, isSent: Boolean): Unit = synchronized(this) {
-        val hasTest = active(testTag(conversation)) != null
+    /** The real one's and the test one's. */
+    private fun tags(account: AccountKey, conversation: Conversation) =
+        AndroidNames(account).let { listOf(it.tag(conversation), it.testTag(conversation)) }
+
+    override fun showReply(owner: ShortcutOwner, conversation: Conversation, text: String, isSent: Boolean): Unit = synchronized(this) {
+        val (tag, testTag) = tags(owner.account, conversation)
+        val hasTest = active(testTag) != null
         // Either may be the one replied from, and Android shows that one as busy until it's posted again.
-        if (hasTest) showReply(testTag(conversation), conversation, text, isSent)
-        if (!hasTest || active(tag(conversation)) != null) showReply(tag(conversation), conversation, text, isSent)
+        if (hasTest) showReply(owner, testTag, conversation, text, isSent)
+        if (!hasTest || active(tag) != null) showReply(owner, tag, conversation, text, isSent)
     }
 
-    private fun showReply(tag: String, conversation: Conversation, text: String, isSent: Boolean) {
+    private fun showReply(owner: ShortcutOwner, tag: String, conversation: Conversation, text: String, isSent: Boolean) {
         val active = active(tag)
         val old = active?.let(NotificationCompat.MessagingStyle::extractMessagingStyleFromNotification)
         if (old == null && isSent) return
@@ -404,15 +444,22 @@ class MessageNotifications @Inject constructor(
             NotificationCompat.MessagingStyle.Message(shown, System.currentTimeMillis(), null as Person?)
                 .apply { if (!isSent) extras.putString(EXTRA_FAILED_TEXT, text) },
         )
+        // The login may be gone, and its channels with it.
+        needChannels(owner.account)
+        val channel = active?.channelId ?: AndroidNames(owner.account).channel(reason)
         // A failure alerts, in case the shade was closed before it came.
-        post(tag, conversation, build(style, conversation, active?.channelId ?: reason.channelId, isSilent = isSent))
+        post(owner, tag, conversation, build(owner, style, conversation, channel, isSilent = isSent))
     }
 
-    /** Drops messages read on another device, and whole conversations once nothing is left. Returns how many messages went. */
-    fun clear(messageIds: Collection<Long>): Int = synchronized(this) {
+    /** Drops messages of [account] read on another device, and whole conversations once nothing is left. Returns how many messages went. */
+    fun clear(account: Account, messageIds: Collection<Long>): Int = synchronized(this) {
+        val owner = ShortcutOwner(account)
+        val names = AndroidNames(account.key)
         val read = messageIds.toSet()
         var count = 0
         for (status in context.getSystemService<NotificationManager>()!!.activeNotifications) {
+            // Other organizations' messages have the same numbers.
+            if (!names.isOwn(status.tag)) continue
             val notification = status.notification
             val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification) ?: continue
             val conversation = notification.extras.getString(EXTRA_CONVERSATION)?.let(::decodeConversation) ?: continue
@@ -423,17 +470,17 @@ class MessageNotifications @Inject constructor(
             count += style.messages.size - left.size
             // Your own replies alone are nothing to be told about.
             if (left.none { it.person != null && !it.extras.getBoolean(EXTRA_READ) }) {
-                retire(status.tag, notification)
+                retire(owner, status.tag, notification)
             } else {
-                val rebuilt = build(style.copy { it in left }, conversation, notification.channelId, isSilent = true)
-                post(status.tag, conversation, rebuilt)
+                val rebuilt = build(owner, style.copy { it in left }, conversation, notification.channelId, isSilent = true)
+                post(owner, status.tag, conversation, rebuilt)
             }
         }
         count
     }
 
-    fun clear(conversation: Conversation) = synchronized(this) {
-        for (tag in listOf(tag(conversation), testTag(conversation))) active(tag)?.let { retire(tag, it) }
+    fun clear(account: Account, conversation: Conversation) = synchronized(this) {
+        for (tag in tags(account.key, conversation)) active(tag)?.let { retire(ShortcutOwner(account), tag, it) }
     }
 
     /**
@@ -441,7 +488,7 @@ class MessageNotifications @Inject constructor(
      * bubble, so that one stays with only its last message, marked read and hidden from the
      * shade, until you close the bubble.
      */
-    private fun retire(tag: String, notification: Notification) {
+    private fun retire(owner: ShortcutOwner, tag: String, notification: Notification) {
         val isBubble = Build.VERSION.SDK_INT >= 29 && notification.flags and Notification.FLAG_BUBBLE != 0
         val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification)
         val last = style?.messages?.lastOrNull()
@@ -451,8 +498,8 @@ class MessageNotifications @Inject constructor(
             NotificationCompat.getBubbleMetadata(notification)?.isNotificationSuppressed == true
         if (isRetired) return
         last.extras.putBoolean(EXTRA_READ, true)
-        val rebuilt = build(style.copy { it === last }, conversation, notification.channelId, isSilent = true, isRead = true)
-        post(tag, conversation, rebuilt)
+        val rebuilt = build(owner, style.copy { it === last }, conversation, notification.channelId, isSilent = true, isRead = true)
+        post(owner, tag, conversation, rebuilt)
     }
 
     private fun NotificationCompat.MessagingStyle.copy(keep: (NotificationCompat.MessagingStyle.Message) -> Boolean) =
@@ -461,22 +508,27 @@ class MessageNotifications @Inject constructor(
             .setGroupConversation(isGroupConversation)
             .also { copy -> messages.filter(keep).forEach(copy::addMessage) }
 
-    fun showTest() = post(
-        "test",
-        conversation = null,
+    /** The server's test, sent for [account]. */
+    fun showTest(account: Account) {
+        val names = AndroidNames(account.key)
+        needChannels(account.key)
         // The channel that pops up, as you're waiting for it.
-        NotificationCompat.Builder(context, NotificationReason.DIRECT_MESSAGE.channelId)
+        val notification = NotificationCompat.Builder(context, names.channel(NotificationReason.DIRECT_MESSAGE))
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(context.getColor(R.color.notification_accent))
             .setContentTitle(context.getString(R.string.notification_test_title))
             .setContentText(context.getString(R.string.notification_test_text))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
-            .setContentIntent(openApp(null))
-            .build(),
-    )
+            .setContentIntent(
+                open(openIntent().setData(Uri.fromParts("test", names.serverTest, null)).also(ShortcutOwner(account)::putInto)),
+            )
+            .build()
+        post(ShortcutOwner(account), names.serverTest, conversation = null, notification)
+    }
 
     private fun build(
+        owner: ShortcutOwner,
         style: NotificationCompat.MessagingStyle,
         conversation: Conversation,
         channelId: String,
@@ -493,9 +545,9 @@ class MessageNotifications @Inject constructor(
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(context.getColor(R.color.notification_accent))
             .setStyle(style)
-            .setLargeIcon(conversationIcon(conversation, style))
-            .setShortcutId(shortcutId(conversation))
-            .setLocusId(locusId(conversation))
+            .setLargeIcon(conversationIcon(owner.account, conversation, style))
+            .setShortcutId(shortcutId(owner.account, conversation))
+            .setLocusId(locusId(owner.account, conversation))
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(publicVersion(channelId, unread, time))
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
@@ -504,11 +556,11 @@ class MessageNotifications @Inject constructor(
             .setAutoCancel(true)
             .setSilent(isSilent)
             .setOnlyAlertOnce(isRead)
-            .setContentIntent(openApp(conversation))
+            .setContentIntent(open(openIntent(owner, conversation)))
             // Android doesn't pop up a bubble, and the real one may have the conversation's.
-            .setBubbleMetadata(if (isTest) null else bubble(conversation, isRead))
-            .addAction(replyAction(conversation))
-            .apply { if (failed != null) addAction(retryAction(conversation, failed)) }
+            .setBubbleMetadata(if (isTest) null else bubble(owner, conversation, isRead))
+            .addAction(replyAction(owner, conversation))
+            .apply { if (failed != null) addAction(retryAction(owner, conversation, failed)) }
             .addExtras(android.os.Bundle().apply { putString(EXTRA_CONVERSATION, encodeConversation(conversation)) })
             .build()
             .let { if (Build.VERSION.SDK_INT >= 31) it.withSuppressableBubble() else it }
@@ -552,15 +604,16 @@ class MessageNotifications @Inject constructor(
      * to you, and Android hides the notification from the shade itself while it's expanded.
      * Android shows the shortcut's picture on it; the icon here is only required.
      */
-    private fun bubble(conversation: Conversation, isRead: Boolean): NotificationCompat.BubbleMetadata {
+    private fun bubble(owner: ShortcutOwner, conversation: Conversation, isRead: Boolean): NotificationCompat.BubbleMetadata {
         // Mutable, as Android requires of a bubble's intent.
         val intent = PendingIntent.getActivity(
             context,
             0,
             Intent(context, BubbleActivity::class.java)
                 .setAction(Intent.ACTION_VIEW)
-                .setData("conversation:${tag(conversation).hashCode()}".toUri())
-                .putExtra(EXTRA_CONVERSATION, encodeConversation(conversation)),
+                .setData(address(owner.account, conversation))
+                .putExtra(EXTRA_CONVERSATION, encodeConversation(conversation))
+                .also(owner::putInto),
             PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         return NotificationCompat.BubbleMetadata.Builder(intent, IconCompat.createWithResource(context, R.mipmap.ic_launcher))
@@ -570,7 +623,7 @@ class MessageNotifications @Inject constructor(
     }
 
     /** Android's inline reply. The receiver sends it without opening the app. */
-    private fun replyAction(conversation: Conversation): NotificationCompat.Action {
+    private fun replyAction(owner: ShortcutOwner, conversation: Conversation): NotificationCompat.Action {
         val input = RemoteInput.Builder(NotificationReplyReceiver.KEY_TEXT)
             .setLabel(context.getString(R.string.notification_reply))
             .build()
@@ -578,7 +631,7 @@ class MessageNotifications @Inject constructor(
         val intent = PendingIntent.getBroadcast(
             context,
             0,
-            replyIntent(conversation, NotificationReplyReceiver.ACTION_REPLY),
+            replyIntent(owner, conversation, NotificationReplyReceiver.ACTION_REPLY),
             PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         return NotificationCompat.Action.Builder(R.drawable.ic_symbol_reply, context.getString(R.string.notification_reply), intent)
@@ -591,11 +644,11 @@ class MessageNotifications @Inject constructor(
             .build()
     }
 
-    private fun retryAction(conversation: Conversation, text: String): NotificationCompat.Action {
+    private fun retryAction(owner: ShortcutOwner, conversation: Conversation, text: String): NotificationCompat.Action {
         val intent = PendingIntent.getBroadcast(
             context,
             0,
-            replyIntent(conversation, NotificationReplyReceiver.ACTION_RETRY).putExtra(NotificationReplyReceiver.EXTRA_TEXT, text),
+            replyIntent(owner, conversation, NotificationReplyReceiver.ACTION_RETRY).putExtra(NotificationReplyReceiver.EXTRA_TEXT, text),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         return NotificationCompat.Action.Builder(
@@ -607,13 +660,15 @@ class MessageNotifications @Inject constructor(
             .build()
     }
 
-    private fun replyIntent(conversation: Conversation, action: String) = Intent(context, NotificationReplyReceiver::class.java)
-        .setAction(action)
-        // The data tells conversations apart, so one's reply can never go to another.
-        .setData("conversation:${tag(conversation).hashCode()}".toUri())
-        // Sooner, and with the shorter time limit NotificationReplyReceiver keeps within.
-        .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
-        .putExtra(EXTRA_CONVERSATION, encodeConversation(conversation))
+    private fun replyIntent(owner: ShortcutOwner, conversation: Conversation, action: String) =
+        Intent(context, NotificationReplyReceiver::class.java)
+            .setAction(action)
+            // The data tells accounts and conversations apart, so one's reply can never go to another.
+            .setData(address(owner.account, conversation))
+            // Sooner, and with the shorter time limit NotificationReplyReceiver keeps within.
+            .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+            .putExtra(EXTRA_CONVERSATION, encodeConversation(conversation))
+            .also(owner::putInto)
 
     private fun you() = Person.Builder().setName(context.getString(R.string.you)).build()
 
@@ -624,8 +679,8 @@ class MessageNotifications @Inject constructor(
      * person. Setting it also keeps Android from drawing its own pair of faces,
      * where a missing second one becomes a blank figure.
      */
-    private fun conversationIcon(conversation: Conversation, style: NotificationCompat.MessagingStyle): Icon? =
-        symbol(conversation)?.let { Icon.createWithBitmap(round(it)) }
+    private fun conversationIcon(account: AccountKey, conversation: Conversation, style: NotificationCompat.MessagingStyle): Icon? =
+        symbol(account, conversation)?.let { Icon.createWithBitmap(round(it)) }
             ?: style.messages.last().person?.icon?.toIcon(context)
 
     /**
@@ -633,30 +688,35 @@ class MessageNotifications @Inject constructor(
      * shortcut's icon and label. The launcher lists the latest in its menu for Zulix too. A group's
      * is only for the launcher, as its notification has one of its own ([withGroupShortcut]).
      */
-    private fun pushShortcut(payload: PushPayload, sender: Sender, areNamesShort: Boolean) {
-        val shortcut = launcherShortcut(payload.conversation, title(payload, areNamesShort), sender).build()
+    private fun pushShortcut(owner: ShortcutOwner, payload: PushPayload, sender: Sender, areNamesShort: Boolean) {
+        val shortcut = launcherShortcut(owner, payload.conversation, title(owner.account, payload, areNamesShort), sender).build()
         runCatching { ShortcutManagerCompat.pushDynamicShortcut(context, shortcut) }
             .onFailure { Log.w("MessageNotifications", "Couldn't add a conversation shortcut: ${it::class.simpleName}") }
     }
 
     /** [person] is who a conversation with one person is with. */
-    private fun launcherShortcut(conversation: Conversation, title: Title, person: Sender?): ShortcutInfoCompat.Builder {
-        val symbol = symbol(conversation)
+    private fun launcherShortcut(
+        owner: ShortcutOwner,
+        conversation: Conversation,
+        title: Title,
+        person: Sender?,
+    ): ShortcutInfoCompat.Builder {
+        val symbol = symbol(owner.account, conversation)
         val picture = person?.picture.takeIf { symbol == null }
-        return ShortcutInfoCompat.Builder(context, launcherId(conversation))
+        return ShortcutInfoCompat.Builder(context, launcherId(owner.account, conversation))
             .setShortLabel(title.short.ifBlank { context.getString(R.string.app_name) })
             // Launchers show it where it fits, and the short one elsewhere. Always set for a group or topic, as
             // Android can change it later, but not take it away.
             .apply { if (conversation.isGroup || conversation is Conversation.Topic) setLongLabel(title.full) }
             .setLongLived(true)
-            .setLocusId(locusId(conversation))
-            .setIntent(openIntent(conversation))
+            .setLocusId(locusId(owner.account, conversation))
+            .setIntent(openIntent(owner, conversation))
             .apply {
                 if (symbol == null && person != null) setPerson(person.person)
                 setIcon(IconCompat.createWithAdaptiveBitmap(picture?.let(::filling) ?: filling(symbol ?: noPicture())))
                 // Without the picture, the next start of the app tries again.
                 if (symbol != null || picture != null) {
-                    setExtras(drawnExtras((conversation as? Conversation.Topic)?.let { channelLooks.of(it.channelId) }))
+                    setExtras(drawnExtras((conversation as? Conversation.Topic)?.let { channelLooks.of(owner.account, it.channelId) }))
                 }
             }
     }
@@ -670,15 +730,15 @@ class MessageNotifications @Inject constructor(
         }
 
     /**
-     * The id of [conversation]'s shortcut in the launcher, which can't change. It's the [tag], unless the topic was
-     * moved since ([onTopicMoved]), or another shortcut has that id: one of a topic that moved away from there, or one
-     * on the home screen from another account, where the same numbers mean other people.
+     * The id of [conversation]'s shortcut in the launcher, which can't change. It's its [AndroidNames.tag], unless the topic
+     * was moved since ([onTopicMoved]), or another shortcut has that id: one of a topic that moved away from there.
      */
-    private fun launcherId(conversation: Conversation) = launcherId(tag(conversation)) { conversation(it) == conversation }
+    private fun launcherId(account: AccountKey, conversation: Conversation) =
+        launcherId(account, AndroidNames(account).tag(conversation)) { conversation(it) == conversation }
 
-    private fun launcherId(tag: String, opensIt: (Intent) -> Boolean): String {
+    private fun launcherId(account: AccountKey, tag: String, opensIt: (Intent) -> Boolean): String {
         val all = allShortcuts().filterNot { it.id.startsWith(GROUP_SHORTCUT) }
-        val own = all.filter { it.isOwn() && opensIt(it.intent) }.map { it.id }
+        val own = all.filter { it.isOf(account) && opensIt(it.intent) }.map { it.id }
         val ids = generateSequence(1) { it + 1 }.map { if (it == 1) tag else "$it:$tag" }
         return ids.first().takeIf { it in own } ?: own.firstOrNull() ?: ids.first { id -> all.none { it.id == id } }
     }
@@ -687,20 +747,21 @@ class MessageNotifications @Inject constructor(
      * The shortcut a conversation's notification refers to, by which Android also keeps the settings for it:
      * the launcher's, or a group's own ([withGroupShortcut]).
      */
-    private fun shortcutId(conversation: Conversation) =
-        if (conversation.isGroup) GROUP_SHORTCUT + tag(conversation) else launcherId(conversation)
+    private fun shortcutId(account: AccountKey, conversation: Conversation) =
+        if (conversation.isGroup) GROUP_SHORTCUT + AndroidNames(account).tag(conversation) else launcherId(account, conversation)
 
     /** Takes the shortcuts of a topic along to its new name or channel, so that they don't open an empty one. */
-    fun onTopicMoved(move: TopicMove, realm: RealmState?): Unit = synchronized(this) {
+    fun onTopicMoved(account: Account, move: TopicMove, realm: RealmState?): Unit = synchronized(this) {
         if (!move.isWhole) return
+        val owner = ShortcutOwner(account.key, realm?.realmName ?: account.realmName)
         runCatching {
             val title = topicTitle(move.to, realm?.channel(move.to.channelId)?.name)
-            val moved = shortcuts().filter { conversation(it.intent) == move.from }.map {
+            val moved = shortcuts(account.key).filter { conversation(it.intent) == move.from }.map {
                 ShortcutInfo.Builder(context, it.id)
                     .setShortLabel(title.short)
                     .setLongLabel(title.full)
-                    .setIntent(openIntent(move.to))
-                    .setIcon(Icon.createWithAdaptiveBitmap(filling(symbol(move.to)!!)))
+                    .setIntent(openIntent(owner, move.to))
+                    .setIcon(Icon.createWithAdaptiveBitmap(filling(symbol(account.key, move.to)!!)))
                     .build()
             }
             if (moved.isNotEmpty()) context.getSystemService<ShortcutManager>()!!.updateShortcuts(moved)
@@ -715,36 +776,40 @@ class MessageNotifications @Inject constructor(
      * or else a new one, which Android then keeps out of the launcher's menu. One that's there already can be
      * put there once more. Waits a moment for the person's picture. Returns false if the launcher can't be asked.
      */
-    suspend fun requestPin(conversation: Conversation, realm: RealmState, realmUrl: String): Boolean {
+    suspend fun requestPin(account: Account, conversation: Conversation, realm: RealmState): Boolean {
+        val owner = ShortcutOwner(account.key, realm.realmName)
         val areNamesShort = shortcutNames.areShort.first()
         val user = (conversation as? Conversation.Direct)?.recipientIds(realm.selfUserId)?.singleOrNull()?.let { realm.users[it] }
-        val person = user?.let { sender(it.id, it.name, realmUrl, it.avatarUrl) }
+        val person = user?.let { sender(it.id, it.name, account.realmUrl, it.avatarUrl) }
         val title = when (conversation) {
             is Conversation.Topic -> topicTitle(conversation, realm.channel(conversation.channelId)?.name)
 
             is Conversation.Direct -> if (conversation.otherUserIds.isEmpty()) {
                 titleWithYourself(realm.userName(realm.selfUserId))
             } else {
-                title(conversation, areNamesShort) ?: Title(realm.directName(conversation))
+                title(account.key, conversation, areNamesShort) ?: Title(realm.directName(conversation))
             }
         }
         // A picture the shortcut may have already isn't given up for none.
-        return askToPin(isDrawn = symbol(conversation) != null || person?.picture != null) { launcherShortcut(conversation, title, person) }
+        return askToPin(owner.account, isDrawn = symbol(owner.account, conversation) != null || person?.picture != null) {
+            launcherShortcut(owner, conversation, title, person)
+        }
     }
 
     /** The same for a channel, whose shortcut opens its topics. Only the home screen ever has it, as nothing is posted for a channel. */
-    fun requestPin(channel: Channel): Boolean = askToPin(isDrawn = true) {
-        ShortcutInfoCompat.Builder(context, launcherId("channel:${channel.id}") { channelId(it) == channel.id })
+    fun requestPin(owner: ShortcutOwner, channel: Channel): Boolean = askToPin(owner.account, isDrawn = true) {
+        val id = launcherId(owner.account, AndroidNames(owner.account).channelShortcut(channel.id)) { channelId(it) == channel.id }
+        ShortcutInfoCompat.Builder(context, id)
             .setShortLabel(channel.name)
-            .setIntent(openIntent(channel.id))
+            .setIntent(openIntent(owner, channel.id))
             .setIcon(IconCompat.createWithAdaptiveBitmap(filling(symbol(channel.look()))))
             .setExtras(drawnExtras(channel.look()))
     }
 
-    private fun askToPin(isDrawn: Boolean, create: () -> ShortcutInfoCompat.Builder): Boolean = synchronized(this) {
+    private fun askToPin(account: AccountKey, isDrawn: Boolean, create: () -> ShortcutInfoCompat.Builder): Boolean = synchronized(this) {
         runCatching {
             val shortcut = create()
-            val old = shortcuts().find { it.id == shortcut.build().id }
+            val old = shortcuts(account).find { it.id == shortcut.build().id }
             if (old != null) {
                 shortcut.setRank(old.rank)
                 // Android asks with the old one as it is.
@@ -767,16 +832,16 @@ class MessageNotifications @Inject constructor(
      * bubble or setting needs it, and NotificationManagerService does that before notify() returns, so that apps
      * can take the shortcut out of the launcher right after posting.
      */
-    private fun withGroupShortcut(conversation: Conversation, post: () -> Unit) {
+    private fun withGroupShortcut(owner: ShortcutOwner, conversation: Conversation, post: () -> Unit) {
         // Before Android 11, notifications don't use their shortcut.
         if (Build.VERSION.SDK_INT < 30) return post()
-        val id = shortcutId(conversation)
+        val id = shortcutId(owner.account, conversation)
         val shortcut = ShortcutInfoCompat.Builder(context, id)
             .setShortLabel(context.getString(R.string.notification_group_dm))
             .setLongLived(true)
-            .setLocusId(locusId(conversation))
-            .setIntent(openIntent(conversation))
-            .setIcon(IconCompat.createWithAdaptiveBitmap(filling(symbol(conversation)!!)))
+            .setLocusId(locusId(owner.account, conversation))
+            .setIntent(openIntent(owner, conversation))
+            .setIcon(IconCompat.createWithAdaptiveBitmap(filling(symbol(owner.account, conversation)!!)))
             .setExtras(PersistableBundle().apply { putInt(EXTRA_LOOK, LOOK) })
             .build()
         runCatching { ShortcutManagerCompat.pushDynamicShortcut(context, shortcut) }
@@ -789,18 +854,18 @@ class MessageNotifications @Inject constructor(
     }
 
     /**
-     * Gives the shortcuts of direct conversations the names people have now, as short as you chose, also those on the home
+     * Gives the shortcuts of direct conversations, of [account] or of all, the names people have now, as short as you chose, also those on the home
      * screen, which a new message may never come for.
      *
      * Returns false if Android refused: while the app isn't on screen, it may only do this ten times a day.
      */
-    suspend fun renameShortcuts(): Boolean {
+    suspend fun renameShortcuts(account: AccountKey? = null): Boolean {
         val areNamesShort = shortcutNames.areShort.first()
-        return synchronized(this) { renameShortcuts(areNamesShort) }
+        return synchronized(this) { renameShortcuts(if (account == null) allShortcuts() else shortcuts(account), areNamesShort) }
     }
 
-    private fun renameShortcuts(areNamesShort: Boolean): Boolean = runCatching {
-        val renamed = shortcuts().mapNotNull { renamed(it, areNamesShort) }
+    private fun renameShortcuts(shortcuts: List<ShortcutInfoCompat>, areNamesShort: Boolean): Boolean = runCatching {
+        val renamed = shortcuts.mapNotNull { renamed(it, areNamesShort) }
         renamed.isEmpty() || context.getSystemService<ShortcutManager>()!!.updateShortcuts(renamed)
     }.getOrElse {
         Log.w("MessageNotifications", "Couldn't rename the conversations' shortcuts: ${it::class.simpleName}")
@@ -811,7 +876,8 @@ class MessageNotifications @Inject constructor(
     private fun renamed(shortcut: ShortcutInfoCompat, areNamesShort: Boolean): ShortcutInfo? {
         val conversation = conversation(shortcut.intent) as? Conversation.Direct ?: return null
         if (shortcut.id.startsWith(GROUP_SHORTCUT)) return null
-        val title = title(conversation, areNamesShort) ?: return null
+        val account = ShortcutOwner.of(shortcut.intent)?.account ?: return null
+        val title = title(account, conversation, areNamesShort) ?: return null
         val long = title.full.takeIf { conversation.isGroup }
         if (shortcut.shortLabel.toString() == title.short && shortcut.longLabel?.toString() == long) return null
         return ShortcutInfo.Builder(context, shortcut.id)
@@ -820,14 +886,10 @@ class MessageNotifications @Inject constructor(
             .build()
     }
 
-    /** This account's in the launcher's menu and on the home screen, and those Android keeps for notifications and bubbles. */
-    private fun shortcuts() = allShortcuts().filter { it.isOwn() }
+    /** The account's in the launcher's menu and on the home screen, and those Android keeps for notifications and bubbles. */
+    private fun shortcuts(account: AccountKey) = allShortcuts().filter { it.isOf(account) }
 
-    /** Those an earlier version made don't say whose they are, until [refreshShortcuts] sees to that. */
-    private fun ShortcutInfoCompat.isOwn(): Boolean {
-        val account = owner ?: return true
-        return ShortcutOwner.of(intent)?.isSameAccount(account) != false
-    }
+    private fun ShortcutInfoCompat.isOf(account: AccountKey) = ShortcutOwner.of(intent)?.account == account
 
     /** Also those on the home screen of accounts that logged out. */
     private fun allShortcuts() = ShortcutManagerCompat.getShortcuts(
@@ -844,12 +906,11 @@ class MessageNotifications @Inject constructor(
     suspend fun refreshShortcuts(session: ZulipSession, account: Account) {
         val realmUrl = account.realmUrl
         val realm = session.state.filterNotNull().first()
-        val owner = ShortcutOwner(account, realm.realmName)
-        this.owner = owner
+        val owner = ShortcutOwner(account.key, realm.realmName)
         try {
-            val redrawn = shortcuts().filter { it.extras?.getInt(EXTRA_LOOK) != LOOK }.mapNotNull { shortcut ->
+            val redrawn = shortcuts(account.key).filter { it.extras?.getInt(EXTRA_LOOK) != LOOK }.mapNotNull { shortcut ->
                 val conversation = conversation(shortcut.intent) ?: return@mapNotNull null
-                val symbol = symbol(conversation)
+                val symbol = symbol(account.key, conversation)
                 val icon = if (symbol != null) {
                     filling(symbol)
                 } else {
@@ -866,16 +927,16 @@ class MessageNotifications @Inject constructor(
                 val shortcutManager = context.getSystemService<ShortcutManager>()!!
                 if (redrawn.isNotEmpty()) shortcutManager.updateShortcuts(redrawn)
                 val yourself = titleWithYourself(realm.userName(realm.selfUserId)).short
-                val relabeled = shortcuts()
+                val relabeled = shortcuts(account.key)
                     .filter { (conversation(it.intent) as? Conversation.Direct)?.otherUserIds?.isEmpty() == true }
                     .filter { it.shortLabel.toString() != yourself }
                     .map { ShortcutInfo.Builder(context, it.id).setShortLabel(yourself).build() }
                 if (relabeled.isNotEmpty()) shortcutManager.updateShortcuts(relabeled)
-                val signed = shortcuts().filter { ShortcutOwner.of(it.intent) != owner }
+                val signed = shortcuts(account.key).filter { ShortcutOwner.of(it.intent) != owner }
                     .map { ShortcutInfo.Builder(context, it.id).setIntent(owner.putInto(Intent(it.intent))).build() }
                 if (signed.isNotEmpty()) shortcutManager.updateShortcuts(signed)
                 // Left in the launcher if the app ended while posting.
-                val left = shortcuts().filter { it.isDynamic && it.id.startsWith(GROUP_SHORTCUT) }.map { it.id }
+                val left = shortcuts(account.key).filter { it.isDynamic && it.id.startsWith(GROUP_SHORTCUT) }.map { it.id }
                 if (left.isNotEmpty()) ShortcutManagerCompat.removeDynamicShortcuts(context, left)
             }
         } catch (e: CancellationException) {
@@ -885,12 +946,12 @@ class MessageNotifications @Inject constructor(
         }
         session.state.filterNotNull()
             .distinctUntilChanged { old, new -> old.channels === new.channels && old.otherChannels === new.otherChannels }
-            .collect(::followChannels)
+            .collect { followChannels(account.key, it) }
     }
 
-    private fun followChannels(realm: RealmState): Unit = synchronized(this) {
+    private fun followChannels(account: AccountKey, realm: RealmState): Unit = synchronized(this) {
         runCatching {
-            val changed = shortcuts().mapNotNull { followChannel(it, realm) }
+            val changed = shortcuts(account).mapNotNull { followChannel(it, realm) }
             if (changed.isNotEmpty()) context.getSystemService<ShortcutManager>()!!.updateShortcuts(changed)
         }.onFailure { Log.w("MessageNotifications", "Couldn't update the channels' shortcuts: ${it::class.simpleName}") }
     }
@@ -912,22 +973,6 @@ class MessageNotifications @Inject constructor(
             .build()
     }
 
-    fun clearAll() = manager.cancelAll()
-
-    /**
-     * After logging out: no notification, channel look or name of the account stays, and no shortcut, except that
-     * Android lets nobody but you take one off the home screen. Those say that the account is logged out ([ShortcutOwner]).
-     */
-    fun forgetAccount() {
-        owner = null
-        manager.cancelAll()
-        val shortcuts = allShortcuts()
-        if (shortcuts.isNotEmpty()) ShortcutManagerCompat.removeLongLivedShortcuts(context, shortcuts.map { it.id })
-        ShortcutManagerCompat.removeAllDynamicShortcuts(context)
-        channelLooks.clear()
-        names.clear()
-    }
-
     /**
      * A symbol on a tinted background, in the colors of the system's light or dark theme as it is when posted.
      * It takes up [share] of the circle, and [raised], a part of its own size, moves it up from the middle, for
@@ -945,10 +990,10 @@ class MessageNotifications @Inject constructor(
      * A channel's symbol in its color, as in the channel list, and a group's two people, as in the
      * Direct tab, in violet. One person has no symbol: their picture says it.
      */
-    private fun symbol(conversation: Conversation): Symbol? {
+    private fun symbol(account: AccountKey, conversation: Conversation): Symbol? {
         val colors = if (isSystemDark()) DarkColors else LightColors
         return when {
-            conversation is Conversation.Topic -> symbol(channelLooks.of(conversation.channelId))
+            conversation is Conversation.Topic -> symbol(channelLooks.of(account, conversation.channelId))
 
             // The people's shoulders are wide and their heads narrow, which puts the
             // middle of what's drawn about 4.5% of its size below the middle of the picture.
@@ -1052,26 +1097,25 @@ class MessageNotifications @Inject constructor(
         .setAction(Intent.ACTION_VIEW)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
-    private fun openIntent(conversation: Conversation): Intent = openIntent()
-        // The data only tells otherwise equal intents apart.
-        .setData("conversation:${tag(conversation).hashCode()}".toUri())
+    private fun openIntent(owner: ShortcutOwner, conversation: Conversation): Intent = openIntent()
+        .setData(address(owner.account, conversation))
         .putExtra(EXTRA_CONVERSATION, encodeConversation(conversation))
-        .also { owner?.putInto(it) }
+        .also(owner::putInto)
 
-    private fun openIntent(channelId: Int): Intent = openIntent()
-        .setData("channel:$channelId".toUri())
+    private fun openIntent(owner: ShortcutOwner, channelId: Int): Intent = openIntent()
+        .setData(Uri.fromParts("channel", AndroidNames(owner.account).channelShortcut(channelId), null))
         .putExtra(EXTRA_CHANNEL, channelId)
-        .also { owner?.putInto(it) }
+        .also(owner::putInto)
 
-    private fun openApp(conversation: Conversation?): PendingIntent = PendingIntent.getActivity(
-        context,
-        0,
-        conversation?.let(::openIntent) ?: openIntent(),
-        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-    )
+    /** Only tells otherwise equal intents apart, as Android ignores what's put into them for that. */
+    private fun address(account: AccountKey, conversation: Conversation): Uri =
+        Uri.fromParts("conversation", AndroidNames(account).tag(conversation), null)
+
+    private fun open(intent: Intent): PendingIntent =
+        PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
     /** [conversation] is what it's about, if anything. */
-    private fun post(tag: String, conversation: Conversation?, notification: Notification) {
+    private fun post(owner: ShortcutOwner, tag: String, conversation: Conversation?, notification: Notification) {
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(
                 context,
                 Manifest.permission.POST_NOTIFICATIONS,
@@ -1080,7 +1124,7 @@ class MessageNotifications @Inject constructor(
             return
         }
         if (conversation?.isGroup == true) {
-            withGroupShortcut(conversation) { manager.notify(tag, ID, notification) }
+            withGroupShortcut(owner, conversation) { manager.notify(tag, ID, notification) }
         } else {
             manager.notify(tag, ID, notification)
         }
@@ -1126,11 +1170,6 @@ class MessageNotifications @Inject constructor(
     }
 
     companion object {
-        private const val GROUP_ID = "messages"
-
-        /** The one channel of earlier versions. */
-        private const val OLD_CHANNEL_ID = "messages"
-
         /** For [showAsTest]. Made when it's first needed, and gone once the debug page turns it off. */
         const val TEST_CHANNEL_ID = "test"
         private const val ID = 1
@@ -1181,15 +1220,8 @@ class MessageNotifications @Inject constructor(
         /** The channel a shortcut on the home screen is for. */
         fun channelId(intent: Intent): Int? = intent.getIntExtra(EXTRA_CHANNEL, 0).takeIf { it > 0 }
 
-        private fun tag(conversation: Conversation) = when (conversation) {
-            is Conversation.Topic -> "topic:${conversation.channelId}:${conversation.topic.lowercase()}"
-            is Conversation.Direct -> "dm:${conversation.otherUserIds.joinToString(",")}"
-        }
-
-        private fun testTag(conversation: Conversation) = "test:${tag(conversation)}"
-
         /** The conversation's locus: what Android matches a bubble with the screen that shows it by. */
-        fun locusId(conversation: Conversation) = LocusIdCompat(tag(conversation))
+        fun locusId(account: AccountKey, conversation: Conversation) = LocusIdCompat(AndroidNames(account).tag(conversation))
 
         private fun encodeConversation(conversation: Conversation) = Json.encodeToString(Conversation.serializer(), conversation)
 

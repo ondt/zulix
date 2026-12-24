@@ -40,5 +40,4 @@ class PersonCardViewModel @Inject constructor() : ViewModel() {
     fun setMuted(card: OpenCard, isMuted: Boolean) {
         viewModelScope.launch { card.session.setUserMuted(card.userId, isMuted) }
     }
-
 }

@@ -97,7 +97,6 @@ import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.canPostIn
-import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.ui.MessagePlace
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.channel.ChannelInfoSheet
@@ -326,7 +325,7 @@ fun FeedScreen(
     val activity = LocalActivity.current as? ZulixActivity
     LifecycleResumeEffect(viewModel, activity) {
         viewModel.setOnScreen(true)
-        val locus = viewModel.conversation?.let(MessageNotifications::locusId)
+        val locus = viewModel.locus
         locus?.let { activity?.showLocus(it) }
         onPauseOrDispose {
             viewModel.setOnScreen(false)
