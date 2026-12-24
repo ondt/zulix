@@ -7,12 +7,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -31,7 +29,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
@@ -94,6 +91,7 @@ import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.Reminder
+import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.DirectProblem
 import dev.ondt.zulix.core.session.RealmState
@@ -106,28 +104,29 @@ import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.channel.ChannelInfoSheet
 import dev.ondt.zulix.ui.channel.ChannelPage
 import dev.ondt.zulix.ui.channel.channelInfoAction
+import dev.ondt.zulix.ui.channel.description
 import dev.ondt.zulix.ui.channel.shownChannel
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.AppMenu
-import dev.ondt.zulix.ui.components.ArchivedMark
 import dev.ondt.zulix.ui.components.ChannelBarTitle
-import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.ConnectionNotice
 import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.LoadingSpinner
+import dev.ondt.zulix.ui.components.Mark
 import dev.ondt.zulix.ui.components.MenuAction
 import dev.ondt.zulix.ui.components.NoticeMargin
 import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.TopicSnackbarHost
+import dev.ondt.zulix.ui.components.barTitleLines
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.components.channelClickable
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.hasNotice
+import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.noticeRoom
-import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.components.withTopicCheck
 import dev.ondt.zulix.ui.components.withoutBottom
 import dev.ondt.zulix.ui.compose.ComposeBox
@@ -146,11 +145,12 @@ import dev.ondt.zulix.ui.content.LocalMessageInFeed
 import dev.ondt.zulix.ui.content.LocalPictureToShow
 import dev.ondt.zulix.ui.content.PictureToShow
 import dev.ondt.zulix.ui.content.viewerImages
-import dev.ondt.zulix.ui.home.ChannelLabel
+import dev.ondt.zulix.ui.home.ConversationPath
 import dev.ondt.zulix.ui.home.StartupTasks
 import dev.ondt.zulix.ui.home.composeDirectNames
 import dev.ondt.zulix.ui.home.conversationTitle
 import dev.ondt.zulix.ui.home.nameStyle
+import dev.ondt.zulix.ui.home.symbol
 import dev.ondt.zulix.ui.move.TellMoves
 import dev.ondt.zulix.ui.search.SearchResults
 import dev.ondt.zulix.ui.search.searchHereAction
@@ -645,15 +645,10 @@ private fun FeedTitle(narrow: Narrow, realm: RealmState?, channel: Channel?, onN
 
     // Someone's name opens their card.
     @Composable
-    fun personTitle(text: String, userId: Int) {
+    fun Modifier.opensPerson(userId: Int): Modifier {
         val open = LocalContentEnvironment.current.onOpenPerson
-        val label = stringResource(R.string.person_open_short)
-        title(
-            text,
-            modifier = Modifier.clip(MaterialTheme.shapes.small).clickable(onClickLabel = label) {
-                open(userId, null)
-            }.heightIn(min = 48.dp).wrapContentHeight(),
-        )
+        return clip(MaterialTheme.shapes.small).clickable(onClickLabel = stringResource(R.string.person_open_short)) { open(userId, null) }
+            .tallTarget()
     }
     when (narrow) {
         Narrow.CombinedFeed -> title(stringResource(R.string.combined_feed))
@@ -666,61 +661,47 @@ private fun FeedTitle(narrow: Narrow, realm: RealmState?, channel: Channel?, onN
 
         Narrow.AllDirect -> title(stringResource(R.string.direct_message_feed))
 
-        is Narrow.SentBy -> personTitle(
+        is Narrow.SentBy -> title(
             if (narrow.userId == realm?.selfUserId) {
                 stringResource(R.string.messages_sent_by_you)
             } else {
                 val person = realm?.let { conversationTitle(Conversation.Direct.of(listOf(narrow.userId), it.selfUserId), it) }
                 stringResource(R.string.messages_sent_by, person.orEmpty())
             },
-            narrow.userId,
+            Modifier.opensPerson(narrow.userId),
         )
 
-        is Narrow.InChannel -> ChannelBarTitle(channel) { withSymbol ->
-            Column {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (withSymbol) ChannelIcon(channel)
-                    Text(channel?.name.orEmpty(), Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (channel?.isArchived == true) ArchivedMark(LocalTextStyle.current)
-                }
-                Text(
-                    stringResource(R.string.channel_feed),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+        is Narrow.InChannel -> ChannelBarTitle(channel, stringResource(R.string.channel_feed))
 
-        is Narrow.InConversation -> when (val conversation = narrow.conversation) {
-            is Conversation.Direct -> {
-                val name = realm?.let { conversationTitle(conversation, it) }.orEmpty()
-                val people = realm?.let { conversation.recipientIds(it.selfUserId) }
-                if (people?.size == 1) personTitle(name, people.single()) else title(name)
-            }
+        is Narrow.InConversation -> if (realm != null) {
+            val conversation = narrow.conversation
+            val opens = when (conversation) {
+                is Conversation.Direct -> conversation.recipientIds(realm.selfUserId).singleOrNull()?.let { Modifier.opensPerson(it) }
 
-            is Conversation.Topic -> ChannelBarTitle(channel) { withSymbol ->
-                Column {
-                    val generalChatOnly = channel?.isGeneralChatOnly == true
-                    Box(
-                        Modifier.clip(MaterialTheme.shapes.extraSmall)
-                            .channelClickable(conversation.channelId, onNavigate, generalChatOnly = generalChatOnly),
-                    ) {
-                        ChannelLabel(channel, withSymbol = withSymbol)
-                    }
-                    Text(
-                        if (realm != null) topicNameText(conversation.topic, realm) else AnnotatedString(conversation.topic),
-                        fontStyle = conversation.nameStyle,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                is Conversation.Topic -> Modifier.clip(MaterialTheme.shapes.small)
+                    .channelClickable(conversation.channelId, onNavigate, generalChatOnly = channel?.isGeneralChatOnly == true).tallTarget()
             }
+            val visibility = (conversation as? Conversation.Topic)?.takeIf { channel?.isArchived != true }?.let(realm::visibility)
+                ?: TopicVisibility.INHERIT
+            ConversationPath(
+                conversation,
+                realm,
+                opens ?: Modifier,
+                maxLines = barTitleLines,
+                channel = channel,
+                splits = isLargeFont(),
+                names = (conversation as? Conversation.Direct)?.let { AnnotatedString(conversationTitle(it, realm)) },
+                mark = if (visibility == TopicVisibility.INHERIT) null else ({ Mark(visibility.symbol, visibility.description) }),
+            )
         }
 
         // The search screen has it in its field instead.
         is Narrow.Search -> Unit
     }
 }
+
+/** What's in a top bar is as easy to hit as a button. */
+private fun Modifier.tallTarget() = heightIn(min = 48.dp).wrapContentHeight()
 
 @Composable
 private fun FeedMenu(narrow: Narrow, actions: FeedActions, onNavigate: (Screen) -> Unit, onShowInfo: (() -> Unit)?) {

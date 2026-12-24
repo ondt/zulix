@@ -521,8 +521,8 @@
     <string name="feed_empty">Nothing here yet</string>
     <string name="channel_gone">This channel doesn\'t exist, or you are not allowed to view it.</string>
     <string name="channel_archived">This channel has been archived.</string>
-    <!-- After an archived channel's name -->
-    <string name="archived_mark">(archived)</string>
+    <!-- After an archived channel's name, as in "garden · archived > planting plan" -->
+    <string name="archived_mark">· archived</string>
     <string name="cannot_post">You do not have permission to post in this channel.</string>
     <string name="direct_disabled">Direct messages are disabled in this organization.</string>
     <string name="direct_nobody_may">This conversation does not include any users who can authorize it.</string>
@@ -938,7 +938,7 @@
     <string name="settings_app_icon_octopus_violet">Octopus, violet</string>
     <string name="settings_app_icon_note">The new icon may take a moment to appear. It may also leave your home screen. If it does, add it again from the list of apps.</string>
     <string name="settings_channel_squares">Squares behind channel icons</string>
-    <string name="settings_channel_squares_summary">A faint square in the channel\'s color, in lists and at the top of a channel</string>
+    <string name="settings_channel_squares_summary">A faint square in the channel\'s color, in Recent and in lists of channels</string>
     <string name="settings_source_sans">Source Sans in messages</string>
     <string name="settings_source_sans_summary">The font of Zulip\'s web app</string>
     <string name="settings_feed_look">Feed colors</string>

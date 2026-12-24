@@ -3,9 +3,7 @@ package dev.ondt.zulix.ui.components
 import android.content.Context
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -41,7 +39,7 @@ import javax.inject.Singleton
  * Whether [ChannelSquare] draws its square, kept on this phone.
  *
  * TODO: Only one of the two looks will stay. Then this class, its view model, [LocalChannelSquares] and the switch
- * in the settings go, and so does the other look's branch in [ChannelSquare] and [ChannelBarTitle].
+ * in the settings go, and so does the other look's branch in [ChannelSquare].
  */
 @Singleton
 class ChannelSquares @Inject constructor(@ApplicationContext context: Context, @AppScope private val scope: CoroutineScope) {
@@ -83,9 +81,10 @@ class ChannelSquaresViewModel @Inject constructor(private val squares: ChannelSq
 val LocalChannelSquares = compositionLocalOf { true }
 
 /**
- * A channel's symbol where it stands on its own, at the start of a row or a title: Zulip's hash, lock, globe or box
- * in the channel's color, on a faint square of that color or without it. It takes up [size] either way, so that
- * nothing around it moves. Without the square, the symbol is [plainSize]. Inside a line of text it's [ChannelIcon].
+ * A channel's symbol where it stands on its own, at the start of a row of Recent or of a list of channels: Zulip's hash,
+ * lock, globe or box in the channel's color, on a faint square of that color or without it. It takes up [size] either
+ * way, so that nothing around it moves. Without the square, the symbol is [plainSize]. Inside a line of text it's
+ * [ChannelIcon], and with a topic it's part of a [PathText].
  */
 @Composable
 fun ChannelSquare(channel: Channel?, size: Dp, modifier: Modifier = Modifier, plainSize: Dp = 18.dp) {
@@ -124,19 +123,6 @@ private fun IconSquare(@DrawableRes icon: Int, iconSize: Dp, size: Dp, tint: Col
     Box(modifier.size(size).background(fill, RoundedCornerShape(size / 8)), Alignment.Center) {
         AppIcon(icon, size = iconSize, tint = tint)
     }
-
-/**
- * The title of a top bar about a channel. With squares, one is to its left, as tall as the title's two lines. Without
- * them, [content] draws the small symbol in the line with the channel's name, which its parameter asks for.
- */
-@Composable
-fun ChannelBarTitle(channel: Channel?, content: @Composable (withSymbol: Boolean) -> Unit) {
-    if (channel == null || !LocalChannelSquares.current) return content(channel != null)
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        ChannelSquare(channel, 36.dp)
-        content(false)
-    }
-}
 
 /** How much of the square's side the symbol takes. */
 private const val SYMBOL = 0.54f

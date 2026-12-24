@@ -2,27 +2,22 @@ package dev.ondt.zulix.ui.home
 
 import android.content.ClipData
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SheetState
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
-import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.model.isResolved
@@ -31,7 +26,6 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.canMoveOutOf
 import dev.ondt.zulix.core.session.canMoveWithin
 import dev.ondt.zulix.ui.components.AppBottomSheet
-import dev.ondt.zulix.ui.components.ChannelSquare
 import dev.ondt.zulix.ui.components.ChoiceGroup
 import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.SheetDivider
@@ -72,12 +66,10 @@ internal fun TopicSheet(
     val isOpen = channel?.isArchived == false
     AppBottomSheet(onDismiss, sheet) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-            SheetTitle(
-                conversationName(conversation, realm),
-                fontStyle = conversation.nameStyle,
-                maxLines = 4,
-                below = topic?.let { { ChannelName(it.channelId, channel) } },
-            )
+            SheetTitle { modifier ->
+                val style = MaterialTheme.typography.titleLarge
+                ConversationPath(conversation, realm, modifier, maxLines = 5, style, names = conversationName(conversation, realm))
+            }
             // The web app's switcher; Unmute only where it means something, as there. Since Zulip 7.0.
             if (topic != null && isOpen && topic.channelId in realm.channels && realm.featureLevel >= 170) {
                 val visibility = realm.visibility(topic)
@@ -147,16 +139,6 @@ private fun TopicActions(
     }
     SheetDivider()
     PlainRow(stringResource(move), notYet, icon = R.drawable.ic_symbol_sync_alt)
-}
-
-@Composable
-private fun ChannelName(channelId: Int, channel: Channel?) = Row(
-    Modifier.padding(top = 4.dp),
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
-    verticalAlignment = Alignment.CenterVertically,
-) {
-    ChannelSquare(channel, 24.dp)
-    Text(channel?.name ?: stringResource(R.string.unknown_channel), maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 /** The topic, or the names in a direct conversation as the web app sorts them. */

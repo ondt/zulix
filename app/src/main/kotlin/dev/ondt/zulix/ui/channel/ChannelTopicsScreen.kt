@@ -1,10 +1,8 @@
 package dev.ondt.zulix.ui.channel
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -18,12 +16,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -41,7 +37,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -68,9 +63,7 @@ import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.AppMenu
-import dev.ondt.zulix.ui.components.ArchivedMark
 import dev.ondt.zulix.ui.components.ChannelBarTitle
-import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.ConnectionNotice
 import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.FloatingButtonSize
@@ -416,28 +409,12 @@ private fun ChannelTopicsContent(
             TopAppBar(
                 modifier = page.topBar,
                 title = {
-                    ChannelBarTitle(channel) { withSymbol ->
-                        Column {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                if (withSymbol) ChannelIcon(channel)
-                                Text(
-                                    channel?.name.orEmpty(),
-                                    Modifier.weight(1f, fill = false),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                if (channel?.isArchived == true) ArchivedMark(LocalTextStyle.current)
-                            }
-                            val changes = state?.let { viewChanges(it.view, it.query) }.orEmpty()
-                            Text(
-                                if (changes.isEmpty()) stringResource(R.string.channel_topics) else changes.joinToString(", "),
-                                style = MaterialTheme.typography.labelMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                color = if (changes.isEmpty()) colors.onSurfaceVariant else colors.primary,
-                            )
-                        }
-                    }
+                    val changes = state?.let { viewChanges(it.view, it.query) }.orEmpty()
+                    ChannelBarTitle(
+                        channel,
+                        if (changes.isEmpty()) stringResource(R.string.channel_topics) else changes.joinToString(", "),
+                        if (changes.isEmpty()) colors.onSurface else colors.primary,
+                    )
                 },
                 navigationIcon = {
                     AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.back), onBack)

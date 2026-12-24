@@ -1,6 +1,7 @@
 package dev.ondt.zulix.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -20,7 +21,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -41,7 +41,6 @@ fun SheetTitle(text: String, modifier: Modifier = Modifier) = SheetTitle(Annotat
 fun SheetTitle(
     text: AnnotatedString,
     modifier: Modifier = Modifier,
-    fontStyle: FontStyle? = null,
     maxLines: Int = Int.MAX_VALUE,
     aside: String? = null,
     start: (@Composable () -> Unit)? = null,
@@ -55,7 +54,6 @@ fun SheetTitle(
             Text(
                 text,
                 (if (aside == null) Modifier.weight(1f) else Modifier.alignByBaseline()).semantics { heading() },
-                fontStyle = fontStyle,
                 maxLines = maxLines,
                 overflow = TextOverflow.Ellipsis,
                 style = style,
@@ -80,8 +78,13 @@ fun SheetTitle(
     }
 }
 
+/** A title that's more than text, which gets its place and says it's a heading. */
+@Composable
+fun SheetTitle(title: @Composable (Modifier) -> Unit) =
+    Box(Modifier.fillMaxWidth().padding(start = SheetMargin, end = SheetMargin, bottom = 12.dp)) { title(Modifier.semantics { heading() }) }
+
 /** Takes the height of one [line] of text, and stands out above and below it by the same. */
-private fun Modifier.centeredOnLine(line: TextUnit) = layout { measurable, constraints ->
+internal fun Modifier.centeredOnLine(line: TextUnit) = layout { measurable, constraints ->
     val content = measurable.measure(constraints)
     val height = line.roundToPx()
     layout(content.width, height) { content.place(0, (height - content.height) / 2) }

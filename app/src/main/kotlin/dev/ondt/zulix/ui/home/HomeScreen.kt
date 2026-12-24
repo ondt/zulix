@@ -75,7 +75,6 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.content.Inline
-import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.HomeLayout
 import dev.ondt.zulix.core.model.Message
@@ -90,10 +89,8 @@ import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.TabCrossfade
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
-import dev.ondt.zulix.ui.components.ArchivedMark
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.BesideButton
-import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.ConnectionNotice
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupRow
@@ -610,24 +607,6 @@ internal fun messagePreview(message: Message, realm: RealmState): List<Inline> {
     val sender = if (message.senderId == realm.selfUserId) stringResource(R.string.you) else message.senderName
     return listOf(Inline.Text(stringResource(R.string.message_preview, sender, ""))) + message.content.preview
 }
-
-@Composable
-internal fun ChannelLabel(channel: Channel?, modifier: Modifier = Modifier, withSymbol: Boolean = true) =
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        if (withSymbol) ChannelIcon(channel, Modifier.padding(end = 4.dp), size = 14.dp)
-        Text(
-            channel?.name ?: stringResource(R.string.unknown_channel),
-            Modifier.weight(1f, fill = false),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        if (channel?.isArchived == true) {
-            Spacer(Modifier.width(4.dp))
-            ArchivedMark(MaterialTheme.typography.labelMedium)
-        }
-    }
 
 /** Italic for the empty topic, whose name is only a stand-in. A topic really named that stays upright. */
 internal val Conversation.nameStyle: FontStyle?

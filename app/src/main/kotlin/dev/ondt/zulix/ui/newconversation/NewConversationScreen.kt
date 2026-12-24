@@ -1,7 +1,6 @@
 package dev.ondt.zulix.ui.newconversation
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -10,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
@@ -78,11 +76,10 @@ import dev.ondt.zulix.ui.compose.folded
 import dev.ondt.zulix.ui.feed.StatusEmoji
 import dev.ondt.zulix.ui.feed.StatusEmojiView
 import dev.ondt.zulix.ui.feed.statusEmojiOf
-import dev.ondt.zulix.ui.home.DirectAvatar
+import dev.ondt.zulix.ui.home.ConversationPath
 import dev.ondt.zulix.ui.home.HomeStates
 import dev.ondt.zulix.ui.home.RecentBase
 import dev.ondt.zulix.ui.home.SectionTitle
-import dev.ondt.zulix.ui.home.conversationNameText
 import dev.ondt.zulix.ui.home.nameStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -440,32 +437,8 @@ internal fun filterWords(query: String): List<String> = query.folded().split(' '
 internal fun Choice<*>.matches(words: List<String>) = words.all { it in folded }
 
 @Composable
-private fun RecentRow(conversation: Conversation, realm: RealmState, onClick: () -> Unit) {
-    val channel = (conversation as? Conversation.Topic)?.let { realm.channel(it.channelId) }
-    PlainRow(
-        onClick,
-        lead = {
-            Box(Modifier.width(28.dp), contentAlignment = Alignment.Center) {
-                when (conversation) {
-                    is Conversation.Topic -> ChannelSquare(channel, 28.dp, plainSize = 20.dp)
-                    is Conversation.Direct -> DirectAvatar(conversation, realm, 28)
-                }
-            }
-        },
-        below = if (conversation is Conversation.Topic) {
-            { Text(channel?.name.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis) }
-        } else {
-            null
-        },
-    ) {
-        Text(
-            conversationNameText(conversation, realm),
-            fontStyle = conversation.nameStyle,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
+private fun RecentRow(conversation: Conversation, realm: RealmState, onClick: () -> Unit) =
+    PlainRow(onClick) { ConversationPath(conversation, realm) }
 
 @Composable
 internal fun PickerRow(name: String, onClick: () -> Unit, status: StatusEmoji? = null, icon: @Composable () -> Unit) =

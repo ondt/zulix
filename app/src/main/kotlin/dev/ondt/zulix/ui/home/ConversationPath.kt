@@ -1,0 +1,103 @@
+package dev.ondt.zulix.ui.home
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.ondt.zulix.R
+import dev.ondt.zulix.core.model.Channel
+import dev.ondt.zulix.core.model.Conversation
+import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.ui.absoluteUrl
+import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.components.Avatar
+import dev.ondt.zulix.ui.components.PathText
+import dev.ondt.zulix.ui.components.centeredOnLine
+import dev.ondt.zulix.ui.components.topicNameText
+
+/**
+ * What names a conversation wherever there's room for more than one line: "# channel > topic" ([PathText]), or the
+ * people of a direct one behind a picture or an icon. A topic's [mark] is right behind its name.
+ */
+@Composable
+internal fun ConversationPath(
+    conversation: Conversation,
+    realm: RealmState,
+    modifier: Modifier = Modifier,
+    maxLines: Int = 2,
+    style: TextStyle = MaterialTheme.typography.bodyLarge,
+    weight: FontWeight = FontWeight.Medium,
+    channel: Channel? = (conversation as? Conversation.Topic)?.let { realm.channel(it.channelId) },
+    /** Of a direct conversation, where they aren't what lists show. */
+    names: AnnotatedString? = null,
+    /** As of [PathText]. */
+    splits: Boolean = false,
+    mark: (@Composable () -> Unit)? = null,
+) = when (conversation) {
+    is Conversation.Topic -> PathText(
+        channel,
+        topicNameText(conversation.topic, realm),
+        modifier,
+        maxLines,
+        style,
+        endWeight = weight,
+        endStyle = conversation.nameStyle,
+        splits = splits,
+        mark = mark,
+    )
+
+    is Conversation.Direct ->
+        DirectPath(
+            conversation,
+            realm,
+            names ?: conversationNameText(conversation, realm),
+            modifier,
+            maxLines,
+            style.copy(fontWeight = weight),
+        )
+}
+
+/** The [names] of a direct conversation, behind the other person's picture or the icon of a group. */
+@Composable
+internal fun DirectPath(
+    conversation: Conversation.Direct,
+    realm: RealmState,
+    names: AnnotatedString,
+    modifier: Modifier = Modifier,
+    maxLines: Int = 1,
+    style: TextStyle,
+    pictureSize: TextUnit = 22.sp,
+    groupColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    icons: Map<String, InlineTextContent> = emptyMap(),
+) = Row(modifier, Arrangement.spacedBy(8.dp)) {
+    val size = with(LocalDensity.current) { pictureSize.toDp() }
+    val picture = Modifier.centeredOnLine(style.lineHeight)
+    if (conversation.otherUserIds.size > 1) {
+        AppIcon(R.drawable.ic_symbol_group, picture, size, groupColor)
+    } else {
+        val person = realm.users[conversation.otherUserIds.firstOrNull() ?: realm.selfUserId]
+        Avatar(person?.avatarUrl?.let { absoluteUrl(it) }, size, picture)
+    }
+    Text(
+        names,
+        Modifier.weight(1f, fill = false),
+        color = LocalContentColor.current,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+        style = style,
+        inlineContent = icons,
+    )
+}

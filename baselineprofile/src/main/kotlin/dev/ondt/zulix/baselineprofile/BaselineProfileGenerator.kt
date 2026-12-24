@@ -105,7 +105,7 @@ class BaselineProfileGenerator {
 
         // A whole channel as one feed, switched to in place: back leaves the channel.
         device.find(CHANNEL_SWITCH).click()
-        device.find(By.text("Channel feed"))
+        device.find(By.textEndsWith("Channel feed"))
         device.waitForIdle()
         repeat(2) { scrollList(Direction.UP) }
         backTo(By.text("random"))

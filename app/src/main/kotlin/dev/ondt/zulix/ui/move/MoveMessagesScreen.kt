@@ -103,7 +103,7 @@ import dev.ondt.zulix.ui.components.withTopicCheck
 import dev.ondt.zulix.ui.compose.composeTarget
 import dev.ondt.zulix.ui.compose.folded
 import dev.ondt.zulix.ui.compose.suggestTopics
-import dev.ondt.zulix.ui.home.nameStyle
+import dev.ondt.zulix.ui.home.ConversationPath
 import dev.ondt.zulix.ui.newconversation.Choice
 import dev.ondt.zulix.ui.newconversation.PickerRow
 import dev.ondt.zulix.ui.newconversation.filterWords
@@ -210,16 +210,12 @@ private fun Origin(from: Conversation.Topic, realm: RealmState) = Column(
     FormMargin.semantics(mergeDescendants = true) {},
     Arrangement.spacedBy(4.dp),
 ) {
-    val channel = realm.channel(from.channelId)
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Text(stringResource(R.string.move_from), color = muted, style = MaterialTheme.typography.bodySmall)
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        ChannelSquare(channel, 28.dp, plainSize = 20.dp)
-        Column {
-            Text(topicNameText(from.topic, realm), fontStyle = from.nameStyle, style = MaterialTheme.typography.bodyLarge)
-            Text(channel?.name ?: stringResource(R.string.unknown_channel), color = muted, style = MaterialTheme.typography.bodyMedium)
-        }
-    }
+    Text(
+        stringResource(R.string.move_from),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodySmall,
+    )
+    ConversationPath(from, realm, maxLines = Int.MAX_VALUE)
 }
 
 /** Shows the channel, and opens the list of the others on a tap. */

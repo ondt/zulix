@@ -53,7 +53,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -307,12 +306,11 @@ fun channelSymbol(isPrivate: Boolean, isWebPublic: Boolean): Int = when {
     else -> R.drawable.ic_hashtag
 }
 
-/** Beside the name of an archived channel, as in the web app's recipient bars and title. */
+/** Beside the name of an archived channel, in the words of [PathText]. */
 @Composable
 fun ArchivedMark(style: TextStyle) = Text(
     stringResource(R.string.archived_mark),
     color = MaterialTheme.colorScheme.onSurfaceVariant,
-    fontStyle = FontStyle.Italic,
     maxLines = 1,
     style = style,
 )
