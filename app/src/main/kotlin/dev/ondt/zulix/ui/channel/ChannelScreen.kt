@@ -1,5 +1,7 @@
 package dev.ondt.zulix.ui.channel
 
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -35,12 +37,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.rememberLifecycleOwner
+import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.ondt.zulix.R
+import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.SessionManager
+import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.AppMenu
@@ -52,9 +58,13 @@ import dev.ondt.zulix.ui.compose.overBars
 import dev.ondt.zulix.ui.compose.rememberBarsAround
 import dev.ondt.zulix.ui.compose.screenAround
 import dev.ondt.zulix.ui.feed.FeedScreen
+import dev.ondt.zulix.ui.feed.addToHomeScreenAction
 import dev.ondt.zulix.ui.search.searchHereAction
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /**
@@ -145,8 +155,13 @@ private fun ChannelBar(
         actions = {
             ForBar { ViewSwitch(pager, look) }
             var isOpen by remember { mutableStateOf(false) }
+            var canPin by remember { mutableStateOf(false) }
+            val open = {
+                canPin = viewModel.canPin() // each time, as the launcher can be another one by then
+                isOpen = true
+            }
             Box {
-                AppIconButton(R.drawable.ic_symbol_more_vert, stringResource(R.string.more_options), { isOpen = true })
+                AppIconButton(R.drawable.ic_symbol_more_vert, stringResource(R.string.more_options), open)
                 val here = Narrow.InChannel(channelId)
                 AppMenu(
                     isOpen,
@@ -159,6 +174,7 @@ private fun ChannelBar(
                             R.drawable.ic_symbol_mark_chat_read,
                             onClick = { page.onMarkAllRead() },
                         ),
+                        channel?.takeIf { canPin }?.let { addToHomeScreenAction { viewModel.addToHomeScreen(it) } },
                         channel?.let { channelInfoAction { showsInfo = true } },
                     ),
                 )
@@ -168,11 +184,25 @@ private fun ChannelBar(
 }
 
 @HiltViewModel
-class ChannelBarViewModel @Inject constructor(sessions: SessionManager, looks: SwitchLooks) : ViewModel() {
+class ChannelBarViewModel @Inject constructor(
+    sessions: SessionManager,
+    looks: SwitchLooks,
+    private val notifications: MessageNotifications,
+    @param:ApplicationContext private val context: Context,
+) : ViewModel() {
     private val session = sessions.requireLogin().session
     val realm: StateFlow<RealmState?> = session.state
     val status: StateFlow<ConnectionStatus> = session.status
     val look: StateFlow<SwitchLook> = looks.look
+
+    fun canPin() = notifications.canPin()
+
+    fun addToHomeScreen(channel: Channel) {
+        viewModelScope.launch {
+            val isAsked = withContext(Dispatchers.Default) { notifications.requestPin(channel) }
+            if (!isAsked) Toast.makeText(context, R.string.add_to_home_screen_failed, Toast.LENGTH_SHORT).show()
+        }
+    }
 }
 
 internal const val TOPICS = 0

@@ -98,7 +98,7 @@ import kotlinx.coroutines.launch
 
 /**
  * What the activity was asked to show, until it has been shown: a [conversation] from a
- * notification or shortcut, or a [screen] a bubble sent here. [owner] is the account it's in, if it says so.
+ * notification or shortcut, or a [screen]: what a bubble sent here, or a channel's shortcut. [owner] is the account it's in, if it says so.
  */
 data class LaunchRequest(
     val conversation: Conversation? = null,

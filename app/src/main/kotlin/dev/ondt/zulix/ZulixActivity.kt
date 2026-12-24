@@ -27,6 +27,7 @@ import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.push.ShortcutOwner
 import dev.ondt.zulix.ui.AnimationSpeed
 import dev.ondt.zulix.ui.LaunchRequest
+import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.ZulixApp
 import dev.ondt.zulix.ui.components.showNavigationButtonsPlainly
 import dev.ondt.zulix.ui.theme.SavedLooks
@@ -129,8 +130,9 @@ class ZulixActivity : ComponentActivity() {
         if (intent.action == BubbleActivity.ACTION_FROM_BUBBLE) return BubbleHandoff.take()?.let { LaunchRequest(screen = it) }
         val redirect = intent.data?.takeIf(LoginRepository::isLoginRedirect)
         val conversation = MessageNotifications.conversation(intent)
-        if (redirect == null && conversation == null) return null
-        return LaunchRequest(conversation, redirect, owner = ShortcutOwner.of(intent))
+        val channel = MessageNotifications.channelId(intent)?.let { Screen.ChannelTopics(it) }
+        if (redirect == null && conversation == null && channel == null) return null
+        return LaunchRequest(conversation, redirect, channel, owner = ShortcutOwner.of(intent))
     }
 
     private companion object {

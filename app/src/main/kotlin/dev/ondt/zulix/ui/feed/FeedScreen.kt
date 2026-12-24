@@ -441,7 +441,7 @@ class FeedActions(
     val expand: (Message) -> Unit = {},
     /** A day in the feed was tapped, to scroll to another. */
     val onDate: (LocalDate) -> Unit = {},
-    /** What asks to put the conversation on the home screen, or null if that can't be. */
+    /** What asks to put the conversation or channel on the home screen, or null if that can't be. */
     val homeScreenRequest: () -> (() -> Unit)? = { null },
 )
 
@@ -758,6 +758,11 @@ internal fun ConversationTitle(conversation: Conversation, realm: RealmState, mo
 /** What's in a top bar is as easy to hit as a button. */
 private fun Modifier.tallTarget() = heightIn(min = 48.dp).wrapContentHeight()
 
+/** In the menu of a conversation or channel. */
+@Composable
+fun addToHomeScreenAction(onClick: () -> Unit) =
+    MenuAction(stringResource(R.string.add_to_home_screen), R.drawable.ic_symbol_add_to_home_screen, onClick = onClick)
+
 @Composable
 private fun FeedMenu(narrow: Narrow, actions: FeedActions, onNavigate: (Screen) -> Unit, onShowInfo: (() -> Unit)?) {
     // As the web app's can_mark_messages_read.
@@ -782,9 +787,7 @@ private fun FeedMenu(narrow: Narrow, actions: FeedActions, onNavigate: (Screen) 
                         onNavigate(Screen.Feed(Narrow.InChannel(it.channelId)))
                     }
                 },
-                addToHomeScreen?.let {
-                    MenuAction(stringResource(R.string.add_to_home_screen), R.drawable.ic_symbol_add_to_home_screen, onClick = it)
-                },
+                addToHomeScreen?.let { addToHomeScreenAction(it) },
                 onShowInfo?.let { channelInfoAction(it) },
             ),
         )

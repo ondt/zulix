@@ -30,6 +30,6 @@ class ChannelLooks @Inject constructor(@ApplicationContext context: Context) {
     )
 
     fun clear() = looks.clear()
-
-    private fun Channel.look() = Look(color, isPrivate, isWebPublic)
 }
+
+fun Channel.look() = ChannelLooks.Look(color, isPrivate, isWebPublic)

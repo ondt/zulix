@@ -57,6 +57,7 @@ import dev.ondt.zulix.BubbleActivity
 import dev.ondt.zulix.R
 import dev.ondt.zulix.ZulixActivity
 import dev.ondt.zulix.core.content.resolveRealmUrl
+import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.RESOLVED_TOPIC_PREFIX
 import dev.ondt.zulix.core.session.GENERAL_CHAT
@@ -74,6 +75,7 @@ import dev.ondt.zulix.ui.theme.LightColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -647,19 +649,31 @@ class MessageNotifications @Inject constructor(
                 if (symbol == null && person != null) setPerson(person.person)
                 setIcon(IconCompat.createWithAdaptiveBitmap(picture?.let(::filling) ?: filling(symbol ?: noPicture())))
                 // Without the picture, the next start of the app tries again.
-                if (symbol != null || picture != null) setExtras(PersistableBundle().apply { putInt(EXTRA_LOOK, LOOK) })
+                if (symbol != null || picture != null) {
+                    setExtras(drawnExtras((conversation as? Conversation.Topic)?.let { channelLooks.of(it.channelId) }))
+                }
             }
     }
+
+    /** What a shortcut remembers of how its icon was drawn. A topic's or channel's also has the channel's [look]. */
+    private fun drawnExtras(look: ChannelLooks.Look?, old: PersistableBundle? = null) =
+        // Replaces all of them, and some versions of Android have more in there.
+        PersistableBundle(old ?: PersistableBundle()).apply {
+            putInt(EXTRA_LOOK, LOOK)
+            if (look != null) putString(EXTRA_CHANNEL_LOOK, look.toString())
+        }
 
     /**
      * The id of [conversation]'s shortcut in the launcher, which can't change. It's the [tag], unless the topic was
      * moved since ([onTopicMoved]), or another shortcut has that id: one of a topic that moved away from there, or one
      * on the home screen from another account, where the same numbers mean other people.
      */
-    private fun launcherId(conversation: Conversation): String {
+    private fun launcherId(conversation: Conversation) = launcherId(tag(conversation)) { conversation(it) == conversation }
+
+    private fun launcherId(tag: String, opensIt: (Intent) -> Boolean): String {
         val all = allShortcuts().filterNot { it.id.startsWith(GROUP_SHORTCUT) }
-        val own = all.filter { it.isOwn() && conversation(it.intent) == conversation }.map { it.id }
-        val ids = generateSequence(1) { it + 1 }.map { if (it == 1) tag(conversation) else "$it:${tag(conversation)}" }
+        val own = all.filter { it.isOwn() && opensIt(it.intent) }.map { it.id }
+        val ids = generateSequence(1) { it + 1 }.map { if (it == 1) tag else "$it:$tag" }
         return ids.first().takeIf { it in own } ?: own.firstOrNull() ?: ids.first { id -> all.none { it.id == id } }
     }
 
@@ -707,24 +721,34 @@ class MessageNotifications @Inject constructor(
                 title(conversation, areNamesShort) ?: Title(realm.directName(conversation))
             }
         }
-        return synchronized(this) {
-            runCatching {
-                val shortcut = launcherShortcut(conversation, title, person)
-                val old = shortcuts().find { it.id == shortcut.build().id }
-                if (old != null) {
-                    shortcut.setRank(old.rank)
-                    // Android asks with the old one as it is. A picture it may have isn't given up for none.
-                    if (symbol(conversation) != null || person?.picture != null) {
-                        ShortcutManagerCompat.updateShortcuts(context, listOf(shortcut.build()))
-                    }
-                }
-                // Android would tell of one that's there already before you answer.
-                val callback = if (old?.isPinned == true) null else PinnedReceiver.pendingIntent(context).intentSender
-                ShortcutManagerCompat.requestPinShortcut(context, shortcut.build(), callback)
-            }.getOrElse {
-                Log.w("MessageNotifications", "Couldn't ask for a shortcut on the home screen: ${it::class.simpleName}")
-                false
+        // A picture the shortcut may have already isn't given up for none.
+        return askToPin(isDrawn = symbol(conversation) != null || person?.picture != null) { launcherShortcut(conversation, title, person) }
+    }
+
+    /** The same for a channel, whose shortcut opens its topics. Only the home screen ever has it, as nothing is posted for a channel. */
+    fun requestPin(channel: Channel): Boolean = askToPin(isDrawn = true) {
+        ShortcutInfoCompat.Builder(context, launcherId("channel:${channel.id}") { channelId(it) == channel.id })
+            .setShortLabel(channel.name)
+            .setIntent(openIntent(channel.id))
+            .setIcon(IconCompat.createWithAdaptiveBitmap(filling(symbol(channel.look()))))
+            .setExtras(drawnExtras(channel.look()))
+    }
+
+    private fun askToPin(isDrawn: Boolean, create: () -> ShortcutInfoCompat.Builder): Boolean = synchronized(this) {
+        runCatching {
+            val shortcut = create()
+            val old = shortcuts().find { it.id == shortcut.build().id }
+            if (old != null) {
+                shortcut.setRank(old.rank)
+                // Android asks with the old one as it is.
+                if (isDrawn) ShortcutManagerCompat.updateShortcuts(context, listOf(shortcut.build()))
             }
+            // Android would tell of one that's there already before you answer.
+            val callback = if (old?.isPinned == true) null else PinnedReceiver.pendingIntent(context).intentSender
+            ShortcutManagerCompat.requestPinShortcut(context, shortcut.build(), callback)
+        }.getOrElse {
+            Log.w("MessageNotifications", "Couldn't ask for a shortcut on the home screen: ${it::class.simpleName}")
+            false
         }
     }
 
@@ -807,7 +831,8 @@ class MessageNotifications @Inject constructor(
     /**
      * Draws the icons of shortcuts again that an earlier version made, or that had to do without the person's
      * picture. Those whose picture can't be had now, or that Android refuses to change, wait for the next start.
-     * Also brings channels' names up to date, yours and the organization's. For other people's there's [renameShortcuts].
+     * Also brings your name and the organization's up to date, and then, for as long as the session runs, channels'
+     * names, colors and kinds. For other people's names there's [renameShortcuts].
      */
     suspend fun refreshShortcuts(session: ZulipSession, account: Account) {
         val realmUrl = account.realmUrl
@@ -827,14 +852,17 @@ class MessageNotifications @Inject constructor(
                 }
                 ShortcutInfo.Builder(context, shortcut.id)
                     .setIcon(Icon.createWithAdaptiveBitmap(icon))
-                    // Replaces all of them, and some versions of Android have more in there.
-                    .setExtras(PersistableBundle(shortcut.extras ?: PersistableBundle()).apply { putInt(EXTRA_LOOK, LOOK) })
+                    .setExtras(drawnExtras(look = null, shortcut.extras))
                     .build()
             }
             synchronized(this) {
                 val shortcutManager = context.getSystemService<ShortcutManager>()!!
                 if (redrawn.isNotEmpty()) shortcutManager.updateShortcuts(redrawn)
-                val relabeled = shortcuts().mapNotNull { relabeled(it, realm) }
+                val yourself = titleWithYourself(realm.userName(realm.selfUserId)).short
+                val relabeled = shortcuts()
+                    .filter { (conversation(it.intent) as? Conversation.Direct)?.otherUserIds?.isEmpty() == true }
+                    .filter { it.shortLabel.toString() != yourself }
+                    .map { ShortcutInfo.Builder(context, it.id).setShortLabel(yourself).build() }
                 if (relabeled.isNotEmpty()) shortcutManager.updateShortcuts(relabeled)
                 val signed = shortcuts().filter { ShortcutOwner.of(it.intent) != owner }
                     .map { ShortcutInfo.Builder(context, it.id).setIntent(owner.putInto(Intent(it.intent))).build() }
@@ -848,19 +876,30 @@ class MessageNotifications @Inject constructor(
         } catch (e: Exception) {
             Log.w("MessageNotifications", "Couldn't redraw the conversations' shortcuts: ${e::class.simpleName}")
         }
+        session.state.filterNotNull()
+            .distinctUntilChanged { old, new -> old.channels === new.channels && old.otherChannels === new.otherChannels }
+            .collect(::followChannels)
     }
 
-    private fun relabeled(shortcut: ShortcutInfoCompat, realm: RealmState): ShortcutInfo? {
-        val conversation = conversation(shortcut.intent) ?: return null
-        val label = when {
-            conversation is Conversation.Topic -> title(conversation, (realm.channel(conversation.channelId) ?: return null).name)
+    private fun followChannels(realm: RealmState): Unit = synchronized(this) {
+        runCatching {
+            val changed = shortcuts().mapNotNull { followChannel(it, realm) }
+            if (changed.isNotEmpty()) context.getSystemService<ShortcutManager>()!!.updateShortcuts(changed)
+        }.onFailure { Log.w("MessageNotifications", "Couldn't update the channels' shortcuts: ${it::class.simpleName}") }
+    }
 
-            conversation is Conversation.Direct && conversation.otherUserIds.isEmpty() ->
-                titleWithYourself(realm.userName(realm.selfUserId)).short
-
-            else -> return null
-        }
-        return ShortcutInfo.Builder(context, shortcut.id).setShortLabel(label).build().takeIf { shortcut.shortLabel.toString() != label }
+    /** What to change of a topic's or channel's [shortcut]. Null if it's right, or the channel is gone. */
+    private fun followChannel(shortcut: ShortcutInfoCompat, realm: RealmState): ShortcutInfo? {
+        val topic = conversation(shortcut.intent) as? Conversation.Topic
+        val channel = realm.channel(topic?.channelId ?: channelId(shortcut.intent) ?: return null) ?: return null
+        val label = if (topic == null) channel.name else title(topic, channel.name)
+        val look = channel.look()
+        if (shortcut.shortLabel.toString() == label && shortcut.extras?.getString(EXTRA_CHANNEL_LOOK) == look.toString()) return null
+        return ShortcutInfo.Builder(context, shortcut.id)
+            .setShortLabel(label)
+            .setIcon(Icon.createWithAdaptiveBitmap(filling(symbol(look))))
+            .setExtras(drawnExtras(look, shortcut.extras))
+            .build()
     }
 
     fun clearAll() = manager.cancelAll()
@@ -899,15 +938,7 @@ class MessageNotifications @Inject constructor(
     private fun symbol(conversation: Conversation): Symbol? {
         val colors = if (isSystemDark()) DarkColors else LightColors
         return when {
-            conversation is Conversation.Topic -> {
-                val look = channelLooks.of(conversation.channelId)
-                val color = look?.color ?: DEFAULT_CHANNEL_COLOR
-                Symbol(
-                    channelSymbol(isPrivate = look?.isPrivate == true, isWebPublic = look?.isWebPublic == true),
-                    color = colors.channelIcon(color),
-                    fill = colors.recipientBar(color),
-                )
-            }
+            conversation is Conversation.Topic -> symbol(channelLooks.of(conversation.channelId))
 
             // The people's shoulders are wide and their heads narrow, which puts the
             // middle of what's drawn about 4.5% of its size below the middle of the picture.
@@ -921,6 +952,17 @@ class MessageNotifications @Inject constructor(
 
             else -> null
         }
+    }
+
+    /** A channel's. */
+    private fun symbol(look: ChannelLooks.Look?): Symbol {
+        val colors = if (isSystemDark()) DarkColors else LightColors
+        val color = look?.color ?: DEFAULT_CHANNEL_COLOR
+        return Symbol(
+            channelSymbol(isPrivate = look?.isPrivate == true, isWebPublic = look?.isWebPublic == true),
+            color = colors.channelIcon(color),
+            fill = colors.recipientBar(color),
+        )
     }
 
     private fun isSystemDark() =
@@ -996,23 +1038,25 @@ class MessageNotifications @Inject constructor(
     /** As sharp as launchers draw icons. */
     private val shortcutPixels get() = maxOf(ICON_PX, (SHORTCUT_DP * context.resources.displayMetrics.density).roundToInt())
 
-    private fun openIntent(conversation: Conversation?): Intent {
-        val intent = Intent(context, ZulixActivity::class.java)
-            .setAction(Intent.ACTION_VIEW)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        if (conversation != null) {
-            // The data only tells otherwise equal intents apart.
-            intent.setData("conversation:${tag(conversation).hashCode()}".toUri())
-                .putExtra(EXTRA_CONVERSATION, encodeConversation(conversation))
-            owner?.putInto(intent)
-        }
-        return intent
-    }
+    private fun openIntent() = Intent(context, ZulixActivity::class.java)
+        .setAction(Intent.ACTION_VIEW)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+
+    private fun openIntent(conversation: Conversation): Intent = openIntent()
+        // The data only tells otherwise equal intents apart.
+        .setData("conversation:${tag(conversation).hashCode()}".toUri())
+        .putExtra(EXTRA_CONVERSATION, encodeConversation(conversation))
+        .also { owner?.putInto(it) }
+
+    private fun openIntent(channelId: Int): Intent = openIntent()
+        .setData("channel:$channelId".toUri())
+        .putExtra(EXTRA_CHANNEL, channelId)
+        .also { owner?.putInto(it) }
 
     private fun openApp(conversation: Conversation?): PendingIntent = PendingIntent.getActivity(
         context,
         0,
-        openIntent(conversation),
+        conversation?.let(::openIntent) ?: openIntent(),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
@@ -1089,6 +1133,9 @@ class MessageNotifications @Inject constructor(
         private const val EXTRA_LOOK = "look"
         private const val LOOK = 1
 
+        /** The [ChannelLooks.Look] a topic's or channel's icon was drawn with. */
+        private const val EXTRA_CHANNEL_LOOK = "channel_look"
+
         private const val GROUP_SHORTCUT = "group:"
 
         /**
@@ -1116,9 +1163,13 @@ class MessageNotifications @Inject constructor(
         /** On a reply that couldn't be sent: what you typed. */
         private const val EXTRA_FAILED_TEXT = "failed_text"
         private const val EXTRA_CONVERSATION = "dev.ondt.zulix.CONVERSATION"
+        private const val EXTRA_CHANNEL = "dev.ondt.zulix.CHANNEL"
 
         /** The conversation a tapped notification was for. */
         fun conversation(intent: Intent): Conversation? = intent.getStringExtra(EXTRA_CONVERSATION)?.let(::decodeConversation)
+
+        /** The channel a shortcut on the home screen is for. */
+        fun channelId(intent: Intent): Int? = intent.getIntExtra(EXTRA_CHANNEL, 0).takeIf { it > 0 }
 
         private fun tag(conversation: Conversation) = when (conversation) {
             is Conversation.Topic -> "topic:${conversation.channelId}:${conversation.topic.lowercase()}"

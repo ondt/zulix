@@ -440,14 +440,20 @@ class FeedViewModel @AssistedInject constructor(
 
     fun markAllRead() = attempt { session.markAllRead(narrow) }
 
-    /** Asks to put this conversation on the home screen. Null where the launcher can't, or for another kind of feed. */
+    /** Asks to put this conversation or channel on the home screen. Null where the launcher can't, or for another kind of feed. */
     fun homeScreenRequest(): (() -> Unit)? {
-        if (conversation == null || !notifications.canPin()) return null
+        val channelId = (narrow as? Narrow.InChannel)?.channelId
+        if ((conversation == null && channelId == null) || !notifications.canPin()) return null
         return {
             viewModelScope.launch(Dispatchers.Default) {
-                val conversation = conversation ?: return@launch
                 val realm = session.state.filterNotNull().first()
-                if (!notifications.requestPin(conversation, realm, account.realmUrl)) _effects.send(FeedEffect.CannotPin)
+                val conversation = conversation
+                val isAsked = if (conversation != null) {
+                    notifications.requestPin(conversation, realm, account.realmUrl)
+                } else {
+                    channelId?.let(realm::channel)?.let(notifications::requestPin) == true
+                }
+                if (!isAsked) _effects.send(FeedEffect.CannotPin)
             }
         }
     }
