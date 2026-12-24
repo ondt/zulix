@@ -452,13 +452,15 @@ class FileUploads @Inject constructor(@ApplicationContext private val context: C
         appScope.launch(Dispatchers.IO) {
             val path = upload?.info?.upload
             delete(id, upload?.info)
-            if (path != null && login != null) {
-                try {
-                    login.api.cancelUpload(path)
-                } catch (_: IOException) {
-                    // The server drops unfinished uploads itself after a while.
-                }
-            }
+            if (path != null && login != null) cancel(login.api, path)
+        }
+    }
+
+    private suspend fun cancel(api: ZulipApi, path: String) {
+        try {
+            api.cancelUpload(path)
+        } catch (_: IOException) {
+            // The server drops unfinished uploads itself after a while.
         }
     }
 
@@ -478,7 +480,9 @@ class FileUploads @Inject constructor(@ApplicationContext private val context: C
         val id = checkNotNull(file.id)
         val size = upload.info.size
         var tries = 0
+        // It counts as getting on only past this, so that starting over again and again ends too.
         var reached = 0L
+        var refusal: ZulipException? = null
         while (true) {
             var isUnreadable = false
             try {
@@ -486,18 +490,28 @@ class FileUploads @Inject constructor(@ApplicationContext private val context: C
                 val path = known ?: api.startUpload(upload.info.name, upload.info.type, size)
                 if (known == null) change(upload, id) { it.copy(upload = path) }
                 val from = if (known == null) 0 else api.uploadedBytes(path)
-                val done = api.continueUpload(path, from, size, open = {
-                    try {
-                        openAt(id, upload.info, from)
-                    } catch (e: IOException) {
-                        isUnreadable = true
-                        throw e
+                val done = if (known != null && from == size) {
+                    // The answer to the last part got lost, or was that the server couldn't make a file of it.
+                    api.finishedUpload(path) ?: run {
+                        change(upload, id) { it.copy(upload = null) }
+                        cancel(api, path)
+                        // What it said when it couldn't is more use than that it hasn't.
+                        throw refusal ?: UnfinishedFileException()
                     }
-                }) { sent ->
-                    if (sent > reached) {
-                        reached = sent
-                        tries = 0
+                } else {
+                    api.continueUpload(path, from, size, open = {
+                        try {
+                            openAt(id, upload.info, from)
+                        } catch (e: IOException) {
+                            isUnreadable = true
+                            throw e
+                        }
+                    }) { sent ->
                         file.state = UploadState.Running(sent.toFloat() / size)
+                        if (sent > reached) {
+                            reached = sent
+                            tries = 0
+                        }
                     }
                 }
                 // What you called it meanwhile, too.
@@ -508,12 +522,12 @@ class FileUploads @Inject constructor(@ApplicationContext private val context: C
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                if (e is ZulipException) refusal = e
                 when {
                     isUnreadable -> throw UnreadableFileException()
 
                     e is ZulipException && e.httpStatus in GONE && upload.info.upload != null -> {
                         change(upload, id) { it.copy(upload = null) }
-                        reached = 0
                     }
 
                     // Busy ones still have the last try's connection.
@@ -529,6 +543,7 @@ class FileUploads @Inject constructor(@ApplicationContext private val context: C
     }
 
     private class UnreadableFileException : IOException()
+    private class UnfinishedFileException : IOException()
 
     private fun openAt(id: String, info: Info, from: Long): InputStream {
         val stream = try {

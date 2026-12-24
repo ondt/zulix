@@ -26,6 +26,7 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.Parameters
 import io.ktor.http.URLBuilder
 import io.ktor.http.appendPathSegments
@@ -601,8 +602,8 @@ class ZulipApi(
      * server has all of its [size] bytes. [onSent] is told how many it has, more or less, from another thread.
      */
     suspend fun continueUpload(path: String, from: Long, size: Long, open: () -> InputStream, onSent: (Long) -> Unit): UploadedFile {
-        // An empty file, or one whose answer got lost. The server names uploads as they'll be called (tusd.py).
-        if (from == size) return UploadedFile("/user_uploads/" + path.removePrefix(UPLOADS).substringBefore('+'))
+        // An empty file is there as soon as it's started.
+        if (size == 0L) return UploadedFile(addressOf(path))
         val response = client.request {
             upload(HttpMethod.Patch, path)
             header("Upload-Offset", from)
@@ -613,6 +614,22 @@ class ZulipApi(
         if (!response.status.isSuccess()) throw zulipError(response)
         return response.reading { ZulipJson.decodeFromString(response.bodyAsText()) }
     }
+
+    /**
+     * The file made of the upload at [path], whose bytes are all there already: the answer to them got lost. Null if the
+     * server failed to make a file of them, as then it has no more use for them (tusd.py handle_upload_pre_finish_hook).
+     */
+    suspend fun finishedUpload(path: String): UploadedFile? = try {
+        addressOf(path).let {
+            temporaryFileUrl(it)
+            UploadedFile(it)
+        }
+    } catch (e: ZulipException) {
+        if (e.httpStatus == HttpStatusCode.NotFound.value) null else throw e
+    }
+
+    /** The server names uploads as they'll be called (tusd.py). */
+    private fun addressOf(uploadPath: String) = "/user_uploads/" + uploadPath.removePrefix(UPLOADS).substringBefore('+')
 
     /** Has the server forget the unfinished upload at [path]. */
     suspend fun cancelUpload(path: String) {
