@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
@@ -31,7 +30,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Velocity
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -100,7 +101,8 @@ fun ChannelScreen(
     }
     val pager = rememberPagerState(if (startWithTopics) TOPICS else FEED) { 2 }
     val still = remember { Stillness() }
-    val pages = rememberPages(pager, still)
+    val switching = remember(pager) { ViewSwitching(pager) }
+    val pages = rememberPages(switching, still)
     var hasBoth by remember(pager) { mutableStateOf(false) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(pager, lifecycle) {
@@ -114,7 +116,7 @@ fun ChannelScreen(
     val bars = rememberBarsAround()
     Scaffold(
         Modifier.screenAround(bars),
-        topBar = { ChannelBar(channelId, pager, pages, onBack, onNavigate, Modifier.goneBehindBox(bars)) },
+        topBar = { ChannelBar(channelId, switching, pages, onBack, onNavigate, Modifier.goneBehindBox(bars)) },
     ) { padding ->
         // The views keep clear of the other edges themselves.
         val top = PaddingValues(top = padding.calculateTopPadding())
@@ -122,8 +124,8 @@ fun ChannelScreen(
             pager,
             Modifier.fillMaxSize().overBars(bars),
             beyondViewportPageCount = if (hasBoth) 1 else 0,
-            // The page to write on is the whole screen, with nothing beside it.
-            userScrollEnabled = !bars.isCovered,
+            // The page to write on is the whole screen, with nothing beside it. And a change in place is over in a moment.
+            userScrollEnabled = !bars.isCovered && !switching.isFading,
             // There's nothing beside the two.
             overscrollEffect = null,
         ) { index ->
@@ -135,7 +137,8 @@ fun ChannelScreen(
                 LocalFirstShown provides page.firstShown,
             ) {
                 // The pager itself goes up to the top, as it cuts off what's outside it.
-                Box(Modifier.padding(top).consumeWindowInsets(top).nestedScroll(still)) {
+                val side = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
+                Box(with(switching) { Modifier.changing(index, side) }.padding(top).consumeWindowInsets(top).nestedScroll(still)) {
                     if (index == TOPICS) {
                         ChannelTopicsScreen(channelId, onNavigate, page)
                     } else {
@@ -152,7 +155,7 @@ fun ChannelScreen(
 @Composable
 private fun ChannelBar(
     channelId: Int,
-    pager: PagerState,
+    switching: ViewSwitching,
     pages: List<ChannelPage>,
     onBack: () -> Unit,
     onNavigate: (Screen) -> Unit,
@@ -161,9 +164,10 @@ private fun ChannelBar(
 ) {
     val realm by viewModel.realm.collectAsStateWithLifecycle()
     val status by viewModel.status.collectAsStateWithLifecycle()
+    val motion by viewModel.motion.collectAsStateWithLifecycle()
     val channel = shownChannel(channelId, realm, status).channel
     // From halfway through a swipe, it's the other one.
-    val page = pages[pager.currentPage]
+    val page = pages[switching.pager.currentPage]
     var showsInfo by rememberSaveable { mutableStateOf(false) }
     realm?.let { if (showsInfo && channel != null) ChannelInfoSheet(channel, it) { showsInfo = false } }
     TopAppBar(
@@ -174,7 +178,7 @@ private fun ChannelBar(
         },
         navigationIcon = { AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.back), onBack) },
         actions = {
-            ForBar { ViewSwitch(pager) }
+            ForBar { ViewSwitch(switching, motion) }
             var isOpen by remember { mutableStateOf(false) }
             var canPin by remember { mutableStateOf(false) }
             val open = {
@@ -207,6 +211,7 @@ private fun ChannelBar(
 @HiltViewModel
 class ChannelBarViewModel @Inject constructor(
     sessions: SessionManager,
+    motions: SwitchMotions,
     private val notifications: MessageNotifications,
     @param:ApplicationContext private val context: Context,
 ) : ViewModel() {
@@ -214,6 +219,7 @@ class ChannelBarViewModel @Inject constructor(
     private val session = login.session
     val realm: StateFlow<RealmState?> = session.state
     val status: StateFlow<ConnectionStatus> = session.status
+    val motion: StateFlow<SwitchMotion> = motions.chosen
 
     fun link(channelId: Int): String? = realm.value?.let { Narrow.InChannel(channelId).toLink(login.account.realmUrl, it) }
 
@@ -230,13 +236,10 @@ class ChannelBarViewModel @Inject constructor(
 internal const val TOPICS = 0
 internal const val FEED = 1
 
-/** 0 at the topics, 1 at the feed, and between them during a swipe. */
-internal val PagerState.position get() = (currentPage + currentPageOffsetFraction).coerceIn(0f, 1f)
-
 /** One of a channel's two views, for the screen that draws it, and what that gives the top bar above both. */
 @Stable
 class ChannelPage internal constructor(
-    private val pager: PagerState,
+    private val switching: ViewSwitching,
     private val index: Int,
     private val still: Stillness,
     hasShown: Boolean = false,
@@ -249,11 +252,14 @@ class ChannelPage internal constructor(
 
     var onMarkAllRead: () -> Unit by mutableStateOf({})
 
-    /** Whether you're really in this view, not only while it peeks in during a swipe. */
-    val isOpen: Boolean get() = pager.settledPage == index
+    /** Whether you're really in this view, not only while it peeks in during a swipe or comes in. */
+    val isOpen: Boolean get() = switching.pager.settledPage == index && !switching.isFading
 
     /** Whether any of this view shows: it's open, or a swipe has brought some of it in. */
-    internal val isShown: Boolean by derivedStateOf { pager.currentPage == index || pager.currentPageOffsetFraction != 0f }
+    internal val isShown: Boolean by derivedStateOf {
+        val pager = switching.pager
+        pager.currentPage == index || pager.currentPageOffsetFraction != 0f || switching.isFading
+    }
 
     /** Whether any of this view has shown since the channel was opened, also before you went on from there and came back. */
     var hasShown by mutableStateOf(hasShown || isShown)
@@ -294,14 +300,14 @@ class ChannelPage internal constructor(
 
 /** Which of the views have shown is kept while you're elsewhere, like where they were scrolled to. */
 @Composable
-private fun rememberPages(pager: PagerState, still: Stillness): List<ChannelPage> {
-    val saver = remember(pager, still) {
+private fun rememberPages(switching: ViewSwitching, still: Stillness): List<ChannelPage> {
+    val saver = remember(switching, still) {
         listSaver<List<ChannelPage>, Boolean>(
             save = { pages -> pages.map { it.hasShown } },
-            restore = { shown -> shown.mapIndexed { index, hasShown -> ChannelPage(pager, index, still, hasShown) } },
+            restore = { shown -> shown.mapIndexed { index, hasShown -> ChannelPage(switching, index, still, hasShown) } },
         )
     }
-    return rememberSaveable(pager, still, saver = saver) { List(2) { ChannelPage(pager, it, still) } }
+    return rememberSaveable(switching, still, saver = saver) { List(2) { ChannelPage(switching, it, still) } }
 }
 
 /**

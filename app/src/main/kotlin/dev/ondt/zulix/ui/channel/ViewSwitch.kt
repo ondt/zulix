@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.pager.PagerState
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
@@ -41,11 +40,11 @@ import kotlin.math.roundToInt
  * it's the same button in both views, with the open one as its state.
  */
 @Composable
-internal fun ViewSwitch(pager: PagerState) {
+internal fun ViewSwitch(switching: ViewSwitching, by: SwitchMotion) {
     val scope = rememberCoroutineScope()
     val motion = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     val names = listOf(stringResource(R.string.channel_topics), stringResource(R.string.channel_feed_short))
-    val open = pager.targetPage
+    val open = switching.pager.targetPage
     val description = stringResource(R.string.recent_view)
     val action = stringResource(if (open == TOPICS) R.string.show_channel_feed else R.string.show_channel_topics)
     val style = MaterialTheme.typography.labelLarge
@@ -61,14 +60,14 @@ internal fun ViewSwitch(pager: PagerState) {
         if (isLargeFont()) {
             Spacer(
                 Modifier.layout { measurable, _ ->
-                    val width = widths.max() - pager.widthOf(widths)
+                    val width = widths.max() - switching.widthOf(widths)
                     layout(width, 0) { measurable.measure(Constraints.fixed(width, 0)).place(0, 0) }
                 },
             )
         }
         FilledTonalButton(
             onClick = {
-                scope.launch { pager.animateScrollToPage(if (pager.targetPage == TOPICS) FEED else TOPICS, animationSpec = motion) }
+                scope.launch { switching.toggle(by, motion) }
             },
             shapes = ButtonDefaults.shapes(),
             modifier = Modifier.semantics {
@@ -81,18 +80,18 @@ internal fun ViewSwitch(pager: PagerState) {
             AppIcon(
                 R.drawable.ic_symbol_sync_alt,
                 // Half a turn makes the same picture again.
-                Modifier.graphicsLayer { rotationZ = pager.position * 180f },
+                Modifier.graphicsLayer { rotationZ = switching.position * 180f },
                 size = ButtonDefaults.iconSizeFor(height),
             )
             Spacer(Modifier.width(ButtonDefaults.iconSpacingFor(height)))
             Box(
                 Modifier.clearAndSetSemantics {}.layout { measurable, _ ->
                     val placeable = measurable.measure(Constraints())
-                    layout(pager.widthOf(widths), placeable.height) { placeable.placeRelative(0, 0) }
+                    layout(switching.widthOf(widths), placeable.height) { placeable.placeRelative(0, 0) }
                 },
             ) {
-                Text(names[TOPICS], Modifier.rolled { pager.position }, softWrap = false, maxLines = 1)
-                Text(names[FEED], Modifier.rolled { pager.position - 1f }, softWrap = false, maxLines = 1)
+                Text(names[TOPICS], Modifier.rolled { switching.position }, softWrap = false, maxLines = 1)
+                Text(names[FEED], Modifier.rolled { switching.position - 1f }, softWrap = false, maxLines = 1)
             }
         }
     }
@@ -104,7 +103,7 @@ private fun Modifier.rolled(by: () -> Float) = graphicsLayer {
     alpha = 1f - by() * by()
 }
 
-private fun PagerState.widthOf(widths: List<Int>) = lerp(widths[TOPICS].toFloat(), widths[FEED].toFloat(), position).roundToInt()
+private fun ViewSwitching.widthOf(widths: List<Int>) = lerp(widths[TOPICS].toFloat(), widths[FEED].toFloat(), position).roundToInt()
 
 /** The text in a channel's top bar is as large as the bar has room for. Material too lets a bar's text grow less than the rest. */
 @Composable
