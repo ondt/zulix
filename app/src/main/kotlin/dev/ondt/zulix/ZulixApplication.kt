@@ -15,8 +15,10 @@ import coil3.decode.Decoder
 import coil3.gif.AnimatedImageDecoder
 import coil3.gif.GifDecoder
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
-import coil3.request.crossfade
+import coil3.request.transitionFactory
 import coil3.serviceLoaderEnabled
+import coil3.transition.CrossfadeTransition
+import coil3.transition.Transition
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import dagger.hilt.android.HiltAndroidApp
@@ -133,6 +135,7 @@ class ZulixApplication :
         val client =
             okHttpClient.newBuilder().dispatcher(queue).addInterceptor(uploadAuth).addInterceptor(DownloadProgress.interceptor).build()
         val animated = if (Build.VERSION.SDK_INT >= 28) AnimatedImageDecoder.Factory() else GifDecoder.Factory()
+        val crossfade = CrossfadeTransition.Factory()
         return ImageLoader.Builder(context)
             .serviceLoaderEnabled(false) // or Coil would add its own animated decoder, without the check below
             .components {
@@ -150,7 +153,10 @@ class ZulixApplication :
                     },
                 )
             }
-            .crossfade(true)
+            // Coil's crossfade runs on a clock of its own, which knows nothing of the phone's setting.
+            .transitionFactory { target, result ->
+                (if (ValueAnimator.areAnimatorsEnabled()) crossfade else Transition.Factory.NONE).create(target, result)
+            }
             .build()
     }
 }
