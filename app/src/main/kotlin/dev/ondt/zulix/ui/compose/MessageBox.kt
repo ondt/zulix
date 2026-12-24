@@ -447,6 +447,8 @@ fun MessageBox(
     BackHandler(isExpanded) { state.isExpanded = false }
     BackHandler(state.hasTray) { state.closeTray() }
     BackHandler(state.finding != null, ::stopFinding)
+    // A quote, for example. It must not come unseen.
+    LaunchedEffect(message) { snapshotFlow { message.blocks }.drop(1).collect { if (state.finding != null) stopFinding() } }
     if (suggested != null) BackBeforeKeyboard(suggesting::close)
     LaunchedEffect(staysClosed, state.finding == null) { if (staysClosed && state.finding == null) focus.requestFocus() }
     LaunchedEffect(room.hasKeyboard) { if (room.hasKeyboard) staysClosed = false }
