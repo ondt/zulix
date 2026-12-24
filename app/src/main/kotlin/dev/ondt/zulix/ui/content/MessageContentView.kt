@@ -28,8 +28,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.DisableSelection
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
@@ -94,6 +92,8 @@ import dev.ondt.zulix.core.model.Emojiset
 import dev.ondt.zulix.data.EmojiImages
 import dev.ondt.zulix.ui.ViewerImage
 import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.components.AppMenu
+import dev.ondt.zulix.ui.components.MenuAction
 import dev.ondt.zulix.ui.theme.MessageFont
 import dev.ondt.zulix.ui.theme.SourceCode
 import dev.ondt.zulix.ui.theme.WebFont
@@ -410,17 +410,15 @@ private fun PlaygroundButton(code: String, playgrounds: List<CodePlayground>) {
         ) {
             if (single != null) environment.onOpenLink(single.url(code)) else isOpen = true
         }
-        DropdownMenu(isOpen, { isOpen = false }) {
-            for (playground in playgrounds) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.view_in_playground_named, playground.name)) },
-                    onClick = {
-                        isOpen = false
-                        environment.onOpenLink(playground.url(code))
-                    },
-                )
-            }
-        }
+        AppMenu(
+            isOpen,
+            { isOpen = false },
+            playgrounds.map { playground ->
+                MenuAction(stringResource(R.string.view_in_playground_named, playground.name), R.drawable.ic_symbol_open_in_new) {
+                    environment.onOpenLink(playground.url(code))
+                }
+            },
+        )
     }
 }
 
