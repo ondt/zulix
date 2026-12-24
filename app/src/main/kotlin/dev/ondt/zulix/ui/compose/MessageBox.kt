@@ -625,7 +625,6 @@ fun MessageBox(
                                     message,
                                     character,
                                     file,
-                                    room.hasKeyboard,
                                     onDescribe = { renamed = file },
                                     onRetry = { message.retry(listOf(file), realm.uploadLimit) },
                                 ) { openMenuOf = null }
@@ -684,7 +683,6 @@ fun MessageBox(
         send = {
             if (showsSend) {
                 WithSendMenu(
-                    room.hasKeyboard,
                     use,
                     realm.scheduledMessages.size,
                     settings.lastScheduled,

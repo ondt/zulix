@@ -8,9 +8,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.PersistableBundle
 import android.os.SystemClock
-import android.view.accessibility.AccessibilityManager
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments
@@ -272,7 +270,6 @@ internal fun FileMenu(
     message: MessageText,
     character: Char,
     file: AttachedFile,
-    hasKeyboard: Boolean,
     onDescribe: () -> Unit,
     onRetry: () -> Unit,
     onDismiss: () -> Unit,
@@ -310,20 +307,7 @@ internal fun FileMenu(
             if (link == null && problem == null) R.drawable.ic_symbol_close else R.drawable.ic_symbol_delete,
         ) { message.remove(character) },
     )
-    BoxMenu(isOpen = true, hasKeyboard, onDismiss, actions)
-}
-
-/** A menu in the message box, which leaves the keyboard open where that's possible. */
-@Composable
-internal fun BoxMenu(isOpen: Boolean, hasKeyboard: Boolean, onDismiss: () -> Unit, actions: List<MenuAction>, isAbove: Boolean = false) {
-    // TalkBack only finds a menu that has the focus, and beside a keyboard on a phone on its side there's no room for one.
-    val context = LocalContext.current
-    val isShort = isShortWindow()
-    val keepsKeyboard = remember(context, isShort, isOpen) {
-        hasKeyboard && !isShort && context.getSystemService(AccessibilityManager::class.java)?.isTouchExplorationEnabled != true
-    }
-    BackHandler(isOpen && keepsKeyboard, onDismiss)
-    AppMenu(isOpen, onDismiss, actions, keepsKeyboard, isAbove)
+    AppMenu(isOpen = true, onDismiss, actions)
 }
 
 private fun ContentEnvironment.open(file: AttachedFile, url: String) {

@@ -1,11 +1,9 @@
 package dev.ondt.zulix.ui.components
 
+import android.view.WindowManager.LayoutParams
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -23,7 +21,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -31,9 +28,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import dev.ondt.zulix.R
+import dev.ondt.zulix.ui.compose.isShortWindow
 import dev.ondt.zulix.ui.theme.ZulixTheme
 
 class MenuAction(
@@ -50,12 +47,12 @@ class MenuAction(
 
 /**
  * What a button on a screen offers: Material's vertical menu. It closes when an action is chosen. What turns something on or
- * off has a switch and leaves the menu open, to show the change. A menu that doesn't fit on the screen scrolls. With
- * [keepsKeyboard], an open keyboard stays open. With [isAbove], it's over the button if there's room.
+ * off has a switch and leaves the menu open, to show the change. A menu that doesn't fit on the screen scrolls. An
+ * open keyboard stays open. With [isAbove], it's over the button if there's room.
  */
 @Composable
-fun AppMenu(isOpen: Boolean, onDismiss: () -> Unit, actions: List<MenuAction>, keepsKeyboard: Boolean = false, isAbove: Boolean = false) =
-    MenuPopup(isOpen, onDismiss, keepsKeyboard, if (isAbove) MenuAnchorPosition.Above else MenuAnchorPosition.Below) {
+fun AppMenu(isOpen: Boolean, onDismiss: () -> Unit, actions: List<MenuAction>, isAbove: Boolean = false) =
+    MenuPopup(isOpen, onDismiss, if (isAbove) MenuAnchorPosition.Above else MenuAnchorPosition.Below) {
         val groups = actions.groupBy { it.group }.values
         groups.forEachIndexed { place, group ->
             if (place > 0) Spacer(Modifier.height(MenuDefaults.GroupSpacing))
@@ -126,24 +123,25 @@ val menuColor: Color
 private fun MenuPopup(
     isOpen: Boolean,
     onDismiss: () -> Unit,
-    keepsKeyboard: Boolean = false,
     position: MenuAnchorPosition = MenuAnchorPosition.Below,
     groups: @Composable ColumnScope.() -> Unit,
 ) {
-    if (isOpen && keepsKeyboard) {
-        // Without the focus, a tap beside the menu would also press what's there.
-        Popup { Box(Modifier.fillMaxSize().pointerInput(onDismiss) { detectTapGestures(onPress = { onDismiss() }) }) }
-    }
     DropdownMenuPopup(
         isOpen,
         onDismiss,
         Modifier.verticalScroll(rememberScrollState()),
         popupPositionProvider = MenuDefaults.rememberDropdownMenuPopupPositionProvider(position),
-        // One that takes the focus closes the keyboard.
-        properties = if (keepsKeyboard) PopupProperties(focusable = false) else MenuDefaults.DefaultMenuProperties,
+        // Beside a keyboard on a phone on its side there's no room for a menu.
+        properties = if (isShortWindow()) MenuDefaults.DefaultMenuProperties else BesideKeyboard,
         content = groups,
     )
 }
+
+/**
+ * As Material's own, but it leaves the keyboard to the screen behind it. Material's closes it in a single frame, and
+ * everything above it jumps down, and up again after the menu.
+ */
+private val BesideKeyboard = PopupProperties(LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or LayoutParams.FLAG_ALT_FOCUSABLE_IM)
 
 /** The menu itself, for one that is part of the screen instead of opening over it. */
 @Composable

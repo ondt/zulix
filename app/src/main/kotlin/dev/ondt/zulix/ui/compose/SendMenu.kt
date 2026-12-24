@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.util.fastAny
 import androidx.compose.ui.util.fastForEach
 import dev.ondt.zulix.R
+import dev.ondt.zulix.ui.components.AppMenu
 import dev.ondt.zulix.ui.components.MenuAction
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.currentMinute
@@ -34,7 +35,6 @@ import java.time.Instant
  */
 @Composable
 internal fun WithSendMenu(
-    hasKeyboard: Boolean,
     use: MessageBoxUse,
     /** The messages that wait to be sent, in all conversations. */
     scheduled: Int,
@@ -57,9 +57,8 @@ internal fun WithSendMenu(
         val schedule = action(Tool.SCHEDULE, group = 0)
         val again = last?.takeIf { it > currentMinute() }
         val onScheduleFor = use.onScheduleFor
-        BoxMenu(
+        AppMenu(
             isOpen,
-            hasKeyboard,
             { isOpen = false },
             listOfNotNull(
                 schedule,
