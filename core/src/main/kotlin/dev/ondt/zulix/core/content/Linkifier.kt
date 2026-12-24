@@ -20,17 +20,19 @@ data class Linkifier(val pattern: String, val urlTemplates: List<String>, val re
         runCatching { Regex("(?:^|[\\s\\u0085\\p{Z}'\"(,:<])(?:$java)(?:$|[^\\p{L}\\p{N}])") }.getOrNull()?.let { Compiled(it, groups) }
     }
 
+    private val templates by lazy { urlTemplates.map(::UriTemplate) }
+
     /** The text that becomes a link to [url], or null if none does (compose_ui.ts reverse_linkify_segment). */
     fun textFor(url: String): String? {
         val reverse = reverseTemplate ?: return null
         val compiled = compiled ?: return null
-        for (template in urlTemplates) {
-            val values = matchUriTemplate(template, url) ?: continue
+        for (template in templates) {
+            val values = template.valuesIn(url) ?: continue
             val text = filled(reverse, values) ?: continue
             val match = compiled.pattern.find(text) ?: continue
             // Only what leads back to the same place.
             val again = compiled.groups.mapNotNull { (name, group) -> match.groups[group]?.let { name to it.value } }.toMap()
-            if (expandUriTemplate(template, again) == url) return text
+            if (expandUriTemplate(template.text, again) == url) return text
         }
         return null
     }
@@ -42,8 +44,11 @@ data class Linkifier(val pattern: String, val urlTemplates: List<String>, val re
 
 /** [text] with the addresses in it as what the organization's linkifiers make them of, or null if there are none. */
 fun List<Linkifier>.withoutAddresses(text: String): String? {
-    if (none { it.reverseTemplate != null }) return null
-    val changed = WORD.replace(text) { word -> firstNotNullOfOrNull { it.textFor(word.value) } ?: word.value }
+    if (none { it.reverseTemplate != null } || "://" !in text) return null
+    val changed = WORD.replace(text) { word ->
+        val address = word.value
+        if ("://" in address) firstNotNullOfOrNull { it.textFor(address) } ?: address else address
+    }
     return changed.takeIf { it != text }
 }
 
@@ -65,30 +70,38 @@ private fun filled(template: String, values: Map<String, String>): String? {
 
 private val EXPRESSION = Regex("""\{([+#./;?&]?)([^{}]+)\}""")
 
-/** What the variables of [template] are in [url], or null if it isn't made from it. Only expressions with one variable each. */
-private fun matchUriTemplate(template: String, url: String): Map<String, String>? {
-    val names = ArrayList<String>()
-    val pattern = StringBuilder()
-    var end = 0
-    for (match in EXPRESSION.findAll(template)) {
-        pattern.append(Regex.escape(template.substring(end, match.range.first)))
-        end = match.range.last + 1
-        val operator = match.groupValues[1]
-        val name = match.groupValues[2]
-        if (name.any { it == ',' || it == ':' || it == '*' }) return null
-        names += name
-        pattern.append(
-            when (operator) {
-                "" -> "([^/?#&]*)"
-                "+" -> "(.*)"
-                "?", "&", ";" -> Regex.escape("$operator$name=") + "([^&#;]*)"
-                else -> Regex.escape(operator) + "([^/?#]*)"
-            },
-        )
+/** An RFC 6570 template, to find its variables' values again in an address. Only one whose expressions have one variable each. */
+private class UriTemplate(val text: String) {
+    private val names = ArrayList<String>()
+
+    /** With a group for each of [names], or null if the template isn't that simple. */
+    private val pattern: Regex? = run {
+        val pattern = StringBuilder()
+        var end = 0
+        for (match in EXPRESSION.findAll(text)) {
+            pattern.append(Regex.escape(text.substring(end, match.range.first)))
+            end = match.range.last + 1
+            val operator = match.groupValues[1]
+            val name = match.groupValues[2]
+            if (name.any { it == ',' || it == ':' || it == '*' }) return@run null
+            names += name
+            pattern.append(
+                when (operator) {
+                    "" -> "([^/?#&]*)"
+                    "+" -> "(.*)"
+                    "?", "&", ";" -> Regex.escape("$operator$name=") + "([^&#;]*)"
+                    else -> Regex.escape(operator) + "([^/?#]*)"
+                },
+            )
+        }
+        Regex(pattern.append(Regex.escape(text.substring(end))).toString())
     }
-    pattern.append(Regex.escape(template.substring(end)))
-    val match = Regex(pattern.toString()).matchEntire(url) ?: return null
-    return names.withIndex().associate { (index, name) -> name to (decoded(match.groupValues[index + 1]) ?: return null) }
+
+    /** What the variables are in [url], or null if it isn't made from this. */
+    fun valuesIn(url: String): Map<String, String>? {
+        val match = pattern?.matchEntire(url) ?: return null
+        return names.withIndex().associate { (index, name) -> name to (decoded(match.groupValues[index + 1]) ?: return null) }
+    }
 }
 
 private fun decoded(value: String) = runCatching { URLDecoder.decode(value.replace("+", "%2B"), "UTF-8") }.getOrNull()
