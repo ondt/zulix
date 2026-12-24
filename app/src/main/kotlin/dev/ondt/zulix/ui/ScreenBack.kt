@@ -32,6 +32,7 @@ import androidx.navigationevent.NavigationEventHandler
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.NavigationEventInput
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import dev.ondt.zulix.ui.components.SteadyMotion
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -356,7 +357,7 @@ internal fun rememberScreenBack(backStack: List<Any>, beforeBack: suspend () -> 
     val scope = rememberCoroutineScope()
     val system = checkNotNull(LocalNavigationEventDispatcherOwner.current) { "No back dispatcher" }
     val back = remember(scope) { ScreenBack(scope) }
-    val cancelSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+    val cancelSpec = SteadyMotion.fastSpatialSpec<Float>()
     SideEffect {
         back.backStack = backStack
         back.cancelSpec = cancelSpec

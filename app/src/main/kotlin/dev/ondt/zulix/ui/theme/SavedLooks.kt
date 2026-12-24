@@ -24,9 +24,19 @@ class SavedLooks @Inject constructor(
     searches: SearchLooks,
     box: ComposeSettings,
     menu: MessageMenu,
+    animations: BouncyAnimations,
 ) {
-    private val loading =
-        listOf(squares.loading, indent.loading, fonts.loading, feeds.loading, checks.loading, searches.loading, box.loading, menu.loading)
+    private val loading = listOf(
+        squares.loading,
+        indent.loading,
+        fonts.loading,
+        feeds.loading,
+        checks.loading,
+        searches.loading,
+        box.loading,
+        menu.loading,
+        animations.loading,
+    )
 
     val areRead: Boolean get() = loading.all { it.isCompleted }
 

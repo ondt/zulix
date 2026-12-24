@@ -49,6 +49,7 @@ import dev.ondt.zulix.ui.components.GroupSwitch
 import dev.ondt.zulix.ui.components.NoSidePadding
 import dev.ondt.zulix.ui.components.PartVisibility
 import dev.ondt.zulix.ui.components.PlainChoice
+import dev.ondt.zulix.ui.components.SteadyMotion
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.compose.MessageBoxSettingsViewModel
@@ -60,6 +61,7 @@ import dev.ondt.zulix.ui.home.InboxIndentViewModel
 import dev.ondt.zulix.ui.search.SearchLookViewModel
 import dev.ondt.zulix.ui.search.SearchResults
 import dev.ondt.zulix.ui.search.SearchStart
+import dev.ondt.zulix.ui.theme.BouncyAnimationsViewModel
 import dev.ondt.zulix.ui.theme.FeedLook
 import dev.ondt.zulix.ui.theme.FeedLookViewModel
 import dev.ondt.zulix.ui.theme.MessageFont
@@ -180,7 +182,9 @@ fun AppSettingsScreen(
     launcherIcons: LauncherIconViewModel = hiltViewModel(),
     messageBox: MessageBoxSettingsViewModel = hiltViewModel(),
     shortcutNames: ShortcutNamesViewModel = hiltViewModel(),
+    bouncyAnimations: BouncyAnimationsViewModel = hiltViewModel(),
 ) {
+    val hasBouncyAnimations by bouncyAnimations.isOn.collectAsStateWithLifecycle()
     val hasShortNames by shortcutNames.areShort.collectAsStateWithLifecycle()
     val tools by messageBox.tools.collectAsStateWithLifecycle()
     val searchStart by searchLooks.start.collectAsStateWithLifecycle()
@@ -220,6 +224,8 @@ fun AppSettingsScreen(
         launcherIcons::choose,
         hasShortNames,
         shortcutNames::setShort,
+        hasBouncyAnimations,
+        bouncyAnimations::set,
         onResetTools = messageBox::resetOrder.takeIf { tools.isReordered() },
     )
 }
@@ -252,6 +258,8 @@ fun AppSettingsContent(
     onChooseLauncherIcon: (LauncherIcon) -> Unit = {},
     hasShortNames: Boolean = true,
     onSetShortNames: (Boolean) -> Unit = {},
+    hasBouncyAnimations: Boolean = false,
+    onSetBouncyAnimations: (Boolean) -> Unit = {},
     /** Null while the message box has its tools in the order they come in. */
     onResetTools: (() -> Unit)? = null,
 ) = SettingsPage(stringResource(R.string.settings_app), onBack) {
@@ -287,6 +295,12 @@ fun AppSettingsContent(
             hasSourceSans,
             onSetSourceSans,
             summary = stringResource(R.string.settings_source_sans_summary),
+        )
+        GroupSwitch(
+            stringResource(R.string.settings_bouncy_animations),
+            hasBouncyAnimations,
+            onSetBouncyAnimations,
+            summary = stringResource(R.string.settings_bouncy_animations_summary),
         )
         FeedLookRow(feedLook, onChooseFeedLook)
         SwitchMotionRow(switchMotion, onChooseSwitchMotion)
@@ -540,7 +554,7 @@ private fun <T> DialogChoiceRow(
 ) {
     var isChoosing by rememberSaveable { mutableStateOf(false) }
     // A longer name may take another line.
-    val growing = Modifier.animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec())
+    val growing = Modifier.animateContentSize(SteadyMotion.defaultSpatialSpec())
     GroupRow(title, growing, summary = name(selected), onClick = { isChoosing = true })
     if (!isChoosing) return
     var chosen by rememberSaveable { mutableIntStateOf(choices.indexOf(selected)) }

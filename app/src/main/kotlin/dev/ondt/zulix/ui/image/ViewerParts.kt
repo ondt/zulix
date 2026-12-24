@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.components.SteadyMotion
 import dev.ondt.zulix.ui.theme.MessageTypography
 import dev.ondt.zulix.ui.theme.ZulixTheme
 
@@ -20,6 +21,8 @@ fun ViewerTheme(content: @Composable () -> Unit) = MaterialTheme(
     } else {
         MaterialTheme.colorScheme.copy(inverseSurface = Color(0xFF212121), inverseOnSurface = Color(0xFFDEDEDE))
     },
+    // The picture and the bars fill the screen.
+    motionScheme = SteadyMotion,
     typography = MessageTypography,
     content = content,
 )

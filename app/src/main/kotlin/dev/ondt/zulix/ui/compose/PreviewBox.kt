@@ -35,6 +35,7 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.content.MessageContent
 import dev.ondt.zulix.ui.components.ServerContent
 import dev.ondt.zulix.ui.components.ServerContentView
+import dev.ondt.zulix.ui.components.SteadyMotion
 import dev.ondt.zulix.ui.content.MessageContentView
 import dev.ondt.zulix.ui.theme.messageTextStyle
 
@@ -73,7 +74,7 @@ internal class PreviewTurn(controls: State<Float>, fade: State<Float>, growth: S
 internal fun rememberPreviewTurn(preview: ServerContent<MessageContent>?): PreviewTurn {
     LaunchedEffect(preview) { preview?.start() }
     val isThere = preview?.isAnswered == true
-    val motion = MaterialTheme.motionScheme
+    val motion = SteadyMotion
     val controls = animateFloatAsState(if (preview != null) 1f else 0f, motion.defaultEffectsSpec(), label = "controls")
     val fade = animateFloatAsState(if (isThere) 1f else 0f, motion.defaultEffectsSpec(), label = "fade")
     val growth = animateFloatAsState(if (isThere) 1f else 0f, motion.defaultSpatialSpec(), label = "growth")

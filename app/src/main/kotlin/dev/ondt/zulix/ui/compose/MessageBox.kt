@@ -120,6 +120,7 @@ import dev.ondt.zulix.ui.components.BackBeforeKeyboard
 import dev.ondt.zulix.ui.components.DateTimePicker
 import dev.ondt.zulix.ui.components.LoadingSpinner
 import dev.ondt.zulix.ui.components.PartVisibility
+import dev.ondt.zulix.ui.components.SteadyMotion
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.TooSoon
 import dev.ondt.zulix.ui.components.backBeforeKeyboard
@@ -488,7 +489,7 @@ fun MessageBox(
     val opened = remember { Animatable(0f) }
     var last by remember { mutableStateOf<EmojiFinding?>(null) }
     val finding = state.finding ?: last
-    val motion = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    val motion = SteadyMotion.defaultSpatialSpec<Float>()
     LaunchedEffect(state.finding) {
         if (state.finding != null) {
             last = state.finding

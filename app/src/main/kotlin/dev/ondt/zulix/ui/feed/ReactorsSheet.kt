@@ -62,6 +62,7 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.emojiByReactor
 import dev.ondt.zulix.core.session.reactorsByEmoji
 import dev.ondt.zulix.ui.components.AppBottomSheet
+import dev.ondt.zulix.ui.components.SteadyMotion
 import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.isLastSheetStep
 import dev.ondt.zulix.ui.components.rememberFullSheetState
@@ -122,7 +123,7 @@ fun ReactorsSheet(message: Message, held: Emoji, realm: RealmState, isGone: Bool
         }
     }
     val scope = rememberCoroutineScope()
-    val pageSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    val pageSpec = SteadyMotion.defaultSpatialSpec<Float>()
 
     // Everyone's emoji go below their name if anyone's don't fit beside it. Then they stay there, so
     // that the list doesn't change its look while it's open.

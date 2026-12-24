@@ -1316,6 +1316,8 @@
     <string name="settings_inbox_indent_summary">They start under the channel\'s name, not under its icon</string>
     <string name="settings_source_sans">Source Sans in messages</string>
     <string name="settings_source_sans_summary">The font of Zulip\'s web app</string>
+    <string name="settings_bouncy_animations">Bouncy animations</string>
+    <string name="settings_bouncy_animations_summary">Buttons, switches and menus spring a little as they move</string>
     <string name="settings_feed_look">Feed colors</string>
     <string name="settings_feed_look_messages">Messages stand out</string>
     <string name="settings_feed_look_messages_summary">Shaded messages, plain bars above them</string>

@@ -90,6 +90,7 @@ import dev.ondt.zulix.ui.settings.SettingsScreen
 import dev.ondt.zulix.ui.settings.StartTimesScreen
 import dev.ondt.zulix.ui.settings.StorageDetailsScreen
 import dev.ondt.zulix.ui.settings.StorageScreen
+import dev.ondt.zulix.ui.theme.BouncyAnimationsViewModel
 import dev.ondt.zulix.ui.theme.FeedLookViewModel
 import dev.ondt.zulix.ui.theme.MessageFontViewModel
 import dev.ondt.zulix.ui.theme.ZulixTheme
@@ -192,6 +193,7 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
     val debugOptions by hiltViewModel<DebugViewModel>().effective.collectAsStateWithLifecycle()
     val hasChannelSquares by hiltViewModel<ChannelSquaresViewModel>().isOn.collectAsStateWithLifecycle()
     val messageFont by hiltViewModel<MessageFontViewModel>().chosen.collectAsStateWithLifecycle()
+    val isBouncy by hiltViewModel<BouncyAnimationsViewModel>().isOn.collectAsStateWithLifecycle()
     val feedLook by hiltViewModel<FeedLookViewModel>().chosen.collectAsStateWithLifecycle()
     val realm by state.session.state.collectAsStateWithLifecycle()
     // Starts with what a notification opens, rather than showing the home screen first.
@@ -301,7 +303,7 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
         }
     }
 
-    ZulixTheme(realm?.settings?.colorScheme ?: ColorScheme.AUTOMATIC, feedLook, messageFont) {
+    ZulixTheme(realm?.settings?.colorScheme ?: ColorScheme.AUTOMATIC, feedLook, messageFont, isBouncy) {
         SystemBarIcons(isDarkTheme = ZulixTheme.colors.isDark)
         val startup = remember(state) { StartupInfo(state.session.running, state.account.serverAddress) }
         CompositionLocalProvider(

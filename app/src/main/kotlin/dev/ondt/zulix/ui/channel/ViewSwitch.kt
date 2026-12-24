@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.components.SteadyMotion
 import dev.ondt.zulix.ui.components.isLargeFont
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -42,7 +43,7 @@ import kotlin.math.roundToInt
 @Composable
 internal fun ViewSwitch(switching: ViewSwitching, by: SwitchMotion) {
     val scope = rememberCoroutineScope()
-    val motion = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    val motion = SteadyMotion.defaultSpatialSpec<Float>()
     val names = listOf(stringResource(R.string.channel_topics), stringResource(R.string.channel_feed_short))
     val open = switching.pager.targetPage
     val description = stringResource(R.string.recent_view)

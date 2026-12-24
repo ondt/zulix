@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetState
@@ -67,21 +68,24 @@ fun AppBottomSheet(
     val back = rememberWindowBack()
     // Before the sheet, so that it's disposed after the sheet's own handler has left it.
     DisposableEffect(back) { onDispose { back.dispose() } }
+    val motion = MaterialTheme.motionScheme
     CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides back) {
-        ModalBottomSheet(
-            steps::dismiss,
-            sheetState = sheetState,
-            // Going to a lower step, the spot of a double tap is outside by the second one.
-            properties = ModalBottomSheetProperties(shouldDismissOnClickOutside = !steps.isMoving),
-        ) {
-            // In the sheet's own window.
-            val view = LocalView.current
-            SideEffect { (view.parent as? DialogWindowProvider)?.window?.showNavigationButtonsPlainly() }
-            DisposableEffect(view, back) {
-                back.attach(view)
-                onDispose { back.detach() }
+        MotionTheme(SteadyMotion) {
+            ModalBottomSheet(
+                steps::dismiss,
+                sheetState = sheetState,
+                // Going to a lower step, the spot of a double tap is outside by the second one.
+                properties = ModalBottomSheetProperties(shouldDismissOnClickOutside = !steps.isMoving),
+            ) {
+                // In the sheet's own window.
+                val view = LocalView.current
+                SideEffect { (view.parent as? DialogWindowProvider)?.window?.showNavigationButtonsPlainly() }
+                DisposableEffect(view, back) {
+                    back.attach(view)
+                    onDispose { back.detach() }
+                }
+                MotionTheme(motion) { SheetContent(steps, onDismissRequest, first = content) }
             }
-            SheetContent(steps, onDismissRequest, first = content)
         }
     }
 }

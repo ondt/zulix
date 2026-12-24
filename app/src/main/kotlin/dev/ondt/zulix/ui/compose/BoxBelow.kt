@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.util.fastForEach
 import androidx.compose.ui.util.fastMap
 import androidx.compose.ui.util.lerp
+import dev.ondt.zulix.ui.components.SteadyMotion
 import dev.ondt.zulix.ui.withSlowAnimations
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -131,7 +132,7 @@ class BoxOpening(isOpen: Boolean) {
 fun rememberBoxOpening(isOpen: Boolean, onGone: () -> Unit): BoxOpening {
     val opening = remember { BoxOpening(isOpen) }
     // The keyboard starts a little later. With this, the box is still on its way then, and they move as one.
-    val spec = MaterialTheme.motionScheme.slowSpatialSpec<Float>()
+    val spec = SteadyMotion.slowSpatialSpec<Float>()
     val latestOnGone by rememberUpdatedState(onGone)
     val window = LocalWindowInfo.current
     LaunchedEffect(opening, isOpen) {
@@ -150,7 +151,7 @@ fun rememberBoxOpening(isOpen: Boolean, onGone: () -> Unit): BoxOpening {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BoxBelow(isOpen: Boolean, opening: BoxOpening, isExpanded: Boolean, box: @Composable () -> Unit, content: @Composable () -> Unit) {
-    val expansion by animateFloatAsState(if (isExpanded) 1f else 0f, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "expansion")
+    val expansion by animateFloatAsState(if (isExpanded) 1f else 0f, SteadyMotion.defaultSpatialSpec(), label = "expansion")
     // The bars around the feed, which the page goes over.
     val bars = LocalBarsAround.current
     var above by remember { mutableStateOf(WindowInsets(0)) }

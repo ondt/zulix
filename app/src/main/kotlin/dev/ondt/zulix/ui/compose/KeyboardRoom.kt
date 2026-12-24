@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import dev.ondt.zulix.ui.components.SteadyMotion
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
@@ -129,7 +130,7 @@ fun rememberKeyboardRoom(state: MessageBoxState, settings: ComposeSettings): Key
             { settings.setKeyboardHeight(orientation, it) },
         )
     }
-    val motion = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    val motion = SteadyMotion.defaultSpatialSpec<Float>()
     LaunchedEffect(room, state.hasTray) { room.showTray(state.hasTray, state.isOpeningKeyboard, motion) }
     LaunchedEffect(room, state) {
         // A tap in the text opens it over the tray.

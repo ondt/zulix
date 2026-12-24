@@ -431,7 +431,7 @@ fun rememberSheetArrival(): suspend () -> Unit {
 
 /** Grows smoothly as something comes in, but not before the sheet is at the step: then it goes to the right height at once. */
 @Composable
-fun Modifier.growingLater(): Modifier = if (isSheetStepOpen()) animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec()) else this
+fun Modifier.growingLater(): Modifier = if (isSheetStepOpen()) animateContentSize(SteadyMotion.defaultSpatialSpec()) else this
 
 /** Puts [content] in the open sheet [steps] is of. It waits until it [isReady], if that doesn't take long. */
 @Composable
@@ -486,7 +486,7 @@ internal fun SheetContent(
     // What's in any of the steps opens other screens the way the screen below would.
     val outside = LocalContentEnvironment.current
     val focus = LocalFocusManager.current
-    val motion = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    val motion = SteadyMotion.defaultSpatialSpec<Float>()
     val top = steps.top
     LaunchedEffect(steps) { steps.restore() }
     LaunchedEffect(steps) { steps.awaitHidden() }

@@ -2,6 +2,7 @@ package dev.ondt.zulix.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
@@ -28,6 +29,7 @@ fun ZulixTheme(
     scheme: ColorScheme = ColorScheme.AUTOMATIC,
     feedLook: FeedLook = FeedLook.MESSAGES,
     messageFont: MessageFont = MessageFont.ROBOTO,
+    isBouncy: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val isDark = when (scheme) {
@@ -40,6 +42,11 @@ fun ZulixTheme(
         LocalZulixColors provides remember(colors, feedLook) { feedLook.on(colors) },
         LocalMessageFont provides messageFont,
     ) {
-        MaterialTheme(colorScheme = if (isDark) DarkRoles else LightRoles, typography = ZulixTypography, content = content)
+        MaterialTheme(
+            colorScheme = if (isDark) DarkRoles else LightRoles,
+            motionScheme = if (isBouncy) MotionScheme.expressive() else MotionScheme.standard(),
+            typography = ZulixTypography,
+            content = content,
+        )
     }
 }

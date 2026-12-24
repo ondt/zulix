@@ -51,7 +51,7 @@ fun <T : Any> DraggableColumn(
     val state = remember { DraggableRows(rows, scope) { change(it) } }
     state.show(rows)
     state.movable = movable
-    state.motion = MaterialTheme.motionScheme.defaultSpatialSpec()
+    state.motion = SteadyMotion.defaultSpatialSpec()
     state.gap = with(LocalDensity.current) { gap.roundToPx() }
     Column(verticalArrangement = Arrangement.spacedBy(gap)) {
         state.order.forEachIndexed { index, row ->
