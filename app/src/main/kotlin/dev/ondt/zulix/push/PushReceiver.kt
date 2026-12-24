@@ -121,12 +121,17 @@ class PushReceiver @Inject constructor(
         "message" -> if (openConversation.isShowing(account.key, payload.conversation)) {
             entry.copy(what = PushEntry.What.HIDDEN_CONVERSATION_OPEN)
         } else {
-            val posted = notifications.show(account, payload) { flags?.reason(account, payload) ?: NotificationReason.of(payload) }
+            var reason: NotificationReason? = null
+            val posted = notifications.show(account, payload) {
+                (flags?.reason(account, payload) ?: NotificationReason.of(payload)).also { reason = it }
+            }
+            if (reason != null && reason != NotificationReason.CHANNEL) payload.messageId?.let { accounts.addNews(account, it) }
             entry.copy(what = if (log?.isOn == true) outcome(account, posted) else PushEntry.What.SHOWN)
         }
 
         "remove" -> {
             val count = notifications.clear(account, payload.messageIds)
+            accounts.dropNews(account, payload.messageIds)
             entry.copy(what = if (count > 0) PushEntry.What.REMOVED else PushEntry.What.NOTHING_TO_REMOVE, count = count)
         }
 

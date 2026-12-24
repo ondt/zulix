@@ -64,6 +64,11 @@ data class Account(
     val openedAt: Long = 0,
     /** The server ended the login. What you wrote is still here, for when you log in again. */
     val hasEnded: Boolean = false,
+    /**
+     * The IDs of mentions and direct messages that came as pushes while another account was open, and haven't been read
+     * since. It's all that's known of an account that isn't open, as only the open one is connected.
+     */
+    val news: Set<Long> = emptySet(),
 ) {
     @Transient val key = AccountKey(realmUrl, userId)
 
@@ -139,14 +144,14 @@ class AccountStore @Inject constructor(private val store: DataStore<StoredState>
     }
 
     private fun StoredState.opening(key: AccountKey?) = copy(
-        accounts = accounts.map { if (it.key == key) it.copy(openedAt = System.currentTimeMillis()) else it },
+        accounts = accounts.map { if (it.key == key) it.copy(openedAt = System.currentTimeMillis(), news = emptySet()) else it },
         openKey = key,
     )
 
     suspend fun setRealmName(account: Account, name: String) = change(account) { it.copy(realmName = name) }
 
     /** The server doesn't accept the login of [account] any more. Does nothing if you logged in again meanwhile. */
-    suspend fun end(account: Account) = change(account) { it.copy(apiKey = "", push = null, hasEnded = true) }
+    suspend fun end(account: Account) = change(account) { it.copy(apiKey = "", push = null, hasEnded = true, news = emptySet()) }
 
     /** Forgets the account, except that it's [leaving]. If it was open, the one opened last before it opens. */
     suspend fun remove(key: AccountKey) {
@@ -171,13 +176,22 @@ class AccountStore @Inject constructor(private val store: DataStore<StoredState>
     /** Does nothing if you logged out or in again in the meantime. */
     suspend fun updatePush(of: Account, change: (PushRegistration?) -> PushRegistration?) = change(of) { it.copy(push = change(it.push)) }
 
-    private suspend fun change(account: Account, change: (Account) -> Account) {
-        store.updateData { state ->
-            state.copy(
-                accounts = state.accounts.map { if (it.key == account.key && it.credentials == account.credentials) change(it) else it },
-            )
-        }
+    /** Remembers a mention or direct message, unless the account is open, which shows it. */
+    suspend fun addNews(account: Account, messageId: Long) {
+        store.updateData { state -> if (state.openKey == account.key) state else state.changing(account) { it.copy(news = it.news + messageId) } }
     }
+
+    /** Once those messages were read somewhere. */
+    suspend fun dropNews(account: Account, messageIds: Collection<Long>) {
+        if (all().any { it.key == account.key && it.news.isNotEmpty() }) change(account) { it.copy(news = it.news - messageIds.toSet()) }
+    }
+
+    private suspend fun change(account: Account, change: (Account) -> Account) {
+        store.updateData { it.changing(account, change) }
+    }
+
+    private fun StoredState.changing(account: Account, change: (Account) -> Account) =
+        copy(accounts = accounts.map { if (it.key == account.key && it.credentials == account.credentials) change(it) else it })
 }
 
 class StoredStateSerializer(private val cipher: ByteCipher) : Serializer<StoredState> {

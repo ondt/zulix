@@ -55,6 +55,21 @@ class AccountStoreTest {
         assertEquals(acme.key, store.open()?.key)
     }
 
+    @Test fun `only accounts that aren't open have news, until it's read or they're opened`() = runTest {
+        val store = accountStore(acme, greenhouse, onCall)
+        for (account in listOf(acme, greenhouse, onCall)) store.addNews(account, 1)
+        store.addNews(greenhouse, 2)
+        suspend fun news() = store.all().map { it.news }
+        assertEquals(listOf(emptySet(), setOf(1L, 2L), setOf(1L)), news())
+        // The other organizations have messages of the same number.
+        store.dropNews(greenhouse, listOf(1))
+        assertEquals(listOf(emptySet(), setOf(2L), setOf(1L)), news())
+        store.open(onCall.key)
+        assertEquals(listOf(emptySet(), setOf(2L), emptySet<Long>()), news())
+        store.end(greenhouse)
+        assertEquals(emptySet<Long>(), store.all()[1].news)
+    }
+
     @Test fun `what's registered for one stays with it`() = runTest {
         val store = accountStore(acme, greenhouse, onCall)
         store.updatePush(greenhouse) { it?.copy(deviceId = 9) }
