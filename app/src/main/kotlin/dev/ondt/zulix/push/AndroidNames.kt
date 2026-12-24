@@ -26,6 +26,9 @@ internal class AndroidNames(account: AccountKey) {
     /** Of the server's test. */
     val serverTest = "${prefix}test"
 
+    /** Of the notification that holds the account's others together. */
+    val summary = "${prefix}summary"
+
     /** The id of a channel's shortcut. */
     fun channelShortcut(channelId: Int) = "${prefix}channel:$channelId"
 

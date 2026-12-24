@@ -130,6 +130,8 @@ class PushTest {
         sodium.cryptoBoxKeypair(bouncerPublic, bouncerSecret)
         notifications.follow(emptyList())
         waitForShown { isEmpty() }
+        // Android drops updates of notifications while an app posts more than a few in a second, as these tests together would.
+        Thread.sleep(1500)
     }
 
     private fun registrar(tokens: PushTokenSource) = PushRegistrar(app, accounts, client, tokens)
@@ -263,9 +265,10 @@ class PushTest {
             senderName = "Aaron", channelId = 7, channelName = "design", topic = "lunch",
         )
         for (account in accounts.all()) notifications.show(account, payload(account.apiKey))
-        waitForShown { size == 2 && map { it.notification.channelId }.toSet().size == 2 }
+        // Each has its message, and what holds its notifications together.
+        waitForShown { size == 4 && map { it.notification.channelId }.toSet().size == 2 }
         notifications.clear(other, listOf(1L))
-        assertEquals(names.tag(lunch), waitForShown { size == 1 }.single().tag)
+        assertEquals(setOf(names.tag(lunch), names.summary), waitForShown { size == 2 }.map { it.tag }.toSet())
         assertEquals(emptyList<Long>(), notifications.shownMessageIds(other.key, lunch))
         assertEquals(listOf(1L), notifications.shownMessageIds(AccountKey(realm, 5), lunch))
         notifications.follow(listOf(other))

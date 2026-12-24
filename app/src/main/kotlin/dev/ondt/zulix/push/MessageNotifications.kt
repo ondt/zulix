@@ -1,6 +1,7 @@
 package dev.ondt.zulix.push
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -156,6 +157,8 @@ class MessageNotifications @Inject constructor(
      */
     fun follow(accounts: List<Account>): Unit = synchronized(this) {
         val loggedIn = accounts.filterNot { it.hasEnded }
+        // Before the headings of other accounts go, as these depend on whether there are any.
+        val old = loggedIn.associate { it.key to heading(it.key) }
         val keys = loggedIn.mapTo(HashSet()) { it.key }
         this.loggedIn = keys
         val names = keys.map(::AndroidNames)
@@ -175,6 +178,40 @@ class MessageNotifications @Inject constructor(
         }
         for (group in manager.notificationChannelGroupsCompat) if (group.id !in known) manager.deleteNotificationChannelGroup(group.id)
         for (account in loggedIn) createChannels(account.key, heading(account, accounts))
+        relabel(old)
+    }
+
+    /** What to call the account's organization, as [follow] put it into Android's settings. Null for the only one. */
+    private fun heading(account: AccountKey): String? =
+        manager.notificationChannelGroupsCompat.takeIf { it.size > 1 }?.find { it.id == account.id }?.name?.toString()
+
+    /** Which organization it's from, for the launcher's menu, where there are several. */
+    private fun organizationSuffix(heading: String?) = heading?.let { ", $it" }.orEmpty()
+
+    /**
+     * The long name of a shortcut, which launchers have in their menu, and Android as the title of its notification,
+     * where it leaves out the subtext. The short one, under an icon on the home screen, never tells the organization.
+     * [isNeeded] if it's more than the short one even without that, or there's one already, as Android can change it
+     * later, but not take it away.
+     */
+    private fun longLabel(account: AccountKey, title: Title, isNeeded: Boolean): String? {
+        val suffix = organizationSuffix(heading(account))
+        return if (suffix.isEmpty() && !isNeeded) null else title.full + suffix
+    }
+
+    /** Changes the organization's name in the shortcuts' long names, from the [old] headings. */
+    private fun relabel(old: Map<AccountKey, String?>) {
+        val changed = old.flatMap { (account, before) ->
+            val now = heading(account)
+            if (now == before) return@flatMap emptyList()
+            shortcuts(account).filterNot { it.id.startsWith(GROUP_SHORTCUT) }.map {
+                val name = (it.longLabel ?: it.shortLabel).toString().removeSuffix(organizationSuffix(before))
+                ShortcutInfo.Builder(context, it.id).setLongLabel(name + organizationSuffix(now)).build()
+            }
+        }
+        if (changed.isEmpty()) return
+        runCatching { context.getSystemService<ShortcutManager>()!!.updateShortcuts(changed) }
+            .onFailure { Log.w("MessageNotifications", "Couldn't relabel the shortcuts: ${it::class.simpleName}") }
     }
 
     private fun heading(account: Account, all: List<Account>): String = when {
@@ -501,7 +538,7 @@ class MessageNotifications @Inject constructor(
         val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification)
         val last = style?.messages?.lastOrNull()
         val conversation = notification.extras.getString(EXTRA_CONVERSATION)?.let(::decodeConversation)
-        if (!isBubble || last == null || conversation == null) return manager.cancel(tag, ID)
+        if (!isBubble || last == null || conversation == null) return cancel(owner.account, tag)
         val isRetired = style.messages.size == 1 && last.extras.getBoolean(EXTRA_READ) &&
             NotificationCompat.getBubbleMetadata(notification)?.isNotificationSuppressed == true
         if (isRetired) return
@@ -550,9 +587,13 @@ class MessageNotifications @Inject constructor(
         val isTest = channelId == TEST_CHANNEL_ID
         // Android doesn't pop up what's over a day old. A real one comes when its message is new.
         val time = if (isTest) System.currentTimeMillis() else style.messages.last().timestamp
+        val heading = heading(owner.account)
         return NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(context.getColor(R.color.notification_accent))
+            .setSubText(heading)
+            .setGroup(heading?.let { owner.account.id })
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             .setStyle(style)
             .setLargeIcon(conversationIcon(owner.account, conversation, style))
             .setShortcutId(shortcutId(owner.account, conversation))
@@ -714,9 +755,8 @@ class MessageNotifications @Inject constructor(
         val picture = person?.picture.takeIf { symbol == null }
         return ShortcutInfoCompat.Builder(context, launcherId(owner.account, conversation))
             .setShortLabel(title.short.ifBlank { context.getString(R.string.app_name) })
-            // Launchers show it where it fits, and the short one elsewhere. Always set for a group or topic, as
-            // Android can change it later, but not take it away.
-            .apply { if (conversation.isGroup || conversation is Conversation.Topic) setLongLabel(title.full) }
+            // Always set for a group or topic.
+            .apply { longLabel(owner.account, title, conversation.isGroup || conversation is Conversation.Topic)?.let(::setLongLabel) }
             .setLongLived(true)
             .setLocusId(locusId(owner.account, conversation))
             .setIntent(openIntent(owner, conversation))
@@ -768,7 +808,7 @@ class MessageNotifications @Inject constructor(
             val moved = shortcuts(account.key).filter { conversation(it.intent) == move.from }.map {
                 ShortcutInfo.Builder(context, it.id)
                     .setShortLabel(title.short)
-                    .setLongLabel(title.full)
+                    .setLongLabel(longLabel(account.key, title, isNeeded = true)!!)
                     .setIntent(openIntent(owner, move.to))
                     .setIcon(Icon.createWithAdaptiveBitmap(filling(symbol(account.key, move.to)!!)))
                     .build()
@@ -810,6 +850,7 @@ class MessageNotifications @Inject constructor(
         val id = launcherId(owner.account, AndroidNames(owner.account).channelShortcut(channel.id)) { channelId(it) == channel.id }
         ShortcutInfoCompat.Builder(context, id)
             .setShortLabel(channel.name)
+            .apply { longLabel(owner.account, Title(channel.name), isNeeded = false)?.let(::setLongLabel) }
             .setIntent(openIntent(owner, channel.id))
             .setIcon(IconCompat.createWithAdaptiveBitmap(filling(symbol(channel.look()))))
             .setExtras(drawnExtras(channel.look()))
@@ -847,6 +888,10 @@ class MessageNotifications @Inject constructor(
         val id = shortcutId(owner.account, conversation)
         val shortcut = ShortcutInfoCompat.Builder(context, id)
             .setShortLabel(context.getString(R.string.notification_group_dm))
+            .apply {
+                val title = Title(context.getString(R.string.notification_group_dm))
+                longLabel(owner.account, title, isNeeded = false)?.let(::setLongLabel)
+            }
             .setLongLived(true)
             .setLocusId(locusId(owner.account, conversation))
             .setIntent(openIntent(owner, conversation))
@@ -887,7 +932,7 @@ class MessageNotifications @Inject constructor(
         if (shortcut.id.startsWith(GROUP_SHORTCUT)) return null
         val account = ShortcutOwner.of(shortcut.intent)?.account ?: return null
         val title = title(account, conversation, areNamesShort) ?: return null
-        val long = title.full.takeIf { conversation.isGroup }
+        val long = longLabel(account, title, conversation.isGroup || shortcut.longLabel != null)
         if (shortcut.shortLabel.toString() == title.short && shortcut.longLabel?.toString() == long) return null
         return ShortcutInfo.Builder(context, shortcut.id)
             .setShortLabel(title.short)
@@ -935,11 +980,15 @@ class MessageNotifications @Inject constructor(
             synchronized(this) {
                 val shortcutManager = context.getSystemService<ShortcutManager>()!!
                 if (redrawn.isNotEmpty()) shortcutManager.updateShortcuts(redrawn)
-                val yourself = titleWithYourself(realm.userName(realm.selfUserId)).short
+                val yourself = titleWithYourself(realm.userName(realm.selfUserId))
                 val relabeled = shortcuts(account.key)
                     .filter { (conversation(it.intent) as? Conversation.Direct)?.otherUserIds?.isEmpty() == true }
-                    .filter { it.shortLabel.toString() != yourself }
-                    .map { ShortcutInfo.Builder(context, it.id).setShortLabel(yourself).build() }
+                    .filter { it.shortLabel.toString() != yourself.short }
+                    .map { shortcut ->
+                        ShortcutInfo.Builder(context, shortcut.id).setShortLabel(yourself.short)
+                            .apply { longLabel(account.key, yourself, shortcut.longLabel != null)?.let(::setLongLabel) }
+                            .build()
+                    }
                 if (relabeled.isNotEmpty()) shortcutManager.updateShortcuts(relabeled)
                 val signed = shortcuts(account.key).filter { ShortcutOwner.of(it.intent) != owner }
                     .map { ShortcutInfo.Builder(context, it.id).setIntent(owner.putInto(Intent(it.intent))).build() }
@@ -960,17 +1009,17 @@ class MessageNotifications @Inject constructor(
 
     private fun followChannels(account: AccountKey, realm: RealmState): Unit = synchronized(this) {
         runCatching {
-            val changed = shortcuts(account).mapNotNull { followChannel(it, realm) }
+            val changed = shortcuts(account).mapNotNull { followChannel(account, it, realm) }
             if (changed.isNotEmpty()) context.getSystemService<ShortcutManager>()!!.updateShortcuts(changed)
         }.onFailure { Log.w("MessageNotifications", "Couldn't update the channels' shortcuts: ${it::class.simpleName}") }
     }
 
     /** What to change of a topic's or channel's [shortcut]. Null if it's right, or the channel is gone. */
-    private fun followChannel(shortcut: ShortcutInfoCompat, realm: RealmState): ShortcutInfo? {
+    private fun followChannel(account: AccountKey, shortcut: ShortcutInfoCompat, realm: RealmState): ShortcutInfo? {
         val topic = conversation(shortcut.intent) as? Conversation.Topic
         val channel = realm.channel(topic?.channelId ?: channelId(shortcut.intent) ?: return null) ?: return null
         val title = if (topic == null) Title(channel.name) else topicTitle(topic, channel.name)
-        val long = title.full.takeIf { topic != null }
+        val long = longLabel(account, title, topic != null || shortcut.longLabel != null)
         val look = channel.look()
         val isNamed = shortcut.shortLabel.toString() == title.short && shortcut.longLabel?.toString() == long
         if (isNamed && shortcut.extras?.getString(EXTRA_CHANNEL_LOOK) == look.toString()) return null
@@ -1137,6 +1186,37 @@ class MessageNotifications @Inject constructor(
         } else {
             manager.notify(tag, ID, notification)
         }
+        if (notification.group == owner.account.id) postSummary(owner.account, notification.channelId)
+    }
+
+    /**
+     * With several organizations, each one's notifications are together in the shade. Android needs one more for that, which
+     * shows only what they're folded into, and never alerts.
+     */
+    @SuppressLint("MissingPermission") // post checked it
+    private fun postSummary(account: AccountKey, channelId: String) {
+        val tag = AndroidNames(account).summary
+        if (active(tag) != null) return
+        val summary = NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(context.getColor(R.color.notification_accent))
+            .setSubText(heading(account))
+            .setGroup(account.id)
+            .setGroupSummary(true)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .setAutoCancel(true)
+            .setContentIntent(open(openIntent().setData(Uri.fromParts("organization", tag, null)).also(ShortcutOwner(account)::putInto)))
+            .build()
+        manager.notify(tag, ID, summary)
+    }
+
+    /** Ends the notification [tag], and with the last of an organization's, the one that holds them together. */
+    private fun cancel(account: AccountKey, tag: String) {
+        manager.cancel(tag, ID)
+        val summary = AndroidNames(account).summary
+        val left = context.getSystemService<NotificationManager>()!!.activeNotifications.filter { it.notification.group == account.id }
+        // Android may take a moment to end the one above.
+        if (left.any { it.tag == summary } && left.none { it.tag != summary && it.tag != tag }) manager.cancel(summary, ID)
     }
 
     private fun active(tag: String): Notification? =

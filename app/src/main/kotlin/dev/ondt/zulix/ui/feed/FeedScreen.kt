@@ -160,6 +160,7 @@ import dev.ondt.zulix.ui.home.TopicSheet
 import dev.ondt.zulix.ui.home.conversationTitle
 import dev.ondt.zulix.ui.home.symbol
 import dev.ondt.zulix.ui.move.TellMoves
+import dev.ondt.zulix.ui.organizations.AboveWayBack
 import dev.ondt.zulix.ui.scheduled.scheduledError
 import dev.ondt.zulix.ui.search.SearchResults
 import dev.ondt.zulix.ui.search.searchHereAction
@@ -601,7 +602,11 @@ private fun FeedScaffold(
         val bar = bars.calculateBottomPadding()
         // The box has the keyboard and the navigation bar under it.
         val below = WindowInsets(bottom = bar).union(rememberKeyboardInsets()).exclude(opening.insets)
-        Box(Modifier.padding(bars.withoutBottom()).windowInsetsPadding(below).consumeWindowInsets(bars).fillMaxSize()) {
+        val barBehind = padding.bottomBehind(bars)
+        val density = LocalDensity.current
+        val left = remember(density, opening) { { room: Dp -> with(density) { opening.left(room.roundToPx()).toDp() } } }
+        val around = Modifier.padding(bars.withoutBottom()).windowInsetsPadding(below).consumeWindowInsets(bars).fillMaxSize()
+        AboveWayBack(around, below = { left(barBehind) }) {
             Box(Modifier.fillMaxSize().padding(top = if (found == null) 0.dp else FoundLineHeight)) {
                 // With its margins, once it has been shown.
                 var noticeHeight by remember { mutableIntStateOf(0) }
@@ -615,9 +620,6 @@ private fun FeedScaffold(
                 // A feed of one conversation always has its box. A search that found nothing has nothing to answer.
                 val canOpenBox = writing != null && !isGone && feed?.isLoaded == true && (found == null || state.items.isNotEmpty()) &&
                     (channel == null || state.realm.canPostIn(channel))
-                val barBehind = padding.bottomBehind(bars)
-                val density = LocalDensity.current
-                val left = remember(density, opening) { { room: Dp -> with(density) { opening.left(room.roundToPx()).toDp() } } }
                 // Under the button that opens the box, the last message would be hard to read.
                 val bottomPadding = remember(barBehind, canOpenBox, left) {
                     { left(barBehind + if (canOpenBox) BesideButton else 0.dp) }

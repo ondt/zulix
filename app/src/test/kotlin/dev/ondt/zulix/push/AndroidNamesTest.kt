@@ -16,7 +16,7 @@ class AndroidNamesTest {
         Conversation.Direct.of(listOf(8, 9), 5),
     )
 
-    private fun AndroidNames.all() = listOf(account, serverTest, channelShortcut(7)) +
+    private fun AndroidNames.all() = listOf(account, serverTest, summary, channelShortcut(7)) +
         NotificationReason.entries.map(::channel) + conversations.map(::tag) + conversations.map(::testTag)
 
     @Test fun `no two things have the same name, in any account`() {

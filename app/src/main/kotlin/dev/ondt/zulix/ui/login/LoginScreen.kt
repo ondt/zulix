@@ -10,12 +10,16 @@ import androidx.browser.customtabs.CustomTabsClient
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -30,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -52,12 +57,14 @@ import dev.ondt.zulix.core.api.ExternalAuthMethod
 import dev.ondt.zulix.core.api.ServerSettings
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.content.resolveRealmUrl
+import dev.ondt.zulix.data.Account
 import dev.ondt.zulix.data.LoginException
 import dev.ondt.zulix.data.LoginRepository
 import dev.ondt.zulix.ui.components.FormField
 import dev.ondt.zulix.ui.components.JoinedFields
 import dev.ondt.zulix.ui.components.MainButton
 import dev.ondt.zulix.ui.components.NoSidePadding
+import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.components.PlainSwitch
 import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.SecretField
@@ -76,7 +83,7 @@ data class LoginUiState(val server: ServerSettings? = null, val isBusy: Boolean 
 class LoginViewModel @Inject constructor(private val logins: LoginRepository) : ViewModel() {
     private var server by mutableStateOf<ServerSettings?>(null)
 
-    /** Leaving this screen without a login leaves the app, so there's nowhere to tell. */
+    /** Leaving this screen without a login gives it up, so there's nothing to tell. */
     private val request = ServerRequest(viewModelScope, onFailedUnseen = {})
     val uiState: LoginUiState get() = LoginUiState(server, request.isRunning, request.error)
 
@@ -86,18 +93,31 @@ class LoginViewModel @Inject constructor(private val logins: LoginRepository) : 
     private val _pages = Channel<LoginPage>(Channel.BUFFERED)
     val pages = _pages.receiveAsFlow()
 
+    private val _done = Channel<Account>(Channel.BUFFERED)
+
+    /** The account logged in to. */
+    val done = _done.receiveAsFlow()
+
+    private var hasStarted = false
+
+    /** Goes to the server at [address] by itself, once. */
+    fun start(address: String) {
+        if (!hasStarted) findServer(address)
+        hasStarted = true
+    }
+
     fun findServer(typed: String) = attempt {
         server = logins.findServer(typed)
     }
 
     fun logInWithPassword(username: String, password: String) {
         val server = server ?: return
-        attempt { logins.logInWithPassword(server, username.trim(), password) }
+        attempt { _done.send(logins.logInWithPassword(server, username.trim(), password)) }
     }
 
     fun logInWithApiKey(email: String, apiKey: String) {
         val server = server ?: return
-        attempt { logins.logInWithApiKey(server, email, apiKey) }
+        attempt { _done.send(logins.logInWithApiKey(server, email, apiKey)) }
     }
 
     fun logInWithBrowser(method: ExternalAuthMethod, isPrivate: Boolean) {
@@ -106,7 +126,7 @@ class LoginViewModel @Inject constructor(private val logins: LoginRepository) : 
     }
 
     fun onBrowserResult(redirect: Uri?) {
-        if (LoginRepository.isLoginRedirect(redirect)) attempt { logins.finishBrowserLogin(redirect!!) }
+        if (LoginRepository.isLoginRedirect(redirect)) attempt { _done.send(logins.finishBrowserLogin(redirect!!)) }
     }
 
     fun onNoBrowser(message: String) = attempt { throw LoginException(message) }
@@ -122,13 +142,26 @@ class LoginViewModel @Inject constructor(private val logins: LoginRepository) : 
     }
 }
 
+/** What a login screen has besides the login itself, which depends on where it's shown. */
+class LoginOptions(
+    /** Whose login the server ended. */
+    val again: Account? = null,
+    /** Leaves it without a login. */
+    val onClose: (() -> Unit)? = null,
+    /** To the list of organizations, where there's no other way to them. */
+    val onOthers: (() -> Unit)? = null,
+    /** Asks whether to forget the account that's to log in [again]. */
+    val onRemove: (() -> Unit)? = null,
+)
+
 @Composable
 fun LoginScreen(
-    wasRevoked: Boolean,
     redirect: Uri?,
     onRedirectHandled: () -> Unit,
+    options: LoginOptions = LoginOptions(),
     /** The server's, to start with. */
-    address: String = "",
+    address: String = options.again?.serverAddress.orEmpty(),
+    onDone: (Account) -> Unit = {},
     // Another address starts over, also if a login to another server was begun before.
     viewModel: LoginViewModel = hiltViewModel(key = "login $address"),
 ) {
@@ -138,6 +171,9 @@ fun LoginScreen(
     val browser = rememberLauncherForActivityResult(AuthTabIntent.AuthenticateUserResultContract()) {
         viewModel.onBrowserResult(it.resultUri)
     }
+    if (options.again != null) LaunchedEffect(viewModel) { viewModel.start(address) }
+    val done by rememberUpdatedState(onDone)
+    LaunchedEffect(viewModel) { viewModel.done.collect { done(it) } }
     val noBrowser = stringResource(R.string.login_no_browser)
     LaunchedEffect(viewModel) {
         viewModel.pages.collect { page ->
@@ -160,7 +196,7 @@ fun LoginScreen(
     }
     LoginContent(
         state,
-        wasRevoked,
+        options.again != null,
         canBrowsePrivately,
         viewModel::findServer,
         viewModel::logInWithBrowser,
@@ -168,6 +204,7 @@ fun LoginScreen(
         viewModel::logInWithApiKey,
         viewModel::changeServer,
         address,
+        options,
     )
 }
 
@@ -182,29 +219,60 @@ fun LoginContent(
     onApiKey: (String, String) -> Unit,
     onChangeServer: () -> Unit,
     address: String = "",
+    options: LoginOptions = LoginOptions(),
 ) = Surface {
-    Column(
-        Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Column(Modifier.widthIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            if (state.server == null) {
-                ServerStep(state, wasRevoked, address, onFindServer)
-            } else {
-                MethodStep(state, state.server, canBrowsePrivately, onBrowser, onPassword, onApiKey, onChangeServer)
+    Column(Modifier.fillMaxSize()) {
+        val isAdding = options.onClose != null && options.again == null
+        val hasTitle = isAdding && state.server == null
+        options.onClose?.let { PageTopBar(if (hasTitle) stringResource(R.string.organization_add) else "", it, isForm = true) }
+        val insets = if (options.onClose == null) WindowInsets.safeDrawing else WindowInsets.safeDrawing.withoutTop()
+        Column(
+            Modifier.fillMaxSize().windowInsetsPadding(insets).verticalScroll(rememberScrollState()).padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            // Under a title, the field is where it stays when the keyboard opens.
+            verticalArrangement = if (hasTitle) Arrangement.Top else Arrangement.Center,
+        ) {
+            Column(Modifier.widthIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                if (state.server == null) {
+                    ServerStep(state, wasRevoked, hasTitle, address, onFindServer)
+                    OtherWays(options)
+                } else {
+                    MethodStep(state, state.server, canBrowsePrivately, onBrowser, onPassword, onApiKey, onChangeServer, options)
+                }
             }
         }
     }
 }
 
+private fun WindowInsets.withoutTop() = only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+
+/** What to do instead of logging in again. */
 @Composable
-private fun ServerStep(state: LoginUiState, wasRevoked: Boolean, startAddress: String, onFindServer: (String) -> Unit) {
+private fun OtherWays(options: LoginOptions) {
+    if (options.onOthers == null && options.onRemove == null) return
+    Column(Modifier.offset(x = -TextActionInset)) {
+        options.onOthers?.let { TextAction(stringResource(R.string.organization_others), it) }
+        options.onRemove?.let {
+            val name = options.again?.organization.orEmpty()
+            TextAction(stringResource(R.string.organization_remove, name), it, color = MaterialTheme.colorScheme.error)
+        }
+    }
+}
+
+@Composable
+private fun ServerStep(
+    state: LoginUiState,
+    wasRevoked: Boolean,
+    /** Whether the screen has a title already. */
+    hasTitle: Boolean,
+    startAddress: String,
+    onFindServer: (String) -> Unit,
+) {
     val address = rememberTextFieldState(startAddress)
     fun submit() {
         if (address.text.isNotBlank()) onFindServer(address.text.toString())
     }
-    Text(stringResource(R.string.login_title), style = MaterialTheme.typography.headlineMedium)
+    if (!hasTitle) Text(stringResource(R.string.login_title), style = MaterialTheme.typography.headlineMedium)
     if (wasRevoked && state.error == null) Text(stringResource(R.string.login_revoked))
     FormField(
         address,
@@ -234,12 +302,13 @@ private fun MethodStep(
     onPassword: (String, String) -> Unit,
     onApiKey: (String, String) -> Unit,
     onChangeServer: () -> Unit,
+    options: LoginOptions,
 ) {
     var usesApiKey by rememberSaveable { mutableStateOf(false) }
     var usedBrowser by rememberSaveable { mutableStateOf(false) }
     // What the server says of a password is shown at its field.
     val refusal = (state.error as? ZulipException).takeUnless { usedBrowser }?.let { errorMessage(it) }
-    BackHandler { if (usesApiKey) usesApiKey = false else onChangeServer() }
+    BackHandler(usesApiKey || options.again == null) { if (usesApiKey) usesApiKey = false else onChangeServer() }
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
         OrganizationPicture(server.realmIcon?.let { resolveRealmUrl(server.realmUrl, it) }, 52.dp)
         Column {
@@ -247,11 +316,12 @@ private fun MethodStep(
             Text(server.realmUrl.removePrefix("https://"), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+    if (options.again != null && state.error == null) Text(stringResource(R.string.login_revoked))
     if (state.error != null && refusal == null) RequestError(errorMessage(state.error))
     if (usesApiKey) {
         Text(stringResource(R.string.login_api_key_help), color = MaterialTheme.colorScheme.onSurfaceVariant)
         key("api key") {
-            CredentialsForm(state, refusal, R.string.login_email, R.string.login_api_key) { email, key ->
+            CredentialsForm(state, refusal, R.string.login_email, R.string.login_api_key, options.again?.email.orEmpty()) { email, key ->
                 usedBrowser = false
                 onApiKey(email, key)
             }
@@ -278,6 +348,7 @@ private fun MethodStep(
             refusal,
             if (server.requireEmailFormatUsernames) R.string.login_email else R.string.login_username,
             R.string.login_password,
+            options.again?.email.orEmpty(),
         ) { name, password ->
             usedBrowser = false
             onPassword(name, password)
@@ -285,8 +356,9 @@ private fun MethodStep(
     }
     Column(Modifier.offset(x = -TextActionInset)) {
         TextAction(stringResource(R.string.login_with_api_key), { usesApiKey = true })
-        TextAction(stringResource(R.string.login_other_server), onChangeServer)
+        if (options.again == null) TextAction(stringResource(R.string.login_other_server), onChangeServer)
     }
+    OtherWays(options)
 }
 
 /**
@@ -328,9 +400,10 @@ private fun CredentialsForm(
     refusal: String?,
     @StringRes nameLabel: Int,
     @StringRes secretLabel: Int,
+    startName: String,
     onSubmit: (String, String) -> Unit,
 ) {
-    val name = rememberTextFieldState()
+    val name = rememberTextFieldState(startName)
     val secret = rememberTextFieldState()
     val isComplete = name.text.isNotBlank() && secret.text.isNotBlank()
     fun submit() {

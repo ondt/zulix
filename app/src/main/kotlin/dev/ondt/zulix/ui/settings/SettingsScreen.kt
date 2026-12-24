@@ -23,7 +23,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
@@ -51,8 +50,8 @@ import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
-import dev.ondt.zulix.ui.components.ConfirmDialog
 import dev.ondt.zulix.ui.components.Group
+import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.MainButton
 import dev.ondt.zulix.ui.components.PageTopBar
@@ -61,6 +60,8 @@ import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.home.ChannelTouchSettings
 import dev.ondt.zulix.ui.home.ChannelTouches
+import dev.ondt.zulix.ui.organizations.LocalOrganizations
+import dev.ondt.zulix.ui.organizations.LogOutDialog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -74,12 +75,10 @@ import javax.inject.Inject
 /** Serves Settings and each of its pages; every page gets its own. */
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
-    private val sessions: SessionManager,
     shown: ShownLogin,
     private val pushRegistrar: PushRegistrar,
     accounts: AccountStore,
     private val channelTouchSettings: ChannelTouchSettings,
-    @param:AppScope private val appScope: CoroutineScope,
 ) : ViewModel() {
     private val login = shown.get()
 
@@ -153,11 +152,6 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun retryRegistration() = pushRegistrar.requestRegistration(login.account.key)
-
-    // Logging out closes this screen, so it can't run in this screen's scope.
-    fun logOut() {
-        appScope.launch { sessions.logOut(login.account.key) }
-    }
 }
 
 /**
@@ -172,13 +166,15 @@ fun SettingsScreen(onBack: () -> Unit, onNavigate: (Screen) -> Unit, viewModel: 
     val progress by viewModel.registrationProgress.collectAsStateWithLifecycle()
     val areAllowed = rememberNotificationsAllowed()
     val context = LocalContext.current
+    val organizations = LocalOrganizations.current
     account?.let {
         SettingsContent(
             it,
             realm,
             onBack,
             onNavigate,
-            viewModel::logOut,
+            onLogOut = { organizations?.logOut(it) },
+            organization = organizations?.name,
             pushProblem = pushProblem(it, areAllowed, progress),
             isRegistering = progress == RegistrationProgress.RUNNING,
             onRetryPush = viewModel::retryRegistration,
@@ -206,32 +202,39 @@ fun SettingsContent(
     onOpenAndroidSettings: () -> Unit = {},
     draftCount: Int = 0,
     showsDebug: Boolean = false,
+    /** What the organization is called where there are others, or null. */
+    organization: String? = null,
 ) {
     var isConfirming by remember { mutableStateOf(false) }
     SettingsPage(stringResource(R.string.settings), onBack) {
         PartVisibility(pushProblem?.let { it to account.push?.error }) { (problem, error) ->
             PushProblemCard(problem, error, isRegistering, onRetryPush, onOpenAndroidSettings)
         }
-        Group {
-            val self = realm?.users?.get(account.userId)
+        val logOut = @Composable {
             GroupRow(
-                lead = { Avatar(self?.avatarUrl?.let { absoluteUrl(it) }, 56.dp) },
-                below = {
-                    Column {
-                        Text(account.email)
-                        Text(account.serverAddress)
-                    }
-                },
-            ) { Text(self?.name ?: account.email, style = MaterialTheme.typography.titleLarge) }
+                organization?.let { stringResource(R.string.organization_log_out, it) } ?: stringResource(R.string.settings_log_out),
+                icon = R.drawable.ic_symbol_logout,
+                color = MaterialTheme.colorScheme.error,
+                onClick = { isConfirming = true },
+            )
         }
-
-        Group {
+        val add = @Composable {
+            GroupRow(
+                stringResource(R.string.organization_add),
+                icon = R.drawable.ic_symbol_add,
+                onClick = { onNavigate(Screen.AddOrganization()) },
+            )
+        }
+        val accountSettings = @Composable {
             GroupRow(
                 stringResource(R.string.settings_account),
                 icon = R.drawable.ic_symbol_manage_accounts,
-                summary = stringResource(R.string.settings_account_summary),
+                summary = organization?.let { stringResource(R.string.settings_account_summary_in, it) }
+                    ?: stringResource(R.string.settings_account_summary),
                 onClick = { onNavigate(Screen.AccountSettings) },
             )
+        }
+        val appSettings = @Composable {
             GroupRow(
                 stringResource(R.string.settings_app),
                 icon = R.drawable.ic_symbol_smartphone,
@@ -239,8 +242,7 @@ fun SettingsContent(
                 onClick = { onNavigate(Screen.AppSettings) },
             )
         }
-
-        Group {
+        val about = @Composable {
             GroupRow(
                 stringResource(R.string.settings_about),
                 icon = R.drawable.ic_symbol_info,
@@ -248,43 +250,64 @@ fun SettingsContent(
                 onClick = { onNavigate(Screen.About) },
             )
         }
-
-        if (showsDebug) {
+        if (organization == null) {
+            Group { You(account, realm) }
             Group {
-                GroupRow(
-                    stringResource(R.string.debug),
-                    icon = R.drawable.ic_symbol_bug_report,
-                    summary = stringResource(R.string.debug_summary),
-                    onClick = { onNavigate(Screen.Debug) },
-                )
+                accountSettings()
+                appSettings()
             }
-        }
-
-        Group {
-            GroupRow(
-                stringResource(R.string.settings_log_out),
-                icon = R.drawable.ic_symbol_logout,
-                color = MaterialTheme.colorScheme.error,
-                onClick = { isConfirming = true },
-            )
+            Group { about() }
+            if (showsDebug) Group { DebugRow(onNavigate) }
+            Group {
+                add()
+                logOut()
+            }
+        } else {
+            GroupHeading(organization)
+            Group {
+                You(account, realm)
+                accountSettings()
+                logOut()
+            }
+            GroupHeading(stringResource(R.string.settings_all_organizations))
+            Group {
+                appSettings()
+                about()
+                if (showsDebug) DebugRow(onNavigate)
+                add()
+            }
         }
     }
     if (isConfirming) {
-        ConfirmDialog(
-            stringResource(R.string.settings_log_out_title),
-            stringResource(R.string.settings_log_out),
-            {
-                isConfirming = false
-                onLogOut()
-            },
-            { isConfirming = false },
-            isDestructive = true,
-        ) {
-            Text(stringResource(R.string.settings_log_out_confirm, account.serverAddress))
-            if (draftCount > 0) Text(pluralStringResource(R.plurals.settings_log_out_drafts, draftCount, draftCount))
+        LogOutDialog(account, organization, draftCount = { draftCount }, onDismiss = { isConfirming = false }) {
+            isConfirming = false
+            onLogOut()
         }
     }
 }
+
+/** Who you are, in which organization. */
+@Composable
+private fun You(account: Account, realm: RealmState?) {
+    val self = realm?.users?.get(account.userId)
+    GroupRow(
+        lead = { Avatar(self?.avatarUrl?.let { absoluteUrl(it) }, 56.dp) },
+        below = {
+            Column {
+                Text(account.email)
+                Text(account.serverAddress)
+            }
+        },
+    ) { Text(self?.name ?: account.email, style = MaterialTheme.typography.titleLarge) }
+}
+
+@Composable
+private fun DebugRow(onNavigate: (Screen) -> Unit) = GroupRow(
+    stringResource(R.string.debug),
+    icon = R.drawable.ic_symbol_bug_report,
+    summary = stringResource(R.string.debug_summary),
+    onClick = { onNavigate(Screen.Debug) },
+)
 
 /** Why push notifications don't reach this phone, most pressing first. */
 enum class PushProblem { BLOCKED, FAILED, MISSING }

@@ -51,6 +51,7 @@ import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.home.ConversationPath
 import dev.ondt.zulix.ui.home.composeDirectNames
 import dev.ondt.zulix.ui.home.nameStyle
+import dev.ondt.zulix.ui.organizations.LocalWayBack
 import dev.ondt.zulix.ui.toScreen
 import kotlinx.coroutines.flow.first
 
@@ -132,6 +133,7 @@ internal fun FeedBox(
         LaunchedEffect(writing.box.state.asksForTime) { if (writing.box.state.asksForTime) writing.stopAsking() }
         return
     }
+    val wayBack = LocalWayBack.current
     val obstacle = realm.obstacle(to, writing.text.markdown, isEmpty)
     val hasOthers = remember(messages, to) { to != null && messages.any { it.conversation != to } }
     val isQuoting by writing.isQuoting.collectAsStateWithLifecycle()
@@ -144,7 +146,10 @@ internal fun FeedBox(
         to,
         obstacle,
         writingNotices(writing, realm, obstacle, hasOthers, isPartial = viewModel.narrow.isPartial && writing.showsRecipient, go),
-        writing::send,
+        onSend = {
+            writing.send(it)
+            wayBack?.onDismiss?.invoke()
+        },
         drafts,
         remember(realm.scheduledMessages, to) { if (to == null) 0 else realm.scheduledIn(to).size },
         open,

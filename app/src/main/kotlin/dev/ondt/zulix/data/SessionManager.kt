@@ -66,6 +66,9 @@ sealed interface SessionState {
 
         /** What screens belong to: another login, or one that starts over, gets new ones. */
         val key get() = account.credentials to generation
+
+        /** The same as [key], for the state Android keeps of the screens. It doesn't tell the login. */
+        val screensKey = AccountKey("${account.realmUrl} ${account.apiKey} $generation", account.userId).id
     }
 }
 
@@ -328,7 +331,10 @@ class SessionManager @Inject constructor(
         appScope.launch { withTimeoutOrNull(10.seconds) { login.session.deleteQueues(queueIds) } }
     }
 
-    /** Logs out of the account, here even if the server can't be reached. Which one is open can change while you confirm it. */
+    /**
+     * Logs out of the account, here even if the server can't be reached, or forgets it if the login is over already. Which one is
+     * open can change while you confirm it.
+     */
     suspend fun logOut(key: AccountKey) {
         debugOptions.endSimulation() // so that the server hears of it
         withContext(NonCancellable) {

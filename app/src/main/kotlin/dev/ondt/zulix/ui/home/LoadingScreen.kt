@@ -41,6 +41,7 @@ import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.FadeVisibility
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.errorMessage
+import dev.ondt.zulix.ui.organizations.LocalOrganizations
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlin.time.Duration.Companion.seconds
@@ -104,7 +105,8 @@ internal fun WithLoadingScreen(
 
 /**
  * Only the loading indicator, in the center of the screen, and under it what it waits for or the [error]. If it takes
- * long or fails, also a way to Settings at the bottom, to log out or to end a simulated network.
+ * long or fails, also a way to Settings at the bottom, to log out or to end a simulated network. With another
+ * organization logged in, it's the way to that instead, whose Settings have the network too.
  *
  * The indicator and the line under it stay where they are as these change. Where the text is too tall for the room above
  * the button, it scrolls.
@@ -142,7 +144,17 @@ private fun LoadingScreen(serverAddress: String, error: Throwable?, offersSettin
                     StartupTasks(fallback = if (error == null) stringResource(R.string.connecting, serverAddress) else null)
                 }
                 FadeVisibility(offersSettings) {
-                    TextAction(stringResource(R.string.settings), onOpenSettings, Modifier.padding(bottom = 16.dp))
+                    val organizations = LocalOrganizations.current
+                    val other = organizations?.list?.previous
+                    if (other == null) {
+                        TextAction(stringResource(R.string.settings), onOpenSettings, Modifier.padding(bottom = 16.dp))
+                    } else {
+                        TextAction(
+                            stringResource(R.string.organization_back_to, organizations.list.nameOf(other)),
+                            { organizations.open(other.key) },
+                            Modifier.padding(bottom = 16.dp),
+                        )
+                    }
                 }
             }
         }

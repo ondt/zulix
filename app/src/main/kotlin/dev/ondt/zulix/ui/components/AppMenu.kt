@@ -46,6 +46,8 @@ class MenuAction(
     val end: (@Composable () -> Unit)? = null,
     /** Which of the menu's groups it's in, for a menu that has several. */
     val group: Int = 0,
+    /** It deletes something or logs you out, so it's red. */
+    val isDestructive: Boolean = false,
     val onClick: () -> Unit,
 )
 
@@ -84,6 +86,11 @@ private fun ActionItem(action: MenuAction, shape: Shape, onDismiss: () -> Unit) 
     },
     leadingIcon = { AppIcon(action.icon, size = MenuDefaults.LeadingIconSize) },
     enabled = action.isEnabled,
+    colors = if (action.isDestructive) {
+        with(MaterialTheme.colorScheme) { MenuDefaults.itemColors(textColor = error, leadingIconColor = error) }
+    } else {
+        MenuDefaults.itemColors()
+    },
 )
 
 /** Material's own place for what's at the end gets only the room a long label leaves. Here the label wraps instead. */

@@ -20,6 +20,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import dagger.hilt.android.AndroidEntryPoint
+import dev.ondt.zulix.data.AccountStore
 import dev.ondt.zulix.data.LauncherIcons
 import dev.ondt.zulix.data.LoginRepository
 import dev.ondt.zulix.data.SessionManager
@@ -34,6 +35,8 @@ import dev.ondt.zulix.ui.LaunchRequest
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.ZulixApp
 import dev.ondt.zulix.ui.components.showNavigationButtonsPlainly
+import dev.ondt.zulix.ui.organizations.SwitchNote
+import dev.ondt.zulix.ui.organizations.SwitchNotes
 import dev.ondt.zulix.ui.theme.SavedLooks
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -43,6 +46,10 @@ class ZulixActivity : ComponentActivity() {
     @Inject lateinit var sessions: SessionManager
 
     @Inject lateinit var shown: ShownLogin
+
+    @Inject lateinit var accounts: AccountStore
+
+    @Inject lateinit var notes: SwitchNotes
 
     @Inject lateinit var userInput: UserInput
 
@@ -150,9 +157,14 @@ class ZulixActivity : ComponentActivity() {
         }
         coming = asked
         lifecycleScope.launch {
-            sessions.open(owner.account)
+            val before = accounts.open()
+            val isOpen = sessions.open(owner.account)
             // Another one may have come meanwhile.
             if (coming !== asked) return@launch
+            val hasTarget = asked.conversation != null || asked.screen != null
+            if (hasTarget && isOpen && before != null && before.key != owner.account && !before.hasEnded) {
+                notes.tell(SwitchNote.Opened(owner.account, before.key))
+            }
             coming = null
             request = asked
         }
@@ -169,8 +181,8 @@ class ZulixActivity : ComponentActivity() {
         return when {
             redirect != null -> LaunchRequest(loginRedirect = redirect)
 
-            // Without an account, there's no telling whose it is.
-            owner == null || (conversation == null && channel == null) -> null
+            // Without an account, there's no telling whose it is. With only that, it's to open the organization.
+            owner == null -> null
 
             else -> LaunchRequest(conversation, screen = channel, owner = owner)
         }

@@ -5,8 +5,11 @@ import android.os.SystemClock
 import android.widget.Toast
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -67,6 +70,8 @@ import dev.ondt.zulix.ui.compose.rememberBarsAround
 import dev.ondt.zulix.ui.compose.screenAround
 import dev.ondt.zulix.ui.feed.FeedScreen
 import dev.ondt.zulix.ui.feed.addToHomeScreenAction
+import dev.ondt.zulix.ui.organizations.AboveWayBack
+import dev.ondt.zulix.ui.organizations.LocalWayBack
 import dev.ondt.zulix.ui.search.searchHereAction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -141,7 +146,12 @@ fun ChannelScreen(
                 val side = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
                 Box(with(switching) { Modifier.changing(index, side) }.padding(top).consumeWindowInsets(top).nestedScroll(still)) {
                     if (index == TOPICS) {
-                        ChannelTopicsScreen(channelId, onNavigate, page)
+                        val bar = WindowInsets.navigationBars.asPaddingValues()
+                        AboveWayBack(below = bar::calculateBottomPadding) {
+                            // The note is above the navigation bar already.
+                            val free = if (LocalWayBack.current == null) Modifier else Modifier.consumeWindowInsets(bar)
+                            Box(free) { ChannelTopicsScreen(channelId, onNavigate, page) }
+                        }
                     } else {
                         FeedScreen(feed, onBack, onNavigate, onReplace, page)
                     }

@@ -178,7 +178,9 @@ class AccountStore @Inject constructor(private val store: DataStore<StoredState>
 
     /** Remembers a mention or direct message, unless the account is open, which shows it. */
     suspend fun addNews(account: Account, messageId: Long) {
-        store.updateData { state -> if (state.openKey == account.key) state else state.changing(account) { it.copy(news = it.news + messageId) } }
+        store.updateData { state ->
+            if (state.openKey == account.key) state else state.changing(account) { it.copy(news = it.news + messageId) }
+        }
     }
 
     /** Once those messages were read somewhere. */

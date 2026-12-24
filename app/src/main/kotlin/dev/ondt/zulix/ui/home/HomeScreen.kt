@@ -2,6 +2,9 @@ package dev.ondt.zulix.ui.home
 
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -43,15 +46,24 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.isOutOfBounds
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -108,6 +120,8 @@ import dev.ondt.zulix.ui.feed.StatusEmojiView
 import dev.ondt.zulix.ui.feed.namesWithStatus
 import dev.ondt.zulix.ui.feed.statusEmojiOf
 import dev.ondt.zulix.ui.morphSpot
+import dev.ondt.zulix.ui.organizations.LocalOrganizations
+import dev.ondt.zulix.ui.organizations.OrganizationsUi
 import dev.ondt.zulix.ui.rememberMorphSpot
 import dev.ondt.zulix.ui.rememberTabSwitch
 import dev.ondt.zulix.ui.scheduled.ScheduledScreen
@@ -125,6 +139,8 @@ fun HomeScreen(
     serverAddress: String,
     onNavigate: (Screen) -> Unit,
     isCurrent: Boolean = true,
+    /** Whether you're back in the organization, asked once. Then it's not on More, from where you left it. */
+    isReturn: () -> Boolean = { false },
     viewModel: HomeViewModel = hiltViewModel(),
 ) = WithLoadingScreen(viewModel, serverAddress, onNavigate) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -135,6 +151,7 @@ fun HomeScreen(
     HomeContent(
         state, layout ?: return@WithLoadingScreen, status, viewModel.presence, lists, onNavigate,
         backEnabled = isCurrent,
+        isReturn = isReturn,
         draftCount = draftCount,
         drafts = { DraftsScreen(from = null, onBack = null, onNavigate, onOpen = { onNavigate(it.toScreen()) }) },
         scheduled = { ScheduledScreen(onBack = null, onOpen = { onNavigate(it.toScreen()) }) },
@@ -175,6 +192,7 @@ fun HomeContent(
     lists: ChannelListState,
     onNavigate: (Screen) -> Unit,
     backEnabled: Boolean = true,
+    isReturn: () -> Boolean = { false },
     draftCount: Int = 0,
     drafts: @Composable () -> Unit = {},
     scheduled: @Composable () -> Unit = {},
@@ -182,6 +200,15 @@ fun HomeContent(
 ) {
     val tabs = layout.tabs
     var chosen by rememberSaveable { mutableStateOf<HomeView?>(null) }
+    // The tab before More.
+    var before by rememberSaveable { mutableStateOf<HomeView?>(null) }
+    var hasGoneBack by remember { mutableStateOf(false) }
+    // Decided before the first frame, so that More doesn't show first.
+    val goesBack = remember { isReturn() && chosen == HomeView.MORE }
+    if (goesBack && !hasGoneBack) {
+        chosen = before
+        hasGoneBack = true
+    }
     // The one it opened on stays the start: fresh data with another home view doesn't take the tab
     // you're looking at away.
     val homeView = state?.realm?.settings?.homeView
@@ -201,6 +228,7 @@ fun HomeContent(
         Modifier.screenAround(bars),
         bottomBar = {
             HomeNavigation(tabs, view, state, Modifier.goneBehindBox(bars)) { tab ->
+                if (tab == HomeView.MORE && view != tab) before = view
                 if (tab == view) reselected.tryEmit(tab) else chosen = tab
             }
         },
@@ -428,26 +456,74 @@ private fun HomeNavigation(
         val sides = insets.calculateStartPadding(direction) + insets.calculateEndPadding(direction)
         val sizes = tabSizes(labels.map { it.second }, maxWidth - sides)
         // Not Material's surfaceContainer: messages and groups have it, and would run into the bar.
+        val organizations = LocalOrganizations.current?.takeIf { it.list.hasSeveral }
+        val switchLabel = stringResource(R.string.organization_switch)
         ShortNavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
             // The bar makes all its items equally wide, so it gets one: this row of all the tabs.
             Row {
                 labels.forEachIndexed { index, (tab, label) ->
+                    val isMore = tab == HomeView.MORE
                     ShortNavigationBarItem(
                         selected = tab == selected,
                         onClick = { onSelect(tab) },
                         icon = {
-                            BadgedBox(badge = { CountBadge(state.unreadIn(tab)) }) {
+                            BadgedBox(
+                                badge = { if (isMore) NewsDot(organizations?.list?.hasNews == true) else CountBadge(state.unreadIn(tab)) },
+                            ) {
                                 AppIcon(if (tab == selected) tab.selectedIcon else tab.icon)
                             }
                         },
                         label = {
                             CompositionLocalProvider(LocalDensity provides sizes.density) { Text(label, maxLines = 1, softWrap = false) }
                         },
-                        modifier = Modifier.weight(sizes.widths[index].value).fillMaxHeight(),
+                        modifier = Modifier.weight(sizes.widths[index].value).fillMaxHeight().then(
+                            if (isMore && organizations != null) Modifier.onHold(switchLabel, organizations.openList) else Modifier,
+                        ),
                     )
                 }
             }
         }
+    }
+}
+
+/** That there's a mention or direct message in another organization. */
+@Composable
+private fun NewsDot(isShown: Boolean) {
+    if (!isShown) return
+    val description = stringResource(R.string.organization_news)
+    Badge(Modifier.semantics { contentDescription = description }, containerColor = MaterialTheme.colorScheme.primary)
+}
+
+/** Material's item has no long press. This takes the press from it once it's held, and TalkBack offers it as an action. */
+@Composable
+private fun Modifier.onHold(label: String, action: () -> Unit): Modifier {
+    val haptics = LocalHapticFeedback.current
+    val current by rememberUpdatedState(action)
+    return pointerInput(Unit) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            // Null once it's held.
+            val ended = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                while (true) {
+                    val press = awaitPointerEvent(PointerEventPass.Initial).changes.find { it.id == down.id }
+                    if (press == null || !press.pressed || press.isOutOfBounds(size, extendedTouchPadding)) break
+                }
+            }
+            if (ended != null) return@awaitEachGesture
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            current()
+            do {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                event.changes.forEach { it.consume() }
+            } while (event.changes.any { it.pressed })
+        }
+    }.semantics {
+        customActions = listOf(
+            CustomAccessibilityAction(label) {
+                current()
+                true
+            },
+        )
     }
 }
 
@@ -492,7 +568,10 @@ private fun MoreTab(
     onOpen: (HomeView) -> Unit,
     onNavigate: (Screen) -> Unit,
 ) = Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(top = 4.dp)) {
-    state?.realm?.let { YourRow(it) }
+    Group {
+        state?.realm?.let { YourRow(it) }
+        LocalOrganizations.current?.takeIf { it.list.hasSeveral }?.let { OrganizationRow(it) }
+    }
     Group {
         for (view in layout.onlyUnderMore(HomeView.choosable)) {
             GroupRow(
@@ -522,6 +601,28 @@ private fun MoreTab(
     Spacer(Modifier.height(noticeRoom(hasButton = true)))
 }
 
+/** The open organization, which opens the list of all. */
+@Composable
+private fun OrganizationRow(organizations: OrganizationsUi) {
+    val account = organizations.list.find(organizations.list.open) ?: return
+    GroupRow(
+        onClick = organizations.openList,
+        onClickLabel = stringResource(R.string.organization_switch),
+        lead = { AppIcon(R.drawable.ic_symbol_domain) },
+        below = if (account.realmName.isBlank()) {
+            null
+        } else {
+            { Text(account.serverAddress, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        },
+        end = {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                NewsDot(organizations.list.hasNews)
+                AppIcon(R.drawable.ic_symbol_unfold_more)
+            }
+        },
+    ) { Text(account.organization, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+}
+
 /** Opens your card, as a tap on anyone's picture does. */
 @Composable
 private fun YourRow(realm: RealmState) {
@@ -530,21 +631,19 @@ private fun YourRow(realm: RealmState) {
     // Known without asking the server who is around.
     val presence = Presence(emptyMap(), self.id, realm.settings.isPresenceShared).of(self)
     val statusText = realm.statusText(self.id)
-    Group {
-        GroupRow(
-            onClick = { openPerson(self.id, null) },
-            verticalAlignment = ListItemDefaults.verticalAlignment(),
-            lead = {
-                WithPresence({ presence }, MaterialTheme.colorScheme.surfaceContainer) {
-                    Avatar(self.avatarUrl?.let { absoluteUrl(it) }, 40.dp)
-                }
-            },
-            below = if (statusText.isEmpty()) null else ({ Text(statusText, maxLines = 2, overflow = TextOverflow.Ellipsis) }),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(self.name, Modifier.weight(1f, fill = false), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                realm.statusEmojiOf(self.id)?.let { StatusEmojiView(it) }
+    GroupRow(
+        onClick = { openPerson(self.id, null) },
+        verticalAlignment = ListItemDefaults.verticalAlignment(),
+        lead = {
+            WithPresence({ presence }, MaterialTheme.colorScheme.surfaceContainer) {
+                Avatar(self.avatarUrl?.let { absoluteUrl(it) }, 40.dp)
             }
+        },
+        below = if (statusText.isEmpty()) null else ({ Text(statusText, maxLines = 2, overflow = TextOverflow.Ellipsis) }),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(self.name, Modifier.weight(1f, fill = false), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            realm.statusEmojiOf(self.id)?.let { StatusEmojiView(it) }
         }
     }
 }

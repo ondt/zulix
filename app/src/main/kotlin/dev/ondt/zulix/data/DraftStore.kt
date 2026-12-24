@@ -127,6 +127,13 @@ class DraftStores internal constructor(
     suspend fun open(account: AccountKey, api: ZulipApi): DraftStore =
         DraftStore(store, appScope, isVisible, account, FileUploads(context, appScope, account, api, io)).also { it.load() }
 
+    /** How many [account] has, by the file, which has them a moment after they're written. */
+    suspend fun count(account: AccountKey): Int = try {
+        store.data.first().accounts[account.name].orEmpty().size
+    } catch (_: IOException) {
+        0
+    }
+
     /** Deletes what's kept for [account], after closing it. Throws an [IOException] if something stays. */
     suspend fun delete(account: AccountKey) {
         try {

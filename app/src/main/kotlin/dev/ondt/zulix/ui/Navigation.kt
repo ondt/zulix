@@ -78,6 +78,12 @@ sealed interface Screen : NavKey {
         val suggestsOne: Boolean,
     ) : Screen
 
+    /**
+     * The login to another organization, at [address] if given. [again] is the id of an account whose login has ended, to
+     * log in to again.
+     */
+    @Serializable data class AddOrganization(val address: String = "", val again: String? = null) : Screen
+
     /** Settings' first page, which opens the ones below. */
     @Serializable data object Settings : Screen
 

@@ -15,6 +15,7 @@ import javax.inject.Inject
 
 class LoginException(message: String) : Exception(message)
 
+/** Every login returns the account, which is open by then. */
 class LoginRepository @Inject constructor(
     private val api: ZulipPublicApi,
     private val httpClient: HttpClient,
@@ -29,14 +30,16 @@ class LoginRepository @Inject constructor(
         return settings
     }
 
-    suspend fun logInWithPassword(server: ServerSettings, username: String, password: String) {
+    suspend fun logInWithPassword(server: ServerSettings, username: String, password: String): Account {
         val result = api.fetchApiKey(server.realmUrl, username, password)
-        sessions.logIn(Account(server.realmUrl, result.email, result.apiKey, result.userId, server.realmName))
+        return logIn(Account(server.realmUrl, result.email, result.apiKey, result.userId, server.realmName))
     }
 
     /** For when the server's other login methods don't work on this phone. */
-    suspend fun logInWithApiKey(server: ServerSettings, email: String, apiKey: String) =
-        sessions.logIn(verifyApiKey(server, email.trim(), apiKey.trim()))
+    suspend fun logInWithApiKey(server: ServerSettings, email: String, apiKey: String): Account =
+        logIn(verifyApiKey(server, email.trim(), apiKey.trim()))
+
+    private suspend fun logIn(account: Account) = account.also { sessions.logIn(it) }
 
     internal suspend fun verifyApiKey(server: ServerSettings, email: String, apiKey: String): Account {
         val user = ZulipApi(httpClient, Credentials(server.realmUrl, email, apiKey)).ownUser()
@@ -56,7 +59,7 @@ class LoginRepository @Inject constructor(
     }
 
     /** Handles `zulip://login?…`, where the server sends the browser at the end. */
-    suspend fun finishBrowserLogin(redirect: Uri) {
+    suspend fun finishBrowserLogin(redirect: Uri): Account {
         val pending = accounts.pendingLogin() ?: throw LoginException("That login was already used. Please try again.")
         val realm = redirect.getQueryParameter("realm").orEmpty()
         val encryptedKey = redirect.getQueryParameter("otp_encrypted_api_key").orEmpty()
@@ -67,7 +70,7 @@ class LoginRepository @Inject constructor(
         }
         val apiKey = decryptApiKey(encryptedKey, pending.oneTimePad)
             ?: throw LoginException("The server sent back an unreadable key. Please try again.")
-        sessions.logIn(Account(pending.realmUrl, email, apiKey, userId, pending.realmName))
+        return logIn(Account(pending.realmUrl, email, apiKey, userId, pending.realmName))
     }
 
     companion object {
