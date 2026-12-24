@@ -34,6 +34,11 @@ data class Unreads(
     val ids: Set<Long> get() = conversationOf.keys
     fun count(conversation: Conversation) = byConversation[conversation]?.size ?: 0
     fun ids(conversation: Conversation): Set<Long> = byConversation[conversation] ?: emptySet()
+
+    /** The oldest unread message of a channel. */
+    fun firstIn(channelId: Int): Long? =
+        byConversation.filterKeys { (it as? Conversation.Topic)?.channelId == channelId }.values.flatten().minOrNull()
+
     fun hasMention(conversation: Conversation) = conversation in mentioned
 
     /** The newest unread message of each conversation with any, kept as they change, so sorting by it costs no scan. */

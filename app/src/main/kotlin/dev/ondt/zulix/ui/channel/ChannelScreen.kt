@@ -1,6 +1,7 @@
 package dev.ondt.zulix.ui.channel
 
 import android.content.Context
+import android.os.SystemClock
 import android.widget.Toast
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -21,6 +22,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -52,6 +54,8 @@ import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.AppMenu
 import dev.ondt.zulix.ui.components.ChannelBarTitle
+import dev.ondt.zulix.ui.components.FirstShown
+import dev.ondt.zulix.ui.components.LocalFirstShown
 import dev.ondt.zulix.ui.components.MenuAction
 import dev.ondt.zulix.ui.components.barTitle
 import dev.ondt.zulix.ui.compose.LocalBarsAround
@@ -63,18 +67,22 @@ import dev.ondt.zulix.ui.feed.FeedScreen
 import dev.ondt.zulix.ui.feed.addToHomeScreenAction
 import dev.ondt.zulix.ui.search.searchHereAction
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * A channel's topics and its feed, two views of one screen, side by side below one top bar. You switch between them
  * with a swipe or with the [ViewSwitch] in the bar. That isn't a step to go back from, so back leaves the channel from
- * either view, and each view keeps its scroll position. The other view isn't there at all until a swipe or a tap brings
- * it in. Once you've been in both, the closed one stays, hidden and stopped: building it again would hold up every
- * swipe. A channel with only the general chat has no topics to list, so it shows only the feed.
+ * either view, and each view keeps its scroll position. A channel with only the general chat has no topics to list, so
+ * it shows only the feed.
+ *
+ * The other view is built, out of sight, a moment after the open one has settled: a swipe or a tap would have to wait for
+ * it otherwise. It asks the server nothing until it first shows. Once closed again, it stays, but stopped.
  */
 @Composable
 fun ChannelScreen(
@@ -91,13 +99,18 @@ fun ChannelScreen(
         return
     }
     val pager = rememberPagerState(if (startWithTopics) TOPICS else FEED) { 2 }
-    val pages = remember(pager) { List(2) { ChannelPage(pager, it) } }
+    val still = remember { Stillness() }
+    val pages = rememberPages(pager, still)
     var hasBoth by remember(pager) { mutableStateOf(false) }
-    LaunchedEffect(pager) {
-        val start = pager.settledPage
-        snapshotFlow { pager.currentPage }.first { it != start }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(pager, lifecycle) {
+        // Not before the channel has opened and shows something.
+        lifecycle.currentStateFlow.first { it == Lifecycle.State.RESUMED }
+        delay(BUILD_AFTER)
+        still.await()
         hasBoth = true
     }
+    pages.forEach { page -> LaunchedEffect(page) { page.watch() } }
     val bars = rememberBarsAround()
     Scaffold(
         Modifier.screenAround(bars),
@@ -115,10 +128,14 @@ fun ChannelScreen(
             overscrollEffect = null,
         ) { index ->
             val page = pages[index]
-            val owner = rememberLifecycleOwner(if (page.isShown) Lifecycle.State.RESUMED else Lifecycle.State.CREATED)
-            CompositionLocalProvider(LocalLifecycleOwner provides owner, LocalBarsAround provides bars) {
+            val owner = rememberLifecycleOwner(page.lifecycle)
+            CompositionLocalProvider(
+                LocalLifecycleOwner provides owner,
+                LocalBarsAround provides bars,
+                LocalFirstShown provides page.firstShown,
+            ) {
                 // The pager itself goes up to the top, as it cuts off what's outside it.
-                Box(Modifier.padding(top).consumeWindowInsets(top).nestedScroll(KeepSideways)) {
+                Box(Modifier.padding(top).consumeWindowInsets(top).nestedScroll(still)) {
                     if (index == TOPICS) {
                         ChannelTopicsScreen(channelId, onNavigate, page)
                     } else {
@@ -218,7 +235,12 @@ internal val PagerState.position get() = (currentPage + currentPageOffsetFractio
 
 /** One of a channel's two views, for the screen that draws it, and what that gives the top bar above both. */
 @Stable
-class ChannelPage internal constructor(private val pager: PagerState, private val index: Int) {
+class ChannelPage internal constructor(
+    private val pager: PagerState,
+    private val index: Int,
+    private val still: Stillness,
+    hasShown: Boolean = false,
+) {
     /** What the view leaves out or sorts differently, in words, or nothing. */
     var filters: String by mutableStateOf("")
 
@@ -233,17 +255,84 @@ class ChannelPage internal constructor(private val pager: PagerState, private va
     /** Whether any of this view shows: it's open, or a swipe has brought some of it in. */
     internal val isShown: Boolean by derivedStateOf { pager.currentPage == index || pager.currentPageOffsetFraction != 0f }
 
+    /** Whether any of this view has shown since the channel was opened, also before you went on from there and came back. */
+    var hasShown by mutableStateOf(hasShown || isShown)
+        private set
+
+    /** Whether any of it has shown since it was built. */
+    internal val firstShown = FirstShown().apply { if (isShown) come() }
+
+    private var isBuilt by mutableStateOf(false)
+
+    /** All of the view that would show is laid out. */
+    internal fun onBuilt() {
+        isBuilt = true
+    }
+
+    /** A view that hasn't shown yet is kept current, so that it comes in as if it had only opened then. */
+    internal val lifecycle: Lifecycle.State
+        get() = when {
+            isShown -> Lifecycle.State.RESUMED
+            firstShown.hasCome || (hasShown && isBuilt) -> Lifecycle.State.CREATED
+            else -> Lifecycle.State.STARTED
+        }
+
+    internal suspend fun watch() {
+        untilShown()
+        firstShown.come()
+        hasShown = true
+    }
+
+    /** Building goes on only while nothing moves, or it would take the time of frames you see. */
+    internal suspend fun untilStill() = still.await()
+
     /** For something to tell you that would go unseen in a closed view. */
     suspend fun untilShown() {
         snapshotFlow { isShown }.first { it }
     }
 }
 
+/** Which of the views have shown is kept while you're elsewhere, like where they were scrolled to. */
+@Composable
+private fun rememberPages(pager: PagerState, still: Stillness): List<ChannelPage> {
+    val saver = remember(pager, still) {
+        listSaver<List<ChannelPage>, Boolean>(
+            save = { pages -> pages.map { it.hasShown } },
+            restore = { shown -> shown.mapIndexed { index, hasShown -> ChannelPage(pager, index, still, hasShown) } },
+        )
+    }
+    return rememberSaveable(pager, still, saver = saver) { List(2) { ChannelPage(pager, it, still) } }
+}
+
 /**
  * Something in a view that scrolls sideways itself, such as a wide code block, keeps what's left of a swipe at its
  * end. Otherwise that would go on into the other view.
+ *
+ * Also knows when nothing scrolls.
  */
-private object KeepSideways : NestedScrollConnection {
+internal class Stillness : NestedScrollConnection {
+    private var lastMoved = 0L
+
+    suspend fun await() {
+        while (true) {
+            val left = STILL_AFTER - (SystemClock.uptimeMillis() - lastMoved)
+            if (left <= 0) return
+            delay(left)
+        }
+    }
+
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        lastMoved = SystemClock.uptimeMillis()
+        return Offset.Zero
+    }
+
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) = Offset(available.x, 0f)
     override suspend fun onPostFling(consumed: Velocity, available: Velocity) = Velocity(available.x, 0f)
+
+    private companion object {
+        const val STILL_AFTER = 200L
+    }
 }
+
+/** From when the channel has opened until its other view is built. */
+private val BUILD_AFTER = 300.milliseconds

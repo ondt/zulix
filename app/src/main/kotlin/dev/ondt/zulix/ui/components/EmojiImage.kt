@@ -68,6 +68,7 @@ fun EmojiImage(
     isCustom: Boolean = false,
 ) = BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
     val context = LocalContext.current
+    val shown = LocalFirstShown.current
     val pixels = minOf(constraints.maxWidth, constraints.maxHeight).takeIf { it in 1 until Constraints.Infinity } ?: 0
     val customUrl = urls.singleOrNull()?.takeIf { isCustom && pixels > EmojiOriginals.SERVER_SIZE }
     val originals = remember(context) { EmojiOriginalStore.get(context) }
@@ -76,7 +77,10 @@ fun EmojiImage(
     if (customUrl != null) {
         val isOpen by originals.isOpen
         val isUnmetered by originals.isUnmetered.collectAsState()
-        LaunchedEffect(customUrl, pixels, original, isOpen, isUnmetered) { originals.onDrawn(customUrl, pixels) }
+        LaunchedEffect(customUrl, pixels, original, isOpen, isUnmetered) {
+            shown?.await()
+            originals.onDrawn(customUrl, pixels)
+        }
     }
     val candidates = remember(urls, customUrl, original, pixels) {
         EmojiImages.candidates(context, urls, customUrl, original, pixels).filterNot { it in missing }
@@ -85,7 +89,7 @@ fun EmojiImage(
     // Not again when the upload's copy takes the place of the server's.
     var isLoading by remember(urls) { mutableStateOf(true) }
     val data = candidates.getOrNull(index)
-    val request = remember(data, pixels, context) { data?.let { EmojiImages.request(context, it, pixels) } }
+    val request = remember(data, pixels, context) { data?.let { EmojiImages.request(context, it, pixels, shown) } }
     val requested = remember(request) { SystemClock.elapsedRealtime() }
     when {
         request != null -> {

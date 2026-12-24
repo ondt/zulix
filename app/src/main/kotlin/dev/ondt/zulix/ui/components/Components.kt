@@ -134,16 +134,20 @@ fun Avatar(url: String?, size: Dp, modifier: Modifier = Modifier, square: Color?
     // A known size lets Coil find the picture in memory before the first layout. Inexact, so a
     // copy kept for a larger avatar of the same person serves a smaller one too.
     val avatars = remember(context) { AvatarStore.get(context) }
+    val shown = LocalFirstShown.current
     val sharp = remember(url, pixels, avatars) { avatars.sharp(url, pixels) }
     var isSharp by remember(sharp, pixels) { mutableStateOf(sharp != null && avatars.isInMemory(sharp, pixels)) }
     if (sharp != null && !isSharp) {
-        LaunchedEffect(sharp, pixels) { avatars.isUnmetered.collectLatest { if (avatars.load(sharp, pixels)) isSharp = true } }
+        LaunchedEffect(sharp, pixels) {
+            shown?.await()
+            avatars.isUnmetered.collectLatest { if (avatars.load(sharp, pixels)) isSharp = true }
+        }
     }
     val request = remember(url, pixels, context, sharp, isSharp) {
         if (sharp != null && isSharp) {
             avatars.request(sharp, pixels)
         } else {
-            ImageRequest.Builder(context).data(url).size(pixels).precision(Precision.INEXACT).build()
+            ImageRequest.Builder(context).data(url).untilShown(shown).size(pixels).precision(Precision.INEXACT).build()
         }
     }
     val placeholder = ZulixTheme.colors.code

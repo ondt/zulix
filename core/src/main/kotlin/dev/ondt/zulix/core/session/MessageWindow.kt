@@ -94,6 +94,8 @@ class MessageWindow internal constructor(
      * Windows that only make a narrow ready don't: they stop at their opening page.
      */
     private val prefetches: Boolean = true,
+    /** For a window opened ahead of its screen: returns once the screen shows, and the server isn't asked anything before. */
+    private val awaitShown: (suspend () -> Unit)? = null,
 ) : FeedWindow {
     private val _state = MutableStateFlow(initial ?: FeedState())
     override val state: StateFlow<FeedState> = _state.asStateFlow()
@@ -258,9 +260,7 @@ class MessageWindow internal constructor(
         val found = when (val narrow = narrow) {
             is Narrow.InConversation -> unreads.ids(narrow.conversation).minOrNull()
 
-            is Narrow.InChannel ->
-                unreads.byConversation
-                    .filterKeys { (it as? Conversation.Topic)?.channelId == narrow.channelId }.values.flatten().minOrNull()
+            is Narrow.InChannel -> unreads.firstIn(narrow.channelId)
 
             Narrow.Mentions -> unreads.mentions.minOrNull()
 
@@ -523,6 +523,7 @@ class MessageWindow internal constructor(
         check = scope.launch(session.confined) {
             val self = coroutineContext.job
             try {
+                awaitShown?.invoke()
                 var at = from
                 while (true) {
                     val realm = session.state.filterNotNull().first()
@@ -614,6 +615,7 @@ class MessageWindow internal constructor(
         prefetch = scope.launch(session.confined) {
             val self = coroutineContext.job
             try {
+                awaitShown?.invoke()
                 val realm = session.state.value ?: return@launch
                 val known = known(realm)
                 val oldest = (known.find(lo) ?: known.find(lo - 1))?.first ?: lo
@@ -655,6 +657,7 @@ class MessageWindow internal constructor(
         asked = true
         fetch = scope.launch(session.confined) {
             val self = coroutineContext.job
+            awaitShown?.invoke()
             // A screen waits for it only with nothing to show meanwhile. A ready window has no screen.
             val task = Task.LoadingFeed(narrow).takeIf { kind == Fetch.INITIAL && !opened && prefetches }
             task?.let(session.tasks::show)

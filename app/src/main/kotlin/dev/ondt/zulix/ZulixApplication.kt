@@ -38,6 +38,7 @@ import dev.ondt.zulix.data.debug.NetworkSimulation
 import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.push.PushConfig
 import dev.ondt.zulix.ui.AnimationSpeed
+import dev.ondt.zulix.ui.components.UntilShown
 import dev.ondt.zulix.ui.theme.SavedLooks
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -140,6 +141,7 @@ class ZulixApplication :
         return ImageLoader.Builder(context)
             .serviceLoaderEnabled(false) // or Coil would add its own animated decoder, without the check below
             .components {
+                add(UntilShown)
                 add(OkHttpNetworkFetcherFactory(callFactory = { client }))
                 // First frames of videos in messages, read with the same login as images.
                 add(VideoFrameKeyer())

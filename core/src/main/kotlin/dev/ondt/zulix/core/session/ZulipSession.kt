@@ -1432,11 +1432,15 @@ class ZulipSession(
      * takes a moment, but only while the store vouches for the narrow's newest end: elsewhere the
      * server's answer could differ from that page and would replace it. Opening a conversation
      * counts it among the ones kept ready. A search opens where it says, not at the first unread message.
+     *
+     * With [awaitShown], which returns once the feed shows, it's opened ahead of that: it asks the server nothing until then.
+     * What the last window showed may lack the first unread message, and nobody waits, so it only reads the store.
      */
-    fun openFeed(narrow: Narrow, anchor: Anchor.Opening, scope: CoroutineScope): FeedWindow {
+    fun openFeed(narrow: Narrow, anchor: Anchor.Opening, scope: CoroutineScope, awaitShown: (suspend () -> Unit)? = null): FeedWindow {
         if (narrow is Narrow.Search) return SearchWindow(this, narrow, anchor.takeIf { it != Anchor.FirstUnread }, scope)
-        val page = if (anchor == Anchor.FirstUnread && isNewestTrusted(narrow)) synchronized(pages) { pages[narrow] } else null
-        val window = MessageWindow(this, narrow, anchor, scope, page?.let(::reopened))
+        val mayShowLast = anchor == Anchor.FirstUnread && awaitShown == null && isNewestTrusted(narrow)
+        val page = if (mayShowLast) synchronized(pages) { pages[narrow] } else null
+        val window = MessageWindow(this, narrow, anchor, scope, page?.let(::reopened), awaitShown = awaitShown)
         if (narrow is Narrow.InConversation) {
             store.opened(narrow.conversation, now())
             this.scope.launch(confined) {

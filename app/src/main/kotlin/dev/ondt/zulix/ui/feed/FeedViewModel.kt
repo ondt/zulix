@@ -48,6 +48,7 @@ import dev.ondt.zulix.push.TestNotificationNote
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.UnseenFailures
+import dev.ondt.zulix.ui.components.FirstShown
 import dev.ondt.zulix.ui.components.ServerContent
 import dev.ondt.zulix.ui.components.ServerRequest
 import dev.ondt.zulix.ui.components.UnfinishedForms
@@ -65,10 +66,12 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -86,6 +89,7 @@ import java.io.IOException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.time.Duration.Companion.milliseconds
 
 data class FeedUiState(
     val realm: RealmState,
@@ -93,8 +97,10 @@ data class FeedUiState(
     /** Newest first. */
     val items: List<FeedItem>,
     val typing: Set<Int>,
-    /** How often the feed was opened again elsewhere. Its scroll position goes with it. */
+    /** How often the feed was opened again. Its scroll position goes with it. */
     val opening: Int = 0,
+    /** Whether it opened at a day you chose, or the like, and not where it opens by itself. */
+    val isElsewhere: Boolean = false,
 )
 
 /** An image the image viewer showed: its message, and its [ViewerImage.spotKey][dev.ondt.zulix.ui.ViewerImage.spotKey] there. */
@@ -136,6 +142,8 @@ sealed interface FeedEffect {
 @HiltViewModel(assistedFactory = FeedViewModel.Factory::class)
 class FeedViewModel @AssistedInject constructor(
     @Assisted private val screen: Screen.Feed,
+    /** Whether the feed is built ahead, out of sight, so that it can come in at once. */
+    @Assisted isAhead: Boolean,
     sessions: SessionManager,
     private val openFeeds: OpenFeeds,
     private val drafts: DraftStore,
@@ -154,7 +162,7 @@ class FeedViewModel @AssistedInject constructor(
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
-        fun create(screen: Screen.Feed): FeedViewModel
+        fun create(screen: Screen.Feed, isAhead: Boolean): FeedViewModel
     }
 
     private val login = sessions.requireLogin()
@@ -167,7 +175,12 @@ class FeedViewModel @AssistedInject constructor(
     val status: StateFlow<ConnectionStatus> = session.status
     val presence: Flow<Presence?> = session.presence
 
-    private class OpenFeed(val feed: FeedWindow, val scope: CoroutineScope, val opening: Int)
+    private val shown = FirstShown().apply { if (!isAhead) come() }
+
+    /** Once the feed shows, it asks the server for what it lacks. */
+    fun onShown() = shown.come()
+
+    private class OpenFeed(val feed: FeedWindow, val scope: CoroutineScope, val opening: Int, val isElsewhere: Boolean)
 
     private val openFeed = MutableStateFlow(
         // What a person sent opens at the newest, as in the web app (allow_use_first_unread_when_narrowing).
@@ -185,9 +198,9 @@ class FeedViewModel @AssistedInject constructor(
         }
 
     /** A feed you have as a tab comes from the session already loaded. */
-    private fun open(anchor: Anchor.Opening, opening: Int = 0): OpenFeed {
+    private fun open(anchor: Anchor.Opening, opening: Int = 0, isElsewhere: Boolean = false): OpenFeed {
         val scope = viewModelScope + Job(viewModelScope.coroutineContext[Job])
-        return OpenFeed(session.openFeed(narrow, anchor, scope), scope, opening)
+        return OpenFeed(session.openFeed(narrow, anchor, scope, if (shown.hasCome) null else shown::await), scope, opening, isElsewhere)
     }
 
     /** The items last built, whose unchanged ones the next build reuses. Only one build runs at a time. */
@@ -196,12 +209,12 @@ class FeedViewModel @AssistedInject constructor(
 
     private fun buildState(
         realm: RealmState,
-        opened: Pair<Int, FeedState>,
+        opened: Pair<OpenFeed, FeedState>,
         outgoing: List<OutgoingMessage>,
         typing: Set<Int>,
         saving: Set<Long>,
     ): FeedUiState {
-        val (opening, feed) = opened
+        val (open, feed) = opened
         val items = feedItems(
             messages = feed.messages.map(realm::withSender),
             outgoing = if (feed.isLoaded && feed.hasNewest) outgoing.filter { realm.showsHere(it.conversation) } else emptyList(),
@@ -211,7 +224,7 @@ class FeedViewModel @AssistedInject constructor(
             separate = screen.isFound && narrow.isPartial,
         )
         lastItems = reuseUnchanged(lastItems, items)
-        return FeedUiState(realm, feed, lastItems, typing, opening)
+        return FeedUiState(realm, feed, lastItems, typing, open.opening, open.isElsewhere)
     }
 
     /** Whether what's written to [to] shows here, however the feed is narrowed. */
@@ -227,7 +240,7 @@ class FeedViewModel @AssistedInject constructor(
         val feed = openFeed.value.feed.state.value.takeIf { it.isLoaded } ?: return null
         return buildState(
             realm,
-            openFeed.value.opening to feed,
+            openFeed.value to feed,
             session.outgoing.value,
             typingHere(session.typing.value),
             savingIds(session.edits.all.value),
@@ -237,7 +250,7 @@ class FeedViewModel @AssistedInject constructor(
     @OptIn(ExperimentalCoroutinesApi::class)
     val uiState: StateFlow<FeedUiState?> = combine(
         session.state.filterNotNull(),
-        openFeed.flatMapLatest { open -> open.feed.state.map { open.opening to it } },
+        openFeed.flatMapLatest { open -> open.feed.state.map { open to it } },
         session.outgoing,
         session.typing.map(::typingHere),
         session.edits.all.map(::savingIds).distinctUntilChanged(),
@@ -289,7 +302,7 @@ class FeedViewModel @AssistedInject constructor(
      */
     fun reopenAt(messageId: Long) = openFeed.update { old ->
         old.scope.cancel()
-        open(Anchor.At(messageId), old.opening + 1)
+        open(Anchor.At(messageId), old.opening + 1, isElsewhere = true)
     }
 
     suspend fun nextWithImage(from: Long, older: Boolean): Long? = session.nextWithImage(narrow, from, older)
@@ -379,7 +392,27 @@ class FeedViewModel @AssistedInject constructor(
     /** Opens the feed again at its end, when the newest messages aren't loaded. */
     fun jumpToNewest() = openFeed.update { old ->
         old.scope.cancel()
-        open(Anchor.Newest, old.opening + 1)
+        open(Anchor.Newest, old.opening + 1, isElsewhere = true)
+    }
+
+    /**
+     * For a channel's feed that's built but hasn't shown: opens it again where another message is the first unread one
+     * by now, so that it's never at another place than if it opened only as it shows.
+     */
+    suspend fun followFirstUnread() {
+        val channel = (narrow as? Narrow.InChannel)?.channelId ?: return
+        session.state.filterNotNull().map { it.unreads.firstIn(channel) to it.oldUnreadsMissing }.distinctUntilChanged()
+            .collectLatest { (first, isIncomplete) ->
+                // Messages are often read or sent several at a time.
+                delay(UNTIL_SETTLED)
+                val feed = windowNow
+                // Without an unread message in an incomplete list, only the server knows.
+                if (!feed.isLoaded || feed.initialAnchor == first || (first == null && isIncomplete)) return@collectLatest
+                openFeed.update { old ->
+                    old.scope.cancel()
+                    open(Anchor.FirstUnread, old.opening + 1)
+                }
+            }
     }
 
     fun setOnScreen(isOnScreen: Boolean) {
@@ -615,6 +648,9 @@ class FeedViewModel @AssistedInject constructor(
         testNotification.show(message)?.let { _effects.send(FeedEffect.TestedNotification(it)) }
     }
 }
+
+/** Before a feed that hasn't shown opens again elsewhere. */
+private val UNTIL_SETTLED = 500.milliseconds
 
 /** What [FeedWriting.save] gives, in the state Android keeps. */
 private const val WRITING = "writing"

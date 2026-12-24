@@ -64,6 +64,7 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.BesideButton
 import dev.ondt.zulix.ui.components.ConnectionNotice
 import dev.ondt.zulix.ui.components.EmptyState
+import dev.ondt.zulix.ui.components.FirstShown
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.LoadingSpinner
 import dev.ondt.zulix.ui.components.NoticeMargin
@@ -162,12 +163,14 @@ private val UNTIL_LOST = 5.seconds
 @HiltViewModel(assistedFactory = ChannelTopicsViewModel.Factory::class)
 class ChannelTopicsViewModel @AssistedInject constructor(
     @Assisted private val channelId: Int,
+    /** Whether the list is built ahead, out of sight, so that it can come in at once. */
+    @Assisted isAhead: Boolean,
     sessions: SessionManager,
     private val views: TopicViewSettings,
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
-        fun create(channelId: Int): ChannelTopicsViewModel
+        fun create(channelId: Int, isAhead: Boolean): ChannelTopicsViewModel
     }
 
     private val login = sessions.requireLogin()
@@ -179,8 +182,17 @@ class ChannelTopicsViewModel @AssistedInject constructor(
     private var isAsked by mutableStateOf(false)
     private var isWaiting by mutableStateOf(false)
 
+    private val shown = FirstShown().apply { if (!isAhead) come() }
+
+    /** Once the list shows, it asks the server for what it lacks. */
+    fun onShown() = shown.come()
+
     /** Only how fetching the server's list goes: the topics themselves are the session's, which keeps them current. */
     private val list = ServerContent(viewModelScope, status, initial = Unit) {
+        if (!shown.hasCome) {
+            isWaiting = true
+            shown.await()
+        }
         // With topics to show meanwhile, the notice about the connection says that they may be out of date.
         if (!isAsked && status.value != ConnectionStatus.LIVE && session.shownTopics(channelId).first().topics.isNotEmpty()) {
             isWaiting = true
@@ -252,7 +264,7 @@ class ChannelTopicsViewModel @AssistedInject constructor(
     // The saved list shows at once, and is fetched again quietly where events may not have kept it current.
     val uiState: StateFlow<ChannelTopicsUiState?> = combine(topics, viewed, refresh) { topics, viewed, refresh ->
         val (realm, rows) = topics
-        if (seenIn != viewed.opened) seen.clear()
+        if (seenIn != viewed.opened || !shown.hasCome) seen.clear()
         seenIn = viewed.opened
         rows?.let(seen::update)
         val error = refresh.error.takeUnless { if (rows == null) refresh.isRunning else refresh.isErrorOver }
@@ -301,6 +313,7 @@ class ChannelTopicsViewModel @AssistedInject constructor(
                 }.toMap()
             }.distinctUntilChanged().debounce(200).collectLatest { missing ->
                 if (missing.isNotEmpty()) {
+                    shown.await()
                     try {
                         session.fetchTopicPreviews(missing)
                     } catch (_: IOException) {
@@ -367,8 +380,11 @@ fun ChannelTopicsScreen(
     onNavigate: (Screen) -> Unit,
     page: ChannelPage,
     viewModel: ChannelTopicsViewModel =
-        hiltViewModel<ChannelTopicsViewModel, ChannelTopicsViewModel.Factory>(key = "topics$channelId") { it.create(channelId) },
+        hiltViewModel<ChannelTopicsViewModel, ChannelTopicsViewModel.Factory>(key = "topics$channelId") {
+            it.create(channelId, isAhead = !page.isShown)
+        },
 ) {
+    if (page.isShown) SideEffect(viewModel::onShown)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val status by viewModel.status.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
@@ -407,7 +423,7 @@ fun ChannelTopicsScreen(
         page.onMarkAllRead = viewModel::markAllRead
     }
     ChannelTopicsContent(
-        channelId, state, listState, onNavigate,
+        channelId, page, state, listState, onNavigate,
         onRetry = { viewModel.load(asked = true) },
         onResetView = viewModel::resetView,
         onMarkRead = viewModel::markRead,
@@ -435,6 +451,7 @@ fun ChannelTopicsScreen(
 @Composable
 private fun ChannelTopicsContent(
     channelId: Int,
+    page: ChannelPage,
     state: ChannelTopicsUiState?,
     listState: LazyListState,
     onNavigate: (Screen) -> Unit,
@@ -483,6 +500,7 @@ private fun ChannelTopicsContent(
                     EmptyState(R.drawable.ic_symbol_error, stringResource(R.string.channel_gone))
                 } else {
                     ChannelTopicsList(
+                        page,
                         state,
                         listState,
                         bottom + if (canPost) noticeRoom(hasButton = true) else maxOf(ListEnd, noticeRoomOnceShown(status)),
@@ -508,6 +526,7 @@ private fun ChannelTopicsContent(
 
 @Composable
 private fun ChannelTopicsList(
+    page: ChannelPage,
     state: ChannelTopicsUiState?,
     listState: LazyListState,
     bottomPadding: Dp,
@@ -554,7 +573,12 @@ private fun ChannelTopicsList(
             val check by hiltViewModel<ResolvedCheckViewModel>().place.collectAsStateWithLifecycle()
             // Once the line about the rest was there, its room stays: at the end of the list, the rows would move down into it.
             var restHeight by remember { mutableIntStateOf(0) }
-            SteadyColumn(Modifier.fillMaxSize(), listState, contentPadding = PaddingValues(top = 4.dp, bottom = bottomPadding)) {
+            val slices = rememberSlices(listState, page)
+            SteadyColumn(
+                Modifier.sliced(slices).fillMaxSize(),
+                listState,
+                contentPadding = PaddingValues(top = 4.dp, bottom = bottomPadding),
+            ) {
                 for ((section, rows) in groups) {
                     item(key = section, contentType = "heading") {
                         GroupHeading(stringResource(section.title), animatedRow())

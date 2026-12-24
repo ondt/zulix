@@ -104,7 +104,9 @@ import dev.ondt.zulix.ui.channel.ChannelInfoSheet
 import dev.ondt.zulix.ui.channel.ChannelPage
 import dev.ondt.zulix.ui.channel.channelInfoAction
 import dev.ondt.zulix.ui.channel.description
+import dev.ondt.zulix.ui.channel.rememberSlices
 import dev.ondt.zulix.ui.channel.shownChannel
+import dev.ondt.zulix.ui.channel.sliced
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.AppMenu
@@ -186,8 +188,15 @@ fun FeedScreen(
     page: ChannelPage? = null,
     /** For the results of a search. */
     found: FoundFeed? = null,
-    viewModel: FeedViewModel = hiltViewModel<FeedViewModel, FeedViewModel.Factory>(key = screen.toString()) { it.create(screen) },
+    viewModel: FeedViewModel = hiltViewModel<FeedViewModel, FeedViewModel.Factory>(key = screen.toString()) {
+        it.create(screen, isAhead = page?.isShown == false)
+    },
 ) {
+    if (page?.isShown != false) SideEffect(viewModel::onShown)
+    if (page?.hasShown == false) {
+        val owner = LocalLifecycleOwner.current
+        LaunchedEffect(viewModel, owner) { owner.repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.followFirstUnread() } }
+    }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val status by viewModel.status.collectAsStateWithLifecycle()
     val written = viewModel.writing.text
@@ -880,7 +889,7 @@ private fun MessageList(
         ?.let { anchor -> items.indexOfFirst { it is FeedItem.Posted && it.message.id <= anchor } }?.coerceAtLeast(0)
     // After scrolling to a day, its date is at the top, however tall its first message is.
     val dateBottom = with(LocalDensity.current) { constraints.maxHeight - (topPadding + paddingNow + DateRoom).roundToPx() }
-    val dateIndex = anchorIndex?.takeIf { state.opening > 0 }?.plus(1)
+    val dateIndex = anchorIndex?.takeIf { state.isElsewhere }?.plus(1)
         ?.takeIf { items.getOrNull(it) is FeedItem.Date || items.getOrNull(it) is FeedItem.Recipient }
     val bar = with(LocalDensity.current) { barHeight.roundToPx() }
     val barGap = with(LocalDensity.current) { RecipientBarGap.roundToPx() }
@@ -940,11 +949,32 @@ private fun MessageList(
     }
     LaunchedEffect(viewport) { viewport.watchBroughtUp() }
 
-    HoldPlace(list, items, rowsBefore, viewport)
+    // Until it shows, a feed built ahead is wherever it would open now, and then at the place it was left at.
+    val hasShown = page?.hasShown != false
+    val kept = remember(list, width) { Kept(list, items, rowsBefore) }
+    val latestBefore by rememberUpdatedState(rowsBefore)
+    val latestOpening by rememberUpdatedState(openingIndex to openingOffset)
+    val goToPlace = { part: Float ->
+        val (index, offset) = if (hasShown) kept.find(shownItems, latestBefore) else latestOpening
+        // A slice shows the part around the message to open at, as high up in it as in the whole feed.
+        list.requestScrollToItem(index, if (offset < 0) (offset * part).toInt() else offset)
+    }
+    val slices = rememberSlices(list, page) { slices -> goToPlace(slices.part) }
+    if (!hasShown || !slices.isWhole) {
+        // Before the first layout, and then before any with another place to open at.
+        val isThere = remember(slices, items, openingIndex, openingOffset) { booleanArrayOf(false) }
+        if (!isThere[0]) goToPlace(slices.part)
+        isThere[0] = true
+    }
+    val isInPlace = hasShown && slices.isWhole
+
+    if (isInPlace) HoldPlace(list, items, rowsBefore, viewport)
     MarkSeen(list, stuckBar, items, isPaused = pressed != null || found?.isReading == false, page, actions.onSeen)
     LoadAtEdges(list, isSubscribed = narrow.channelId?.let { it in state.realm.channels } == true, actions)
-    FollowNewest(list, items, feed.hasNewest, viewport)
-    ShowNote(list, noteRows)
+    if (isInPlace) {
+        FollowNewest(list, items, feed.hasNewest, viewport)
+        ShowNote(list, noteRows)
+    }
     if (writing != null) TellNearest(list, stuckBar, items, rowsBefore, writing::onNearest)
     writing?.answered?.let { KeepInView(list, it, end - bar - noticeHeight) }
     // Other conversations than the one you're writing to, as the web app's compose_fade.ts. They fade as the box opens.
@@ -959,7 +989,9 @@ private fun MessageList(
     val isConversation = narrow is Narrow.InConversation && found == null
     val background = if (isConversation) ZulixTheme.colors.messageBackground else ZulixTheme.colors.feedBackground
     // For condensing long messages, read when they're measured and without following it.
-    val viewportHeight = remember(list) { { Snapshot.withoutReadObservation { list.layoutInfo.viewportSize.height } } }
+    val viewportHeight = remember(list, height, slices) {
+        { Snapshot.withoutReadObservation { if (slices.isWhole) list.layoutInfo.viewportSize.height else height } }
+    }
     // The web app goes to an earlier unread message instead, if there is one. Here it
     // stays unread when skipped, so the message you were looking at opens.
     val openAt = { conversation: Conversation, messageId: Long? ->
@@ -986,9 +1018,10 @@ private fun MessageList(
     }
     CompositionLocalProvider(LocalFeedViewportHeight provides viewportHeight, LocalContentEnvironment provides feedEnvironment) {
         LazyColumn(
-            Modifier.fillMaxSize().background(background)
+            Modifier.sliced(slices, fromBottom = true).fillMaxSize().background(background)
                 .onPlaced { viewport.coordinates = it }
                 .onGloballyPositioned {
+                    if (!isInPlace) return@onGloballyPositioned
                     place.onLaidOut(scope)
                     sizes.onLaidOut()
                 }.then(sizes),
@@ -1109,6 +1142,18 @@ private fun MessageList(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             contentColor = MaterialTheme.colorScheme.primary,
         ) { AppIcon(R.drawable.ic_symbol_keyboard_arrow_down, contentDescription = stringResource(R.string.jump_to_newest)) }
+    }
+}
+
+/** The place a [list] is at before it's laid out, for finding it again among other items. */
+private class Kept(list: LazyListState, items: List<FeedItem>, before: Int) {
+    private val index = list.firstVisibleItemIndex
+    private val offset = list.firstVisibleItemScrollOffset
+    private val key = items.getOrNull(index - before)?.key
+
+    fun find(items: List<FeedItem>, before: Int): Pair<Int, Int> {
+        val now = if (key == null) -1 else items.indexOfFirst { it.key == key }
+        return (if (now < 0) index else now + before) to offset
     }
 }
 

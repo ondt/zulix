@@ -28,6 +28,8 @@ import dev.ondt.zulix.core.image.EmojiOriginals
 import dev.ondt.zulix.core.image.OriginalRecord
 import dev.ondt.zulix.core.image.resizePremultiplied
 import dev.ondt.zulix.core.model.Emojiset
+import dev.ondt.zulix.ui.components.FirstShown
+import dev.ondt.zulix.ui.components.untilShown
 import okio.Path.Companion.toOkioPath
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -106,9 +108,9 @@ object EmojiImages {
      * the transformation. Animated pictures stay animated and aren't transformed: an animated upload
      * is decoded at about the drawn size instead, fitted into the square like the server's copy.
      */
-    fun request(context: Context, data: Any, pixels: Int): ImageRequest {
+    fun request(context: Context, data: Any, pixels: Int, shown: FirstShown? = null): ImageRequest {
         val isAnimated = data is OriginalEmoji && data.isAnimated
-        return ImageRequest.Builder(context).data(data)
+        return ImageRequest.Builder(context).data(data).untilShown(shown)
             // Not a size to decode at for the rest: the decoder would scale with a coarse filter.
             .size(if (isAnimated && pixels > 0) Size(pixels, pixels) else Size.ORIGINAL)
             .scale(if (isAnimated) Scale.FIT else Scale.FILL).precision(Precision.INEXACT)

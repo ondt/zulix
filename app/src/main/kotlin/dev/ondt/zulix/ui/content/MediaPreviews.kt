@@ -98,7 +98,9 @@ import dev.ondt.zulix.data.unsupportedVideos
 import dev.ondt.zulix.ui.LocalContainerTransform
 import dev.ondt.zulix.ui.ViewerImage
 import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.components.LocalFirstShown
 import dev.ondt.zulix.ui.components.tapArea
+import dev.ondt.zulix.ui.components.untilShown
 import dev.ondt.zulix.ui.morphSpot
 import dev.ondt.zulix.ui.rememberMorphSpot
 import dev.ondt.zulix.ui.theme.MessageTypography
@@ -294,8 +296,9 @@ private fun MediaPreview(image: Image, limit: Dp, em: Dp) {
                     val context = LocalPlatformContext.current
                     val density = LocalDensity.current
                     val landing = rememberLanding(toShow, spotKey)
+                    val shown = LocalFirstShown.current
                     val request = remember(url, known == null) {
-                        ImageRequest.Builder(context).data(url).landing(landing).apply {
+                        ImageRequest.Builder(context).data(url).untilShown(shown).landing(landing).apply {
                             // Without a size from the message, load it no larger than the space, but
                             // never enlarged, so a small image's own size shows once it's here.
                             if (known == null) {
@@ -364,6 +367,7 @@ private val missingPictures = LruCache<String, Boolean>(300)
 @Composable
 private fun LargerPicture(sources: List<PreviewSource>, modifier: Modifier) {
     val context = LocalPlatformContext.current
+    val shown = LocalFirstShown.current
     var index by remember(sources) {
         mutableIntStateOf(nextPreviewSource(sources, -1) { missingPictures.get(it) != null } ?: sources.lastIndex)
     }
@@ -373,14 +377,14 @@ private fun LargerPicture(sources: List<PreviewSource>, modifier: Modifier) {
     Box(modifier) {
         if (!hasLarger) {
             AsyncImage(
-                server.url,
+                request(server.url),
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize(),
             )
         }
         if (!source.isServers) {
-            val request = remember(source) { ImageRequest.Builder(context).data(source.url).crossfade(false).build() }
+            val request = remember(source) { ImageRequest.Builder(context).data(source.url).untilShown(shown).crossfade(false).build() }
             AsyncImage(
                 request,
                 contentDescription = null,
@@ -397,13 +401,21 @@ private fun LargerPicture(sources: List<PreviewSource>, modifier: Modifier) {
     }
 }
 
+/** Coil's usual request for [data], held up while the message is on a page that's out of sight. */
+@Composable
+private fun request(data: Any): ImageRequest {
+    val context = LocalPlatformContext.current
+    val shown = LocalFirstShown.current
+    return remember(data, context, shown) { ImageRequest.Builder(context).data(data).untilShown(shown).build() }
+}
+
 /** A video's first frame, letterboxed; dark until there is one, like an empty player. */
 @Composable
 private fun VideoFrameImage(url: String, onError: (ErrorResult) -> Unit) {
     var hasFrame by remember(url) { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().then(if (hasFrame) Modifier else Modifier.background(Color.Black.copy(alpha = 0.6f)))) {
         AsyncImage(
-            VideoFrame(url),
+            request(VideoFrame(url)),
             contentDescription = null,
             contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxSize(),
@@ -576,6 +588,7 @@ internal fun pictureContent(inlines: List<Inline>, style: TextStyle): Map<String
                 val toShow = LocalPictureToShow.current?.takeIf { it.spotKey == spotKey }
                 val landing = rememberLanding(toShow, spotKey)
                 val context = LocalPlatformContext.current
+                val shown = LocalFirstShown.current
                 var missing by remember(url) { mutableStateOf<Int?>(null) }
                 // Words don't fit in a picture as small as an icon.
                 val hasRoom = min(size.width, size.height) >= em * 3
@@ -592,7 +605,9 @@ internal fun pictureContent(inlines: List<Inline>, style: TextStyle): Map<String
                 ) {
                     AsyncImage(
                         remember(url, image.isLoading) {
-                            url.takeUnless { image.isLoading }?.let { ImageRequest.Builder(context).data(it).landing(landing).build() }
+                            url.takeUnless { image.isLoading }?.let {
+                                ImageRequest.Builder(context).data(it).untilShown(shown).landing(landing).build()
+                            }
                         },
                         contentDescription = listOfNotNull(
                             image.described(image.title.ifEmpty { stringResource(R.string.image) }),
@@ -640,7 +655,7 @@ internal fun LinkPreview(preview: Block.LinkPreview) {
     ) {
         preview.imageUrl?.let {
             AsyncImage(
-                environment.absolute(it),
+                request(environment.absolute(it)),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.size(thumbnail),
