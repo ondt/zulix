@@ -46,6 +46,7 @@ import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.UnseenFailures
 import dev.ondt.zulix.ui.components.ServerContent
 import dev.ondt.zulix.ui.components.ServerRequest
+import dev.ondt.zulix.ui.components.UnfinishedForms
 import dev.ondt.zulix.ui.compose.ComposeSettings
 import dev.ondt.zulix.ui.compose.MessageText
 import dev.ondt.zulix.ui.compose.RemovedFiles
@@ -139,6 +140,7 @@ class FeedViewModel @AssistedInject constructor(
     private val gifs: GifApi,
     private val testNotification: TestNotification,
     private val unseenFailures: UnseenFailures,
+    unfinished: UnfinishedForms,
     saved: SavedStateHandle,
 ) : ViewModel() {
     @AssistedFactory
@@ -149,6 +151,9 @@ class FeedViewModel @AssistedInject constructor(
     private val login = sessions.requireLogin()
     private val account = login.account
     private val session = login.session
+
+    /** For what's typed in the sheets here. */
+    val forms = unfinished.of(account)
     val narrow: Narrow = screen.narrow
     val status: StateFlow<ConnectionStatus> = session.status
 
@@ -293,6 +298,7 @@ class FeedViewModel @AssistedInject constructor(
         drafts,
         composeSettings,
         sendToForms,
+        forms,
         sentNotes,
         gifs,
         viewModelScope,
@@ -473,7 +479,7 @@ class FeedViewModel @AssistedInject constructor(
     /** The message whose menu is open. */
     var pressed by mutableStateOf<PressedMessage?>(null)
 
-    /** The emoji picker for [message], for its menu to turn into. */
+    /** The emoji picker for [message], the step after its menu. */
     fun emojiPicker(message: Message, realm: RealmState): @Composable (dismiss: () -> Unit) -> Unit {
         val choices = EmojiChoices(session, viewModelScope)
         val yours = message.reactions.filter { it.userId == realm.selfUserId }.mapTo(HashSet()) { it.emoji }

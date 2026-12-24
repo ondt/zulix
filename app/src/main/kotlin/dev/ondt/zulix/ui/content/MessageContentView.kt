@@ -90,6 +90,7 @@ import dev.ondt.zulix.core.content.trailingSpaces
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emojiset
 import dev.ondt.zulix.data.EmojiImages
+import dev.ondt.zulix.ui.LinkTarget
 import dev.ondt.zulix.ui.ViewerImage
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppMenu
@@ -119,6 +120,8 @@ data class ContentEnvironment(
     /** The organization's code playgrounds, offered on code blocks in their languages. */
     val codePlaygrounds: CodePlaygrounds = CodePlaygrounds.NONE,
     val onOpenLink: (String) -> Unit = {},
+    /** What that opens. */
+    val targetOf: (String) -> LinkTarget = { LinkTarget.Other },
     /** Opens someone's card, in a message or other place of this conversation, if any. */
     val onOpenPerson: (userId: Int, conversation: Conversation?) -> Unit = { _, _ -> },
     val onOpenImage: (Image) -> Unit = {},
@@ -141,26 +144,6 @@ data class ContentEnvironment(
 
     fun emojiUrls(code: String): List<String> = Emojiset.imageUrls(emojiset, code).map(::absolute)
 }
-
-/** For a message in a sheet: what opens another screen closes the sheet, so it isn't there again when you come back. */
-fun ContentEnvironment.closingFirst(close: () -> Unit) = copy(
-    onOpenLink = {
-        close()
-        onOpenLink(it)
-    },
-    onOpenImage = {
-        close()
-        onOpenImage(it)
-    },
-    onOpenVideo = { url, isFile ->
-        close()
-        onOpenVideo(url, isFile)
-    },
-    onPlayVideo = {
-        close()
-        onPlayVideo(it)
-    },
-)
 
 val LocalContentEnvironment = compositionLocalOf<ContentEnvironment> { error("No ContentEnvironment") }
 

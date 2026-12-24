@@ -47,6 +47,7 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.compose.DEFAULT_LIST_NAME
 import dev.ondt.zulix.core.compose.pollMessage
 import dev.ondt.zulix.core.compose.todoMessage
+import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.AppMenu
@@ -58,6 +59,8 @@ import dev.ondt.zulix.ui.components.MenuAction
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.TextAction
+import dev.ondt.zulix.ui.components.UnfinishedForms
+import dev.ondt.zulix.ui.components.putBack
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
@@ -90,7 +93,7 @@ enum class Widget(
 
 /** A poll or a to-do list being written. It has one empty row more than what's written (widget_modal.ts). */
 @Stable
-class WidgetForm(val widget: Widget) {
+class WidgetForm(val widget: Widget, forms: UnfinishedForms.OfAccount, to: Conversation?) {
     class Row {
         val name = TextFieldState()
 
@@ -102,6 +105,29 @@ class WidgetForm(val widget: Widget) {
 
     val title = TextFieldState(if (widget == Widget.TODO_LIST) DEFAULT_LIST_NAME else "")
     val rows = mutableStateListOf(Row(), Row(), Row())
+
+    private fun written() = listOf(title.text.toString()) +
+        rows.filter { it.name.text.isNotEmpty() || it.description.text.isNotEmpty() }.flatMap { listOf(it.name.text, it.description.text) }
+            .map { it.toString() }
+
+    private val unfinished = written().let { start -> forms.open("$widget $to") { written().takeIf { it != start } } }
+
+    init {
+        unfinished.before?.let { before ->
+            title.putBack(before.first())
+            rows.clear()
+            before.drop(1).chunked(2).mapTo(rows) { (name, description) ->
+                Row().apply {
+                    this.name.putBack(name)
+                    this.description.putBack(description)
+                }
+            }
+            do rows += Row() while (rows.size < 3)
+        }
+    }
+
+    /** Once it's [isDone], added or cancelled, what's written isn't there the next time. */
+    fun close(isDone: Boolean) = if (isDone) unfinished.done() else unfinished.leave()
 
     /** It has been on the screen, which may be made again, such as when the phone turns. */
     internal var wasShown = false
@@ -135,8 +161,12 @@ internal fun WidgetFormSheet(form: WidgetForm, onAdd: (String) -> Unit, onDismis
     val sheet = rememberFullSheetState()
     val focus = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
-    fun close(then: () -> Unit) {
-        scope.launch { sheet.hide() }.invokeOnCompletion { then() }
+    fun end(then: () -> Unit = {}) {
+        form.close(isDone = true)
+        scope.launch { sheet.hide() }.invokeOnCompletion {
+            onDismiss()
+            then()
+        }
     }
     LaunchedEffect(Unit) {
         if (form.wasShown) return@LaunchedEffect
@@ -145,10 +175,16 @@ internal fun WidgetFormSheet(form: WidgetForm, onAdd: (String) -> Unit, onDismis
         if (form.widget == Widget.TODO_LIST && form.title.text.contentEquals(DEFAULT_LIST_NAME)) form.title.edit { selectAll() }
         focus.requestFocus()
     }
-    AppBottomSheet(onDismiss, sheet) {
+    AppBottomSheet(
+        {
+            form.close(isDone = false)
+            onDismiss()
+        },
+        sheet,
+    ) {
         SheetForm(
             stringResource(form.widget.title),
-            buttons = { FormButtons(stringResource(form.widget.add), { close { onAdd(form.message) } }, form.canAdd) { close(onDismiss) } },
+            buttons = { FormButtons(stringResource(form.widget.add), { end { onAdd(form.message) } }, form.canAdd) { end() } },
         ) {
             FormField(
                 form.title,

@@ -40,8 +40,10 @@ import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.SmallSpinner
 import dev.ondt.zulix.ui.components.TimeChoice
 import dev.ondt.zulix.ui.components.TooSoon
+import dev.ondt.zulix.ui.components.UnfinishedForms
 import dev.ondt.zulix.ui.components.currentMinute
 import dev.ondt.zulix.ui.components.errorMessage
+import dev.ondt.zulix.ui.components.putBack
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.home.loadingSemantics
@@ -51,8 +53,13 @@ import java.time.ZonedDateTime
 
 /** What you've filled in to be reminded of [message]. */
 @Stable
-class ReminderForm(val message: Message, val request: ServerRequest) {
+class ReminderForm(val message: Message, val request: ServerRequest, forms: UnfinishedForms.OfAccount) {
     val note = TextFieldState()
+    private val unfinished = forms.open("reminder ${message.id}") { listOf(note.text.toString()).takeIf { note.text.isNotBlank() } }
+
+    init {
+        unfinished.before?.let { (text) -> note.putBack(text) }
+    }
 
     /** What the last request asked for, to show its progress there. */
     var asked by mutableStateOf<Instant?>(null)
@@ -64,7 +71,15 @@ class ReminderForm(val message: Message, val request: ServerRequest) {
     fun schedule(at: Instant, viewModel: FeedViewModel) {
         if (request.isRunning || request.isDone) return
         asked = at
-        request.start { viewModel.remind(message, at, note.text.trim().toString()) }
+        request.start {
+            viewModel.remind(message, at, note.text.trim().toString())
+            unfinished.done()
+        }
+    }
+
+    fun close() {
+        request.close()
+        unfinished.leave()
     }
 }
 
@@ -72,13 +87,14 @@ class ReminderForm(val message: Message, val request: ServerRequest) {
  * Asks when to be reminded of a message, with a note, as the web app's popover
  * (compose_send_menu_popover.ts open_schedule_message_menu, schedule_message_popover.hbs). It
  * closes once the server has the reminder, which the server sends. If the server refuses, because
- * the message is gone for example, it stays with what the server says, and so does your note.
+ * the message is gone for example, it stays with what the server says, and so does your note. That's also there when the
+ * sheet for the same message opens again.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RemindSheet(form: ReminderForm, maxNoteLength: Int, viewModel: FeedViewModel, onDismiss: () -> Unit) {
     fun close() {
-        form.request.close()
+        form.close()
         onDismiss()
     }
 
@@ -90,7 +106,7 @@ fun RemindSheet(form: ReminderForm, maxNoteLength: Int, viewModel: FeedViewModel
         }
     }
     val now = currentMinute()
-    AppBottomSheet(::close, sheet) {
+    AppBottomSheet(::close, sheet, title = stringResource(R.string.remind_title)) {
         val noteLength = form.note.text.trim().let { Character.codePointCount(it, 0, it.length) }
         val canSchedule = noteLength <= maxNoteLength && !form.request.isRunning && !form.request.isDone
         Column(Modifier.verticalScroll(rememberScrollState())) {

@@ -63,6 +63,9 @@ class ServerContent<T : Any>(
     var hasFailed by mutableStateOf(false)
         private set
 
+    /** Whether there's something to show, if only why there's nothing. */
+    val isAnswered: Boolean get() = value != null || error != null
+
     private var job: Job? = null
 
     /** Fetches it, unless that was started before. */

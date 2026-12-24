@@ -12,7 +12,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -39,10 +38,12 @@ import dev.ondt.zulix.ui.components.ServerRequest
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.errorMessage
+import dev.ondt.zulix.ui.components.isLastSheetStep
+import dev.ondt.zulix.ui.components.rememberFullSheetState
+import dev.ondt.zulix.ui.components.rememberSheetCloser
 import dev.ondt.zulix.ui.content.InterelementSpace
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.MessageContentView
-import dev.ondt.zulix.ui.content.closingFirst
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.messageTextStyle
 
@@ -83,7 +84,7 @@ internal fun ReminderMarks(reminders: List<Reminder>, onOpen: (Reminder) -> Unit
 /**
  * One reminder as the web app's list of them shows it (reminder_list.hbs): its time, what
  * Notification Bot will send, and deleting it. It closes when the reminder is gone, whether you
- * deleted it, here or elsewhere, or it was sent.
+ * deleted it, here or elsewhere, or it was sent. With someone's card open after it, that's once you go back.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -93,19 +94,15 @@ fun ReminderSheet(reminder: Reminder, request: ServerRequest, viewModel: FeedVie
         onDismiss()
     }
 
-    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val realm = state?.realm
     val latest = realm?.reminders?.get(reminder.id)
     val isGone = realm != null && latest == null
-    LaunchedEffect(isGone, request.isDone) {
-        if (isGone || request.isDone) {
-            sheet.hide()
-            close()
-        }
-    }
     val shown = latest ?: reminder
-    AppBottomSheet(::close, sheet) {
+    AppBottomSheet(::close, rememberFullSheetState()) {
+        val closeSheet = rememberSheetCloser()
+        val isOver = (isGone || request.isDone) && isLastSheetStep()
+        LaunchedEffect(isOver) { if (isOver) closeSheet {} }
         SheetTitle(AnnotatedString(stringResource(R.string.reminder_from)), below = { Text(fullDateTime(shown.at)) })
         // The button keeps its place below a long message, which scrolls.
         Column(
@@ -116,7 +113,6 @@ fun ReminderSheet(reminder: Reminder, request: ServerRequest, viewModel: FeedVie
             if (shown.hasFailed) Text(stringResource(R.string.reminder_failed), color = MaterialTheme.colorScheme.error)
             CompositionLocalProvider(
                 LocalTextStyle provides messageTextStyle.copy(color = MaterialTheme.colorScheme.onSurface),
-                LocalContentEnvironment provides LocalContentEnvironment.current.closingFirst(::close),
                 // The pictures' places belong to the row in the feed, for the image viewer.
                 LocalContainerTransform provides remember { ContainerTransform() },
             ) {

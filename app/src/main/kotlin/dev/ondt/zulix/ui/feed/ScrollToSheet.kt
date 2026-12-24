@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -27,6 +26,7 @@ import dev.ondt.zulix.ui.components.SheetDivider
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.errorMessage
+import dev.ondt.zulix.ui.components.rememberFullSheetState
 import java.time.LocalDate
 
 /** Where the feed may scroll to: one of [days], the oldest message, or a day of your own. */
@@ -62,7 +62,7 @@ fun ScrollToSheet(form: ScrollForm, viewModel: FeedViewModel, onDismiss: () -> U
         onDismiss()
     }
 
-    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheet = rememberFullSheetState()
     LaunchedEffect(form.request.isDone) {
         if (form.request.isDone) {
             sheet.hide()

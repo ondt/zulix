@@ -69,6 +69,7 @@ import dev.ondt.zulix.ui.channel.RestOfTopics
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.ChannelField
+import dev.ondt.zulix.ui.components.ChannelPicker
 import dev.ondt.zulix.ui.components.ConfirmDialog
 import dev.ondt.zulix.ui.components.FormField
 import dev.ondt.zulix.ui.components.JoinedFields
@@ -125,6 +126,10 @@ fun MoveMessagesScreen(
         Origin(viewModel.from, realm)
         val channelProblem = if (check.problem == MoveProblem.CHANNEL_TIME_UP) stringResource(R.string.move_channel_time_up) else null
         val unsubscribed = viewModel.unsubscribed?.takeIf { it.channelId == viewModel.form.channelId }
+        var choosesChannel by rememberSaveable { mutableStateOf(false) }
+        if (choosesChannel) {
+            ChannelPicker(viewModel.targets(realm), { viewModel.form.channelId = it.id }) { choosesChannel = false }
+        }
         JoinedFields(
             { shape ->
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -132,8 +137,7 @@ fun MoveMessagesScreen(
                         stringResource(R.string.move_channel),
                         realm.channel(viewModel.form.channelId),
                         isEnabled = !check.isChannelFixed && !isBusy,
-                        targets = { viewModel.targets(realm) },
-                        onPick = { viewModel.form.channelId = it.id },
+                        onOpen = { choosesChannel = true },
                         shape,
                         channelProblem,
                     )

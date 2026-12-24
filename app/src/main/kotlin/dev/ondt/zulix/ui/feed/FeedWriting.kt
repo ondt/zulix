@@ -26,6 +26,7 @@ import dev.ondt.zulix.data.FileUploads
 import dev.ondt.zulix.data.SessionState
 import dev.ondt.zulix.ui.components.ServerContent
 import dev.ondt.zulix.ui.components.ServerRequest
+import dev.ondt.zulix.ui.components.UnfinishedForms
 import dev.ondt.zulix.ui.compose.BoxNotice
 import dev.ondt.zulix.ui.compose.ComposeSettings
 import dev.ondt.zulix.ui.compose.MessageBoxParts
@@ -75,8 +76,11 @@ private class SavedWriting(
 /** Most quotes are there sooner, and saying so would only flicker. */
 private val QUOTING_SHOWN_AFTER = 500.milliseconds
 
-/** A [message] to quote, or to forward, in what [text] is at the moment. With a [part], only that Markdown of it. */
-private class PendingQuote(val message: Message, val text: MessageText, val part: String?, val isForward: Boolean = false) {
+/**
+ * A [message] to quote, or to forward to [forwardedTo], in what [text] is at the moment. With a [part], only that Markdown of
+ * it.
+ */
+private class PendingQuote(val message: Message, val text: MessageText, val part: String?, val forwardedTo: Conversation? = null) {
     val turn = text.turn
 }
 
@@ -89,7 +93,8 @@ class FeedWriting(
     private val login: SessionState.LoggedIn,
     private val drafts: DraftStore,
     private val settings: ComposeSettings,
-    private val forms: SendToForms,
+    private val sendToForms: SendToForms,
+    private val forms: UnfinishedForms.OfAccount,
     private val notes: SentNotes,
     private val gifs: GifApi,
     private val scope: CoroutineScope,
@@ -160,6 +165,7 @@ class FeedWriting(
             ::schedule,
             session.api,
             gifs,
+            forms,
             newRequest,
             onFilesRemoved = { text, removed -> tell(FeedEffect.FilesRemoved(text, removed)) },
             scope,
@@ -329,12 +335,30 @@ class FeedWriting(
     }
 
     /** Opens the sheet that asks where the text goes, in [channelId] at first if there's no conversation yet. */
-    fun chooseRecipient(channelId: Int? = null) =
-        ask { chosen -> forms.create(login, scope, to, (to as? Conversation.Topic)?.channelId ?: channelId, onChoose = chosen) }
+    fun chooseRecipient(channelId: Int? = null) = chooseRecipient(channelId, forTime = false)
 
-    private fun ask(form: (onChoose: (Conversation) -> Unit) -> SendToForm) {
+    /** The same, and then, with [forTime], when it's sent. */
+    fun chooseRecipient(channelId: Int?, forTime: Boolean) {
         sendTo?.close()
-        sendTo = form { reply(it, messageId = null) }
+        val to = to
+        sendTo = sendToForms.create(
+            login,
+            scope,
+            forms,
+            "send to $to",
+            to,
+            (to as? Conversation.Topic)?.channelId ?: channelId,
+            goesOn = forTime,
+        ) {
+            reply(it, messageId = null)
+            boxState.asksForTime = forTime
+        }
+    }
+
+    /** The message can't be scheduled for where it goes now. The box says why. */
+    fun stopAsking() {
+        boxState.asksForTime = false
+        sendTo?.end()
     }
 
     fun closeSendTo() {
@@ -498,17 +522,20 @@ class FeedWriting(
         }
     }
 
-    /**
-     * Writes a message with [message], or only a [part] of it, in it. What was being written stays a draft, and a sheet
-     * asks where the new one goes.
-     */
-    fun forward(message: Message, part: String? = null) {
+    /** Asks where [message], or only a [part] of it, is forwarded to. Nothing happens before that's chosen. */
+    fun forward(message: Message, part: String? = null): SendToForm {
+        val topic = (message.conversation as? Conversation.Topic)?.topic.orEmpty()
+        return sendToForms.create(login, scope, forms, "forward ${message.id}", topic = topic, except = message.conversation) {
+            forwardTo(it, message, part)
+        }
+    }
+
+    /** Writes a message to [conversation] with [message], or only a [part] of it, in it. What was being written stays a draft. */
+    private fun forwardTo(conversation: Conversation, message: Message, part: String?) {
         onBoxGone()
         if (isOpen) startNew()
-        elsewhere = Recipient(null)
-        val topic = (message.conversation as? Conversation.Topic)?.topic.orEmpty()
-        ask { forms.create(login, scope, topic = topic, except = message.conversation, onChoose = it) }
-        write(PendingQuote(message, text, part, isForward = true))
+        write(PendingQuote(message, text, part, conversation))
+        reply(conversation, messageId = null)
     }
 
     private fun write(quote: PendingQuote) {
@@ -523,13 +550,13 @@ class FeedWriting(
                 val message = QuotedMessage(quote.message)
                 val source = quote.part ?: session.api.messageSource(message.id)
                 val link = messageLink(account.realmUrl, message.conversation, message.id, realm.selfUserId)
-                val markdown = if (quote.isForward) forwarded(message, source, link, realm) else quoted(message, source, link)
+                val markdown = if (quote.forwardedTo != null) forwarded(message, source, link, realm) else quoted(message, source, link)
                 pending -= quote
                 // Another text has nothing to do with it.
                 if (!quote.isWanted) return@launch
                 quote.text.insertBlock(markdown)
                 // Ready to add to, as in the web app.
-                if (quote.isForward || home() != message.conversation) tell(FeedEffect.Write(""))
+                if (quote.forwardedTo != null || home() != message.conversation) tell(FeedEffect.Write(""))
             } catch (e: IOException) {
                 if (quote.isWanted) tell(FeedEffect.Failed(e, retry = { retry(quote) }))
             } catch (e: ZulipException) {
@@ -545,7 +572,7 @@ class FeedWriting(
     /** Once its text is gone, it starts another one. */
     private fun retry(quote: PendingQuote) = when {
         quote.isWanted -> write(quote)
-        quote.isForward -> forward(quote.message, quote.part)
+        quote.forwardedTo != null -> forwardTo(quote.forwardedTo, quote.message, quote.part)
         else -> quote(quote.message, quote.part)
     }
 }

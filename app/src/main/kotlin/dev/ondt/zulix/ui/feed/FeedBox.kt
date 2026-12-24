@@ -129,6 +129,7 @@ internal fun FeedBox(
             )
         }
         LaunchedEffect(takesFocus) { onTakesFocus(false) }
+        LaunchedEffect(writing.box.state.asksForTime) { if (writing.box.state.asksForTime) writing.stopAsking() }
         return
     }
     val obstacle = realm.obstacle(to, writing.text.markdown, isEmpty)
@@ -147,7 +148,9 @@ internal fun FeedBox(
         drafts,
         remember(realm.scheduledMessages, to) { if (to == null) 0 else realm.scheduledIn(to).size },
         open,
-        onSendTo = { writing.chooseRecipient() },
+        onSendTo = { writing.chooseRecipient(channelId = null, forTime = it) },
+        isChoosing = writing.sendTo?.goesOn == true,
+        onNotReady = writing::stopAsking,
         onStartNew = {
             writing.startNew()
             onTakesFocus(true)

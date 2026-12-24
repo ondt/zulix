@@ -23,6 +23,17 @@ import kotlinx.coroutines.launch
 import java.io.IOException
 import java.net.URI
 
+/** What a link opens. */
+sealed interface LinkTarget {
+    data class Person(val userId: Int) : LinkTarget
+
+    /** A screen of Zulix. */
+    data object Screen : LinkTarget
+
+    /** The browser or another app, or a word on why it can't be opened. */
+    data object Other : LinkTarget
+}
+
 /** Sends Zulip links to the right screen and everything else to the browser. */
 class LinkOpener(
     private val context: Context,
@@ -30,24 +41,33 @@ class LinkOpener(
     private val api: ZulipApi,
     private val selfUserId: Int,
     private val onNavigate: (Screen) -> Unit,
-    /** Returns false if there's nobody with that ID. */
-    private val onOpenPerson: (Int) -> Boolean,
+    private val onOpenPerson: (Int) -> Unit,
     /** Opens other apps in their own task, rather than inside this one (a bubble). */
     private val newTask: Boolean = false,
-    /** Names in links to searches need it. */
+    /** Names in links to searches need it, and it knows who there is. */
     private val realm: () -> RealmState? = { null },
 ) {
     private val realmUrl = api.credentials.realmUrl
 
+    private fun screen(link: String): Screen? {
+        parseInternalLink(link, realmUrl, selfUserId)?.let { return Screen.Feed(it.narrow, it.messageId) }
+        val search = realm()?.let { parseSearchLink(link, realmUrl, it) } ?: return null
+        val narrow = search.toNarrow(selfUserId)
+        return if (narrow is Narrow.Search) Screen.Search(search = search) else Screen.Feed(narrow)
+    }
+
+    private fun isKnown(userId: Int) = realm()?.users?.containsKey(userId) != false
+
+    /** What [open] does with [link]. */
+    fun targetOf(link: String): LinkTarget = when {
+        screen(link) != null -> LinkTarget.Screen
+        else -> parseUserLink(link, realmUrl)?.takeIf(::isKnown)?.let(LinkTarget::Person) ?: LinkTarget.Other
+    }
+
     fun open(link: String) {
-        parseInternalLink(link, realmUrl, selfUserId)?.let { return onNavigate(Screen.Feed(it.narrow, it.messageId)) }
-        realm()?.let { parseSearchLink(link, realmUrl, it) }?.let { search ->
-            val narrow = search.toNarrow(selfUserId)
-            return onNavigate(if (narrow is Narrow.Search) Screen.Search(search = search) else Screen.Feed(narrow))
-        }
+        screen(link)?.let { return onNavigate(it) }
         parseUserLink(link, realmUrl)?.let {
-            if (!onOpenPerson(it)) toast(context.getString(R.string.person_not_found))
-            return
+            return if (isKnown(it)) onOpenPerson(it) else toast(context.getString(R.string.person_not_found))
         }
         val url = resolveRealmUrl(realmUrl, link)
         val path = runCatching { URI(url).path }.getOrNull().orEmpty()

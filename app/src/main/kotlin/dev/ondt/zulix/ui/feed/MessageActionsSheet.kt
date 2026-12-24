@@ -83,6 +83,8 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalDensity
@@ -117,15 +119,12 @@ import dev.ondt.zulix.ui.LocalContainerTransform
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Hold
+import dev.ondt.zulix.ui.components.LocalStepWaits
 import dev.ondt.zulix.ui.components.PlainRow
+import dev.ondt.zulix.ui.components.SheetContent
 import dev.ondt.zulix.ui.components.SheetDivider
-import dev.ondt.zulix.ui.components.SheetTurn
 import dev.ondt.zulix.ui.components.SheetWindow
-import dev.ondt.zulix.ui.components.TurningContent
-import dev.ondt.zulix.ui.components.TurningSheet
 import dev.ondt.zulix.ui.components.isLargeFont
-import dev.ondt.zulix.ui.components.rememberTurningSheet
-import dev.ondt.zulix.ui.components.turning
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.LocalMessageChanges
 import dev.ondt.zulix.ui.content.MessageChanges
@@ -145,8 +144,42 @@ import kotlin.time.Duration.Companion.seconds
 class PressedMessage(val message: Message, internal val changes: MessageChanges) {
     val length: MessageLength get() = changes.length
 
-    /** What the menu turns into, such as the emoji picker. */
-    internal val turn = SheetTurn()
+    /** What the menu leads to, such as the emoji picker: a sheet written as any other, which is a step in the menu's. */
+    internal class Next(val content: @Composable (dismiss: () -> Unit) -> Unit)
+
+    internal var next by mutableStateOf<Next?>(null)
+        private set
+
+    /** Whether the menu goes to [next], rather than only having it ready. */
+    internal var isNextOpen by mutableStateOf(false)
+        private set
+
+    /** Lays [content] out unseen, so that composing it doesn't hold up the way to it, if [showNext] comes. */
+    internal fun prepare(content: () -> @Composable (dismiss: () -> Unit) -> Unit) {
+        if (next == null) next = Next(content())
+    }
+
+    /** Goes to what was prepared. */
+    internal fun showNext() {
+        isNextOpen = next != null
+    }
+
+    internal fun show(content: @Composable (dismiss: () -> Unit) -> Unit) {
+        next = Next(content)
+        isNextOpen = true
+    }
+
+    internal fun leave(left: Next) {
+        if (next !== left) return
+        next = null
+        isNextOpen = false
+    }
+
+    /** A question over the menu. */
+    internal var question: (@Composable (dismiss: () -> Unit) -> Unit)? by mutableStateOf(null)
+
+    /** The answer to [question] leaves nothing to do in the menu. */
+    internal var isDone by mutableStateOf(false)
 
     /** Something was chosen, or the menu was dismissed. */
     internal var isClosing by mutableStateOf(false)
@@ -247,9 +280,10 @@ private val LEAVING_WAITS = 1.seconds
  * [PressedCard].
  *
  * Nothing waits for the menu to close. The emoji picker, and any action with a sheet of its own,
- * take over this one, and back leads from there to the menu again: see [TurningContent]. A dialog
- * comes up over the menu as it closes. Where another screen opens, the message doesn't go back to
- * its row, which is leaving too, but goes with the sheet, once that screen comes in.
+ * are steps in this one, and back leads from there to the menu again: see [MenuSteps]. A dialog
+ * comes up over the menu, which stays under a question and closes under one that covers the whole screen.
+ * Where another screen opens, the message doesn't go back to its row, which is leaving too, but goes
+ * with the sheet, once that screen comes in.
  *
  * [quickReactions] and [tiles] have to stay the same while it's open. It stays open as the screen
  * turns.
@@ -275,10 +309,9 @@ fun MessageActionsSheet(
     onCustomize: () -> Unit,
     /** May come more than once. */
     onDismiss: () -> Unit,
-) = SheetWindow(onDismiss, shrinksOnBack = { !pressed.turn.isTurned }) { backShrinking ->
+) = SheetWindow(onDismiss, shrinksOnBack = { !pressed.isNextOpen }) { backShrinking ->
     val scope = rememberCoroutineScope()
-    val turn = pressed.turn
-    val sheet = rememberTurningSheet(turn)
+    val sheet = rememberMenuSteps()
     val screen = LocalNavAnimatedContentScope.current.transition
 
     /** Waits until the feed has drawn the row again, under the message that's back over it. */
@@ -295,18 +328,20 @@ fun MessageActionsSheet(
             }
             sheet.state.hide()
             showRow()
-            onDismiss()
+            sheet.dismiss()
         }
     }
 
     /** For a tap outside the sheet. */
-    fun dismiss() {
-        if (!turn.isTurned) return close()
-        scope.launch {
-            sheet.state.hide()
-            sheet.onDismissRequest()
-        }
+    fun dismiss() = when {
+        // The spot of a double tap may be outside by the second one.
+        sheet.isMoving -> Unit
+
+        pressed.isNextOpen -> sheet.close {}
+
+        else -> close()
     }
+    LaunchedEffect(pressed.isDone) { if (pressed.isDone) close() }
 
     // The screen turned while it was closing, or the feed left before it had.
     DisposableEffect(pressed) { onDispose { if (pressed.isClosing) onDismiss() } }
@@ -322,7 +357,7 @@ fun MessageActionsSheet(
         // The window comes up with the message exactly over its row, so the row can go unnoticed.
         repeat(2) { withFrameNanos {} }
         // After the screen turned, it's open already, unless it was still opening then. Back may lead to it later.
-        if (!sheet.first.isVisible) sheet.first.show()
+        if (!sheet.menuState.isVisible) sheet.menuState.show()
     }
     BoxWithConstraints(Modifier.fillMaxSize().semantics { isTraversalGroup = true }) {
         val density = LocalDensity.current
@@ -333,8 +368,8 @@ fun MessageActionsSheet(
         val cardMin = min(with(density) { (CardMinHeight * fontScale.coerceAtLeast(1f)).roundToPx() }, height * 3 / 10)
         val place = remember { SheetPlace(sheet, backShrinking) }
         SideEffect { sheet.windowHeight = height }
-        // The row comes back in the dimmed feed as the message fades out for what the menu turns into, and at once to leave.
-        val rowAlpha = remember(place) { derivedStateOf { if (sheet.lift > LIFTED && !pressed.isLeaving) sheet.progress else 1f } }
+        // The row comes back in the dimmed feed as the message fades out for the step after the menu, and at once to leave.
+        val rowAlpha = remember(place) { derivedStateOf { if (sheet.lift > LIFTED && !pressed.isLeaving) 1f - sheet.menuAlpha else 1f } }
         DisposableEffect(pressed, rowAlpha) {
             pressed.rowAlpha = rowAlpha
             onDispose { pressed.rowAlpha = null }
@@ -355,32 +390,32 @@ fun MessageActionsSheet(
         val sides = Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
         BottomSheet(
             // Before the message in the layout, which needs to know where the sheet is, but drawn over it.
-            sides.zIndex(1f).turning(sheet),
+            sides.zIndex(1f).placing(sheet),
             sheet.state,
             onDismissRequest = {
                 // It's closed already, by a swipe or back.
-                if (turn.isTurned) {
-                    sheet.onDismissRequest()
+                if (pressed.isNextOpen) {
+                    sheet.dismiss()
                 } else if (!pressed.isClosing) {
                     pressed.isClosing = true
                     scope.launch {
                         showRow()
-                        onDismiss()
+                        sheet.dismiss()
                     }
                 }
             },
             contentWindowInsets = { topInset },
         ) {
             val maxHeight = with(density) { (height - top - cardMin - gap).toDp() } - HandleHeight
-            val prepareEmoji = { if (!turn.isPrepared) turn.prepare(R.string.emoji_more, newEmojiPicker()) }
+            val prepareEmoji = { pressed.prepare(newEmojiPicker) }
 
-            /** Runs [action], and unless the menu has turned into something then, closes it. */
+            /** Runs [action], and unless it leads to a step or asks something, closes the menu. */
             fun choose(action: () -> Unit) {
-                if (pressed.isClosing || turn.isTurned) return
+                if (pressed.isClosing || pressed.isNextOpen) return
                 action()
-                if (turn.isTurned) sheet.startTurn() else close()
+                if (!pressed.isNextOpen && pressed.question == null) close()
             }
-            TurningContent(sheet, onDismiss) {
+            SheetContent(sheet, onDismiss, Modifier.onPlaced { sheet.handleHeight = it.positionInParent().y.roundToInt() }) {
                 MenuContent(
                     pressed, realm, quickReactions, tiles, isInConversation,
                     onReact = { choose { onReact(it) } },
@@ -388,13 +423,18 @@ fun MessageActionsSheet(
                     onMoreEmoji = {
                         choose {
                             prepareEmoji()
-                            turn.turn()
+                            pressed.showNext()
                         }
                     },
                     onAction = { choose { onAction(it) } },
                     onCustomize = { choose(onCustomize) },
                     Modifier.heightIn(max = maxHeight),
                 )
+                pressed.next?.let { next ->
+                    key(next) {
+                        CompositionLocalProvider(LocalStepWaits provides !pressed.isNextOpen) { next.content { pressed.leave(next) } }
+                    }
+                }
             }
         }
         // The list scrolls behind the buttons of 3-button navigation, which need a plain ground.
@@ -406,19 +446,21 @@ fun MessageActionsSheet(
                 .background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.9f)),
         )
         // Out of sight it stays laid out, to come back with the menu as it was.
+        val showsCard by remember(sheet) { derivedStateOf { sheet.menuAlpha > 0f } }
         val fading = Modifier.layout { measurable, constraints ->
             val card = measurable.measure(constraints)
-            layout(card.width, card.height) { if (sheet.showsFirst) card.placeWithLayer(0, 0) { alpha = sheet.firstAlpha } }
+            layout(card.width, card.height) { if (showsCard) card.placeWithLayer(0, 0) { alpha = sheet.menuAlpha } }
         }
         CompositionLocalProvider(LocalMessageChanges provides pressed.changes) {
             PressedCard(pressed, item, realm, text, place, top, gap, onClick = ::dismiss, sides.then(fading))
         }
+        pressed.question?.let { question -> question { pressed.question = null } }
     }
 }
 
 /** Keeps what's in a sheet as tall as the window below the status bar, as Material's modal sheet does. */
 @OptIn(ExperimentalMaterial3Api::class)
-private class TopInset(private val insets: WindowInsets, private val sheet: TurningSheet) : WindowInsets {
+private class TopInset(private val insets: WindowInsets, private val sheet: MenuSteps) : WindowInsets {
     override fun getTop(density: Density) = if (sheet.height == 0) 0 else (insets.getTop(density) - sheet.edge.toInt()).coerceAtLeast(0)
     override fun getBottom(density: Density) = 0
     override fun getLeft(density: Density, layoutDirection: LayoutDirection) = 0
@@ -428,9 +470,9 @@ private class TopInset(private val insets: WindowInsets, private val sheet: Turn
 /** Where the message goes with the [sheet], from the top of the window, in pixels. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Stable
-private class SheetPlace(private val sheet: TurningSheet, private val backShrinking: () -> Float) {
-    /** The edge the message stands on. It stays where the menu has it as the sheet turns. */
-    val cardEdge: Float get() = if (sheet.isSecond) sheet.firstEdge.toFloat() else min(sheet.edge, sheet.opened)
+private class SheetPlace(private val sheet: MenuSteps, private val backShrinking: () -> Float) {
+    /** The edge the message stands on. It stays where the menu has it as the sheet goes to a step. */
+    val cardEdge: Float get() = if (sheet.isStepped) sheet.menuEdge.toFloat() else min(sheet.edge, sheet.opened)
     val lift: Float get() = sheet.lift
 
     /** How much of its shrinking a back gesture has done, from 0 to 1. None is left once the sheet is out of sight. */

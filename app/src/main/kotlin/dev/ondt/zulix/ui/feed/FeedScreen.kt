@@ -135,6 +135,7 @@ import dev.ondt.zulix.ui.components.withTopicCheck
 import dev.ondt.zulix.ui.components.withoutBottom
 import dev.ondt.zulix.ui.compose.BoxBelow
 import dev.ondt.zulix.ui.compose.BoxOpening
+import dev.ondt.zulix.ui.compose.ScheduleStep
 import dev.ondt.zulix.ui.compose.SendToSheet
 import dev.ondt.zulix.ui.compose.composeTarget
 import dev.ondt.zulix.ui.compose.insertWord
@@ -404,12 +405,15 @@ fun FeedScreen(
     viewModel.scrollForm?.let { form -> ScrollToSheet(form, viewModel) { viewModel.scrollForm = null } }
     viewModel.actionDialog?.let { dialog -> dialog { viewModel.actionDialog = null } }
     viewModel.reactorsOf?.let { (id, emoji) ->
-        // Looked up each time, so the list stays current. It closes when the last reaction goes.
-        val message = state?.feed?.messages?.find { it.id == id && it.reactions.isNotEmpty() }
+        // Looked up each time, so the list stays current. When the last reaction goes, it stays as it was while it closes.
+        val now = state?.feed?.messages?.find { it.id == id && it.reactions.isNotEmpty() }
+        var last by remember(id) { mutableStateOf(now) }
+        SideEffect { if (now != null) last = now }
+        val message = now ?: last
         if (message == null) {
             LaunchedEffect(Unit) { viewModel.reactorsOf = null }
         } else {
-            ReactorsSheet(message, emoji, realm, { viewModel.reactorsOf = null })
+            ReactorsSheet(message, emoji, realm, isGone = now == null) { viewModel.reactorsOf = null }
         }
     }
 }
@@ -481,7 +485,16 @@ fun FeedContent(
             pressed, opened, found, snackbar, writing, opening,
         )
     }
-    if (state != null) writing?.sendTo?.let { SendToSheet(it, state.realm, writing::closeSendTo) }
+    if (state != null) {
+        writing?.sendTo?.let { form ->
+            SendToSheet(
+                form,
+                state.realm,
+                next = { if (form.goesOn) ScheduleStep(writing.box.state, writing.box.settings) },
+                onDismiss = writing::closeSendTo,
+            )
+        }
+    }
 }
 
 /** The channel a feed is about, or null for one of all channels or of direct messages. */

@@ -161,7 +161,7 @@ fun EmojiPickerSheet(
 
     val scope = rememberCoroutineScope()
     val sheet = rememberFullSheetState()
-    AppBottomSheet(::close, sheet) {
+    AppBottomSheet(::close, sheet, title = stringResource(R.string.emoji_more)) {
         EmojiPicker(realm, yours, choices) { emoji ->
             onPick(emoji)
             scope.launch {

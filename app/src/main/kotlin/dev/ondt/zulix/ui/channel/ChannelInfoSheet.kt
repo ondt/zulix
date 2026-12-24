@@ -10,7 +10,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -33,9 +32,9 @@ import dev.ondt.zulix.ui.components.ChannelSquare
 import dev.ondt.zulix.ui.components.MenuAction
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
+import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.MessageContentView
-import dev.ondt.zulix.ui.content.closingFirst
 import dev.ondt.zulix.ui.theme.MessageFont
 import java.text.Collator
 import java.time.Instant
@@ -51,25 +50,24 @@ fun channelInfoAction(onClick: () -> Unit) = MenuAction(stringResource(R.string.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ChannelInfoSheet(channel: Channel, realm: RealmState, onDismiss: () -> Unit) =
-    AppBottomSheet(onDismiss, rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        SheetTitle(
-            AnnotatedString(channel.name),
-            start = { ChannelSquare(channel, 28.dp, plainSize = 24.dp) },
-            end = if (channel.isArchived) ({ ArchivedMark(MaterialTheme.typography.titleLarge) }) else null,
-        )
-        Column(
-            Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).fillMaxWidth()
-                .padding(horizontal = SheetMargin).padding(bottom = 12.dp),
-            Arrangement.spacedBy(16.dp),
-        ) {
-            Description(channel, onDismiss)
-            Facts(channel, realm)
-        }
+fun ChannelInfoSheet(channel: Channel, realm: RealmState, onDismiss: () -> Unit) = AppBottomSheet(onDismiss, rememberFullSheetState()) {
+    SheetTitle(
+        AnnotatedString(channel.name),
+        start = { ChannelSquare(channel, 28.dp, plainSize = 24.dp) },
+        end = if (channel.isArchived) ({ ArchivedMark(MaterialTheme.typography.titleLarge) }) else null,
+    )
+    Column(
+        Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).fillMaxWidth()
+            .padding(horizontal = SheetMargin).padding(bottom = 12.dp),
+        Arrangement.spacedBy(16.dp),
+    ) {
+        Description(channel)
+        Facts(channel, realm)
     }
+}
 
 @Composable
-private fun Description(channel: Channel, onDismiss: () -> Unit) {
+private fun Description(channel: Channel) {
     val style = MessageFont.ROBOTO.text
     val html = channel.renderedDescription
     when {
@@ -80,7 +78,6 @@ private fun Description(channel: Channel, onDismiss: () -> Unit) {
 
         else -> CompositionLocalProvider(
             LocalTextStyle provides style.copy(color = MaterialTheme.colorScheme.onSurface),
-            LocalContentEnvironment provides LocalContentEnvironment.current.closingFirst(onDismiss),
             // Its pictures have no place on the screen below.
             LocalContainerTransform provides remember { ContainerTransform() },
         ) {

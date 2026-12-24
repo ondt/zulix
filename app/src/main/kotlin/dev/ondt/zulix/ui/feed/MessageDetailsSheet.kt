@@ -22,7 +22,7 @@ import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.store.StoredMessage
 import dev.ondt.zulix.ui.components.AppBottomSheet
-import dev.ondt.zulix.ui.components.SheetCopyButtons
+import dev.ondt.zulix.ui.components.SheetCopyButton
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.rememberFullSheetState
@@ -48,14 +48,14 @@ fun MessageDetailsSheet(
     val text by produceState(details(message, null), message) { load(message)?.let { value = details(message, it) } }
     val sheet = rememberFullSheetState()
     val scope = rememberCoroutineScope()
-    fun close(first: suspend () -> Unit = {}) {
+    fun close(first: suspend () -> Unit) {
         scope.launch {
             first()
             sheet.hide()
             onDismiss()
         }
     }
-    AppBottomSheet(onDismiss, sheet) {
+    AppBottomSheet(onDismiss, sheet, title = stringResource(R.string.message_details)) {
         SheetTitle(stringResource(R.string.message_details))
         // The buttons keep their place below a long text, which scrolls.
         Column(Modifier.weight(1f, fill = false).fillMaxWidth()) {
@@ -68,7 +68,7 @@ fun MessageDetailsSheet(
                 )
             }
         }
-        SheetCopyButtons({ close() }, { close { copy(text) } })
+        SheetCopyButton { close { copy(text) } }
     }
 }
 

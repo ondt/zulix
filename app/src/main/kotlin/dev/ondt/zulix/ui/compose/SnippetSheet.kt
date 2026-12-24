@@ -1,6 +1,5 @@
 package dev.ondt.zulix.ui.compose
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -30,6 +29,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
+import dev.ondt.zulix.core.api.ZulipApi
 import dev.ondt.zulix.core.compose.characterCount
 import dev.ondt.zulix.core.model.Snippet
 import dev.ondt.zulix.core.session.RealmState
@@ -48,9 +48,11 @@ import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.ServerRequest
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
+import dev.ondt.zulix.ui.components.UnfinishedForms
 import dev.ondt.zulix.ui.components.animatedRow
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.groupItems
+import dev.ondt.zulix.ui.components.putBack
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import kotlinx.coroutines.launch
 
@@ -59,23 +61,39 @@ import kotlinx.coroutines.launch
 class SnippetPicker {
     val filter = TextFieldState()
 
-    /** One being written, in place of the list. */
+    /** One being written, the step after the list. */
     var form by mutableStateOf<SnippetForm?>(null)
     internal var deleted by mutableStateOf<Deletion?>(null)
 
     internal class Deletion(val snippet: Snippet, val request: ServerRequest)
 }
 
-/** A new snippet with [content], or [old] being changed. */
+/** A new snippet with [content], or [old] being changed. What was written before and left is still there. */
 @Stable
-class SnippetForm(val request: ServerRequest, val old: Snippet?, content: String) {
+class SnippetForm(val request: ServerRequest, val old: Snippet?, content: String, forms: UnfinishedForms.OfAccount) {
     val title = TextFieldState(old?.title.orEmpty())
     val content = TextFieldState(content)
+
+    private fun written() = listOf(title.text.toString(), this.content.text.toString())
+    private val unfinished = written().let { start -> forms.open("snippet ${old?.id}", start) { written().takeIf { it != start } } }
+
+    init {
+        unfinished.before?.let { (title, content) ->
+            this.title.putBack(title)
+            this.content.putBack(content)
+        }
+    }
 
     val writtenTitle get() = title.text.trim().toString()
     val writtenContent get() = this.content.text.trim().toString()
 
     val isChanged get() = old == null || writtenTitle != old.title || writtenContent != old.content
+
+    /** Once it's [isDone], saved or cancelled, what's written isn't there the next time. */
+    fun close(isDone: Boolean) {
+        request.close()
+        if (isDone) unfinished.done() else unfinished.leave()
+    }
 }
 
 /** Your snippets, as in the web app's menu for them (saved_snippets_ui.ts): [onPick] gets the text of one. */
@@ -93,47 +111,25 @@ internal fun SnippetSheet(
     val sheet = rememberFullSheetState()
     val scope = rememberCoroutineScope()
     fun close() {
-        picker.form?.request?.close()
         picker.deleted?.request?.close()
         onDismiss()
     }
     AppBottomSheet(::close, sheet) {
-        val form = picker.form
-        if (form == null) {
-            SnippetList(
-                picker,
-                realm.snippets.values,
-                onPick = { snippet ->
-                    scope.launch { sheet.hide() }.invokeOnCompletion {
-                        close()
-                        onPick(snippet.content)
-                    }
-                },
-                onEdit = { picker.form = SnippetForm(parts.newRequest(R.string.unseen_snippet), it, it.content) },
-                onDelete = { picker.deleted = SnippetPicker.Deletion(it, parts.newRequest(R.string.unseen_delete_snippet)) },
-                onNew = { picker.form = SnippetForm(parts.newRequest(R.string.unseen_snippet), null, written()) },
-                hasText = written().isNotBlank(),
-            )
-        } else {
-            val leave = {
-                form.request.close()
-                picker.form = null
-            }
-            LaunchedEffect(form.request.isDone) {
-                if (form.request.isDone) {
-                    // So that it's in the list.
-                    if (form.old == null) picker.filter.clearText()
-                    leave()
+        SnippetList(
+            picker,
+            realm.snippets.values,
+            onPick = { snippet ->
+                scope.launch { sheet.hide() }.invokeOnCompletion {
+                    close()
+                    onPick(snippet.content)
                 }
-            }
-            BackHandler(onBack = leave)
-            SnippetFields(form, realm.maxMessageLength, onCancel = leave) {
-                val (title, content) = form.writtenTitle to form.writtenContent
-                form.request.start {
-                    if (form.old == null) parts.api.createSnippet(title, content) else parts.api.editSnippet(form.old.id, title, content)
-                }
-            }
-        }
+            },
+            onEdit = { picker.form = SnippetForm(parts.newRequest(R.string.unseen_snippet), it, it.content, parts.forms) },
+            onDelete = { picker.deleted = SnippetPicker.Deletion(it, parts.newRequest(R.string.unseen_delete_snippet)) },
+            onNew = { picker.form = SnippetForm(parts.newRequest(R.string.unseen_snippet), null, written(), parts.forms) },
+            hasText = written().isNotBlank(),
+        )
+        picker.form?.let { form -> SnippetFormStep(form, picker, realm.maxMessageLength, parts.api) }
     }
     picker.deleted?.let { (snippet, request) ->
         val leave = {
@@ -151,6 +147,32 @@ internal fun SnippetSheet(
         ) {
             Text(stringResource(R.string.snippet_delete_text, snippet.title))
             request.error?.let { RequestError(errorMessage(it)) }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SnippetFormStep(form: SnippetForm, picker: SnippetPicker, maxLength: Int, api: ZulipApi) {
+    fun leave(isDone: Boolean) {
+        form.close(isDone)
+        picker.form = null
+    }
+    LaunchedEffect(form.request.isDone) {
+        if (form.request.isDone) {
+            // So that it's in the list.
+            if (form.old == null) picker.filter.clearText()
+            leave(isDone = true)
+        }
+    }
+    val title = stringResource(if (form.old == null) R.string.snippet_new_title else R.string.snippet_edit_title)
+    AppBottomSheet({ leave(isDone = false) }, rememberFullSheetState(), title) {
+        SnippetFields(form, title, maxLength, onCancel = { leave(isDone = true) }) {
+            val (title, content) = form.writtenTitle to form.writtenContent
+            form.request.start {
+                if (form.old == null) api.createSnippet(title, content) else api.editSnippet(form.old.id, title, content)
+                form.close(isDone = true)
+            }
         }
     }
 }
@@ -217,7 +239,7 @@ private fun SnippetList(
 }
 
 @Composable
-private fun SnippetFields(form: SnippetForm, maxLength: Int, onCancel: () -> Unit, onSave: () -> Unit) {
+private fun SnippetFields(form: SnippetForm, heading: String, maxLength: Int, onCancel: () -> Unit, onSave: () -> Unit) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(form) { focus.requestFocus() }
     val request = form.request
@@ -225,7 +247,7 @@ private fun SnippetFields(form: SnippetForm, maxLength: Int, onCancel: () -> Uni
     val contentTooLong = form.writtenContent.characterCount() - maxLength
     val isWritten = form.writtenTitle.isNotEmpty() && form.writtenContent.isNotEmpty()
     SheetForm(
-        stringResource(if (form.old == null) R.string.snippet_new_title else R.string.snippet_edit_title),
+        heading,
         buttons = {
             FormButtons(
                 stringResource(R.string.save),

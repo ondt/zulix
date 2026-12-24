@@ -4,8 +4,12 @@ import android.content.ClipData
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.Clipboard
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Message
@@ -22,6 +26,8 @@ import dev.ondt.zulix.core.session.canWriteIn
 import dev.ondt.zulix.data.DebugOption
 import dev.ondt.zulix.data.DebugSettings
 import dev.ondt.zulix.ui.Screen
+import dev.ondt.zulix.ui.compose.SendToForm
+import dev.ondt.zulix.ui.compose.SendToSheet
 import dev.ondt.zulix.ui.content.MessageLength
 import dev.ondt.zulix.ui.history.editHistory
 import dev.ondt.zulix.ui.history.editHistoryAction
@@ -44,7 +50,7 @@ import kotlin.time.Duration.Companion.seconds
  *    as [isShown]. An action that shows as one of two (Star and Unstar) picks with [lookFor].
  * 3. Say what it does in [run], and in [hold] if a long press does something else, with what
  *    [MessageActionScope] offers. A form or a list is a sheet and goes through [MessageActionScope.show],
- *    a question is a dialog, through [MessageActionScope.ask].
+ *    a question is a dialog, through [MessageActionScope.askOver], or [MessageActionScope.ask] if it covers the whole screen.
  */
 enum class MessageAction(
     val id: String,
@@ -76,7 +82,7 @@ enum class MessageAction(
             val text = text
             val realm = realm
             val writing = viewModel.writing
-            show(R.string.action_quote_part) { dismiss ->
+            show { dismiss ->
                 SelectTextSheet(message, text, realm, { writing.quote(message, it) }, onForward = null, dismiss)
             }
         },
@@ -87,7 +93,12 @@ enum class MessageAction(
         "forward",
         Group.REPLY,
         Look(R.string.action_forward, R.drawable.ic_symbol_chat_paste_go, R.string.action_forward_short),
-        run = { viewModel.writing.forward(message) },
+        run = {
+            val realm = realm
+            val form = viewModel.writing.forward(message)
+            val viewModel = viewModel
+            show { ForwardSheet(form, viewModel, realm, it) }
+        },
     ),
 
     EDIT(
@@ -125,7 +136,8 @@ enum class MessageAction(
         run = {
             val (message, viewModel) = message to viewModel
             val request = viewModel.dialogRequest(R.string.delete_message_failed)
-            ask { DeleteMessageDialog(message, request, viewModel, it) }
+            val pressed = pressed
+            askOver { DeleteMessageDialog(message, request, viewModel, onDeleted = { pressed.isDone = true }, it) }
         },
     ),
 
@@ -167,9 +179,9 @@ enum class MessageAction(
         Look(R.string.action_remind, R.drawable.ic_symbol_alarm, R.string.action_remind_short),
         run = {
             val viewModel = viewModel
-            val form = ReminderForm(message, viewModel.dialogRequest(R.string.unseen_remind))
+            val form = ReminderForm(message, viewModel.dialogRequest(R.string.unseen_remind), viewModel.forms)
             val maxNoteLength = realm.messageRules.maxReminderNoteLength
-            show(R.string.remind_title) { RemindSheet(form, maxNoteLength, viewModel, it) }
+            show { RemindSheet(form, maxNoteLength, viewModel, it) }
         },
     ),
 
@@ -223,7 +235,7 @@ enum class MessageAction(
         isShown = { !realm.canEditContent(message, now) },
         run = {
             val source = viewModel.source(message)
-            show(R.string.source_title) { dismiss -> SourceSheet(source, ::copy, dismiss) }
+            show { dismiss -> SourceSheet(source, ::copy, dismiss) }
         },
     ),
 
@@ -234,7 +246,7 @@ enum class MessageAction(
         isShown = { realm.canViewReadReceipts },
         run = {
             val readers = viewModel.readReceipts(message)
-            show(R.string.read_receipts) { dismiss -> ReadReceiptsSheet(message, realm, readers, dismiss) }
+            show { dismiss -> ReadReceiptsSheet(message, realm, readers, dismiss) }
         },
     ),
 
@@ -273,8 +285,17 @@ enum class MessageAction(
             val text = text
             val realm = realm
             val writing = viewModel.writing
-            show(R.string.action_select_text) { dismiss ->
-                SelectTextSheet(message, text, realm, { writing.quote(message, it) }, { writing.forward(message, it) }, dismiss)
+            val viewModel = viewModel
+            var forwarded by mutableStateOf<SendToForm?>(null)
+            show { dismiss ->
+                SelectTextSheet(
+                    message,
+                    text,
+                    realm,
+                    { writing.quote(message, it) },
+                    onForward = { forwarded = writing.forward(message, it) },
+                    dismiss,
+                ) { forwarded?.let { form -> ForwardSheet(form, viewModel, realm) { forwarded = null } } }
             }
         },
     ),
@@ -286,7 +307,7 @@ enum class MessageAction(
         isShown = { DebugOption.MESSAGE_DETAILS in debugOptions },
         run = {
             val (message, viewModel) = message to viewModel
-            show(R.string.message_details) { dismiss -> MessageDetailsSheet(message, viewModel::saved, ::copy, dismiss) }
+            show { dismiss -> MessageDetailsSheet(message, viewModel::saved, ::copy, dismiss) }
         },
     ),
 
@@ -333,6 +354,13 @@ enum class MessageAction(
     }
 }
 
+/** Asks where a message goes with the channels and people as they are now, or as they [were] when the menu opened. */
+@Composable
+private fun ForwardSheet(form: SendToForm, viewModel: FeedViewModel, were: RealmState, onDismiss: () -> Unit) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    SendToSheet(form, state?.realm ?: were, onDismiss = onDismiss)
+}
+
 /** What decides whether an action is shown, and as what. */
 class MessageActionTarget(
     val message: Message,
@@ -362,14 +390,14 @@ class MessageActionTarget(
         }
 }
 
-/** What an action works with. It runs at once, while the menu closes or turns into what the action shows. */
+/** What an action works with. It runs at once, while the menu closes or goes to what the action shows. */
 class MessageActionScope(
     val message: Message,
     val realm: RealmState,
     /** The message as plain text. */
     val text: String,
     val viewModel: FeedViewModel,
-    private val pressed: PressedMessage,
+    val pressed: PressedMessage,
     private val clipboard: Clipboard,
     private val onOpen: (Screen) -> Unit,
     private val onAsk: (@Composable (dismiss: () -> Unit) -> Unit) -> Unit,
@@ -386,12 +414,19 @@ class MessageActionScope(
     }
 
     /**
-     * Turns the menu into a sheet of its own, until it calls dismiss. TalkBack says [title] for it.
-     * Call it before anything the action waits for. The sheet stays as the screen turns, so make its
-     * state outside [content] or save it, and don't let [content] use this scope, which belongs to
-     * the screen as it was.
+     * Goes from the menu to a sheet, as a step, until it calls dismiss. Call it before anything the action waits for. The
+     * sheet stays as the screen turns, so make its state outside [content] or save it, and don't let [content] use this
+     * scope, which belongs to the screen as it was.
      */
-    fun show(@StringRes title: Int, content: @Composable (dismiss: () -> Unit) -> Unit) = pressed.turn.turn(title, content)
+    fun show(content: @Composable (dismiss: () -> Unit) -> Unit) = pressed.show(content)
+
+    /**
+     * Shows a dialog over the menu, which stays under it until [PressedMessage.isDone]. What holds for [show] holds for its
+     * [content].
+     */
+    fun askOver(content: @Composable (dismiss: () -> Unit) -> Unit) {
+        pressed.question = content
+    }
 
     /** Shows a dialog over the feed, until it calls dismiss, while the menu closes. What holds for [show] holds for its [content]. */
     fun ask(content: @Composable (dismiss: () -> Unit) -> Unit) = onAsk(content)

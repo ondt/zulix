@@ -1,12 +1,12 @@
 package dev.ondt.zulix.ui.components
 
 import android.view.View
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -33,6 +33,7 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.NavigationEventInput
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.navigationevent.findViewTreeNavigationEventDispatcherOwner
+import dev.ondt.zulix.ui.ScreenMotion
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -48,22 +49,31 @@ import kotlinx.coroutines.launch
  * [WindowBack], which its window's back reaches, and the sheet's handler, and any in its content,
  * stand on that.
  *
- * As what an open sheet turns into, it's no window of its own but the content of that sheet: see
- * [SheetTurn]. Its state has to come from [rememberFullSheetState] for that.
+ * In the content of another sheet, it's no window of its own but a step of that sheet: see [SheetSteps]. Both need their
+ * state from [rememberFullSheetState] for that. TalkBack then says [title] for it, and while it [isReady] not, the sheet
+ * waits a moment, so that it goes to the right height at once.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppBottomSheet(
     onDismissRequest: () -> Unit,
     sheetState: SheetState = rememberModalBottomSheetState(),
+    title: String? = null,
+    isReady: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    if (inTurningSheet(onDismissRequest, content)) return
+    LocalSheetSteps.current?.let { return SheetStep(it, onDismissRequest, title, isReady, content) }
+    val steps = rememberSheetSteps(sheetState)
     val back = rememberWindowBack()
     // Before the sheet, so that it's disposed after the sheet's own handler has left it.
     DisposableEffect(back) { onDispose { back.dispose() } }
     CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides back) {
-        ModalBottomSheet(onDismissRequest, sheetState = sheetState) {
+        ModalBottomSheet(
+            steps::dismiss,
+            sheetState = sheetState,
+            // Going to a lower step, the spot of a double tap is outside by the second one.
+            properties = ModalBottomSheetProperties(shouldDismissOnClickOutside = !steps.isMoving),
+        ) {
             // In the sheet's own window.
             val view = LocalView.current
             SideEffect { (view.parent as? DialogWindowProvider)?.window?.showNavigationButtonsPlainly() }
@@ -71,7 +81,7 @@ fun AppBottomSheet(
                 back.attach(view)
                 onDispose { back.detach() }
             }
-            CompositionLocalProvider(LocalIsOnSheet provides true) { content() }
+            SheetContent(steps, onDismissRequest, first = content)
         }
     }
 }
@@ -230,7 +240,7 @@ internal class WindowBack(private val scope: CoroutineScope, private val shrinks
         }
 
         private fun shrink(event: NavigationEvent) {
-            if (isShrinking) shrinking = SheetBackEasing.transform(event.progress)
+            if (isShrinking) shrinking = ScreenMotion.GestureEasing.transform(event.progress)
         }
 
         fun completed() = dispatchOnBackCompleted()
@@ -269,6 +279,3 @@ internal class WindowBack(private val scope: CoroutineScope, private val shrinks
         const val SETTLED = 0.0005f
     }
 }
-
-/** How far a back gesture has moved a sheet: Material's curve, from its PredictiveBackEasing. */
-internal val SheetBackEasing = CubicBezierEasing(0.1f, 0.1f, 0f, 1f)

@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,12 +55,13 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.MainButton
 import dev.ondt.zulix.ui.components.SheetButtons
-import dev.ondt.zulix.ui.components.SheetCopyButtons
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.TextAction
-import dev.ondt.zulix.ui.components.isSheetTurningBack
+import dev.ondt.zulix.ui.components.isLastSheetStep
+import dev.ondt.zulix.ui.components.isSheetStepOpen
 import dev.ondt.zulix.ui.components.rememberFullSheetState
+import dev.ondt.zulix.ui.components.rememberSheetArrival
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.LocalMessageContext
 import dev.ondt.zulix.ui.content.LocalSelectable
@@ -81,6 +83,7 @@ val Message.hasSelectableText: Boolean
  * [message] as the feed shows it, with its text to select, copy and share, which a long press in the feed can't do as it
  * opens the menu. What's selected can be quoted and forwarded alone, too. Looks like [SourceSheet]. A poll or a to-do list
  * is its [text], as "Copy text" copies it. Without [onForward] it's only for quoting a part of the message.
+ * [forwarding] is the step that asks where a part goes, once there is one.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -92,16 +95,17 @@ fun SelectTextSheet(
     onQuote: (String) -> Unit,
     onForward: ((String) -> Unit)?,
     onDismiss: () -> Unit,
+    forwarding: @Composable () -> Unit = {},
 ) {
     val isForQuoting = onForward == null
     val sheet = rememberFullSheetState()
-    val isTurningBack = isSheetTurningBack()
     val scope = rememberCoroutineScope()
     val scroll = rememberScrollState()
     val selection = remember { SelectionState() }
     // What's selected, to select it again when the screen turns or the theme or text size changes.
     var selectedStart by rememberSaveable { mutableIntStateOf(0) }
     var selectedText by rememberSaveable { mutableStateOf("") }
+    val title = stringResource(if (isForQuoting) R.string.action_quote_part else R.string.action_select_text)
     fun close(first: suspend () -> Unit = {}, then: () -> Unit = {}) {
         scope.launch {
             first()
@@ -112,20 +116,25 @@ fun SelectTextSheet(
     }
     val texts = remember { SelectableTexts() }
     val realmUrl = LocalContentEnvironment.current.realmUrl
-    fun closeWith(onPart: (String) -> Unit) {
+    fun withPart(use: (String) -> Unit) {
         val parts = texts.selected(selection) ?: return
         val markdown = realm.contentMarkdown(message.content.blocks.selected(parts), realmUrl)
         // Of a poll or a website's preview, the text alone.
         val part = markdown.ifBlank { copiedText(selection.selectedTexts) }
-        if (part.isNotBlank()) close(then = { onPart(part) })
+        if (part.isNotBlank()) use(part)
     }
-    AppBottomSheet(onDismiss, sheet) {
-        SheetTitle(
-            AnnotatedString(stringResource(if (isForQuoting) R.string.action_quote_part else R.string.action_select_text)),
-            below = { Text(stringResource(R.string.select_text_hint)) },
-        )
+    fun quote() = withPart { close(then = { onQuote(it) }) }
+    AppBottomSheet(onDismiss, sheet, title = title) {
+        // Not once a step comes after this one: that takes the focus, which clears the selection, and it's to come back.
+        val isShown = isSheetStepOpen()
+        val isOpen = isShown && isLastSheetStep()
+        // Compose never tells a selection of texts that they're back after they were out of sight. New ones it does.
+        var timesShown by remember { mutableIntStateOf(0) }
+        LaunchedEffect(isShown) { if (isShown) timesShown++ }
+        val arrive = rememberSheetArrival()
+        SheetTitle(AnnotatedString(title), below = { Text(stringResource(R.string.select_text_hint)) })
         val context = LocalContext.current
-        val quote = stringResource(R.string.action_quote_short)
+        val quoteLabel = stringResource(R.string.action_quote_short)
         val forward = stringResource(R.string.action_forward_short)
         val share = stringResource(R.string.select_text_share)
         val clipboard = LocalClipboard.current
@@ -154,13 +163,13 @@ fun SelectTextSheet(
                     selection,
                     Modifier.appendTextContextMenuComponents {
                         if (selection.selectedTexts.isEmpty()) return@appendTextContextMenuComponents
-                        item(QuoteKey, quote) {
-                            closeWith(onQuote)
+                        item(QuoteKey, quoteLabel) {
+                            quote()
                             this.close()
                         }
                         if (onForward == null) return@appendTextContextMenuComponents
                         item(ForwardKey, forward) {
-                            closeWith(onForward)
+                            withPart(onForward)
                             this.close()
                         }
                         item(ShareKey, share) {
@@ -189,10 +198,12 @@ fun SelectTextSheet(
                                 LocalTextStyle provides messageTextStyle.copy(color = MaterialTheme.colorScheme.onSurface),
                             ) {
                                 val place = Modifier.fillMaxWidth().padding(horizontal = SheetMargin, vertical = 12.dp)
-                                if (message.submessages.isEmpty()) {
-                                    MessageContentView(message.content, place)
-                                } else {
-                                    Text(AnnotatedString(text).selectable(), place)
+                                key(timesShown.coerceAtLeast(1)) {
+                                    if (message.submessages.isEmpty()) {
+                                        MessageContentView(message.content, place)
+                                    } else {
+                                        Text(AnnotatedString(text).selectable(), place)
+                                    }
                                 }
                             }
                         }
@@ -203,13 +214,15 @@ fun SelectTextSheet(
                 if (isForQuoting) QuoteFirst(container) else container()
             }
         }
-        // In the sheet's content, so that it ends before a closing window clears the selection.
-        LaunchedEffect(selection, isTurningBack) {
-            if (isTurningBack) {
+        // In the sheet's content, so that it ends before a closing window clears the selection. Its handles, in windows of
+        // their own, don't fade out with the step.
+        LaunchedEffect(selection, isOpen) {
+            if (!isOpen) {
                 selection.clear()
                 return@LaunchedEffect
             }
             if (selectedText.isNotEmpty()) {
+                arrive()
                 while (selection.getSelectableTexts().isEmpty()) withFrameNanos {}
                 selection.select(SelectedPlace(selectedStart, selectedText))
             }
@@ -219,17 +232,19 @@ fun SelectTextSheet(
                 selectedText = place?.text.orEmpty()
             }
         }
-        val hasSelection = selection.selectedTexts.isNotEmpty()
+        val hasSelection = selection.selectedTexts.isNotEmpty() || selectedText.isNotEmpty()
         if (isForQuoting) {
             SheetButtons {
-                TextAction(stringResource(R.string.cancel), { close() })
-                MainButton(quote, { closeWith(onQuote) }, enabled = hasSelection)
+                TextAction(stringResource(R.string.cancel), onDismiss)
+                MainButton(quoteLabel, ::quote, enabled = hasSelection)
             }
         } else {
-            SheetCopyButtons({ close() }, { close(::copySelected) }, hasSelection) {
-                TextAction(quote, { closeWith(onQuote) }, enabled = hasSelection)
+            SheetButtons {
+                TextAction(quoteLabel, ::quote, enabled = hasSelection)
+                MainButton(stringResource(R.string.source_copy), { close(::copySelected) }, enabled = hasSelection)
             }
         }
+        forwarding()
     }
 }
 

@@ -19,11 +19,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -43,9 +45,11 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.ServerContent
 import dev.ondt.zulix.ui.components.ServerRequest
 import dev.ondt.zulix.ui.components.TextAction
+import dev.ondt.zulix.ui.components.UnfinishedForms
 import dev.ondt.zulix.ui.components.pillFieldColor
 import dev.ondt.zulix.ui.feed.EmojiChoices
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.Instant
 
@@ -63,6 +67,8 @@ class MessageBoxParts(
     val schedule: suspend (Conversation, String, Instant) -> Unit,
     val api: ZulipApi,
     val gifs: GifApi,
+    /** For what's typed in the box's sheets. */
+    val forms: UnfinishedForms.OfAccount,
     /** Its failure is told as the text it's given says, if the screen is gone by then. */
     val newRequest: (Int) -> ServerRequest,
     /** Files left the text. It can take them back for a while. */
@@ -143,6 +149,7 @@ internal fun MessageBoxOrPreview(
         onFindGif = {
             realm.gifs.source?.let { state.gifs = GifPicker(it, parts.gifs, realm.settings.language, parts.scope) }
         },
+        newForm = { WidgetForm(it, parts.forms, to) },
         onCall = { isVoice -> addCall(text, isVoice, to, realm, parts, resources) },
         header = headers,
     )
@@ -183,8 +190,12 @@ internal fun ComposeBox(
     /** The messages for later that go here. */
     scheduled: Int,
     onOpen: (BoxPage) -> Unit,
-    /** Asks where the message goes. */
-    onSendTo: () -> Unit,
+    /** Asks where the message goes, and then, if it's for that, when to send it. */
+    onSendTo: (forTime: Boolean) -> Unit,
+    /** The sheet that asks where the message goes is open, and shows [ScheduleStep] after that. */
+    isChoosing: Boolean,
+    /** Something else has to be settled before that sheet can ask when to send it. */
+    onNotReady: () -> Unit,
     /** Null while there's no draft to keep. */
     onStartNew: (() -> Unit)?,
     focus: FocusRequester,
@@ -194,6 +205,7 @@ internal fun ComposeBox(
     isQuoting: Boolean = false,
 ) {
     val state = parts.state
+    val window = LocalWindowInfo.current
     val isScheduling = state.schedule?.isRunning == true
     fun send() = onSend(text.markdown.trim())
 
@@ -210,7 +222,7 @@ internal fun ComposeBox(
             // Or it would go twice.
             isScheduling -> Unit
 
-            to == null -> onSendTo()
+            to == null -> onSendTo(purpose == Purpose.SCHEDULE && at == null)
 
             obstacle != null -> text.closed -= obstacle
 
@@ -262,7 +274,7 @@ internal fun ComposeBox(
             onPreview = { parts.state.preview = parts.preview(text.previewed) },
             onOpen = onOpen,
             onSchedule = { schedule(null) },
-            onSendTo = onSendTo,
+            onSendTo = { onSendTo(false) },
             onStartNew = onStartNew,
             onScheduleFor = { scheduleAgain(it) },
         ),
@@ -281,15 +293,30 @@ internal fun ComposeBox(
     state.schedule?.let { form ->
         LaunchedEffect(form, form.isDone, form.error) {
             // It explains what went wrong, and has other times to choose.
-            if (form.error != null) form.isOpen = true
+            if (form.error != null && !form.isOpen) {
+                // Never over something else that's open.
+                snapshotFlow { window.isWindowFocused }.first { it }
+                form.isOpen = true
+            }
             if (form.isDone && !form.isOpen) state.schedule = null
         }
-        if (form.isOpen) {
-            ScheduleSheet(form, parts.settings.lastScheduled) {
-                form.isOpen = false
-                if (!form.isRunning) state.schedule = null
-            }
+    }
+    if (state.asksForTime) {
+        LaunchedEffect(Unit) {
+            state.asksForTime = false
+            if (isReadyTo(Purpose.SCHEDULE)) schedule(null) else onNotReady()
         }
+    }
+    if (!isChoosing) ScheduleStep(state, parts.settings)
+}
+
+/** The sheet that asks when to send the message, if it's open: on its own, or after the one that asks where it goes. */
+@Composable
+internal fun ScheduleStep(state: MessageBoxState, settings: ComposeSettings) {
+    val form = state.schedule?.takeIf { it.isOpen } ?: return
+    ScheduleSheet(form, settings.lastScheduled) {
+        form.isOpen = false
+        if (!form.isRunning) state.schedule = null
     }
 }
 

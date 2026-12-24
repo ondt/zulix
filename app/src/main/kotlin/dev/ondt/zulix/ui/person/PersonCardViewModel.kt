@@ -29,22 +29,14 @@ class OpenCard(
  */
 class MadeUpPerson(val user: User, val fields: List<ProfileField>)
 
-/** Keeps the open card as the screen turns. */
+/** What cards do, and the open one as the screen turns. */
 @HiltViewModel
 class PersonCardViewModel @Inject constructor(private val drafts: DraftStore) : ViewModel() {
+    /** Opened over a screen. One opened from a sheet is a step in that: see [SheetPeople]. */
     var card by mutableStateOf<OpenCard?>(null)
 
-    /** Whether you're asked if you really want to mute them. */
-    var asksToMute by mutableStateOf(false)
-
-    fun close() {
-        asksToMute = false
-        card = null
-    }
-
-    /** Mutes or unmutes who the open card is of. It shows at once, and if the server refuses, a message says so. */
-    fun setMuted(isMuted: Boolean) {
-        val card = card ?: return
+    /** Mutes or unmutes who [card] is of. It shows at once, and if the server refuses, a message says so. */
+    fun setMuted(card: OpenCard, isMuted: Boolean) {
         viewModelScope.launch { card.session.setUserMuted(card.userId, isMuted) }
     }
 

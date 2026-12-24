@@ -17,13 +17,18 @@ import dev.ondt.zulix.ui.components.errorMessage
  * gone already, the server says so here.
  */
 @Composable
-fun DeleteMessageDialog(message: Message, request: ServerRequest, viewModel: FeedViewModel, onDismiss: () -> Unit) {
+fun DeleteMessageDialog(message: Message, request: ServerRequest, viewModel: FeedViewModel, onDeleted: () -> Unit, onDismiss: () -> Unit) {
     fun close() {
         request.close()
         onDismiss()
     }
 
-    LaunchedEffect(request.isDone) { if (request.isDone) close() }
+    LaunchedEffect(request.isDone) {
+        if (request.isDone) {
+            onDeleted()
+            close()
+        }
+    }
 
     ConfirmDialog(
         stringResource(R.string.delete_message_title),

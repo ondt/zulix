@@ -1,6 +1,5 @@
 package dev.ondt.zulix.ui.feed
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -22,9 +21,10 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.ServerContent
 import dev.ondt.zulix.ui.components.ServerContentView
-import dev.ondt.zulix.ui.components.SheetCopyButtons
+import dev.ondt.zulix.ui.components.SheetCopyButton
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
+import dev.ondt.zulix.ui.components.growingLater
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.theme.messageTextStyle
 import kotlinx.coroutines.launch
@@ -43,18 +43,17 @@ fun SourceSheet(source: ServerContent<String>, copy: suspend (String) -> Unit, o
     }
     val sheet = rememberFullSheetState()
     val scope = rememberCoroutineScope()
-    fun close(first: suspend () -> Unit = {}) {
+    fun close(first: suspend () -> Unit) {
         scope.launch {
             first()
             sheet.hide()
             dismiss()
         }
     }
-    AppBottomSheet(::dismiss, sheet) {
+    AppBottomSheet(::dismiss, sheet, title = stringResource(R.string.source_title), isReady = source.isAnswered) {
         SheetTitle(stringResource(R.string.source_title))
         // The buttons keep their place below a long text, which scrolls.
-        // The sheet grows smoothly to its height as it comes in.
-        Box(Modifier.weight(1f, fill = false).animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec())) {
+        Box(Modifier.weight(1f, fill = false).growingLater()) {
             ServerContentView(source, Modifier.fillMaxWidth().heightIn(min = 96.dp), isCompact = true) { text ->
                 SelectionContainer(Modifier.verticalScroll(rememberScrollState())) {
                     Text(
@@ -66,6 +65,6 @@ fun SourceSheet(source: ServerContent<String>, copy: suspend (String) -> Unit, o
                 }
             }
         }
-        SheetCopyButtons({ close() }, source.value?.let { text -> { close { copy(text) } } })
+        source.value?.let { text -> SheetCopyButton { close { copy(text) } } }
     }
 }

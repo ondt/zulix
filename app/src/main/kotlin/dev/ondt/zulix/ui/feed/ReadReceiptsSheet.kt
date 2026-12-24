@@ -1,6 +1,5 @@
 package dev.ondt.zulix.ui.feed
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
@@ -38,6 +37,7 @@ import dev.ondt.zulix.ui.components.ServerContent
 import dev.ondt.zulix.ui.components.ServerContentView
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
+import dev.ondt.zulix.ui.components.growingLater
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.theme.ZulixTheme
@@ -68,9 +68,14 @@ fun ReadReceiptsSheet(message: Message, realm: RealmState, readers: ServerConten
     }
 
     // Opens in full, as the list's height is limited below.
-    AppBottomSheet(::close, rememberFullSheetState()) {
+    AppBottomSheet(
+        ::close,
+        rememberFullSheetState(),
+        title = stringResource(R.string.read_receipts),
+        isReady = note != null || readers.isAnswered,
+    ) {
         val ids = readers.value
-        val growing = Modifier.animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec())
+        val growing = Modifier.growingLater()
         SheetTitle(AnnotatedString(stringResource(R.string.read_receipts)), growing, below = {
             when {
                 note != null -> Text(note)
@@ -81,7 +86,6 @@ fun ReadReceiptsSheet(message: Message, realm: RealmState, readers: ServerConten
         if (note != null || ids?.isEmpty() == true) {
             Box(Modifier.padding(bottom = SheetMargin))
         } else {
-            // The sheet grows smoothly to the people's height as they come in.
             Box(growing) {
                 ServerContentView(
                     readers,
@@ -90,10 +94,7 @@ fun ReadReceiptsSheet(message: Message, realm: RealmState, readers: ServerConten
                     isCompact = true,
                 ) {
                     val environment = LocalContentEnvironment.current
-                    Readers(it, realm) { id ->
-                        close()
-                        environment.onOpenPerson(id, message.conversation)
-                    }
+                    Readers(it, realm) { id -> environment.onOpenPerson(id, message.conversation) }
                 }
             }
         }

@@ -36,6 +36,7 @@ import dev.ondt.zulix.ui.components.TooSoon
 import dev.ondt.zulix.ui.components.currentMinute
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.rememberFullSheetState
+import dev.ondt.zulix.ui.components.rememberSheetCloser
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.feed.suggestionLabel
 import dev.ondt.zulix.ui.home.loadingSemantics
@@ -81,18 +82,13 @@ class ScheduleForm(private val request: ServerRequest, private val schedule: sus
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ScheduleSheet(form: ScheduleForm, last: Instant?, onDismiss: () -> Unit) {
-    val sheet = rememberFullSheetState()
-    LaunchedEffect(form.isDone) {
-        if (form.isDone) {
-            sheet.hide()
-            onDismiss()
-        }
-    }
     val now = currentMinute()
     val use24Hour = LocalContentEnvironment.current.use24HourTime
     val suggestions = remember(now) { SuggestedTime.at(now.atZone(ZoneId.systemDefault())) }
     val again = last?.takeIf { it >= now + SuggestedTime.MINIMUM_DELAY && suggestions.none { suggested -> suggested.at == it } }
-    AppBottomSheet(onDismiss, sheet) {
+    AppBottomSheet(onDismiss, rememberFullSheetState(), title = stringResource(R.string.schedule_title)) {
+        val close = rememberSheetCloser()
+        LaunchedEffect(form.isDone) { if (form.isDone) close {} }
         Column(Modifier.verticalScroll(rememberScrollState())) {
             SheetTitle(stringResource(R.string.schedule_title))
             form.error?.let {

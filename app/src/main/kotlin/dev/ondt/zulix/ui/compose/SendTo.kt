@@ -85,6 +85,7 @@ import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.BackspaceInterceptor
 import dev.ondt.zulix.ui.components.ChannelField
+import dev.ondt.zulix.ui.components.ChannelPicker
 import dev.ondt.zulix.ui.components.ChoiceGroup
 import dev.ondt.zulix.ui.components.FormField
 import dev.ondt.zulix.ui.components.GroupMargin
@@ -94,9 +95,12 @@ import dev.ondt.zulix.ui.components.MainButton
 import dev.ondt.zulix.ui.components.PresenceDot
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.TopicCheckOutput
+import dev.ondt.zulix.ui.components.UnfinishedForms
 import dev.ondt.zulix.ui.components.formFieldColors
 import dev.ondt.zulix.ui.components.groupItems
+import dev.ondt.zulix.ui.components.putBack
 import dev.ondt.zulix.ui.components.rememberFullSheetState
+import dev.ondt.zulix.ui.components.rememberSheetCloser
 import dev.ondt.zulix.ui.components.rememberTopicLimit
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
@@ -131,18 +135,22 @@ import javax.inject.Inject
 /** Makes the forms that ask where a message goes. */
 class SendToForms @Inject constructor(private val states: HomeStates) {
     /**
-     * For [login], whoever is logged in by now. Starts at [to], or in [channelId] with [topic] written already, or with nothing chosen. [except] isn't among the recent
+     * For [login], whoever is logged in by now. Starts at [to], or in [channelId] with [topic] written already, or with nothing
+     * chosen, unless it was left with something else filled in: [key] says what it's about. [except] isn't among the recent
      * conversations. [scope] ends it, unless it's closed before.
      */
     fun create(
         login: SessionState.LoggedIn,
         scope: CoroutineScope,
+        unfinished: UnfinishedForms.OfAccount,
+        key: String,
         to: Conversation? = null,
         channelId: Int? = (to as? Conversation.Topic)?.channelId,
         topic: String = (to as? Conversation.Topic)?.topic.orEmpty(),
         except: Conversation? = null,
+        goesOn: Boolean = false,
         onChoose: (Conversation) -> Unit,
-    ) = SendToForm(login, states, scope, to as? Conversation.Direct, channelId, topic, except, onChoose)
+    ) = SendToForm(login, states, scope, unfinished, key, to as? Conversation.Direct, channelId, topic, except, goesOn, onChoose)
 }
 
 /** A channel's topics, the newest first, how it goes with the [rest] of them, and whether they're surely all it has. */
@@ -154,11 +162,15 @@ class SendToForm internal constructor(
     login: SessionState.LoggedIn,
     states: HomeStates,
     scope: CoroutineScope,
+    unfinished: UnfinishedForms.OfAccount,
+    key: String,
     direct: Conversation.Direct?,
     channelId: Int?,
     /** What's in the topic's field at first. */
     internal val firstTopic: String,
     except: Conversation?,
+    /** There's something to ask after this, in the same sheet. */
+    internal val goesOn: Boolean,
     private val onChoose: (Conversation) -> Unit,
 ) {
     private val session = login.session
@@ -176,6 +188,22 @@ class SendToForm internal constructor(
     /** What's typed to find someone. */
     val person = TextFieldState()
 
+    /** The list of channels is open. */
+    internal var choosesChannel by mutableStateOf(false)
+
+    /** Nothing is asked after this after all. */
+    internal var isOver by mutableStateOf(false)
+        private set
+
+    fun end() {
+        isOver = true
+    }
+
+    private fun filledIn() =
+        listOf("$isDirect", this.channelId?.toString().orEmpty(), topic.text.toString(), people.joinToString(" "), person.text.toString())
+
+    private val unfinished = filledIn().let { start -> unfinished.open(key, start) { filledIn().takeIf { it != start } } }
+
     internal var topics by mutableStateOf<TopicChoices?>(null)
         private set
 
@@ -187,6 +215,13 @@ class SendToForm internal constructor(
     internal val presence = session.presence
 
     init {
+        this.unfinished.before?.let { (direct, channel, topic, people, person) ->
+            isDirect = direct.toBoolean()
+            this.channelId = channel.toIntOrNull()
+            this.topic.putBack(topic)
+            this.people = people.split(" ").mapNotNull(String::toIntOrNull)
+            this.person.putBack(person)
+        }
         this.scope.launch(Dispatchers.Default) { recent = states.recentBase(login).filterNotNull().first().choices(except) }
         this.scope.launch { snapshotFlow { this@SendToForm.channelId }.collectLatest { if (it != null) followTopics(it) } }
     }
@@ -223,12 +258,16 @@ class SendToForm internal constructor(
     }
 
     fun choose(conversation: Conversation) {
-        close()
+        unfinished.done()
+        if (!goesOn) close()
         onChoose(conversation)
     }
 
     /** Over, whether anything was chosen or not. */
-    fun close() = scope.cancel()
+    fun close() {
+        unfinished.leave()
+        scope.cancel()
+    }
 }
 
 /** The conversations you may write in, with the channel's and the topic's name or the people's to match. */
@@ -272,24 +311,13 @@ private sealed interface Offer {
 
 /**
  * Asks where a message goes: to a channel's topic or to people. A tap on a topic or on a recent conversation is the whole
- * answer, and what's typed is confirmed with the button above the keyboard.
+ * answer, and what's typed is confirmed with the button above the keyboard. If the form goes on after that, [next] is the step
+ * it goes to.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SendToSheet(form: SendToForm, realm: RealmState, onDismiss: () -> Unit) {
-    val sheet = rememberFullSheetState()
-    val scope = rememberCoroutineScope()
+fun SendToSheet(form: SendToForm, realm: RealmState, next: @Composable () -> Unit = {}, onDismiss: () -> Unit) {
     val keyboard = LocalSoftwareKeyboardController.current
-    fun choose(conversation: Conversation?) {
-        if (conversation == null) return
-        keyboard?.hide()
-        form.choose(conversation)
-        scope.launch {
-            sheet.hide()
-            onDismiss()
-        }
-    }
-
     val channel = form.channelId?.let(realm::channel)
     val target = form.target(realm)
     val rows = if (form.isDirect) peopleRows(form, realm) else topicRows(form, channel, realm)
@@ -300,8 +328,17 @@ fun SendToSheet(form: SendToForm, realm: RealmState, onDismiss: () -> Unit) {
             form.close()
             onDismiss()
         },
-        sheet,
+        rememberFullSheetState(),
+        title = stringResource(R.string.send_to_title),
     ) {
+        val close = rememberSheetCloser()
+        fun choose(conversation: Conversation?) {
+            if (conversation == null) return
+            keyboard?.hide()
+            form.choose(conversation)
+            if (!form.goesOn) close {}
+        }
+        LaunchedEffect(form.isOver) { if (form.isOver) close {} }
         // As tall whatever there is to choose from, so that the fields stay where they are.
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f)) {
             // The fields scroll too: beside the keyboard in landscape there's no room for them and the list.
@@ -385,9 +422,17 @@ fun SendToSheet(form: SendToForm, realm: RealmState, onDismiss: () -> Unit) {
                 if (rest != null) item(key = "rest") { LoadingMore(rest.text) }
             }
             Box(Modifier.fillMaxWidth().padding(horizontal = GroupMargin, vertical = 8.dp), Alignment.CenterEnd) {
-                MainButton(stringResource(R.string.send_to_write), { choose(target) }, enabled = target != null)
+                val label = if (form.goesOn) R.string.tool_schedule else R.string.send_to_write
+                MainButton(stringResource(label), { choose(target) }, enabled = target != null)
             }
         }
+        if (form.choosesChannel) {
+            ChannelPicker(
+                remember(realm.channels) { realm.channels.values.filter { !it.isArchived }.sortedBy { it.name.lowercase() } },
+                onPick = { form.channelId = it.id },
+            ) { form.choosesChannel = false }
+        }
+        next()
     }
 }
 
@@ -470,8 +515,7 @@ private fun TopicFields(form: SendToForm, channel: Channel?, realm: RealmState, 
                 stringResource(R.string.send_to_channel),
                 channel,
                 isEnabled = true,
-                targets = { realm.channels.values.filter { !it.isArchived }.sortedBy { it.name.lowercase() } },
-                onPick = { form.channelId = it.id },
+                onOpen = { form.choosesChannel = true },
                 shape,
                 if (mayPost) null else stringResource(R.string.cannot_post),
             )

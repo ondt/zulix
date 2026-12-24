@@ -41,18 +41,16 @@ import dev.ondt.zulix.ui.newconversation.filterWords
 import dev.ondt.zulix.ui.newconversation.matches
 import kotlinx.coroutines.launch
 
-/** A form's field for a [channel], which opens the list of the others on a tap. */
+/** A form's field for a [channel], for [onOpen] to show the [ChannelPicker]. */
 @Composable
 fun ChannelField(
     label: String,
     channel: Channel?,
     isEnabled: Boolean,
-    targets: () -> List<Channel>,
-    onPick: (Channel) -> Unit,
+    onOpen: () -> Unit,
     shape: Shape = TextFieldDefaults.roundedShape,
     problem: String? = null,
 ) {
-    var isOpen by rememberSaveable { mutableStateOf(false) }
     val name = channel?.name ?: stringResource(R.string.move_channel_choose)
     Box {
         // The look only: it's one button, which lies over it.
@@ -68,19 +66,18 @@ fun ChannelField(
             shape = shape,
         )
         Box(
-            Modifier.matchParentSize().clip(shape).clickable(isEnabled, role = Role.DropdownList) { isOpen = true }
+            Modifier.matchParentSize().clip(shape).clickable(isEnabled, role = Role.DropdownList, onClick = onOpen)
                 .semantics { contentDescription = listOfNotNull(label, name, problem).joinToString() },
         )
     }
-    if (isOpen && isEnabled) ChannelPicker(targets(), onPick) { isOpen = false }
 }
 
+/** The [channels] to choose from, and a filter for them. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ChannelPicker(channels: List<Channel>, onPick: (Channel) -> Unit, onDismiss: () -> Unit) {
-    val sheet = rememberFullSheetState()
-    val scope = rememberCoroutineScope()
-    AppBottomSheet(onDismiss, sheet) {
+fun ChannelPicker(channels: List<Channel>, onPick: (Channel) -> Unit, onDismiss: () -> Unit) {
+    AppBottomSheet(onDismiss, rememberFullSheetState(), title = stringResource(R.string.move_channel_choose)) {
+        val leave = rememberStepBack()
         val field = rememberTextFieldState()
         val query = field.text.toString()
         val choices = remember(channels) { channels.map { Choice(it, it.name.folded()) } }
@@ -97,10 +94,7 @@ private fun ChannelPicker(channels: List<Channel>, onPick: (Channel) -> Unit, on
                     val channel = choice.value
                     PickerRow(channel.name, {
                         onPick(channel)
-                        scope.launch {
-                            sheet.hide()
-                            onDismiss()
-                        }
+                        leave()
                     }) { ChannelSquare(channel, 28.dp, plainSize = 20.dp) }
                 }
                 if (shown.isEmpty()) item { NoMatches() }

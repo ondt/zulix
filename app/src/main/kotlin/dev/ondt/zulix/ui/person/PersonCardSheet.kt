@@ -12,13 +12,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,7 +43,10 @@ import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.SheetDivider
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.WithPresence
+import dev.ondt.zulix.ui.components.rememberFullSheetState
+import dev.ondt.zulix.ui.components.rememberSheetCloser
 import dev.ondt.zulix.ui.compose.mention
+import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.feed.EmojiView
 import dev.ondt.zulix.ui.feed.MessageAction
 import dev.ondt.zulix.ui.feed.Tile
@@ -53,25 +54,8 @@ import dev.ondt.zulix.ui.feed.Tiles
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.toScreen
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.launch
 
 private val PictureSize = 64.dp
-
-/**
- * The card of the person [viewModel] has open, if any: who they are and what you can do with them, as
- * the web app's user_card_popover.hbs. What it says comes from what's known already, so it's all
- * there at once, also offline; only when they were last active is asked for.
- *
- * [here] is the conversation on screen, whose compose box a mention goes into.
- */
-@Composable
-fun PersonCard(viewModel: PersonCardViewModel, realm: RealmState, here: () -> Conversation?, onNavigate: (Screen) -> Unit) {
-    val card = viewModel.card ?: return
-    PersonCardSheet(card, realm, here, viewModel, onNavigate, onOpen = {
-        viewModel.close()
-        viewModel.card = OpenCard(card.session, it, card.conversation)
-    }, viewModel::close)
-}
 
 /** Says that there's no [name] to do anything with. */
 @Composable
@@ -90,33 +74,23 @@ private fun rememberNotReal(name: String): () -> Unit {
 /** Something to do with someone: a tile. */
 private class PersonAction(val look: MessageAction.Look, val run: () -> Unit)
 
+/**
+ * A person's [card]: who they are and what you can do with them, as
+ * the web app's user_card_popover.hbs. What it says comes from what's known already, so it's all
+ * there at once, also offline; only when they were last active is asked for.
+ *
+ * [here] is the conversation on screen, whose compose box a mention goes into.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PersonCardSheet(
+fun PersonCardSheet(
     card: OpenCard,
     realm: RealmState,
     here: () -> Conversation?,
     viewModel: PersonCardViewModel,
     onNavigate: (Screen) -> Unit,
-    /** Shows someone else's card instead. */
-    onOpen: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val scope = rememberCoroutineScope()
-    var isClosing by remember { mutableStateOf(false) }
-
-    /** Closes the card, and then runs [then]. Only once, however often you tap. */
-    fun close(then: () -> Unit) {
-        if (isClosing) return
-        isClosing = true
-        scope.launch {
-            sheet.hide()
-            onDismiss()
-            then()
-        }
-    }
-
     // Nothing but the messages of someone the server doesn't tell you about.
     val person = card.madeUp?.user ?: realm.users[card.userId]
     val user = person?.takeUnless { it.isInaccessible }
@@ -128,15 +102,17 @@ private fun PersonCardSheet(
     val notReal = card.madeUp?.let { rememberNotReal(it.user.name) }
 
     val isMuted = card.userId in realm.mutedUserIds
-    // The row doesn't change while the card closes.
-    var showsMuted by remember { mutableStateOf(isMuted) }
-    if (!isClosing) SideEffect { showsMuted = isMuted }
-
-    fun toggleMuted() {
-        close {}
-        viewModel.setMuted(!isMuted)
-    }
-    AppBottomSheet(onDismiss, sheet) {
+    // Null until you change it, and the card closes.
+    var wasMuted by remember { mutableStateOf<Boolean?>(null) }
+    var asksToMute by rememberSaveable { mutableStateOf(false) }
+    AppBottomSheet(onDismiss, rememberFullSheetState(), title = person?.name ?: stringResource(R.string.widget_unknown_user)) {
+        val close = rememberSheetCloser()
+        fun toggleMuted() {
+            wasMuted = isMuted
+            close {}
+            viewModel.setMuted(card, !isMuted)
+        }
+        val openPerson = LocalContentEnvironment.current.onOpenPerson
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).fillMaxWidth().padding(bottom = 8.dp)) {
             // Someone you can't see still has a picture, the server's stand-in for it.
             Header(user, person?.avatarUrl, realm) {
@@ -162,26 +138,25 @@ private fun PersonCardSheet(
                     card.session.takeIf { card.madeUp == null },
                     presenceOf(user),
                     copy,
-                    onOpen,
-                    closeFirst = ::close,
+                    onOpen = { openPerson(it, card.conversation) },
                 )
                 if (user.id != realm.selfUserId && !user.isDeleted) {
-                    MuteRow(user, showsMuted) {
+                    MuteRow(user, wasMuted ?: isMuted) {
                         when {
                             notReal != null -> notReal()
                             isMuted -> toggleMuted()
-                            else -> viewModel.asksToMute = true
+                            else -> asksToMute = true
                         }
                     }
                 }
             }
         }
-    }
-    if (viewModel.asksToMute && user != null) {
-        MuteUserDialog(user.name, onConfirm = {
-            viewModel.asksToMute = false
-            toggleMuted()
-        }) { viewModel.asksToMute = false }
+        if (asksToMute && user != null) {
+            MuteUserDialog(user.name, onConfirm = {
+                asksToMute = false
+                toggleMuted()
+            }) { asksToMute = false }
+        }
     }
 }
 

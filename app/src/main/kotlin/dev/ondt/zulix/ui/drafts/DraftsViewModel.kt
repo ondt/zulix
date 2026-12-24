@@ -15,6 +15,7 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.Draft
 import dev.ondt.zulix.data.DraftStore
 import dev.ondt.zulix.data.SessionManager
+import dev.ondt.zulix.ui.components.UnfinishedForms
 import dev.ondt.zulix.ui.compose.SendToForm
 import dev.ondt.zulix.ui.compose.SendToForms
 import kotlinx.coroutines.Deferred
@@ -30,9 +31,14 @@ import java.io.IOException
 import javax.inject.Inject
 
 @HiltViewModel
-class DraftsViewModel @Inject constructor(sessions: SessionManager, private val store: DraftStore, private val forms: SendToForms) :
-    ViewModel() {
+class DraftsViewModel @Inject constructor(
+    sessions: SessionManager,
+    private val store: DraftStore,
+    private val sendToForms: SendToForms,
+    unfinished: UnfinishedForms,
+) : ViewModel() {
     private val login = sessions.requireLogin()
+    private val forms = unfinished.of(login.account)
     private val session = login.session
     val realm: StateFlow<RealmState?> = session.state
     val status: StateFlow<ConnectionStatus> = session.status
@@ -76,7 +82,8 @@ class DraftsViewModel @Inject constructor(sessions: SessionManager, private val 
     /** Asks where [draft] goes, and then calls [onOpen] to go on with it there. */
     fun chooseConversation(draft: Draft, onOpen: (Conversation) -> Unit) {
         sendTo?.close()
-        sendTo = forms.create(login, viewModelScope, topic = (draft.conversation as? Conversation.Topic)?.topic.orEmpty()) {
+        val topic = (draft.conversation as? Conversation.Topic)?.topic.orEmpty()
+        sendTo = sendToForms.create(login, viewModelScope, forms, "draft ${draft.id}", topic = topic) {
             store.redirect(draft.id, it)
             openLater(draft)
             onOpen(it)

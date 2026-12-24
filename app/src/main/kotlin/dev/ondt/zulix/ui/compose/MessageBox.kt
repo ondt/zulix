@@ -184,6 +184,7 @@ fun MessageBox(
     focus: FocusRequester,
     onAddFiles: (List<FileSource>) -> Unit,
     onFindGif: () -> Unit,
+    newForm: (Widget) -> WidgetForm,
     onCall: (isVoice: Boolean) -> Unit,
     modifier: Modifier = Modifier,
     /** Above the pill. */
@@ -285,7 +286,7 @@ fun MessageBox(
     }
 
     fun openForm(widget: Widget) {
-        if (state.form?.widget != widget) state.form = WidgetForm(widget)
+        if (state.form?.widget != widget) state.form = newForm(widget)
         keyboard?.hide()
     }
 
@@ -731,7 +732,6 @@ fun MessageBox(
         WidgetFormSheet(
             form,
             onAdd = {
-                state.form = null
                 text.setTextAndPlaceCursorAtEnd(it)
                 state.closeTray(toKeyboard = true)
                 openKeyboard()

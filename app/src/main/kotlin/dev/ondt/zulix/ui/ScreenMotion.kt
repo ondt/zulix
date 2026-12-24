@@ -12,6 +12,8 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.PathEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -50,7 +52,10 @@ import kotlin.math.min
  */
 internal object ScreenMotion {
     const val SLIDE_FRACTION = 0.2f
-    private val SharedAxisFade = tween<Float>(durationMillis = 90, delayMillis = 50, easing = LinearEasing)
+
+    /** The same slide as a part of its way, for what isn't a screen but goes forward and backward as one: a sheet's steps. */
+    val SharedAxisSlide = spring<Float>(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = 0.001f)
+    val SharedAxisFade = tween<Float>(durationMillis = 90, delayMillis = 50, easing = LinearEasing)
 
     /** Opening a screen: the new one comes in from the right, over the old one going left. */
     fun forward(): ContentTransform = (slideInHorizontally { (it * SLIDE_FRACTION).toInt() } + fadeIn(SharedAxisFade)) togetherWith

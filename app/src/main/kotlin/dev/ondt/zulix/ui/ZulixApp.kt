@@ -61,9 +61,11 @@ import dev.ondt.zulix.ui.image.ViewerTheme
 import dev.ondt.zulix.ui.login.LoginScreen
 import dev.ondt.zulix.ui.move.MoveMessagesScreen
 import dev.ondt.zulix.ui.newconversation.NewConversationScreen
+import dev.ondt.zulix.ui.person.LocalPersonCards
 import dev.ondt.zulix.ui.person.OpenCard
-import dev.ondt.zulix.ui.person.PersonCard
+import dev.ondt.zulix.ui.person.PersonCardSheet
 import dev.ondt.zulix.ui.person.PersonCardViewModel
+import dev.ondt.zulix.ui.person.PersonCards
 import dev.ondt.zulix.ui.scheduled.ScheduledScreen
 import dev.ondt.zulix.ui.search.SearchScreen
 import dev.ondt.zulix.ui.settings.AboutScreen
@@ -217,12 +219,7 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
 
     // From a bubble, the browser and other apps open full screen.
     val links = remember(state) {
-        val openLinkedPerson = { userId: Int ->
-            val isKnown = state.session.state.value?.users?.containsKey(userId) != false
-            if (isKnown) openPerson(userId)
-            isKnown
-        }
-        LinkOpener(context, scope, state.session.api, state.account.userId, ::navigate, openLinkedPerson, newTask = bubble != null) {
+        LinkOpener(context, scope, state.session.api, state.account.userId, ::navigate, { openPerson(it) }, newTask = bubble != null) {
             state.session.state.value
         }
     }
@@ -244,6 +241,7 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
             codePlaygrounds = codePlaygrounds,
             mediaPreviewSize = mediaPreviewSize, animatesImagePreviews = animatesImagePreviews,
             onOpenLink = links::open,
+            targetOf = links::targetOf,
             onOpenPerson = ::openPerson,
             onOpenVideo = links::openVideo,
             onPlayVideo = { navigate(Screen.VideoPlayer(it.originalUrl, it.title)) },
@@ -265,11 +263,22 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
         )
     }
 
+    fun here() = ((backStack.lastOrNull() as? Screen.Feed)?.narrow as? Narrow.InConversation)?.conversation
+
+    // For those opened from a sheet, as a step in it.
+    val personCards: PersonCards = remember(state) {
+        { userId, conversation, onDismiss ->
+            val card = remember(userId, conversation) { OpenCard(state.session, userId, conversation) }
+            realm?.let { PersonCardSheet(card, it, ::here, people, ::navigate, onDismiss) }
+        }
+    }
+
     ZulixTheme(realm?.settings?.colorScheme ?: ColorScheme.AUTOMATIC, feedLook, messageFont) {
         SystemBarIcons(isDarkTheme = ZulixTheme.colors.isDark)
         val startup = remember(state) { StartupInfo(state.session.running, state.account.serverAddress) }
         CompositionLocalProvider(
             LocalContentEnvironment provides environment,
+            LocalPersonCards provides personCards,
             LocalContainerTransform provides transforms,
             LocalStartup provides startup,
             LocalDebugOptions provides debugOptions,
@@ -405,9 +414,8 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
                         },
                     )
                 }
-                realm?.takeIf { people.card?.session === state.session }?.let {
-                    val here = { ((backStack.lastOrNull() as? Screen.Feed)?.narrow as? Narrow.InConversation)?.conversation }
-                    PersonCard(people, it, here, ::navigate)
+                people.card?.takeIf { it.session === state.session }?.let { card ->
+                    realm?.let { PersonCardSheet(card, it, ::here, people, ::navigate) { people.card = null } }
                 }
                 if (bubble == null) CrashPrompt()
             }

@@ -1,6 +1,5 @@
 package dev.ondt.zulix.ui.search
 
-import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
@@ -19,7 +18,6 @@ import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +55,8 @@ import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.NoMatches
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.groupItems
+import dev.ondt.zulix.ui.components.growingLater
+import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.compose.folded
 import dev.ondt.zulix.ui.feed.LoadingMore
@@ -97,36 +97,18 @@ internal fun NarrowPicker(
     NarrowWay.MORE -> PickMore(onPick, onDismiss)
 }
 
-/** A sheet as high as the screen. Material's back closes the whole of it, except where [onBack] goes a step back instead. */
+/** A sheet as high as the screen, or a step of one. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PickerSheet(onDismiss: () -> Unit, onBack: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) =
-    AppBottomSheet(onDismiss, rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        BackHandler(onBack != null) { onBack?.invoke() }
-        content()
-    }
-
-@Composable
-private fun PickerTitle(text: String, onBack: (() -> Unit)? = null, picture: (@Composable () -> Unit)? = null) = SheetTitle(
-    AnnotatedString(text),
-    maxLines = 2,
-    start = if (onBack == null && picture == null) {
-        null
-    } else {
-        {
-            if (onBack != null) {
-                // Its icon, not its touch area, begins where titles do.
-                AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.back), onBack, Modifier.startingAtIcon())
-            }
-            picture?.invoke()
-        }
-    },
-)
-
-private fun Modifier.startingAtIcon() = layout { measurable, constraints ->
-    val button = measurable.measure(constraints)
-    val space = 12.dp.roundToPx()
-    layout(button.width - space, button.height) { button.placeRelative(-space, 0) }
+private fun PickerSheet(
+    title: String,
+    onDismiss: () -> Unit,
+    picture: (@Composable () -> Unit)? = null,
+    isReady: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit,
+) = AppBottomSheet(onDismiss, rememberFullSheetState(), title, isReady) {
+    SheetTitle(AnnotatedString(title), maxLines = 2, start = picture)
+    content()
 }
 
 private val FieldPlace = Modifier.padding(horizontal = GroupMargin).padding(bottom = 8.dp)
@@ -168,35 +150,35 @@ private fun <T> ChoiceList(
 private fun PickPerson(realm: RealmState, viewModel: SearchViewModel, onPick: (List<SearchTerm>) -> Unit, onDismiss: () -> Unit) {
     var pickedId by rememberSaveable { mutableStateOf<Int?>(null) }
     val query = rememberTextFieldState()
-    val person = pickedId
-    val back = { pickedId = null }
-    PickerSheet(onDismiss, back.takeIf { person != null }) {
-        if (person == null) {
-            PickerTitle(stringResource(R.string.search_person))
-            FilterField(query, stringResource(R.string.search_filter_people), FieldPlace)
-            val recent = remember { viewModel.recentPeople(realm) }
-            ChoiceList(
-                recent,
-                rememberChoices(realm, viewModel).people,
-                rememberWords(query),
-                R.string.search_picker_everyone,
-                key = { it.id },
-            ) { user, shapes ->
-                GroupRow(
-                    onClick = { pickedId = user.id },
-                    shapes = shapes,
-                    lead = { Avatar(user.avatarUrl?.let { absoluteUrl(it) }, 28.dp) },
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(user.name, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        realm.statusEmojiOf(user.id)?.let { StatusEmojiView(it) }
-                    }
+    PickerSheet(stringResource(R.string.search_person), onDismiss) {
+        FilterField(query, stringResource(R.string.search_filter_people), FieldPlace)
+        val recent = remember { viewModel.recentPeople(realm) }
+        ChoiceList(
+            recent,
+            rememberChoices(realm, viewModel).people,
+            rememberWords(query),
+            R.string.search_picker_everyone,
+            key = { it.id },
+        ) { user, shapes ->
+            GroupRow(
+                onClick = { pickedId = user.id },
+                shapes = shapes,
+                lead = { Avatar(user.avatarUrl?.let { absoluteUrl(it) }, 28.dp) },
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(user.name, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    realm.statusEmojiOf(user.id)?.let { StatusEmojiView(it) }
                 }
             }
-            return@PickerSheet
         }
-        val isSelf = person == realm.selfUserId
-        PickerTitle(realm.userName(person), back) { Avatar(realm.users[person]?.avatarUrl?.let { absoluteUrl(it) }, 32.dp) }
+        pickedId?.let { WhatAboutPerson(it, realm, onPick) { pickedId = null } }
+    }
+}
+
+@Composable
+private fun WhatAboutPerson(person: Int, realm: RealmState, onPick: (List<SearchTerm>) -> Unit, onDismiss: () -> Unit) {
+    val isSelf = person == realm.selfUserId
+    PickerSheet(realm.userName(person), onDismiss, { Avatar(realm.users[person]?.avatarUrl?.let { absoluteUrl(it) }, 32.dp) }) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Choices(
                 listOfNotNull(
@@ -230,13 +212,7 @@ private fun PickChannel(realm: RealmState, viewModel: SearchViewModel, onPick: (
     var openedId by rememberSaveable { mutableStateOf<Int?>(null) }
     val query = rememberTextFieldState()
     val channel = openedId?.let(realm::channel)
-    val back = { openedId = null }
-    PickerSheet(onDismiss, back.takeIf { channel != null }) {
-        if (channel != null) {
-            Topics(channel, realm, viewModel, back) { onPick(listOf(SearchTerm.InChannel(channel.id), SearchTerm.Topic(it))) }
-            return@PickerSheet
-        }
-        PickerTitle(stringResource(R.string.search_channel))
+    PickerSheet(stringResource(R.string.search_channel), onDismiss) {
         FilterField(query, stringResource(R.string.search_filter_channels), FieldPlace)
         val recent = remember { viewModel.recentChannels(realm) }
         ChoiceList(
@@ -260,13 +236,19 @@ private fun PickChannel(realm: RealmState, viewModel: SearchViewModel, onPick: (
                 },
             ) { Text(choice.name, Modifier.padding(vertical = 6.dp), maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
+        if (channel != null) {
+            val topics by remember(channel.id) { viewModel.topics(channel.id) }.collectAsStateWithLifecycle(null)
+            val picture = @Composable { ChannelSquare(channel, 32.dp, plainSize = 24.dp) }
+            PickerSheet(channel.name, { openedId = null }, picture, isReady = topics != null) {
+                Topics(channel, topics, realm) { onPick(listOf(SearchTerm.InChannel(channel.id), SearchTerm.Topic(it))) }
+            }
+        }
     }
 }
 
 @Composable
-private fun Topics(channel: Channel, realm: RealmState, viewModel: SearchViewModel, onBack: () -> Unit, onPick: (String) -> Unit) {
+private fun Topics(channel: Channel, topics: SearchViewModel.TopicChoices?, realm: RealmState, onPick: (String) -> Unit) {
     val query = rememberTextFieldState()
-    val topics by remember(channel.id) { viewModel.topics(channel.id) }.collectAsStateWithLifecycle(null)
     val rest = topics?.rest
     val words = rememberWords(query)
     val shown = remember(topics, words) {
@@ -274,9 +256,8 @@ private fun Topics(channel: Channel, realm: RealmState, viewModel: SearchViewMod
     }
     val now = remember { Instant.now() }
     val use24Hour = use24HourTime(realm.settings)
-    PickerTitle(channel.name, onBack) { ChannelSquare(channel, 32.dp, plainSize = 24.dp) }
     FilterField(query, stringResource(R.string.search_filter_topics), FieldPlace)
-    LazyColumn(contentPadding = PaddingValues(top = 4.dp)) {
+    LazyColumn(Modifier.growingLater(), contentPadding = PaddingValues(top = 4.dp)) {
         groupItems(shown, key = { it.name }) { topic, shapes ->
             GroupRow(
                 onClick = { onPick(topic.name) },
@@ -315,11 +296,8 @@ private fun Choices(choices: List<PickerChoice>, onPick: (List<SearchTerm>) -> U
 
 @Composable
 private fun ChoiceSheet(@StringRes title: Int, choices: List<PickerChoice>, onPick: (List<SearchTerm>) -> Unit, onDismiss: () -> Unit) =
-    PickerSheet(onDismiss) {
-        Column(Modifier.verticalScroll(rememberScrollState())) {
-            PickerTitle(stringResource(title))
-            Choices(choices, onPick)
-        }
+    PickerSheet(stringResource(title), onDismiss) {
+        Column(Modifier.verticalScroll(rememberScrollState())) { Choices(choices, onPick) }
     }
 
 @Composable

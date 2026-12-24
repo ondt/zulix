@@ -82,8 +82,6 @@ internal fun PersonFacts(
     copy: (String) -> Unit,
     /** Opens someone else's card. */
     onOpen: (Int) -> Unit,
-    /** Closes the card, and then does the rest. */
-    closeFirst: (() -> Unit) -> Unit,
 ) = Column(Modifier.fillMaxWidth()) {
     if (user.isDeleted) return@Column Note(stringResource(R.string.person_deleted))
     val now by produceState(Instant.now()) {
@@ -110,7 +108,7 @@ internal fun PersonFacts(
     remember(user, fields) { profileEntries(user, fields) }.forEach { entry ->
         val name = entry.field.name
         when (entry) {
-            is ProfileEntry.Text -> if (entry.html == null) Fact(null, entry.text, name) else FormattedFact(entry.html!!, name, closeFirst)
+            is ProfileEntry.Text -> if (entry.html == null) Fact(null, entry.text, name) else FormattedFact(entry.html!!, name)
 
             is ProfileEntry.LongText ->
                 Fact(null, entry.text, name, maxLines = 3, copyLabel = stringResource(R.string.person_copy), onCopy = { copy(entry.text) })
@@ -121,7 +119,7 @@ internal fun PersonFacts(
                 name,
                 copyLabel = stringResource(R.string.person_copy_url),
                 onCopy = { copy(entry.url) },
-                onClick = { closeFirst { environment.onOpenLink(entry.url) } },
+                onClick = { environment.onOpenLink(entry.url) },
             )
 
             is ProfileEntry.Date -> Fact(null, Times.recentDate(entry.date, withYear = true), name)
@@ -282,16 +280,12 @@ private fun Label(text: String) = Text(text, color = MaterialTheme.colorScheme.o
 
 /** A text the server formatted, which may have links. */
 @Composable
-private fun FormattedFact(html: String, label: String, closeFirst: (() -> Unit) -> Unit) = Column(
+private fun FormattedFact(html: String, label: String) = Column(
     Modifier.fillMaxWidth().padding(horizontal = SheetMargin, vertical = 6.dp),
 ) {
     Label(label)
-    val environment = LocalContentEnvironment.current
     CompositionLocalProvider(
         LocalTextStyle provides MessageFont.ROBOTO.text.copy(color = MaterialTheme.colorScheme.onSurface),
-        LocalContentEnvironment provides remember(environment, closeFirst) {
-            environment.copy(onOpenLink = { closeFirst { environment.onOpenLink(it) } })
-        },
         // Its pictures have no place on the screen below.
         LocalContainerTransform provides remember { ContainerTransform() },
     ) { MessageContentView(remember(html) { parseMessageContent(html) }) }

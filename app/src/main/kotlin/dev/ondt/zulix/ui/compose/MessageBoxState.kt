@@ -51,6 +51,9 @@ class MessageBoxState {
     /** The time to send the message at being chosen, or the server being asked for it. Until it has answered, nothing can be sent. */
     internal var schedule by mutableStateOf<ScheduleForm?>(null)
 
+    /** Where the message goes was just chosen in a sheet that now asks when to send it. */
+    internal var asksForTime by mutableStateOf(false)
+
     /** Another text comes into the box. */
     internal fun leaveText() {
         preview = null

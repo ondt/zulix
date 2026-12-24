@@ -28,7 +28,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -64,6 +63,9 @@ import dev.ondt.zulix.core.session.emojiByReactor
 import dev.ondt.zulix.core.session.reactorsByEmoji
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.isLargeFont
+import dev.ondt.zulix.ui.components.isLastSheetStep
+import dev.ondt.zulix.ui.components.rememberFullSheetState
+import dev.ondt.zulix.ui.components.rememberSheetCloser
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.launch
@@ -88,10 +90,12 @@ private val TabNameMaxWidth = 160.dp
  * others as they reacted. With more than one reaction there's also a tab with everyone, once each,
  * with all their emoji. Swiping sideways goes to the next tab's people. Holding a tab shows its
  * emoji's name, as in the emoji picker.
+ *
+ * [isGone] says that the last reaction went. The sheet closes then, or with someone's card open in it, once you go back.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ReactorsSheet(message: Message, held: Emoji, realm: RealmState, onDismiss: () -> Unit) {
+fun ReactorsSheet(message: Message, held: Emoji, realm: RealmState, isGone: Boolean, onDismiss: () -> Unit) {
     val groups = remember(message.reactions, realm) { realm.reactorsByEmoji(message.reactions) }
     val everyone = remember(message.reactions, realm) { realm.emojiByReactor(message.reactions) }
     val hasAll = groups.size > 1
@@ -106,9 +110,9 @@ fun ReactorsSheet(message: Message, held: Emoji, realm: RealmState, onDismiss: (
     val pager = remember { PagerState(keys.indexOf(chosen).coerceAtLeast(0)) { pages.size } }
     // The pager stays on the same reaction as others come and go. When the chosen one goes, everyone
     // is shown, and stays if it comes back.
-    val isGone = chosen !in keys
-    SideEffect { if (isGone) pager.requestScrollToPage(0) }
-    LaunchedEffect(pager, isGone) {
+    val isLost = chosen !in keys
+    SideEffect { if (isLost) pager.requestScrollToPage(0) }
+    LaunchedEffect(pager, isLost) {
         // Where a swipe or a tap is going, so the tabs passed on the way there aren't chosen.
         snapshotFlow { pager.targetPage }.collect { page ->
             if (page !in pages.indices) return@collect
@@ -128,16 +132,13 @@ fun ReactorsSheet(message: Message, held: Emoji, realm: RealmState, onDismiss: (
     LaunchedEffect(needsBelow) { if (needsBelow) wasBelow = true }
     val isBelow = needsBelow || wasBelow
 
-    val environment = LocalContentEnvironment.current
-
-    // In place of this sheet, rather than one over the other.
-    fun open(person: Reactor) {
-        onDismiss()
-        environment.onOpenPerson(person.userId, message.conversation)
-    }
-
     // Opens in full, as its height is limited below.
-    AppBottomSheet(onDismiss, rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    AppBottomSheet(onDismiss, rememberFullSheetState()) {
+        val close = rememberSheetCloser()
+        val isOver = isGone && isLastSheetStep()
+        LaunchedEffect(isOver) { if (isOver) close {} }
+        val openPerson = LocalContentEnvironment.current.onOpenPerson
+        fun open(person: Reactor) = openPerson(person.userId, message.conversation)
         ReactionTabs(tabs, keys, everyone.size, keys.indexOf(chosen).coerceAtLeast(0), realm, onShowName = { named = it }) { page ->
             named = null
             scope.launch { pager.animateScrollToPage(page, animationSpec = pageSpec) }
