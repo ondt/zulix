@@ -1,10 +1,5 @@
 package dev.ondt.zulix.ui.home
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -92,6 +87,7 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.BesideButton
 import dev.ondt.zulix.ui.components.ConnectionNotice
+import dev.ondt.zulix.ui.components.FloatingButtonVisibility
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.GroupSquare
@@ -201,7 +197,6 @@ fun HomeContent(
     val open = { other: HomeView -> onNavigate(other.toScreen()) }
     val reselected = remember { MutableSharedFlow<HomeView>(extraBufferCapacity = 1) }
     val tabSwitch = rememberTabSwitch(view, backTo = start, enabled = backEnabled && view != start) { chosen = start }
-    val motion = MaterialTheme.motionScheme
     val snackbar = remember { SnackbarHostState() }
 
     if (view in WithoutList) StartContentShown()
@@ -209,13 +204,7 @@ fun HomeContent(
         bottomBar = { HomeNavigation(tabs, view, state) { tab -> if (tab == view) reselected.tryEmit(tab) else chosen = tab } },
         floatingActionButton = {
             // Only the lists have it: it shrinks away on the others.
-            AnimatedVisibility(
-                state != null && view.narrow == null && view !in WithoutList,
-                enter = scaleIn(motion.fastSpatialSpec()) + fadeIn(motion.fastEffectsSpec()),
-                exit = scaleOut(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec()),
-            ) {
-                NewMessageButton(onNavigate)
-            }
+            FloatingButtonVisibility(state != null && view.narrow == null && view !in WithoutList) { NewMessageButton(onNavigate) }
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->

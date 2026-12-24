@@ -1,60 +1,193 @@
 package dev.ondt.zulix.ui.compose
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.exclude
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.onConsumedWindowInsetsChanged
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.util.fastForEach
 import androidx.compose.ui.util.fastMap
 import androidx.compose.ui.util.lerp
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.seconds
+
+/** How far a message box below a feed has opened. What makes room for it, or for the button that opens it, moves along. */
+@Stable
+class BoxOpening(isOpen: Boolean) {
+    // Within the bounds, or the spring would swing past the end.
+    private val opening = Animatable(if (isOpen) 1f else 0f).apply { updateBounds(0f, 1f) }
+
+    /** From 0 without a box to 1. */
+    val part: Float get() = opening.value
+
+    /** Whether it's open or on its way there. */
+    var isOpen by mutableStateOf(isOpen)
+        private set
+
+    /** Whether some of the box shows, also while it closes. */
+    var isThere by mutableStateOf(isOpen)
+        private set
+
+    /** What the box covers of the bottom now, with the keyboard under it, in pixels. */
+    internal var covered by mutableIntStateOf(0)
+
+    /** The same without the keyboard. */
+    internal var risen by mutableIntStateOf(0)
+
+    /** [covered] as insets, for what's already above the box. */
+    val insets = object : WindowInsets {
+        override fun getLeft(density: Density, layoutDirection: LayoutDirection) = 0
+        override fun getTop(density: Density) = 0
+        override fun getRight(density: Density, layoutDirection: LayoutDirection) = 0
+        override fun getBottom(density: Density) = covered
+    }
+
+    /** To where the box [opens] or closes. The keyboard can come only once [awaitWindow] returns, and the box comes with it. */
+    internal suspend fun follow(opens: Boolean, spec: AnimationSpec<Float>, awaitWindow: suspend () -> Unit, onGone: () -> Unit) {
+        if (opens) {
+            isThere = true
+            withTimeoutOrNull(WINDOW_COMES_WITHIN) { awaitWindow() }
+        }
+        isOpen = opens
+        opening.animateTo(if (opens) 1f else 0f, spec)
+        if (!opens) {
+            isThere = false
+            onGone()
+        }
+    }
+
+    private companion object {
+        val WINDOW_COMES_WITHIN = 1.seconds
+    }
+}
+
+/** For a box that [isOpen]. [onGone] is called once it has closed. */
+@Composable
+fun rememberBoxOpening(isOpen: Boolean, onGone: () -> Unit): BoxOpening {
+    val opening = remember { BoxOpening(isOpen) }
+    // The keyboard starts a little later. With this, the box is still on its way then, and they move as one.
+    val spec = MaterialTheme.motionScheme.slowSpatialSpec<Float>()
+    val latestOnGone by rememberUpdatedState(onGone)
+    val window = LocalWindowInfo.current
+    LaunchedEffect(opening, isOpen) {
+        // A menu or sheet that just closed has the keyboard until its window is gone.
+        opening.follow(isOpen, spec, awaitWindow = { snapshotFlow { window.isWindowFocused }.first { it } }) { latestOnGone() }
+    }
+    return opening
+}
 
 /**
- * A message [box] with [content] above it. While the box [isExpanded] over everything, the content keeps
+ * A message [box] with [content] above it. The box comes up from the bottom as it [isOpen], and goes back down,
+ * together with the keyboard. While it [isExpanded] over everything, the content keeps
  * the size it had, so that a feed is still where it was when the box is small again.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun BoxBelow(isExpanded: Boolean, box: @Composable () -> Unit, content: @Composable () -> Unit) {
+fun BoxBelow(isOpen: Boolean, opening: BoxOpening, isExpanded: Boolean, box: @Composable () -> Unit, content: @Composable () -> Unit) {
     val expansion by animateFloatAsState(if (isExpanded) 1f else 0f, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "expansion")
     // Written while measuring, so it isn't state.
     val small = remember { SmallBox() }
     val page = @Composable { Box(Modifier.background(MaterialTheme.colorScheme.surface)) }
+    val focus = LocalFocusManager.current
+    var hasFocus by remember { mutableStateOf(false) }
+    // The keyboard goes with the box, not after it.
+    if (!isOpen && hasFocus) LaunchedEffect(Unit) { focus.clearFocus() }
     val besideBars = @Composable {
-        Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)), propagateMinConstraints = true) {
+        Box(
+            Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                .onFocusChanged { hasFocus = it.hasFocus }
+                .then(if (isOpen) Modifier else Modifier.closing()),
+            propagateMinConstraints = true,
+        ) {
             box()
         }
     }
     val statusBar = WindowInsets.statusBars
-    Layout(listOf(content, page, besideBars)) { (contents, pages, boxes), constraints ->
+    val navigationBar = WindowInsets.navigationBars
+    val keyboard = WindowInsets.ime
+    var above by remember { mutableStateOf(WindowInsets(0)) }
+    // Down there may be the tabs, which the box comes from behind.
+    Layout(
+        listOf(content, page, besideBars),
+        Modifier.clipToBounds().onConsumedWindowInsetsChanged { above = it },
+    ) { (contents, pages, boxes), constraints ->
         val width = constraints.maxWidth
         val height = constraints.maxHeight
         val part = expansion.coerceIn(0f, 1f)
         val most = if (isExpanded) lerp(small.height.toFloat(), height.toFloat(), part).roundToInt() else height - statusBar.getTop(this)
         val boxNow = boxes.fastMap { it.measure(Constraints(minWidth = width, maxWidth = width, maxHeight = most)) }
         val boxSize = boxNow.sumOf { it.height }
-        if (!isExpanded) small.height = boxSize
-        val pageHeight = maxOf(boxSize, lerp(small.height.toFloat(), height.toFloat(), part).roundToInt()).coerceAtMost(height)
+        if (!isExpanded) {
+            val bar = navigationBar.exclude(above).getBottom(this)
+            val keys = keyboard.exclude(above).getBottom(this)
+            val below = maxOf(bar, keys)
+            // As high as it was, also once its text is gone because it was sent.
+            val own = if (isOpen) boxSize - below else maxOf(boxSize - below, small.own)
+            if (isOpen) small.own = own
+            // The keyboard moves by itself. The box is above it all the time, and the navigation bar is part of the box.
+            val hidden = (own + bar) * (1f - opening.part)
+            small.height = if (isOpen || opening.isThere) (own + below - hidden).roundToInt().coerceIn(0, height) else 0
+            opening.covered = small.height
+            opening.risen = (small.height - keys).coerceAtLeast(0)
+        }
+        val shown = if (isExpanded) boxSize else small.height
+        val pageHeight = maxOf(shown, lerp(small.height.toFloat(), height.toFloat(), part).roundToInt()).coerceAtMost(height)
         val pageNow = pages.fastMap { it.measure(Constraints.fixed(width, pageHeight)) }
         val contentNow = contents.fastMap { it.measure(Constraints.fixed(width, (height - small.height).coerceAtLeast(0))) }
         layout(width, height) {
             if (part < 1f) contentNow.fastForEach { it.place(0, 0) }
             pageNow.fastForEach { it.place(0, height - pageHeight) }
-            boxNow.fastForEach { it.place(0, height - boxSize) }
+            boxNow.fastForEach { it.place(0, height - shown) }
         }
     }
 }
 
-/** The height of the box when it last wasn't expanded. */
-private class SmallBox(var height: Int = 0)
+/** On its way out, there's nothing in it to press. */
+private fun Modifier.closing() = clearAndSetSemantics {}.pointerInput(Unit) {
+    awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.fastForEach { it.consume() } }
+}
+
+/** The box when it last wasn't expanded. */
+private class SmallBox {
+    /** What showed of it. */
+    var height = 0
+
+    /** Without the keyboard or the navigation bar under it, as it was before it closed. */
+    var own = 0
+}

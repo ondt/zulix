@@ -63,7 +63,7 @@ enum class MessageAction(
         Group.REPLY,
         Look(R.string.action_reply, R.drawable.ic_symbol_reply, R.string.notification_reply),
         isShown = { !isInConversation && realm.canWriteIn(message.conversation) },
-        run = { viewModel.writing.reply(message.conversation) },
+        run = { viewModel.writing.reply(message.conversation, message.id) },
     ),
 
     QUOTE(

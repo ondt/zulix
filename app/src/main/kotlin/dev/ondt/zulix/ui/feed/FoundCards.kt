@@ -183,7 +183,8 @@ internal fun FoundCards(
     onLongPress: (Message) -> Unit,
     onOpen: (Conversation, messageId: Long) -> Unit,
     topPadding: Dp,
-    bottomPadding: Dp,
+    /** Less while the text box opens. */
+    bottomPadding: () -> Dp,
     model: FoundCardsViewModel = viewModel { FoundCardsViewModel() },
 ) {
     val feed = state.feed
@@ -207,7 +208,7 @@ internal fun FoundCards(
     LazyColumn(
         Modifier.fillMaxSize(),
         list,
-        PaddingValues(top = topPadding, bottom = bottomPadding),
+        remember(topPadding, bottomPadding) { MovingPadding(topPadding, bottomPadding) },
     ) {
         if (!found.isReading) item(key = "messages") { GroupHeading(stringResource(R.string.search_found_messages)) }
         items(rows, key = { it.key }, contentType = { it::class }) { row ->

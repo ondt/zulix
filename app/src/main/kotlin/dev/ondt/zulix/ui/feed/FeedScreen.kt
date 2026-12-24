@@ -9,20 +9,25 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.DragInteraction
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -56,9 +61,9 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
@@ -73,7 +78,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -110,6 +117,8 @@ import dev.ondt.zulix.ui.components.BesideButton
 import dev.ondt.zulix.ui.components.ChannelBarTitle
 import dev.ondt.zulix.ui.components.ConnectionNotice
 import dev.ondt.zulix.ui.components.EmptyState
+import dev.ondt.zulix.ui.components.FloatingButtonSize
+import dev.ondt.zulix.ui.components.FloatingButtonVisibility
 import dev.ondt.zulix.ui.components.LoadingSpinner
 import dev.ondt.zulix.ui.components.Mark
 import dev.ondt.zulix.ui.components.MenuAction
@@ -129,10 +138,12 @@ import dev.ondt.zulix.ui.components.noticeRoom
 import dev.ondt.zulix.ui.components.withTopicCheck
 import dev.ondt.zulix.ui.components.withoutBottom
 import dev.ondt.zulix.ui.compose.BoxBelow
+import dev.ondt.zulix.ui.compose.BoxOpening
 import dev.ondt.zulix.ui.compose.SendToSheet
 import dev.ondt.zulix.ui.compose.composeTarget
 import dev.ondt.zulix.ui.compose.insertWord
 import dev.ondt.zulix.ui.compose.offerBack
+import dev.ondt.zulix.ui.compose.rememberBoxOpening
 import dev.ondt.zulix.ui.compose.scheduledTime
 import dev.ondt.zulix.ui.content.ContentEnvironment
 import dev.ondt.zulix.ui.content.FeedChanges
@@ -453,11 +464,14 @@ fun FeedContent(
     // What you wrote is among the drafts.
     val isBoxOpen = writing?.isOpen == true && !isGone
     val isBoxExpanded = isBoxOpen && writing.box.state.isExpanded
+    val opening = rememberBoxOpening(isBoxOpen) { writing?.onBoxGone() }
     // Always around the feed, so that it stays the same list as the box opens and closes.
     BoxBelow(
+        isBoxOpen,
+        opening,
         isBoxExpanded,
         box = {
-            if (state != null && isBoxOpen) {
+            if (state != null && (isBoxOpen || opening.isThere)) {
                 Column {
                     if (!isBoxExpanded) TypingNotice(state)
                     box(state.realm)
@@ -467,7 +481,7 @@ fun FeedContent(
     ) {
         FeedScaffold(
             narrow, state, status, shown.channel, isGone, changes, actions, onBack, onNavigate, onLongPress, page,
-            pressed, opened, found, snackbar, writing, isBoxOpen,
+            pressed, opened, found, snackbar, writing, opening,
         )
     }
     if (state != null) writing?.sendTo?.let { SendToSheet(it, state.realm, writing::closeSendTo) }
@@ -501,8 +515,8 @@ private fun FeedScaffold(
     found: FoundFeed?,
     snackbar: SnackbarHostState,
     writing: FeedWriting?,
-    /** There's a text box below it, with the keyboard and the navigation bar under that. */
-    hasBox: Boolean,
+    /** Of the text box below it. */
+    opening: BoxOpening,
 ) {
     // The buttons over the messages make room for a snackbar.
     var snackbarHeight by remember { mutableIntStateOf(0) }
@@ -525,15 +539,14 @@ private fun FeedScaffold(
                 },
             )
         },
-        snackbarHost = {
-            if (!hasBox) TopicSnackbarHost(snackbar, measured)
-        },
         // The search has a background of its own.
         containerColor = if (found == null) MaterialTheme.colorScheme.surface else Color.Transparent,
     ) { padding ->
-        val bars = if (hasBox) padding.withoutBottom() else padding.behindGestureBar()
-        val inside = Modifier.padding(bars).consumeWindowInsets(bars).fillMaxSize()
-        Box(if (hasBox) inside else inside.imePadding()) {
+        val bars = padding.behindGestureBar()
+        val bar = bars.calculateBottomPadding()
+        // The box has the keyboard and the navigation bar under it.
+        val below = WindowInsets(bottom = bar).union(WindowInsets.ime).exclude(opening.insets)
+        Box(Modifier.padding(bars.withoutBottom()).windowInsetsPadding(below).consumeWindowInsets(bars).fillMaxSize()) {
             Box(Modifier.fillMaxSize().padding(top = if (found == null) 0.dp else FoundLineHeight)) {
                 // With its margins, once it has been shown.
                 var noticeHeight by remember { mutableIntStateOf(0) }
@@ -544,12 +557,14 @@ private fun FeedScaffold(
                 val barHeight = if (hasBars) RecipientBarHeight else 0.dp
                 val feed = state?.feed
                 val error = feed?.error
-                // A feed of one conversation always has its box.
-                val canOpenBox = writing != null && !hasBox && !isGone && feed?.isLoaded == true &&
+                // A feed of one conversation always has its box. A search that found nothing has nothing to answer.
+                val canOpenBox = writing != null && !isGone && feed?.isLoaded == true && (found == null || state.items.isNotEmpty()) &&
                     (channel == null || state.realm.canPostIn(channel))
-                val pencil = @Composable { if (canOpenBox) WriteButton { writing.open(narrow.channelId) } }
-                // Under it, the last message would be hard to read.
-                val pencilRoom = if (canOpenBox) BesideButton else 0.dp
+                val barBehind = padding.bottomBehind(bars)
+                // Under the button that opens the box, the last message would be hard to read.
+                val bottomPadding = remember(barBehind, canOpenBox, opening) {
+                    { (barBehind + if (canOpenBox) BesideButton else 0.dp) * (1f - opening.part) }
+                }
                 if (feed?.isLoaded == true) StartContentShown()
                 when {
                     isGone -> EmptyState(R.drawable.ic_symbol_error, stringResource(R.string.channel_gone))
@@ -573,10 +588,7 @@ private fun FeedScaffold(
 
                     state.items.isEmpty() && found != null -> found.empty(state.realm)
 
-                    state.items.isEmpty() -> {
-                        EmptyState(R.drawable.ic_symbol_format_align_left, stringResource(R.string.feed_empty))
-                        Box(Modifier.align(Alignment.BottomEnd).padding(FloatingMargin)) { pencil() }
-                    }
+                    state.items.isEmpty() -> EmptyState(R.drawable.ic_symbol_format_align_left, stringResource(R.string.feed_empty))
 
                     found != null && found.look == SearchResults.CARDS -> key(state.opening) {
                         LaunchedEffect(state.items) { writing?.onNearest(state.items.nearestConversation(0)) }
@@ -591,9 +603,8 @@ private fun FeedScaffold(
                                 onNavigate(conversation.toScreen().copy(messageId = messageId))
                             },
                             topPadding = roomAbove,
-                            bottomPadding = padding.bottomBehind(bars) + pencilRoom,
+                            bottomPadding,
                         )
-                        Box(Modifier.align(Alignment.BottomEnd).padding(FloatingMargin)) { pencil() }
                     }
 
                     // Opened again elsewhere, it scrolls from there.
@@ -609,17 +620,27 @@ private fun FeedScaffold(
                             opened,
                             found,
                             page,
-                            bottomPadding = if (!hasBox) padding.bottomBehind(bars) + pencilRoom else 0.dp,
+                            bottomPadding,
                             // At the top end of a list from the bottom up, so nothing moves when it comes.
                             topPadding = if (noticeHeight > 0) roomAbove + barHeight else 0.dp,
                             barHeight = barHeight,
                             noticeHeight = if (!status.hasNotice) 0 else noticeHeight.takeIf { it > 0 } ?: noticeRoom,
                             writing,
-                            buttonPadding = { snackbarRoom + if (!hasBox) padding.bottomBehind(bars) else 0.dp },
-                            pencil,
+                            opening,
+                            buttonPadding = {
+                                snackbarRoom + (barBehind + if (canOpenBox) FloatingButtonSize + ButtonGap else 0.dp) * (1f - opening.part)
+                            },
                         )
                     }
                 }
+                FloatingButtonVisibility(
+                    canOpenBox && !opening.isOpen,
+                    Modifier.align(Alignment.BottomEnd).padding(FloatingMargin).offset {
+                        // It stays where it is, and the box comes over it.
+                        val pushed = (opening.risen - bar.roundToPx()).coerceAtLeast(0)
+                        IntOffset(0, pushed - (snackbarRoom + barBehind).roundToPx())
+                    },
+                ) { WriteButton { writing?.open(narrow.channelId) } }
                 // At the top, as the bottom is where you read and write.
                 // A search that couldn't start says it itself.
                 if (found == null || feed?.isLoaded == true) {
@@ -631,7 +652,12 @@ private fun FeedScaffold(
                     )
                 }
                 // Above the text box and the keyboard, rather than on or behind them.
-                if (hasBox) TopicSnackbarHost(snackbar, measured.align(Alignment.BottomCenter))
+                TopicSnackbarHost(
+                    snackbar,
+                    Modifier.align(Alignment.BottomCenter).offset { IntOffset(0, -(barBehind * (1f - opening.part)).roundToPx()) }.then(
+                        measured,
+                    ),
+                )
             }
         }
     }
@@ -746,17 +772,17 @@ private fun MessageList(
     opened: Screen.Feed?,
     found: FoundFeed?,
     page: ChannelPage?,
-    bottomPadding: Dp,
+    /** Less while the text box opens. */
+    bottomPadding: () -> Dp,
     topPadding: Dp,
     /** Of the recipient bar stuck to the top, or 0 in a conversation, which has none. */
     barHeight: Dp,
     /** How much of the feed the notice covers now, below that bar, in pixels. */
     noticeHeight: Int,
     writing: FeedWriting?,
+    opening: BoxOpening,
     /** Below the buttons over the messages. */
     buttonPadding: () -> Dp,
-    /** The button that opens the text box, if it isn't there. */
-    pencil: @Composable () -> Unit,
 ) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val items = state.items
     val feed = state.feed
@@ -765,23 +791,24 @@ private fun MessageList(
     // The rows before the newest message: the note that the channel is archived.
     val noteRows = if (feed.hasNewest && narrow.channelId?.let(realm::channel)?.isArchived == true) 1 else 0
 
+    val paddingNow = Snapshot.withoutReadObservation(bottomPadding)
     // Opens with the first unread message about a quarter of the way down, the newest at the bottom
     // otherwise. A message opened from another feed stays where it was there, unless the text box
     // would cover its start.
     val placedBottom = with(LocalDensity.current) {
         opened?.place?.takeIf { opened.messageId == feed.initialAnchor && it.top + 48.dp.toPx() <= constraints.maxHeight }
-            ?.let { it.bottom - constraints.maxHeight + (FeedPadding + bottomPadding).roundToPx() }
+            ?.let { it.bottom - constraints.maxHeight + (FeedPadding + paddingNow).roundToPx() }
     }
     val anchorIndex = feed.initialAnchor
         ?.let { anchor -> items.indexOfFirst { it is FeedItem.Posted && it.message.id <= anchor } }?.coerceAtLeast(0)
     // After scrolling to a day, its date is at the top, however tall its first message is.
-    val dateBottom = with(LocalDensity.current) { constraints.maxHeight - (topPadding + bottomPadding + DateRoom).roundToPx() }
+    val dateBottom = with(LocalDensity.current) { constraints.maxHeight - (topPadding + paddingNow + DateRoom).roundToPx() }
     val dateIndex = anchorIndex?.takeIf { state.opening > 0 }?.plus(1)
         ?.takeIf { items.getOrNull(it) is FeedItem.Date || items.getOrNull(it) is FeedItem.Recipient }
     val bar = with(LocalDensity.current) { barHeight.roundToPx() }
     val barGap = with(LocalDensity.current) { RecipientBarGap.roundToPx() }
     val height = constraints.maxHeight
-    val end = with(LocalDensity.current) { height - (FeedPadding + bottomPadding).roundToPx() }
+    val end = with(LocalDensity.current) { height - (FeedPadding + paddingNow).roundToPx() }
     // With bars, exactly where the stuck one is, or right below it for a day further on in a conversation.
     val dateTop = when {
         bar == 0 || dateIndex == null -> null
@@ -840,9 +867,14 @@ private fun MessageList(
     FollowNewest(list, items, feed.hasNewest, viewport)
     ShowNote(list, noteRows)
     if (writing != null) TellNearest(list, stuckBar, items, rowsBefore, writing::onNearest)
-    // Other conversations than the one you're writing to, as the web app's compose_fade.ts.
+    writing?.answered?.let { KeepInView(list, it, end - bar - noticeHeight) }
+    // Other conversations than the one you're writing to, as the web app's compose_fade.ts. They fade as the box opens.
     val writingTo = writing?.takeIf { it.showsRecipient }?.to
-    fun Modifier.fadedUnless(conversation: Conversation) = if (writingTo == null || writingTo == conversation) this else alpha(FADED)
+    fun Modifier.fadedUnless(conversation: Conversation) = if (writingTo == null || writingTo == conversation) {
+        this
+    } else {
+        graphicsLayer { alpha = lerp(1f, FADED, opening.part) }
+    }
 
     // Short conversations sit at the bottom, so the space above should look like part of them.
     val isConversation = narrow is Narrow.InConversation && found == null
@@ -880,7 +912,7 @@ private fun MessageList(
                 .onPlaced { viewport.coordinates = it }
                 .onGloballyPositioned { place.onLaidOut(scope) },
             list,
-            PaddingValues(top = FeedPadding + topPadding, bottom = FeedPadding + bottomPadding),
+            remember(topPadding, bottomPadding) { MovingPadding(FeedPadding + topPadding) { FeedPadding + bottomPadding() } },
             reverseLayout = true,
         ) {
             if (noteRows > 0) item(key = "archived") { ArchivedNote() }
@@ -980,21 +1012,41 @@ private fun MessageList(
     }
 
     val isAwayFromNewest by remember(feed.hasNewest) { derivedStateOf { !feed.hasNewest || list.firstVisibleItemIndex > 3 } }
-    Column(
-        Modifier.align(Alignment.BottomEnd).padding(FloatingMargin).offset { IntOffset(0, -buttonPadding().roundToPx()) },
-        Arrangement.spacedBy(12.dp),
-        Alignment.CenterHorizontally,
+    AnimatedVisibility(
+        isAwayFromNewest,
+        Modifier.align(Alignment.BottomEnd).padding(FloatingMargin).offset { IntOffset(0, -buttonPadding().roundToPx()) }
+            // Centered over the button to write with, which a conversation doesn't have.
+            .widthIn(min = if (isConversation) 0.dp else FloatingButtonSize).wrapContentWidth(),
+        enter = fadeIn(),
+        exit = fadeOut(),
     ) {
-        AnimatedVisibility(isAwayFromNewest, enter = fadeIn(), exit = fadeOut()) {
-            // Quieter than the button to write with, which it may be above.
-            SmallFloatingActionButton(
-                onClick = { if (feed.hasNewest) scope.launch { list.animateScrollToItem(0) } else actions.jumpToNewest() },
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentColor = MaterialTheme.colorScheme.primary,
-            ) { AppIcon(R.drawable.ic_symbol_keyboard_arrow_down, contentDescription = stringResource(R.string.jump_to_newest)) }
-        }
-        pencil()
+        // Quieter than the button to write with, which it may be above.
+        SmallFloatingActionButton(
+            onClick = { if (feed.hasNewest) scope.launch { list.animateScrollToItem(0) } else actions.jumpToNewest() },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.primary,
+        ) { AppIcon(R.drawable.ic_symbol_keyboard_arrow_down, contentDescription = stringResource(R.string.jump_to_newest)) }
     }
+}
+
+/** Around a feed whose bottom moves, without composing it again each time. */
+internal class MovingPadding(private val top: Dp, private val bottom: () -> Dp) : PaddingValues {
+    override fun calculateLeftPadding(layoutDirection: LayoutDirection) = 0.dp
+    override fun calculateTopPadding() = top
+    override fun calculateRightPadding(layoutDirection: LayoutDirection) = 0.dp
+    override fun calculateBottomPadding() = bottom()
+}
+
+/**
+ * Has the message with [messageId] move up with the others only as far as it stays in view, as the text box and the
+ * keyboard come up below it. The feed has [room] for it, in pixels.
+ */
+@Composable
+private fun KeepInView(list: LazyListState, messageId: Long, room: Int) = SideEffect {
+    // Before the list is laid out with less room than it had.
+    val row = list.layoutInfo.visibleItemsInfo.find { it.key == messageId } ?: return@SideEffect
+    val highest = (room - row.size).coerceAtLeast(0)
+    if (row.offset > highest) list.requestScrollToItem(row.index, -highest)
 }
 
 /** Opens the text box of a feed of several conversations. */
@@ -1005,6 +1057,9 @@ private fun WriteButton(onClick: () -> Unit) = FloatingActionButton(onClick) {
 
 /** Around a button over the messages. */
 private val FloatingMargin = 16.dp
+
+/** Between two of them. */
+private val ButtonGap = 12.dp
 
 /** The web app's message-fade (zulip.css). */
 private const val FADED = 0.4f

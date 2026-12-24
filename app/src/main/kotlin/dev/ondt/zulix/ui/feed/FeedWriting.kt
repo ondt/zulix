@@ -124,11 +124,18 @@ class FeedWriting(
     /** Where the text goes, or null if that's still to be chosen. */
     val to: Conversation? get() = elsewhere.let { if (it == null) home() else it.conversation }
 
+    /** The box of a feed of several conversations was closed, but still has what was in it until [onBoxGone]. */
+    private var isClosing by mutableStateOf(false)
+
     /** Whether there's a box to write in. */
-    val isOpen: Boolean get() = elsewhere != null || home() != null
+    val isOpen: Boolean get() = home() != null || (elsewhere != null && !isClosing)
 
     /** Whether the box says where the text goes, as the feed doesn't. */
     val showsRecipient: Boolean get() = elsewhere != null
+
+    /** The message the box was opened to answer, which stays in view until you scroll. */
+    var answered by mutableStateOf<Long?>(null)
+        private set
 
     /** The conversation nearest the end of what's on screen. */
     private var nearest: Conversation? = null
@@ -214,7 +221,7 @@ class FeedWriting(
 
     /** Where the text goes was moved: it goes along, as its draft does. */
     private fun follow(move: TopicMove) {
-        val before = elsewhere?.takeIf { it.conversation == move.from } ?: return
+        val before = elsewhere?.takeIf { isOpen && it.conversation == move.from } ?: return
         elsewhere = Recipient(move.to, before.isPicked).takeIf { move.to != home() }
         draftId?.let(drafts::takeMoved)
         if (!move.isYours && !move.isResolving && text.field.text.isNotBlank()) text.notice = BoxNotice.Moved(move.to)
@@ -285,13 +292,15 @@ class FeedWriting(
      * if it's there because [isScrolling] says you scrolled: messages that arrive don't change it.
      */
     fun onNearest(conversation: Conversation?, isScrolling: Boolean = false) {
+        if (isScrolling) answered = null
         nearest = conversation ?: return
-        if (!isScrolling || elsewhere?.isPicked != false || text.field.text.isNotEmpty()) return
+        if (!isScrolling || !isOpen || elsewhere?.isPicked != false || text.field.text.isNotEmpty()) return
         if (sendTo == null && !boxState.isInUse) elsewhere = Recipient(conversation, isPicked = false)
     }
 
     /** Opens the box in a feed of several conversations. [channelId] is the one the feed is about, for one without messages. */
     fun open(channelId: Int?) {
+        onBoxGone()
         val conversation = nearest ?: return chooseRecipient(channelId)
         elsewhere = Recipient(conversation, isPicked = false)
         show(drafts.drafts.value.restorable(conversation))
@@ -303,6 +312,7 @@ class FeedWriting(
      * left there comes back.
      */
     fun writeTo(conversation: Conversation) {
+        onBoxGone()
         val written = text.markdown
         saveDraft(written)
         draftId?.let { drafts.redirect(it, conversation) }
@@ -311,9 +321,10 @@ class FeedWriting(
         if (written.isBlank() && !awaitsQuote()) show(drafts.drafts.value.restorable(conversation))
     }
 
-    /** Opens the keyboard to write to [conversation], with what's written so far. */
-    fun reply(conversation: Conversation) {
+    /** Opens the keyboard to write to [conversation], with what's written so far. [messageId] is what you answer. */
+    fun reply(conversation: Conversation, messageId: Long?) {
         writeTo(conversation)
+        answered = messageId
         tell(FeedEffect.Write(""))
     }
 
@@ -323,7 +334,7 @@ class FeedWriting(
 
     private fun ask(form: (onChoose: (Conversation) -> Unit) -> SendToForm) {
         sendTo?.close()
-        sendTo = form(::reply)
+        sendTo = form { reply(it, messageId = null) }
     }
 
     fun closeSendTo() {
@@ -332,6 +343,7 @@ class FeedWriting(
 
     /** Closes the box, or goes back to the feed's own conversation. The text stays a draft. */
     fun close() {
+        if (!isOpen) return
         val conversation = to
         saveDraft(text.markdown)
         val isKept = draftId != null
@@ -340,8 +352,18 @@ class FeedWriting(
     }
 
     private fun leave() {
-        elsewhere = null
         boxState.collapse()
+        isClosing = true
+        // The box of the feed's own conversation stays.
+        if (home() != null) onBoxGone()
+    }
+
+    /** The box that was closed doesn't show anymore, or it's needed again. */
+    fun onBoxGone() {
+        if (!isClosing) return
+        isClosing = false
+        elsewhere = null
+        answered = null
         show(home()?.let(drafts.drafts.value::restorable))
     }
 
@@ -452,6 +474,7 @@ class FeedWriting(
     fun quote(message: Message, part: String? = null) {
         scope.launch {
             val realm = session.state.filterNotNull().first()
+            onBoxGone()
             val conversation = message.conversation
             val edited = if (home() == conversation) edited() else null
             // Into an edit, or with what's there already.
@@ -459,7 +482,10 @@ class FeedWriting(
             if (isAnswer && !realm.canWriteIn(conversation, isKnownEmpty = home() == conversation && isKnownEmpty())) {
                 return@launch tell(FeedEffect.CannotReply)
             }
-            if (isAnswer) writeTo(conversation)
+            if (isAnswer) {
+                writeTo(conversation)
+                if (home() == null) answered = message.id
+            }
             write(PendingQuote(message, edited ?: text, part))
         }
     }
@@ -469,6 +495,7 @@ class FeedWriting(
      * asks where the new one goes.
      */
     fun forward(message: Message, part: String? = null) {
+        onBoxGone()
         if (isOpen) startNew()
         elsewhere = Recipient(null)
         val topic = (message.conversation as? Conversation.Topic)?.topic.orEmpty()
