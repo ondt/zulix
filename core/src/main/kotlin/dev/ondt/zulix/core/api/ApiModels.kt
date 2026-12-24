@@ -18,6 +18,7 @@ import dev.ondt.zulix.core.model.Reaction
 import dev.ondt.zulix.core.model.Reminder
 import dev.ondt.zulix.core.model.ReportType
 import dev.ondt.zulix.core.model.ScheduledMessage
+import dev.ondt.zulix.core.model.Snippet
 import dev.ondt.zulix.core.model.TopicsPolicy
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.model.UserGroup
@@ -128,6 +129,8 @@ data class InitialSnapshot(
     val reminders: List<ApiReminder> = emptyList(),
     /** Your messages for later. */
     @SerialName("scheduled_messages") val scheduledMessages: List<ApiScheduledMessage> = emptyList(),
+    /** Text you saved to write again. */
+    @SerialName("saved_snippets") val snippets: List<ApiSnippet> = emptyList(),
     /** What people can say about themselves, in the organization's order. */
     @SerialName("custom_profile_fields") val profileFields: List<ApiProfileField> = emptyList(),
     @SerialName("realm_default_external_accounts") val externalAccounts: Map<String, ApiExternalAccount> = emptyMap(),
@@ -210,6 +213,11 @@ data class ApiScheduledMessage(
         }
         return ScheduledMessage(id, conversation, content, renderedContent, Instant.ofEpochSecond(timestamp), failed)
     }
+}
+
+@Serializable
+data class ApiSnippet(val id: Int, val title: String, val content: String) {
+    fun toSnippet() = Snippet(id, title, content)
 }
 
 @Serializable

@@ -247,6 +247,12 @@ fun MessageBox(
 
             Tool.TIME -> pickTime(null)
 
+            Tool.SNIPPETS -> {
+                state.close()
+                keyboard?.hide()
+                state.snippets = SnippetPicker()
+            }
+
             Tool.POLL -> openForm(Widget.POLL)
 
             Tool.TODO_LIST -> openForm(Widget.TODO_LIST)

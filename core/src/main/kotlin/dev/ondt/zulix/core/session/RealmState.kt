@@ -24,6 +24,7 @@ import dev.ondt.zulix.core.model.ProfileValue
 import dev.ondt.zulix.core.model.RESOLVED_TOPIC_PREFIX
 import dev.ondt.zulix.core.model.Reminder
 import dev.ondt.zulix.core.model.ScheduledMessage
+import dev.ondt.zulix.core.model.Snippet
 import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.model.TopicsPolicy
 import dev.ondt.zulix.core.model.User
@@ -114,6 +115,8 @@ data class RealmState(
     val reminders: PersistentMap<Int, Reminder> = persistentHashMapOf(),
     /** Your messages for later, by ID. */
     val scheduledMessages: PersistentMap<Int, ScheduledMessage> = persistentHashMapOf(),
+    /** Text you saved to write again, by ID. */
+    val snippets: PersistentMap<Int, Snippet> = persistentHashMapOf(),
     /** What people can say about themselves, in the organization's order. */
     val profileFields: List<ProfileField> = emptyList(),
     /** The addresses of the kinds of accounts [profileFields] can ask for; as of register, by the server's name for them. */
@@ -268,6 +271,7 @@ data class RealmState(
                 messageRules = messageRules(),
                 reminders = reminders.map { it.toReminder() }.associateBy { it.id }.toPersistentHashMap(),
                 scheduledMessages = scheduledMessages.map { it.toScheduledMessage(userId) }.associateBy { it.id }.toPersistentHashMap(),
+                snippets = snippets.associate { it.id to it.toSnippet() }.toPersistentHashMap(),
                 profileFields = profileFields.map { it.toProfileField(accountUrls) },
                 accountUrls = accountUrls,
                 stopWords = stopWords.toSet(),
@@ -503,6 +507,10 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
         copy(scheduledMessages = scheduledMessages.put(event.message.id, event.message.toScheduledMessage(selfUserId)))
 
     is Event.ScheduledMessageRemoved -> copy(scheduledMessages = scheduledMessages.remove(event.id))
+
+    is Event.SnippetSaved -> copy(snippets = snippets.put(event.snippet.id, event.snippet.toSnippet()))
+
+    is Event.SnippetRemoved -> copy(snippets = snippets.remove(event.id))
 
     is Event.ReminderRemoved -> copy(reminders = reminders.remove(event.id))
 

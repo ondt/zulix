@@ -28,6 +28,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ondt.zulix.R
+import dev.ondt.zulix.core.api.ZulipApi
 import dev.ondt.zulix.core.content.MessageContent
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.FileSource
@@ -50,7 +51,9 @@ class MessageBoxParts(
     val preview: (String) -> ServerContent<MessageContent>,
     /** Has the server send a message later. */
     val schedule: suspend (String, Instant) -> Unit,
-    val newScheduleRequest: () -> ServerRequest,
+    val api: ZulipApi,
+    /** Its failure is told as the text it's given says, if the screen is gone by then. */
+    val newRequest: (Int) -> ServerRequest,
     /** Files left the text. It can take them back for a while. */
     val onFilesRemoved: (MessageText, RemovedFiles) -> Unit,
     /** For what goes on without the screen. */
@@ -105,6 +108,18 @@ internal fun MessageBoxOrPreview(
             headers,
         )
         return
+    }
+    state.snippets?.let { picker ->
+        SnippetSheet(
+            picker,
+            realm,
+            parts,
+            written = { text.copied(text.field.text) },
+            onPick = {
+                text.field.insertWord(text.withFiles(it))
+                goesOn = true
+            },
+        ) { state.snippets = null }
     }
     val tools by parts.settings.tools.collectAsStateWithLifecycle()
     val entersSend by parts.settings.enterSends.collectAsStateWithLifecycle()
@@ -161,7 +176,7 @@ fun ComposeBox(
     val state = parts.state
     fun newSchedule(): ScheduleForm {
         val written = text.markdown.trim()
-        return ScheduleForm(parts.newScheduleRequest()) { parts.schedule(written, it) }.also { state.schedule = it }
+        return ScheduleForm(parts.newRequest(R.string.unseen_schedule)) { parts.schedule(written, it) }.also { state.schedule = it }
     }
     MessageBoxOrPreview(
         text,

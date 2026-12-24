@@ -953,6 +953,23 @@
     <string name="schedule_tomorrow_in_sentence">tomorrow</string>
     <string name="schedule_day_and_time"><xliff:g id="day">%1$s</xliff:g>, <xliff:g id="time">%2$s</xliff:g></string>
 
+    <!-- Text saved to write again -->
+    <string name="snippets_title">Saved snippets</string>
+    <string name="snippets_find">Find a snippet</string>
+    <string name="snippets_empty">No saved snippets</string>
+    <string name="snippets_none_found">No snippet has that in its name.</string>
+    <string name="snippet_insert">Add to the message</string>
+    <string name="snippet_edit_named">Edit <xliff:g id="name">%s</xliff:g></string>
+    <string name="snippet_delete_named">Delete <xliff:g id="name">%s</xliff:g></string>
+    <string name="snippet_new">Create a new snippet</string>
+    <string name="snippet_new_hint">With the text from the box filled in</string>
+    <string name="snippet_new_title">New snippet</string>
+    <string name="snippet_edit_title">Edit snippet</string>
+    <string name="snippet_name">Name</string>
+    <string name="snippet_content">Content</string>
+    <string name="snippet_delete_title">Delete snippet?</string>
+    <string name="snippet_delete_text">\u201c<xliff:g id="name">%s</xliff:g>\u201d will be gone everywhere you\'re logged in. This can\'t be undone.</string>
+
     <!-- Editing a message in the compose box -->
     <string name="edit_banner">Editing message</string>
     <string name="edit_message_field">Edit message</string>
@@ -1474,6 +1491,8 @@
     <string name="unseen_report">Couldn\'t report the message: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_remind">Couldn\'t set the reminder: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_schedule">Couldn\'t schedule the message: <xliff:g id="reason">%s</xliff:g></string>
+    <string name="unseen_snippet">Couldn\'t save the snippet: <xliff:g id="reason">%s</xliff:g></string>
+    <string name="unseen_delete_snippet">Couldn\'t delete the snippet: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_delete_reminder">Couldn\'t delete the reminder: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_delete_files">Couldn\'t delete the files: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_move">Couldn\'t move the messages: <xliff:g id="reason">%s</xliff:g></string>

@@ -10,6 +10,7 @@ import dev.ondt.zulix.core.model.MessageRules
 import dev.ondt.zulix.core.model.ProfileField
 import dev.ondt.zulix.core.model.Reminder
 import dev.ondt.zulix.core.model.ScheduledMessage
+import dev.ondt.zulix.core.model.Snippet
 import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.model.UserGroup
@@ -89,6 +90,7 @@ internal class SavedRealm(
     private val messageRules: MessageRules,
     private val reminders: List<Reminder>,
     private val scheduledMessages: List<ScheduledMessage>,
+    private val snippets: List<Snippet>,
     private val profileFields: List<ProfileField>,
     private val accountUrls: Map<String, String>,
     private val stopWords: Set<String>,
@@ -148,6 +150,7 @@ internal class SavedRealm(
             reminders = reminders.filter { it.hasFailed || it.at.toEpochMilli() > now }.associateBy { it.id }.toPersistentHashMap(),
             scheduledMessages = scheduledMessages.filter { it.hasFailed || it.at.toEpochMilli() > now }.associateBy { it.id }
                 .toPersistentHashMap(),
+            snippets = snippets.associateBy { it.id }.toPersistentHashMap(),
             profileFields = profileFields,
             accountUrls = accountUrls,
             stopWords = stopWords,
@@ -242,6 +245,7 @@ internal class SavedRealm(
                 messageRules = messageRules,
                 reminders = reminders.values.toList(),
                 scheduledMessages = scheduledMessages.values.toList(),
+                snippets = snippets.values.toList(),
                 profileFields = profileFields,
                 accountUrls = accountUrls,
                 stopWords = stopWords,

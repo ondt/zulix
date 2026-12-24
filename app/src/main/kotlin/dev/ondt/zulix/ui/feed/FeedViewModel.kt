@@ -305,7 +305,8 @@ class FeedViewModel @AssistedInject constructor(
             EmojiChoices(session, viewModelScope),
             ::preview,
             ::schedule,
-            newScheduleRequest = { dialogRequest(R.string.unseen_schedule) },
+            session.api,
+            ::dialogRequest,
             onFilesRemoved = { text, removed -> _effects.trySend(FeedEffect.FilesRemoved(text, removed)) },
             viewModelScope,
         )

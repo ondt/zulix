@@ -352,6 +352,19 @@ class ZulipApi(
         call<JsonObject>(HttpMethod.Delete, "scheduled_messages/$id")
     }
 
+    /** Saves text to write again. The session has all of it in [dev.ondt.zulix.core.session.RealmState.snippets]. */
+    suspend fun createSnippet(title: String, content: String) {
+        call<JsonObject>(HttpMethod.Post, "saved_snippets") { form("title" to title, "content" to content) }
+    }
+
+    suspend fun editSnippet(id: Int, title: String, content: String) {
+        call<JsonObject>(HttpMethod.Patch, "saved_snippets/$id") { form("title" to title, "content" to content) }
+    }
+
+    suspend fun deleteSnippet(id: Int) {
+        call<JsonObject>(HttpMethod.Delete, "saved_snippets/$id")
+    }
+
     private fun recipient(to: Conversation, selfUserId: Int): Array<Pair<String, String?>> = when (to) {
         is Conversation.Topic -> arrayOf(
             "type" to "channel",
@@ -731,14 +744,14 @@ class ZulipApi(
             "subscription", "stream", "channel_folder", "realm_user", "user_topic", "muted_users",
             "user_settings", "typing", "reaction", "realm_emoji", "user_group", "submessage", "alert_words", "realm",
             "user_status", "realm_playgrounds", "realm_linkifiers", "reminders", "custom_profile_fields",
-            "scheduled_messages",
+            "scheduled_messages", "saved_snippets",
         )
         private val FETCH_TYPES = listOf(
             "message", "update_message_flags", "subscription", "channel_folders",
             "realm", "realm_user", "user_topic", "muted_users", "user_settings", "recent_private_conversations",
             "realm_emoji", "starred_messages", "realm_user_groups", "alert_words",
             "user_status", "realm_playgrounds", "realm_linkifiers", "reminders", "custom_profile_fields", "stop_words",
-            "scheduled_messages",
+            "scheduled_messages", "saved_snippets",
         )
     }
 }

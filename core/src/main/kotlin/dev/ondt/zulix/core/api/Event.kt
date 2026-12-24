@@ -279,6 +279,13 @@ sealed interface Event {
     @Serializable
     data class ScheduledMessageRemoved(@SerialName("scheduled_message_id") val id: Int) : Event
 
+    /** Of a new snippet, or one that changed. */
+    @Serializable
+    data class SnippetSaved(@SerialName("saved_snippet") val snippet: ApiSnippet) : Event
+
+    @Serializable
+    data class SnippetRemoved(@SerialName("saved_snippet_id") val id: Int) : Event
+
     /** Anything this version doesn't handle, including heartbeats. */
     data class Ignored(val type: String, val error: IllegalArgumentException? = null) : Event
 
@@ -325,6 +332,8 @@ sealed interface Event {
                 "scheduled_messages" to "add" -> ScheduledMessagesAdded.serializer()
                 "scheduled_messages" to "update" -> ScheduledMessageUpdated.serializer()
                 "scheduled_messages" to "remove" -> ScheduledMessageRemoved.serializer()
+                "saved_snippets" to "add", "saved_snippets" to "update" -> SnippetSaved.serializer()
+                "saved_snippets" to "remove" -> SnippetRemoved.serializer()
                 "typing" to "start", "typing" to "stop" -> Typing.serializer()
                 "submessage" to null -> Submessage.serializer()
                 else -> return Ignored(type)
