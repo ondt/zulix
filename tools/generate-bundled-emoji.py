@@ -28,6 +28,8 @@ from a clone of Noto's repository instead:
 
 The flag of Sark (1f1e8-1f1f6) is written although it differs from the server's (WRONG_ON_SERVER).
 
+Afterwards run tools/generate-file-font.py, whose font has every emoji in Google's folder.
+
 twitter: the server's pictures come from Twemoji (https://github.com/jdecked/twemoji, v16.0.1
 for emoji-datasource 16; its README says which). This draws each of its SVGs (assets/svg) at
 160 px with rsvg-convert and reduces it to at most 256 colors with vips (libimagequant), which

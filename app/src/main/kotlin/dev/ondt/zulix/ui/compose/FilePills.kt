@@ -1,6 +1,5 @@
 package dev.ondt.zulix.ui.compose
 
-import android.graphics.Paint
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -98,7 +97,7 @@ import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
-/** Has nothing to see. The character of every file and emoji in it is as wide as it's high. */
+/** Has nothing to see. Every file and emoji in it is as wide as it's high, also an emoji of several characters. */
 private val FileSpace = FontFamily(Font(R.font.file_space))
 
 /** How big the pills of files and the emoji are, which the text has to know to leave room for them. */
@@ -157,26 +156,13 @@ internal class PillSizes(
 
     private val emojiRoom = (cursorWidth + emojiWidth).toFloat()
 
-    /** For the character of an emoji written by its name. */
+    /** For an emoji: its characters, or the one that stands for its name. */
     val emojiSpace = lineHeight.let {
         SpanStyle(
             Color.Transparent,
             with(density) { it.toSp() },
             fontFamily = FileSpace,
             textGeometricTransform = TextGeometricTransform(scaleX = emojiRoom / it),
-        )
-    }
-
-    private val emojiPaint = Paint().apply { textSize = with(density) { text.fontSize.toPx() } }
-    private val emojiSpaces = HashMap<String, SpanStyle>()
-
-    /** For an emoji [written] as its characters. The phone's font has another width. */
-    fun emojiSpace(written: String): SpanStyle = emojiSpaces.getOrPut(written) {
-        val own = emojiPaint.measureText(written)
-        SpanStyle(
-            Color.Transparent,
-            letterSpacing = 0.sp,
-            textGeometricTransform = if (own > 0) TextGeometricTransform(scaleX = emojiRoom / own) else null,
         )
     }
 
@@ -221,7 +207,7 @@ internal class WrittenLook(
         val text = asCharSequence()
         for (match in NAMED.findAll(text)) addStyle(SpanStyle(color), match.range.first, match.range.last + 1)
         for ((range) in emoji.find(text.toString())) {
-            addStyle(sizes.emojiSpace(text.substring(range)), range.first, range.last + 1)
+            addStyle(sizes.emojiSpace, range.first, range.last + 1)
         }
         for (index in text.indices) {
             if (message.emoji(text[index]) != null) addStyle(sizes.emojiSpace, index, index + 1)

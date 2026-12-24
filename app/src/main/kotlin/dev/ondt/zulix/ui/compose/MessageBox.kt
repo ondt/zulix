@@ -89,6 +89,8 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.EmojiSupportMatch
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -512,6 +514,8 @@ fun MessageBox(
         color = MaterialTheme.colorScheme.onSurface,
         // A line is as high as the pill of a file in it.
         lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None, LineHeightStyle.Mode.PerLine),
+        // EmojiCompat ignores the font that gives emoji their room.
+        platformStyle = PlatformTextStyle(emojiSupportMatch = EmojiSupportMatch.None),
     )
     val fill = if (left < 0) {
         MaterialTheme.colorScheme.errorContainer
