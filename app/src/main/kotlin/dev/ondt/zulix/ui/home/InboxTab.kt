@@ -438,15 +438,13 @@ private fun InboxRow(row: ConversationRow, realm: RealmState, modifier: Modifier
 
             is Conversation.Topic -> Unit
         }
-        val (name, statusEmoji) = conversationNameWithStatus(row.conversation, realm)
         Text(
-            name,
+            conversationNameText(row.conversation, realm),
             Modifier.weight(1f),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.bodyLarge,
             fontStyle = row.conversation.nameStyle,
-            inlineContent = statusEmoji,
         )
         InboxEnd {
             // TODO: Make the mark tappable, opening the topic's visibility menu as on desktop. Parked until

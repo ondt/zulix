@@ -108,8 +108,8 @@ import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.drafts.DraftsScreen
 import dev.ondt.zulix.ui.fabLook
 import dev.ondt.zulix.ui.feed.FeedScreen
+import dev.ondt.zulix.ui.feed.NameWithStatus
 import dev.ondt.zulix.ui.feed.StatusEmojiView
-import dev.ondt.zulix.ui.feed.directNamesWithStatus
 import dev.ondt.zulix.ui.feed.namesWithStatus
 import dev.ondt.zulix.ui.feed.statusEmojiOf
 import dev.ondt.zulix.ui.morphSpot
@@ -624,29 +624,21 @@ internal fun conversationNameText(conversation: Conversation, realm: RealmState)
 }
 
 /**
- * [conversationNameText] with each person's status emoji after their name, as the web app's inbox
- * shows them (inbox_ui.ts format_dm). With [oneToOneOnly], as its left sidebar's direct messages
- * (pm_list_data.ts, pm_list_item.hbs): only in a conversation with one other person, who isn't a
- * bot, or with yourself, where a faded "(you)" comes between your name and your status emoji.
+ * [conversationNameText] in the Direct tab, as in the web app's left sidebar (pm_list_data.ts,
+ * pm_list_item.hbs): with one other person who isn't a bot, their status emoji follows the name, and
+ * with yourself, a faded "(you)" comes between your name and your status emoji.
  */
 @Composable
-internal fun conversationNameWithStatus(
-    conversation: Conversation,
+internal fun directNameWithStatus(
+    conversation: Conversation.Direct,
     realm: RealmState,
-    oneToOneOnly: Boolean = false,
 ): Pair<AnnotatedString, Map<String, InlineTextContent>> {
-    val direct = conversation as? Conversation.Direct
-    val withSelf = direct != null && direct.otherUserIds.isEmpty()
-    val you = if (oneToOneOnly && withSelf) stringResource(R.string.you_marker) else null
-    val names = direct
-        ?.takeIf { you != null || it.recipientIds(realm.selfUserId).any { id -> realm.statusEmoji(id) != null } }
-        ?.takeIf { !oneToOneOnly || it.recipientIds(realm.selfUserId).let { ids -> ids.size == 1 && realm.users[ids[0]]?.isBot != true } }
-        // In the order of RealmState.directName.
-        ?.let { realm.directNamesWithStatus(it, String.CASE_INSENSITIVE_ORDER) }
-        ?.map { if (you != null) it.copy(note = you) else it }
+    val person = conversation.recipientIds(realm.selfUserId).singleOrNull()?.takeIf { realm.users[it]?.isBot != true }
+        ?: return conversationNameText(conversation, realm) to emptyMap()
+    val you = if (conversation.otherUserIds.isEmpty()) stringResource(R.string.you_marker) else null
     // .my_user_status (right_sidebar.css): the name's color at half opacity.
     val noteStyle = SpanStyle(color = LocalContentColor.current.copy(alpha = 0.5f))
-    return if (names != null) namesWithStatus(names, noteStyle) else conversationNameText(conversation, realm) to emptyMap()
+    return namesWithStatus(listOf(NameWithStatus(realm.userName(person), realm.statusEmojiOf(person), you)), noteStyle)
 }
 
 @Composable

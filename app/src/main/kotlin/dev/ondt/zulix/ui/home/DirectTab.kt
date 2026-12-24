@@ -278,7 +278,7 @@ private fun Names(
     maxLines: Int,
 ) = Row(modifier, verticalAlignment = Alignment.CenterVertically) {
     val colors = ZulixTheme.colors
-    val (name, statusEmoji) = conversationNameWithStatus(conversation, realm, oneToOneOnly = true)
+    val (name, statusEmoji) = directNameWithStatus(conversation, realm)
     Text(
         name,
         Modifier.weight(1f, fill = false),

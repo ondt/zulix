@@ -68,7 +68,7 @@ data class NameWithStatus(val name: String, val status: StatusEmoji?, val note: 
 
 /**
  * Names joined with ", ", each followed by its status emoji as the web app's
- * users_with_status_icons.hbs draws them in the inbox and recent conversations. For a Text's
+ * users_with_status_icons.hbs draws them in recent conversations. For a Text's
  * text and inlineContent.
  */
 @Composable
@@ -110,12 +110,10 @@ private fun InlineStatusEmoji(status: StatusEmoji) = BoxWithConstraints(Modifier
 }
 
 /**
- * The people of a direct conversation, as the inbox and recent conversations name them
- * (inbox_ui.ts format_dm, recent_view_ui.ts): everyone else, or you alone in a conversation with
+ * The people of a direct conversation, as the web app's recent conversations name them
+ * (recent_view_ui.ts): everyone else, or you alone in a conversation with
  * yourself, sorted by name, each with their status emoji.
  */
-fun RealmState.directNamesWithStatus(
-    conversation: Conversation.Direct,
-    order: Comparator<in String> = Collator.getInstance(),
-): List<NameWithStatus> =
-    conversation.recipientIds(selfUserId).map { NameWithStatus(userName(it), statusEmojiOf(it)) }.sortedWith(compareBy(order) { it.name })
+fun RealmState.directNamesWithStatus(conversation: Conversation.Direct): List<NameWithStatus> = conversation.recipientIds(selfUserId)
+    .map { NameWithStatus(userName(it), statusEmojiOf(it)) }
+    .sortedWith(compareBy(Collator.getInstance()) { it.name })
