@@ -22,7 +22,8 @@ import javax.inject.Singleton
 
 /**
  * The backgrounds of messages and of what's between them, in feeds and conversations. [ZulixTheme] puts the chosen
- * ones into [ZulixColors], and nothing else knows which are chosen.
+ * ones into [ZulixColors], and nothing else knows which are chosen. They're all steps from the page, which is also
+ * behind the top bar and the message box. Messages that mention you are the same in each.
  *
  * TODO: Only one of these will stay. Then its colors go into [LightColors] and [DarkColors], and this file, the
  * parameter of [ZulixTheme] and the row in the settings go.
@@ -30,70 +31,36 @@ import javax.inject.Singleton
 enum class FeedLook(private val dark: Backgrounds, private val light: Backgrounds) {
     /** The bars and the gaps above them have the background of the top bar, and the messages are blocks on it. */
     MESSAGES(
-        dark = Backgrounds(
-            message = Color(0xFF1C1C20),
-            mention = Color(0xFF2A2A3D),
-            groupMention = Color(0xFF1F3232),
-            bar = Color(0xFF131316),
-            gap = Color(0xFF131316),
-        ),
-        light = Backgrounds(
-            message = Color(0xFFF1F0F6),
-            mention = Color(0xFFE8E6FF),
-            groupMention = Color(0xFFD6EDEB),
-            bar = Color.White,
-            gap = Color.White,
-        ),
+        dark = Backgrounds(message = DarkRoles.surfaceContainer, bar = DarkRoles.surface, gap = DarkRoles.surface),
+        light = Backgrounds(message = LightRoles.surfaceContainer, bar = LightRoles.surface, gap = LightRoles.surface),
     ),
 
     /** The messages and the gaps are one background, with the bars on it. */
     BARS(
         dark = Backgrounds(
-            message = Color(0xFF1B1B1F),
-            mention = Color(0xFF242437),
-            groupMention = Color(0xFF1F2828),
-            bar = Color(0xFF2A2A2D),
-            gap = Color(0xFF1B1B1F),
+            message = DarkRoles.surfaceContainer,
+            bar = DarkRoles.surfaceContainerHigh,
+            gap = DarkRoles.surfaceContainer,
         ),
-        light = Backgrounds(
-            message = Color.White,
-            mention = Color(0xFFEEECFF),
-            groupMention = Color(0xFFEAF6F6),
-            bar = Color(0xFFEEEDF3),
-            gap = Color.White,
-        ),
+        light = Backgrounds(message = LightRoles.surface, bar = LightRoles.surfaceContainerHigh, gap = LightRoles.surface),
     ),
 
-    /** Bars on their messages, with a darker gap above each. */
+    /** Bars on their messages, one block with them, and the page in the gap above each. */
     GAPS(
-        dark = Backgrounds(
-            message = Color(0xFF222222),
-            mention = Color(0xFF23232E),
-            groupMention = Color(0xFF1F2828),
-            bar = Color(0xFF2B2B2D),
-            gap = Color(0xFF131316),
-        ),
+        dark = Backgrounds(message = DarkRoles.surfaceContainer, bar = DarkRoles.surfaceContainerHigh, gap = DarkRoles.surface),
         light = Backgrounds(
-            message = Color.White,
-            mention = Color(0xFFECECF9),
-            groupMention = Color(0xFFEAF6F6),
-            bar = Color(0xFFF1F0F6),
-            gap = Color(0xFFE4E3E9),
+            message = LightRoles.surfaceContainer,
+            bar = LightRoles.surfaceContainerHighest,
+            gap = LightRoles.surface,
         ),
     ),
     ;
 
     fun on(colors: ZulixColors): ZulixColors = with(if (colors.isDark) dark else light) {
-        colors.copy(
-            messageBackground = message,
-            directMentionBackground = mention,
-            groupMentionBackground = groupMention,
-            topicBar = bar,
-            feedBackground = gap,
-        )
+        colors.copy(messageBackground = message, topicBar = bar, feedBackground = gap)
     }
 
-    private class Backgrounds(val message: Color, val mention: Color, val groupMention: Color, val bar: Color, val gap: Color)
+    private class Backgrounds(val message: Color, val bar: Color, val gap: Color)
 }
 
 /** The chosen [FeedLook], kept on this phone. */

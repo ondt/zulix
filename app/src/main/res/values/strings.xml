@@ -1313,7 +1313,7 @@
     <string name="settings_feed_look_messages">Messages stand out</string>
     <string name="settings_feed_look_messages_summary">Shaded messages, plain bars above them</string>
     <string name="settings_feed_look_bars">Bars stand out</string>
-    <string name="settings_feed_look_bars_summary">Shaded bars, plain messages</string>
+    <string name="settings_feed_look_bars_summary">Shaded bars, no gap above them</string>
     <string name="settings_feed_look_gaps">Bars with a gap above</string>
     <string name="settings_feed_look_gaps_summary">Shaded bars and a strip between conversations</string>
     <string name="settings_resolved_check">Check mark of resolved topics</string>
