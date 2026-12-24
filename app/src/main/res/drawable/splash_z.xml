@@ -1,12 +1,21 @@
 <!-- Zulip's Z from ic_launcher_foreground.xml, for the splash screen, where nothing is behind it.
      Android gives an icon without a background 288 dp and cuts off all outside a circle of 192 dp in its middle.
-     The viewport makes the Z 112 dp tall (and about 100 dp wide), with its farthest point about 69 dp from the center. -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="288dp"
-    android:height="288dp"
-    android:viewportWidth="1032.403"
-    android:viewportHeight="1032.403">
-    <group android:translateX="129.6414" android:translateY="129.6414">
-        <path android:fillColor="@color/splash_z" android:pathData="M566.66 527.25c0 33.03-24.23 60.05-53.84 60.05H260.29c-29.61 0-53.84-27.02-53.84-60.05 0-20.22 9.09-38.2 22.93-49.09l134.37-120c2.5-2.14 5.74 1.31 3.94 4.19l-49.29 98.69c-1.38 2.76.41 6.16 3.25 6.16h191.18c29.61 0 53.83 27.03 53.83 60.05zm0-281.39c0 20.22-9.09 38.2-22.93 49.09l-134.37 120c-2.5 2.14-5.74-1.31-3.94-4.19l49.29-98.69c1.38-2.76-.41-6.16-3.25-6.16H260.29c-29.61 0-53.84-27.02-53.84-60.05s24.23-60.05 53.84-60.05h252.54c29.61 0 53.83 27.02 53.83 60.05z" />
-    </group>
-</vector>
+     The viewport makes the Z 112 dp tall (and about 100 dp wide), with its farthest point about 69 dp from the center.
+
+     An animated vector that doesn't move, because Android 12 and later draw any other icon at 108 dp and enlarge that
+     bitmap to 192 dp, which blurs it (SplashscreenIconDrawableFactory in WM Shell). With nothing to animate it lasts
+     0 ms, so the splash screen doesn't wait for it. -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector
+            android:width="288dp"
+            android:height="288dp"
+            android:viewportWidth="1032.403"
+            android:viewportHeight="1032.403">
+            <group android:translateX="129.6414" android:translateY="129.6414">
+                <path android:fillColor="@color/splash_z" android:pathData="M566.66 527.25c0 33.03-24.23 60.05-53.84 60.05H260.29c-29.61 0-53.84-27.02-53.84-60.05 0-20.22 9.09-38.2 22.93-49.09l134.37-120c2.5-2.14 5.74 1.31 3.94 4.19l-49.29 98.69c-1.38 2.76.41 6.16 3.25 6.16h191.18c29.61 0 53.83 27.03 53.83 60.05zm0-281.39c0 20.22-9.09 38.2-22.93 49.09l-134.37 120c-2.5 2.14-5.74-1.31-3.94-4.19l49.29-98.69c1.38-2.76-.41-6.16-3.25-6.16H260.29c-29.61 0-53.84-27.02-53.84-60.05s24.23-60.05 53.84-60.05h252.54c29.61 0 53.83 27.02 53.83 60.05z" />
+            </group>
+        </vector>
+    </aapt:attr>
+</animated-vector>
