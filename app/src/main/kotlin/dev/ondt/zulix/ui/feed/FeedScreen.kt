@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -141,6 +140,7 @@ import dev.ondt.zulix.ui.compose.composeTarget
 import dev.ondt.zulix.ui.compose.insertWord
 import dev.ondt.zulix.ui.compose.offerBack
 import dev.ondt.zulix.ui.compose.rememberBoxOpening
+import dev.ondt.zulix.ui.compose.rememberKeyboardInsets
 import dev.ondt.zulix.ui.compose.scheduledTime
 import dev.ondt.zulix.ui.content.ContentEnvironment
 import dev.ondt.zulix.ui.content.FeedChanges
@@ -559,7 +559,7 @@ private fun FeedScaffold(
         val bars = padding.behindGestureBar()
         val bar = bars.calculateBottomPadding()
         // The box has the keyboard and the navigation bar under it.
-        val below = WindowInsets(bottom = bar).union(WindowInsets.ime).exclude(opening.insets)
+        val below = WindowInsets(bottom = bar).union(rememberKeyboardInsets()).exclude(opening.insets)
         Box(Modifier.padding(bars.withoutBottom()).windowInsetsPadding(below).consumeWindowInsets(bars).fillMaxSize()) {
             Box(Modifier.fillMaxSize().padding(top = if (found == null) 0.dp else FoundLineHeight)) {
                 // With its margins, once it has been shown.

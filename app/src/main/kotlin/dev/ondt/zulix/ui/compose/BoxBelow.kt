@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.exclude
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.onConsumedWindowInsetsChanged
 import androidx.compose.foundation.layout.only
@@ -173,7 +172,7 @@ fun BoxBelow(isOpen: Boolean, opening: BoxOpening, isExpanded: Boolean, box: @Co
     }
     val statusBar = WindowInsets.statusBars
     val navigationBar = WindowInsets.navigationBars
-    val keyboard = WindowInsets.ime
+    val keyboard = rememberKeyboardInsets()
     Layout(
         listOf(content, page, besideBars),
         // Down there may be the tabs, which the box comes from behind.

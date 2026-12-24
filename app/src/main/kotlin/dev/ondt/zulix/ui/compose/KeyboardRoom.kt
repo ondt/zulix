@@ -4,7 +4,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.material3.MaterialTheme
@@ -115,7 +114,7 @@ class KeyboardRoom(
 fun rememberKeyboardRoom(state: MessageBoxState, settings: ComposeSettings): KeyboardRoom {
     val density = LocalDensity.current
     val orientation = LocalConfiguration.current.orientation
-    val ime = WindowInsets.ime
+    val ime = rememberKeyboardInsets()
     val target = WindowInsets.imeAnimationTarget
     val bars = WindowInsets.navigationBars
     val above = LocalAboveBox.current
