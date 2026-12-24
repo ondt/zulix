@@ -118,10 +118,14 @@ fun RemindSheet(form: ReminderForm, maxNoteLength: Int, viewModel: FeedViewModel
                     Modifier.padding(horizontal = SheetMargin).padding(bottom = 8.dp),
                 )
             }
-            val suggestions = remember(now) { SuggestedTime.at(now.atZone(ZoneId.systemDefault())) }
+            val suggestions = rememberSuggestions(now)
             suggestions.groupBy { it.day }.forEach { (day, times) ->
                 times.forEach {
-                    Choice(suggestionLabel(day, it.at), canSchedule, isRunning = form.request.isRunning && form.asked == it.at) {
+                    Choice(
+                        suggestionLabel(day, it.at),
+                        canSchedule && !isTooSoon(it.at, now),
+                        isRunning = form.request.isRunning && form.asked == it.at,
+                    ) {
                         form.schedule(it.at, viewModel)
                     }
                 }
@@ -152,6 +156,18 @@ private fun Note(form: ReminderForm, tooLongBy: Int) = FormField(
     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
     lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 5),
 )
+
+/**
+ * The same all day, as those below would move if one went. One whose time comes while they show can't be chosen any
+ * more ([isTooSoon]).
+ */
+@Composable
+internal fun rememberSuggestions(now: Instant): List<SuggestedTime> {
+    val here = now.atZone(ZoneId.systemDefault())
+    return remember(here.toLocalDate()) { SuggestedTime.at(here) }
+}
+
+internal fun isTooSoon(at: Instant, now: Instant) = at <= now + SuggestedTime.MINIMUM_DELAY
 
 @Composable
 internal fun suggestionLabel(day: SuggestedTime.Day, at: Instant): String {

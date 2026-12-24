@@ -19,7 +19,6 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
-import dev.ondt.zulix.core.model.SuggestedTime
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
@@ -38,11 +37,12 @@ import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.components.rememberSheetCloser
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
+import dev.ondt.zulix.ui.feed.isTooSoon
+import dev.ondt.zulix.ui.feed.rememberSuggestions
 import dev.ondt.zulix.ui.feed.suggestionLabel
 import dev.ondt.zulix.ui.home.loadingSemantics
 import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
 import java.time.ZonedDateTime
 
 /** When to send a message, while that's being chosen, and what the server says to it. It's about the text there was when it was made. */
@@ -84,8 +84,10 @@ class ScheduleForm(private val request: ServerRequest, private val schedule: sus
 internal fun ScheduleSheet(form: ScheduleForm, last: Instant?, onDismiss: () -> Unit) {
     val now = currentMinute()
     val use24Hour = LocalContentEnvironment.current.use24HourTime
-    val suggestions = remember(now) { SuggestedTime.at(now.atZone(ZoneId.systemDefault())) }
-    val again = last?.takeIf { it >= now + SuggestedTime.MINIMUM_DELAY && suggestions.none { suggested -> suggested.at == it } }
+    val suggestions = rememberSuggestions(now)
+    val again = remember(last, suggestions) {
+        last?.takeIf { !isTooSoon(it, now) && suggestions.none { suggested -> suggested.at == it } }
+    }
     AppBottomSheet(onDismiss, rememberFullSheetState(), title = stringResource(R.string.schedule_title)) {
         val close = rememberSheetCloser()
         LaunchedEffect(form.isDone) { if (form.isDone) close {} }
@@ -104,13 +106,14 @@ internal fun ScheduleSheet(form: ScheduleForm, last: Instant?, onDismiss: () -> 
                         R.drawable.ic_symbol_history,
                         LocalResources.current.scheduledTime(again, use24Hour),
                         again,
+                        now,
                         stringResource(R.string.schedule_last),
                     )
                 }
             }
             Group {
                 for (suggested in suggestions) {
-                    TimeRow(form, R.drawable.ic_symbol_calendar_today, suggestionLabel(suggested.day, suggested.at), suggested.at)
+                    TimeRow(form, R.drawable.ic_symbol_calendar_today, suggestionLabel(suggested.day, suggested.at), suggested.at, now)
                 }
                 val isRunning = form.isRunning && form.asked != again && suggestions.none { it.at == form.asked }
                 GroupRow(
@@ -130,14 +133,15 @@ internal fun ScheduleSheet(form: ScheduleForm, last: Instant?, onDismiss: () -> 
 }
 
 @Composable
-private fun TimeRow(form: ScheduleForm, @DrawableRes icon: Int, label: String, at: Instant, summary: String? = null) = GroupRow(
-    label,
-    icon = icon,
-    summary = summary,
-    onClick = { form.schedule(at) },
-    isEnabled = !form.isRunning && !form.isDone,
-    end = if (form.isRunning && form.asked == at) ({ SmallSpinner(Modifier.loadingSemantics()) }) else null,
-)
+private fun TimeRow(form: ScheduleForm, @DrawableRes icon: Int, label: String, at: Instant, now: Instant, summary: String? = null) =
+    GroupRow(
+        label,
+        icon = icon,
+        summary = summary,
+        onClick = { form.schedule(at) },
+        isEnabled = !form.isRunning && !form.isDone && !isTooSoon(at, now),
+        end = if (form.isRunning && form.asked == at) ({ SmallSpinner(Modifier.loadingSemantics()) }) else null,
+    )
 
 /** When a message is sent: "Tomorrow, 09:00", "Mon, 09:00" within a week, or "Dec 29, 08:30", with "tomorrow" [inSentence]. */
 internal fun Resources.scheduledTime(at: Instant, use24Hour: Boolean, inSentence: Boolean = false): String {
