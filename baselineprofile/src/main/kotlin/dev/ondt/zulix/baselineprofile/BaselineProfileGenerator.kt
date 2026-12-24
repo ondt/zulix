@@ -105,7 +105,8 @@ class BaselineProfileGenerator {
 
         // A whole channel as one feed, switched to in place: back leaves the channel.
         device.find(CHANNEL_SWITCH).click()
-        device.find(By.textEndsWith("Channel feed"))
+        // Only the topics have this button.
+        device.wait(Until.gone(By.desc("New topic")), TIMEOUT_MS)
         device.waitForIdle()
         repeat(2) { scrollList(Direction.UP) }
         backTo(By.text("random"))
@@ -179,8 +180,8 @@ class BaselineProfileGenerator {
         // A tab label: only there once logged in and past the loading screen.
         val INBOX_LOADED: BySelector = By.text("Recent")
 
-        /** The feed's part of the floating switch in a channel. */
-        val CHANNEL_SWITCH: BySelector = By.desc("Feed")
+        /** The button in a channel's top bar that switches between its topics and its feed. */
+        val CHANNEL_SWITCH: BySelector = By.desc("View")
         const val TIMEOUT_MS = 10_000L
         const val LOGIN_TIMEOUT_MS = 60_000L
     }

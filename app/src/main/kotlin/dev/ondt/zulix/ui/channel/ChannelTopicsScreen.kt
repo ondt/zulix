@@ -14,16 +14,14 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -34,7 +32,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -61,15 +58,11 @@ import dev.ondt.zulix.core.session.canPostIn
 import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.AppIcon
-import dev.ondt.zulix.ui.components.AppIconButton
-import dev.ondt.zulix.ui.components.AppMenu
-import dev.ondt.zulix.ui.components.ChannelBarTitle
+import dev.ondt.zulix.ui.components.BesideButton
 import dev.ondt.zulix.ui.components.ConnectionNotice
 import dev.ondt.zulix.ui.components.EmptyState
-import dev.ondt.zulix.ui.components.FloatingButtonSize
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.LoadingSpinner
-import dev.ondt.zulix.ui.components.MenuAction
 import dev.ondt.zulix.ui.components.NoticeMargin
 import dev.ondt.zulix.ui.components.RefreshFailed
 import dev.ondt.zulix.ui.components.ServerContent
@@ -77,6 +70,7 @@ import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.groupItems
+import dev.ondt.zulix.ui.components.noticeRoom
 import dev.ondt.zulix.ui.components.noticeRoomOnceShown
 import dev.ondt.zulix.ui.fabLook
 import dev.ondt.zulix.ui.home.ConversationRow
@@ -84,7 +78,6 @@ import dev.ondt.zulix.ui.home.TopicSheet
 import dev.ondt.zulix.ui.home.key
 import dev.ondt.zulix.ui.morphSpot
 import dev.ondt.zulix.ui.rememberMorphSpot
-import dev.ondt.zulix.ui.search.searchHereAction
 import dev.ondt.zulix.ui.toScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -317,7 +310,6 @@ private fun List<TopicGroup>.items(): List<ConversationRow?> = flatMap { listOf(
 @Composable
 fun ChannelTopicsScreen(
     channelId: Int,
-    onBack: () -> Unit,
     onNavigate: (Screen) -> Unit,
     page: ChannelPage,
     viewModel: ChannelTopicsViewModel =
@@ -353,12 +345,17 @@ fun ChannelTopicsScreen(
             .collect { listState.scrollToItem(0) }
     }
     var isViewOpen by rememberSaveable { mutableStateOf(false) }
+    val filters = state?.let { viewChanges(it.view, it.query) }.orEmpty().joinToString(", ")
+    val onView = remember { { isViewOpen = true } }
+    SideEffect {
+        page.filters = filters
+        page.onView = onView
+        page.onMarkAllRead = viewModel::markAllRead
+    }
     ChannelTopicsContent(
-        channelId, state, listState, onBack, onNavigate, page,
+        channelId, state, listState, onNavigate,
         onRetry = { viewModel.load(asked = true) },
-        onView = { isViewOpen = true },
         onResetView = viewModel::resetView,
-        onMarkAllRead = viewModel::markAllRead,
         onMarkRead = viewModel::markRead,
         onMenu = { menuFor = it },
         snackbar,
@@ -386,66 +383,35 @@ private fun ChannelTopicsContent(
     channelId: Int,
     state: ChannelTopicsUiState?,
     listState: LazyListState,
-    onBack: () -> Unit,
     onNavigate: (Screen) -> Unit,
-    page: ChannelPage,
     onRetry: () -> Unit,
-    onView: () -> Unit,
     onResetView: () -> Unit,
-    onMarkAllRead: () -> Unit,
     onMarkRead: (Conversation) -> Unit,
     onMenu: (ConversationRow) -> Unit,
     snackbar: SnackbarHostState,
     status: ConnectionStatus,
 ) {
-    val colors = MaterialTheme.colorScheme
     val shown = shownChannel(channelId, state?.realm, status)
-    val channel = shown.channel
-    var showsInfo by rememberSaveable { mutableStateOf(false) }
-    if (showsInfo && channel != null && state != null) ChannelInfoSheet(channel, state.realm) { showsInfo = false }
     val canPost = state?.realm?.let { realm -> realm.channels[channelId]?.let(realm::canPostIn) } == true
     Scaffold(
-        topBar = {
-            TopAppBar(
-                modifier = page.topBar,
-                title = {
-                    val changes = state?.let { viewChanges(it.view, it.query) }.orEmpty()
-                    ChannelBarTitle(
-                        channel,
-                        if (changes.isEmpty()) stringResource(R.string.channel_topics) else changes.joinToString(", "),
-                        if (changes.isEmpty()) colors.onSurface else colors.primary,
-                    )
-                },
-                navigationIcon = {
-                    AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.back), onBack)
-                },
-                actions = {
-                    TopicsMenu(channelId, onView, onMarkAllRead, onNavigate, onShowInfo = { showsInfo = true }.takeIf { channel != null })
-                },
-            )
-        },
-        // Above the button, or above the switch where there's none.
-        snackbarHost = { SnackbarHost(snackbar, page.slide.padding(bottom = if (canPost) 0.dp else page.switchTop)) },
+        snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
             // The new topic grows out of it (a container transform).
             if (canPost) {
                 val spot = rememberMorphSpot("new topic $channelId", fabLook())
                 FloatingActionButton(
                     onClick = { spot.open { onNavigate(Screen.NewConversation(channelId)) } },
-                    // The Scaffold leaves the same margin below it as the switch has.
-                    page.slide.padding(bottom = page.below(FloatingButtonSize) - FloatingToolbarDefaults.ScreenOffset).morphSpot(spot),
+                    Modifier.morphSpot(spot),
                 ) {
                     AppIcon(R.drawable.ic_symbol_edit_square, contentDescription = stringResource(R.string.new_topic))
                 }
             }
         },
-        // The other view shows beside this one during a swipe.
-        containerColor = Color.Transparent,
     ) { padding ->
         val bars = padding.behindGestureBar()
         val hasList = state?.groups != null
         val error = state?.error
-        Column(page.slide.padding(bars).fillMaxSize()) {
+        Column(Modifier.padding(bars).fillMaxSize()) {
             // Above the list rather than in it: the list holds its place by key, so a row put above
             // the first one shown would stay out of view.
             if (hasList && error != null && !shown.isGone) RefreshFailed(error, onRetry, isRetrying = state.isFetching)
@@ -457,8 +423,7 @@ private fun ChannelTopicsContent(
                     ChannelTopicsList(
                         state,
                         listState,
-                        page,
-                        bottom + page.room + noticeRoomOnceShown(status),
+                        bottom + if (canPost) noticeRoom(hasButton = true) else maxOf(ListEnd, noticeRoomOnceShown(status)),
                         onNavigate,
                         onRetry,
                         onResetView,
@@ -469,11 +434,10 @@ private fun ChannelTopicsContent(
                 if (state?.isFetching == true && hasList) {
                     LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
                 }
-                // Above the switch and the button.
                 ConnectionNotice(
                     status,
                     Modifier.align(Alignment.BottomCenter)
-                        .padding(start = NoticeMargin, end = NoticeMargin, bottom = bottom + page.room),
+                        .padding(start = NoticeMargin, end = if (canPost) BesideButton else NoticeMargin, bottom = bottom + NoticeMargin),
                 )
             }
         }
@@ -484,7 +448,6 @@ private fun ChannelTopicsContent(
 private fun ChannelTopicsList(
     state: ChannelTopicsUiState?,
     listState: LazyListState,
-    page: ChannelPage,
     bottomPadding: Dp,
     onNavigate: (Screen) -> Unit,
     onRetry: () -> Unit,
@@ -527,7 +490,6 @@ private fun ChannelTopicsList(
             val times = rememberTopicTimes(state.realm, now)
             val check by hiltViewModel<ResolvedCheckViewModel>().place.collectAsStateWithLifecycle()
             KeepPlace(listState, groups)
-            page.WholeAtEnd { !listState.canScrollForward }
             LazyColumn(Modifier.fillMaxSize(), listState, contentPadding = PaddingValues(top = 4.dp, bottom = bottomPadding)) {
                 for ((section, rows) in groups) {
                     item(key = section, contentType = "heading") {
@@ -556,6 +518,9 @@ private fun ChannelTopicsList(
         }
     }
 }
+
+/** Below the last topic where there is no button. */
+private val ListEnd = 16.dp
 
 private val TopicSection.title
     get() = when (this) {
@@ -604,31 +569,5 @@ private fun KeepPlace(list: LazyListState, groups: List<TopicGroup>) {
         if (visible.isEmpty() || stayed(visible.first().key)) return@withoutReadObservation
         val anchor = visible.find { stayed(it.key) } ?: return@withoutReadObservation
         list.requestScrollToItem(places.getValue(anchor.key).index, -anchor.offset)
-    }
-}
-
-/** Like the channel feed's menu, so both views of a channel have the same top bar, but for View. */
-@Composable
-private fun TopicsMenu(
-    channelId: Int,
-    onView: () -> Unit,
-    onMarkAllRead: () -> Unit,
-    onNavigate: (Screen) -> Unit,
-    onShowInfo: (() -> Unit)?,
-) {
-    var isOpen by remember { mutableStateOf(false) }
-    Box {
-        AppIconButton(R.drawable.ic_symbol_more_vert, stringResource(R.string.more_options), { isOpen = true })
-        val here = Narrow.InChannel(channelId)
-        AppMenu(
-            isOpen,
-            { isOpen = false },
-            listOfNotNull(
-                searchHereAction(here) { onNavigate(Screen.Search(here)) },
-                MenuAction(stringResource(R.string.recent_view), R.drawable.ic_symbol_tune, onClick = onView),
-                MenuAction(stringResource(R.string.mark_all_read), R.drawable.ic_symbol_mark_chat_read, onClick = onMarkAllRead),
-                onShowInfo?.let { channelInfoAction(it) },
-            ),
-        )
     }
 }

@@ -465,10 +465,12 @@
     <!-- Channel -->
     <string name="channel_feed">Channel feed</string>
     <string name="open_channel_feed">Open channel feed</string>
-    <!-- Under a channel's name, above the list of its topics -->
+    <!-- The two views of a channel, on the button that switches between them -->
     <string name="channel_topics">Topics</string>
-    <!-- Beside "Topics", on the switch between the two views of a channel -->
     <string name="channel_feed_short">Feed</string>
+    <!-- Read aloud, after "Double tap to" -->
+    <string name="show_channel_topics">show the topics</string>
+    <string name="show_channel_feed">show the feed</string>
     <string name="channel_info">Channel info</string>
     <string name="channel_no_description">No description.</string>
     <string name="channel_public">Public</string>
@@ -948,11 +950,6 @@
     <string name="settings_feed_look_bars_summary">Shaded bars, plain messages</string>
     <string name="settings_feed_look_gaps">Bars with a gap above</string>
     <string name="settings_feed_look_gaps_summary">Shaded bars and a strip between conversations</string>
-    <string name="settings_channel_switch">Switch between topics and feed</string>
-    <string name="settings_channel_switch_names">Both names</string>
-    <string name="settings_channel_switch_names_summary">Slides away while you scroll down</string>
-    <string name="settings_channel_switch_icons">Icons</string>
-    <string name="settings_channel_switch_icons_summary">Only the open view has its name, which goes while you scroll down</string>
     <string name="settings_resolved_check">Check mark of resolved topics</string>
     <string name="settings_resolved_check_end">At the end of the row</string>
     <string name="settings_resolved_check_before">Before the name</string>

@@ -71,6 +71,7 @@ fun PathText(
     maxLines: Int = Int.MAX_VALUE,
     style: TextStyle = LocalTextStyle.current,
     channelWeight: FontWeight = FontWeight.Normal,
+    channelColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     endWeight: FontWeight = FontWeight.Medium,
     endStyle: FontStyle? = null,
     maxChannelWidth: Dp = Dp.Unspecified,
@@ -88,14 +89,15 @@ fun PathText(
     val measurer = rememberTextMeasurer()
     val color = style.color.takeOrElse { LocalContentColor.current }
     val path = remember(
-        name, archived, end, maxLines, style, channelWeight, endWeight, endStyle, maxChannelWidth, splits, density,
+        name, archived, end, maxLines, style, channelWeight, channelColor, endWeight, endStyle, maxChannelWidth, splits, density,
         color, colors.onSurfaceVariant, mark != null,
     ) {
         Path(
             name,
             archived,
             end?.withoutBreakAfterCheck(),
-            SpanStyle(colors.onSurfaceVariant, fontWeight = channelWeight),
+            SpanStyle(channelColor, fontWeight = channelWeight),
+            SpanStyle(colors.onSurfaceVariant),
             SpanStyle(color, fontWeight = endWeight, fontStyle = endStyle),
             style,
             maxLines,
@@ -126,16 +128,18 @@ fun PathText(
 /** Two fit in a top bar of the usual height, which large text makes higher. */
 val barTitleLines: Int @Composable get() = if (isLargeFont()) 3 else 2
 
-/** The title of a top bar about a channel: "# channel > Topics", with what it [shows] of the channel in the [color]. */
+/** The title of a top bar about a channel: "# channel", or "# channel > Unresolved" with how what's below is filtered. */
 @Composable
-fun ChannelBarTitle(channel: Channel?, shows: String, color: Color = LocalContentColor.current) {
+fun ChannelBarTitle(channel: Channel?, filters: String = "") {
     // Not known yet.
     if (channel == null) return
     PathText(
         channel,
-        AnnotatedString(shows),
+        filters.takeIf { it.isNotEmpty() }?.let(::AnnotatedString),
         maxLines = barTitleLines,
-        style = MaterialTheme.typography.bodyLarge.copy(color = color),
+        style = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.primary),
+        channelWeight = if (filters.isEmpty()) FontWeight.Medium else FontWeight.Normal,
+        channelColor = if (filters.isEmpty()) LocalContentColor.current else MaterialTheme.colorScheme.onSurfaceVariant,
         splits = isLargeFont(),
     )
 }
@@ -192,6 +196,7 @@ private class Path(
     private val archived: String?,
     private val end: AnnotatedString?,
     private val nameStyle: SpanStyle,
+    private val archivedStyle: SpanStyle,
     private val endStyle: SpanStyle,
     private val style: TextStyle,
     private val maxLines: Int,
@@ -255,9 +260,9 @@ private class Path(
             }
             append(symbol)
             append(NO_BREAK)
-            withStyle(nameStyle) {
-                append(name)
-                if (archived != null) {
+            withStyle(nameStyle) { append(name) }
+            if (archived != null) {
+                withStyle(archivedStyle) {
                     // Its dot ends a line rather than starting one.
                     append(NO_BREAK)
                     append(archived)

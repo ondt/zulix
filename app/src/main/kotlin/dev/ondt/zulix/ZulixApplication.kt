@@ -34,7 +34,6 @@ import dev.ondt.zulix.data.debug.NetworkSimulation
 import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.push.PushConfig
 import dev.ondt.zulix.ui.channel.ResolvedChecks
-import dev.ondt.zulix.ui.channel.SwitchLooks
 import dev.ondt.zulix.ui.components.ChannelSquares
 import dev.ondt.zulix.ui.search.SearchLooks
 import dev.ondt.zulix.ui.theme.FeedLooks
@@ -74,8 +73,6 @@ class ZulixApplication :
     @Inject lateinit var messageFonts: MessageFonts
 
     @Inject lateinit var feedLooks: FeedLooks
-
-    @Inject lateinit var switchLooks: SwitchLooks
 
     @Inject lateinit var resolvedChecks: ResolvedChecks
 

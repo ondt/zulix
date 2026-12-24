@@ -34,8 +34,6 @@ import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.channel.ResolvedCheck
 import dev.ondt.zulix.ui.channel.ResolvedCheckViewModel
-import dev.ondt.zulix.ui.channel.SwitchLook
-import dev.ondt.zulix.ui.channel.SwitchLookViewModel
 import dev.ondt.zulix.ui.components.ChannelSquaresViewModel
 import dev.ondt.zulix.ui.components.EmojiImage
 import dev.ondt.zulix.ui.components.Group
@@ -154,7 +152,6 @@ fun AppSettingsScreen(
     channelSquares: ChannelSquaresViewModel = hiltViewModel(),
     messageFonts: MessageFontViewModel = hiltViewModel(),
     feedLooks: FeedLookViewModel = hiltViewModel(),
-    switchLooks: SwitchLookViewModel = hiltViewModel(),
     resolvedChecks: ResolvedCheckViewModel = hiltViewModel(),
     searchLooks: SearchLookViewModel = hiltViewModel(),
     launcherIcons: LauncherIconViewModel = hiltViewModel(),
@@ -162,7 +159,6 @@ fun AppSettingsScreen(
     val searchStart by searchLooks.start.collectAsStateWithLifecycle()
     val searchResults by searchLooks.results.collectAsStateWithLifecycle()
     val launcherIcon by launcherIcons.chosen.collectAsStateWithLifecycle()
-    val switchLook by switchLooks.look.collectAsStateWithLifecycle()
     val resolvedCheck by resolvedChecks.place.collectAsStateWithLifecycle()
     val hasChannelSquares by channelSquares.isOn.collectAsStateWithLifecycle()
     val messageFont by messageFonts.chosen.collectAsStateWithLifecycle()
@@ -181,8 +177,6 @@ fun AppSettingsScreen(
         messageFonts::setSourceSans,
         feedLook,
         feedLooks::choose,
-        switchLook,
-        switchLooks::set,
         resolvedCheck,
         resolvedChecks::set,
         searchStart,
@@ -208,8 +202,6 @@ fun AppSettingsContent(
     onSetSourceSans: (Boolean) -> Unit = {},
     feedLook: FeedLook = FeedLook.MESSAGES,
     onChooseFeedLook: (FeedLook) -> Unit = {},
-    switchLook: SwitchLook = SwitchLook.NAMES,
-    onSetSwitchLook: (SwitchLook) -> Unit = {},
     resolvedCheck: ResolvedCheck = ResolvedCheck.AT_END,
     onSetResolvedCheck: (ResolvedCheck) -> Unit = {},
     searchStart: SearchStart = SearchStart.CHIPS,
@@ -241,7 +233,6 @@ fun AppSettingsContent(
             summary = stringResource(R.string.settings_source_sans_summary),
         )
         FeedLookRow(feedLook, onChooseFeedLook)
-        SwitchLookRow(switchLook, onSetSwitchLook)
         ResolvedCheckRow(resolvedCheck, onSetResolvedCheck)
         SearchStartRow(searchStart, onChooseSearchStart)
         SearchResultsRow(searchResults, onChooseSearchResults)
@@ -357,31 +348,6 @@ private fun FeedLookRow(selected: FeedLook, onSelect: (FeedLook) -> Unit) = Dial
                 FeedLook.MESSAGES -> R.string.settings_feed_look_messages_summary
                 FeedLook.BARS -> R.string.settings_feed_look_bars_summary
                 FeedLook.GAPS -> R.string.settings_feed_look_gaps_summary
-            },
-        )
-    },
-)
-
-/** The same for the switch between a channel's topics and its feed. */
-@Composable
-private fun SwitchLookRow(selected: SwitchLook, onSelect: (SwitchLook) -> Unit) = DialogChoiceRow(
-    stringResource(R.string.settings_channel_switch),
-    selected,
-    SwitchLook.entries,
-    name = {
-        stringResource(
-            when (it) {
-                SwitchLook.NAMES -> R.string.settings_channel_switch_names
-                SwitchLook.ICONS -> R.string.settings_channel_switch_icons
-            },
-        )
-    },
-    onSelect,
-    summary = {
-        stringResource(
-            when (it) {
-                SwitchLook.NAMES -> R.string.settings_channel_switch_names_summary
-                SwitchLook.ICONS -> R.string.settings_channel_switch_icons_summary
             },
         )
     },

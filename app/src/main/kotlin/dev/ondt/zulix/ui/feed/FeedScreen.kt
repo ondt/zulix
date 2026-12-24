@@ -243,6 +243,7 @@ fun FeedScreen(
         }
     }
     TellMoves(viewModel, snackbar, onNavigate)
+    if (page != null) SideEffect { page.onMarkAllRead = viewModel::markAllRead }
     val activity = LocalActivity.current as? ZulixActivity
     LifecycleResumeEffect(viewModel, activity) {
         viewModel.setOnScreen(true)
@@ -517,9 +518,8 @@ private fun FeedScaffold(
     if (showsInfo && channel != null && state != null) ChannelInfoSheet(channel, state.realm) { showsInfo = false }
     Scaffold(
         topBar = topBar@{
-            if (found != null) return@topBar
+            if (found != null || page != null) return@topBar
             TopAppBar(
-                modifier = page?.topBar ?: Modifier,
                 title = { FeedTitle(narrow, state?.realm, channel, onNavigate) },
                 navigationIcon = {
                     if (onBack != null) {
@@ -532,14 +532,14 @@ private fun FeedScaffold(
             )
         },
         snackbarHost = {
-            if (composeBox == null) TopicSnackbarHost(snackbar, page?.run { slide.padding(bottom = switchTop) } ?: Modifier)
+            if (composeBox == null) TopicSnackbarHost(snackbar)
         },
-        // The topics show beside the feed during a swipe, and the search has a background of its own.
-        containerColor = if (page == null && found == null) MaterialTheme.colorScheme.surface else Color.Transparent,
+        // The search has a background of its own.
+        containerColor = if (found == null) MaterialTheme.colorScheme.surface else Color.Transparent,
     ) { padding ->
         // With a text box, the bottom is the box's to fill, in its own color.
         val bars = if (composeBox != null) padding.withoutBottom() else padding.behindGestureBar()
-        Column((page?.slide ?: Modifier).padding(bars).consumeWindowInsets(bars).fillMaxSize().imePadding()) {
+        Column(Modifier.padding(bars).consumeWindowInsets(bars).fillMaxSize().imePadding()) {
             Box(Modifier.weight(1f).padding(top = if (found == null) 0.dp else FoundLineHeight)) {
                 // With its margins, once it has been shown.
                 var noticeHeight by remember { mutableIntStateOf(0) }
@@ -604,7 +604,7 @@ private fun FeedScaffold(
                             opened,
                             found,
                             page,
-                            bottomPadding = if (composeBox == null) padding.bottomBehind(bars) + (page?.room ?: 0.dp) else 0.dp,
+                            bottomPadding = if (composeBox == null) padding.bottomBehind(bars) else 0.dp,
                             // At the top end of a list from the bottom up, so nothing moves when it comes.
                             topPadding = if (noticeHeight > 0) roomAbove + barHeight else 0.dp,
                             barHeight = barHeight,
@@ -671,7 +671,7 @@ private fun FeedTitle(narrow: Narrow, realm: RealmState?, channel: Channel?, onN
             Modifier.opensPerson(narrow.userId),
         )
 
-        is Narrow.InChannel -> ChannelBarTitle(channel, stringResource(R.string.channel_feed))
+        is Narrow.InChannel -> ChannelBarTitle(channel)
 
         is Narrow.InConversation -> if (realm != null) {
             val conversation = narrow.conversation
@@ -778,8 +778,6 @@ private fun MessageList(
         items[dateIndex] is FeedItem.Recipient -> -barGap
         else -> bar
     }
-    // Offsets count from the end of the last row, which is this much higher with the switch below it.
-    val room = with(LocalDensity.current) { (page?.room ?: 0.dp).roundToPx() }
     val newerError = feed.error?.takeIf { feed.isErrorNewer }
     val rowsBefore = (if (feed.isLoadingNewer || newerError != null) 1 else 0) + noteRows
     // By the row above, as the date's isn't measured yet. If there is none, the feed starts there.
@@ -787,7 +785,7 @@ private fun MessageList(
     val openingOffset = when {
         dateTop != null -> dateTop - end
         dateIndex != null -> -dateBottom
-        anchorIndex != null -> placedBottom ?: (room - constraints.maxHeight * 3 / 4)
+        anchorIndex != null -> placedBottom ?: -(constraints.maxHeight * 3 / 4)
         else -> 0
     }
     val list = rememberLazyListState(openingIndex, openingOffset)
@@ -809,7 +807,7 @@ private fun MessageList(
         actions.takeFocus().also { focus ->
             if (focus != null) {
                 val index = items.indexOfFirst { it is FeedItem.Posted && it.message.id == focus.messageId }
-                if (index >= 0) list.requestScrollToItem(index + rowsBefore, room - height / 3)
+                if (index >= 0) list.requestScrollToItem(index + rowsBefore, -(height / 3))
                 place.skip(width)
             } else if (viewport.bringBack(items, rowsBefore, end)) {
                 place.skip(width)
@@ -830,7 +828,6 @@ private fun MessageList(
     LoadAtEdges(list, actions)
     FollowNewest(list, items, feed.hasNewest, viewport)
     ShowNote(list, noteRows)
-    page?.WholeAtEnd { !list.canScrollBackward }
 
     // Short conversations sit at the bottom, so the space above should look like part of them.
     val isConversation = narrow is Narrow.InConversation && found == null
@@ -968,11 +965,7 @@ private fun MessageList(
     val isAwayFromNewest by remember(feed.hasNewest) { derivedStateOf { !feed.hasNewest || list.firstVisibleItemIndex > 3 } }
     AnimatedVisibility(
         isAwayFromNewest,
-        // Beside the switch, it's level with it, and where the topics have their button.
-        Modifier.align(Alignment.BottomEnd).padding(
-            end = 16.dp,
-            bottom = bottomPadding + if (page == null) 16.dp else page.below(56.dp) - page.room,
-        ),
+        Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = bottomPadding + 16.dp),
         enter = fadeIn(),
         exit = fadeOut(),
     ) {
@@ -1097,19 +1090,17 @@ private fun MarkSeen(
     val paused by rememberUpdatedState(isPaused)
     val owner = LocalLifecycleOwner.current
     val enough = with(LocalDensity.current) { SeenHeight.roundToPx() }
-    val density = LocalDensity.current
-    LaunchedEffect(list, stuckBar, page, owner, density) {
+    LaunchedEffect(list, stuckBar, page, owner, enough) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             snapshotFlow {
                 // A feed that peeks in during a swipe from the topics isn't open yet.
                 val byKey = if (paused || page?.isOpen == false) emptyMap() else latestMessages
                 val layout = list.layoutInfo
-                // What the stuck bar and the switch cover isn't seen.
+                // What the stuck bar covers isn't seen.
                 val top = layout.viewportEndOffset - (stuckBar?.bottom ?: 0)
-                val bottom = layout.viewportStartOffset + with(density) { (page?.covered ?: 0.dp).roundToPx() }
                 layout.visibleItemsInfo.mapNotNull { row ->
                     // One that came below the newest you were reading peeks out by a few pixels.
-                    val shown = minOf(row.offset + row.size, top) - maxOf(row.offset, bottom)
+                    val shown = minOf(row.offset + row.size, top) - maxOf(row.offset, layout.viewportStartOffset)
                     byKey[row.key]?.takeIf { !it.isRead && shown >= minOf(row.size, enough) }?.id
                 }
             }.distinctUntilChanged().filter { it.isNotEmpty() }.collect(onSeen)
