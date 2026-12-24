@@ -4,6 +4,8 @@ import android.animation.ValueAnimator
 import android.app.Application
 import android.os.Build
 import android.os.StrictMode
+import androidx.compose.material3.ComposeMaterial3Flags
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import coil3.ImageLoader
@@ -94,6 +96,7 @@ class ZulixApplication :
                 StrictMode.ThreadPolicy.Builder().detectDiskReads().detectDiskWrites().detectNetwork().penaltyLog().build(),
             )
         }
+        useNewestLooks()
         super.onCreate()
         appScope.launch { crashes.checkAtStart() }
         notifications.createChannels()
@@ -114,6 +117,13 @@ class ZulixApplication :
                     .build(),
             )
         }
+    }
+
+    /** The Material 3 look of checkboxes and snackbars, which this version of the library has but doesn't use until told to. Later ones do. */
+    @OptIn(ExperimentalMaterial3Api::class)
+    private fun useNewestLooks() {
+        ComposeMaterial3Flags.isCheckboxStylingFixEnabled = true
+        ComposeMaterial3Flags.isSnackbarStylingFixEnabled = true
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader {

@@ -99,7 +99,8 @@ fun PlainCheck(title: String, isChecked: Boolean, onChange: (Boolean) -> Unit, m
         onChange,
         modifier,
         isEnabled,
-        leadingContent = { Checkbox(isChecked, onCheckedChange = null, enabled = isEnabled) },
+        // As wide as a radio button, so that titles below each other are in line.
+        leadingContent = { Checkbox(isChecked, onCheckedChange = null, Modifier.size(24.dp).wrapContentSize(), isEnabled) },
         verticalAlignment = RowAlignment,
         shapes = plainShapes(),
         colors = plainColors(),
@@ -114,9 +115,9 @@ fun PlainChoice(
     modifier: Modifier = Modifier,
     summary: String? = null,
     isEnabled: Boolean = true,
-) = ListItem(
     @DrawableRes icon: Int? = null,
     contentPadding: PaddingValues = ListItemDefaults.ContentPadding,
+) = ListItem(
     isSelected,
     onSelect,
     modifier,
@@ -131,13 +132,13 @@ fun PlainChoice(
     verticalAlignment = RowAlignment,
     shapes = plainShapes(),
     colors = plainColors(),
-) { Text(title) }
     contentPadding = contentPadding,
+) { Text(title) }
 
-/** The radio button or the checkbox says what's chosen; the row stays as it is. */
 /** For rows in what has margins of its own, such as a dialog. */
 val NoSidePadding @Composable get() = PaddingValues(vertical = ListItemDefaults.ContentPadding.calculateTopPadding())
 
+/** The radio button or the checkbox says what's chosen; the row stays as it is. */
 @Composable
 private fun plainShapes() = ListItemDefaults.shapes().let { it.copy(selectedShape = it.shape) }
 
