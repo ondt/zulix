@@ -23,8 +23,8 @@ android {
         applicationId = "dev.ondt.zulix"
         minSdk = libs.versions.min.sdk.get().toInt()
         targetSdk = libs.versions.target.sdk.get().toInt()
-        versionCode = 304
-        versionName = "0.91.1"
+        versionCode = 305
+        versionName = "0.91.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
