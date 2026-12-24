@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,9 +30,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.content.MessageContent
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.data.FileSource
 import dev.ondt.zulix.ui.components.ServerContent
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.feed.EmojiChoices
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 
 /** What a view model holds for its message box, besides the text. */
 @Stable
@@ -45,12 +46,16 @@ class MessageBoxParts(
     val emoji: EmojiChoices,
     /** Has the server format a message. */
     val preview: (String) -> ServerContent<MessageContent>,
+    /** Files left the text. It can take them back for a while. */
+    val onFilesRemoved: (MessageText, RemovedFiles) -> Unit,
+    /** For what goes on without the screen. */
+    val scope: CoroutineScope,
 )
 
 /** Shows [parts]' box, or the preview of what's written in it. */
 @Composable
 internal fun MessageBoxOrPreview(
-    text: TextFieldState,
+    text: MessageText,
     use: MessageBoxUse,
     parts: MessageBoxParts,
     realm: RealmState,
@@ -59,6 +64,16 @@ internal fun MessageBoxOrPreview(
 ) {
     val state = parts.state
     val preview = state.preview
+    val limit = realm.uploadLimit
+    FollowFiles(text, limit) { parts.onFilesRemoved(text, it) }
+    val addFiles = { files: List<FileSource> ->
+        parts.scope.launch { text.add(files, limit) }
+        Unit
+    }
+    val headers = @Composable {
+        header()
+        BoxNotices(text, realm.maxUploadSize, { addFiles(listOf(it)) }) { text.retry(it, limit) }
+    }
     val keyboard = LocalSoftwareKeyboardController.current
     var goesOn by remember { mutableStateOf(false) }
     if (preview != null) {
@@ -71,19 +86,37 @@ internal fun MessageBoxOrPreview(
             },
             onBack = { state.preview = null },
             onSend = {
-                state.collapse()
-                keyboard?.hide()
-                use.onSend()
+                if (text.hasAllFiles) {
+                    state.collapse()
+                    keyboard?.hide()
+                    use.onSend()
+                } else {
+                    text.explainFiles()
+                }
             },
             use.isSendable,
             use.sendIcon,
-            header,
+            waitsFor = whyNotSendable(text),
+            headers,
         )
         return
     }
     val tools by parts.settings.tools.collectAsStateWithLifecycle()
     val entersSend by parts.settings.enterSends.collectAsStateWithLifecycle()
-    MessageBox(text, use, state, parts.settings, tools, entersSend, realm, parts.suggestions, parts.emoji, focus, header = header)
+    MessageBox(
+        text,
+        use,
+        state,
+        parts.settings,
+        tools,
+        entersSend,
+        realm,
+        parts.suggestions,
+        parts.emoji,
+        focus,
+        addFiles,
+        header = headers,
+    )
     if (goesOn) {
         LaunchedEffect(Unit) {
             focus.requestFocus()
@@ -93,10 +126,18 @@ internal fun MessageBoxOrPreview(
     }
 }
 
+/** Why Send doesn't send yet, for TalkBack, or null if it does. */
+@Composable
+internal fun whyNotSendable(text: MessageText): String? = when {
+    text.hasAllFiles -> null
+    text.shownFiles.any { it.second.isUnderWay } -> stringResource(R.string.files_uploading_short)
+    else -> stringResource(R.string.files_failed_short)
+}
+
 /** The box to write a new message in. */
 @Composable
 fun ComposeBox(
-    text: TextFieldState,
+    text: MessageText,
     placeholder: AnnotatedString,
     title: @Composable () -> Unit,
     parts: MessageBoxParts,
@@ -118,11 +159,11 @@ fun ComposeBox(
         title = title,
         onSend = {
             onSend(text.markdown.trim())
-            text.clearText()
+            text.show("")
         },
-        isSendable = text.text.isNotBlank(),
+        isSendable = text.field.text.isNotBlank(),
         drafts = drafts,
-        onPreview = { parts.state.preview = parts.preview(text.markdown) },
+        onPreview = { parts.state.preview = parts.preview(text.previewed) },
         onOpenDrafts = onOpenDrafts,
         onOpenHelp = onOpenHelp,
         onStartNew = onStartNew,

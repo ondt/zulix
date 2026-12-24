@@ -1,8 +1,6 @@
 package dev.ondt.zulix.ui.feed
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,6 +36,7 @@ import dev.ondt.zulix.core.store.StoredMessage
 import dev.ondt.zulix.data.Draft
 import dev.ondt.zulix.data.DraftStore
 import dev.ondt.zulix.data.Drafts
+import dev.ondt.zulix.data.FileUploads
 import dev.ondt.zulix.data.PendingQuote
 import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.push.MessageNotifications
@@ -52,10 +51,11 @@ import dev.ondt.zulix.ui.components.ServerRequest
 import dev.ondt.zulix.ui.compose.ComposeSettings
 import dev.ondt.zulix.ui.compose.MessageBoxParts
 import dev.ondt.zulix.ui.compose.MessageBoxState
+import dev.ondt.zulix.ui.compose.MessageText
 import dev.ondt.zulix.ui.compose.QuotedMessage
+import dev.ondt.zulix.ui.compose.RemovedFiles
 import dev.ondt.zulix.ui.compose.SuggestionData
 import dev.ondt.zulix.ui.compose.forward
-import dev.ondt.zulix.ui.compose.markdown
 import dev.ondt.zulix.ui.compose.quote
 import dev.ondt.zulix.ui.content.FeedChanges
 import dev.ondt.zulix.ui.widget.WidgetHost
@@ -117,6 +117,9 @@ sealed interface FeedEffect {
     /** There's no quoting where you may not post. */
     data object CannotReply : FeedEffect
 
+    /** Files left [text], which can take them back. */
+    class FilesRemoved(val text: MessageText, val removed: RemovedFiles) : FeedEffect
+
     /** The compose box shows a draft chosen to go on with. */
     data object OpenedDraft : FeedEffect
     data class ReminderScheduled(val at: Instant) : FeedEffect
@@ -132,6 +135,7 @@ class FeedViewModel @AssistedInject constructor(
     sessions: SessionManager,
     private val openFeeds: OpenFeeds,
     private val drafts: DraftStore,
+    private val uploads: FileUploads,
     private val openConversation: OpenConversation,
     private val notifications: MessageNotifications,
     val menu: MessageMenu,
@@ -285,7 +289,7 @@ class FeedViewModel @AssistedInject constructor(
     val isQuoting: StateFlow<Boolean> field = MutableStateFlow(false)
 
     /** What you're writing here. Saved in the draft [draftId] as you type. */
-    val composeText = TextFieldState()
+    val composeText = MessageText(uploads)
 
     /** The box it's written in. */
     val messageBox: MessageBoxParts by lazy {
@@ -297,6 +301,8 @@ class FeedViewModel @AssistedInject constructor(
             },
             EmojiChoices(session, viewModelScope),
             ::preview,
+            onFilesRemoved = { text, removed -> _effects.trySend(FeedEffect.FilesRemoved(text, removed)) },
+            viewModelScope,
         )
     }
 
@@ -322,7 +328,7 @@ class FeedViewModel @AssistedInject constructor(
 
     private fun show(draft: Draft?): Boolean {
         draftId = draft?.id
-        composeText.setTextAndPlaceCursorAtEnd(draft?.text.orEmpty())
+        composeText.show(draft?.text.orEmpty())
         return draft != null
     }
 
@@ -344,7 +350,7 @@ class FeedViewModel @AssistedInject constructor(
         if (open != null) {
             val draft = now.find(open)
             if (draft?.text != composeText.markdown) show(draft)
-        } else if (composeText.text.isBlank()) {
+        } else if (composeText.field.text.isBlank()) {
             now.restorable(here)?.takeIf { it.updatedAt > leftAt }?.let(::show)
         }
     }
@@ -393,7 +399,7 @@ class FeedViewModel @AssistedInject constructor(
         session.edits.start(message)
     }
 
-    fun editText(edit: MessageEdit): TextFieldState = drafts.editText(edit)
+    fun editText(edit: MessageEdit): MessageText = drafts.editText(edit)
     fun takeEditFocus(edit: MessageEdit): Boolean = drafts.takeEditFocus(edit)
     fun saveEdit(edit: MessageEdit, text: String) = session.edits.save(edit.id, text)
     fun cancelEdit(edit: MessageEdit) = session.edits.cancel(edit.id)

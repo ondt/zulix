@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,7 +50,7 @@ import kotlin.time.Duration
 fun EditBox(
     edit: MessageEdit,
     /** What you typed. Until the message's Markdown is here, it's empty and can't be changed. */
-    text: TextFieldState,
+    text: MessageText,
     realm: RealmState,
     title: @Composable () -> Unit,
     parts: MessageBoxParts,
@@ -103,7 +102,7 @@ fun EditBox(
                         AppIcon(R.drawable.ic_symbol_check, contentDescription = stringResource(R.string.save))
                     }
                 },
-                onPreview = { parts.state.preview = parts.preview(text.markdown) },
+                onPreview = { parts.state.preview = parts.preview(text.previewed) },
                 onOpenDrafts = onOpenDrafts,
                 onOpenHelp = onOpenHelp,
                 onStartNew = null,

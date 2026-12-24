@@ -3,7 +3,9 @@ package dev.ondt.zulix.ui.compose
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.content.contentReceiver
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -24,11 +27,14 @@ import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,6 +56,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
@@ -58,10 +65,13 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
@@ -76,6 +86,8 @@ import dev.ondt.zulix.core.compose.hasListItem
 import dev.ondt.zulix.core.compose.indent
 import dev.ondt.zulix.core.compose.newLineInList
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.data.AttachedFile
+import dev.ondt.zulix.data.FileSource
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.pillFieldColor
@@ -112,9 +124,10 @@ class MessageBoxUse(
  * emoji. It can also take the whole screen. The text field stays the same one in every size, so that what's
  * selected, the keyboard and what can be undone stay too.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MessageBox(
-    text: TextFieldState,
+    message: MessageText,
     use: MessageBoxUse,
     state: MessageBoxState,
     settings: ComposeSettings,
@@ -124,22 +137,27 @@ fun MessageBox(
     suggestions: SuggestionData,
     emoji: EmojiChoices,
     focus: FocusRequester,
+    onAddFiles: (List<FileSource>) -> Unit,
     modifier: Modifier = Modifier,
     /** Above the pill. */
     header: @Composable () -> Unit = {},
 ) {
+    val text = message.field
     val room = rememberKeyboardRoom(state, settings)
     val keyboard = LocalSoftwareKeyboardController.current
     val notYet = rememberNotYet()
     val isShort = isShortWindow()
     val navigationBar = with(LocalDensity.current) { room.navigationBar().toDp() }
     val isExpanded = state.isExpanded
-    val left = realm.maxMessageLength - text.markdown.characterCount()
+    val left = realm.maxMessageLength - message.markdown.characterCount()
     val isSendable = use.isSendable && left >= 0
     val suggested = if (use.isReadOnly) null else rememberSuggested(text, state, realm, suggestions)
     var lines by remember { mutableIntStateOf(1) }
     var asksForLink by remember { mutableStateOf(false) }
     var showsEmojiSheet by remember { mutableStateOf(false) }
+    var openMenuOf by remember { mutableStateOf<Char?>(null) }
+    var renamed by remember { mutableStateOf<AttachedFile?>(null) }
+    val waitsFor = whyNotSendable(message)
 
     fun openKeyboard() {
         focus.requestFocus()
@@ -158,8 +176,29 @@ fun MessageBox(
 
     fun send() {
         if (!isSendable) return
+        if (!message.hasAllFiles) return message.explainFiles()
         state.isExpanded = false
         use.onSend()
+    }
+
+    // The keyboard comes back after choosing files only if it or the tray was there.
+    var returnsToKeyboard by rememberSaveable { mutableStateOf(false) }
+    val pickers = rememberFilePickers(message) { files ->
+        onAddFiles(files)
+        if (returnsToKeyboard) openKeyboard()
+    }
+
+    fun pick(open: () -> Unit) {
+        returnsToKeyboard = room.hasKeyboard || state.panel != null
+        state.close()
+        open()
+    }
+
+    val canUpload = realm.uploadLimit > 0
+    val shownTools = remember(tools, canUpload, pickers.camera != null) {
+        tools.mapValues { (_, all) ->
+            all.filter { if (it == Tool.CAMERA) canUpload && pickers.camera != null else canUpload || !it.isFile }
+        }
     }
 
     fun use(tool: Tool) {
@@ -176,6 +215,12 @@ fun MessageBox(
             return
         }
         when (tool) {
+            Tool.PHOTOS -> pick(pickers.photos)
+
+            Tool.CAMERA -> pickers.camera?.let(::pick)
+
+            Tool.FILES -> pick(pickers.files)
+
             Tool.LINK -> asksForLink = true
 
             Tool.INDENT -> text.write(text.writing.indent(out = false))
@@ -214,8 +259,13 @@ fun MessageBox(
     BackHandler(state.panel != null) { state.close() }
 
     val hasRow = rememberHasSelection(text) && room.hasKeyboard && state.panel == null && !isExpanded
-    val showsSend = use.sendIcon != null || text.text.isNotBlank() || room.hasKeyboard || state.panel != null || isExpanded
-    val typed = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface)
+    val showsSend = use.sendIcon != null || text.text.isNotBlank() || room.hasKeyboard || state.panel != null || isExpanded ||
+        Tool.CAMERA !in shownTools.getValue(ToolTab.ADD)
+    val typed = MaterialTheme.typography.bodyLarge.copy(
+        color = MaterialTheme.colorScheme.onSurface,
+        // A line is as high as the pill of a file in it.
+        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None, LineHeightStyle.Mode.PerLine),
+    )
     val fill = if (left <
         0
     ) {
@@ -257,49 +307,92 @@ fun MessageBox(
         pill = { Box(Modifier.background(fill, RoundedCornerShape(PillHeight / 2))) },
         field = {
             val primary = MaterialTheme.colorScheme.primary
-            BasicTextField(
-                text,
-                Modifier.focusRequester(focus)
-                    // From the field that finds an emoji.
-                    .onFocusChanged { if (it.isFocused && state.panel != null && room.hasKeyboard) state.close(toKeyboard = true) }
-                    .onPreviewKeyEvent { event ->
-                        text.takeKey(event, entersSend, ::use, ::send) { use.isReadOnly }
-                    }
-                    .semantics { contentDescription = use.label },
-                readOnly = use.isReadOnly,
-                inputTransformation = WritingHelp,
-                textStyle = typed,
-                keyboardOptions = KeyboardOptions(
-                    KeyboardCapitalization.Sentences,
-                    imeAction = if (entersSend) ImeAction.Send else ImeAction.Default,
-                ),
-                onKeyboardAction = { default -> if (entersSend) send() else default() },
-                lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = if (isExpanded) Int.MAX_VALUE else MAX_LINES),
-                onTextLayout = { result -> result()?.let { lines = it.lineCount } },
-                cursorBrush = SolidColor(if (left < 0) MaterialTheme.colorScheme.error else primary),
-                outputTransformation = remember(primary) { ColoredNames(primary) },
-                decorator = { field ->
-                    val padding = if (isExpanded) {
-                        PaddingValues(horizontal = 20.dp, vertical = 8.dp)
-                    } else {
-                        PaddingValues(
-                            vertical = TextPadding,
-                        )
-                    }
-                    Box(Modifier.padding(padding)) {
-                        field()
-                        if (text.text.isEmpty()) {
-                            Text(
-                                use.placeholder,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = typed,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+            var layout by remember { mutableStateOf<(() -> TextLayoutResult?)?>(null) }
+            var width by remember { mutableIntStateOf(0) }
+            val sizes = rememberPillSizes(typed, width)
+            val scroll = rememberScrollState()
+            val help = remember(message) { WritingHelp(message) }
+            val realmNow by rememberUpdatedState(realm)
+            val addFiles by rememberUpdatedState(onAddFiles)
+            val receiver = remember(message, help) { PasteReceiver(message, help, { realmNow }) { addFiles(it) } }
+            val fileCount = message.shownFiles.size
+            val files = if (fileCount == 0) null else pluralStringResource(R.plurals.files_in_text, fileCount, fileCount)
+            val clipboard = LocalClipboard.current
+            ShowAddedFiles(message, { layout?.invoke() }, scroll)
+            CompositionLocalProvider(LocalClipboard provides remember(clipboard, message) { MessageClipboard(clipboard, message) }) {
+                BasicTextField(
+                    text,
+                    Modifier.focusRequester(focus).contentReceiver(receiver)
+                        // From the field that finds an emoji.
+                        .onFocusChanged { if (it.isFocused && state.panel != null && room.hasKeyboard) state.close(toKeyboard = true) }
+                        .onPreviewKeyEvent { event ->
+                            text.takeKey(event, entersSend, ::use, ::send) { use.isReadOnly }
+                        }
+                        .semantics {
+                            contentDescription = use.label
+                            if (files != null) stateDescription = files
+                        },
+                    readOnly = use.isReadOnly,
+                    inputTransformation = help,
+                    textStyle = typed,
+                    keyboardOptions = KeyboardOptions(
+                        KeyboardCapitalization.Sentences,
+                        imeAction = if (entersSend) ImeAction.Send else ImeAction.Default,
+                    ),
+                    onKeyboardAction = { default -> if (entersSend) send() else default() },
+                    lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = if (isExpanded) Int.MAX_VALUE else MAX_LINES),
+                    onTextLayout = { result ->
+                        layout = result
+                        result()?.let {
+                            lines = it.lineCount
+                            width = it.layoutInput.constraints.maxWidth
+                        }
+                    },
+                    cursorBrush = SolidColor(if (left < 0) MaterialTheme.colorScheme.error else primary),
+                    outputTransformation = remember(message, primary, sizes) { WrittenLook(message, primary, sizes) },
+                    scrollState = scroll,
+                    decorator = { field ->
+                        val padding = if (isExpanded) {
+                            PaddingValues(horizontal = 20.dp, vertical = 8.dp)
+                        } else {
+                            PaddingValues(
+                                vertical = TextPadding,
                             )
                         }
-                    }
-                },
-            )
+                        Box(Modifier.padding(padding)) {
+                            field()
+                            FilePills(
+                                message,
+                                sizes,
+                                { layout?.invoke() },
+                                scroll,
+                                isEnabled = !use.isReadOnly,
+                                openMenuOf,
+                                { openMenuOf = it },
+                                Modifier.matchParentSize(),
+                            ) { character, file ->
+                                FileMenu(
+                                    message,
+                                    character,
+                                    file,
+                                    room.hasKeyboard,
+                                    onDescribe = { renamed = file },
+                                    onRetry = { message.retry(listOf(file), realm.uploadLimit) },
+                                ) { openMenuOf = null }
+                            }
+                            if (text.text.isEmpty()) {
+                                Text(
+                                    use.placeholder,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = typed,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    },
+                )
+            }
         },
         start = {
             PanelButton(R.drawable.ic_symbol_add, stringResource(R.string.compose_tools), state.panel == Panel.TOOLS, !use.isReadOnly) {
@@ -328,7 +421,7 @@ fun MessageBox(
                 // Under a keyboard that leaves no room, it's the sheet that reactions have.
                 if (isShort) showsEmojiSheet = true else toggle(Panel.EMOJI)
             }
-            if (isExpanded && !isShort) PictureButton(R.drawable.ic_symbol_image, R.string.tool_photos, notYet)
+            if (isExpanded && !isShort && canUpload) PictureButton(R.drawable.ic_symbol_image, R.string.tool_photos) { use(Tool.PHOTOS) }
         },
         arrows = {
             if (isShort || (!isExpanded && lines >= LINES_TO_EXPAND)) {
@@ -342,9 +435,9 @@ fun MessageBox(
         },
         send = {
             if (showsSend) {
-                SendButton(::send, isSendable, use.sendIcon)
+                SendButton(::send, isSendable, use.sendIcon, waitsFor)
             } else {
-                PictureButton(R.drawable.ic_symbol_photo_camera, R.string.tool_camera, notYet)
+                PictureButton(R.drawable.ic_symbol_photo_camera, R.string.tool_camera) { use(Tool.CAMERA) }
             }
         },
         below = {
@@ -359,7 +452,7 @@ fun MessageBox(
         panel = {
             when (room.shown) {
                 Panel.TOOLS -> Tray(
-                    tools,
+                    shownTools,
                     state.tab,
                     onTab = { state.tab = it },
                     onOrder = settings::setOrder,
@@ -372,7 +465,7 @@ fun MessageBox(
                     realm,
                     emoji,
                     onPick = { text.insertEmoji(it.name) },
-                    onBackspace = text::backspace,
+                    onBackspace = message::backspace,
                     isFinding = state.isFindingEmoji,
                     onFinding = { state.isFindingEmoji = it },
                     Modifier.padding(
@@ -391,6 +484,9 @@ fun MessageBox(
             asksForLink = false
             if (state.panel == null) openKeyboard()
         }
+    }
+    renamed?.let { file ->
+        FileNameForm(file, { message.uploads.rename(file, it) }) { renamed = null }
     }
     if (showsEmojiSheet) {
         EmojiPickerSheet(realm, emptySet(), emoji, { text.insertEmoji(it.name) }) { showsEmojiSheet = false }
@@ -502,14 +598,23 @@ private fun PictureButton(@DrawableRes icon: Int, label: Int, onClick: () -> Uni
 
 /** In the violet of [dev.ondt.zulix.ui.components.MainButton]. */
 @Composable
-internal fun SendButton(onClick: () -> Unit, isEnabled: Boolean, icon: (@Composable () -> Unit)? = null) = FilledIconButton(
+internal fun SendButton(
+    onClick: () -> Unit,
+    isEnabled: Boolean,
+    icon: (@Composable () -> Unit)? = null,
+    /** Why it doesn't send yet. It looks disabled then, but says so when it's pressed. */
+    waitsFor: String? = null,
+) = FilledIconButton(
     onClick,
     IconButtonDefaults.shapes(),
+    if (waitsFor == null) Modifier else Modifier.semantics { stateDescription = waitsFor },
     enabled = isEnabled,
     colors = IconButtonDefaults.filledIconButtonColors(
         containerColor = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-    ),
+    ).let {
+        if (waitsFor == null) it else it.copy(containerColor = it.disabledContainerColor, contentColor = it.disabledContentColor)
+    },
 ) { if (icon == null) AppIcon(R.drawable.ic_symbol_send_filled, contentDescription = stringResource(R.string.send)) else icon() }
 
 /** How many characters fit yet, or how many are too many. TalkBack says it at a few numbers only. */
@@ -597,7 +702,7 @@ private fun BoxLayout(
     panel: @Composable () -> Unit,
     panelHeight: (Int) -> Int,
 ) = Layout(
-    listOf(topBar, header, suggestions, pill, start, field, end, arrows, send, { Column { below() } }, panel),
+    listOf(topBar, { Column { header() } }, suggestions, pill, start, field, end, arrows, send, { Column { below() } }, panel),
     modifier,
 ) { (topBars, headers, lists, pills, starts, fields, ends, arrowButtons, sends, belows, panels), constraints ->
     val width = constraints.maxWidth

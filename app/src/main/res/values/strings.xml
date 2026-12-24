@@ -734,7 +734,61 @@
     <string name="compose_tools">Tools</string>
 
     <!-- Files in a message being written -->
+    <string name="file_view">View</string>
+    <!-- Of a picture, for those who can't see it. -->
+    <string name="file_description">Description</string>
+    <string name="file_description_label">What the picture shows</string>
+    <string name="file_rename">Rename</string>
+    <string name="file_name_label">Name</string>
+    <string name="file_write_above">Write above</string>
+    <string name="file_move_up">Move up</string>
+    <string name="file_move_down">Move down</string>
+    <string name="file_remove">Remove</string>
+    <string name="file_cancel">Cancel upload</string>
     <string name="file_unnamed">File</string>
+    <string name="file_picture_of"><xliff:g id="name">%1$s</xliff:g>, picture, <xliff:g id="place">%2$d</xliff:g> of <xliff:g id="count">%3$d</xliff:g></string>
+    <string name="file_file_of"><xliff:g id="name">%1$s</xliff:g>, file, <xliff:g id="place">%2$d</xliff:g> of <xliff:g id="count">%3$d</xliff:g></string>
+    <string name="file_waiting">Waiting to upload</string>
+    <string name="file_uploading">Uploading, <xliff:g id="percent">%d</xliff:g>%%</string>
+    <string name="file_failed">Not uploaded</string>
+    <string name="file_not_uploaded"><xliff:g id="name">%1$s</xliff:g> was not uploaded. <xliff:g id="reason">%2$s</xliff:g></string>
+    <plurals name="files_not_uploaded">
+        <item quantity="one"><xliff:g id="count">%1$d</xliff:g> file was not uploaded. <xliff:g id="reason">%2$s</xliff:g></item>
+        <item quantity="other"><xliff:g id="count">%1$d</xliff:g> files were not uploaded. <xliff:g id="reason">%2$s</xliff:g></item>
+    </plurals>
+    <string name="file_no_connection">No connection.</string>
+    <string name="file_unreadable">It can\'t be read any more.</string>
+    <string name="file_phone_full">There\'s no space left on this phone.</string>
+    <string name="file_too_big_reason">It is <xliff:g id="size">%1$s</xliff:g>. Files can have up to <xliff:g id="limit">%2$d</xliff:g> MB here.</string>
+    <string name="file_too_big"><xliff:g id="name">%1$s</xliff:g> is <xliff:g id="size">%2$s</xliff:g>. Files can have up to <xliff:g id="limit">%3$d</xliff:g> MB here.</string>
+    <plurals name="files_too_big">
+        <item quantity="one"><xliff:g id="count">%1$d</xliff:g> file is too big. Files can have up to <xliff:g id="limit">%2$d</xliff:g> MB here.</item>
+        <item quantity="other"><xliff:g id="count">%1$d</xliff:g> files are too big. Files can have up to <xliff:g id="limit">%2$d</xliff:g> MB here.</item>
+    </plurals>
+    <string name="file_paste_unreadable">What you pasted can\'t be read.</string>
+    <string name="file_uploads_off">Files can\'t be uploaded in this organization.</string>
+    <string name="file_no_app">No app can do that.</string>
+    <string name="files_uploading">Files are uploading. You can send when they are done.</string>
+    <string name="files_uploading_short">Files are uploading</string>
+    <string name="files_failed_short">Some files were not uploaded</string>
+    <string name="file_removed"><xliff:g id="name">%s</xliff:g> removed</string>
+    <plurals name="files_removed">
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> file removed</item>
+        <item quantity="other"><xliff:g id="count">%d</xliff:g> files removed</item>
+    </plurals>
+    <plurals name="files_in_text">
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> file</item>
+        <item quantity="other"><xliff:g id="count">%d</xliff:g> files</item>
+    </plurals>
+    <string name="paste_file_name" translatable="false">PastedText.txt</string>
+    <string name="paste_long">Turn the pasted text into a file?</string>
+    <string name="paste_convert">Convert</string>
+    <plurals name="paste_huge">
+        <item quantity="one">You pasted <xliff:g id="count">%,d</xliff:g> character. Paste it as text, or as a file?</item>
+        <item quantity="other">You pasted <xliff:g id="count">%,d</xliff:g> characters. Paste them as text, or as a file?</item>
+    </plurals>
+    <string name="paste_as_text">Paste</string>
+    <string name="paste_as_file">File</string>
 
     <string name="compose_keyboard">Keyboard</string>
     <string name="compose_formatting">Formatting</string>

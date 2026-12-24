@@ -46,6 +46,7 @@ fun PreviewBox(
     onSend: () -> Unit,
     isSendable: Boolean,
     sendIcon: (@Composable () -> Unit)? = null,
+    waitsFor: String? = null,
     header: @Composable () -> Unit = {},
 ) {
     BackHandler(onBack = onBack)
@@ -81,7 +82,7 @@ fun PreviewBox(
             Row(Modifier.padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 TextAction(stringResource(R.string.action_edit_short), onEdit)
                 Spacer(Modifier.weight(1f))
-                SendButton(onSend, isSendable, sendIcon)
+                SendButton(onSend, isSendable, sendIcon, waitsFor)
             }
         }
     }

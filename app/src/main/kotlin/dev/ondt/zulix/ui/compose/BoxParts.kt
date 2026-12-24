@@ -34,6 +34,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
+import dev.ondt.zulix.core.compose.ADDRESS
 import dev.ondt.zulix.core.compose.link
 import dev.ondt.zulix.core.compose.linkHere
 import dev.ondt.zulix.core.compose.unlink
@@ -67,7 +68,8 @@ internal fun ExpandedTopBar(title: @Composable () -> Unit, onCollapse: () -> Uni
 internal fun LinkForm(text: TextFieldState, onDone: () -> Unit) {
     val writing = remember { text.writing }
     val link = remember { writing.linkHere() }
-    val selected = writing.selected.trim()
+    // A file can't be a link's text.
+    val selected = writing.selected.filter { it !in FILE_CHARACTERS }.trim()
     val isAddress = ADDRESS.matches(selected)
     val description = rememberTextFieldState(link?.description ?: if (isAddress) "" else selected)
     val address = rememberTextFieldState(link?.url ?: if (isAddress) selected else "https://")

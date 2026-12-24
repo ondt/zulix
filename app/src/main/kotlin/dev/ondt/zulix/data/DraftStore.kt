@@ -3,7 +3,6 @@ package dev.ondt.zulix.data
 import android.content.Context
 import android.util.Log
 import android.util.LruCache
-import androidx.compose.foundation.text.input.TextFieldState
 import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.DataStoreFactory
 import androidx.datastore.core.Serializer
@@ -12,12 +11,14 @@ import androidx.datastore.dataStoreFile
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.ondt.zulix.core.api.ZulipApi
 import dev.ondt.zulix.core.content.MessageContent
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.session.MessageEdit
 import dev.ondt.zulix.core.session.MessageEdits
 import dev.ondt.zulix.core.session.ZulipSession
+import dev.ondt.zulix.ui.compose.MessageText
 import dev.ondt.zulix.ui.compose.QuotedMessage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
@@ -97,7 +98,11 @@ private object StoredDraftsSerializer : Serializer<StoredDrafts> {
  * rest is kept while the app runs.
  */
 @Singleton
-class DraftStore @Inject constructor(@ApplicationContext context: Context, @AppScope private val appScope: CoroutineScope) {
+class DraftStore @Inject constructor(
+    @ApplicationContext context: Context,
+    @AppScope private val appScope: CoroutineScope,
+    private val uploads: FileUploads,
+) {
     private val store = DataStoreFactory.create(
         serializer = StoredDraftsSerializer,
         corruptionHandler = ReplaceFileCorruptionHandler { StoredDrafts() },
@@ -115,8 +120,8 @@ class DraftStore @Inject constructor(@ApplicationContext context: Context, @AppS
     /** Drafts as the messages would look, by their text. */
     val rendered = LruCache<String, MessageContent>(200)
 
-    /** Reads the drafts of [account]. Before any screen can show a compose box. */
-    suspend fun load(account: Account) {
+    /** Reads the drafts of [account], and what their files need to go on uploading with [api]. Before any screen can show a compose box. */
+    suspend fun load(account: Account, api: ZulipApi) {
         selfUserId = account.userId
         _drafts.value = Drafts("${account.realmUrl} ${account.userId}")
         try {
@@ -125,6 +130,9 @@ class DraftStore @Inject constructor(@ApplicationContext context: Context, @AppS
         } catch (e: IOException) {
             Log.w(TAG, "Couldn't read the drafts", e) // the next write tries again
         }
+        val now = _drafts.value
+        val files = now.all.flatMapTo(HashSet()) { draft -> FileUploads.pendingIn(draft.text).map { it.second } }
+        uploads.open(checkNotNull(now.account), api, files.takeIf { now.isLoaded })
     }
 
     /** With those in [saved] too, once. */
@@ -143,6 +151,7 @@ class DraftStore @Inject constructor(@ApplicationContext context: Context, @AppS
 
     /** Follows the messages being sent by [session], and saves every change. Runs until cancelled. */
     suspend fun keep(session: ZulipSession): Unit = coroutineScope {
+        launch { uploads.finished.collect { file -> change { it.withFile(file) } } }
         launch { session.outgoing.collect { outgoing -> change { it.following(outgoing) } } }
         launch {
             _drafts.collect {
@@ -153,6 +162,12 @@ class DraftStore @Inject constructor(@ApplicationContext context: Context, @AppS
         launch {
             ProcessLifecycleOwner.get().lifecycle.currentStateFlow.collect { if (!it.isAtLeast(Lifecycle.State.STARTED)) write() }
         }
+    }
+
+    /** Drafts that waited for [file] have its link. */
+    private fun Drafts.withFile(file: AttachedFile): Drafts = all.fold(this) { drafts, draft ->
+        val place = FileUploads.pendingIn(draft.text).find { it.second == file.id } ?: return@fold drafts
+        drafts.with(draft.copy(text = draft.text.replaceRange(place.first, file.markdown)))
     }
 
     /** Saves now, rather than in a moment. */
@@ -182,6 +197,7 @@ class DraftStore @Inject constructor(@ApplicationContext context: Context, @AppS
     suspend fun close() {
         write()
         _drafts.value = Drafts()
+        uploads.close()
         rendered.evictAll()
         opening = null
         quotes.clear()
@@ -193,6 +209,7 @@ class DraftStore @Inject constructor(@ApplicationContext context: Context, @AppS
     /** Deletes the account's drafts, and forgets everything else. */
     suspend fun clear() {
         change { Drafts(it.account, isLoaded = true) }
+        uploads.clear()
         close()
     }
 
@@ -250,6 +267,8 @@ class DraftStore @Inject constructor(@ApplicationContext context: Context, @AppS
     fun delete(ids: Set<String>): List<Draft> {
         val deleted = _drafts.value.all.filter { it.id in ids }
         change { it.without(ids) }
+        // They go on if it's restored and opened.
+        for (draft in deleted) FileUploads.pendingIn(draft.text).forEach { uploads.pause(it.second) }
         return deleted
     }
 
@@ -289,23 +308,24 @@ class DraftStore @Inject constructor(@ApplicationContext context: Context, @AppS
     fun writingsIn(conversation: Conversation): Flow<String> = writings.mapNotNull { it[conversation] }
         .onEach { writings.update { all -> all - conversation } }
 
-    private val edits = ConcurrentHashMap<Long, TextFieldState>()
+    private val edits = ConcurrentHashMap<Long, MessageText>()
 
     /** What you typed in [edit], which starts as the message's Markdown. Every screen with the edit shares it. */
-    fun editText(edit: MessageEdit): TextFieldState {
-        val source = edit.source ?: return TextFieldState()
-        return edits.getOrPut(edit.id) { TextFieldState(source) }
+    fun editText(edit: MessageEdit): MessageText {
+        val source = edit.source ?: return MessageText(uploads)
+        return edits.getOrPut(edit.id) { MessageText(uploads, source) }
     }
 
     /** Whether giving up [edit] loses nothing. */
     fun isUnchanged(edit: MessageEdit): Boolean {
         val source = edit.source ?: return true
-        return edits[edit.id]?.let { MessageEdits.isSame(it.text, source) } ?: true
+        return edits[edit.id]?.let { MessageEdits.isSame(it.markdown, source) } ?: true
     }
 
     /** Forgets the text of all edits but [open], which are over. */
     fun keepEdits(open: List<MessageEdit>) {
-        edits.keys.retainAll(open.mapTo(HashSet()) { it.id })
+        val ids = open.mapTo(HashSet()) { it.id }
+        for (id in edits.keys - ids) edits.remove(id)?.shownFiles?.forEach { uploads.forget(it.second) }
     }
 
     /** The message you just chose to edit, whose text gets the keyboard once it shows. */

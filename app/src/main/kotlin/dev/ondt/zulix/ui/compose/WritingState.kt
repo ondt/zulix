@@ -1,17 +1,13 @@
 package dev.ondt.zulix.ui.compose
 
 import androidx.compose.foundation.text.input.InputTransformation
-import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.text.input.TextFieldBuffer
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
+import dev.ondt.zulix.core.compose.ADDRESS
 import dev.ondt.zulix.core.compose.Writing
+import dev.ondt.zulix.core.compose.isAtLinkAddress
 import dev.ondt.zulix.core.compose.newLineInList
-
-/** The message as it's sent, kept as a draft, copied and counted. Everything that needs that takes it from here. */
-val TextFieldState.markdown: String get() = text.toString()
 
 val TextFieldState.writing: Writing get() = Writing(text.toString(), selection.min, selection.max)
 
@@ -83,23 +79,36 @@ private const val FENCE_LENGTH = 3
 
 private val WHOLE_CHANNEL = Regex("""#\*\*[^*>\n]+\*\*$""")
 
-/** An address on its own. */
-internal val ADDRESS = Regex("""(https?|zulip)://\S+|mailto:\S+""")
-
 /**
- * What Enter does in a list, > right after a link to a channel, which then goes on with a topic, and an
- * address pasted over selected words, which makes them a link. It looks at the text rather than at keys, as
- * the phone's own keyboard has none.
+ * What Enter does in a list, > right after a link to a channel, which then goes on with a topic, an address
+ * pasted over selected words, which makes them a link, and backspace after one of [message]'s files. It looks at the
+ * text rather than at keys, as the phone's own keyboard has none.
  */
-object WritingHelp : InputTransformation {
+class WritingHelp(private val message: MessageText) : InputTransformation {
+    /** Text about to be pasted, and what to write for it: this way undoing takes it back in one step. */
+    internal var pasting: Pair<String, String>? = null
+
     override fun TextFieldBuffer.transformInput() {
+        if (marksFile(message)) return
+        message.marked = null
+        pasting?.let { (pasted, written) ->
+            pasting = null
+            if (changes.changeCount == 1) {
+                val range = changes.getRange(0)
+                if (asCharSequence().substring(range.min, range.max) == pasted) {
+                    replace(range.min, range.max, written)
+                    selection = TextRange(range.min + written.length)
+                    return
+                }
+            }
+        }
         if (changes.changeCount != 1 || !selection.collapsed) return
         val range = changes.getRange(0)
         val was = originalText.substring(changes.getOriginalRange(0).min, changes.getOriginalRange(0).max)
         val now = asCharSequence().substring(range.min, range.max)
         val isOverSelection =
             !originalSelection.collapsed && changes.getOriginalRange(0) == originalSelection.let { TextRange(it.min, it.max) }
-        if (isOverSelection && ADDRESS.matches(now.trim()) && isLinkable(was) && !originalText.startsWith("](", range.min - 2)) {
+        if (isOverSelection && ADDRESS.matches(now.trim()) && isLinkable(was) && !isAtLinkAddress(originalText, range.min)) {
             val link = "[$was](${now.trim()})"
             replace(range.min, range.max, link)
             selection = TextRange(range.min + link.length)
@@ -121,13 +130,7 @@ object WritingHelp : InputTransformation {
 
 /** Whether [text] can be a link's description (compose_paste.ts can_paste_url_over_range). */
 private fun isLinkable(text: String) =
-    text.isNotBlank() && text.none { it == '\n' || it == '[' || it == ']' } && !ADDRESS.matches(text.trim())
+    text.isNotBlank() && text.none { it == '\n' || it == '[' || it == ']' || it in FILE_CHARACTERS } && !ADDRESS.matches(text.trim())
 
-private val NAMED = Regex("""@_?\*\*[^*\n]+\*\*|@_?\*[^*\n]+\*|#\*\*[^*\n]+\*\*|\[[^\[\]\n]*]\([^()\s]+\)""")
-
-/** Shows mentions and links in [color] while they're written. */
-data class ColoredNames(val color: Color) : OutputTransformation {
-    override fun TextFieldBuffer.transformOutput() {
-        for (match in NAMED.findAll(asCharSequence())) addStyle(SpanStyle(color), match.range.first, match.range.last + 1)
-    }
-}
+/** Mentions and links as they're written. */
+internal val NAMED = Regex("""@_?\*\*[^*\n]+\*\*|@_?\*[^*\n]+\*|#\*\*[^*\n]+\*\*|\[[^\[\]\n]*]\([^()\s]+\)""")

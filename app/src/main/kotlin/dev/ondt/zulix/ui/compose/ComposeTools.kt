@@ -43,9 +43,9 @@ enum class Tool(
     val format: Format? = null,
     val isBuilt: Boolean = true,
 ) {
-    PHOTOS("photos", ToolTab.ADD, R.drawable.ic_symbol_image, R.string.tool_photos, isBuilt = false),
-    CAMERA("camera", ToolTab.ADD, R.drawable.ic_symbol_photo_camera, R.string.tool_camera, isBuilt = false),
-    FILES("files", ToolTab.ADD, R.drawable.ic_symbol_attach_file, R.string.tool_files, isBuilt = false),
+    PHOTOS("photos", ToolTab.ADD, R.drawable.ic_symbol_image, R.string.tool_photos),
+    CAMERA("camera", ToolTab.ADD, R.drawable.ic_symbol_photo_camera, R.string.tool_camera),
+    FILES("files", ToolTab.ADD, R.drawable.ic_symbol_attach_file, R.string.tool_files),
     GIF("gif", ToolTab.ADD, R.drawable.ic_symbol_gif_box, R.string.tool_gif, isBuilt = false),
     VIDEO_CALL("video_call", ToolTab.ADD, R.drawable.ic_symbol_videocam, R.string.tool_video_call, isBuilt = false),
     VOICE_CALL("voice_call", ToolTab.ADD, R.drawable.ic_symbol_call, R.string.tool_voice_call, isBuilt = false),
@@ -76,6 +76,9 @@ enum class Tool(
     ENTER_SENDS("enter_sends", ToolTab.MORE, R.drawable.ic_symbol_keyboard_return, R.string.tool_enter_sends),
     HELP("help", ToolTab.MORE, R.drawable.ic_symbol_question_mark, R.string.tool_help),
     ;
+
+    /** Adds files, which the server may not take. */
+    val isFile: Boolean get() = this == PHOTOS || this == CAMERA || this == FILES
 
     companion object {
         /**

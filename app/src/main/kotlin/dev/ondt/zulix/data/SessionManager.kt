@@ -149,7 +149,7 @@ class SessionManager @Inject constructor(
                     },
                 )
                 coroutineScope {
-                    launch { drafts.load(account) }
+                    launch { drafts.load(account, session.api) }
                     launch { markReads.restore(session, account) }
                     // Under the splash screen, so that the first frame shows it. A phone that takes
                     // longer goes on without, and shows it once it's read.

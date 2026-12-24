@@ -134,8 +134,8 @@ import dev.ondt.zulix.ui.compose.ComposeBox
 import dev.ondt.zulix.ui.compose.EditBox
 import dev.ondt.zulix.ui.compose.NoPostingNotice
 import dev.ondt.zulix.ui.compose.composeTarget
-import dev.ondt.zulix.ui.compose.insertBlock
 import dev.ondt.zulix.ui.compose.insertWord
+import dev.ondt.zulix.ui.compose.offerBack
 import dev.ondt.zulix.ui.content.ContentEnvironment
 import dev.ondt.zulix.ui.content.FeedChanges
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
@@ -204,7 +204,7 @@ fun FeedScreen(
 
                 is FeedEffect.Write -> {
                     val edit = viewModel.edit.value?.takeIf { it.source != null }
-                    if (effect.mention.isNotEmpty()) (edit?.let(viewModel::editText) ?: composeState).insertWord(effect.mention)
+                    if (effect.mention.isNotEmpty()) (edit?.let(viewModel::editText) ?: composeState).field.insertWord(effect.mention)
                     if (edit == null) composeTakesFocus = true
                 }
 
@@ -222,6 +222,8 @@ fun FeedScreen(
                 FeedEffect.KeptAsDraft -> launch { snackbar.showSnackbar(resources.getString(R.string.draft_kept)) }
 
                 FeedEffect.CannotReply -> launch { snackbar.showSnackbar(resources.getString(R.string.cannot_reply)) }
+
+                is FeedEffect.FilesRemoved -> launch { snackbar.offerBack(effect.text, effect.removed, resources) }
 
                 FeedEffect.OpenedDraft -> composeTakesFocus = true
 
