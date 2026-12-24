@@ -1,11 +1,16 @@
 package dev.ondt.zulix.ui.components
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.SecureTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
@@ -14,6 +19,8 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TextFieldLabelPosition
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.dp
 
 /**
  * A field of a form: Material's text field in its newer look, a rounded fill without a line, with the label in it.
@@ -37,6 +44,7 @@ fun FormField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     onKeyboardAction: KeyboardActionHandler? = null,
     lineLimits: TextFieldLineLimits = TextFieldLineLimits.SingleLine,
+    shape: Shape = TextFieldDefaults.roundedShape,
 ) = TextField(
     state,
     modifier,
@@ -54,7 +62,7 @@ fun FormField(
     keyboardOptions = keyboardOptions,
     onKeyboardAction = onKeyboardAction,
     lineLimits = lineLimits,
-    shape = TextFieldDefaults.roundedShape,
+    shape = shape,
     colors = formFieldColors(),
 )
 
@@ -68,6 +76,7 @@ fun SecretField(
     isError: Boolean = false,
     keyboardOptions: KeyboardOptions,
     onKeyboardAction: KeyboardActionHandler,
+    shape: Shape = TextFieldDefaults.roundedShape,
 ) = SecureTextField(
     state,
     modifier,
@@ -76,9 +85,42 @@ fun SecretField(
     isError = isError,
     keyboardOptions = keyboardOptions,
     onKeyboardAction = onKeyboardAction,
-    shape = TextFieldDefaults.roundedShape,
+    shape = shape,
     colors = formFieldColors(),
 )
+
+/** Between two fields of [JoinedFields] with something between them. */
+private val SplitGap = 16.dp
+
+/**
+ * Two or three related [fields] as one block, Material's connected text fields, for which the library has nothing of its
+ * own. Each field gets the shape of its place. Where [isSplitAfter] says that something stands below a field, such as an
+ * error, that field and the next are apart until it's gone. The fields themselves stay composed, so the one in use keeps
+ * its focus.
+ */
+@Composable
+fun JoinedFields(
+    vararg fields: @Composable (Shape) -> Unit,
+    modifier: Modifier = Modifier,
+    isSplitAfter: (index: Int) -> Boolean = { false },
+) = Column(modifier) {
+    fields.forEachIndexed { index, field ->
+        val joinsAbove = index > 0 && !isSplitAfter(index - 1)
+        val joinsBelow = index < fields.lastIndex && !isSplitAfter(index)
+        if (index > 0) Spacer(Modifier.height(if (joinsAbove) ListItemDefaults.SegmentedGap else SplitGap))
+        field(joinedShape(joinsAbove, joinsBelow))
+    }
+}
+
+/** A field's own shape, with the small corners of a segmented list's rows on the sides where it joins another. */
+@Composable
+private fun joinedShape(joinsAbove: Boolean, joinsBelow: Boolean): Shape {
+    val outer = TextFieldDefaults.roundedShape as CornerBasedShape
+    val inner = groupShapes().shape as CornerBasedShape
+    val top = if (joinsAbove) inner else outer
+    val bottom = if (joinsBelow) inner else outer
+    return outer.copy(top.topStart, top.topEnd, bottom.bottomEnd, bottom.bottomStart)
+}
 
 /** Material's fill, surfaceContainer, is hard to see on a dark page and can't be told from a sheet, so it's that of a [PillField]. */
 @Composable

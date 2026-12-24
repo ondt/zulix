@@ -56,6 +56,7 @@ import dev.ondt.zulix.data.LoginException
 import dev.ondt.zulix.data.LoginRepository
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.FormField
+import dev.ondt.zulix.ui.components.JoinedFields
 import dev.ondt.zulix.ui.components.MainButton
 import dev.ondt.zulix.ui.components.NoSidePadding
 import dev.ondt.zulix.ui.components.PlainSwitch
@@ -326,20 +327,33 @@ private fun CredentialsForm(
     fun submit() {
         if (isComplete) onSubmit(name.text.toString(), secret.text.toString())
     }
-    FormField(
-        name,
-        stringResource(nameLabel),
-        Modifier.fillMaxWidth().semantics { contentType = ContentType.Username + ContentType.EmailAddress },
-        keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, KeyboardType.Email, ImeAction.Next),
-    )
-    SecretField(
-        secret,
-        stringResource(secretLabel),
-        Modifier.fillMaxWidth().semantics { contentType = ContentType.Password },
-        supportingText = refusal?.let { { RequestError(it) } },
-        isError = refusal != null,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
-        onKeyboardAction = { submit() },
+    JoinedFields(
+        { shape ->
+            FormField(
+                name,
+                stringResource(nameLabel),
+                Modifier.fillMaxWidth().semantics { contentType = ContentType.Username + ContentType.EmailAddress },
+                keyboardOptions = KeyboardOptions(
+                    KeyboardCapitalization.None,
+                    autoCorrectEnabled = false,
+                    KeyboardType.Email,
+                    ImeAction.Next,
+                ),
+                shape = shape,
+            )
+        },
+        { shape ->
+            SecretField(
+                secret,
+                stringResource(secretLabel),
+                Modifier.fillMaxWidth().semantics { contentType = ContentType.Password },
+                supportingText = refusal?.let { { RequestError(it) } },
+                isError = refusal != null,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
+                onKeyboardAction = { submit() },
+                shape = shape,
+            )
+        },
     )
     MainButton(stringResource(R.string.login_submit), ::submit, Modifier.fillMaxWidth(), enabled = isComplete, isBusy = state.isBusy)
 }

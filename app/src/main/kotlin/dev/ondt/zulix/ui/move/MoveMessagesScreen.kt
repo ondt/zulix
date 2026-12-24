@@ -34,7 +34,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -51,6 +50,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -85,6 +85,7 @@ import dev.ondt.zulix.ui.components.ChannelSquare
 import dev.ondt.zulix.ui.components.ConfirmDialog
 import dev.ondt.zulix.ui.components.FilterField
 import dev.ondt.zulix.ui.components.FormField
+import dev.ondt.zulix.ui.components.JoinedFields
 import dev.ondt.zulix.ui.components.MenuGroup
 import dev.ondt.zulix.ui.components.NoMatches
 import dev.ondt.zulix.ui.components.PageTopBar
@@ -143,22 +144,33 @@ fun MoveMessagesScreen(
         onClose = onClose,
     ) {
         Origin(viewModel.from, realm)
-        Column(FormMargin, Arrangement.spacedBy(8.dp)) {
-            ChannelField(
-                realm.channel(viewModel.form.channelId),
-                isEnabled = !check.isChannelFixed && !isBusy,
-                problem = if (check.problem == MoveProblem.CHANNEL_TIME_UP) stringResource(R.string.move_channel_time_up) else null,
-                targets = { viewModel.targets(realm) },
-                onPick = { viewModel.form.channelId = it.id },
-            )
-            viewModel.unsubscribed?.takeIf { it.channelId == viewModel.form.channelId }?.let { people ->
-                UnsubscribedWarning(people, realm, viewModel.subscribing) { viewModel.subscribe(people) }
-            }
-        }
-        Column(FormMargin, Arrangement.spacedBy(8.dp)) {
-            TopicField(viewModel.form.topic, viewModel.from.topic, check, isEnabled = !isBusy, viewModel.topicNames, realm)
-            if (check.merges) Warning(stringResource(R.string.move_merges))
-        }
+        val channelProblem = if (check.problem == MoveProblem.CHANNEL_TIME_UP) stringResource(R.string.move_channel_time_up) else null
+        val unsubscribed = viewModel.unsubscribed?.takeIf { it.channelId == viewModel.form.channelId }
+        JoinedFields(
+            { shape ->
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ChannelField(
+                        realm.channel(viewModel.form.channelId),
+                        isEnabled = !check.isChannelFixed && !isBusy,
+                        problem = channelProblem,
+                        shape,
+                        targets = { viewModel.targets(realm) },
+                        onPick = { viewModel.form.channelId = it.id },
+                    )
+                    unsubscribed?.let { people ->
+                        UnsubscribedWarning(people, realm, viewModel.subscribing) { viewModel.subscribe(people) }
+                    }
+                }
+            },
+            { shape ->
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TopicField(viewModel.form.topic, viewModel.from.topic, check, isEnabled = !isBusy, viewModel.topicNames, realm, shape)
+                    if (check.merges) Warning(stringResource(R.string.move_merges))
+                }
+            },
+            modifier = FormMargin,
+            isSplitAfter = { channelProblem != null || unsubscribed != null },
+        )
         Column {
             WhichMessages(viewModel.mode, isEnabled = !isBusy, viewModel::choose)
             MessageCount(viewModel.mode, viewModel.place)
@@ -220,7 +232,14 @@ private fun Origin(from: Conversation.Topic, realm: RealmState) = Column(
 
 /** Shows the channel, and opens the list of the others on a tap. */
 @Composable
-private fun ChannelField(channel: Channel?, isEnabled: Boolean, problem: String?, targets: () -> List<Channel>, onPick: (Channel) -> Unit) {
+private fun ChannelField(
+    channel: Channel?,
+    isEnabled: Boolean,
+    problem: String?,
+    shape: Shape,
+    targets: () -> List<Channel>,
+    onPick: (Channel) -> Unit,
+) {
     var isOpen by rememberSaveable { mutableStateOf(false) }
     val label = stringResource(R.string.move_channel)
     val name = channel?.name ?: stringResource(R.string.move_channel_choose)
@@ -235,9 +254,10 @@ private fun ChannelField(channel: Channel?, isEnabled: Boolean, problem: String?
             leadingIcon = channel?.let { { ChannelSquare(it, 28.dp, plainSize = 20.dp) } },
             trailingIcon = { AppIcon(R.drawable.ic_symbol_arrow_drop_down) },
             supportingText = problem?.let { { Text(it, color = MaterialTheme.colorScheme.error) } },
+            shape = shape,
         )
         Box(
-            Modifier.matchParentSize().clip(TextFieldDefaults.roundedShape).clickable(isEnabled, role = Role.DropdownList) { isOpen = true }
+            Modifier.matchParentSize().clip(shape).clickable(isEnabled, role = Role.DropdownList) { isOpen = true }
                 .semantics { contentDescription = listOfNotNull(label, name, problem).joinToString() },
         )
     }
@@ -287,6 +307,7 @@ private fun TopicField(
     isEnabled: Boolean,
     topics: List<String>,
     realm: RealmState,
+    shape: Shape,
 ) {
     val label = stringResource(R.string.move_topic)
     val canType = isEnabled && !check.isTopicFixed
@@ -344,6 +365,7 @@ private fun TopicField(
             inputTransformation = rememberTopicLimit(realm),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
             outputTransformation = TopicCheckOutput,
+            shape = shape,
         )
         if (suggestions.isNotEmpty()) {
             Box(Modifier.padding(top = 8.dp).heightIn(max = 220.dp)) {
