@@ -9,6 +9,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -103,7 +104,15 @@ fun AppIconButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     tint: Color = LocalContentColor.current,
-) = IconButton(onClick, IconButtonDefaults.shapes(), modifier, enabled, IconButtonDefaults.iconButtonColors(contentColor = tint)) {
+    interactionSource: MutableInteractionSource? = null,
+) = IconButton(
+    onClick,
+    IconButtonDefaults.shapes(),
+    modifier,
+    enabled,
+    IconButtonDefaults.iconButtonColors(contentColor = tint),
+    interactionSource,
+) {
     AppIcon(id, contentDescription = contentDescription)
 }
 

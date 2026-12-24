@@ -202,7 +202,7 @@ fun EmojiPanel(
     realm: RealmState,
     choices: EmojiChoices,
     onPick: (Emoji) -> Unit,
-    onBackspace: () -> Unit,
+    backspace: @Composable () -> Unit,
     isFinding: Boolean,
     onFinding: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
@@ -233,7 +233,7 @@ fun EmojiPanel(
         }
     }
     Column(Modifier.fillMaxSize().then(untilTouched)) {
-        EmojiPanelBar(field, isFinding, onFinding, onBackspace)
+        EmojiPanelBar(field, isFinding, onFinding, backspace)
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             ServerContentView(choices.sections, Modifier.fillMaxSize()) {
                 if (query.isBlank() && !isFinding) EmojiCatalog(it, grid, picker) else SearchResults(it, query, picker)
@@ -245,17 +245,10 @@ fun EmojiPanel(
 
 /** What's above the emoji: the field that finds one, and what takes away the last one written. */
 @Composable
-private fun EmojiPanelBar(field: TextFieldState, isFinding: Boolean, onFinding: (Boolean) -> Unit, onBackspace: () -> Unit) =
+private fun EmojiPanelBar(field: TextFieldState, isFinding: Boolean, onFinding: (Boolean) -> Unit, backspace: @Composable () -> Unit) =
     Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         FilterField(field, stringResource(R.string.emoji_filter_label), Modifier.weight(1f).onFocusChanged { onFinding(it.isFocused) })
-        if (!isFinding) {
-            AppIconButton(
-                R.drawable.ic_symbol_backspace,
-                stringResource(R.string.compose_backspace),
-                onBackspace,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        if (!isFinding) backspace()
     }
 
 @Composable

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -65,14 +66,20 @@ internal fun Tray(
     onUse: (Tool) -> Unit,
     toolState: @Composable (Tool) -> ToolState,
     modifier: Modifier = Modifier,
+    /** At the end of the tabs' row. */
+    backspace: @Composable () -> Unit,
 ) = Column(modifier.fillMaxSize()) {
-    ChoiceGroup(
-        ToolTab.entries.map { it to stringResource(it.title) },
-        tab,
-        onTab,
-        Modifier.padding(horizontal = 8.dp),
-        icon = { it.icon },
-    )
+    Row(Modifier.padding(horizontal = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        ChoiceGroup(
+            ToolTab.entries.map { it to stringResource(it.title) },
+            tab,
+            onTab,
+            Modifier.weight(1f),
+            icon = { it.icon },
+            canBeIcons = true,
+        )
+        backspace()
+    }
     key(tab) { Tiles(tools.getValue(tab), { onOrder(tab, it) }, onReset = { onOrder(tab, Tool.ordered(tab, null)) }, onUse, toolState) }
 }
 

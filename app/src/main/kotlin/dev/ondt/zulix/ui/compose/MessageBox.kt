@@ -580,13 +580,13 @@ fun MessageBox(
                     onUse = ::use,
                     toolState = { toolState(it, text, use, realm, isSendable, entersSend) },
                     Modifier.padding(bottom = navigationBar),
-                )
+                ) { BackspaceButton(message) }
 
                 Panel.EMOJI -> EmojiPanel(
                     realm,
                     emoji,
                     onPick = { text.insertEmoji(it.name) },
-                    onBackspace = message::backspace,
+                    backspace = { BackspaceButton(message) },
                     isFinding = state.isFindingEmoji,
                     onFinding = { state.isFindingEmoji = it },
                     Modifier.padding(

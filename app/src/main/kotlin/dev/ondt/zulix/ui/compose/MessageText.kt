@@ -203,11 +203,13 @@ class MessageText(val uploads: FileUploads, markdown: String = "") {
     /** Adds [markdown] at the end on its own lines, with the cursor after it. */
     fun insertBlock(markdown: String) = field.insertBlock(withFiles(markdown))
 
-    /** As backspace on the keyboard, from the emoji panel. */
-    fun backspace() {
+    /** As backspace on the keyboard. Returns whether holding it goes on: there's more to delete, and this wasn't at a file. */
+    fun backspace(): Boolean {
         val at = field.selection
         val before = if (at.collapsed && at.min > 0) field.text[at.min - 1] else null
-        if (before != null && file(before) != null && marked != before) marked = before else field.backspace()
+        val isAtFile = before != null && file(before) != null
+        if (isAtFile && marked != before) marked = before else field.backspace()
+        return !isAtFile && field.selection.min > 0
     }
 
     internal fun isFirst(character: Char) = field.text.startsWith(character) && isAloneOnLine(field.text, 0)

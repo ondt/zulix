@@ -63,7 +63,8 @@ fun ViewSheet(
 /**
  * One of a few: Material's connected buttons, each as wide as its label needs. The chosen one has a
  * check, or each has the [icon] of its own. Where the labels don't fit beside each other, the icons
- * go first, and then, as with large text, it's a list of radio buttons, or [ifTooWide].
+ * go first, and then, as with large text, it's a list of radio buttons, or [ifTooWide]. A group that [canBeIcons] has
+ * only those instead.
  */
 @Composable
 fun <T> ChoiceGroup(
@@ -73,6 +74,7 @@ fun <T> ChoiceGroup(
     modifier: Modifier = Modifier,
     icon: ((T) -> Int)? = null,
     ifTooWide: (@Composable () -> Unit)? = null,
+    canBeIcons: Boolean = false,
 ) = BoxWithConstraints(modifier.fillMaxWidth()) {
     val measurer = rememberTextMeasurer()
     val style = MaterialTheme.typography.labelLarge
@@ -87,7 +89,8 @@ fun <T> ChoiceGroup(
     fun fits(widths: List<Dp>) = widths.fold(gap * (choices.size - 1)) { sum, width -> sum + width } <= maxWidth
 
     val hasIcons = fits(withIcons)
-    if (!hasIcons && (icon == null || !fits(bare))) {
+    val isOnlyIcons = !hasIcons && !fits(bare) && icon != null && canBeIcons
+    if (!hasIcons && !isOnlyIcons && (icon == null || !fits(bare))) {
         if (ifTooWide != null) {
             ifTooWide()
         } else {
@@ -105,7 +108,11 @@ fun <T> ChoiceGroup(
         }
         return@BoxWithConstraints
     }
-    val widths = if (hasIcons) withIcons else bare
+    val widths = when {
+        hasIcons -> withIcons
+        isOnlyIcons -> choices.map { ToggleButtonDefaults.IconSize }
+        else -> bare
+    }
     val colors = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().selectableGroup(), Arrangement.spacedBy(gap), Alignment.CenterVertically) {
         choices.forEachIndexed { index, (choice, label) ->
@@ -129,10 +136,11 @@ fun <T> ChoiceGroup(
                 contentPadding = PaddingValues(horizontal = ButtonPadding - 1.dp),
             ) {
                 val shown = icon?.invoke(choice) ?: R.drawable.ic_symbol_check.takeIf { isChosen }
-                if (hasIcons && shown != null) {
-                    AppIcon(shown, size = ToggleButtonDefaults.IconSize)
-                    Spacer(Modifier.width(ToggleButtonDefaults.IconSpacing))
+                if ((hasIcons || isOnlyIcons) && shown != null) {
+                    AppIcon(shown, contentDescription = label.takeIf { isOnlyIcons }, size = ToggleButtonDefaults.IconSize)
                 }
+                if (isOnlyIcons) return@ToggleButton
+                if (hasIcons && shown != null) Spacer(Modifier.width(ToggleButtonDefaults.IconSpacing))
                 Text(label, maxLines = 1, softWrap = false)
             }
         }

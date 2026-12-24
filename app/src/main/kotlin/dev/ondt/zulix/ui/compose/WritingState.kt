@@ -8,6 +8,7 @@ import dev.ondt.zulix.core.compose.ADDRESS
 import dev.ondt.zulix.core.compose.Writing
 import dev.ondt.zulix.core.compose.isAtLinkAddress
 import dev.ondt.zulix.core.compose.newLineInList
+import java.text.BreakIterator
 
 val TextFieldState.writing: Writing get() = Writing(text.toString(), selection.min, selection.max)
 
@@ -57,14 +58,26 @@ fun TextFieldState.backspace() = edit {
     val from = when {
         !selection.collapsed -> selection.min
         until == 0 -> return@edit
-        else -> EMOJI_BEFORE.find(text.substring(0, until))?.range?.first ?: Character.offsetByCodePoints(text, until, -1)
+        else -> EMOJI_BEFORE.find(text.substring(0, until))?.range?.first ?: text.characterBefore(until)
     }
     replace(from, until, "")
     selection = TextRange(from)
 }
 
-/** With the space that picking an emoji puts after it. */
-private val EMOJI_BEFORE = Regex(""":[^\s:]+: ?$""")
+/** With the space that picking an emoji puts after it. After a letter or digit it's something else, such as a time. */
+private val EMOJI_BEFORE = Regex("""(?<![\p{L}\p{N}]):[\w+-]+: ?$""")
+
+/** Where the character that ends at [end] starts. An emoji can have several code points. */
+private fun CharSequence.characterBefore(end: Int): Int {
+    // Enough for any, as the whole text would take long each time.
+    val from = (end - LONGEST_CHARACTER).coerceAtLeast(0)
+    return from + BreakIterator.getCharacterInstance().run {
+        setText(substring(from, end))
+        preceding(end - from)
+    }
+}
+
+private const val LONGEST_CHARACTER = 64
 
 /** Puts what [suggestion] has in place of [query]. */
 fun TextFieldState.complete(query: Query, suggestion: Suggestion) = edit {
