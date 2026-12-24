@@ -87,6 +87,8 @@ data class MessageRules(
     val canMoveBetweenChannels: GroupSetting = GroupSetting.NOBODY,
     /** Who may subscribe others to any channel they can read. */
     val canAddSubscribers: GroupSetting = GroupSetting.NOBODY,
+    /** Who may mention everyone where that's many people. */
+    val canMentionMany: GroupSetting = GroupSetting.NOBODY,
     /** A direct message needs someone of these in the conversation. Null, on servers without the setting, is no limit. */
     val directMessagePermission: GroupSetting? = null,
     /** Who may start direct message conversations. Null is no limit here too. */

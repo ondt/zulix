@@ -16,6 +16,8 @@ data class UserGroup(
     /** A deactivated group can't be used any more, but old messages still mention it. */
     val isDeactivated: Boolean = false,
     val isSystemGroup: Boolean = false,
+    /** Who may mention it with a notification. Anyone may mention it silently. */
+    val canMention: GroupSetting = GroupSetting.NOBODY,
 )
 
 /**
@@ -34,6 +36,10 @@ fun isUserInGroup(groups: Map<Int, UserGroup>, groupId: Int, userId: Int): Boole
 
 /** The IDs of every group [userId] is in, by [isUserInGroup]. */
 fun groupIdsOf(groups: Map<Int, UserGroup>, userId: Int): Set<Int> = groups.keys.filterTo(HashSet()) { isUserInGroup(groups, it, userId) }
+
+/** How many people are in [group], by its members and those of its subgroups. */
+fun memberCount(groups: Map<Int, UserGroup>, group: UserGroup): Int =
+    recursiveSubgroups(groups, group).orEmpty().flatMapTo(HashSet(group.members)) { it.members }.size
 
 /** Every group below [group], each once, or null if one of them is unknown. */
 private fun recursiveSubgroups(groups: Map<Int, UserGroup>, group: UserGroup): Collection<UserGroup>? {

@@ -1,5 +1,6 @@
 package dev.ondt.zulix.core
 
+import dev.ondt.zulix.core.model.GroupSetting
 import dev.ondt.zulix.core.model.UserGroup
 import dev.ondt.zulix.core.model.groupIdsOf
 import dev.ondt.zulix.core.model.isUserInGroup
@@ -133,11 +134,11 @@ class UserGroupsTest {
         assertTrue("\"include_deactivated_groups\":true" in register.getValue("client_capabilities"))
         assertEquals(setOf(10, 11, 12, 13), state.userGroups.keys)
         assertEquals(
-            UserGroup(10, "role:members", setOf(5, 8), emptySet(), isDeactivated = false, isSystemGroup = true),
+            UserGroup(10, "role:members", setOf(5, 8), emptySet(), isDeactivated = false, isSystemGroup = true, canMention = GroupSetting(groupIds = setOf(10))),
             state.userGroups[10],
         )
         assertEquals(
-            UserGroup(11, "backend", setOf(8), setOf(12), isDeactivated = false, isSystemGroup = false),
+            UserGroup(11, "backend", setOf(8), setOf(12), isDeactivated = false, isSystemGroup = false, canMention = GroupSetting(userIds = setOf(5))),
             state.userGroups[11],
         )
         assertEquals(UserGroup(12, "db", setOf(5), emptySet(), isDeactivated = true, isSystemGroup = false), state.userGroups[12])

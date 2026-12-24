@@ -23,6 +23,8 @@ data class ProfileField(
     val choices: Map<String, String> = emptyMap(),
     /** Where an [EXTERNAL_ACCOUNT] is, with "%(username)s" for its name. Null for a kind that has no address. */
     val urlPattern: String? = null,
+    /** Whether what someone wrote there finds them where people are suggested. */
+    val findsPeople: Boolean = false,
 ) {
     companion object {
         const val PARAGRAPH = 2
@@ -31,6 +33,7 @@ data class ProfileField(
         const val URL = 5
         const val USER = 6
         const val EXTERNAL_ACCOUNT = 7
+        const val PRONOUNS = 8
         const val USERNAME = "%(username)s"
     }
 }

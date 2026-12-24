@@ -89,6 +89,7 @@ internal class SavedRealm(
     private val profileFields: List<ProfileField>,
     private val accountUrls: Map<String, String>,
     private val stopWords: Set<String>,
+    private val defaultCodeLanguage: String,
 ) {
     @Serializable
     class SavedVisibility(val channelId: Int, val topic: String, val visibility: TopicVisibility)
@@ -143,6 +144,7 @@ internal class SavedRealm(
             profileFields = profileFields,
             accountUrls = accountUrls,
             stopWords = stopWords,
+            defaultCodeLanguage = defaultCodeLanguage,
         ).withUserGroups(userGroups.associateBy { it.id }.toPersistentHashMap())
     }
 
@@ -233,6 +235,7 @@ internal class SavedRealm(
                 profileFields = profileFields,
                 accountUrls = accountUrls,
                 stopWords = stopWords,
+                defaultCodeLanguage = defaultCodeLanguage,
             )
         }
     }

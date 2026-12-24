@@ -114,6 +114,8 @@ data class InitialSnapshot(
     @SerialName("stop_words") val stopWords: List<String> = emptyList(),
     /** The organization's code playgrounds. */
     @SerialName("realm_playgrounds") val playgrounds: List<ApiRealmPlayground> = emptyList(),
+    /** What a code block without a language is in. Null and empty are none. */
+    @SerialName("realm_default_code_block_language") val defaultCodeLanguage: String? = null,
     /** Your reminders that weren't sent yet. */
     val reminders: List<ApiReminder> = emptyList(),
     /** What people can say about themselves, in the organization's order. */
@@ -131,6 +133,7 @@ data class InitialSnapshot(
     @SerialName("realm_can_move_messages_between_topics_group") val canMoveBetweenTopics: JsonElement? = null,
     @SerialName("realm_can_move_messages_between_channels_group") val canMoveBetweenChannels: JsonElement? = null,
     @SerialName("realm_can_add_subscribers_group") val canAddSubscribers: JsonElement? = null,
+    @SerialName("realm_can_mention_many_users_group") val canMentionMany: JsonElement? = null,
     @SerialName("realm_direct_message_permission_group") val directMessagePermission: JsonElement? = null,
     @SerialName("realm_direct_message_initiator_group") val directMessageInitiators: JsonElement? = null,
     @SerialName("realm_message_edit_history_visibility_policy") val editHistory: String = "none",
@@ -151,6 +154,7 @@ data class InitialSnapshot(
         canMoveBetweenTopics = GroupSetting.of(canMoveBetweenTopics),
         canMoveBetweenChannels = GroupSetting.of(canMoveBetweenChannels),
         canAddSubscribers = GroupSetting.of(canAddSubscribers),
+        canMentionMany = GroupSetting.of(canMentionMany),
         directMessagePermission = directMessagePermission?.let(GroupSetting::of),
         directMessageInitiators = directMessageInitiators?.let(GroupSetting::of),
         editHistory = EditHistoryVisibility.of(editHistory) ?: EditHistoryVisibility.NONE,
@@ -261,8 +265,10 @@ data class ApiProfileField(
     @SerialName("field_data") val data: String = "",
     /** Only sent when true. */
     @SerialName("display_in_profile_summary") val isOnCard: Boolean = false,
+    @SerialName("use_for_user_matching") val findsPeople: Boolean = false,
 ) {
-    fun toProfileField(accountUrls: Map<String, String>) = profileField(id, name, type, isOnCard, data, accountUrls)
+    fun toProfileField(accountUrls: Map<String, String>) =
+        profileField(id, name, type, isOnCard, data, accountUrls).copy(findsPeople = findsPeople)
 }
 
 /** A kind of account the server knows, such as GitHub. */
@@ -362,8 +368,10 @@ data class ApiUserGroup(
     @SerialName("direct_subgroup_ids") val directSubgroupIds: List<Int> = emptyList(),
     val deactivated: Boolean = false,
     @SerialName("is_system_group") val isSystemGroup: Boolean = false,
+    @SerialName("can_mention_group") val canMention: JsonElement? = null,
 ) {
-    fun toUserGroup() = UserGroup(id, name, members.toSet(), directSubgroupIds.toSet(), deactivated, isSystemGroup)
+    fun toUserGroup() =
+        UserGroup(id, name, members.toSet(), directSubgroupIds.toSet(), deactivated, isSystemGroup, GroupSetting.of(canMention))
 }
 
 @Serializable

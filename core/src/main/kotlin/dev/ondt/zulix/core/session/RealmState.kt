@@ -116,6 +116,8 @@ data class RealmState(
     val accountUrls: Map<String, String> = emptyMap(),
     /** Words too common for the server to search for; as of register. */
     val stopWords: Set<String> = emptySet(),
+    /** What a code block is in that doesn't say so. Empty for none. */
+    val defaultCodeLanguage: String = "",
 ) {
     /** The reminders you have for a message, the next one first. */
     fun remindersFor(messageId: Long): List<Reminder> = reminders.values.filter { it.messageId == messageId }.sortedBy { it.at }
@@ -256,6 +258,7 @@ data class RealmState(
                 profileFields = profileFields.map { it.toProfileField(accountUrls) },
                 accountUrls = accountUrls,
                 stopWords = stopWords.toSet(),
+                defaultCodeLanguage = defaultCodeLanguage.orEmpty(),
             ).withUserGroups(userGroups.map { it.toUserGroup() }.associateBy { it.id }.toPersistentHashMap())
         }
     }
@@ -435,6 +438,7 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
                 it.copy(
                     name = event.data["name"].string ?: it.name,
                     isDeactivated = event.data["deactivated"].boolean ?: it.isDeactivated,
+                    canMention = event.data["can_mention_group"]?.let(GroupSetting::of) ?: it.canMention,
                 ),
             ),
         )
@@ -587,6 +591,7 @@ private fun Channel.with(property: String, value: JsonElement): Channel = when (
 /** Organization settings Zulix keeps, by their names in register (without "realm_") and in events. */
 private fun RealmState.withRealmSetting(name: String, value: JsonElement): RealmState = when (name) {
     "enable_guest_user_indicator" -> value.boolean?.let { copy(guestIndicator = it) } ?: this
+    "default_code_block_language" -> copy(defaultCodeLanguage = value.string.orEmpty())
     "media_preview_size" -> copy(mediaPreviewSize = value.int ?: mediaPreviewSize)
     else -> messageRules.with(name, value).let { if (it === messageRules) this else copy(messageRules = it) }
 }
@@ -612,6 +617,8 @@ private fun MessageRules.with(name: String, value: JsonElement): MessageRules = 
     "can_move_messages_between_channels_group" -> copy(canMoveBetweenChannels = GroupSetting.of(value))
 
     "can_add_subscribers_group" -> copy(canAddSubscribers = GroupSetting.of(value))
+
+    "can_mention_many_users_group" -> copy(canMentionMany = GroupSetting.of(value))
 
     "direct_message_permission_group" -> copy(directMessagePermission = GroupSetting.of(value))
 

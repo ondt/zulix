@@ -9,6 +9,7 @@ import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.MessageFlag
 import dev.ondt.zulix.core.model.MessageRules
 import dev.ondt.zulix.core.model.TopicsPolicy
+import dev.ondt.zulix.core.model.UserGroup
 import dev.ondt.zulix.core.model.isUserInGroup
 import java.time.Instant
 import kotlin.time.Duration
@@ -231,6 +232,12 @@ fun canToggleLinkPreviews(message: Message): Boolean = !message.isCollapsed && h
  */
 private fun RealmState.allows(setting: GroupSetting, guests: Boolean = true): Boolean = (guests || users[selfUserId]?.isGuest != true) &&
     (selfUserId in setting.userIds || setting.groupIds.any { it in selfGroupIds })
+
+/** Whether you may mention [group] so that its people get a notification (user_groups.ts get_user_groups_allowed_to_mention). */
+fun RealmState.canMention(group: UserGroup): Boolean = allows(group.canMention)
+
+/** Whether you may mention everyone even where that's many people (compose_validate.ts user_can_mention_many_users). */
+val RealmState.canMentionMany: Boolean get() = allows(messageRules.canMentionMany)
 
 /** Whether [setting] includes someone else. */
 private fun RealmState.includes(setting: GroupSetting, userId: Int): Boolean =
