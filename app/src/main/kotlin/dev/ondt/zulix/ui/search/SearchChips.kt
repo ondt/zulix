@@ -4,18 +4,20 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SuggestionChip
-import androidx.compose.material3.SuggestionChipDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -195,7 +197,7 @@ internal fun SuggestionChips(
             val open = suggestion.open
             if (open != null) {
                 val operator = "${if (open.isNegated) "-" else ""}${open.operator}:"
-                TextChip(typedText(operator), { onPick(suggestion) }) { AppIcon(open.icon, size = SuggestionChipDefaults.IconSize) }
+                TextChip(typedText(operator), { onPick(suggestion) }) { AppIcon(open.icon, size = ButtonDefaults.ExtraSmallIconSize) }
             } else {
                 TermsChip(suggestion.terms.filter { it !in typed }.ifEmpty { suggestion.terms }, realm) { onPick(suggestion) }
             }
@@ -218,7 +220,7 @@ internal fun RepairChips(term: TypedTerm, realm: RealmState, onReplace: (SearchT
         if (choose != null && way != null && icon != null) {
             item {
                 TextChip(AnnotatedString(stringResource(choose)), { onChoose(way) }) {
-                    AppIcon(icon, size = SuggestionChipDefaults.IconSize)
+                    AppIcon(icon, size = ButtonDefaults.ExtraSmallIconSize)
                 }
             }
         }
@@ -226,7 +228,7 @@ internal fun RepairChips(term: TypedTerm, realm: RealmState, onReplace: (SearchT
             item {
                 val word = AnnotatedString(stringResource(R.string.search_word_instead, term.operand))
                 TextChip(word, { onReplace(SearchTerm.Words(term.operand, term.isNegated)) }) {
-                    AppIcon(R.drawable.ic_symbol_search, size = SuggestionChipDefaults.IconSize)
+                    AppIcon(R.drawable.ic_symbol_search, size = ButtonDefaults.ExtraSmallIconSize)
                 }
             }
         }
@@ -246,7 +248,7 @@ private fun TermsChip(terms: List<SearchTerm>, realm: RealmState, onClick: () ->
         onClick,
         end = if (isTopic && name != null) stringResource(R.string.search_suggested_topic_channel, name) else null,
     ) {
-        SearchIcon(channel ?: topic ?: terms.lastOrNull(), realm, 20.dp, SuggestionChipDefaults.IconSize, R.drawable.ic_symbol_search)
+        SearchIcon(channel ?: topic ?: terms.lastOrNull(), realm, 20.dp, ButtonDefaults.ExtraSmallIconSize, R.drawable.ic_symbol_search)
     }
 }
 
@@ -262,20 +264,26 @@ private fun typedText(text: String): AnnotatedString {
 
 private val OPERATOR = Regex("^-?[a-z-]+:")
 
+/** Material has small buttons in place of its suggestion chips now, in the square form, which looks like a chip. */
 @Composable
 private fun TextChip(text: AnnotatedString, onClick: () -> Unit, end: String? = null, icon: @Composable () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    SuggestionChip(
+    val height = ButtonDefaults.ExtraSmallContainerHeight
+    OutlinedButton(
         onClick,
-        label = {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                ChipText(text, Modifier.weight(1f, fill = false))
-                if (end != null) ChipText(AnnotatedString(end, SpanStyle(colors.onSurfaceVariant)), Modifier.widthIn(max = 100.dp))
-            }
-        },
-        modifier = Modifier.widthIn(max = MostWidth),
-        icon = icon,
+        ButtonDefaults.shapes(ButtonDefaults.squareShape, ButtonDefaults.extraSmallPressedShape),
+        Modifier.heightIn(min = height).widthIn(max = MostWidth),
         // As AppFilterChip's label.
-        colors = SuggestionChipDefaults.suggestionChipColors(labelColor = colors.onSurface, iconContentColor = colors.onSurface),
-    )
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.onSurface),
+        contentPadding = ButtonDefaults.contentPaddingFor(height, hasStartIcon = true),
+    ) {
+        icon()
+        Spacer(Modifier.width(ButtonDefaults.iconSpacingFor(height)))
+        ChipText(text, Modifier.weight(1f, fill = false))
+        if (end !=
+            null
+        ) {
+            ChipText(AnnotatedString(end, SpanStyle(colors.onSurfaceVariant)), Modifier.padding(start = 4.dp).widthIn(max = 100.dp))
+        }
+    }
 }
