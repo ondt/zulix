@@ -44,11 +44,13 @@ import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.data.debug.Simulation
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.ConfirmDialog
+import dev.ondt.zulix.ui.components.FadeVisibility
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.GroupSwitch
+import dev.ondt.zulix.ui.components.PartVisibility
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -150,51 +152,58 @@ fun DebugContent(
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     var isConfirming by rememberSaveable { mutableStateOf(false) }
-    SettingsPage(stringResource(R.string.debug), onBack, snackbar) {
+    SettingsPage(
+        stringResource(R.string.debug),
+        onBack,
+        snackbar,
+        actions = {
+            FadeVisibility(settings.isOn && settings.simulation != Simulation.NORMAL) {
+                EndSimulationButton { onSimulation(Simulation.NORMAL) }
+            }
+        },
+    ) {
         MainSwitch(stringResource(R.string.debug_use), settings.isOn, onSetOn)
-        if (!settings.isOn) return@SettingsPage
-        if (settings.simulation != Simulation.NORMAL) {
-            NetworkSimulationMark(settings.simulation, onEnd = { onSimulation(Simulation.NORMAL) })
-        }
-        Group {
-            for (page in Pages) {
+        PartVisibility(settings.isOn) {
+            Group {
+                for (page in Pages) {
+                    GroupRow(
+                        stringResource(page.title),
+                        icon = page.icon,
+                        summary = stringResource(page.summary),
+                        onClick = { onNavigate(page.screen) },
+                    )
+                }
+            }
+
+            NetworkSimulationChoices(settings.simulation, settings.isSimulationForNextStart, onSimulation, onSimulationForNextStart)
+
+            GroupHeading(stringResource(R.string.debug_options))
+            Group {
+                for (option in DebugOption.entries) {
+                    GroupSwitch(
+                        stringResource(option.title),
+                        option in settings,
+                        { onSet(option, it) },
+                        summary = stringResource(option.summary),
+                    )
+                }
+            }
+            Group {
                 GroupRow(
-                    stringResource(page.title),
-                    icon = page.icon,
-                    summary = stringResource(page.summary),
-                    onClick = { onNavigate(page.screen) },
+                    stringResource(R.string.debug_options_reset),
+                    icon = R.drawable.ic_symbol_restart_alt,
+                    onClick = onResetOptions,
+                    isEnabled = !settings.isDefault,
                 )
             }
-        }
-
-        NetworkSimulationChoices(settings.simulation, settings.isSimulationForNextStart, onSimulation, onSimulationForNextStart)
-
-        GroupHeading(stringResource(R.string.debug_options))
-        Group {
-            for (option in DebugOption.entries) {
-                GroupSwitch(
-                    stringResource(option.title),
-                    option in settings,
-                    { onSet(option, it) },
-                    summary = stringResource(option.summary),
+            Group {
+                GroupRow(
+                    stringResource(R.string.debug_reset),
+                    icon = R.drawable.ic_symbol_delete,
+                    summary = stringResource(R.string.debug_reset_summary),
+                    onClick = { isConfirming = true },
                 )
             }
-        }
-        Group {
-            GroupRow(
-                stringResource(R.string.debug_options_reset),
-                icon = R.drawable.ic_symbol_restart_alt,
-                onClick = onResetOptions,
-                isEnabled = !settings.isDefault,
-            )
-        }
-        Group {
-            GroupRow(
-                stringResource(R.string.debug_reset),
-                icon = R.drawable.ic_symbol_delete,
-                summary = stringResource(R.string.debug_reset_summary),
-                onClick = { isConfirming = true },
-            )
         }
     }
     if (isConfirming) {

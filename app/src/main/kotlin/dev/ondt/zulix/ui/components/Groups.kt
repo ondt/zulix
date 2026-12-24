@@ -241,17 +241,24 @@ fun GroupRow(
 
 /** Turns something on and off, with a line on what it does if the name doesn't say. */
 @Composable
-fun GroupSwitch(title: String, isOn: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, summary: String? = null) =
-    SegmentedListItem(
-        isOn,
-        onChange,
-        groupShapes(),
-        modifier.semantics { role = Role.Switch }, // Material's row says it's a checkbox
-        trailingContent = { Switch(isOn, onCheckedChange = null) },
-        supportingContent = summary?.let { { Text(it) } },
-        verticalAlignment = RowAlignment,
-        colors = groupColors(),
-    ) { Text(title) }
+fun GroupSwitch(
+    title: String,
+    isOn: Boolean,
+    onChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    summary: String? = null,
+    isEnabled: Boolean = true,
+) = SegmentedListItem(
+    isOn,
+    onChange,
+    groupShapes(),
+    modifier.semantics { role = Role.Switch }, // Material's row says it's a checkbox
+    isEnabled,
+    trailingContent = { Switch(isOn, onCheckedChange = null, enabled = isEnabled) },
+    supportingContent = summary?.let { { Text(it) } },
+    verticalAlignment = RowAlignment,
+    colors = groupColors(),
+) { Text(title) }
 
 /** One of several to choose from. Its group needs [androidx.compose.foundation.selection.selectableGroup]. */
 @Composable

@@ -1,6 +1,7 @@
 package dev.ondt.zulix.ui.settings
 
 import androidx.annotation.StringRes
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -45,6 +46,7 @@ import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.GroupSwitch
 import dev.ondt.zulix.ui.components.NoSidePadding
+import dev.ondt.zulix.ui.components.PartVisibility
 import dev.ondt.zulix.ui.components.PlainChoice
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.errorMessage
@@ -102,23 +104,26 @@ fun AccountSettingsContent(
 
     GroupHeading(stringResource(R.string.settings_emojiset))
     EmojisetChoices(realm, onSetEmojiset)
-    emojisetError?.let { ErrorNote(stringResource(R.string.settings_emojiset_error, errorMessage(it))) }
+    ErrorNote(emojisetError, R.string.settings_emojiset_error)
 
     GroupHeading(stringResource(R.string.settings_notifications))
     val isOn = realm.settings.pushesWhileOnline
     Group { GroupSwitch(stringResource(R.string.settings_pushes_while_online), isOn, onSetPushesWhileOnline) }
-    pushesWhileOnlineError?.let { ErrorNote(stringResource(R.string.settings_pushes_while_online_error, errorMessage(it))) }
-    if (!isOn) GroupNote(stringResource(R.string.settings_pushes_while_online_off))
+    ErrorNote(pushesWhileOnlineError, R.string.settings_pushes_while_online_error)
+    PartVisibility(!isOn) { GroupNote(stringResource(R.string.settings_pushes_while_online_off)) }
 
     GroupHeading(stringResource(R.string.settings_navigation))
     Group { GroupSwitch(stringResource(R.string.settings_goes_to_sent), realm.settings.goesToSentMessage, onSetGoesToSent) }
-    goesToSentError?.let { ErrorNote(stringResource(R.string.settings_goes_to_sent_error, errorMessage(it))) }
+    ErrorNote(goesToSentError, R.string.settings_goes_to_sent_error)
 
     GroupNote(stringResource(R.string.settings_account_follows))
 }
 
+/** Under the choice that failed: [text] with the reason. */
 @Composable
-private fun ErrorNote(text: String) = GroupNote(text, color = MaterialTheme.colorScheme.error)
+private fun ErrorNote(error: Throwable?, @StringRes text: Int) = PartVisibility(error) {
+    GroupNote(stringResource(text, errorMessage(it)), color = MaterialTheme.colorScheme.error)
+}
 
 /** The web app's "Emoji theme" setting: each set the server offers, with a few emoji drawn in it. */
 @Composable
@@ -292,13 +297,24 @@ fun AppSettingsContent(
         )
     }
 
-    if (onResetTools != null) {
+    // At the page's end, all of it would slide down if this went at a press of its own button. So it stays until the page is left.
+    var hadToolsMoved by rememberSaveable { mutableStateOf(false) }
+    if (onResetTools != null) hadToolsMoved = true
+    PartVisibility(hadToolsMoved) {
         GroupHeading(stringResource(R.string.settings_message_box))
         Group {
             GroupRow(
                 stringResource(R.string.settings_tool_order),
-                summary = stringResource(R.string.settings_tool_order_summary),
-                buttons = { TextAction(stringResource(R.string.settings_tool_order_reset), onResetTools) },
+                summary = stringResource(
+                    if (onResetTools != null) R.string.settings_tool_order_summary else R.string.settings_tool_order_usual,
+                ),
+                buttons = {
+                    TextAction(
+                        stringResource(R.string.settings_tool_order_reset),
+                        { onResetTools?.invoke() },
+                        enabled = onResetTools != null,
+                    )
+                },
             )
         }
     }
@@ -509,7 +525,9 @@ private fun <T> DialogChoiceRow(
     summary: @Composable (T) -> String? = { null },
 ) {
     var isChoosing by rememberSaveable { mutableStateOf(false) }
-    GroupRow(title, summary = name(selected), onClick = { isChoosing = true })
+    // A longer name may take another line.
+    val growing = Modifier.animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec())
+    GroupRow(title, growing, summary = name(selected), onClick = { isChoosing = true })
     if (!isChoosing) return
     var chosen by rememberSaveable { mutableIntStateOf(choices.indexOf(selected)) }
     ChoiceDialog(title, isChanged = choices[chosen] != selected, { onSelect(choices[chosen]) }, { isChoosing = false }) {

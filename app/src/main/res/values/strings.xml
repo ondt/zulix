@@ -919,6 +919,7 @@
     <string name="settings_message_box">Message box</string>
     <string name="settings_tool_order">Order of the tools</string>
     <string name="settings_tool_order_summary">You moved some of them.</string>
+    <string name="settings_tool_order_usual">They\'re in their usual order.</string>
     <string name="settings_tool_order_reset">Reset</string>
 
     <!-- Drafts, mostly in the web app's words -->
@@ -1506,8 +1507,7 @@
     <string name="simulation_slow_1500">Slow server, 1.5 seconds</string>
     <string name="simulation_slow_5000">Slow server, 5 seconds</string>
     <string name="simulation_slow_10000">Slow server, 10 seconds</string>
-    <string name="simulation_on">Simulating: <xliff:g id="choice">%s</xliff:g></string>
-    <string name="simulation_end">Back to normal</string>
+    <string name="simulation_end">End simulation</string>
     <string name="simulation_next_start">Also for the next start</string>
     <string name="simulation_next_start_summary">Only once. The start after that is normal again.</string>
     <string name="storage_debug_logs">Debug logs</string>

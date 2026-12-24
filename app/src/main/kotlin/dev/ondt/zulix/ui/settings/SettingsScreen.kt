@@ -57,6 +57,7 @@ import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.MainButton
 import dev.ondt.zulix.ui.components.PageTopBar
+import dev.ondt.zulix.ui.components.PartVisibility
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.home.ChannelTouchSettings
@@ -206,7 +207,9 @@ fun SettingsContent(
 ) {
     var isConfirming by remember { mutableStateOf(false) }
     SettingsPage(stringResource(R.string.settings), onBack) {
-        pushProblem?.let { PushProblemCard(it, account.push?.error, isRegistering, onRetryPush, onOpenAndroidSettings) }
+        PartVisibility(pushProblem?.let { it to account.push?.error }) { (problem, error) ->
+            PushProblemCard(problem, error, isRegistering, onRetryPush, onOpenAndroidSettings)
+        }
         Group {
             val self = realm?.users?.get(account.userId)
             GroupRow(

@@ -33,6 +33,7 @@ import dev.ondt.zulix.ui.components.GroupChoice
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
+import dev.ondt.zulix.ui.components.PartVisibility
 import dev.ondt.zulix.ui.components.ReorderableRows
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.feed.CustomReaction
@@ -162,18 +163,20 @@ fun MessageMenuContent(
             )
         }
     }
-    if (reactions == QuickReactions.CUSTOM) GroupNote(stringResource(R.string.quick_reactions_custom_help))
-    if (reactions == QuickReactions.CUSTOM && realm != null) {
-        Group {
-            ReorderableRows(
-                custom,
-                { onChooseCustom(it.map(CustomReaction::chosen)) },
-                name = { it.shown.name },
-                lead = { EmojiView(it.shown, realm, 24.dp) },
-                canRemove = false,
-                onClickLabel = stringResource(R.string.quick_reactions_replace),
-                onClick = { onPickCustom(custom.indexOf(it)) },
-            )
+    PartVisibility(reactions == QuickReactions.CUSTOM) {
+        GroupNote(stringResource(R.string.quick_reactions_custom_help))
+        if (realm != null) {
+            Group {
+                ReorderableRows(
+                    custom,
+                    { onChooseCustom(it.map(CustomReaction::chosen)) },
+                    name = { it.shown.name },
+                    lead = { EmojiView(it.shown, realm, 24.dp) },
+                    canRemove = false,
+                    onClickLabel = stringResource(R.string.quick_reactions_replace),
+                    onClick = { onPickCustom(custom.indexOf(it)) },
+                )
+            }
         }
     }
 
