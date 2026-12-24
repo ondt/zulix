@@ -310,14 +310,20 @@ internal fun FileMenu(
             if (link == null && problem == null) R.drawable.ic_symbol_close else R.drawable.ic_symbol_delete,
         ) { message.remove(character) },
     )
+    BoxMenu(isOpen = true, hasKeyboard, onDismiss, actions)
+}
+
+/** A menu in the message box, which leaves the keyboard open where that's possible. */
+@Composable
+internal fun BoxMenu(isOpen: Boolean, hasKeyboard: Boolean, onDismiss: () -> Unit, actions: List<MenuAction>, isAbove: Boolean = false) {
     // TalkBack only finds a menu that has the focus, and beside a keyboard on a phone on its side there's no room for one.
     val context = LocalContext.current
     val isShort = isShortWindow()
-    val keepsKeyboard = remember(context, isShort) {
+    val keepsKeyboard = remember(context, isShort, isOpen) {
         hasKeyboard && !isShort && context.getSystemService(AccessibilityManager::class.java)?.isTouchExplorationEnabled != true
     }
-    BackHandler(keepsKeyboard, onDismiss)
-    AppMenu(isOpen = true, onDismiss, actions, keepsKeyboard)
+    BackHandler(isOpen && keepsKeyboard, onDismiss)
+    AppMenu(isOpen, onDismiss, actions, keepsKeyboard, isAbove)
 }
 
 private fun ContentEnvironment.open(file: AttachedFile, url: String) {

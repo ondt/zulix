@@ -221,6 +221,10 @@ internal fun ComposeBox(
         return false
     }
 
+    fun scheduleAgain(at: Instant?) {
+        if (realm.isComplete(text) && isReadyTo(Purpose.SCHEDULE, at)) schedule(at)
+    }
+
     val checked = checkNotices(text, to, realm, parts.checks, obstacle) { question ->
         text.question = null
         // It may have been changed since the question came.
@@ -230,9 +234,7 @@ internal fun ComposeBox(
         send()
     }
     val unscheduled = (text.notice as? BoxNotice.Unscheduled)?.let { notice ->
-        unscheduledNotice(notice.at, isBusy = isScheduling, { text.notice = null }) { at ->
-            if (realm.isComplete(text) && isReadyTo(Purpose.SCHEDULE, at)) schedule(at)
-        }
+        unscheduledNotice(notice.at, isBusy = isScheduling, { text.notice = null }) { scheduleAgain(it) }
     }
     // Its sheet was closed meanwhile.
     val scheduling = if (isScheduling && state.schedule?.isOpen == false) {
@@ -262,6 +264,7 @@ internal fun ComposeBox(
             onSchedule = { schedule(null) },
             onSendTo = onSendTo,
             onStartNew = onStartNew,
+            onScheduleFor = { scheduleAgain(it) },
         ),
         parts,
         realm,

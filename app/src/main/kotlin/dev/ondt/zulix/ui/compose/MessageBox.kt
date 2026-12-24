@@ -120,6 +120,7 @@ import dev.ondt.zulix.ui.feed.EmojiPickerSheet
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.temporal.ChronoUnit
@@ -155,6 +156,8 @@ class MessageBoxUse(
     val onSendTo: (() -> Unit)? = null,
     /** Keeps the text as a draft and starts a new message. Null where there's none to keep. */
     val onStartNew: (() -> Unit)?,
+    /** Schedules the text for a time that's known. Null where it can't be sent later. */
+    val onScheduleFor: ((Instant) -> Unit)? = null,
 ) {
     /** What the box's button does. */
     val purpose get() = if (sendIcon == null) Purpose.SEND else Purpose.SAVE
@@ -650,7 +653,16 @@ fun MessageBox(
         },
         send = {
             if (showsSend) {
-                SendButton(::send, isSendable, use.sendIcon, waitsFor)
+                WithSendMenu(
+                    room.hasKeyboard,
+                    use,
+                    realm.scheduledMessages.size,
+                    settings.lastScheduled,
+                    // Not ::use: references to a local function are equal whatever it captured, so an old one would stay in use.
+                    { use(it) },
+                    toolState = { toolState(it, text, use, realm, isSendable, entersSend) },
+                    entersSend,
+                ) { SendButton(::send, isSendable, use.sendIcon, waitsFor, it) }
             } else {
                 PictureButton(R.drawable.ic_symbol_photo_camera, R.string.tool_camera) { use(Tool.CAMERA) }
             }
@@ -671,7 +683,7 @@ fun MessageBox(
                     state.tab,
                     onTab = { state.tab = it },
                     onOrder = settings::setOrder,
-                    onUse = ::use,
+                    onUse = { use(it) },
                     toolState = { toolState(it, text, use, realm, isSendable, entersSend) },
                     Modifier.padding(bottom = navigationBar),
                 ) { BackspaceButton(message, isEnabled = !use.isReadOnly) }
@@ -862,10 +874,11 @@ internal fun SendButton(
     icon: (@Composable () -> Unit)? = null,
     /** Why it doesn't send yet. It looks disabled then, but says so when it's pressed. */
     waitsFor: String? = null,
+    modifier: Modifier = Modifier,
 ) = FilledIconButton(
     onClick,
     IconButtonDefaults.shapes(),
-    if (waitsFor == null) Modifier else Modifier.semantics { stateDescription = waitsFor },
+    if (waitsFor == null) modifier else modifier.semantics { stateDescription = waitsFor },
     enabled = isEnabled,
     colors = IconButtonDefaults.filledIconButtonColors(
         containerColor = MaterialTheme.colorScheme.primaryContainer,

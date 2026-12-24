@@ -744,6 +744,7 @@
     <!-- As the web app, when writing to yourself. -->
     <string name="compose_placeholder_self">Write yourself a note</string>
     <string name="send">Send</string>
+    <string name="send_options">Send options</string>
     <plurals name="message_too_long">
         <item quantity="one"><xliff:g id="count">%d</xliff:g> character too long</item>
         <item quantity="other"><xliff:g id="count">%d</xliff:g> characters too long</item>

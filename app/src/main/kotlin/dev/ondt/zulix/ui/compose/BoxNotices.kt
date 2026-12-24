@@ -158,8 +158,7 @@ internal fun unscheduledNotice(at: Instant, isBusy: Boolean, onClose: () -> Unit
     val label = if (again == null) {
         stringResource(R.string.tool_schedule)
     } else {
-        val time = LocalResources.current.scheduledTime(again, LocalContentEnvironment.current.use24HourTime, inSentence = true)
-        stringResource(R.string.schedule_for, time)
+        scheduleForLabel(again)
     }
     return Notice(
         "unscheduled",
@@ -171,6 +170,13 @@ internal fun unscheduledNotice(at: Instant, isBusy: Boolean, onClose: () -> Unit
         onClose,
     )
 }
+
+/** "Schedule for tomorrow, 09:00". */
+@Composable
+internal fun scheduleForLabel(at: Instant): String = stringResource(
+    R.string.schedule_for,
+    LocalResources.current.scheduledTime(at, LocalContentEnvironment.current.use24HourTime, inSentence = true),
+)
 
 /** How many messages wait to be sent to this conversation (scheduled_messages_feed_ui.ts). */
 @Composable
