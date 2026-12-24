@@ -1,10 +1,12 @@
 package dev.ondt.zulix.ui.compose
 
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -324,7 +326,10 @@ private fun SuggestionRow(
         is Suggestion.InTopic -> Item(
             onClick,
             takesEnter,
-            icon = R.drawable.ic_symbol_topic,
+            // Without a topic it's the channel, as in the list of channels.
+            lead = {
+                if (suggestion.topic == null) ChannelSquare(suggestion.channel, PictureSize) else ItemIcon(R.drawable.ic_symbol_topic)
+            },
             end = if (suggestion.isNew) ({ Note(stringResource(R.string.suggest_new)) }) else null,
         ) {
             val topic = suggestion.topic
@@ -390,7 +395,7 @@ private fun Item(
     @DrawableRes icon: Int? = null,
     below: (@Composable () -> Unit)? = null,
     end: (@Composable () -> Unit)? = null,
-    lead: (@Composable () -> Unit)? = icon?.let { { AppIcon(it) } },
+    lead: (@Composable () -> Unit)? = icon?.let { { ItemIcon(it) } },
     content: @Composable () -> Unit,
 ) = GroupRow(
     onClick = onClick,
@@ -403,6 +408,10 @@ private fun Item(
     end = end,
     content = content,
 )
+
+/** As wide as a picture, so that what's beside it is in line with the rows that have one. */
+@Composable
+private fun ItemIcon(@DrawableRes icon: Int) = Box(Modifier.width(PictureSize), Alignment.Center) { AppIcon(icon) }
 
 /** Otherwise that of the field it belongs to. */
 @Composable
