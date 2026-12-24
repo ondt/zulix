@@ -6,6 +6,8 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.text.TextRange
@@ -68,16 +70,19 @@ class WidgetDraft {
         description = atEnd(saved[3])
     }
 
-    private companion object {
-        const val EDITING = "editing"
+    internal companion object {
+        val Saver = Saver<WidgetDraft, List<String>>({ it.save() }, { WidgetDraft().apply { restore(it) } })
 
-        fun atEnd(text: String) = TextFieldValue(text, TextRange(text.length))
+        private const val EDITING = "editing"
+
+        private fun atEnd(text: String) = TextFieldValue(text, TextRange(text.length))
     }
 }
 
 /** Of the message being drawn. In a feed it's kept with the feed. */
 @Composable
-internal fun rememberWidgetDraft(): WidgetDraft = LocalMessageChanges.current?.widget ?: remember { WidgetDraft() }
+internal fun rememberWidgetDraft(): WidgetDraft =
+    LocalMessageChanges.current?.widget ?: rememberSaveable(saver = WidgetDraft.Saver) { WidgetDraft() }
 
 /**
  * Focuses the question's or title's field once it shows after you started editing it. Only then: a
