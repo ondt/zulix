@@ -44,6 +44,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
@@ -65,16 +66,29 @@ import kotlin.time.Duration.Companion.milliseconds
  * keyboard can't join it with the word before it.
  */
 @Stable
-internal class EmojiFinding {
+internal class EmojiFinding(private val message: MessageText) {
     val field = TextFieldState()
+
+    private val textBefore = message.field.text.toString()
+    private val selectionBefore = message.field.selection
+
+    /** What the emoji takes the place of. A field drops its selection with the focus, so it's kept here. */
+    val selection: TextRange
+        get() = if (message.field.text.contentEquals(textBefore)) selectionBefore else message.field.selection
+
+    /** Selects that again in the message. */
+    fun restoreSelection() {
+        val selection = selection
+        if (selection != message.field.selection) message.field.edit { this.selection = selection }
+    }
 
     /** Which of what's typed finds Enter takes. */
     val mark by derivedStateOf { EnterMark(if (field.text.isBlank()) EnterMark.NONE else 0) }
 
     private var deletedAt = 0L
 
-    /** With nothing typed, deletes from [message]. Returns whether it has done all there is to do. */
-    fun onBackspace(message: MessageText): Boolean {
+    /** With nothing typed, deletes from the message. Returns whether it has done all there is to do. */
+    fun onBackspace(): Boolean {
         val now = SystemClock.uptimeMillis()
         // A key that is still held has only deleted the letters.
         val isHeld = now < deletedAt + PAUSE
@@ -82,12 +96,14 @@ internal class EmojiFinding {
             deletedAt = now
             return field.text.isEmpty()
         }
+        restoreSelection()
         message.backspace()
         return true
     }
 
-    /** Where it is among the text of [message] as that's shown. */
-    fun rangeIn(message: MessageText): IntRange = message.field.selection.max.let { it until it + field.text.length }
+    /** Where it is among the text of the message as that's shown. */
+    val range: IntRange
+        get() = message.field.selection.max.let { it until it + this.field.text.length }
 }
 
 /** In milliseconds. */
@@ -150,13 +166,13 @@ internal fun EmojiFindField(
     val label = stringResource(R.string.emoji_filter_label)
     Layout(
         {
-            InterceptPlatformTextInput(remember(finding, message) { BackspaceInterceptor { finding.onBackspace(message) } }) {
+            InterceptPlatformTextInput(remember(finding) { BackspaceInterceptor { finding.onBackspace() } }) {
                 BasicTextField(
                     finding.field,
                     Modifier.fillMaxSize().focusRequester(focus).backBeforeKeyboard(true, onBack).onPreviewKeyEvent { event ->
                         val isDown = event.type == KeyEventType.KeyDown
                         when (event.key) {
-                            Key.Backspace -> isDown && finding.onBackspace(message)
+                            Key.Backspace -> isDown && finding.onBackspace()
 
                             Key.Escape -> {
                                 if (isDown) onBack()
@@ -196,7 +212,7 @@ internal fun EmojiFindField(
     ) { measurables, constraints ->
         // Over what's typed on the cursor's line, so that a tap there moves the cursor in it.
         val result = current()
-        val range = finding.rangeIn(message)
+        val range = finding.range
         val line = result?.getLineForOffset(range.last + 1)
         val left = if (result == null || line == null) {
             0f
@@ -216,16 +232,11 @@ internal fun EmojiFindField(
 
 /** Behind the text of the message with the [layout], what's typed to find an emoji, so that it isn't taken for the message. */
 @Composable
-internal fun Modifier.markFinding(
-    finding: EmojiFinding?,
-    message: MessageText,
-    layout: () -> TextLayoutResult?,
-    scroll: ScrollState,
-): Modifier {
+internal fun Modifier.markFinding(finding: EmojiFinding?, layout: () -> TextLayoutResult?, scroll: ScrollState): Modifier {
     val color = MaterialTheme.colorScheme.secondaryContainer
     if (finding == null) return this
     return clipToBounds().drawBehind {
-        val range = finding.rangeIn(message)
+        val range = finding.range
         val result = layout() ?: return@drawBehind
         val corner = CornerRadius(4.dp.toPx())
         if (range.isEmpty() || range.last >= result.layoutInput.text.length) return@drawBehind

@@ -83,7 +83,7 @@ internal fun EmojiPictures(
     // As the text shows it, which has no layout yet.
     val text = message.field.text.toString().let { text ->
         val typed = finding?.field?.text
-        if (typed.isNullOrEmpty()) text else text.replaceRange(finding.rangeIn(message).first.let { it until it }, typed)
+        if (typed.isNullOrEmpty()) text else text.replaceRange(finding.range.first.let { it until it }, typed)
     }
     val shown = shownIn(text)
     if (shown.isEmpty()) return

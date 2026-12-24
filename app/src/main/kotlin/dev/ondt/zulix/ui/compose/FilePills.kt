@@ -183,6 +183,7 @@ internal class WrittenLook(
     private val message: MessageText,
     private val color: Color,
     private val findingColor: Color,
+    private val selectionColor: Color,
     private val emoji: EmojiInText,
     private val sizes: () -> PillSizes,
     private val finding: () -> EmojiFinding?,
@@ -190,8 +191,10 @@ internal class WrittenLook(
     override fun TextFieldBuffer.transformOutput() {
         val sizes = sizes()
         finding()?.let {
-            val range = it.rangeIn(message)
+            val range = it.range
             insert(range.first, it.field.text.toString())
+            // What's still selected for it, without the field's own mark of that. After inserting, which would stretch it.
+            addStyle(SpanStyle(background = selectionColor), it.selection.min, it.selection.max)
             if (!range.isEmpty()) addStyle(SpanStyle(findingColor), range.first, range.last + 1)
         }
         val text = asCharSequence()

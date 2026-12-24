@@ -25,6 +25,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButtonDefaults
@@ -232,16 +233,17 @@ fun MessageBox(
         keyboard?.show()
     }
 
-    /** The message is as it was, with the keyboard as it is. */
-    fun stopFinding() {
-        if (state.finding == null) return
-        // At once, as the next key is for the message.
-        if (room.hasKeyboard) focus.requestFocus() else staysClosed = true
+    /** The message is as it was, with the keyboard as it is, or without it where something else [takesItsPlace]. */
+    fun stopFinding(takesItsPlace: Boolean = false) {
+        val finding = state.finding ?: return
+        finding.restoreSelection()
+        // At once, as the next key is for the message. That opens the keyboard again if it's on its way out.
+        if (room.hasKeyboard && !takesItsPlace) focus.requestFocus() else staysClosed = true
         state.finding = null
     }
 
     fun toggleTray() {
-        stopFinding()
+        stopFinding(takesItsPlace = true)
         if (state.hasTray) {
             state.closeTray(toKeyboard = true)
             openKeyboard()
@@ -260,12 +262,12 @@ fun MessageBox(
             return
         }
         state.closeTray(toKeyboard = true)
-        state.finding = EmojiFinding()
+        state.finding = EmojiFinding(message)
     }
 
     fun pickEmoji(it: Emoji) {
-        if (state.finding == null) return
-        message.insertEmoji(it)
+        val selection = state.finding?.selection ?: return
+        message.insertEmoji(it, selection.min, selection.max)
         stopFinding()
     }
 
@@ -350,7 +352,7 @@ fun MessageBox(
     fun use(tool: Tool) {
         // The tray is still on its way out as an edit is being saved.
         if (use.isReadOnly) return
-        stopFinding()
+        stopFinding(takesItsPlace = tool == Tool.PREVIEW)
         if (tool.format != null) {
             val before = text.writing
             val after = before.format(tool.format)
@@ -546,6 +548,7 @@ fun MessageBox(
         field = {
             val primary = MaterialTheme.colorScheme.primary
             val findingColor = MaterialTheme.colorScheme.onSecondaryContainer
+            val selectionColor = LocalTextSelectionColors.current.backgroundColor
             var layout by remember { mutableStateOf<(() -> TextLayoutResult?)?>(null) }
             var width by remember { mutableIntStateOf(0) }
             val sizes = rememberPillSizes(typed, width)
@@ -620,12 +623,12 @@ fun MessageBox(
                             }
                         },
                         cursorBrush = SolidColor(if (left < 0) MaterialTheme.colorScheme.error else primary),
-                        outputTransformation = remember(message, primary, findingColor, emojiInText) {
-                            WrittenLook(message, primary, findingColor, emojiInText, { latestSizes }) { state.finding }
+                        outputTransformation = remember(message, primary, findingColor, selectionColor, emojiInText) {
+                            WrittenLook(message, primary, findingColor, selectionColor, emojiInText, { latestSizes }) { state.finding }
                         },
                         scrollState = scroll,
                         decorator = { field ->
-                            Box(Modifier.padding(padding).markFinding(state.finding, message, { layout?.invoke() }, scroll)) {
+                            Box(Modifier.padding(padding).markFinding(state.finding, { layout?.invoke() }, scroll)) {
                                 field()
                                 EmojiPictures(
                                     message,
@@ -699,7 +702,7 @@ fun MessageBox(
                     R.drawable.ic_symbol_match_case,
                     stringResource(R.string.compose_formatting),
                     {
-                        stopFinding()
+                        stopFinding(takesItsPlace = true)
                         state.openTray(ToolTab.FORMAT)
                         keyboard?.hide()
                     },
@@ -746,7 +749,7 @@ fun MessageBox(
             if (left <= SHOWN_FROM) LengthNote(left)
             PartVisibility(hasRow) {
                 FormatRow(tools.getValue(ToolTab.FORMAT), text, { use(it) }) {
-                    stopFinding()
+                    stopFinding(takesItsPlace = true)
                     state.openTray(ToolTab.FORMAT)
                     keyboard?.hide()
                 }
