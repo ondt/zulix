@@ -205,7 +205,8 @@ fun MessageBox(
     val isPreviewing = state.preview != null
     val turn = rememberPreviewTurn(state.preview)
     val suggesting = rememberSuggesting(text, state, realm, suggestions)
-    val suggested = suggesting.shown.takeUnless { use.isReadOnly || isPreviewing || state.finding != null }
+    val canSuggest = !use.isReadOnly && !isPreviewing && state.finding == null
+    val suggested = suggesting.shown.takeIf { canSuggest }
     var lines by remember { mutableIntStateOf(1) }
     var asksForLink by remember { mutableStateOf(false) }
     var showsEmojiSheet by remember { mutableStateOf(false) }
@@ -306,10 +307,14 @@ fun MessageBox(
         }
     }
 
-    /** What Enter does while a suggestion is marked. Returns whether one was. */
-    fun pickMarked(): Boolean {
-        val (query, marked) = suggesting.takeIf { suggested != null }?.marked() ?: return false
-        pickSuggestion(query, marked)
+    /** Whether Enter has something else to do here than what it does in a message. */
+    fun hasUseForEnter() = canSuggest && (suggesting.marked() != null || suggesting.isAtLanguage)
+
+    /** Takes the marked suggestion, or goes on to the code after its language. Returns whether there was either. */
+    fun useEnter(): Boolean {
+        if (!hasUseForEnter()) return false
+        val marked = suggesting.marked()
+        if (marked == null) text.goToCode() else pickSuggestion(marked.first, marked.second)
         message.pickedNow()
         return true
     }
@@ -338,11 +343,16 @@ fun MessageBox(
             val before = text.writing
             val after = before.format(tool.format)
             text.write(after)
+            val isNew = after.text.length > before.text.length + INLINE_CODE
             // For its language.
-            if (tool.format == Format.CODE && after.start == after.end &&
-                after.text.length > before.text.length + INLINE_CODE
-            ) {
-                state.asksToGoOn = true
+            val asksForLanguage = tool.format == Format.CODE && after.start == after.end && isNew
+            if (asksForLanguage) state.asksToGoOn = true
+            // A new block without its text, or without the spoiler's header, needs the keyboard next.
+            val isBlock = tool.format == Format.QUOTE || tool.format == Format.MATH
+            val waitsForText = asksForLanguage || (isNew && (tool.format == Format.SPOILER || (isBlock && before.start == before.end)))
+            if (waitsForText && state.hasTray) {
+                state.closeTray(toKeyboard = true)
+                openKeyboard()
             }
             return
         }
@@ -530,11 +540,11 @@ fun MessageBox(
                 ScrollState(if (message.blocks > 0) Int.MAX_VALUE else 0)
             }
             val scope = rememberCoroutineScope()
-            val pickOnEnter by rememberUpdatedState {
+            val takesEnter by rememberUpdatedState {
                 // The text can't change again while it's being changed.
-                (suggested != null && suggesting.marked() != null).also { if (it) scope.launch { pickMarked() } }
+                hasUseForEnter().also { if (it) scope.launch { useEnter() } }
             }
-            val help = remember(message) { WritingHelp(message) { pickOnEnter() } }
+            val help = remember(message) { WritingHelp(message) { takesEnter() } }
             val realmNow by rememberUpdatedState(realm)
             val addFiles by rememberUpdatedState(onAddFiles)
             val receiver = remember(message, help) { PasteReceiver(message, help, { realmNow }, scope) { addFiles(it) } }
@@ -553,7 +563,7 @@ fun MessageBox(
                         .onPreviewKeyEvent { event ->
                             val isEnter = event.key == Key.Enter || event.key == Key.NumPadEnter
                             (isEnter && message.isEnterForPick(event.nativeKeyEvent.downTime)) ||
-                                (suggested != null && suggesting.takeKey(event, isAboveField = !isExpanded, ::pickMarked)) ||
+                                (canSuggest && suggesting.takeKey(event, isAboveField = !isExpanded, ::useEnter)) ||
                                 text.takeKey(event, entersSend, ::use, ::send) { use.isReadOnly }
                         }
                         .semantics {
@@ -571,7 +581,7 @@ fun MessageBox(
                     onKeyboardAction = { default ->
                         if (!entersSend) {
                             default()
-                        } else if (!message.isEnterForPick() && !pickMarked()) {
+                        } else if (!message.isEnterForPick() && !useEnter()) {
                             send()
                         }
                     },

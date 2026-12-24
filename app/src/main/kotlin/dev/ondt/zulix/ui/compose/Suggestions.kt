@@ -1,6 +1,7 @@
 package dev.ondt.zulix.ui.compose
 
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -56,6 +57,7 @@ import dev.ondt.zulix.ui.components.EnterMark
 import dev.ondt.zulix.ui.components.FoundList
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.PresenceDot
+import dev.ondt.zulix.ui.components.isPlainEnter
 import dev.ondt.zulix.ui.components.pillFieldColor
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.content.ContentDirectory
@@ -193,15 +195,19 @@ internal class Suggesting(private val text: TextFieldState, private val state: M
         return Suggested(query, kept + (list - kept.toSet()), if (before.mark.index < list.size) before.mark else EnterMark())
     }
 
-    /** Whether [event] of a real keyboard was for them. [pickMarked] returns whether one was marked. */
-    fun takeKey(event: KeyEvent, isAboveField: Boolean, pickMarked: () -> Boolean): Boolean {
-        val shown = shown ?: return false
-        if (event.key == Key.Escape && event.type == KeyEventType.KeyDown) {
+    /** Whether [event] of a real keyboard was for them, or for the language of a code block. [onEnter] returns whether Enter was. */
+    fun takeKey(event: KeyEvent, isAboveField: Boolean, onEnter: () -> Boolean): Boolean {
+        val shown = shown
+        if (shown != null && event.key == Key.Escape && event.type == KeyEventType.KeyDown) {
             close()
             return true
         }
-        return shown.mark.takeKey(event, shown.list.size, isAboveField, pickMarked)
+        if (shown?.mark?.takeKey(event, shown.list.size, isAboveField, onEnter) == true) return true
+        return event.isPlainEnter && isAtLanguage && onEnter()
     }
+
+    /** Whether the cursor is where a code block's language goes. */
+    val isAtLanguage: Boolean get() = query()?.kind == Query.Kind.LANGUAGE
 
     /** The one that Enter takes, for what's typed now: the last letter may be newer than what's [shown]. */
     fun marked(): Pair<Query, Suggestion>? {
@@ -219,7 +225,7 @@ internal class Suggesting(private val text: TextFieldState, private val state: M
 internal fun isMissing(text: CharSequence, query: Query, best: Suggestion): Boolean {
     val typed = text.substring(query.start, query.end)
     return when (best) {
-        is Suggestion.Language -> query.text.isNotEmpty() && (typed != best.insertion.trimEnd() || best.closing.isNotEmpty())
+        is Suggestion.Language -> query.text.isNotBlank() && (typed != best.insertion.trimEnd() || best.closing.isNotEmpty())
         is Suggestion.AnEmoji -> typed != best.insertion.trimEnd()
         Suggestion.Time -> !typed.endsWith('>')
         else -> true
@@ -246,8 +252,15 @@ internal fun SuggestionList(
     modifier: Modifier = Modifier,
 ) = Column(modifier) {
     val (query, list) = suggested.query to suggested.list
-    val isSilent = query.kind == Query.Kind.SILENT_MENTION
-    if (isSilent && isAboveField) SilentNote(Modifier.padding(bottom = 8.dp))
+    val note = when {
+        query.kind == Query.Kind.SILENT_MENTION -> R.string.suggest_silent
+
+        // The list doesn't have them all.
+        query.kind == Query.Kind.LANGUAGE && query.text.isBlank() -> R.string.suggest_type_language
+
+        else -> null
+    }
+    if (note != null && isAboveField) ListNote(note, Modifier.padding(bottom = 8.dp))
     FoundList(
         list,
         query.text,
@@ -256,12 +269,12 @@ internal fun SuggestionList(
         isAboveField,
         Modifier.weight(1f, fill = false),
     ) { suggestion, takesEnter -> SuggestionRow(suggestion, query.text, realm, data, takesEnter) { onPick(suggestion) } }
-    if (isSilent && !isAboveField) SilentNote(Modifier.padding(top = 8.dp))
+    if (note != null && !isAboveField) ListNote(note, Modifier.padding(top = 8.dp))
 }
 
 @Composable
-private fun SilentNote(modifier: Modifier) = Text(
-    stringResource(R.string.suggest_silent),
+private fun ListNote(@StringRes text: Int, modifier: Modifier) = Text(
+    stringResource(text),
     modifier.padding(start = 8.dp),
     color = MaterialTheme.colorScheme.onSurfaceVariant,
     style = MaterialTheme.typography.bodySmall,

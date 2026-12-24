@@ -107,6 +107,11 @@ class EnterMark(start: Int = 0) {
     }
 }
 
+/** Whether it's Enter alone, pressed and not held. */
+internal val KeyEvent.isPlainEnter: Boolean
+    get() = (key == Key.Enter || key == Key.NumPadEnter) && type == KeyEventType.KeyDown && nativeKeyEvent.repeatCount == 0 &&
+        !isShiftPressed && !isCtrlPressed && !isAltPressed && !isMetaPressed
+
 /** In milliseconds. */
 internal const val ENTER_PAUSE = 500L
 

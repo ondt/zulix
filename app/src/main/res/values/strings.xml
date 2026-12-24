@@ -900,6 +900,7 @@
     <string name="suggest_me">Action message</string>
     <string name="suggest_poll">Create a poll</string>
     <string name="suggest_todo">Create a collaborative to-do list</string>
+    <string name="suggest_type_language">Type to find a language</string>
     <string name="suggest_no_highlighting">No highlighting</string>
     <string name="suggest_default">Default</string>
     <string name="suggest_time">Mention a time-zone-aware time</string>

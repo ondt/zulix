@@ -87,7 +87,9 @@ fun TextFieldState.complete(query: Query, suggestion: Suggestion) = edit {
     val closing = suggestion.closing.replace(FENCE_MARK, text.substring(0, query.start).trimEnd().takeLast(FENCE_LENGTH))
     val written = before + suggestion.insertion
     replace(query.start, query.end, written + closing)
-    val end = query.start + written.length
+    // On to the code of a block that's there already.
+    val isInBlock = suggestion is Suggestion.Language && closing.isEmpty()
+    val end = (query.start + written.length).let { if (isInBlock && it < length && charAt(it) == '\n') it + 1 else it }
     val placeholder = suggestion.placeholder
     selection =
         if (placeholder.isEmpty()) {
@@ -97,6 +99,14 @@ fun TextFieldState.complete(query: Query, suggestion: Suggestion) = edit {
                 TextRange(it, it + placeholder.length)
             }
         }
+}
+
+/** From the end of a code block's first line to the code, which starts on a line of its own. */
+internal fun TextFieldState.goToCode() = edit {
+    val at = selection.max
+    val isLineFree = at < length && charAt(at) == '\n' && (at + 1 == length || charAt(at + 1) == '\n')
+    if (!isLineFree) replace(at, at, "\n")
+    selection = TextRange(at + 1)
 }
 
 private const val FENCE_LENGTH = 3
