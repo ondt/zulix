@@ -232,34 +232,42 @@ private fun EmojiPicker(realm: RealmState, yours: Set<Emoji>, choices: EmojiChoi
 /** For the names of emoji, which aren't words that the keyboard knows. Enter takes the first one found. */
 internal val EmojiNameKeyboard = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Done)
 
-/** The same above the field that finds an emoji for a message. */
+/**
+ * The same above the pill of a message box, for what's typed in its text. That's in the pill, or above the picker where it
+ * takes the whole page: then [isAboveField] is false.
+ */
 @Composable
-internal fun EmojiPickerAbove(realm: RealmState, choices: EmojiChoices, finding: EmojiFinding, onPick: (Emoji) -> Unit) =
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val typed = finding.field.text.toString()
-        val columns = columnsFor(maxWidth)
-        var named by remember { mutableStateOf<Emoji?>(null) }
-        LaunchedEffect(choices, columns) { choices.load(columns) }
-        LaunchedEffect(typed) { named = null }
-        val picker = Picker(realm, emptySet(), onPick, onShowName = { named = it })
-        val grid = rememberLazyGridState()
-        // The next touch or scroll takes the name of the one that was held away.
-        val untilTouched = Modifier.pointerInput(Unit) {
-            awaitEachGesture {
-                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                named = null
-            }
+internal fun EmojiPickerAbove(
+    realm: RealmState,
+    choices: EmojiChoices,
+    finding: EmojiFinding,
+    isAboveField: Boolean,
+    onPick: (Emoji) -> Unit,
+) = BoxWithConstraints(Modifier.fillMaxSize()) {
+    val typed = finding.field.text.toString()
+    val columns = columnsFor(maxWidth)
+    var named by remember { mutableStateOf<Emoji?>(null) }
+    LaunchedEffect(choices, columns) { choices.load(columns) }
+    LaunchedEffect(typed) { named = null }
+    val picker = Picker(realm, emptySet(), onPick, onShowName = { named = it })
+    val grid = rememberLazyGridState()
+    // The next touch or scroll takes the name of the one that was held away.
+    val untilTouched = Modifier.pointerInput(Unit) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            named = null
         }
-        ServerContentView(choices.sections, Modifier.fillMaxSize().then(untilTouched)) {
-            if (typed.isBlank()) {
-                EmojiCatalog(it, grid, picker)
-            } else {
-                FoundEmoji(remember(it, typed) { it.find(typed) }, typed, finding.mark, realm, onPick, isAboveField = true)
-            }
-        }
-        // Not over the emoji, which are few here.
-        EmojiName(named, realm, Modifier.align(Alignment.TopCenter), onDone = { named = null })
     }
+    ServerContentView(choices.sections, Modifier.fillMaxSize().then(untilTouched)) {
+        if (typed.isBlank()) {
+            EmojiCatalog(it, grid, picker)
+        } else {
+            FoundEmoji(remember(it, typed) { it.find(typed) }, typed, finding.mark, realm, onPick, isInBox = true, isAboveField)
+        }
+    }
+    // Not over the emoji, which are few here.
+    EmojiName(named, realm, Modifier.align(Alignment.TopCenter), onDone = { named = null })
+}
 
 /** What was [found] for what's [typed], in the rows that a message's suggestions have. */
 @Composable
@@ -269,10 +277,12 @@ private fun FoundEmoji(
     mark: EnterMark,
     realm: RealmState,
     onPick: (Emoji) -> Unit,
+    /** Of a message, rather than in a sheet. */
+    isInBox: Boolean = false,
     isAboveField: Boolean = false,
 ) = Box(
-    // As wide as the field, and below the line that's above it all.
-    if (isAboveField) {
+    // As wide as the pill, and below the line that's above it all.
+    if (isInBox) {
         Modifier.fillMaxSize().padding(horizontal = 8.dp).padding(top = 8.dp)
     } else {
         Modifier.fillMaxSize().padding(horizontal = SheetMargin)

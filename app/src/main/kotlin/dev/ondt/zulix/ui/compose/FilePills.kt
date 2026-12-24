@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.text.input.TextFieldBuffer
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.insert
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -161,13 +162,24 @@ internal fun rememberPillSizes(text: TextStyle, width: Int): PillSizes {
 }
 
 /**
- * Shows mentions and links in [color] while they're written, and leaves room for the files and emoji. It reads their
- * [sizes] as state, since a field with another look starts its input again, which opens the keyboard.
+ * Shows mentions and links in [color] while they're written, leaves room for the files and emoji, and has what's typed to
+ * find an emoji at the cursor. It reads their [sizes] and that as state, since a field with another look starts its input
+ * again, which opens the keyboard.
  */
-internal class WrittenLook(private val message: MessageText, private val color: Color, private val sizes: () -> PillSizes) :
-    OutputTransformation {
+internal class WrittenLook(
+    private val message: MessageText,
+    private val color: Color,
+    private val findingColor: Color,
+    private val sizes: () -> PillSizes,
+    private val finding: () -> EmojiFinding?,
+) : OutputTransformation {
     override fun TextFieldBuffer.transformOutput() {
         val sizes = sizes()
+        finding()?.let {
+            val range = it.rangeIn(message)
+            insert(range.first, it.field.text.toString())
+            if (!range.isEmpty()) addStyle(SpanStyle(findingColor), range.first, range.last + 1)
+        }
         val text = asCharSequence()
         for (match in NAMED.findAll(text)) addStyle(SpanStyle(color), match.range.first, match.range.last + 1)
         for (index in text.indices) {
