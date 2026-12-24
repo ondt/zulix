@@ -1,6 +1,5 @@
 package dev.ondt.zulix.ui.components
 
-import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -9,11 +8,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonGroupDefaults
@@ -95,7 +92,15 @@ fun <T> ChoiceGroup(
             ifTooWide()
         } else {
             Column(Modifier.selectableGroup()) {
-                for ((choice, label) in choices) RadioRow(label, choice == chosen, icon?.invoke(choice)) { onChoose(choice) }
+                for ((choice, label) in choices) {
+                    PlainChoice(
+                        label,
+                        choice == chosen,
+                        { onChoose(choice) },
+                        icon = icon?.invoke(choice),
+                        contentPadding = NoSidePadding,
+                    )
+                }
             }
         }
         return@BoxWithConstraints
@@ -136,14 +141,3 @@ fun <T> ChoiceGroup(
 
 /** Less than Material's 16, so that four labels fit beside each other on a phone. */
 private val ButtonPadding = 13.dp
-
-@Composable
-private fun RadioRow(label: String, isChosen: Boolean, @DrawableRes icon: Int?, onChoose: () -> Unit) = Row(
-    Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(isChosen, role = Role.RadioButton, onClick = onChoose),
-    horizontalArrangement = Arrangement.spacedBy(12.dp),
-    verticalAlignment = Alignment.CenterVertically,
-) {
-    RadioButton(isChosen, onClick = null)
-    if (icon != null) AppIcon(icon, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-    Text(label, Modifier.padding(vertical = 4.dp), style = MaterialTheme.typography.bodyLarge)
-}

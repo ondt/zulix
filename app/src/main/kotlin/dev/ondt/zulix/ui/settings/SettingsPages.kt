@@ -4,16 +4,11 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -24,9 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -51,7 +44,8 @@ import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.GroupSwitch
-import dev.ondt.zulix.ui.components.RowAlignment
+import dev.ondt.zulix.ui.components.NoSidePadding
+import dev.ondt.zulix.ui.components.PlainChoice
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.home.ChannelAction
 import dev.ondt.zulix.ui.home.ChannelTouch
@@ -476,23 +470,10 @@ private fun <T> DialogChoiceRow(
     var chosen by rememberSaveable { mutableIntStateOf(choices.indexOf(selected)) }
     ChoiceDialog(title, isChanged = choices[chosen] != selected, { onSelect(choices[chosen]) }, { isChoosing = false }) {
         Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
-            choices.forEachIndexed { index, choice -> ChoiceRow(name(choice), index == chosen, summary(choice)) { chosen = index } }
+            choices.forEachIndexed { index, choice ->
+                PlainChoice(name(choice), index == chosen, { chosen = index }, summary = summary(choice), contentPadding = NoSidePadding)
+            }
         }
-    }
-}
-
-/** One of the choices in a dialog. */
-@Composable
-private fun ChoiceRow(title: String, isSelected: Boolean, summary: String?, onSelect: () -> Unit) = Row(
-    Modifier.fillMaxWidth().selectable(isSelected, role = Role.RadioButton, onClick = onSelect).heightIn(min = 48.dp)
-        .padding(vertical = 4.dp),
-    horizontalArrangement = Arrangement.spacedBy(12.dp),
-    verticalAlignment = RowAlignment,
-) {
-    RadioButton(isSelected, onClick = null)
-    Column(Modifier.weight(1f)) {
-        Text(title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-        summary?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
 

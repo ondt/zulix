@@ -9,7 +9,6 @@ import androidx.browser.auth.AuthTabIntent
 import androidx.browser.customtabs.CustomTabsClient
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,7 +21,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -59,6 +57,7 @@ import dev.ondt.zulix.data.LoginRepository
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.FormField
 import dev.ondt.zulix.ui.components.MainButton
+import dev.ondt.zulix.ui.components.NoSidePadding
 import dev.ondt.zulix.ui.components.PlainSwitch
 import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.SecretField
@@ -66,10 +65,10 @@ import dev.ondt.zulix.ui.components.ServerRequest
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.TextActionInset
 import dev.ondt.zulix.ui.components.errorMessage
-import javax.inject.Inject
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import javax.inject.Inject
 
 data class LoginUiState(val server: ServerSettings? = null, val isBusy: Boolean = false, val error: Throwable? = null)
 
@@ -307,7 +306,7 @@ private fun BrowserMethods(
             { isPrivate = it },
             summary = stringResource(R.string.login_private_help),
             // The page has its own margins.
-            contentPadding = PaddingValues(vertical = ListItemDefaults.ContentPadding.calculateTopPadding()),
+            contentPadding = NoSidePadding,
         )
     }
 }

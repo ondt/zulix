@@ -1,7 +1,11 @@
 package dev.ondt.zulix.ui.components
 
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -10,11 +14,13 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 
 // The rows of Material's lists on whatever is behind them, for sheets and dialogs. On a page they're in groups: GroupRow.
 
@@ -109,18 +115,29 @@ fun PlainChoice(
     summary: String? = null,
     isEnabled: Boolean = true,
 ) = ListItem(
+    @DrawableRes icon: Int? = null,
+    contentPadding: PaddingValues = ListItemDefaults.ContentPadding,
     isSelected,
     onSelect,
     modifier,
     isEnabled,
-    leadingContent = { RadioButton(isSelected, onClick = null, enabled = isEnabled) },
+    leadingContent = {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            RadioButton(isSelected, onClick = null, enabled = isEnabled)
+            if (icon != null) AppIcon(icon)
+        }
+    },
     supportingContent = summary?.let { { Text(it) } },
     verticalAlignment = RowAlignment,
     shapes = plainShapes(),
     colors = plainColors(),
 ) { Text(title) }
+    contentPadding = contentPadding,
 
 /** The radio button or the checkbox says what's chosen; the row stays as it is. */
+/** For rows in what has margins of its own, such as a dialog. */
+val NoSidePadding @Composable get() = PaddingValues(vertical = ListItemDefaults.ContentPadding.calculateTopPadding())
+
 @Composable
 private fun plainShapes() = ListItemDefaults.shapes().let { it.copy(selectedShape = it.shape) }
 
