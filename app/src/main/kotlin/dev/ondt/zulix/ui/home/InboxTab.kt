@@ -166,7 +166,9 @@ internal fun InboxTab(
     onNavigate: (Screen) -> Unit,
     onOpenView: (HomeView) -> Unit,
     viewModel: HomeViewModel = hiltViewModel(),
+    indent: InboxIndentViewModel = hiltViewModel(),
 ) {
+    val isIndented by indent.isOn.collectAsStateWithLifecycle()
     val found by viewModel.foundInbox.collectAsStateWithLifecycle()
     val inbox = found?.inbox ?: state.inbox
     // Each text's from the top, and the whole list where it was left.
@@ -197,7 +199,7 @@ internal fun InboxTab(
                 )
             }
             items(if (isFolded) emptyList() else inbox.direct, key = { "c" + it.conversation.key() }, contentType = { "row" }) { row ->
-                InboxRow(row, state.realm, animatedRow(), { viewModel.markRead(listOf(row)) }) {
+                InboxRow(row, state.realm, isIndented, animatedRow(), { viewModel.markRead(listOf(row)) }) {
                     onNavigate(row.conversation.toScreen())
                 }
             }
@@ -222,7 +224,7 @@ internal fun InboxTab(
                     )
                 }
                 items(topics, key = { "c" + it.conversation.key() }, contentType = { "row" }) { row ->
-                    InboxRow(row, state.realm, animatedRow(), { viewModel.markRead(listOf(row)) }) {
+                    InboxRow(row, state.realm, isIndented, animatedRow(), { viewModel.markRead(listOf(row)) }) {
                         onNavigate(row.conversation.toScreen())
                     }
                 }
@@ -419,7 +421,14 @@ private fun FoldArrow(isFolded: Boolean, onFold: (() -> Unit)?, isSpoken: Boolea
 }
 
 @Composable
-private fun InboxRow(row: ConversationRow, realm: RealmState, modifier: Modifier, onMarkRead: () -> Unit, onClick: () -> Unit) {
+private fun InboxRow(
+    row: ConversationRow,
+    realm: RealmState,
+    isIndented: Boolean,
+    modifier: Modifier,
+    onMarkRead: () -> Unit,
+    onClick: () -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     Row(
         modifier.fillMaxWidth().background(colors.surfaceContainer).lineBelow(colors.surface).clickable(onClick = onClick)
@@ -437,7 +446,7 @@ private fun InboxRow(row: ConversationRow, realm: RealmState, modifier: Modifier
                 Spacer(Modifier.width(InboxPictureGap))
             }
 
-            is Conversation.Topic -> Unit
+            is Conversation.Topic -> if (isIndented) Spacer(Modifier.width(InboxPicture + InboxPictureGap))
         }
         Text(
             conversationNameText(row.conversation, realm),
@@ -467,7 +476,7 @@ private fun Modifier.lineBelow(color: Color) = drawBehind {
     drawRect(color, Offset(0f, size.height - height), Size(size.width, height))
 }
 
-/** Before the name of a channel or of people. Topics have none and start at the margin. */
+/** Before the name of a channel or of people. Topics have none and start at the margin, or where the names do with [InboxIndent]. */
 private val InboxPicture = 24.dp
 
 private val InboxPictureGap = 8.dp

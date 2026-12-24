@@ -54,6 +54,7 @@ import dev.ondt.zulix.ui.compose.isReordered
 import dev.ondt.zulix.ui.home.ChannelAction
 import dev.ondt.zulix.ui.home.ChannelTouch
 import dev.ondt.zulix.ui.home.ChannelTouches
+import dev.ondt.zulix.ui.home.InboxIndentViewModel
 import dev.ondt.zulix.ui.search.SearchLookViewModel
 import dev.ondt.zulix.ui.search.SearchResults
 import dev.ondt.zulix.ui.search.SearchStart
@@ -168,6 +169,7 @@ fun AppSettingsScreen(
     onNavigate: (Screen) -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
     channelSquares: ChannelSquaresViewModel = hiltViewModel(),
+    inboxIndent: InboxIndentViewModel = hiltViewModel(),
     messageFonts: MessageFontViewModel = hiltViewModel(),
     feedLooks: FeedLookViewModel = hiltViewModel(),
     resolvedChecks: ResolvedCheckViewModel = hiltViewModel(),
@@ -182,6 +184,7 @@ fun AppSettingsScreen(
     val searchResults by searchLooks.results.collectAsStateWithLifecycle()
     val launcherIcon by launcherIcons.chosen.collectAsStateWithLifecycle()
     val resolvedCheck by resolvedChecks.place.collectAsStateWithLifecycle()
+    val isInboxIndented by inboxIndent.isOn.collectAsStateWithLifecycle()
     val hasChannelSquares by channelSquares.isOn.collectAsStateWithLifecycle()
     val messageFont by messageFonts.chosen.collectAsStateWithLifecycle()
     val feedLook by feedLooks.chosen.collectAsStateWithLifecycle()
@@ -195,6 +198,8 @@ fun AppSettingsScreen(
         desktopMarkReadOnScroll,
         hasChannelSquares,
         channelSquares::set,
+        isInboxIndented,
+        inboxIndent::set,
         messageFont == MessageFont.SOURCE_SANS,
         messageFonts::setSourceSans,
         feedLook,
@@ -223,6 +228,8 @@ fun AppSettingsContent(
     desktopMarkReadOnScroll: MarkReadOnScroll? = null,
     hasChannelSquares: Boolean = true,
     onSetChannelSquares: (Boolean) -> Unit = {},
+    isInboxIndented: Boolean = false,
+    onSetInboxIndented: (Boolean) -> Unit = {},
     hasSourceSans: Boolean = false,
     onSetSourceSans: (Boolean) -> Unit = {},
     feedLook: FeedLook = FeedLook.MESSAGES,
@@ -260,6 +267,12 @@ fun AppSettingsContent(
             hasChannelSquares,
             onSetChannelSquares,
             summary = stringResource(R.string.settings_channel_squares_summary),
+        )
+        GroupSwitch(
+            stringResource(R.string.settings_inbox_indent),
+            isInboxIndented,
+            onSetInboxIndented,
+            summary = stringResource(R.string.settings_inbox_indent_summary),
         )
         GroupSwitch(
             stringResource(R.string.settings_source_sans),

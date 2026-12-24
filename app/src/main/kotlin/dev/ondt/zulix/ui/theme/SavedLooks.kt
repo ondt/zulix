@@ -4,6 +4,7 @@ import dev.ondt.zulix.ui.channel.ResolvedChecks
 import dev.ondt.zulix.ui.components.ChannelSquares
 import dev.ondt.zulix.ui.compose.ComposeSettings
 import dev.ondt.zulix.ui.feed.MessageMenu
+import dev.ondt.zulix.ui.home.InboxIndent
 import dev.ondt.zulix.ui.search.SearchLooks
 import kotlinx.coroutines.joinAll
 import javax.inject.Inject
@@ -16,6 +17,7 @@ import javax.inject.Singleton
 @Singleton
 class SavedLooks @Inject constructor(
     squares: ChannelSquares,
+    indent: InboxIndent,
     fonts: MessageFonts,
     feeds: FeedLooks,
     checks: ResolvedChecks,
@@ -24,7 +26,7 @@ class SavedLooks @Inject constructor(
     menu: MessageMenu,
 ) {
     private val loading =
-        listOf(squares.loading, fonts.loading, feeds.loading, checks.loading, searches.loading, box.loading, menu.loading)
+        listOf(squares.loading, indent.loading, fonts.loading, feeds.loading, checks.loading, searches.loading, box.loading, menu.loading)
 
     val areRead: Boolean get() = loading.all { it.isCompleted }
 
