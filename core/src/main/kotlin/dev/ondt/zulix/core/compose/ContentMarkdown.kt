@@ -10,26 +10,34 @@ import dev.ondt.zulix.core.session.RealmState
 fun RealmState.contentMarkdown(blocks: List<Block>, realmUrl: String): String = ContentWriter(this, realmUrl).write(blocks).trim('\n')
 
 private class ContentWriter(private val realm: RealmState, private val realmUrl: String) {
-    fun write(blocks: List<Block>, between: String = "\n\n"): String = blocks.map(::write).filter { it.isNotBlank() }.joinToString(between)
+    fun write(blocks: List<Block>, between: String = "\n\n", isInList: Boolean = false): String =
+        blocks.map { write(it, isInList) }.filter { it.isNotBlank() }.joinToString(between)
 
-    private fun write(block: Block): String = when (block) {
+    /**
+     * The server knows a fence only at the start of a line. What's [isInList] is indented, so quotes and code have their
+     * older form there. Math blocks and spoilers have none, and never are in a list.
+     */
+    private fun write(block: Block, isInList: Boolean): String = when (block) {
         is Block.Paragraph -> writeText(block.inlines)
 
         is Block.Heading -> "#".repeat(block.level) + " " + writeText(block.inlines)
 
-        is Block.Code -> fenced(block.language.orEmpty(), block.text)
+        is Block.Code -> if (isInList) block.text.prefixed("    ") else fenced(block.language.orEmpty(), block.text)
 
         is Block.MathBlock -> fenced("math", block.tex)
 
-        is Block.Quote -> fenced("quote", write(block.blocks))
+        is Block.Quote ->
+            if (isInList) write(block.blocks, isInList = true).prefixed("> ") else fenced("quote", write(block.blocks))
 
         is Block.Spoiler -> fenced("spoiler " + write(block.header).replace('\n', ' '), write(block.content))
 
         is Block.ItemList -> {
-            val between = if (block.loose) "\n\n" else "\n"
+            val between = if (block.loose || block.hasQuoteOrCode) "\n\n" else "\n"
             block.items.withIndex().joinToString(between) { (index, item) ->
                 val marker = if (block.start == null) "* " else "${block.start + index}. "
-                marker + write(item, between).replace("\n", "\n  ")
+                // Right behind the marker, code would be text.
+                val start = if (item.firstOrNull() is Block.Code) "\n" else ""
+                marker + (start + write(item, between, isInList = true)).replace("\n", "\n  ")
             }
         }
 
@@ -43,6 +51,12 @@ private class ContentWriter(private val realm: RealmState, private val realmUrl:
 
         is Block.LinkPreview -> ""
     }
+
+    /** They end only at an empty line, also at the end of an item. */
+    private val Block.ItemList.hasQuoteOrCode: Boolean
+        get() = items.any { item -> item.any { it is Block.Quote || it is Block.Code || (it is Block.ItemList && it.hasQuoteOrCode) } }
+
+    private fun String.prefixed(start: String) = lines().joinToString("\n") { start + it }
 
     /** In more backquotes than anything in it. */
     private fun fenced(start: String, content: String): String {
