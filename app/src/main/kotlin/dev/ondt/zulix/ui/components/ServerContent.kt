@@ -20,8 +20,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.session.ConnectionStatus
@@ -133,8 +137,7 @@ fun <T : Any> ServerContentView(
     val value = from.value
     val error = from.error
     when {
-        value != null -> Column(modifier) {
-            Column(Modifier.weight(1f, fill = false)) { content(value) }
+        value != null -> AboveNote(modifier, { content(value) }) {
             if (error != null) {
                 Box(if (isCompact) Modifier else Modifier.navigationBarsPadding()) {
                     RefreshFailed(error, from::load, isRetrying = from.isLoading)
@@ -162,6 +165,28 @@ fun <T : Any> ServerContentView(
             action = stringResource(R.string.retry),
             onAction = from::load,
         )
+    }
+}
+
+/**
+ * [content] with [note] below it, for which it leaves room. A column with a weight on [content] would do the same, but
+ * inside something that scrolls, where the height has no limit, a column gives what has a weight no height at all.
+ */
+@Composable
+private fun AboveNote(modifier: Modifier, content: @Composable () -> Unit, note: @Composable () -> Unit) = Layout(
+    {
+        Column { content() }
+        Column { note() }
+    },
+    modifier,
+) { (above, below), constraints ->
+    val loose = constraints.copy(minWidth = 0, minHeight = 0)
+    val noteNow = below.measure(loose)
+    val contentNow = above.measure(loose.offset(vertical = -noteNow.height))
+    val width = constraints.constrainWidth(maxOf(contentNow.width, noteNow.width))
+    layout(width, constraints.constrainHeight(contentNow.height + noteNow.height)) {
+        contentNow.placeRelative(0, 0)
+        noteNow.placeRelative(0, contentNow.height)
     }
 }
 
