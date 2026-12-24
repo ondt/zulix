@@ -9,6 +9,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import dev.ondt.zulix.BuildConfig
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.content.MessageContent
 import dev.ondt.zulix.core.model.Channel
@@ -48,7 +49,7 @@ internal val ART_VANDELAY = MadeUpPerson(
     User(
         id = -1,
         name = "Art Vandelay",
-        avatarUrl = null,
+        avatarUrl = "android.resource://${BuildConfig.APPLICATION_ID}/${R.drawable.art_vandelay}",
         isBot = false,
         deliveryEmail = "art@example.com",
         timeZone = "America/New_York",

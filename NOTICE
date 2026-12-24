@@ -5,3 +5,6 @@ Licensed under the Apache License, Version 2.0 (see LICENSE).
 
 Zulix includes third-party material under its own licenses, listed in
 licenses/THIRDPARTY.md and licenses/libraries.md.
+
+The Apache License doesn't cover app/src/main/res/drawable-nodpi/art_vandelay.webp,
+a frame from the television series Seinfeld. All rights to it belong to its owners.

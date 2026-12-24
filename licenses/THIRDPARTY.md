@@ -31,6 +31,7 @@ Apache-2.0, copyright Dropbox, Kandra Labs and contributors.
 | Pygments styles, through Zulip | code colors | BSD-3-Clause as Zulip lists it |
 | Pygments and jsx-lexer, through Zulip | the names of code languages | BSD-2-Clause and MIT, popularity from Zulip Apache-2.0 |
 | katex.css rules | math layout code | MIT |
+| A frame from Seinfeld | 1 picture | None, all rights with its owners |
 
 All drawables in `app/src/main/res` come from the sources below; none is Zulix's own
 drawing. In `app/src/main/res/mipmap-anydpi`, `ic_launcher.xml` only puts the Z on a violet background
@@ -311,6 +312,17 @@ Copyright: 2014-2021 Twitter, Inc and other contributors
 License: CC-BY-4.0 (Twemoji-CC-BY-4.0.md)
 Comment: Drawn at 160 px from the SVGs by tools/generate-bundled-emoji.py, reduced to at most 256
  colors and saved as WebP.
+```
+
+## Picture of the made-up person
+```text
+Files: app/src/main/res/drawable-nodpi/art_vandelay.webp
+Source: a frame from the television series Seinfeld, where the name Art Vandelay comes from
+Copyright: the owners of the series, all rights reserved
+License: none. It's not covered by Zulix's Apache-2.0 license, and that license gives no right to use it.
+Comment: Cropped to a square, scaled to 224 px and saved as WebP. It's only the profile picture of the made-up
+ person in the message formatting examples. To remove it, delete the file and this entry, its lines in the
+ summary above, index.txt, NOTICE and README.md, and set the person's avatarUrl in FormattingExamples.kt to null.
 ```
 
 ## Data and code

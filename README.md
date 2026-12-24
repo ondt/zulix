@@ -46,4 +46,4 @@ signed with it. `nix run .#release-prod` re-signs the release build with your pr
 Zulix is licensed under the [Apache License 2.0](LICENSE); see [NOTICE](NOTICE). Icons, fonts and
 emoji come from Zulip, Google, Twitter and others under their own licenses, listed in
 [licenses/THIRDPARTY.md](licenses/THIRDPARTY.md) and, in the app, under About Zulix > Open source
-licenses.
+licenses. One picture, a frame from the television series Seinfeld, is under no license; NOTICE says which.
