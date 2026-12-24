@@ -85,12 +85,15 @@ import dev.ondt.zulix.ui.components.quietTap
 import dev.ondt.zulix.ui.components.tapArea
 import dev.ondt.zulix.ui.components.tapAreas
 import dev.ondt.zulix.ui.content.CollapsibleMessage
+import dev.ondt.zulix.ui.content.FeedChanges
 import dev.ondt.zulix.ui.content.InterelementSpace
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
+import dev.ondt.zulix.ui.content.LocalMessageChanges
 import dev.ondt.zulix.ui.content.LocalMessageContext
 import dev.ondt.zulix.ui.content.LocalMessageInFeed
 import dev.ondt.zulix.ui.content.LocalMessageLongPress
 import dev.ondt.zulix.ui.content.LongMessage
+import dev.ondt.zulix.ui.content.MessageChanges
 import dev.ondt.zulix.ui.content.MessageContentView
 import dev.ondt.zulix.ui.content.MessageContext
 import dev.ondt.zulix.ui.content.MessageLength
@@ -195,10 +198,20 @@ private fun BoxScope.UnreadStrip(isShown: Boolean) {
 }
 
 @Composable
-internal fun messageBackground(item: FeedItem.Posted): Color = when (item.tint.takeUnless { item.isHidden() }) {
-    MentionTint.GROUP -> ZulixTheme.colors.groupMentionBackground
-    MentionTint.YOU -> ZulixTheme.colors.directMentionBackground
-    null -> ZulixTheme.colors.messageBackground
+internal fun messageBackground(item: FeedItem.Posted, changes: MessageChanges? = LocalMessageChanges.current): Color =
+    when (item.tint.takeUnless { item.isHidden(changes) }) {
+        MentionTint.GROUP -> ZulixTheme.colors.groupMentionBackground
+        MentionTint.YOU -> ZulixTheme.colors.directMentionBackground
+        null -> ZulixTheme.colors.messageBackground
+    }
+
+/** That of the messages above and below it if they have the same, otherwise a plain message's. */
+@Composable
+private fun dividerBackground(item: FeedItem.Date, changes: FeedChanges): Color {
+    val plain = ZulixTheme.colors.messageBackground
+    val above = item.above ?: return plain
+    val below = messageBackground(item.below, changes.of(item.below.message))
+    return if (messageBackground(above, changes.of(above.message)) == below) below else plain
 }
 
 /**
@@ -702,9 +715,9 @@ private fun Modifier.dateClickable(onClick: (() -> Unit)?): Modifier =
 internal val RecipientBarText = MessageTypography.bodyLarge.copy(lineHeight = 20.5.sp, fontWeight = FontWeight.SemiBold)
 
 @Composable
-fun DateDivider(item: FeedItem.Date, onClick: () -> Unit) = Box {
+internal fun DateDivider(item: FeedItem.Date, changes: FeedChanges, onClick: () -> Unit) = Box {
     Row(
-        Modifier.fillMaxWidth().background(ZulixTheme.colors.messageBackground).padding(horizontal = Gutter),
+        Modifier.fillMaxWidth().background(dividerBackground(item, changes)).padding(horizontal = Gutter),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         HorizontalDivider(Modifier.weight(1f))

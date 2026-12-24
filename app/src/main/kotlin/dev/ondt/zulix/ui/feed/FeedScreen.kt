@@ -1092,7 +1092,7 @@ private fun MessageList(
                         statusEmoji = realm.statusEmojiOf(realm.selfUserId),
                     )
 
-                    is FeedItem.Date -> DateDivider(item, onClick = { actions.onDate(item.date) })
+                    is FeedItem.Date -> DateDivider(item, feedChanges, onClick = { actions.onDate(item.date) })
 
                     is FeedItem.Recipient ->
                         feedBar(item.conversation, item.date, { item.firstMessageId }, Modifier.padding(top = RecipientBarGap))

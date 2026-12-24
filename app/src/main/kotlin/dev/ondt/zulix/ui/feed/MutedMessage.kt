@@ -26,12 +26,14 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.tapArea
 import dev.ondt.zulix.ui.content.LocalMessageChanges
 import dev.ondt.zulix.ui.content.LocalMessageInFeed
+import dev.ondt.zulix.ui.content.MessageChanges
 import dev.ondt.zulix.ui.content.em
 import dev.ondt.zulix.ui.content.leavesLongPress
 
 /** Whether a message shows neither who sent it nor what's in it, as you muted them and didn't reveal it. */
 @Composable
-internal fun FeedItem.Posted.isHidden(): Boolean = isFromMuted && LocalMessageChanges.current?.isRevealed == false
+internal fun FeedItem.Posted.isHidden(changes: MessageChanges? = LocalMessageChanges.current): Boolean =
+    isFromMuted && changes?.isRevealed == false
 
 /** In place of the picture of someone you muted, as in the lists of people. */
 @Composable
