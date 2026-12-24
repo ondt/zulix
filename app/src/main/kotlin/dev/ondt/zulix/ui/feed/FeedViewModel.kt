@@ -90,9 +90,6 @@ data class FeedUiState(
 data class ViewedImage(val messageId: Long, val spotKey: String?)
 
 sealed interface FeedEffect {
-    /** With [intoDraft], into the message being written, even while an edit shows in its place. */
-    data class InsertText(val text: String, val intoDraft: Boolean = false) : FeedEffect
-
     /** Opens the keyboard in the compose box, with [mention] added at the cursor. */
     data class Write(val mention: String) : FeedEffect
     data class Failed(val error: Throwable, val retry: (() -> Unit)? = null) : FeedEffect
@@ -296,6 +293,7 @@ class FeedViewModel @AssistedInject constructor(
         messages = { openFeed.value.feed.state.value.messages },
         isKnownEmpty = { windowNow.isKnownEmpty },
         isEditing = { editHere(session.edits.all.value) != null },
+        edited = { editHere(session.edits.all.value)?.takeIf { it.source != null }?.let(drafts::editText) },
         uploads,
         ::dialogRequest,
         tell = { _effects.trySend(it) },

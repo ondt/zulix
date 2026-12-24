@@ -189,14 +189,6 @@ fun FeedScreen(
         viewModel.effects.collect { effect ->
             page?.untilShown()
             when (effect) {
-                // Into the text that shows.
-                is FeedEffect.InsertText -> {
-                    val edit = viewModel.edit.value?.takeIf { it.source != null && !effect.intoDraft }
-                    (edit?.let(viewModel::editText) ?: written).insertBlock(effect.text)
-                    // Ready to add to, as in the web app.
-                    if (effect.intoDraft) takesFocus = true
-                }
-
                 is FeedEffect.Write -> {
                     val edit = viewModel.edit.value?.takeIf { it.source != null }
                     if (effect.mention.isNotEmpty()) (edit?.let(viewModel::editText) ?: written).field.insertWord(effect.mention)

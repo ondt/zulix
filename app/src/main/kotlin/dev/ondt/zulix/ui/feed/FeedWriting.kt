@@ -61,8 +61,10 @@ import kotlin.time.Duration.Companion.milliseconds
 /** Most quotes are there sooner, and saying so would only flicker. */
 private val QUOTING_SHOWN_AFTER = 500.milliseconds
 
-/** A message to quote, or to forward. */
-private class PendingQuote(val message: QuotedMessage, val isForward: Boolean = false)
+/** A [message] to quote, or to forward, in what [text] is at the moment. */
+private class PendingQuote(val message: Message, val text: MessageText, val isForward: Boolean = false) {
+    val turn = text.turn
+}
 
 /**
  * What's being written below a feed: the text, its draft, and where it goes. In a conversation's own feed that's the
@@ -85,6 +87,8 @@ class FeedWriting(
     private val isKnownEmpty: () -> Boolean,
     /** An edit shows in place of the text, for which this has the box, too. */
     private val isEditing: () -> Boolean,
+    /** The text of that edit, once it's there. */
+    private val edited: () -> MessageText?,
     uploads: FileUploads,
     newRequest: (Int) -> ServerRequest,
     private val tell: (FeedEffect) -> Unit,
@@ -208,7 +212,7 @@ class FeedWriting(
         if (open != null) {
             val draft = now.find(open)
             if (draft?.text != text.markdown) show(draft)
-        } else if (text.field.text.isBlank()) {
+        } else if (text.field.text.isBlank() && !awaitsQuote()) {
             to?.let(now::restorable)?.takeIf { it.updatedAt > leftAt }?.let(::show)
         }
     }
@@ -255,7 +259,8 @@ class FeedWriting(
         if (written.isBlank()) saveDraft(written) else draftId = drafts.save(draftId, to, written)
         draftId?.let { drafts.redirect(it, conversation) }
         elsewhere = Recipient(conversation).takeIf { conversation != home() }
-        if (written.isBlank()) show(drafts.drafts.value.restorable(conversation))
+        // A quote that's on its way isn't for the draft.
+        if (written.isBlank() && !awaitsQuote()) show(drafts.drafts.value.restorable(conversation))
     }
 
     /** Opens the keyboard to write to [conversation], with what's written so far. */
@@ -383,8 +388,30 @@ class FeedWriting(
     /** A quote's Markdown is taking a while to come. */
     val isQuoting: StateFlow<Boolean> field = MutableStateFlow(false)
 
+    /** The quotes that aren't there yet. */
+    private var pending = emptyList<PendingQuote>()
+
+    /** Whether the text is still there that it's for. */
+    private val PendingQuote.isWanted: Boolean
+        get() = text.turn == turn && (text === this@FeedWriting.text || text === edited())
+
+    private fun awaitsQuote() = pending.any { it.text === text && it.isWanted }
+
     /** Adds [message] to what's written, or if that's nothing yet, starts an answer where [message] is. */
-    fun quote(message: Message) = write(PendingQuote(QuotedMessage(message)))
+    fun quote(message: Message) {
+        scope.launch {
+            val realm = session.state.filterNotNull().first()
+            val conversation = message.conversation
+            val edited = if (home() == conversation) edited() else null
+            // Into an edit, or with what's there already.
+            val isAnswer = !(isEditing() && home() == conversation) && text.field.text.isBlank()
+            if (isAnswer && !realm.canWriteIn(conversation, isKnownEmpty = home() == conversation && isKnownEmpty())) {
+                return@launch tell(FeedEffect.CannotReply)
+            }
+            if (isAnswer) writeTo(conversation)
+            write(PendingQuote(message, edited ?: text))
+        }
+    }
 
     /** Writes a message with [message] in it. What was being written stays a draft, and a sheet asks where the new one goes. */
     fun forward(message: Message) {
@@ -392,37 +419,44 @@ class FeedWriting(
         elsewhere = Recipient(null)
         val topic = (message.conversation as? Conversation.Topic)?.topic.orEmpty()
         ask { forms.create(scope, topic = topic, except = message.conversation, onChoose = it) }
-        write(PendingQuote(QuotedMessage(message), isForward = true))
+        write(PendingQuote(message, text, isForward = true))
     }
 
     private fun write(quote: PendingQuote) {
+        pending = pending.filter { it.isWanted } + quote
         scope.launch {
-            val realm = session.state.filterNotNull().first()
-            val conversation = quote.message.conversation
-            // Into an edit, or with what's there already.
-            val isAnswer = !quote.isForward && !(isEditing() && home() == conversation) && text.field.text.isBlank()
-            if (isAnswer && !realm.canWriteIn(conversation, isKnownEmpty = home() == conversation && isKnownEmpty())) {
-                return@launch tell(FeedEffect.CannotReply)
-            }
-            if (isAnswer) writeTo(conversation)
             val slow = launch {
                 delay(QUOTING_SHOWN_AFTER)
                 isQuoting.value = true
             }
             try {
-                val message = quote.message
+                val realm = session.state.filterNotNull().first()
+                val message = QuotedMessage(quote.message)
                 val source = session.api.messageSource(message.id)
                 val link = messageLink(account.realmUrl, message.conversation, message.id, realm.selfUserId)
-                val text = if (quote.isForward) forwarded(message, source, link, realm) else quoted(message, source, link)
-                tell(FeedEffect.InsertText(text, intoDraft = quote.isForward || home() != conversation))
+                val markdown = if (quote.isForward) forwarded(message, source, link, realm) else quoted(message, source, link)
+                pending -= quote
+                // Another text has nothing to do with it.
+                if (!quote.isWanted) return@launch
+                quote.text.insertBlock(markdown)
+                // Ready to add to, as in the web app.
+                if (quote.isForward || home() != message.conversation) tell(FeedEffect.Write(""))
             } catch (e: IOException) {
-                tell(FeedEffect.Failed(e, retry = { write(quote) }))
+                if (quote.isWanted) tell(FeedEffect.Failed(e, retry = { retry(quote) }))
             } catch (e: ZulipException) {
-                tell(FeedEffect.Failed(e))
+                pending -= quote
+                if (quote.isWanted) tell(FeedEffect.Failed(e))
             } finally {
                 slow.cancel()
                 isQuoting.value = false
             }
         }
+    }
+
+    /** Once its text is gone, it starts another one. */
+    private fun retry(quote: PendingQuote) = when {
+        quote.isWanted -> write(quote)
+        quote.isForward -> forward(quote.message)
+        else -> quote(quote.message)
     }
 }
