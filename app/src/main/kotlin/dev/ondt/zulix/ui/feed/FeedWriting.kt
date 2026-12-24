@@ -114,10 +114,12 @@ class FeedWriting(
     var sendTo by mutableStateOf<SendToForm?>(null)
         private set
 
+    private val boxState = MessageBoxState()
+
     /** The box it's written in. */
     val box: MessageBoxParts by lazy {
         MessageBoxParts(
-            MessageBoxState(),
+            boxState,
             settings,
             SuggestionData(session, { if (isEditing()) home() else to }, scope) {
                 messages().asReversed().map { it.senderId }.distinct()
@@ -172,6 +174,7 @@ class FeedWriting(
     }
 
     private fun show(draft: Draft?): Boolean {
+        boxState.leaveSchedule()
         draftId = draft?.id
         text.show(draft?.text.orEmpty())
         savedText = text.markdown
@@ -285,7 +288,7 @@ class FeedWriting(
 
     private fun leave() {
         elsewhere = null
-        box.state.collapse()
+        boxState.collapse()
         show(home()?.let(drafts.drafts.value::restorable))
     }
 
@@ -320,17 +323,20 @@ class FeedWriting(
         tell(FeedEffect.Sent(conversation, localId))
     }
 
-    private suspend fun schedule(text: String, at: Instant) {
-        val conversation = to ?: return
+    private suspend fun schedule(conversation: Conversation, text: String, at: Instant) {
+        // Another draft may be in the box by the time the server has answered.
+        saveDraft(this.text.markdown)
+        val draft = draftId
         val id = session.api.scheduleMessage(conversation, text, at, account.userId)
         settings.lastScheduled = at
         // What was written meanwhile stays.
-        if (this.text.markdown.trim() == text) this.text.show("")
-        draftId?.takeIf { drafts.drafts.value.find(it)?.text?.trim() == text }?.let {
+        val isLeft = this.text.markdown.trim() == text
+        if (isLeft) this.text.show("")
+        draft?.takeIf { drafts.drafts.value.find(it)?.text?.trim() == text }?.let {
             drafts.delete(setOf(it))
-            draftId = null
+            if (draftId == it) draftId = null
         }
-        if (elsewhere != null && this.text.field.text.isEmpty()) leave()
+        if (isLeft && elsewhere != null) leave()
         tell(FeedEffect.Scheduled(ScheduledMessage(id, conversation, text, html = "", at)))
     }
 

@@ -956,6 +956,7 @@
     <string name="schedule_failed">Failed: <xliff:g id="reason">%s</xliff:g></string>
     <string name="schedule_done">Scheduled for <xliff:g id="time">%s</xliff:g></string>
     <string name="schedule_over">This message is no longer scheduled.</string>
+    <string name="scheduling">Scheduling the message\u2026</string>
     <string name="schedule_for">Schedule for <xliff:g id="time">%s</xliff:g></string>
     <string name="schedule_today">Today</string>
     <string name="schedule_today_in_sentence">today</string>

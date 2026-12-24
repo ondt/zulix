@@ -45,8 +45,15 @@ class MessageBoxState {
     /** Your snippets, while they're open. */
     internal var snippets by mutableStateOf<SnippetPicker?>(null)
 
-    /** The time to send the message at being chosen, or the server being asked for it. */
+    /** The time to send the message at being chosen, or the server being asked for it. Until it has answered, nothing can be sent. */
     internal var schedule by mutableStateOf<ScheduleForm?>(null)
+
+    /** Another text comes into the box. */
+    internal fun leaveSchedule() {
+        val form = schedule ?: return
+        form.close()
+        if (!form.isRunning) schedule = null
+    }
 
     fun open(panel: Panel, tab: ToolTab = this.tab) {
         this.tab = tab

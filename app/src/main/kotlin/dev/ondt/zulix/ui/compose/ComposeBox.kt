@@ -56,8 +56,8 @@ class MessageBoxParts(
     val emoji: EmojiChoices,
     /** Has the server format a message. */
     val preview: (String) -> ServerContent<MessageContent>,
-    /** Has the server send a message later. */
-    val schedule: suspend (String, Instant) -> Unit,
+    /** Has the server send a message to a conversation later. */
+    val schedule: suspend (Conversation, String, Instant) -> Unit,
     val api: ZulipApi,
     /** Its failure is told as the text it's given says, if the screen is gone by then. */
     val newRequest: (Int) -> ServerRequest,
@@ -195,10 +195,7 @@ internal fun ComposeBox(
     isQuoting: Boolean = false,
 ) {
     val state = parts.state
-    fun newSchedule(): ScheduleForm {
-        val written = text.markdown.trim()
-        return ScheduleForm(parts.newRequest(R.string.unseen_schedule)) { parts.schedule(written, it) }.also { state.schedule = it }
-    }
+    val isScheduling = state.schedule?.isRunning == true
     fun send() {
         val written = text.markdown.trim()
         text.show("")
@@ -206,15 +203,24 @@ internal fun ComposeBox(
     }
 
     fun schedule(at: Instant?) {
-        val form = newSchedule()
+        val target = to ?: return
+        val written = text.markdown.trim()
+        val form = ScheduleForm(parts.newRequest(R.string.unseen_schedule)) { parts.schedule(target, written, it) }
+        state.schedule = form
         if (at == null) form.isOpen = true else form.schedule(at)
     }
 
     fun isReadyTo(purpose: Purpose, at: Instant? = null): Boolean {
         when {
+            // Or it would go twice.
+            isScheduling -> Unit
+
             to == null -> onSendTo()
+
             obstacle != null -> text.closed -= obstacle
+
             realm.asksAboutEveryone(to, text.markdown) -> text.question = EveryoneQuestion(purpose, at)
+
             else -> return true
         }
         return false
@@ -223,15 +229,27 @@ internal fun ComposeBox(
     val checked = checkNotices(text, to, realm, parts.checks, obstacle) { question ->
         text.question = null
         // It may have been changed since the question came.
-        if (!realm.isComplete(text)) return@checkNotices
+        if (isScheduling || !realm.isComplete(text)) return@checkNotices
         if (question.purpose == Purpose.SCHEDULE) return@checkNotices schedule(question.at)
         state.collapse()
         send()
     }
     val unscheduled = (text.notice as? BoxNotice.Unscheduled)?.let { notice ->
-        unscheduledNotice(notice.at, isBusy = state.schedule?.isRunning == true, { text.notice = null }) { at ->
+        unscheduledNotice(notice.at, isBusy = isScheduling, { text.notice = null }) { at ->
             if (realm.isComplete(text) && isReadyTo(Purpose.SCHEDULE, at)) schedule(at)
         }
+    }
+    // Its sheet was closed meanwhile.
+    val scheduling = if (isScheduling && state.schedule?.isOpen == false) {
+        Notice(
+            "scheduling",
+            Notice.Kind.NEWS,
+            R.drawable.ic_symbol_calendar_month,
+            AnnotatedString(stringResource(R.string.scheduling)),
+            isBusy = true,
+        )
+    } else {
+        null
     }
     MessageBoxOrPreview(
         text,
@@ -241,8 +259,8 @@ internal fun ComposeBox(
             title = title,
             isReadyTo = ::isReadyTo,
             onSend = ::send,
-            isSendable = text.field.text.isNotBlank(),
-            waitsFor = obstacle?.let { stringResource(it.text) },
+            isSendable = text.field.text.isNotBlank() && !isScheduling,
+            waitsFor = if (isScheduling) stringResource(R.string.scheduling) else obstacle?.let { stringResource(it.text) },
             drafts = drafts,
             onPreview = { parts.state.preview = parts.preview(text.previewed) },
             onOpen = onOpen,
@@ -257,21 +275,22 @@ internal fun ComposeBox(
             if (scheduled > 0 && !state.isExpanded) ScheduledHere(scheduled) { onOpen(BoxPage.SCHEDULED) }
             if (isQuoting) QuotingNotice()
         },
-        notices = notices + checked + listOfNotNull(unscheduled),
+        notices = notices + checked + listOfNotNull(unscheduled ?: scheduling),
         // Expanded, the title says it.
         recipient = { if (!state.isExpanded) recipient?.invoke() },
     )
     state.schedule?.let { form ->
-        val close = {
-            form.close()
-            state.schedule = null
-        }
         LaunchedEffect(form, form.isDone, form.error) {
             // It explains what went wrong, and has other times to choose.
             if (form.error != null) form.isOpen = true
-            if (form.isDone && !form.isOpen) close()
+            if (form.isDone && !form.isOpen) state.schedule = null
         }
-        if (form.isOpen) ScheduleSheet(form, parts.settings.lastScheduled, close)
+        if (form.isOpen) {
+            ScheduleSheet(form, parts.settings.lastScheduled) {
+                form.isOpen = false
+                if (!form.isRunning) state.schedule = null
+            }
+        }
     }
 }
 

@@ -44,7 +44,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
-/** When to send a message, while that's being chosen, and what the server says to it. */
+/** When to send a message, while that's being chosen, and what the server says to it. It's about the text there was when it was made. */
 @Stable
 class ScheduleForm(private val request: ServerRequest, private val schedule: suspend (Instant) -> Unit) {
     /** Its sheet shows. A time that's known already needs none, unless the server refuses it. */
@@ -67,7 +67,11 @@ class ScheduleForm(private val request: ServerRequest, private val schedule: sus
         request.start { schedule.invoke(at) }
     }
 
-    fun close() = request.close()
+    /** Its text isn't in the box any more. If a request that's running fails, that's told elsewhere. */
+    fun close() {
+        isOpen = false
+        request.close()
+    }
 }
 
 /**
