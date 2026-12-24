@@ -52,7 +52,8 @@ class MessageBoxState {
     internal var schedule by mutableStateOf<ScheduleForm?>(null)
 
     /** Another text comes into the box. */
-    internal fun leaveSchedule() {
+    internal fun leaveText() {
+        preview = null
         val form = schedule ?: return
         form.close()
         if (!form.isRunning) schedule = null

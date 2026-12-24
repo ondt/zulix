@@ -64,6 +64,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -318,6 +319,10 @@ class FeedViewModel @AssistedInject constructor(
 
     init {
         viewModelScope.launch { session.edits.all.collect(drafts::keepEdits) }
+        // An edit and what's being written share the box. What was open in it belongs to the text that leaves.
+        viewModelScope.launch {
+            edit.map { it?.id to it?.turn }.distinctUntilChanged().drop(1).collect { writing.box.state.collapse() }
+        }
     }
 
     /** Opens [message] for editing in its conversation's compose box. */

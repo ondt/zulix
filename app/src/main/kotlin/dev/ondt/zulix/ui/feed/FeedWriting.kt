@@ -228,7 +228,7 @@ class FeedWriting(
     }
 
     private fun show(draft: Draft?): Boolean {
-        boxState.leaveSchedule()
+        boxState.leaveText()
         draftId = draft?.id
         text.show(draft?.text.orEmpty())
         savedText = text.markdown
